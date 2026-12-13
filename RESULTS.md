@@ -1,25 +1,63 @@
 # Where the offload helps
 
-These are prior AYN Thor experiments with the ZeroFG portable presenter. The two tables answer different questions using different modes. They do not establish a single configuration that achieves both results at once.
+[Overview](README.md) · [Mode guide](docs/algorithm.md#mode-guide) · [Reproduction guide](docs/validation.md)
 
-## How much GPU capacity is available to a second task?
+**The strongest result so far is the GPU capacity left for other work.** On the AYN Thor, moving generation to Hexagon let a competing GPU job run faster in every matched comparison with mode 37. When measured in isolation, ReallyZero completed a frame pair faster at every tested setting. Both results can hold because the two jobs compete for the same GPU when ReallyZero handles generation.
 
-A second process continuously ran 720p ReallyZero while the presenter played a driving clip at a 120 Hz target. Moving generation to Hexagon **mode 37** let that second process finish more work in all 36 matched comparisons.
+The tables summarize earlier experiments on an AYN Thor. Each section identifies the renderer, workload and metric it covers. They are separate experiments. The full recordings and run logs are outside this repository. The [desktop skyline example](examples/README.md#reading-the-error-map) is reproducible from this checkout.
 
-| Presenter | Second task with GPU generation, jobs/s | With Neuron+ 37, jobs/s | Median paired gain |
+## Under GPU load
+
+A second process continuously ran 720p ReallyZero while the presenter played a driving clip at a 120 Hz target. The numbers below are jobs per second completed by that **second process**. There were six matched comparisons per row, 36 in total.
+
+| Presenter | GPU generation | Neuron+ 29 | Neuron+ 37 | Paired gain with 37 | Range for 37 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 720p ×2 | 361 | 405 | 407 | 12.9% | 12.6–13.2% |
+| 720p ×3 | 356 | 408 | 407 | 14.3% | 11.1–14.6% |
+| 720p ×4 | 351 | 409 | 408 | 16.2% | 15.9–16.7% |
+| 1080p ×2 | 321 | 399 | 401 | 24.8% | 24.7–26.0% |
+| 1080p ×3 | 297 | 400 | 401 | 34.9% | 34.1–35.9% |
+| 1080p ×4 | 277 | 399 | 398 | 43.7% | 43.5–44.1% |
+
+Each setting ran on DD-Turnip 1.2.0, 1.4.2 and 1.5.0 in both orders. Each nine-second run contributed its middle six seconds. The paired gain is the median of ratios for comparable runs, so dividing the displayed medians can give a slightly different answer. The clip played forward and backward at 60, 40 or 30 real inputs/s. The 1080p input was enlarged from the same recording. The Hexagon paths used a separate owner and [acquisition in Post](bench/resident/present/link/APP.md#what-a-poll-means).
+
+### What reached the reader
+
+A real frame's age spans publication of the source image to arrival at a private Android image reader. Arrival gap is the interval between successive delivered images. Values below summarize the runs' steady-state medians and 99th percentiles. Lower is better.
+
+| Setting | Real age in ms, GPU / 29 / 37 | Arrival gap p99 in ms, GPU / 37 |
+| --- | ---: | ---: |
+| 720p ×2 | 40.28 / 25.42 / 19.70 | 10.26 / 10.31 |
+| 720p ×3 | 59.85 / 27.65 / 29.32 | 12.39 / 11.73 |
+| 720p ×4 | 33.50 / 35.55 / 37.46 | 15.40 / 10.34 |
+| 1080p ×2 | 44.56 / 21.37 / 22.96 | 13.52 / 10.43 |
+| 1080p ×3 | 66.77 / 30.58 / 34.89 | 18.24 / 10.46 |
+| 1080p ×4 | 54.51 / 39.29 / 45.03 | 27.85 / 10.62 |
+
+At **720p ×4**, mode 37 freed GPU capacity and narrowed the long gaps, but real frames arrived later. At **1080p ×4**, mode 29 had a lower median real age than 37 and left nearly identical throughput for the other job. Both are good reasons to keep mode 29 in comparisons.
+
+Mode 37 delivered all 14,040 real inputs and 23,758 of 23,760 expected generated images after qualification. One 1080p ×4 run shortened two pairs. Mode 29 delivered all expected images. The GPU path delivered 13,995 real and 23,310 generated images. The first 15 inputs per run qualify without generation.
+
+The private reader does not capture physical display timing. Actual game FPS, input latency, power and sustained thermal behavior still need game-session measurements.
+
+## Cost of one warm pair
+
+This separate, unpaced experiment measured staging the incoming real image, synchronization and generation of every requested phase into shared Vulkan images. These are median **milliseconds per source pair**. An ×4 result covers three synthetic images together. Presentation and a competing workload were absent.
+
+| Setting | ReallyZero | Neuron+ 37 | Neuron+ 38 |
 | --- | ---: | ---: | ---: |
-| 720p ×2 | 361 | 407 | 12.9% |
-| 720p ×3 | 356 | 407 | 14.3% |
-| 720p ×4 | 351 | 408 | 16.2% |
-| 1080p ×2 | 321 | 401 | 24.8% |
-| 1080p ×3 | 297 | 401 | 34.9% |
-| 1080p ×4 | 277 | 398 | 43.7% |
+| 720p ×2 | 2.176 | 3.346 | 3.438 |
+| 720p ×3 | 3.256 | 4.680 | 4.706 |
+| 720p ×4 | 4.510 | 5.765 | 5.780 |
+| 1080p ×2 | 3.755 | 7.175 | 7.352 |
+| 1080p ×3 | 6.884 | 10.226 | 10.528 |
+| 1080p ×4 | 10.396 | 12.768 | 12.841 |
 
-Each row covers DD-Turnip 1.2.0, 1.4.2 and 1.5.0 in both orders. Each nine-second run contributed the middle six seconds. Gains use paired measurements before taking medians. The 1080p input was enlarged from the same recording. Mode 37 delivered 23,758 of 23,760 expected generated images after qualification. One 1080p ×4 run shortened two pairs. These numbers measure competing GPU throughput. We still need game FPS, power, sustained thermal behavior and end-to-end latency.
+These trials used DD-Turnip 1.2.0 and four Hexagon workers. The 720p set comprised 14 game and four outdoor clips. At 1080p there were three native clips and one enlarged driving clip. A pair time alone cannot tell us whether every output met its presentation deadline.
 
-## How close are the intermediate frames?
+## Quality against withheld images
 
-We held out real frames in 45 short clips from two recordings and tested each at ×2, ×3 and ×4. The table averages all 135 cases equally, with 2,700 withheld images per algorithm. Smaller values are better.
+We held out real frames in 45 short clips from two game recordings and tested each at ×2, ×3 and ×4. Each case uses a 33-frame clip. The table averages the 135 cases equally, with 2,700 withheld images per algorithm. Smaller values are better.
 
 | Metric | ReallyZero | Retained layers (37) | Filtered (38) |
 | --- | ---: | ---: | ---: |
@@ -27,8 +65,26 @@ We held out real frames in 45 short clips from two recordings and tested each at
 | Pixels off by ≥32 in at least one channel | 1.349% | 1.259% | 1.258% |
 | Full 32×32 tiles with ≥256 such pixels | 1.605% | 1.401% | 1.400% |
 
-The mean errors are very close. Mode 38 won 69 of 135 cases against ReallyZero. At ×2 the GPU kept a small lead. Errors along the original grid and frame-to-frame changes in error were a little stronger on Hexagon. Compression and uneven source timestamps limit the comparison.
+The average errors are close. Mode 38 won 69 of 135 cases against ReallyZero. Breaking the result down by multiplier shows a small advantage for the GPU at ×2 and for mode 38 at ×3 and ×4.
 
-**A remaining question is why some misses form squares.** A 32×32 motion decision can be wrong for part of its support, particularly when two surfaces cross. Mode 43 tests whether an opaque moving pattern and a second translation explain the pair. It falls back to local motion on weak evidence. The tables above do not score mode 43.
+| Factor | ReallyZero RGB error | Mode 38 RGB error |
+| --- | ---: | ---: |
+| ×2 | 2.153 | 2.181 |
+| ×3 | 2.630 | 2.613 |
+| ×4 | 3.061 | 3.046 |
 
-For new results, please record the source cadence, extent, multiplier, mode, driver, measurement window and comparator. Report missing frames and failure cases alongside averages. Keep any unshareable recordings local.
+### What the average hides
+
+* **Thin lines.** On a separate synthetic one-pixel rail test at ×3, switching from mode 37 to 38 raised mean error from 4.091 to 4.484 and the large-miss rate from 2.537% to 3.379%.
+* **Grid boundaries.** Mode 38 had fewer dense tiles than the GPU but a stronger error change across the original grid and slightly larger frame-to-frame error changes. These metrics describe different defects. A tile can contain a sharp edge while staying well below 256 misses.
+* **Source timing.** Compression and uneven timestamps limit the comparison. In six additional stretches of the recordings only 742 of 1,440 held-out images were within 3 ms of the ideal time. Those recordings also informed development. A broader test needs unseen, evenly timed inputs.
+
+The game tables do not evaluate modes 39–43. The [controlled overlay comparison](examples/README.md#reading-the-error-map) tests a local improvement, and its mode 43 run does not activate the global two-surface path.
+
+## Integration evidence
+
+The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.
+
+Two six-second ×4 presenter replays with packed 10-bit sources, integrated Post and the optional startup and depth changes each delivered 180 real and 495 generated images. All 1,998,000 sampled RGB positions agreed with the replay reference across the two runs. This checks delivery and identity. A matching reference can still have motion errors.
+
+For a new result, include the [comparison details](docs/validation.md#sharing-a-useful-comparison) and identify the actual question being tested. A throughput gain, a shorter queue and a better image each need their own evidence.

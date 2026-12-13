@@ -1,6 +1,19 @@
 # Building ZeroFG Neuron+
 
-Run the commands here from the repository root on Linux x86-64 or WSL. Use a separate directory for each height. The host checks in `bash check.sh` use only a C++17 compiler, Linux headers and Bash. They can take several minutes.
+[Overview](README.md) · [Client contract](bench/resident/present/link/APP.md) · [Test and replay guide](docs/validation.md)
+
+Run these commands from the repository root on Linux x86-64 or WSL. Keep separate build directories for each height. All outputs below go under the ignored `build/` directory. The Android client and Hexagon worker can be built independently.
+
+| Goal | Required inputs | Result |
+| --- | --- | --- |
+| [Inspect an image pair](examples/README.md) | C++17 compiler | Local HTML report with full-size previews |
+| [Run the host tests](docs/validation.md#start-on-the-desktop) | Bash, Linux headers and a C++17 compiler | Invariant, windowing and socket checks |
+| [Build the Android client](#android-client) | NDK and pinned ZeroFG checkout | App-side static library and header |
+| [Build the worker](#hexagon-worker) | NDK and Hexagon SDK | Android owner and matching DSP shared object |
+| [Compare scalar and HVX](docs/validation.md#optional-hvx-simulator) | Host compiler, Hexagon SDK simulator and a five-frame sequence | Stage and output hashes |
+| [Run the presenter harness](#optional-replay-harness) | Both SDKs, ZeroFG, fmt, a GPU control build, adrenotools and its loader | Android executables for controlled replay |
+
+Keep `ANDROID_NDK_HOME` and `HEXAGON_SDK_ROOT` as absolute paths in your shell. The scripts expect Linux binaries. When using WSL, pass Linux paths to the scripts. A working build does not establish device support.
 
 ## Android client
 
@@ -29,7 +42,15 @@ sed 's/\r$//' "$kit/$file" > "build/patched/$file"
 patch -d build/patched -p1 --batch --fuzz=0 < bench/resident/present/host-poll.patch
 ```
 
-The optional `host-ramp.patch` and `host-depth.patch` explore startup and scheduling. Leave them out for a minimal integration. The full harness below applies the requested patches automatically to its own copy.
+Use the smallest patch set that answers the question. The full harness applies the selected patches to its own fresh copy. You can skip the manual copy step when using that harness.
+
+| Patch | When it applies | Effect |
+| --- | --- | --- |
+| [`host-poll.patch`](bench/resident/present/host-poll.patch) | Required for Neuron+. Automatic with `RESIDENT_SURFACE=1`. | Keeps the presenter polling jobs without a GPU signal and gates Post until ready. |
+| [`host-ramp.patch`](bench/resident/present/host-ramp.patch) | Optional, `RESIDENT_RAMP=1` | Budgets one more slot per source as the real-only qualification period ends. |
+| [`host-depth.patch`](bench/resident/present/host-depth.patch) | Optional, `RESIDENT_DEPTH=1` | Adjusts target placement when queue depth increases and a source is already waiting. |
+
+If a patch fails, check the exact kit commit and line endings first. Regenerate the temporary translation unit from the clean source before retrying. For a newer kit, review its polling and ownership behavior before porting any hunk.
 
 ## Hexagon worker
 
@@ -59,4 +80,13 @@ RESIDENT_HEIGHT=720 RESIDENT_SURFACE=1 RESIDENT_LINK=1 RESIDENT_RAMP=1 RESIDENT_
     "$kit" "$GPU_ARCHIVE" "$ADRENOTOOLS" "$LOADER"
 ```
 
-The harness builds `resident`, `linked`, `cycle`, `check_pause`, the worker and the client archive. It checks that the linked host has no FastRPC imports. [main.cpp](bench/resident/present/link/main.cpp) demonstrates setup. A real replay requires a compatible device, driver and local inputs. A successful build alone says nothing about device access, frame pacing or performance.
+The build checks the dynamic imports of `linked` and `cycle`. Both use the app-side client without linking FastRPC. The `owner` executable links FastRPC and loads its matching DSP skeleton at runtime.
+
+| Program | Purpose |
+| --- | --- |
+| [`resident`](bench/resident/client.cpp) | Direct replay and the explicitly selected GPU control |
+| [`linked`](bench/resident/present/link/main.cpp) | End-to-end presenter replay using a separate owner and borrowed Vulkan device |
+| [`cycle`](bench/resident/present/link/cycle.cpp) | Session lifecycle, pinned output, resolution changes, broken link and recovery |
+| [`check_pause`](bench/resident/present/link/pause.cpp) | Checks that the owner connection survives a 23-second idle period after setup |
+
+Continue with the [Android replay guide](docs/validation.md#replay-on-android) for the exact input format, driver check and an example run. Keep startup, depth and publication choices constant when comparing estimators.

@@ -1,0 +1,115 @@
+# Testing a change
+
+[Overview](../README.md) · [Build requirements](../BUILD.md) · [Presenter contract](../bench/resident/present/link/APP.md) · [Prior measurements](../RESULTS.md)
+
+First decide what the result should prove. The scalar renderer can faithfully reproduce a visual defect. A device can match that renderer perfectly and still show the wrong motion. A faster DSP call can also leave presentation unchanged if the host waits too long to observe it.
+
+| Question | Comparison | What it establishes |
+| --- | --- | --- |
+| Does the estimator predict the right picture? | Generated frame vs withheld real frame | Image quality for those inputs and times |
+| Did the optimized path implement the same decisions? | HVX vs scalar at the same mode and phase | Agreement, including any shared mistakes |
+| Did the host deliver the right images? | Slots, tokens, samples, timestamps and releases | Buffer and presentation behavior |
+| Did the game gain GPU headroom? | Matched runs with an independent competing workload, then the actual game | Competing throughput first. Measure game FPS and latency separately. |
+
+## Start on the desktop
+
+Run these from the repository root on Linux or WSL.
+
+```sh
+bash examples/check.sh
+bash check.sh
+```
+
+The [example checks](../examples/check.sh) cover raw input size, invalid options, duplicate images, output filenames and refusal to overwrite an existing directory. The [host suite](../check.sh) builds in a temporary directory, with assertions enabled.
+
+| Check | What a failure narrows down |
+| --- | --- |
+| [`present/link/test.cpp`](../bench/resident/present/link/test.cpp) | Packet lengths, serial numbers, descriptor lifetime, idle handling and disconnects |
+| [`adaptive/check.cpp`](../bench/resident/adaptive/check.cpp) | Phase math, votes, scene decisions, rolling history and restart |
+| [`adaptive/check_capture.cpp`](../bench/resident/adaptive/check_capture.cpp) | Opt-in capture selection, trace rows and file order |
+| [`adaptive/check_sheets.cpp`](../bench/resident/adaptive/check_sheets.cpp) | Whether two surfaces should separate, including ambiguity, cuts and rollback |
+| [`adaptive/check_bands.cpp`](../bench/resident/adaptive/check_bands.cpp) | Whole-frame vs windowed output, edge rows, reordered destination slots and error recovery |
+
+The last two run at both heights. To inspect a visible difference, run the [pair viewer](../examples/README.md) on the same inputs before and after the change. Keep the multiplier and phase fixed.
+
+## Optional HVX simulator
+
+With the Linux Hexagon SDK and simulator installed, the [adaptive simulator](../bench/resident/adaptive/simulate.sh) compares the scalar and simulated vector implementations. Supply five consecutive, tightly packed RGBA8 images in a single file. The test uses frames 0 and 4 as inputs and reuses the space between them for generated images. It compares hashes of intermediate data and outputs. It does not score the middle three source images as ground truth.
+
+```sh
+RESIDENT_HEIGHT=720 bash bench/resident/adaptive/simulate.sh \
+    "$HEXAGON_SDK_ROOT" build/sim-720 "$FIVE_FRAME_RGBA"
+```
+
+Use an empty scratch directory and a matching height. [`test.cpp`](../bench/resident/adaptive/test.cpp) varies the output count by mode. It does not run every factor for every mode. If hashes differ, compare `reference.txt` and `sim.txt` from the first disagreement onward. A mismatch on the first luma or coarse line is upstream of the warp. The simulator exercises arithmetic without testing Android imports, FastRPC scheduling or physical hardware timing.
+
+A 720p check on this snapshot used the skyline endpoints in slots 0 and 4. The simulator reported `Grid, motion and output hashes match`. Expect this run to take several minutes. The final lines of each hash file cover the surface-fit decision and mode 43 output. A match on this input says nothing about other motion patterns.
+
+## Replay on Android
+
+The [optional replay harness](../BUILD.md#optional-replay-harness) uses an [AImageReader window](../bench/resident/present/surface/window.hpp). It measures delivery into a private reader. It cannot measure physical scanout or controller-to-photon latency.
+
+### Input and runtime
+
+* The [producer](../bench/resident/present/producer.hpp) requires **exactly 33** consecutive opaque RGBA8 frames, tightly packed in one file with no header. At 720p that is 121,651,200 bytes. At 1080p it is 273,715,200 bytes.
+* At ×4 it feeds frames 0, 4, …, 32 as real sources, then walks back through them. At ×3 the last source is 30. Reversing avoids an artificial cut at the loop boundary. Use a clip whose capture cadence matches the frame times you want to score.
+* The device must already be able to run the matching owner and DSP skeleton. Use a trusted local directory with the loader dependencies available to the process. The harness does not enable the cDSP, provision the driver or grant permissions.
+* Set `ZEROFG_TURNIP` to the absolute path of the desired driver file. The [benchmark loader](../bench/dispatch.hpp) verifies both the reported driver ID and that the requested file was mapped. It uses a `temp` directory next to the driver. Record the build and file hash. The app-side [client](../bench/resident/present/kit.hpp) instead borrows the host's existing device.
+
+### Example run
+
+On a prepared Android target, run from the directory containing `linked` and `owner`. Set `CLIP` and `TURNIP_FILE` to the device paths, and `CASE_DIR` to a new directory. Run each comparison with a fresh output directory.
+
+```sh
+(
+    set -eu
+    mkdir "$CASE_DIR"
+    unset RESIDENT_GPU_CONTROL RESIDENT_IDLE_SETUP RESIDENT_POST_ACQUIRE
+    export ZEROFG_TURNIP="$TURNIP_FILE"
+    export RESIDENT_OWNER="$PWD/owner"
+    export RESIDENT_WINDOW=1 RESIDENT_PLANES=1 RESIDENT_VTCM=3
+    ./linked "$CLIP" 4 38 9 30 4 1 0 "$CASE_DIR" \
+        >"$CASE_DIR/times.csv" 2>"$CASE_DIR/run.log"
+)
+```
+
+[`linked`](../bench/resident/present/link/main.cpp) takes the clip, factor, mode, seconds, source Hz, worker count, power corner, a reserved zero and a directory argument. The example requests 30 real inputs/s and three generated images per pair. It uses default publication. To test integrated Post, set `RESIDENT_POST_ACQUIRE=1` after the `unset`. Presence flags in this harness stay enabled even when set to `0`. For 1080p, use all matching binaries, the larger clip and `RESIDENT_VTCM=18`.
+
+## Read the evidence
+
+1. **Check the run first.** Look for the selected `loader=`, `renderer=hexagon`, expected geometry, `link ready handles=9`, a successful owner exit and the closing `resident done` line. Verify the command exit status. A CSV alone cannot prove teardown completed.
+2. **Count batches and leases separately.** `batches` counts accepted pairs. `cold` counts pairs requiring a fresh sequence. `completed` counts published batches. `submitted`, `ready` and `released` in the surface summary count individual synthetic claims. Inspect `yields`, `stalls` and `repeats` before interpreting timing.
+3. **Read the timing totals.** The [adapter](../bench/resident/present/adapter.hpp) accumulates nanoseconds across completed batches. Divide by `completed` and 1,000,000 for mean milliseconds per batch, only when `completed` is positive. A batch can contain several images.
+4. **Check the pixels.** The [reader](../bench/resident/present/surface/window.hpp) samples one RGB position per motion cell, with offsets varying by cell. This is a sparse integrity check. Use the viewer or full-frame comparisons for narrow lines and local artifacts.
+
+| Log field | Interval or count |
+| --- | --- |
+| `fence_ns` | Adapter thread waiting for Vulkan capture to finish |
+| `rpc_ns` | Processing call seen by the adapter, including the owner round trip |
+| `notice_ns` | Worker completion to observation, including publication queue availability on the default path |
+| `publish_ns` | Separate publication submission through observed fence completion. Zero for integrated Post. |
+| `publishes`, `acquires` | Standalone batch publications versus committed integrated image acquisitions |
+| `service_ns` | Sum of time the owner spent inside `resident_process`. This is already within the linked call, so adding it to `rpc_ns` double counts work. |
+
+In [`times.csv`](../bench/resident/present/surface/session.hpp), `index=0` is a real image. Synthetic rows carry `a`, `b`, `index` and the actual `factor`. Compare the same source IDs and timestamps. The scheduler can shorten a pair. `sample_sum` and `sample_peak` measure sampled disagreement with the expected implementation. `truth_sum` and `truth_peak` compare with a withheld frame when the phase falls on one. A value of −1 means that comparison was unavailable.
+
+`arrival_ns` is the reader's observation. [`target_ns`](../bench/resident/present/surface/targets.hpp) comes from the desired presentation time and can be zero when no timing metadata was present. To request display timing, set `RESIDENT_DISPLAY_TIMING=1` and check the `display_timing advertised=… enabled=…` line. A requested target does not prove scanout at that time.
+
+## When a session fails
+
+| Symptom | First check |
+| --- | --- |
+| `invalid generator options or channel` | Validate the extent, exact input format, mode and connected Unix packet socket. The failed open consumes its descriptor. |
+| `unsupported layout` or `mismatched DSP build` | Check client dimensions, owner height, skeleton search path and VTCM flags as one set. |
+| `requires tight RGBA plane` or `linear layout mismatch` | Check allocator stride and the imported modifier, offset and row pitch. A padded image is incompatible with this path. |
+| `kRequestValidation` | Compare the two IDs, image/view identities, phase fraction and timeline arrays with [the request checks](../bench/resident/present/lease.hpp). Check for a duplicate held phase. |
+| `kQueueBusy`, `kPreparationYield` or `kSyntheticPool` | The scheduler can yield. Look for an unfinished previous batch, a busy queue or held leases. Never recycle a slot still being read. |
+| `Post before observation` | Verify the patched presenter translation unit was compiled. Check the ready poll and the acquire path selected at startup. |
+| `kAdapter`, failed generation or owner disconnect | Keep the failed output out of Post, retire readers safely and create a fresh session after determining the cause. |
+| `finish()` returns false | Look for an unobserved or unreleased slot, a failed release or an unsuccessful closing exchange. |
+
+## Sharing a useful comparison
+
+Record the Neuron+ and ZeroFG revisions, patches, driver build, resolution, mode, actual factor, source cadence, clip identifier, publication path, workers, corner and duration. Include the first failing pair and phase, observed symptom and whether the scalar path reproduces it. Share only inputs you can redistribute.
+
+For performance work, change one variable per comparison, reverse the trial order and keep the competing load and measurement window fixed. Report delivered frames, gaps and failures alongside throughput. For quality work, include the local crop coordinates and a full-frame metric. The [skyline case](../examples/README.md#reading-the-error-map) is a small example of why both help.

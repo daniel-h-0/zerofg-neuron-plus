@@ -1,24 +1,28 @@
-# ZeroFG Neuron+ client for Android
+# Integrating Neuron+ with the ZeroFG presenter
 
-This is a local evaluation build of a generator for the [ZeroFG portable kit](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable). It takes a borrowed Device B and a trusted, connected worker endpoint. There is no app, driver, worker or background service inside the client library.
+[Overview](../../../../README.md) · [Build](../../../../BUILD.md) · [Public header](consumer.hpp) · [Working integration](../surface/session.hpp) · [Diagnostics](../../../../docs/validation.md)
 
-## Build against the same kit
+The app lends Neuron+ its existing Vulkan Device B and one connected file descriptor. A separate Android process, `owner`, talks to the compute DSP through FastRPC. It allocates and maps the shared buffers. The app receives their handles once. Frame requests then carry slot numbers and control data, so no frame payload travels through the socket.
 
-Use the Android NDK for Linux, arm64-v8a, API 33, C++20 and matching libc++ options on both sides of the callback boundary. The local test used NDK 30.0.16248370. From this source directory, run the following with a separate output directory.
+**The central rule is to poll before Post.** An accepted request reserves an image. The worker may still be writing it. There is no GPU completion semaphore for this generator. Apply [`host-poll.patch`](../host-poll.patch) to the [pinned presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/presenter) before compiling it. The patch keeps observation active during drain, brings the first check forward and gates both targeted and ordinary Post submissions. The startup and depth patches are independent experiments.
 
-```sh
-bash build_consumer.sh "$out" "$zerofg"
-```
+## Before opening a session
 
-The script checks the undefined symbols, tests a separate consumer with only the public interface and the upstream kit, and emits `consumer.hpp` and `libzerofg_hexagon.a`. Include the portable kit's headers plus its usual `xenia/ui/vulkan` header layout. Define `VK_USE_PLATFORM_ANDROID_KHR`. Link the archive into the same program as the kit's portable device implementation, Android system libraries (`android`, `log`) and C++ runtime. Match the kit's maximum MFG count of four.
+| Check | Requirement in this build |
+| --- | --- |
+| Host | Same portable kit headers and C++ runtime on both sides of the callback boundary. Set `VK_USE_PLATFORM_ANDROID_KHR` and match a maximum multiplier of four. |
+| Device | Use the app’s Vulkan loader, graphics/compute queue 0 with transfer capability, timeline semaphores and synchronization2. Keep Device B alive through teardown. |
+| External memory | Enable `VK_KHR_external_memory_fd`, `VK_EXT_external_memory_dma_buf`, `VK_EXT_queue_family_foreign` and `VK_EXT_image_drm_format_modifier` in addition to the kit’s requirements. |
+| Source | Fixed full-frame 1280×720 or 1920×1080. Choose `VK_FORMAT_R8G8B8A8_UNORM` or `VK_FORMAT_A2B10G10R10_UNORM_PACK32` to match the actual images. The first uses a copy. The second needs a blit to convert the packed channels. |
+| Output | Tightly packed linear RGBA8 with a DRM modifier. The device must support importing and sampling these images. |
+| Worker | Select the matching `owner` and `libresident_skel.so` for the height. The client selects memory flags 3 for 720p and 18 for 1080p. The owner needs a working cDSP and access to FastRPC. |
+| Channel | Pass one connected, trusted Unix `SOCK_SEQPACKET` endpoint. [`launch.hpp`](launch.hpp) shows a diagnostic socket pair, inherited across process launch. It grants no additional privileges. |
 
-**Apply `host-poll.patch` to the matching presenter source before compiling the host.** The presenter must gate Post on readiness for outputs without a GPU timeline signal. With the unpatched presenter a callback can be asked to sample a buffer the worker is still writing. The [source patch](../host-poll.patch) is one directory up. The startup and depth patches are optional timing experiments.
+[Build the client](../../../../BUILD.md#android-client) with the NDK. The archive needs the portable kit’s device implementation, its `xenia/ui/vulkan` include layout, the matching C++ runtime and Android libraries `android` and `log`. The client contains no worker, Vulkan loader or background service.
 
-## Connecting
+## Connect the callbacks
 
-1. Use the application's Vulkan loader and its own Device B. Enable timeline semaphores, synchronization2, `VK_KHR_external_memory_fd`, `VK_EXT_external_memory_dma_buf`, `VK_EXT_queue_family_foreign` and `VK_EXT_image_drm_format_modifier` in addition to the portable host kit's normal requirements. Use graphics/compute queue 0 with transfer capability. The worker supplies tightly packed linear RGBA8 buffers with an explicit modifier. Imports and blit support are verified on connection.
-2. Arrange a preconnected, trusted Unix `SOCK_SEQPACKET` endpoint with a matching worker. The worker needs a working cDSP and the matching skeleton. It owns buffer allocation, registration, mapping and cache management. Use a fresh session after a resolution change, fatal error or disconnect. The endpoint is consumed even on failure. `supports` checks options only. `open` can throw and must run during setup.
-3. The following objects are the four generation arguments to the portable kit's presenter creation function, in order. Keep the generator alive until the presenter and every reader have retired. Set the source format to match the real images. Use `VK_FORMAT_R8G8B8A8_UNORM` for RGBA8.
+The following excerpt assumes the caller already owns `device_b` and `owned_fd`. It chooses mode 38 for a first quality comparison. The defaults are mode 37, four workers and power corner 1. [`supports`](consumer.cpp) checks shape, format, mode, worker count (1–4) and corner (1–3). Only `open` attempts the handshake and imports.
 
 ```cpp
 #include "consumer.hpp"
@@ -35,10 +39,65 @@ auto release = generator->releasing();
 auto stop = generator->stopping();
 ```
 
-4. Serialize these callbacks on the presenter owner. The default path publishes finished RGBA8 images on B:0. Poll the slot until ready, sample it in shader-read layout and release it only after the last consumer retires. Treat a failed poll or fatal error as an unsuccessful batch. Never feed such an image to Post. Motion stays on Hexagon. No GPU motion fallback is provided.
-5. Optionally move the acquire into Post. Call `integrate_post()` before the first request. After a successful ready poll, call `acquire_for_post(command_buffer, synthetic_image)` before the first sampling operation. Pass its token to `acquired_by_post(token)` immediately after a successful submission on B:0. If recording was abandoned, discard that token and record the acquire again. Use this contract only when all downstream readers follow it.
-6. Stop new inputs, drain queued consumers, release all slots, retire the callbacks and call `finish()` before destroying the generator and then Device B. Treat false as an unsuccessful session. Opening and finishing can block. A stalled driver needs separate process supervision in a shipping host.
+`open` consumes the descriptor even if construction throws. Pass these four callbacks in order to the presenter's generation arguments. They capture the generator by pointer. Keep it alive, serialize callbacks on the presenter owner and retire every callback before calling `finish()`.
 
-## Evaluation limits
+## One ×4 batch
 
-The worker tested on Thor used four Hexagon workers with corner 1. The validated choices include the fast two-layer path (29), retained layers (37) and filtered motion (38). The two supported extents are 1280×720 and 1920×1080. The worker must be compiled for the chosen extent. On Thor the smaller worker uses local-memory flags 3, the larger one uses 18. Only fixed-size, consistently formatted, full-frame inputs have been tested. This is an experimental C++ interface with no stable binary compatibility promise. Do not expose the private control protocol to untrusted callers.
+Suppose A and B are the first real inputs. The presenter wants images at ¼, ½ and ¾ of the interval. The first accepted request reserves all three outputs, even if the first phase requested is the midpoint. The remaining calls for this same pair claim the corresponding slots. A [batch](../lease.hpp) has a single worker operation.
+
+```mermaid
+sequenceDiagram
+    participant P as Presenter
+    participant V as Vulkan queue B
+    participant W as Adapter thread
+    participant H as Owner and Hexagon
+    P->>V: Wait on input timelines, capture A and B
+    P->>W: Start one batch for three phases
+    V-->>W: Capture fence signals
+    W->>H: Submit source and output slot IDs
+    P->>P: Poll remains pending
+    H-->>W: Three images written and cache work complete
+    W-->>P: Batch finished
+    P->>V: Poll submits ownership acquire
+    V-->>P: Publication fence signals
+    P->>V: Ready slot can be sampled in Post
+    P->>P: Release after the final reader retires
+```
+
+This diagram shows **default publication**. The adapter thread waits for the capture fence without holding the graphics queue. The presenter's polls advance publication. A finished DSP call alone does not make the image readable on Vulkan.
+
+### Matching and reuse
+
+* Requests use distinct, nonzero source IDs, distinct images and views, shader-read-only layouts, the session extent for both physical and logical size, and one or two distinct timeline waits with nonzero values.
+* `frame_count` is the multiplier. `frame_index` ranges from 1 to `frame_count − 1`. The phase must equal `float(frame_index) / frame_count`. Compute it that way for thirds too.
+* Calls for the same pair must keep the image and view identities, factor, wait order, semaphores and values unchanged. A phase already held cannot be claimed a second time.
+* On the next pair B → C, the adapter compares the ID, image and view for B. A match lets it capture just C. A discontinuity starts a cold sequence and captures both sources. An older held output remains pinned until released.
+* The owner shares nine buffers, three for sources and six for generated images. The current adapter can lease at most six outputs. A new pair must fit all its phases at once. Do not derive a buffer index from a timestamp. Use the returned `synthetic_index`.
+
+See [lease planning](../lease.hpp), [capture commands](../commands.hpp), [the state machine](../adapter.hpp) and [buffer import](../../linear.hpp).
+
+## What a poll means
+
+| Return | `ready` | Presenter action |
+| --- | --- | --- |
+| `true` | `false` | Keep the slot and schedule another poll. No image may be sampled yet. |
+| `true` | `true` | The slot was observed. Follow the selected ownership path below. Release only after the last consumer retires. |
+| `false` | `false` | The request or session failed. Do not sample the image. Inspect `failure_stage` and follow the [failure guide](../../../../docs/validation.md#when-a-session-fails). |
+
+**Default publication** submits a separate acquire on B:0 and waits for its fence through subsequent polls. The ready image is in shader-read-only layout. This is the simplest integration.
+
+**Integrated Post** moves the acquire into the first sampling submission. Choose it only if the application controls every downstream reader.
+
+1. Call `integrate_post()` before the first request. A ready poll now confirms DSP completion. The acquire is still due.
+2. Call `acquire_for_post(command_buffer, synthetic_image)` before sampling. Keep the returned token with that recording.
+3. Immediately after successful submission on B:0, call `acquired_by_post(token)`. Do so even if later fence export fails. If recording is abandoned, discard the token and record the acquire again.
+
+See [the Post implementation](../surface/draw.hpp). A separate publication submission disappears on this path. The synchronization work remains.
+
+## Shutdown and restart
+
+Stop new inputs. Continue polling outstanding work while draining Post and later readers. Release observed leases after those readers retire. Stop the adapter and retire callbacks. Call `finish()` and check its result, then destroy the generator before Device B.
+
+`finish()` destroys Vulkan imports before the owner unmaps the slots. It keeps the Android buffer handles until the owner's closing reply. A failed release, a held slot at shutdown or a failed close invalidates the session. After a fatal error, disconnect or resolution change, establish a fresh connection. There is no automatic switch to GPU motion.
+
+Opening and finishing can block. The diagnostic launcher assumes trusted, version-matched peers. A shipping host still needs process supervision, lifecycle coordination and a way to retire pending readers if a driver stalls. The C++ interface and [wire records](wire.hpp) are experimental.

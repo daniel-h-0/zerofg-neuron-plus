@@ -1,0 +1,88 @@
+# How Neuron+ generates a frame
+
+[Overview](../README.md) · [Mode guide](#mode-guide) · [Android integration](../bench/resident/present/link/APP.md) · [Tests and diagnostics](validation.md)
+
+Start with the [desktop example](../examples/pair.cpp). Two frames, A and B, show a skyline moving left behind a stationary ring. At the midpoint the skyline should have moved 24 pixels. The ring should have moved zero. What should the interpolator do when a single patch contains **both**?
+
+Neuron+ estimates a small set of plausible motions for the patch. At each output time it checks the source pixels along each trajectory and decides which evidence to trust. A wrong motion can still leave a sharp square, a doubled edge or a missing stroke. The [worked example](../examples/README.md#reading-the-error-map) shows how to tell these apart.
+
+## Follow a pair
+
+The scalar path in [`Work::run`](../bench/resident/adaptive/pipeline.h) is the easiest place to read the algorithm. The [Hexagon worker](../bench/resident/worker.cpp) schedules the same stages across HVX vector threads, with a different memory schedule at 1080p. The current backend uses integer arithmetic and explicit matching rules. It needs no learned weights or inference runtime.
+
+| Stage | What happens once for the pair | What to inspect |
+| --- | --- | --- |
+| Prepare | Reduce each incoming image to quarter- and eighth-resolution luma. Keep full-resolution color for later checks. | [`engine.h`](../bench/resident/engine.h), [`pyramid.h`](../bench/resident/adaptive/pyramid.h) |
+| Classify | Test for a duplicate or a global exposure change. For a moving pair, classify a possible cut after matching. | [`transition.h`](../bench/resident/adaptive/transition.h) |
+| Match | Estimate displacement on a 32×32 grid, then refine promising moves against full-resolution samples. | [`refine.h`](../bench/resident/adaptive/refine.h) |
+| Choose | Collect neighboring votes and, in recent modes, compare the original field with one centered on the motion midpoint. | [`consensus.h`](../bench/resident/adaptive/consensus.h), [`midpoint.h`](../bench/resident/adaptive/midpoint.h), [`overlap.h`](../bench/resident/adaptive/overlap.h) |
+| Render | Reuse these decisions across the batch. Compute sample positions, visibility and color separately at each requested time. | [`warp.h`](../bench/resident/adaptive/warp.h), [`stagger.h`](../bench/resident/adaptive/stagger.h) |
+
+### 1. Find moves worth testing
+
+A 32×32 patch occupies just 4×4 samples on the eighth-resolution grid. The wide search tests 421 displacements. It searches densely near zero and skips alternating positions farther out. The maximum horizontal reach is 192 full-resolution pixels and the maximum vertical reach is 64. At the largest vertical displacements the horizontal range narrows.
+
+The cost checks the patch at its original location in A against a shifted patch in B, and also checks the original B location against a reverse shift in A. This helps avoid a cheap match between two unrelated flat areas. A small penalty favors shorter moves. The order of candidates resolves ties consistently.
+
+Full-resolution refinement starts from the center tile and its left, right, upper and lower neighbors. It keeps zero motion as a competitor. When a match needs refinement, the search tries horizontal and vertical steps of 4, 2 and 1 pixels. A strong stationary match can bypass that work.
+
+### 2. Decide whether the patch contains two motions
+
+A vote counts repeated **displacements**, not similar colors. The initial vote uses a 5×5 neighborhood clipped at the frame edges. If it has no clear winner, the component-wise median of the center and four neighbors suppresses isolated bad vectors. A larger vote can supply a second layer when both motions recur. A stationary layer can still hide a moving one.
+
+The distinction matters on the ring. The skyline may win most of the votes and still be the wrong source for a thin arc. Mode 37 retains the original two-layer decision when midpoint correction would erase it. Mode 38 can merge nearby motions when the raw matches are uniformly weak. A convincing local match prevents that merge.
+
+A single 32×32 grid can leave a visible seam. The staggered path evaluates a second grid offset by 16 pixels on each axis. Near a seam, the other grid has a better-centered view. Both predictions read the real inputs, so the result does not depend on the order in which adjacent output tiles finish.
+
+### 3. Place the samples at the requested time
+
+For a point `p` in the output, displacement `v` from A to B and time `t` between 0 and 1, the basic trajectory reads A at `p − t·v` and B at `p + (1 − t)·v`. Edge clamping, visibility and the stationary checks can change what survives in the output. The skyline moves left, so its horizontal displacement is −48.
+
+| Factor | Generated times | Skyline positions relative to A | If a cut is detected |
+| --- | --- | --- | --- |
+| ×2 | ½ | −24 px | A |
+| ×3 | ⅓, ⅔ | −16, −32 px | A, B |
+| ×4 | ¼, ½, ¾ | −12, −24, −36 px | A, A, B |
+
+A ×4 call has **three** outputs. The two real frames stay with the presenter. Thirds have their own sampling and rounding rules. Substituting the nearest quarter changes both where the sample comes from and how much it contributes.
+
+At a foreground edge, one endpoint can reveal a background pixel while the other hides it. The renderer compares endpoint agreement, the alternative motion and the unwarped samples. [Stationary-stroke checks](../bench/resident/adaptive/occlusion.h) can flag a sampling footprint that touches a fixed overlay even when its center misses the stroke.
+
+## Special cases
+
+* **No change.** A cheap luma test can propose a duplicate. The worker compares the full pixel data before copying A into every generated slot.
+* **Exposure change.** If the sampled luminance changes consistently across a stationary image, the worker blends at fixed coordinates. This avoids inventing motion during a fade.
+* **Scene cut.** Poor coarse and fine matches, too few coherent neighbors and no convincing exposure explanation can trigger a cut. The renderer repeats the nearest endpoint, with ties going to A. From mode 42, a camera-motion check can veto a proposed cut.
+* **Two translating surfaces.** Mode 43 can branch after coarse search. [`Sheets`](../bench/resident/adaptive/sheets.h) tests an opaque translating foreground and a second background motion on separate sample sets. Repeated patterns can admit several shifts, so the masks must agree across source coordinates. The background can still cut while the foreground survives. Weak fits return to local motion. A valid pair can have `separated=0`.
+
+## Mode guide
+
+Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). The branches below describe this revision. For a useful comparison, hold input frames, factor, device and driver fixed.
+
+| Modes | What changes | Useful comparison |
+| --- | --- | --- |
+| 24–26 | Early overlap variants with different sampling choices. | Baselines for edge blending. |
+| 27–32 | Duplicate and fade shortcuts. Odd modes draw from the local plan, even modes use neighboring overlap. Vote radius rises at 29 and again at 31. | **29** is the light two-layer option in the loaded replay. |
+| 33–36 | Modes 33–35 use the offset grid. Midpoint correction starts at 35. Mode 36 keeps correction with a single drawing grid. | Compare 35 and 36 to isolate the drawing path. |
+| **37** | Combines raw and corrected votes to retain a second layer. Uses the offset grid. | Client default and [GPU contention baseline](../RESULTS.md). |
+| **38** | Merges close, weakly supported motion alternatives and changes fractional rounding. | Start here for general image-quality evaluation. |
+| 39 | Tests stationary edges during synthesis. | Compare the crosshair against 38. |
+| 40 | Shares a stationary-stroke map across phases and revisits background motion near those strokes. | Thin rules, small text and stationary overlays. |
+| 41 | Adjusts how the main and offset grid predictions blend. | Compare seams at 16- and 32-pixel intervals. |
+| 42 | Checks for camera motion before accepting a proposed cut. | Fast pans versus genuine changes of scene. |
+| 43 | Adds the optional global two-surface fit. | Compare with 42 and record `separated` and `cut`. |
+
+## Why 1080p uses a different schedule
+
+The supported resolutions share the estimator. Their full-resolution working sets differ. Each RGBA8 row costs four bytes per pixel. VTCM is fast local memory on the DSP. Its working storage is separate from the shared Android image buffers.
+
+| Worker | Two full source images | Local pixel storage | Client flags |
+| --- | ---: | ---: | ---: |
+| 1280×720 | 7,372,800 bytes | Two full sources | 3 |
+| 1920×1080 | 16,588,800 bytes | Two 520-row windows, 7,987,200 bytes total | 18 |
+
+Both configurations also place the two eighth-resolution levels in local memory. At 720p, reusing a Vulkan source across pairs still allows the DSP to reload its pixels into local memory. The default does not assume that local pixels survive a power transition.
+
+At 1080p, [`Bands`](../bench/resident/adaptive/bands.h) keeps overlapping source rows as the window advances. The extra rows cover motion, neighboring votes and visibility checks beyond the output stripe. Grid coordinates stay global. The renderer writes into the final shared planes. If the completed motion field indicates a cut, it replaces the speculative output before publishing anything.
+
+If an artifact appears only at 1080p, compare the whole-frame scalar result with [`check_bands.cpp`](../bench/resident/adaptive/check_bands.cpp) before changing the estimator. A 32-pixel edge in both outputs and a discontinuity at a moving window boundary point to different code paths.

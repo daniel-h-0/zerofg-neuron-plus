@@ -1,42 +1,54 @@
 # ZeroFG Neuron+
 
-An experimental Qualcomm Hexagon backend for [ZeroFG’s portable presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable). The goal is to leave more GPU time for the game while delivering ×2, ×3 or ×4 frame generation.
+**Frame generation on Qualcomm Hexagon for [ZeroFG’s portable presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable).** Neuron+ moves motion estimation and image synthesis onto the v73 HVX vector units so the game has more GPU time. Vulkan captures the inputs, synchronizes ownership, postprocesses and presents the results.
 
-**Both motion estimation and image synthesis run on Hexagon.** The current implementation uses integer image processing on the v73 HVX vector units. Vulkan still handles input capture, synchronization, postprocessing and presentation. The estimator is independent of ReallyZero, which serves as the GPU baseline.
+[Try the example](#try-it-on-a-desktop) · [How it works](docs/algorithm.md) · [Build for Android](BUILD.md) · [Integrate](bench/resident/present/link/APP.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
-## Start here
+The estimator uses integer image processing and explicit motion and visibility decisions. It needs no trained weights. ReallyZero is the GPU reference for comparisons. The current code is an experimental backend and test harness for collaborators.
 
-**[Try the visual example](examples/README.md)** to see where a thin stationary overlay breaks up against a moving skyline. You can also supply two of your own frames. The viewer runs locally.
+| Supported in this snapshot | Details |
+| --- | --- |
+| Output cadence | ×2, ×3 and ×4, producing one, two or three intermediate images per source pair |
+| Image sizes | 1280×720 and 1920×1080, with a separate worker build for each |
+| Android boundary | A borrowed Vulkan device, a separate FastRPC owner and linear RGBA8 output buffers |
+| Hardware evidence | AYN Thor with DD-Turnip 1.2.0, 1.4.2 and 1.5.0. Other device and driver combinations need qualification. |
 
-On Linux or WSL with Bash and a C++17 compiler, run the host tests from this checkout.
+## Try it on a desktop
+
+The example generates a moving skyline behind a stationary overlay. It gives the estimator just the two endpoints, then compares its predictions against the withheld intermediate images. Run from the repository root on Linux or WSL with a C++17 compiler. The example needs no Android device or SDK.
 
 ```sh
-bash check.sh
+mkdir -p build
+g++ -std=c++17 -O2 examples/pair.cpp -o build/pair
+build/pair 38 4 build/filtered
+build/pair 40 4 build/strokes
 ```
 
-These exercise motion, occlusion, scene cuts, the rolling 1080p window, output ordering and worker disconnects using generated inputs. No phone or Qualcomm SDK is needed.
+Open `build/filtered/index.html` and `build/strokes/index.html`. Compare phase 2/4 at the center of the ring and along the ticks below it. Use a fresh output directory for every run. The [example guide](examples/README.md) also explains how to use your own frame pair.
 
-| To review | Start with |
-| --- | --- |
-| The boundary with ZeroFG | [Four callbacks and buffer lifetimes](bench/resident/present/link/APP.md) · [public header](bench/resident/present/link/consumer.hpp) |
-| A required presenter change | [Readiness patch](bench/resident/present/host-poll.patch) · [why polling matters](BUILD.md#presenter) |
-| How an image gets made | [Pair pipeline](bench/resident/adaptive/pipeline.h) · [coarse search](bench/resident/adaptive/pyramid.h) · [layer selection](bench/resident/adaptive/consensus.h) · [warp](bench/resident/adaptive/warp.h) |
-| How the DSP fits the work in memory | [Worker](bench/resident/worker.cpp) · [band processing](bench/resident/adaptive/bands.h) · [buffer owner](bench/resident/present/link/owner.cpp) |
-| What we have measured | [Throughput, error and open questions](RESULTS.md) |
-| Building for Android | [Build the client, worker or full harness](BUILD.md) |
+**Why inspect individual tiles?** In this example the mean absolute RGB error across the full midpoint image moves from 0.955 to 0.948 on a 0–255 scale. One tile beside the crosshair goes from 120 large misses to 18. The chart counts pixels off by at least 32 in any RGB channel within a fixed region around the overlay.
 
-## One frame pair
+![Midpoint error counts in the same 110 tiles around the overlay. Mode 38 has 2,076 large misses. Mode 40 has 1,919.](docs/skyline.svg)
 
-1. The app borrows ZeroFG’s Vulkan Device B. A separate process owns FastRPC and shares its linear image buffers with the app at setup.
-2. Once the two source images are ready, the worker estimates their motion. It reuses the pyramid and trajectory decisions across the requested timestamps. A ×4 request produces three different intermediate images.
-3. The worker writes directly into the leased output buffers. A completed poll lets the presenter acquire them for sampling. The last reader releases each slot before reuse.
+[Reproduce the chart and read its limits](examples/README.md#reading-the-error-map) · [See how the estimator treats stationary strokes](docs/algorithm.md#mode-guide)
 
-For a first comparison, try **mode 38** at 720p. Mode 29 is a lighter option, mode 37 is the measured offload baseline and mode 43 tests a more specialized two-surface model. The [client](bench/resident/present/link/consumer.hpp) defaults to 37. These numbers identify experiments and can change.
+## What runs where
 
-## Where feedback would help
+1. **Vulkan** waits for the real inputs. It captures A and B on a new sequence and only C when the next pair reuses B.
+2. **Hexagon** estimates motion for the pair. At ×4 it samples the trajectories at ¼, ½ and ¾ and writes three output images into shared buffers.
+3. **The presenter** polls for completion, acquires the images for sampling and releases each slot after its last reader retires. The [polling patch](BUILD.md#presenter) is required.
 
-* Is there a cleaner way for the presenter to express completion without a GPU timeline signal, including during drain?
-* Which clips best expose a failure when a thin HUD stroke sits over two independently moving surfaces? A pair of real frames and a withheld middle frame are particularly useful.
-* How should the host choose between extra filtering and a shorter frame budget?
+Two prior experiments motivate this work. With **mode 37** generating frames on Thor, a competing GPU job completed 12.9–43.7% more work across the six tested settings. With **mode 38**, mean RGB error on 135 recorded game cases was 2.613 versus ReallyZero’s 2.615. The throughput figures measure the second job. The small quality difference varies by clip and multiplier. [Read the methods and limitations](RESULTS.md) before extrapolating to gameplay.
 
-This is a private working tree for collaboration. It contains source and tests. Device setup, drivers, SDKs, recordings and prebuilt libraries are external. See [upstream credit and licensing](NOTICE.md).
+## Where to start contributing
+
+| Goal | First stop | Check |
+| --- | --- | --- |
+| Improve motion, occlusion or HUD stability | [Walk through a pair](docs/algorithm.md) and [compare modes](docs/algorithm.md#mode-guide) | `bash examples/check.sh` and `bash check.sh` |
+| Integrate the generator with the host | [Build the client](BUILD.md#android-client) and review the [callback lifecycle](bench/resident/present/link/APP.md) | Verify polling, reader retirement and clean shutdown |
+| Optimize DSP memory use | [720p vs 1080p](docs/algorithm.md#why-1080p-uses-a-different-schedule) and [band processing](bench/resident/adaptive/bands.h) | Compare whole-frame and windowed output at both heights |
+| Measure offload or investigate a failed run | [Replay and diagnostics](docs/validation.md) | Report driver, timing window, delivered images and failure cases |
+
+The most useful feedback now is a difficult frame pair with an exact failing phase, a simpler way to represent completion in the presenter, or a matched workload comparison with real frame delivery counts.
+
+SDKs, drivers, binaries and recordings are external. See [upstream credit and licensing](NOTICE.md).

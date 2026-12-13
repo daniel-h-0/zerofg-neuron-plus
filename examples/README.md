@@ -1,28 +1,85 @@
 # Frame pair example
 
-This runs the scalar C++ reference on a desktop. The built-in scene makes it easy to reproduce a visual problem without exchanging a recording. A high-contrast skyline scrolls 48 pixels behind a thin stationary overlay. Only the two endpoints go to the estimator.
+[Overview](../README.md) · [Pair source](pair.cpp) · [Mode guide](../docs/algorithm.md#mode-guide) · [Device testing](../docs/validation.md)
 
-From the repository root, run the following on Linux or WSL.
+This runs the scalar C++ reference on a desktop. The built-in scene makes a local failure reproducible without exchanging a game recording. A high-contrast skyline scrolls 48 pixels behind a stationary overlay. Only the endpoints go to the estimator.
+
+## Run it
+
+From the repository root on Linux or WSL, use a C++17 compiler.
 
 ```sh
 mkdir -p build
 g++ -std=c++17 -O2 examples/pair.cpp -o build/pair
 build/pair 38 4 build/filtered
+build/pair 40 4 build/strokes
 build/pair 43 4 build/surfaces
 ```
 
-Open each output directory’s `index.html` locally. Each row shows the generated frame, the true intermediate view and absolute per-channel error amplified four times. Click any picture for the native size. Inspect the top of the ring, the building edges crossing it and the short ticks below. A low full-frame error can hide a very visible local mistake.
+Open each output directory’s `index.html` locally. Each row shows the generated frame, the true intermediate view and absolute per-channel error amplified four times. Click a picture to inspect the native resolution. Each run needs a **new** directory with an existing parent.
 
-The console reports whether the scene-cut detector fired and whether the specialized two-surface fit was accepted. Selecting mode 43 enables the test. A result of `separated=0` means the ordinary path handled this pair.
+The console prints the resolution, mode, multiplier and two flags, followed by the mean absolute error (MAE) for each generated phase. `cut=1` means the renderer repeated the nearest endpoint. `separated=1` means the two-surface model was accepted. Mode 43 enables that test and can still report `separated=0`.
 
-## Try a real pair
+## Reading the error map
+
+Look at the top of the ring, the building edges crossing it and the short ticks below. Black in the difference view means agreement with the reference. Bright marks show where the prediction missed. A rectangular edge can reflect a shared motion decision. Its shape alone cannot identify a hardware fault.
+
+![Large misses in 32 by 32 tiles around the overlay, comparing modes 38 and 40. Six tiles have different counts.](../docs/skyline.svg)
+
+These numbers come from the built-in **720p ×4** example. The three MAE columns cover the entire image. Both count columns refer to the midpoint. A large miss is a pixel whose absolute error reaches 32 in at least one RGB channel.
+
+| Mode | ¼ MAE | ½ MAE | ¾ MAE | Large misses in frame | In overlay region |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 29 | 0.903804 | 0.981280 | 0.599182 | 7,851 | 2,138 |
+| 37 | 0.875060 | 0.955119 | 0.580812 | 7,831 | 2,076 |
+| 38 | 0.875041 | 0.955119 | 0.580804 | 7,831 | 2,076 |
+| 39 | 0.868694 | 0.950731 | 0.579972 | 7,728 | 1,973 |
+| 40 | 0.866989 | 0.948181 | 0.576266 | 7,674 | 1,919 |
+| 41–43 | 0.867000 | 0.948167 | 0.576269 | 7,674 | 1,919 |
+
+The crosshair tile already improves in **mode 39**. Mode 40 saves 54 more large misses across the region compared with 39. The final three modes have identical metrics here. Mode 43 reports `separated=0`, so this scene cannot establish whether its two-surface fit helps. [`check_sheets.cpp`](../bench/resident/adaptive/check_sheets.cpp) includes positive and negative cases for that branch.
+
+### Reproduce the counts
+
+1. Compare `frame-2.bmp` with `reference-2.bmp` in the same output directory. Use the two unscaled images. The displayed `error-2.bmp` multiplies each difference by four and clips it at 255.
+2. For MAE, sum the absolute channel differences and divide by `1280 × 720 × 3`. For a large miss, count the pixel once if its largest absolute channel difference is at least 32.
+3. Starting at the top left with zero-based coordinates, take `480 ≤ x < 800` and `192 ≤ y < 544`. Split this region into ten columns and eleven rows of 32×32 pixels. The rectangle includes background visible through and around the overlay.
+4. Sum the misses in each tile. The tile beginning at `(608, 352)` has 120 misses in mode 38 and 18 in mode 40. The white outlines mark all six tiles whose counts changed.
+
+To print the two grids with Python 3, run this after the builds above. The [example writer](pair.cpp) uses a 54-byte header followed by top-down BGR rows with no padding at 720p. This snippet assumes exactly that layout.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+
+for name in ("filtered", "strokes"):
+    folder = Path("build") / name
+    a, b = [(folder / (stem + "-2.bmp")).read_bytes()[54:]
+            for stem in ("frame", "reference")]
+    assert len(a) == len(b) == 1280 * 720 * 3
+    grid = [[0] * 10 for _ in range(11)]
+    for y in range(192, 544):
+        for x in range(480, 800):
+            i = 3 * (1280*y + x)
+            if max(abs(a[i+c] - b[i+c]) for c in range(3)) >= 32:
+                grid[(y-192)//32][(x-480)//32] += 1
+    print(name, sum(map(sum, grid)), "large misses")
+    for row in grid:
+        print(" ".join(f"{value:3}" for value in row))
+PY
+```
+
+No full tile reaches the [dense-tile threshold](../RESULTS.md) of 256 misses on this midpoint. That metric alone would hide the change. The skyline is one controlled example. Its ordering of modes need not carry over to game footage.
+
+## Try your own pair
 
 ```sh
 build/pair 38 3 build/my-pair earlier.rgba later.rgba
 ```
 
-* Supply a mode from 24 through the [current maximum](../bench/resident/adaptive/modes.h), a factor from 2 through 4 and a **new** output directory. The parent directory must already exist.
+* Supply a mode from 24 through the [current maximum](../bench/resident/adaptive/modes.h), a factor from 2 through 4 and a new output directory.
 * Each input is exactly one opaque, tightly packed, top-down RGBA8 frame without headers or row padding. The default size is 1280×720 (3,686,400 bytes per input). For 1920×1080 (8,294,400 bytes), compile with `-DRESIDENT_HEIGHT=1080`.
-* The output contains `a.bmp`, `b.bmp` and `frame-1.bmp` through `frame-(factor-1).bmp` in time order. RGB previews omit alpha. For a real pair there is no known intermediate image, so no score or heatmap is shown.
+* The viewer writes `a.bmp`, `b.bmp` and `frame-1.bmp` through `frame-(factor-1).bmp` in time order. RGB previews omit alpha. With two supplied inputs there is no known intermediate image, so no score or heatmap is shown.
+* For a quality comparison, keep an evenly timed sequence. For example, at ×3 pass frames 0 and 3 as inputs and independently compare the generated frames to held-out frames 1 and 2. Note any uneven timestamps.
 
-Run `bash examples/check.sh` to check the demo and raw-input handling. The example initializes a new pair each time. It does not test streaming history, Hexagon speed or Vulkan synchronization.
+Run `bash examples/check.sh` to check the demo and raw-input handling. The example initializes a new pair each time. It cannot measure streaming history, Hexagon speed or Vulkan synchronization.
