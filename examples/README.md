@@ -1,6 +1,6 @@
 # Frame pair example
 
-[Overview](../README.md) · [Pair source](pair.cpp) · [Mode guide](../docs/algorithm.md#mode-guide) · [Device testing](../docs/validation.md)
+[Overview](../README.md) · [Pair source](pair.cpp) · [Mode guide](../docs/algorithm.md#mode-guide) · [Device testing](../docs/validation.md) · [Gameplay demos](gameplay.md)
 
 This runs the scalar C++ reference on a desktop. The built-in scene makes a local failure reproducible without exchanging a game recording. A high-contrast skyline scrolls 48 pixels behind a stationary overlay. Only the endpoints go to the estimator.
 
