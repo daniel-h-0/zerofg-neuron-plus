@@ -6,6 +6,8 @@ An experimental Qualcomm Hexagon backend for [ZeroFG’s portable presenter](htt
 
 ## Start here
 
+**[Try the visual example](examples/README.md)** to see where a thin stationary overlay breaks up against a moving skyline. You can also supply two of your own frames. The viewer runs locally.
+
 On Linux or WSL with Bash and a C++17 compiler, run the host tests from this checkout.
 
 ```sh
