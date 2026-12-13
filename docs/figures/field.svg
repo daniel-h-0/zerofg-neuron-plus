@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="812" viewBox="0 0 1080 812" role="img" aria-labelledby="title desc">
+  <title id="title">The estimator finds the skyline before the vote</title>
+  <desc id="desc">All 920 refined displacements from the 720p skyline in mode 38. Most building and ground tiles match the 48-pixel pan. Much of the smooth upper sky matches at zero. Other moves cluster around roofs and the stationary ring, outlined in white.</desc>
+  <defs>
+    <path id="fiveRows" d="M0 1H40M0 2H40M0 3H40M0 4H40M0 5H40"/>
+    <path id="fiveColumns" d="M0 0V23M1 0V23M2 0V23M3 0V23M4 0V23"/>
+    <g id="tenColumns"><use xlink:href="#fiveColumns"/><use xlink:href="#fiveColumns" x="5"/></g>
+  </defs>
+  <rect width="1080" height="812" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="33" font-weight="bold">What each tile picked before the vote</text>
+    <text x="42" y="99" font-size="22" fill="#bdd0e5">Mode 38 · 40 columns by 23 rows · white outline marks the fixed ring</text>
+    <!-- Each local unit covers one 32-pixel tile. The bottom row has 16 image lines. -->
+    <g transform="translate(60 130) scale(24)">
+      <rect width="40" height="23" fill="#83efd1"/>
+      <rect width="40" height="4" fill="#3c6590"/>
+      <g stroke-width="1" fill="none" stroke-linecap="butt">
+        <!-- Zero displacement -->
+        <path stroke="#3c6590" d="
+          M2 4.5H18 M22 4.5H38
+          M2 5.5H3 M7 5.5H18 M23 5.5H27 M32 5.5H38
+          M2 6.5H3 M9 6.5H18 M24 6.5H25 M29 6.5H30 M33 6.5H38
+          M2 7.5H3 M10 7.5H11 M15 7.5H18 M24 7.5H25 M33 7.5H38
+          M2 8.5H3 M10 8.5H11 M17 8.5H18 M24 8.5H25 M37 8.5H38
+          M10 9.5H11 M23 9.5H25 M32 9.5H33
+          M10 10.5H11 M23 10.5H25 M32 10.5H33
+          M10 11.5H11 M32 11.5H33 M32 12.5H33"/>
+        <!-- Other displacements -->
+        <path stroke="#ffb36f" d="
+          M1 4.5H2 M20 4.5H22
+          M22 5.5H23 M28 5.5H29 M31 5.5H32
+          M32 6.5H33
+          M14 7.5H15 M18 7.5H21 M31 7.5H32
+          M15 8.5H17 M23 8.5H24 M35 8.5H37
+          M2 9.5H3 M15 9.5H16 M17 9.5H18 M37 9.5H38
+          M22 10.5H23
+          M12 11.5H13 M18 11.5H19 M27 11.5H28
+          M10 12.5H11 M15 12.5H16 M22 12.5H23
+          M15 13.5H16 M17 13.5H19 M21 13.5H22 M24 13.5H25 M32 13.5H33
+          M18 14.5H20 M23 14.5H24 M16 15.5H18 M22 15.5H23 M7 16.5H8
+          M0 22.5H1 M7 22.5H8"/>
+      </g>
+      <g fill="none" stroke="#0d1929" stroke-width=".09">
+        <use xlink:href="#fiveRows"/><use xlink:href="#fiveRows" y="5"/>
+        <use xlink:href="#fiveRows" y="10"/><use xlink:href="#fiveRows" y="15"/>
+        <use xlink:href="#tenColumns"/><use xlink:href="#tenColumns" x="10"/>
+        <use xlink:href="#tenColumns" x="20"/><use xlink:href="#tenColumns" x="30"/>
+        <path d="M0 21H40M0 22H40"/>
+        <rect width="40" height="23"/>
+        <circle cx="20" cy="11.25" r="3.8" stroke-width=".32"/>
+        <circle cx="20" cy="11.25" r="3.8" stroke-width=".15" stroke="#ffffff"/>
+      </g>
+    </g>
+    <g font-size="23">
+      <rect x="60" y="718" width="23" height="23" rx="3" fill="#83efd1"/>
+      <text x="99" y="738">619 moved 48 px left</text>
+      <rect x="407" y="718" width="23" height="23" rx="3" fill="#3c6590"/>
+      <text x="446" y="738">258 chose zero</text>
+      <rect x="721" y="718" width="23" height="23" rx="3" fill="#ffb36f"/>
+      <text x="760" y="738">43 chose other shifts</text>
+    </g>
+    <text x="60" y="782" font-size="21" fill="#bdd0e5">In the smooth sky, a horizontal shift and no motion can give the same match.</text>
+  </g>
+</svg>

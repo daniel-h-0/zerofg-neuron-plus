@@ -26,6 +26,10 @@ Look at the top of the ring, the building edges crossing it and the short ticks 
 
 ![Large misses in 32 by 32 tiles around the overlay, comparing modes 38 and 40. Six tiles have different counts.](../docs/skyline.svg)
 
+In the sixth row, follow **120 → 18**. [Zoom in on this tile](../docs/figures/pixels.svg) to see the shape of those errors. Its upper-left pixel is `(608, 352)`. The [motion map](../docs/figures/field.svg) shows the estimator’s earlier choice at column 19, row 11, counting from zero across the full frame.
+
+To inspect that choice in [`pair.cpp`](pair.cpp), stop just after `work.run()` in mode 38 and read `state->fine[11][19]`. This tile picked `(-48, 0)`, the background motion. The map groups the `(x, y)` components of each entry into `(-48, 0)`, `(0, 0)` and everything else. Later votes and pixel checks can change which source samples reach the output.
+
 These numbers come from the built-in **720p ×4** example. The three MAE columns cover the entire image. Both count columns refer to the midpoint. A large miss is a pixel whose absolute error reaches 32 in at least one RGB channel.
 
 | Mode | ¼ MAE | ½ MAE | ¾ MAE | Large misses in frame | In overlay region |

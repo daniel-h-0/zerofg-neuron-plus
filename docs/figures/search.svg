@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="600" viewBox="0 0 1080 600" role="img" aria-labelledby="title desc">
+  <title id="title">The wide search tests 421 possible moves</title>
+  <desc id="desc">Each dot marks a candidate displacement. The inner 15 by 9 rectangle is dense. Samples outside it alternate in a checkerboard. The outer two rows on each side have a shorter reach.</desc>
+  <defs>
+    <!-- Eight-pixel units. Sparse rows have a two-unit pitch. -->
+    <circle id="mark" r=".228"/>
+    <g id="four">
+      <use xlink:href="#mark"/><use xlink:href="#mark" x="2"/>
+      <use xlink:href="#mark" x="4"/><use xlink:href="#mark" x="6"/>
+    </g>
+    <g id="eight"><use xlink:href="#four"/><use xlink:href="#four" x="8"/></g>
+    <g id="odd">
+      <use xlink:href="#eight" x="-23"/><use xlink:href="#eight" x="-7"/><use xlink:href="#eight" x="9"/>
+    </g>
+    <g id="even"><use xlink:href="#odd" x="-1"/><use xlink:href="#mark" x="24"/></g>
+    <g id="dense">
+      <use xlink:href="#eight" x="-7"/><use xlink:href="#four" x="-6"/>
+      <use xlink:href="#mark" x="2"/><use xlink:href="#mark" x="4"/><use xlink:href="#mark" x="6"/>
+    </g>
+    <g id="upper">
+      <use xlink:href="#eight" x="-8" y="-8"/><use xlink:href="#mark" x="8" y="-8"/>
+      <use xlink:href="#eight" x="-7" y="-7"/>
+      <use xlink:href="#even" y="-6"/><use xlink:href="#odd" y="-5"/>
+      <use xlink:href="#even" y="-4"/><use xlink:href="#odd" y="-3"/>
+      <use xlink:href="#even" y="-2"/><use xlink:href="#odd" y="-1"/>
+    </g>
+  </defs>
+  <rect width="1080" height="600" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="33" font-weight="bold">The wide search tests 421 possible moves</text>
+    <text x="42" y="99" font-size="22" fill="#bdd0e5">Each dot is a shift from A to B. One grid step equals 8 full-resolution pixels.</text>
+    <g transform="translate(576 293) scale(18)">
+      <path d="M-24 0H24M0-8V8M-16-6V6M16-6V6M-8-8V8M8-8V8" fill="none" stroke="#405773" stroke-width=".075"/>
+      <rect x="-7.5" y="-4.5" width="15" height="9" fill="#183e45" rx=".25"/>
+      <g fill="#83b8fc">
+        <use xlink:href="#upper"/><use xlink:href="#even"/><use xlink:href="#upper" transform="scale(1 -1)"/>
+        <g fill="#83efd1">
+          <use xlink:href="#dense" y="-4"/><use xlink:href="#dense" y="-3"/><use xlink:href="#dense" y="-2"/>
+          <use xlink:href="#dense" y="-1"/><use xlink:href="#dense"/><use xlink:href="#dense" y="1"/>
+          <use xlink:href="#dense" y="2"/><use xlink:href="#dense" y="3"/><use xlink:href="#dense" y="4"/>
+        </g>
+      </g>
+      <circle r=".4" fill="#ffb36f"/>
+    </g>
+    <g font-size="20" fill="#bdd0e5">
+      <g text-anchor="end">
+        <text x="95" y="156">−64</text><text x="95" y="228">−32</text><text x="95" y="300">0</text>
+        <text x="95" y="372">+32</text><text x="95" y="444">+64</text>
+      </g>
+      <g text-anchor="middle">
+        <text x="144" y="485">−192</text><text x="288" y="485">−128</text><text x="432" y="485">−64</text>
+        <text x="576" y="485">0</text><text x="720" y="485">+64</text><text x="864" y="485">+128</text>
+        <text x="1008" y="485">+192</text>
+      </g>
+    </g>
+    <path d="M42 516H1038" stroke="#3c536c"/>
+    <g font-size="22">
+      <circle cx="54" cy="554" r="7" fill="#83efd1"/><text x="74" y="561">135 dense samples</text>
+      <circle cx="390" cy="554" r="7" fill="#83b8fc"/><text x="410" y="561">286 outer samples</text>
+      <circle cx="740" cy="554" r="8" fill="#ffb36f"/><text x="760" y="561">Zero, in the dense set</text>
+    </g>
+  </g>
+</svg>

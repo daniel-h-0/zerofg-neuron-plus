@@ -4,6 +4,10 @@
 
 [Try the example](#try-it-on-a-desktop) · [How it works](docs/algorithm.md) · [Build for Android](BUILD.md) · [Integrate](bench/resident/present/link/APP.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+![An exploded view of three sources of motion. A train passes in front of a city while a heads-up display stays fixed.](docs/figures/layers.svg)
+
+**Which way should a pixel move?** The train can cross the skyline while the heads-up display (HUD) stays still. Neuron+ receives two flat images. It has to infer which motion to follow where the layers meet. The illustration separates them so you can see the problem.
+
 The estimator uses integer image processing and explicit motion and visibility decisions. It needs no trained weights. ReallyZero is the GPU reference for comparisons. The current code is an experimental backend and test harness for collaborators.
 
 | Supported in this snapshot | Details |
@@ -26,11 +30,13 @@ build/pair 40 4 build/strokes
 
 Open `build/filtered/index.html` and `build/strokes/index.html`. Compare phase 2/4 at the center of the ring and along the ticks below it. Use a fresh output directory for every run. The [example guide](examples/README.md) also explains how to use your own frame pair.
 
-**Why inspect individual tiles?** In this example the mean absolute RGB error across the full midpoint image moves from 0.955 to 0.948 on a 0–255 scale. One tile beside the crosshair goes from 120 large misses to 18. The chart counts pixels off by at least 32 in any RGB channel within a fixed region around the overlay.
+**Why inspect individual tiles?** The mean absolute RGB error across the full midpoint barely changes, from 0.955 to 0.948 on a 0–255 scale. In one 32×32 tile the difference is easy to spot.
 
-![Midpoint error counts in the same 110 tiles around the overlay. Mode 38 has 2,076 large misses. Mode 40 has 1,919.](docs/skyline.svg)
+![The fixed crosshair is on the right. Mode 38 leaves a cross of errors to the left. Mode 40 cuts the tile’s large errors from 120 pixels to 18.](docs/figures/pixels.svg)
 
-[Reproduce the chart and read its limits](examples/README.md#reading-the-error-map) · [See how the estimator treats stationary strokes](docs/algorithm.md#mode-guide)
+The left panel shows the known midpoint. The other two overlay large misses on that same reference. The error cross sits **24 pixels left** of the real stroke, exactly how far the skyline has moved by this point. Mode 40 suppresses most of the ghost. The thin mark at the top still appears in both maps.
+
+[Inspect all 110 tiles and reproduce the counts](examples/README.md#reading-the-error-map) · [See how the estimator treats stationary strokes](docs/algorithm.md#mode-guide)
 
 ## What runs where
 
@@ -50,5 +56,7 @@ Two prior experiments motivate this work. With **mode 37** generating frames on 
 | Measure offload or investigate a failed run | [Replay and diagnostics](docs/validation.md) | Report driver, timing window, delivered images and failure cases |
 
 The most useful feedback now is a difficult frame pair with an exact failing phase, a simpler way to represent completion in the presenter, or a matched workload comparison with real frame delivery counts.
+
+**Documentation artwork.** Edit the [SVG figures](docs/figures/) and [tile chart](docs/skyline.svg) directly. Keep image-generator output and rendered previews out of the repository. For measurements, include the inputs and settings so another contributor can check the figure.
 
 SDKs, drivers, binaries and recordings are external. See [upstream credit and licensing](NOTICE.md).

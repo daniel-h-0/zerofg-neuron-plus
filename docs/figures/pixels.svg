@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="578" viewBox="0 0 1080 578" role="img" aria-labelledby="title desc">
+  <title id="title">A second crosshair shows up in the error map</title>
+  <desc id="desc">A 32 by 32 tile starting at pixel 608, 352 in the skyline midpoint. The reference has a mint crosshair edge at the right. Mode 38 has a cross-shaped group of errors 24 pixels to its left. Most disappear in mode 40. Both maps retain six misses near a lit window.</desc>
+  <defs>
+    <!-- Local coordinates are pixels relative to the upper left of the tile. -->
+    <g id="reference" shape-rendering="crispEdges">
+      <rect width="32" height="32" fill="#18183c"/>
+      <g stroke-width="4">
+        <path d="M2 0V2" stroke="#7d4560"/><path d="M2 2V4" stroke="#7e4560"/>
+        <path d="M2 4V5" stroke="#7e4660"/><path d="M2 5V8" stroke="#7f4660"/>
+        <path d="M2 8V12" stroke="#804661"/><path d="M2 12V13" stroke="#814661"/>
+        <path d="M2 13V15" stroke="#814761"/><path d="M2 15V19" stroke="#824761"/>
+        <path d="M2 19V21" stroke="#834762"/><path d="M2 21V22" stroke="#834862"/>
+        <path d="M2 22V26" stroke="#844862"/><path d="M2 26V29" stroke="#854862"/>
+        <path d="M2 29V30" stroke="#864962"/><path d="M2 30V32" stroke="#864963"/>
+      </g>
+      <path d="M14 0h6v6h-6z M24 0h6v6h-6z M4 14h6v7H4z M4 29h6v3H4z" fill="#f9a370"/>
+      <path d="M31 0h1v28h-1z M13 7h18v3H13z" fill="#7cffdf"/>
+    </g>
+    <g id="underlay">
+      <rect width="32" height="32" fill="#071220"/>
+      <use xlink:href="#reference" opacity=".34"/>
+    </g>
+    <g id="common" fill="#ffb36f">
+      <rect x="28" width="1" height="6"/>
+      <rect y="7" width="4" height="3"/>
+    </g>
+    <g id="grid" stroke="#bdd0e5" fill="none">
+      <path d="M8 0V32M16 0V32M24 0V32M0 8H32M0 16H32M0 24H32" stroke-width=".11" opacity=".25"/>
+      <rect width="32" height="32" stroke-width=".14" opacity=".7"/>
+    </g>
+  </defs>
+  <rect width="1080" height="578" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="33" font-weight="bold">Where the crosshair leaves a ghost</text>
+    <text x="42" y="99" font-size="22" fill="#bdd0e5">One 32 × 32 tile at the midpoint. The skyline has moved 24 pixels to the left.</text>
+    <g text-anchor="middle" font-size="24" font-weight="bold">
+      <text x="200" y="157">True midpoint</text>
+      <text x="540" y="157">Mode 38 errors</text>
+      <text x="880" y="157">Mode 40 errors</text>
+    </g>
+    <g transform="translate(56 180) scale(9)">
+      <use xlink:href="#reference"/><use xlink:href="#grid"/>
+    </g>
+    <g transform="translate(396 180) scale(9)">
+      <use xlink:href="#underlay"/><use xlink:href="#common"/>
+      <path fill="#ffb36f" d="M7 0H10V7H13V10H10V28H7V10H4V7H7Z"/>
+      <use xlink:href="#grid"/>
+    </g>
+    <g transform="translate(736 180) scale(9)">
+      <use xlink:href="#underlay"/><use xlink:href="#common"/><use xlink:href="#grid"/>
+    </g>
+    <g text-anchor="middle" font-size="22" font-weight="bold">
+      <text x="200" y="509" fill="#83efd1">Fixed HUD at right</text>
+      <text x="540" y="509" fill="#ffb36f">120 missed pixels</text>
+      <text x="880" y="509" fill="#ffb36f">18 missed pixels</text>
+    </g>
+    <text x="540" y="551" text-anchor="middle" font-size="21" fill="#bdd0e5">On the two maps, amber marks an error of at least 32 in any RGB channel.</text>
+  </g>
+</svg>

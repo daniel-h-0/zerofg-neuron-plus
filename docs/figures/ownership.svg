@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="528" viewBox="0 0 1080 528" role="img" aria-labelledby="title desc">
+  <title id="title">The meaning of a ready poll depends on the publication path</title>
+  <desc id="desc">In the default path the acquire fence signals before the presenter sees ready. With integrated Post the poll can report ready when the DSP is done. Post must record the acquire before sampling and confirm the token on successful submission.</desc>
+  <defs>
+    <g id="arrow" fill="none" stroke="#a5bad1" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M0 0h34m-11-10L34 0 23 10"/>
+    </g>
+    <g id="done">
+      <rect width="145" height="86" rx="10" fill="#20334a"/>
+      <text x="72" y="51">DSP done</text>
+    </g>
+    <g id="ready">
+      <rect width="166" height="86" rx="10" fill="#83efd1"/>
+      <text x="83" y="51" fill="#0d1929" font-weight="bold">Poll ready</text>
+    </g>
+  </defs>
+  <rect width="1080" height="528" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="33" font-weight="bold">When can Post sample a generated image?</text>
+    <text x="42" y="99" font-size="22" fill="#bdd0e5">One successful request, two ways to transfer ownership to Vulkan.</text>
+    <text x="42" y="155" font-size="24" font-weight="bold">Default</text>
+    <text x="149" y="155" font-size="22" fill="#bdd0e5">The poll reports ready after the acquire completes.</text>
+    <g transform="translate(42 178)" text-anchor="middle" font-size="22">
+      <use xlink:href="#done"/>
+      <use xlink:href="#arrow" x="159" y="43"/>
+      <rect x="207" width="267" height="86" rx="10" fill="#352d2b" stroke="#ffb36f" stroke-width="2"/>
+      <text x="340" y="36" fill="#ffcc97">Acquire on B:0</text>
+      <text x="340" y="65">Fence signals</text>
+      <use xlink:href="#arrow" x="488" y="43"/>
+      <use xlink:href="#ready" x="536"/>
+      <use xlink:href="#arrow" x="716" y="43"/>
+      <rect x="764" width="232" height="86" rx="10" fill="#20334a"/>
+      <text x="880" y="51">Post can sample</text>
+    </g>
+    <text x="42" y="325" font-size="24" font-weight="bold">Integrated Post</text>
+    <text x="250" y="325" font-size="22" fill="#bdd0e5">The poll reports ready while the acquire is still due.</text>
+    <g transform="translate(42 348)" text-anchor="middle" font-size="22">
+      <use xlink:href="#done"/>
+      <use xlink:href="#arrow" x="159" y="43"/>
+      <use xlink:href="#ready" x="207"/>
+      <use xlink:href="#arrow" x="387" y="43"/>
+      <rect x="435" width="267" height="86" rx="10" fill="#352d2b" stroke="#ffb36f" stroke-width="2"/>
+      <text x="568" y="36">Record in Post</text>
+      <text x="568" y="65" fill="#ffcc97">Acquire then sample</text>
+      <use xlink:href="#arrow" x="716" y="43"/>
+      <rect x="764" width="232" height="86" rx="10" fill="#20334a"/>
+      <text x="880" y="36">Submit on B:0</text>
+      <text x="880" y="65">Confirm on success</text>
+    </g>
+    <path d="M42 465H1038" stroke="#405673"/>
+    <text x="42" y="502" font-size="22" fill="#bdd0e5">Both paths keep the slot until the last reader retires.</text>
+  </g>
+</svg>
