@@ -77,6 +77,54 @@ inline Move middle_best(const Job& j,int x,int y,const Move* moves,Move best,Mov
     }
     return best;
 }
+// Adjacent tiles often offer the same motion. The first occurrence
+// wins every tie. Drop later copies before touching either full-size
+// source and preserve the order of all distinct candidates.
+template<int N>
+inline Move screen_choice(const Job& j,int x,int y,const Move (&moves)[N]){
+    static_assert(N==5 || N==8);
+    Move best{0,0,0x7fffffff};
+#ifdef __hexagon__
+    alignas(128) int scores[32];
+    Move pick[8];
+    int n=0;
+    for(int i=0;i<N;i++){
+        Move v=moves[i];
+        bool seen=false;
+        for(int k=0;k<i;k++)seen|=v.x==moves[k].x && v.y==moves[k].y;
+        if(!seen)pick[n++]=v;
+    }
+    auto tap=[&](int k)->V{
+        if(k>=n)return Q6_V_vzero();
+        const auto v=pick[k];
+        // At zero motion the stationary test can only cap a cost of
+        // zero, so skip the two extra loads on that path.
+        if(!v.x && !v.y)return middle_taps<false>(j,x,y,v);
+        return middle_taps<true>(j,x,y,v);
+    };
+    // One fold per level leaves either four or eight words per
+    // displacement. Reduce each remaining group to its first lane.
+    V left=fold(fold(tap(0),tap(1)),fold(tap(2),tap(3)));
+    int step=8;
+    if(n>4){
+        V right=fold(fold(tap(4),tap(5)),fold(tap(6),tap(7)));
+        left=fold(left,right);
+        step=4;
+    }else left=add(left,Q6_V_vror_VR(left,16));
+    left=add(left,Q6_V_vror_VR(left,8));
+    left=add(left,Q6_V_vror_VR(left,4));
+    *reinterpret_cast<V*>(scores)=left;
+    for(int k=0;k<n;k++){
+        Move c=pick[k];
+        c.cost=scores[k*step]+regularizer(c.x,c.y);
+        if(c.cost<best.cost)best=c;
+    }
+    return best;
+#else
+    return middle_best<N,false,true>(j,x,y,moves,best);
+#endif
+}
+
 inline Move local_correction(const Job& j,int x,int y,Move best,Move origin){
     // Clamp the added search to the existing vote-key and band limits.
     // Duplicates cannot beat an equal earlier candidate.
@@ -138,7 +186,7 @@ inline Move screen_match(const Job& j,int x,int y,Move adjusted){
     const auto& f=j.s->fine;
     Move initial[8]={f[y][x],adjusted,{},f[y][high(0,x-1)],f[y][low(nx-1,x+1)],
                      f[high(0,y-1)][x],f[low(ny-1,y+1)][x],j.s->coarse[y][x]};
-    Move best=middle_best<8,false,true>(j,x*32,y*32,initial,{0,0,0x7fffffff});
+    Move best=screen_choice(j,x*32,y*32,initial);
     // Try the immediate coarse neighborhood independent of its winner.
     // The original luma search can have followed the stationary stroke.
     for(int step=8;step;step/=2){
@@ -192,7 +240,7 @@ struct Midpoints {
             int l=high(0,x-1),r=low(x,nx-1);
             Move trial[5]={f[a][l],f[a][r],f[b][l],f[b][r],{}};
             if(j.mode>=40 && (screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r]))
-                corner[y][x]=middle_best<5,false,true>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
+                corner[y][x]=screen_choice(j,x*32-16,y*32-16,trial);
             else corner[y][x]=middle_best<5,false>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
         }
     }

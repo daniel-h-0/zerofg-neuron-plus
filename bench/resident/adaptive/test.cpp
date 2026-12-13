@@ -98,6 +98,26 @@ static bool rule_check(uint8_t* a,uint8_t* b){
     return true;
 }
 #ifdef __hexagon__
+// Check every possible number of distinct motions on both sides of
+// the four-candidate reduction boundary, including non-adjacent ties.
+template<int N>
+static bool choice_check(const Job& j){
+    const Move moves[8]={{},{-199,71,1},{199,-71,2},{0,1,3},{-1,-1,4},
+                         {31,-9,5},{0,-7,6},{8,0,7}};
+    for(int n=1;n<=N;n++)for(int k=0;k<=N;k++){
+        int x=k%3==0?-16:k%3==1?W-16:W/2;
+        int y=n%3==0?-16:n%3==1?32*ny-16:H/2;
+        Move seq[N];
+        for(int i=0;i<N;i++){
+            seq[i]=moves[((i+k)%n+(k%2))%8];
+            seq[i].cost=900-i;
+        }
+        auto all=middle_best<N,false,true>(j,x,y,seq,{0,0,0x7fffffff});
+        auto few=screen_choice(j,x,y,seq);
+        if(all.cost!=few.cost || distance(all,few))return false;
+    }
+    return true;
+}
 // Compare pruning to the full vector search on the same input. Include
 // clamped footprints, a duplicate, a forced tie, and an empty second pass.
 static bool step_check(const Job& j){
@@ -179,6 +199,9 @@ extern "C" int main(int argc,char** argv) {
     memset(s,0,sizeof(State));
     Job job{s,a,a+4*bytes,a+bytes,0,10,2,false};
 #ifdef __hexagon__
+    if(!choice_check<5>(job) || !choice_check<8>(job)){
+        printf("masked choice mismatch\n");return 10;
+    }
     if(!step_check(job)){printf("masked step mismatch\n");return 8;}
 #endif
     Work w{job,e,3};
