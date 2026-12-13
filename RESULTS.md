@@ -6,6 +6,19 @@
 
 The tables summarize earlier experiments on an AYN Thor. Each section identifies the renderer, workload and metric it covers. They are separate experiments. The full recordings and run logs are outside this repository. The [desktop skyline example](examples/README.md#reading-the-error-map) is reproducible from this checkout.
 
+## Square artifacts
+
+Modes 44 and 45 differ in how they handle two equally exact predictions. The [desktop city](examples/README.md#check-for-a-square-grid) illustrates a cost of spreading the vote. The 32-pixel grid weakens in the error map, but more pixels have a large error. A second scene with a stationary overlay shows a different outcome.
+
+| Midpoint, mode 44 → 45 | Squared jump ratio at 32 px | At the 16 px offset | Raw mean squared jump | RGB MAE | Severe pixels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| City, 720p | 1.60 → 1.23 | 0.99 → 1.06 | 865 → 809 | 28.17 → 28.27 | 21.99 → 22.69% |
+| City, 1080p | 1.59 → 1.26 | 1.01 → 1.06 | 814 → 773 | 29.54 → 29.66 | 23.58 → 24.21% |
+| HUD, 720p | 2.23 → 1.17 | 0.97 → 1.10 | 218 → 191 | 5.18 → 5.04 | 4.51 → 3.69% |
+| HUD, 1080p | 1.85 → 1.13 | 0.96 → 1.05 | 222 → 203 | 4.97 → 4.93 | 4.54 → 4.02% |
+
+Each row uses a single synthetic triplet at all 32 translations on each axis. The simple temporal blend scored 1.00 at every position in each sweep. The city uses the scalar example. The separate HUD input is outside this repository. For that input the Thor replay matched the device scalar reference on all 256 scored outputs and the desktop runs agreed on the full-frame error sums. Scoring excludes the spacer pairs used for replay. The phase averages measure where discontinuities occur. Their visibility during play needs a separate check.
+
 ## Under GPU load
 
 A second process continuously ran 720p ReallyZero while the presenter played a driving clip at a 120 Hz target. There were six matched comparisons per row, 36 in total.

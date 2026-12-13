@@ -41,7 +41,33 @@ reject 38 5 "$tmp/bad"
 reject 23 2 "$tmp/bad"
 reject 38 2 "$tmp/demo"
 reject 38 2 "$tmp/bad" /dev/null "$tmp/a.rgba"
+# Shift the same pair by every integer offset. The midpoint blend
+# is translation invariant. Compare all phase bins, including 0 and 16.
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror phase.cpp -o "$tmp/phase"
+"$tmp/phase" --city 0 44 45 > "$tmp/city.csv" 2> "$tmp/summary"
+test "$(wc -l < "$tmp/city.csv")" -eq 6145
+grep -q '720p mode 0 .*phase 0 1.000x  phase 16 1.000x' "$tmp/summary"
+awk -F, '
+    NR>1 {
+        if (seen[$2,$3,$4,$5]++ || $6<1 || $7<0) exit 1
+        counts[$2,$5]+=$6
+        sums[$2,$5]+=$7
+    }
+    END {
+        for (i=0; i<32; i++) {
+            if (counts[0,i]!=2*1152*592 || counts[44,i]!=counts[0,i] || counts[45,i]!=counts[0,i]) exit 1
+            if ((sums[0,i]-sums[0,0])^2>0.01) exit 1
+        }
+        if (sums[45,0]>=sums[44,0] || sums[45,0]<=0) exit 1
+    }' "$tmp/city.csv"
+"$tmp/phase" "$tmp/a.rgba" "$tmp/a.rgba" "$tmp/a.rgba" 45 > /dev/null 2> "$tmp/ref"
+grep -q 'MAE 0.0000 .*phase 0 n/a  phase 16 n/a' "$tmp/ref"
+for mode in 23 -1 100 1e2; do
+    if "$tmp/phase" --city "$mode" > /dev/null 2>&1; then exit 1; fi
+done
+if "$tmp/phase" --city 45 45 > /dev/null 2>&1; then exit 1; fi
 printf 'x' >> "$tmp/a.rgba"
 reject 38 2 "$tmp/bad" "$tmp/a.rgba" "$tmp/a.rgba"
+if "$tmp/phase" "$tmp/a.rgba" "$tmp/a.rgba" "$tmp/a.rgba" 0 > /dev/null 2>&1; then exit 1; fi
 test ! -e "$tmp/bad"
-echo "Pair example checks passed"
+echo "Pair and grid example checks passed"

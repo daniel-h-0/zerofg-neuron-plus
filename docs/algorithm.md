@@ -58,6 +58,8 @@ A ×4 call has **three** outputs. The two real frames stay with the presenter. T
 
 At a foreground edge, one endpoint can reveal a background pixel while the other hides it. The renderer compares endpoint agreement, the alternative motion and the unwarped samples. [Stationary-stroke checks](../bench/resident/adaptive/occlusion.h) can flag a sampling footprint that touches a fixed overlay even when its center misses the stroke.
 
+With the main and offset grids, two samples can each match their own trajectory perfectly while predicting different colors. This happens on repeating patterns. Previously a perfect main-grid match always won. From mode 45, [the spatial weights](../bench/resident/adaptive/stagger.h) break that tie. A perfect main match still wins outright against an imperfect neighbor. Where one motion is correct and the other lands on a nearby copy, averaging them can create a ghost.
+
 ## Special cases
 
 * **No change.** A cheap luma test can propose a duplicate. The worker compares the full pixel data before copying A into every generated slot.
@@ -83,6 +85,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 42 | Checks for camera motion before accepting a proposed cut. | Fast pans versus genuine changes of scene. |
 | 43 | Adds the optional global two-surface fit. | Compare with 42 and record `separated` and `cut`. |
 | 44 | Preserves a verified moving mask through a background cut. | Compare with 43 on the same edit, including newly uncovered areas. |
+| 45 | Uses both grids when the two trajectories match exactly. | Run the [grid sweep](../examples/README.md#check-for-a-square-grid) and compare severe errors alongside seam strength. |
 
 ## Why 1080p uses a different schedule
 

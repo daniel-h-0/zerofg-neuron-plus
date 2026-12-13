@@ -101,3 +101,24 @@ build/pair 38 3 build/my-pair earlier.rgba later.rgba
 * For a quality comparison, keep an evenly timed sequence. For example, at ×3 pass frames 0 and 3 as inputs and independently compare the generated frames to held-out frames 1 and 2. Note any uneven timestamps.
 
 Run `bash examples/check.sh` to check the demo and raw-input handling. The example initializes a new pair each time. It cannot measure streaming history, Hexagon speed or Vulkan synchronization.
+
+## Check for a square grid
+
+The [phase tool](phase.cpp) asks whether an error follows a building or stays on the same 32-pixel grid as the renderer. The built-in city has distant lights, nearer windows and a railing scrolling past a fixed window frame. It needs no assets.
+
+```sh
+mkdir -p build
+g++ -std=c++17 -O3 examples/phase.cpp -o build/phase
+build/phase --city 0 44 45 > build/city.csv
+build/phase earlier.rgba later.rgba midpoint.rgba 0 44 45 > build/own.csv
+```
+
+Use the same RGBA8 format and height option as for the pair example. The last input is the true midpoint. Only the first two frames go to the estimator. Mode 0 here is the rounded midpoint blend. Real modes begin at 24.
+
+Read the summary on stderr. Each input moves right by 0–31 pixels, then down by 0–31 pixels in a separate sweep. A 64-pixel inset follows the content, so every grid position sees the same material. The zero shift occurs once in each sweep. Each run starts with fresh motion estimates.
+
+* **Phase 0** covers jumps into columns or rows 32, 64, 96 and so on. **Phase 16** covers the offset grid. A ratio of 2 means the average squared jump in signed brightness error is twice as large there as at all other positions combined. The temporal blend on the city reads 1.000×. With no off-phase jump energy the ratio is undefined.
+* **Mean squared jump** averages across all positions. A lower ratio alone might only mean greater error elsewhere.
+* Check **MAE** and **severe** (any color channel off by 64 or more) as well. The [city results](../RESULTS.md#square-artifacts) show why.
+
+The CSV contains one row per mode, direction, input offset and grid position. Sum `squared` or `absolute` and divide by the matching sum of `n` before comparing positions. The remaining metrics repeat for each position of a given image. `full_rgb_sum` is the full-frame sum of absolute channel errors, including the border. `spk` is the mean squared difference of the signed luma error from its four-neighbor average, divided by mean squared luma error, with 0 for a perfect image. The luma weights are 0.2126, 0.7152 and 0.0722 on the stored RGB levels.
