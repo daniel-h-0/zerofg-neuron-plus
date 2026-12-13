@@ -13,6 +13,8 @@ First decide what the result should prove. The scalar renderer can faithfully re
 
 ## Start on the desktop
 
+If you have the external ZeroFG testbed, the optional [testbed bridge](../bench/resident/adaptive/lab/README.md) compares Neuron+ and stock profiles on the same hidden midpoints. Its two suites exercise overlays, motion boundaries, periodic textures and cuts. Run the tests below independently for scalar, device and timing checks.
+
 Run these from the repository root on Linux or WSL.
 
 ```sh
