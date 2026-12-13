@@ -26,6 +26,17 @@ small,p,.sub{color:var(--muted);font-size:14px}
 p{margin:7px 0}
 .sub{margin-top:4px}
 .switch{flex-wrap:wrap;gap:6px}
+#find{margin-top:13px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#find small{margin-right:5px}
+#find button{font-size:13px;padding:5px 11px}
+#loss[aria-pressed=true]{background:#432f23;color:#ffcd97;border-color:#b57942}
+#still{margin-top:15px}
+#still img{width:100%;display:block;image-rendering:pixelated;border-radius:6px}
+#cropLabels{display:grid;grid-template-columns:repeat(3,1fr);font-weight:650;padding:6px 0}
+#cropLabels span:nth-child(2){color:var(--accent)}
+#location{display:flex;align-items:center;gap:16px;margin:13px 0}
+#location canvas{width:min(26vw,240px)}
+#location p{margin:4px 0}
 #stage{margin:15px auto 0;position:relative}
 #stage.single{max-width:min(100%,108vh)}
 .labels{font-size:14px;font-weight:650;margin-bottom:8px;gap:0}
@@ -51,15 +62,30 @@ aside{margin-top:19px;padding-top:14px;border-top:1px solid var(--line)}
 <div><h1></h1><div class="sub" id="meta"></div></div>
 <div class="switch">
 <select id="base" aria-label="Compare Neuron+ with">
-<option value="0">Held input</option><option value="2">Original 60 fps</option>
+<option value="3" id="previous" hidden>Previous mode</option><option value="0" selected>Held input</option><option value="2">Original 60 fps</option>
 </select>
 <button id="pair">Side by side</button><button id="wipe">Wipe</button><button id="solo">Output only</button>
 </div>
 </section>
+<div id="find" hidden>
+  <small>Lossless close-ups</small>
+  <button id="gain">Largest local gain</button>
+  <button id="loss">Largest local regression</button>
+  <button id="resume" hidden>Back to video</button>
+</div>
 <div id="stage">
 <div class="labels"><span id="left"></span><span id="right"></span></div>
 <canvas width="2560" height="720" aria-label="Synchronized gameplay comparison"></canvas>
 </div>
+<section id="still" hidden>
+  <div id="cropLabels"><span id="earlier"></span><span id="latest"></span><span>Original 60 fps</span></div>
+  <img id="crop" alt="Lossless crops in order from the comparison mode, selected mode and original recording">
+  <div id="location">
+    <canvas id="map" width="640" height="360" aria-label="Crop location in the original frame"></canvas>
+    <div><strong id="localScore"></strong><p id="coordinates"></p>
+    <small>Selected from a 10 × 10 grid across all intermediate frames. The numbers apply to this region only.</small></div>
+  </div>
+</section>
 <video muted playsinline loop hidden preload="auto"></video>
 <div class="controls">
 <button id="play">Play</button><button id="prev" aria-label="Previous frame">◀</button>
@@ -82,29 +108,44 @@ The scores use uncompressed RGB values for the intervening frames. Playback uses
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const video = document.querySelector('video'), canvas = document.querySelector('canvas');
+const video = document.querySelector('video'), canvas = document.querySelector('#stage canvas');
 const ctx = canvas.getContext('2d', {alpha:false}), nav = document.querySelector('nav');
 let current, frame=0, view='pair', split=.5, dragging=false, pending=false, callback;
+let detail=null;
 function labels(){
-  const left = $('base').value==='0' ? 'Input · '+(60/current.factor)+' fps hold' : 'Original · 60 fps';
+  const left = $('base').value==='0' ? 'Input · '+(60/current.factor)+' fps hold' :
+    $('base').value==='3' ? 'Mode '+current.compare+' · 60 fps' : 'Original · 60 fps';
   $('left').textContent = view==='solo' ? 'Neuron+ · 60 fps' : left;
-  $('right').textContent = view==='solo' ? 'Mode '+current.mode : 'Neuron+ · 60 fps';
-  $('hint').textContent = view==='solo' ? 'Pause and step through a source pair. The phase counter marks each inserted frame.' :
+  $('right').textContent = view==='solo' ? 'Mode '+current.mode : 'Mode '+current.mode+' · 60 fps';
+  $('hint').textContent = detail ? 'The three crops show RGB before video compression. Compare each reconstruction with the rightmost image.' :
+    view==='solo' ? 'Pause and step through a source pair. The phase counter marks each inserted frame.' :
     $('base').value==='0' ? 'Watch the scenery pass the foreground. The input repeats each source frame while Neuron+ fills the gaps.' :
+    $('base').value==='3' ? 'Both modes use the same inputs. For small differences, inspect the lossless close-ups above.' :
     'The original shows the withheld frames. Pause between inputs to compare edges, fine detail and motion.';
 }
 function draw(){
   if(video.readyState<2 || video.seeking) return;
   const w=1280,h=720;
+  const col=Number($('base').value), packed=!!current.compare;
+  const sx=(packed ? col%2 : col)*w, sy=packed && col>=2 ? h : 0;
+  if(detail){
+    const map=$('map').getContext('2d');
+    map.drawImage(video,0,h,w,h,0,0,w/2,h/2);
+    map.strokeStyle='#070b12';map.lineWidth=9;
+    map.strokeRect(detail.x/2,detail.y/2,detail.w/2,detail.h/2);
+    map.strokeStyle='#83efd1';map.lineWidth=4;
+    map.strokeRect(detail.x/2,detail.y/2,detail.w/2,detail.h/2);
+    return;
+  }
   if(view==='pair'){
-    ctx.drawImage(video,Number($('base').value)*w,0,w,h,0,0,w,h);
+    ctx.drawImage(video,sx,sy,w,h,0,0,w,h);
     ctx.drawImage(video,w,0,w,h,w,0,w,h);
     ctx.fillStyle='#0b1018';ctx.fillRect(w-2,0,4,h);
   }else{
     ctx.drawImage(video,w,0,w,h,0,0,w,h);
     if(view==='wipe'){
       const edge=Math.round(split*w);
-      if(edge)ctx.drawImage(video,Number($('base').value)*w,0,edge,h,0,0,edge,h);
+      if(edge)ctx.drawImage(video,sx,sy,edge,h,0,0,edge,h);
       ctx.fillStyle='#83efd1';ctx.fillRect(edge-1,0,3,h);
     }
   }
@@ -132,11 +173,36 @@ function animate(){
   if(video.requestVideoFrameCallback)callback=video.requestVideoFrameCallback(tick);
   else callback=requestAnimationFrame(tick);
 }
+function inspect(region){
+  detail=region;
+  $('stage').hidden=!!region;
+  $('still').hidden=!region;
+  $('resume').hidden=!region;
+  $('base').disabled=!!region||view==='solo';
+  for(const kind of ['gain','loss']) $(kind).setAttribute('aria-pressed',region?.kind===kind);
+  if(region){
+    video.pause();position(region.index);
+    $('crop').src=region.file;
+    const score=n=>(n/(region.w*region.h*3)).toFixed(3);
+    $('earlier').textContent='Mode '+current.compare;
+    $('latest').textContent='Mode '+current.mode;
+    $('localScore').textContent='Local RGB error   '+score(region.before)+' → '+score(region.after);
+    $('coordinates').textContent='Source frame '+(current.first+region.index)+' · '+region.w+' × '+region.h+
+      ' at ('+region.x+', '+region.y+')';
+    video.currentTime=(region.index+.25)/60;
+  }
+  labels();draw();
+}
 function jump(n){
+  if(detail)inspect(null);
   video.pause();position(n);video.currentTime=(frame+.25)/60;
 }
-function toggle(){if(video.paused)video.play().catch(()=>{});else video.pause()}
+function toggle(){
+  if(detail)inspect(null);
+  if(video.paused)video.play().catch(()=>{});else video.pause();
+}
 function layout(kind){
+  if(detail)inspect(null);
   view=kind;
   for(const id of ['pair','wipe','solo']) $(id).setAttribute('aria-pressed',id===kind);
   $('base').disabled=kind==='solo';
@@ -151,11 +217,27 @@ function show(i){
     else cancelAnimationFrame(callback);
   }
   pending=false;
+  if(detail)inspect(null);
+  const opening=!current;
   current=clips[i];
+  $('previous').hidden=!current.compare;
+  if(current.compare){
+    $('previous').textContent='Mode '+current.compare;
+    if(opening)$('base').value='3';
+  }else if($('base').value==='3')$('base').value='0';
+  $('find').hidden=!current.details?.length;
+  for(const kind of ['gain','loss']){
+    const region=current.details?.find(r=>r.kind===kind);
+    $(kind).hidden=!region;
+    $(kind).onclick=()=>inspect(region);
+  }
   [...nav.children].forEach((b,n)=>b.setAttribute('aria-pressed',n===i));
   document.querySelector('h1').textContent=current.title;
   $('meta').textContent='720p  ·  Mode '+current.mode+'  ·  ×'+current.factor+'  ·  '+(60/current.factor)+' → 60 fps';
-  $('summary').textContent=current.predicted+' intermediate frames  ·  Mean absolute RGB error out of 255  ·  Hold '+current.hold.toFixed(3)+'  /  Neuron+ '+current.output.toFixed(3);
+  const precision=current.compare ? 5 : 3;
+  const prior=current.compare?'  /  Mode '+current.compare+' '+current.baseline.toFixed(precision):'';
+  $('summary').textContent=current.predicted+' intermediate frames  ·  Mean absolute RGB error out of 255  ·  Hold '+
+    current.hold.toFixed(precision)+prior+'  /  Mode '+current.mode+' '+current.output.toFixed(precision);
   $('seek').max=current.count-1;
   position(0);labels();
   video.src=current.file;video.playbackRate=Number($('speed').value);
@@ -171,7 +253,8 @@ video.onerror=()=>{$('hint').textContent='Cannot decode the video. Keep the MP4 
 $('play').onclick=toggle;$('prev').onclick=()=>jump(frame-1);$('next').onclick=()=>jump(frame+1);
 $('speed').onchange=()=>video.playbackRate=Number($('speed').value);
 $('seek').oninput=e=>jump(Number(e.target.value));
-$('base').onchange=()=>{labels();draw()};
+$('base').onchange=()=>inspect(null);
+$('resume').onclick=()=>inspect(null);
 for(const id of ['pair','wipe','solo'])$(id).onclick=()=>layout(id);
 function divide(v){split=Math.min(1,Math.max(0,v));draw()}
 canvas.onpointerdown=e=>{

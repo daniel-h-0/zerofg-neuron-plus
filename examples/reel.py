@@ -30,7 +30,7 @@ def timeline(source, start, count):
         raise ValueError(f"{source.name} must have evenly spaced 60 fps timestamps")
 
 
-def encode(source, start, count, exe, mode, factor, scores, dest):
+def encode(source, start, count, exe, mode, factor, scores, dest, compare=None):
     # All panels are formed in C++ before encoding. These pipes keep raw
     # full-resolution frames off disk and omit audio, subtitles and metadata.
     ff = ["ffmpeg", "-nostdin", "-v", "error", "-xerror"]
@@ -41,7 +41,10 @@ def encode(source, start, count, exe, mode, factor, scores, dest):
                    "-vf", vf, "-fps_mode", "passthrough", "-frames:v", str(count),
                    "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"]
     render = [str(exe), str(mode), str(factor), str(scores)]
-    pack = ff + ["-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "3840x720",
+    if compare is not None:
+        render += [str(compare), str(exe.with_suffix(".details"))]
+    size = "2560x1440" if compare is not None else "3840x720"
+    pack = ff + ["-f", "rawvideo", "-pixel_format", "rgba", "-video_size", size,
                  "-framerate", str(FPS), "-i", "pipe:0", "-map_metadata", "-1",
                  "-vf", "scale=out_color_matrix=bt709", "-colorspace", "bt709",
                  "-color_primaries", "bt709", "-color_trc", "bt709", "-pix_fmt", "yuv420p",
@@ -61,25 +64,55 @@ def encode(source, start, count, exe, mode, factor, scores, dest):
     timeline(dest, 0, count)
 
 
+def inspect_details(exe, dest):
+    """Save the two extreme local changes losslessly, with exact RGB sums."""
+    details = []
+    with exe.with_suffix(".details").open("rb") as f:
+        while header := f.readline():
+            index, x, y, w, h, a, b = map(int, header.split())
+            kind = "gain" if a > b else "loss"
+            filename = dest.with_name(f"{dest.stem}-{kind}.png")
+            rgb = f.read(3*w*h*3)
+            if len(rgb) != 3*w*h*3:
+                raise ValueError("truncated detail")
+            sp.run(["ffmpeg", "-v", "error", "-n", "-f", "rawvideo", "-pixel_format", "rgb24",
+                    "-video_size", f"{3*w}x{h}", "-i", "pipe:0", "-frames:v", "1",
+                    "-update", "1", str(filename)], input=rgb, check=True)
+            details.append(dict(kind=kind, index=index, x=x, y=y, w=w, h=h,
+                                before=a, after=b, file=filename.name))
+    return details
+
+
 def report(scores, factor, count):
     with scores.open(newline="") as f:
         rows = list(csv.DictReader(f))
     if [int(r["index"]) for r in rows] != [i for i in range(count) if i % factor]:
         raise ValueError("incomplete intermediate frame sequence")
     def mae(column):
-        return round(sum(int(r[column]) for r in rows) / (CHANNELS * len(rows)), 3)
-    return dict(hold=mae("hold"), output=mae("output"), predicted=len(rows),
-                cuts=sum(int(r["cut"]) for r in rows if int(r["index"]) % factor == 1))
+        return round(sum(int(r[column]) for r in rows) / (CHANNELS * len(rows)), 5)
+    stats = dict(hold=mae("hold"), output=mae("output"), predicted=len(rows),
+                 cuts=sum(int(r["cut"]) for r in rows if int(r["index"]) % factor == 1))
+    if "baseline" in rows[0]:
+        stats["baseline"] = mae("baseline")
+    return stats
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new directory for the player and clips")
     parser.add_argument("--mode", default=43, type=int)
+    parser.add_argument("--compare", type=int, help="also render this mode on the same inputs")
+    parser.add_argument("--engine", type=Path, default=HERE.parent,
+                        help="Neuron+ source tree containing bench/resident (default: this checkout)")
     parser.add_argument("--seconds", type=int, default=4)
     parser.add_argument("--clip", nargs=4, action="append", required=True,
                         metavar=("FACTOR", "FIRST_FRAME", "TITLE", "VIDEO"))
     args = parser.parse_args()
+    if args.mode == args.compare:
+        parser.error("compare two different modes")
+    include = (args.engine / "bench/resident").resolve()
+    if not (include / "adaptive/pipeline.h").is_file():
+        parser.error("expected a Neuron+ checkout with bench/resident/adaptive/pipeline.h")
     if not 1 <= args.seconds <= 30:
         parser.error("choose 1 to 30 seconds per excerpt")
     count = FPS * args.seconds + 1
@@ -94,14 +127,16 @@ def main():
     clips = []
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "reel"
-        sp.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O3",
+        sp.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O3", "-I", str(include),
                 str(HERE / "reel.cpp"), "-o", str(exe)], check=True)
         for i, (factor, start, title, src) in enumerate(jobs, 1):
             dest = args.output / f"clip-{i}.mp4"
             scores = dest.with_suffix(".csv")
             print(f"{i}/{len(jobs)}  {title}  x{factor}", flush=True)
-            encode(src, start, count, exe, args.mode, factor, scores, dest)
+            encode(src, start, count, exe, args.mode, factor, scores, dest, args.compare)
             stats = report(scores, factor, count)
+            if args.compare is not None:
+                stats.update(compare=args.compare, details=inspect_details(exe, dest))
             clips.append(dict(title=title, file=dest.name, count=count, first=start,
                               mode=args.mode, factor=factor, **stats))
             print(stats, flush=True)
