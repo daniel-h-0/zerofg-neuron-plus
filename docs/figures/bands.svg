@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="624" viewBox="0 0 1080 624" role="img" aria-labelledby="title desc">
+  <title id="title">Four passes through a 1080p source</title>
+  <desc id="desc">Mode 38 advances two 520-row input windows in 256-row steps. Input spans overlap. The four output stripes cover rows 0 through 319, 320 through 575, 576 through 831, and 832 through 1079. The last window ends at the image edge in this drawing.</desc>
+  <rect width="1080" height="624" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="33" font-weight="bold">The inputs overlap. Each output row is drawn once.</text>
+    <text x="42" y="99" font-size="22" fill="#bdd0e5">1080p · mode 38 · ordinary motion · A and B use the same window positions</text>
+    <rect x="44" y="137" width="26" height="16" fill="#83b8fc" rx="3"/>
+    <text x="83" y="153" font-size="22">Input rows in local memory</text>
+    <rect x="520" y="137" width="26" height="16" fill="#83efd1" rx="3"/>
+    <text x="559" y="153" font-size="22">Output rows written in this pass</text>
+    <g font-size="20" fill="#bdd0e5">
+      <text x="44" y="205">Row</text>
+      <g text-anchor="middle">
+        <text x="180" y="205">0</text><text x="420" y="205">320</text><text x="612" y="205">576</text>
+        <text x="804" y="205">832</text><text x="990" y="205">1080</text>
+      </g>
+    </g>
+    <path d="M180 219V555 M420 219V555 M612 219V555 M804 219V555 M990 219V555" stroke="#405673" stroke-width="1.5"/>
+    <g font-size="23" font-weight="bold">
+      <text x="44" y="268">Pass 1</text><text x="44" y="353">Pass 2</text>
+      <text x="44" y="438">Pass 3</text><text x="44" y="523">Pass 4</text>
+    </g>
+    <!-- x and width use source scanlines. Show image rows only, omitting bottom padding. -->
+    <g transform="translate(180 0) scale(.75 1)">
+      <g fill="#83b8fc">
+        <rect x="0" y="226" width="520" height="31" rx="4"/>
+        <rect x="256" y="311" width="520" height="31" rx="4"/>
+        <rect x="512" y="396" width="520" height="31" rx="4"/>
+        <rect x="768" y="481" width="312" height="31" rx="4"/>
+      </g>
+      <g fill="#83efd1">
+        <rect x="0" y="261" width="320" height="31" rx="4"/>
+        <rect x="320" y="346" width="256" height="31" rx="4"/>
+        <rect x="576" y="431" width="256" height="31" rx="4"/>
+        <rect x="832" y="516" width="248" height="31" rx="4"/>
+      </g>
+    </g>
+    <g text-anchor="middle" fill="#0d1929" font-weight="bold" font-size="20">
+      <text x="375" y="249">0–519</text><text x="300" y="284">0–319</text>
+      <text x="567" y="334">256–775</text><text x="516" y="369">320–575</text>
+      <text x="759" y="419">512–1031</text><text x="708" y="454">576–831</text>
+      <text x="873" y="504">768–1079</text><text x="897" y="539">832–1079</text>
+    </g>
+    <text x="44" y="596" font-size="22" fill="#bdd0e5">Advancing 256 rows keeps 264 of the previous 520. The last pass shows only real rows.</text>
+  </g>
+</svg>

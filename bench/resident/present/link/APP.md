@@ -84,6 +84,8 @@ See [lease planning](../lease.hpp), [capture commands](../commands.hpp), [the st
 | `true` | `true` | The slot was observed. Follow the selected ownership path below. Release only after the last consumer retires. |
 | `false` | `false` | The request or session failed. Do not sample the image. Inspect `failure_stage` and follow the [failure guide](../../../../docs/validation.md#when-a-session-fails). |
 
+![Default publication acquires ownership before the ready poll. With integrated Post, readiness comes first and the acquire must precede sampling in Post.](../../../../docs/figures/ownership.svg)
+
 **Default publication** submits a separate acquire on B:0 and waits for its fence through subsequent polls. The ready image is in shader-read-only layout. This is the simplest integration.
 
 **Integrated Post** moves the acquire into the first sampling submission. Choose it only if the application controls every downstream reader.

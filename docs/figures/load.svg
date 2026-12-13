@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="652" viewBox="0 0 1080 652" role="img" aria-labelledby="title desc">
+  <title id="title">GPU throughput and real frame age under load</title>
+  <desc id="desc">Switching the presenter from ReallyZero to Neuron+ mode 37 increases the competing GPU job's throughput by 12.9 to 43.7 percent. Median real frame age falls for five of the six settings. At 720p times four, it rises from 33.50 to 37.46 milliseconds.</desc>
+  <defs>
+    <rect id="gpu" x="-8" y="-8" width="16" height="16" rx="2" fill="#83b8fc"/>
+    <circle id="dsp" r="8" fill="#83efd1"/>
+  </defs>
+  <rect width="1080" height="652" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="33" font-weight="bold">Does more GPU capacity mean earlier frames?</text>
+    <text x="42" y="99" font-size="22" fill="#bdd0e5">AYN Thor · driving replay at a 120 Hz target · six matched comparisons per setting</text>
+    <g font-size="24" font-weight="bold">
+      <text x="42" y="157">Competing GPU job</text>
+      <text x="608" y="157">Real frame age at the reader</text>
+    </g>
+    <g font-size="21">
+      <text x="42" y="192" fill="#bdd0e5">Throughput gain with mode 37</text>
+      <use xlink:href="#gpu" x="616" y="185"/><text x="635" y="192">ReallyZero</text>
+      <use xlink:href="#dsp" x="792" y="185"/><text x="811" y="192">Neuron+ 37</text>
+    </g>
+    <rect x="26" y="366" width="1028" height="51" rx="7" fill="#342c2b"/>
+    <path d="M177 257V584 M317 257V584 M457 257V584 M626 257V584 M726 257V584 M826 257V584 M926 257V584" stroke="#405673" stroke-width="1.5"/>
+    <path d="M26 425H1054" stroke="#54687f"/>
+    <g fill="#bdd0e5" font-size="20" text-anchor="middle">
+      <text x="177" y="240">0%</text><text x="317" y="240">20%</text><text x="457" y="240">40%</text>
+      <text x="626" y="240">0 ms</text><text x="726" y="240">20</text><text x="826" y="240">40</text><text x="926" y="240">60</text>
+    </g>
+    <g font-size="22" text-anchor="end">
+      <text x="149" y="291">720p ×2</text><text x="149" y="345">720p ×3</text><text x="149" y="399" fill="#ffb36f" font-weight="bold">720p ×4</text>
+      <text x="149" y="465">1080p ×2</text><text x="149" y="519">1080p ×3</text><text x="149" y="573">1080p ×4</text>
+    </g>
+    <!-- Median of the paired gains. Seven drawing units per percentage point. -->
+    <g transform="translate(177 0)" fill="#83efd1" font-size="21">
+      <rect y="273" width="90.3" height="20" rx="3"/><text x="102" y="291">12.9%</text>
+      <rect y="327" width="100.1" height="20" rx="3"/><text x="112" y="345">14.3%</text>
+      <rect y="381" width="113.4" height="20" rx="3"/><text x="125" y="399">16.2%</text>
+      <rect y="447" width="173.6" height="20" rx="3"/><text x="186" y="465">24.8%</text>
+      <rect y="501" width="244.3" height="20" rx="3"/><text x="256" y="519">34.9%</text>
+      <rect y="555" width="305.9" height="20" rx="3"/><text x="318" y="573">43.7%</text>
+    </g>
+    <!-- Real age medians in the reader experiment. Five drawing units per millisecond. -->
+    <g transform="translate(626 0)">
+      <path d="M98.5 283H201.4 M146.6 337H299.25 M167.5 391H187.3 M114.8 457H222.8 M174.45 511H333.85 M225.15 565H272.55" stroke="#869db3" stroke-width="4"/>
+      <use xlink:href="#gpu" x="201.4" y="283"/><use xlink:href="#dsp" x="98.5" y="283"/>
+      <use xlink:href="#gpu" x="299.25" y="337"/><use xlink:href="#dsp" x="146.6" y="337"/>
+      <use xlink:href="#gpu" x="167.5" y="391"/><use xlink:href="#dsp" x="187.3" y="391"/>
+      <use xlink:href="#gpu" x="222.8" y="457"/><use xlink:href="#dsp" x="114.8" y="457"/>
+      <use xlink:href="#gpu" x="333.85" y="511"/><use xlink:href="#dsp" x="174.45" y="511"/>
+      <use xlink:href="#gpu" x="272.55" y="565"/><use xlink:href="#dsp" x="225.15" y="565"/>
+    </g>
+    <text x="42" y="625" font-size="22" fill="#ffcc97">At 720p ×4, the second job ran faster while median real frame age rose from 33.50 to 37.46 ms.</text>
+  </g>
+</svg>

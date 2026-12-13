@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1240 662" width="1240" height="662" role="img" aria-labelledby="title desc">
+  <title id="title">Three kinds of motion in a single picture</title>
+  <desc id="desc">An exploded side view of a city at sunset, a moving orange train, and a stationary mint display. Corner guides show how the three illustrated planes line up.</desc>
+  <defs>
+    <radialGradient id="night" cx="44%" cy="52%" r="68%">
+      <stop stop-color="#254364"/><stop offset="1" stop-color="#091425"/>
+    </radialGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#433b79"/><stop offset=".37" stop-color="#d56879"/>
+      <stop offset=".66" stop-color="#ffad75"/><stop offset="1" stop-color="#674569"/>
+    </linearGradient>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#fff3bd"/><stop offset="1" stop-color="#ffac61"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".9" y2=".4">
+      <stop stop-color="#88cbe2" stop-opacity=".17"/><stop offset=".5" stop-color="#294776" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#70afe2" stop-opacity=".07"/>
+    </linearGradient>
+    <linearGradient id="enamel" x2="0" y2="1">
+      <stop stop-color="#ffca77"/><stop offset=".2" stop-color="#ff9942"/>
+      <stop offset=".78" stop-color="#fc632b"/><stop offset="1" stop-color="#b53830"/>
+    </linearGradient>
+    <linearGradient id="tint" x2="0" y2="1">
+      <stop stop-color="#11203c"/><stop offset="1" stop-color="#35415d"/>
+    </linearGradient>
+    <pattern id="windows" patternUnits="userSpaceOnUse" width="19" height="32">
+      <path fill="#fba477" d="M2 3h4v6H2zM12 14h4v5h-4zM2 24h4v5H2z"/>
+      <path fill="#96607a" d="M12 3h4v6h-4zM2 14h4v5H2z"/>
+    </pattern>
+    <g id="tower">
+      <path fill="#28294c" d="M0 0h48v158H0z"/><path fill="#613e61" d="M0 0l12-5v163H0z"/>
+      <path fill="url(#windows)" d="M15 5h30v149H15z"/>
+      <path stroke="#ffb889" fill="none" d="M0 0l12-5h36"/>
+    </g>
+    <g id="car">
+      <rect width="160" height="64" rx="9" fill="url(#enamel)"/>
+      <path d="M5 3h150" stroke="#ffe3af" stroke-width="2"/>
+      <rect x="6" y="10" width="148" height="33" rx="6" fill="url(#tint)"/>
+      <path d="M31 10v33m24-33v33m50-33v33m24-33v33" stroke="#101b36" stroke-width="5"/>
+      <path d="M7 27h46m54 0h47" stroke="#62748a" stroke-width="2"/>
+      <path d="M5 50h150" stroke="#ffe0a1" stroke-width="3"/>
+      <rect x="60" y="8" width="40" height="54" rx="3" fill="#f57133" stroke="#aa4132"/>
+      <path d="M64 13h13v27H64zM83 13h13v27H83z" fill="#192a43"/>
+      <path d="M80 9v53" stroke="#b44532" stroke-width="2"/>
+      <path d="M14 64h26v6H14zm106 0h26v6h-26z" fill="#0c1326"/>
+    </g>
+    <g id="cab">
+      <path d="M0 64V0h78q22 0 39 20l33 28q11 15-12 16Z" fill="url(#enamel)"/>
+      <path d="M3 3h74q22 0 37 18" stroke="#ffe4b5" stroke-width="2" fill="none"/>
+      <path d="M78 10h24l12 10 21 20h-20q-10 0-16-7Z" fill="#10192f"/>
+      <path d="M4 10H67l24 30H5Z" fill="url(#tint)"/>
+      <path d="M26 11v29m22-29v29" stroke="#0e1f36" stroke-width="5"/>
+      <path d="M0 50h99l28-5h13" stroke="#ffe2a4" stroke-width="3" fill="none"/>
+      <path d="M126 46h16l5 5h-19Z" fill="#fff6bc"/>
+      <path d="M15 64h48v6H15Z" fill="#0c1326"/>
+    </g>
+    <rect id="plate" width="656" height="330" rx="6"/>
+    <clipPath id="frame"><rect width="656" height="330" rx="6"/></clipPath>
+    <path id="ticks" d="M0-106v13m28-9-3 10m28 0-5 9m27 9-8 8m25 14-9 5m19 20-10 3"/>
+  </defs>
+  <rect width="1240" height="662" rx="18" fill="url(#night)"/>
+  <!-- The surfaces share the same projection. Each successive plate moves 236 right and 70 down. -->
+  <path d="M56 136l472 140M712 51l472 140M56 466l472 140M712 381l472 140" fill="none" stroke="#88b2ce" stroke-width="1.6" stroke-dasharray="8 7"/>
+  <g id="city" transform="matrix(1 -.13 0 1 56 136)">
+    <g clip-path="url(#frame)">
+      <use xlink:href="#plate" fill="url(#sky)"/>
+      <circle cx="215" cy="123" r="87" fill="#ffb084" opacity=".11"/>
+      <circle cx="215" cy="123" r="72" fill="url(#sun)"/>
+      <path d="M0 76h82l43 6h52l22 4H0m305-21h37l36-6h54l-24 5-30 4h-73m-176 66h144l66 4H152" fill="#ffc5a3" opacity=".42"/>
+      <path d="M0 172l63-47 45 18 15-4 53 38 27-12 29 14 57-40 16 2 63-28 55 39 65-24 62 6 56-38 50 32v202H0Z" fill="#ae6076"/>
+      <path d="M0 201h44v-54h28v25h42v-51h12v55h23v-18h24v42h35v-26h12v7h27v-31h18v-15h9v15h8v27h31v-62h27v26h14v-36h22v104h69V117h31v29h24v-30h32v14h38V89h31v50h55v191H0Z" fill="#744969"/>
+      <use xlink:href="#tower" x="12" y="117"/>
+      <use xlink:href="#tower" x="82" y="176"/>
+      <use xlink:href="#tower" x="181" y="210"/>
+      <use xlink:href="#tower" x="303" y="156"/>
+      <g transform="translate(398 0)">
+        <path d="M31 18v60" stroke="#2a244a" stroke-width="3"/>
+        <circle cx="31" cy="18" r="2.8" fill="#ffd594"/>
+        <path d="M-13 288V109H0V85h12V60h10V45h19v15h11v25h12v24h12v179Z" fill="#242348"/>
+        <path d="M-13 109H0V85h12V60h10V45h7v243h-42Z" fill="#58365b"/>
+        <path d="M9 101v111m11-140v161m12-178v190M44 72v167m11-142v137" stroke="#ffb77c" stroke-width="4" stroke-dasharray="11 6"/>
+      </g>
+      <use xlink:href="#tower" x="497" y="147"/>
+      <use xlink:href="#tower" x="575" y="105"/>
+      <path d="M0 239h45v-36h56v42h32v-23h35v34h33v-12h71v-46h43v32h41v-38h36v52h27v-45h75v35h55v-56h38v57h69v95H0" fill="#191f3a"/>
+      <path d="M0 260h80v-38h14v50h76v-6h42v-10h32v61H0m285-100h19v79h-19zm85 4h15v51h-15zm66 1h40v106h-40z" fill="url(#windows)"/>
+      <path d="M0 274l656 25v31H0Z" fill="#0f182e" opacity=".82"/>
+    </g>
+    <use xlink:href="#plate" fill="none" stroke="#b7cfe6" stroke-width="2"/>
+  </g>
+  <g id="train" transform="matrix(1 -.13 0 1 292 206)">
+    <use xlink:href="#plate" fill="url(#glass)" stroke="#afcce7" stroke-width="2"/>
+    <g transform="translate(0 193)">
+      <path d="M0 70h656v14H0zm85 14h12v53H85zm245 0h12v53h-12zm220 0h12v53h-12z" fill="#0d1427"/>
+      <path d="M0 71h656M0 79h656" stroke="#8896ae" stroke-width="2"/>
+      <path d="M93 43h461V18H93Z" fill="#111b32"/>
+      <use xlink:href="#cab" transform="translate(160 0) scale(-1 1)"/>
+      <use xlink:href="#car" x="166"/><use xlink:href="#car" x="332"/>
+      <use xlink:href="#cab" x="498"/>
+    </g>
+  </g>
+  <g id="hud" transform="matrix(1 -.13 0 1 528 276)">
+    <use xlink:href="#plate" fill="url(#glass)" stroke="#c7e8f7" stroke-width="2"/>
+    <g transform="translate(328 165)" stroke="#96ffdb" fill="none">
+      <circle r="98" stroke-width="3"/>
+      <g stroke-width="2">
+        <use xlink:href="#ticks"/><use xlink:href="#ticks" transform="rotate(90)"/>
+        <use xlink:href="#ticks" transform="rotate(180)"/><use xlink:href="#ticks" transform="rotate(270)"/>
+      </g>
+      <path d="M-23 0h16M7 0h16M0-23v16M0 7v16" stroke-width="3"/>
+      <path d="M-59 124h118" stroke-width="9" stroke-dasharray="17 4"/>
+    </g>
+    <path d="M22 48V22h26M608 22h26v26M22 282v26h26M608 308h26v-26" fill="none" stroke="#91edcf" stroke-width="3"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" font-weight="bold" font-size="25">
+    <text x="56" y="77" fill="#ffcca1">City</text>
+    <text x="292" y="595" fill="#ffab62">Train</text>
+    <text x="1002" y="579" fill="#96ffdb">Fixed HUD</text>
+    <path d="M80 92v33" stroke="#ffcca1" stroke-width="2"/>
+    <path d="M321 558v-35" stroke="#ffab62" stroke-width="2"/>
+    <path d="M1060 543v-36" stroke="#96ffdb" stroke-width="2"/>
+  </g>
+</svg>

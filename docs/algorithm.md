@@ -22,9 +22,17 @@ The scalar path in [`Work::run`](../bench/resident/adaptive/pipeline.h) is the e
 
 A 32×32 patch occupies just 4×4 samples on the eighth-resolution grid. The wide search tests 421 displacements. It searches densely near zero and skips alternating positions farther out. The maximum horizontal reach is 192 full-resolution pixels and the maximum vertical reach is 64. At the largest vertical displacements the horizontal range narrows.
 
+![All 421 displacement candidates. The central 15 by 9 grid is dense. The outer positions alternate, and the search narrows at the upper and lower edges.](figures/search.svg)
+
+Read the axes in full-resolution pixels, with positive y pointing down. For the skyline, start at the orange dot and count six steps left. The correct displacement is already in the dense part of the search.
+
 The cost checks the patch at its original location in A against a shifted patch in B, and also checks the original B location against a reverse shift in A. This helps avoid a cheap match between two unrelated flat areas. A small penalty favors shorter moves. The order of candidates resolves ties consistently.
 
 Full-resolution refinement starts from the center tile and its left, right, upper and lower neighbors. It keeps zero motion as a competitor. When a match needs refinement, the search tries horizontal and vertical steps of 4, 2 and 1 pixels. A strong stationary match can bypass that work.
+
+![The 920 refined tile choices in the skyline. 619 match the 48-pixel pan, 258 choose zero and 43 choose a different shift.](figures/field.svg)
+
+This is the [desktop example](../examples/pair.cpp) at 720p ×4 in mode 38. Each square shows one entry in `State::fine` before votes or midpoint correction. The last row covers only 16 image lines. The smooth upper sky has no horizontal detail to track, so zero can win there. Around the white ring, adjacent tiles can disagree even when they contain parts of the same stroke.
 
 ### 2. Decide whether the patch contains two motions
 
@@ -37,6 +45,8 @@ A single 32×32 grid can leave a visible seam. The staggered path evaluates a se
 ### 3. Place the samples at the requested time
 
 For a point `p` in the output, displacement `v` from A to B and time `t` between 0 and 1, the basic trajectory reads A at `p − t·v` and B at `p + (1 − t)·v`. Edge clamping, visibility and the stationary checks can change what survives in the output. The skyline moves left, so its horizontal displacement is −48.
+
+![Between the same real frames A and B, ×2 produces one midpoint, ×3 produces two images at thirds and ×4 produces three at quarters.](figures/phases.svg)
 
 | Factor | Generated times | Skyline positions relative to A | If a cut is detected |
 | --- | --- | --- | --- |
@@ -84,5 +94,9 @@ The supported resolutions share the estimator. Their full-resolution working set
 Both configurations also place the two eighth-resolution levels in local memory. At 720p, reusing a Vulkan source across pairs still allows the DSP to reload its pixels into local memory. The default does not assume that local pixels survive a power transition.
 
 At 1080p, [`Bands`](../bench/resident/adaptive/bands.h) keeps overlapping source rows as the window advances. The extra rows cover motion, neighboring votes and visibility checks beyond the output stripe. Grid coordinates stay global. The renderer writes into the final shared planes. If the completed motion field indicates a cut, it replaces the speculative output before publishing anything.
+
+![For ordinary mode 38 motion, the four input windows start at rows 0, 256, 512 and 768. The output stripes meet at rows 320, 576 and 832.](figures/bands.svg)
+
+Follow row **300**. The first window draws it. The second keeps it as input so the next stripe can look back across the boundary. The two sources advance together. The figure omits bottom padding and shows the ordinary motion path, before any scene-cut replacement.
 
 If an artifact appears only at 1080p, compare the whole-frame scalar result with [`check_bands.cpp`](../bench/resident/adaptive/check_bands.cpp) before changing the estimator. A 32-pixel edge in both outputs and a discontinuity at a moving window boundary point to different code paths.

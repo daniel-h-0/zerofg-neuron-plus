@@ -8,7 +8,11 @@ The tables summarize earlier experiments on an AYN Thor. Each section identifies
 
 ## Under GPU load
 
-A second process continuously ran 720p ReallyZero while the presenter played a driving clip at a 120 Hz target. The numbers below are jobs per second completed by that **second process**. There were six matched comparisons per row, 36 in total.
+A second process continuously ran 720p ReallyZero while the presenter played a driving clip at a 120 Hz target. There were six matched comparisons per row, 36 in total.
+
+![Mode 37 raised throughput for the competing GPU job at all six settings. Real frames reached the reader earlier at five settings and later at 720p ×4.](docs/figures/load.svg)
+
+Read across each row. On the left, a longer bar means more work done by the second process. On the right, a point farther left means a newer real frame at the [reader](#what-reached-the-reader). The first three numeric columns in the table give the second process’s jobs per second.
 
 | Presenter | GPU generation | Neuron+ 29 | Neuron+ 37 | Paired gain with 37 | Range for 37 |
 | --- | ---: | ---: | ---: | ---: | ---: |
