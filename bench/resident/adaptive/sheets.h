@@ -270,20 +270,30 @@ struct Sheets {
         }
         int fg=offset(front),shift=offset(back);
         int hits=0,visible=0,cost=0,precise=0,flat=0;
-        for(int k=0;k<check;k++){
-            int i=address(k,true,true);
-            for(int l=i;l<i+128;l+=4){
-                if(!error(j.a+l,j.b+(l+fg)))continue;
-                visible++;
-                if(!error(j.b+(l+shift),j.a+(l+shift-fg)))continue;
-                int e=error(j.a+l,j.b+(l+shift));
-                cost+=e;
-                flat+=e && !error(j.a+l,j.a+l+4) && !error(j.b+(l+shift),j.b+(l+shift+4));
-                hits++;
-                precise+=e<=24;
+        auto inspect=[&](int begin,int end){
+            for(int k=begin;k<end;k++){
+                int i=address(k,true,true);
+                for(int l=i;l<i+128;l+=4){
+                    if(!error(j.a+l,j.b+(l+fg)))continue;
+                    visible++;
+                    if(!error(j.b+(l+shift),j.a+(l+shift-fg)))continue;
+                    int e=error(j.a+l,j.b+(l+shift));
+                    cost+=e;
+                    flat+=e && !error(j.a+l,j.a+l+4) && !error(j.b+(l+shift),j.b+(l+shift+4));
+                    hits++;
+                    precise+=e<=24;
+                }
             }
-        }
+        };
+        inspect(0,check);
         if(hits<128 || 6*hits<visible || 2*flat>hits)return;
+        // Low overlap can make a background cut depend on a few strips.
+        // Recheck on two more disjoint sets of strip indices only when
+        // neither a reliable background nor a good motion fit is present.
+        if(j.mode>=44 && cost>96*hits && 20*precise<hits){
+            inspect(check,3*check);
+            if(hits<3*128 || 6*hits<visible || 2*flat>hits)return;
+        }
         // A shared moving object can survive a transition in the scene
         // behind it. Require independent evidence for that scene too.
         if(cost>108*hits && 20*precise<hits)j.cut=true;
@@ -517,8 +527,38 @@ struct Sheets {
         }
 #endif
     }
+    // The foreground can continue across a cut. Take every color from
+    // one endpoint, including newly revealed pixels. Behind the moving
+    // mask use the fixed sample unless it was covered in that endpoint.
+    // The projected sample supplies the exposed strip in that case.
+    void hold(const Job& j,int x,int y0,int stop,int k,int count) const {
+        const bool early=2*(k+1)<=count+1;
+        auto m=location<false>(x,phase(count,k),front);
+        const auto* src=early?j.a:j.b;
+        const auto* other=early?j.b:j.a;
+        const int u=early?m.ax:m.ax+front.x,v=early?m.ay:m.ay+front.y;
+        const int dx=early?front.x:-front.x,dy=early?front.y:-front.y;
+        for(int y=y0;y<stop;y++){
+            int at=y*pitch+4*x;
+#ifdef __hexagon__
+            V a=strip(src,u,y+v),b=strip(other,u+dx,y+v+dy);
+            V still=load(src+at),ref=strip(other,x+dx,y+dy);
+            auto use=Q6_Q_or_QQ(Q6_Q_vcmp_eq_VwVw(a,b),Q6_Q_vcmp_eq_VwVw(still,ref));
+            *reinterpret_cast<V*>(j.output(k)+at)=Q6_V_vmux_QVV(use,a,still);
+#else
+            for(int i=0;i<32;i++){
+                auto get=[&](const uint8_t* p,int s,int t){
+                    return p+pitch*bound(t,H-1)+4*bound(s+i,W-1);
+                };
+                auto a=get(src,u,y+v),b=get(other,u+dx,y+v+dy);
+                auto still=src+at+4*i,ref=get(other,x+dx,y+dy);
+                memcpy(j.output(k)+at+4*i,!error(a,b)||!error(still,ref)?a:still,4);
+            }
+#endif
+        }
+    }
     void draw_rows(Job& j,int count,int task) const {
-        if(j.cut){
+        if(j.cut && j.mode<44){
             if(count==1)draw<1,true>(j,task);
             else if(count==2)draw<2,true>(j,task);
             else draw<3,true>(j,task);
@@ -526,8 +566,10 @@ struct Sheets {
         }
         int row=task/(nx/group),x0=task%(nx/group)*32*group;
         int start=row*32-j.first_row,stop=low(H-j.first_row,start+32);
-        for(int k=0;k<count;k++)for(int x=x0;x<x0+32*group;x+=32)
-            paint(j,x,start,stop,k,phase(count,k));
+        for(int k=0;k<count;k++)for(int x=x0;x<x0+32*group;x+=32){
+            if(j.cut)hold(j,x,start,stop,k,count);
+            else paint(j,x,start,stop,k,phase(count,k));
+        }
     }
 };
 } // namespace zr::adaptive

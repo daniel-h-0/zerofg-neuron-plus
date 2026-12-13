@@ -149,6 +149,45 @@ static void fitting(){
     assert(w.sheets.active && j.cut);
     for(int i=0;i<draw_tasks;i++)w.render(i);
     for(int k=0;k<3;k++)assert(!memcmp(j.output(k),k<2?j.a:j.b,bytes));
+    // A foreground match may persist while the background changes. For
+    // every phase a color must come from the held endpoint. A fresh
+    // projection of the moving ink must reproduce that ink exactly.
+    j.mode=44;
+    for(int n:{1,2,3}){
+        w.count=n;
+        pattern(b,n+1,-2,true);
+        setup();
+        w.separate_serial();
+        assert(w.sheets.active && j.cut);
+        assert(w.sheets.front.x==3*(n+1) && w.sheets.front.y==-2*(n+1));
+        for(int i=0;i<draw_tasks;i++)w.render(i);
+        for(int k=0;k<n;k++){
+            bool early=2*(k+1)<=n+1;
+            const uint8_t* held=early?j.a:j.b;
+            int shift=early?-k-1:n-k;
+            pattern(truth,k+1,-2,!early);
+            int foreground=0,background=0,exposed=0;
+            for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+                int at=y*pitch+4*x;
+                auto pixel=j.output(k)+at;
+                auto sample=held+pitch*bound(y-2*shift,H-1)+4*bound(x+3*shift,W-1);
+                assert(!memcmp(pixel,held+at,4) || !memcmp(pixel,sample,4));
+                if(x<16 || x>=W-16 || y<16 || y>=H-16)continue;
+                if(truth[at]>=178){
+                    assert(!memcmp(pixel,truth.data()+at,4));
+                    foreground++;
+                }else if(held[at]>=178){
+                    assert(!memcmp(pixel,sample,4));
+                    exposed++;
+                }else{
+                    assert(!memcmp(pixel,held+at,4));
+                    background++;
+                }
+            }
+            assert(foreground && background && exposed);
+        }
+    }
+    w.count=3;
     pattern(a,0,-2,false,true);
     pattern(b,4,-2,false,true);
     setup();
