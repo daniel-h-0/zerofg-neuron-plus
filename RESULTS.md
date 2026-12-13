@@ -74,6 +74,8 @@ These trials used DD-Turnip 1.2.0 and four Hexagon workers. The 720p set compris
 
 ## Quality against withheld images
 
+For a visual comparison, try the [gameplay player](examples/gameplay.md). It uses five separate mode 43 excerpts and lets you reveal the original at the same instant.
+
 We held out real frames in 45 short clips from two game recordings and tested each at ×2, ×3 and ×4. Each case uses a 33-frame clip. The table averages the 135 cases equally, with 2,700 withheld images per algorithm. Smaller values are better.
 
 | Metric | ReallyZero | Retained layers (37) | Filtered (38) |

@@ -1,0 +1,114 @@
+"""Build an offline Neuron+ player from local 60 fps video excerpts (Linux/WSL)."""
+
+import argparse
+import csv
+from fractions import Fraction
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import tempfile
+
+
+HERE = Path(__file__).resolve().parent
+FPS = 60
+CHANNELS = 1280 * 720 * 3
+
+
+def timeline(source, start, count):
+    """Check the decoded timestamps. A nominal 60 fps tag alone is insufficient."""
+    data = json.loads(sp.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+        "stream=time_base:frame=best_effort_timestamp", "-of", "json", str(source)]))
+    scale = Fraction(data["streams"][0]["time_base"])
+    frames = data["frames"][start:start+count]
+    if len(frames) != count:
+        raise ValueError(f"{source.name} needs {count} frames starting at {start}")
+    pts = [int(f["best_effort_timestamp"]) for f in frames]
+    if any((b-a)*scale != Fraction(1, FPS) for a, b in zip(pts, pts[1:])):
+        raise ValueError(f"{source.name} must have evenly spaced 60 fps timestamps")
+
+
+def encode(source, start, count, exe, mode, factor, scores, dest):
+    # All panels are formed in C++ before encoding. These pipes keep raw
+    # full-resolution frames off disk and omit audio, subtitles and metadata.
+    ff = ["ffmpeg", "-nostdin", "-v", "error", "-xerror"]
+    vf = (f"trim=start_frame={start}:end_frame={start+count},"
+          "scale=1280:720:force_original_aspect_ratio=decrease:flags=bicubic,"
+          "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1")
+    decode = ff + ["-i", str(source), "-map", "0:v:0", "-an", "-filter_threads", "1",
+                   "-vf", vf, "-fps_mode", "passthrough", "-frames:v", str(count),
+                   "-pix_fmt", "rgba", "-f", "rawvideo", "pipe:1"]
+    render = [str(exe), str(mode), str(factor), str(scores)]
+    pack = ff + ["-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "3840x720",
+                 "-framerate", str(FPS), "-i", "pipe:0", "-map_metadata", "-1",
+                 "-vf", "scale=out_color_matrix=bt709", "-colorspace", "bt709",
+                 "-color_primaries", "bt709", "-color_trc", "bt709", "-pix_fmt", "yuv420p",
+                 "-c:v", "libx264", "-crf", "13", "-preset", "veryfast", "-g", "30",
+                 "-bf", "0", "-movflags", "+faststart", "-n", str(dest)]
+    with sp.Popen(decode, stdout=sp.PIPE) as reader:
+        with sp.Popen(render, stdin=reader.stdout, stdout=sp.PIPE) as worker:
+            reader.stdout.close()
+            try:
+                sp.run(pack, stdin=worker.stdout, check=True)
+            finally:
+                worker.stdout.close()
+            if worker.wait():
+                raise RuntimeError("Neuron+ could not finish the sequence")
+        if reader.wait():
+            raise RuntimeError(f"Cannot decode {source.name}")
+    timeline(dest, 0, count)
+
+
+def report(scores, factor, count):
+    with scores.open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    if [int(r["index"]) for r in rows] != [i for i in range(count) if i % factor]:
+        raise ValueError("incomplete intermediate frame sequence")
+    def mae(column):
+        return round(sum(int(r[column]) for r in rows) / (CHANNELS * len(rows)), 3)
+    return dict(hold=mae("hold"), output=mae("output"), predicted=len(rows),
+                cuts=sum(int(r["cut"]) for r in rows if int(r["index"]) % factor == 1))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path, help="new directory for the player and clips")
+    parser.add_argument("--mode", default=43, type=int)
+    parser.add_argument("--seconds", type=int, default=4)
+    parser.add_argument("--clip", nargs=4, action="append", required=True,
+                        metavar=("FACTOR", "FIRST_FRAME", "TITLE", "VIDEO"))
+    args = parser.parse_args()
+    if not 1 <= args.seconds <= 30:
+        parser.error("choose 1 to 30 seconds per excerpt")
+    count = FPS * args.seconds + 1
+    jobs = []
+    for factor, start, title, path in args.clip:
+        factor, start, src = int(factor), int(start), Path(path).resolve(strict=True)
+        if factor not in (2, 3, 4) or start < 0:
+            parser.error("use factor 2, 3 or 4 and a zero-based starting frame")
+        timeline(src, start, count)
+        jobs.append((factor, start, title, src))
+    args.output.mkdir(parents=True, exist_ok=False)
+    clips = []
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = Path(tmp) / "reel"
+        sp.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O3",
+                str(HERE / "reel.cpp"), "-o", str(exe)], check=True)
+        for i, (factor, start, title, src) in enumerate(jobs, 1):
+            dest = args.output / f"clip-{i}.mp4"
+            scores = dest.with_suffix(".csv")
+            print(f"{i}/{len(jobs)}  {title}  x{factor}", flush=True)
+            encode(src, start, count, exe, args.mode, factor, scores, dest)
+            stats = report(scores, factor, count)
+            clips.append(dict(title=title, file=dest.name, count=count, first=start,
+                              mode=args.mode, factor=factor, **stats))
+            print(stats, flush=True)
+    (args.output / "clips.js").write_text("const clips = " + json.dumps(clips) + ";\n", encoding="utf-8")
+    shutil.copyfile(HERE / "reel.html", args.output / "index.html")
+    print(f"Open {args.output / 'index.html'}")
+
+
+if __name__ == "__main__":
+    main()

@@ -2,7 +2,7 @@
 
 **Frame generation on Qualcomm Hexagon for [ZeroFG’s portable presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable).** Neuron+ moves motion estimation and image synthesis onto the v73 HVX vector units so the game has more GPU time. Vulkan captures the inputs, synchronizes ownership, postprocesses and presents the results.
 
-[Try the example](#try-it-on-a-desktop) · [How it works](docs/algorithm.md) · [Build for Android](BUILD.md) · [Integrate](bench/resident/present/link/APP.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
+[Gameplay demos](examples/gameplay.md) · [Try the example](#try-it-on-a-desktop) · [How it works](docs/algorithm.md) · [Build for Android](BUILD.md) · [Integrate](bench/resident/present/link/APP.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
 ![An exploded view of three sources of motion. A train passes in front of a city while a heads-up display stays fixed.](docs/figures/layers.svg)
 
@@ -18,6 +18,10 @@ The estimator uses integer image processing and explicit motion and visibility d
 | Hardware evidence | AYN Thor with DD-Turnip 1.2.0, 1.4.2 and 1.5.0. Other device and driver combinations need qualification. |
 
 ## Try it on a desktop
+
+**[Watch Neuron+ on five real game recordings](examples/gameplay.md)** or bring your own clip. The offline player lets you slow down playback, step through ×2, ×3 and ×4 output and drag a divider across the original and reconstructed frames.
+
+### Inspect a single pair
 
 The example generates a moving skyline behind a stationary overlay. It gives the estimator just the two endpoints, then compares its predictions against the withheld intermediate images. Run from the repository root on Linux or WSL with a C++17 compiler. The example needs no Android device or SDK.
 
