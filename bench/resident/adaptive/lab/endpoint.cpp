@@ -2,6 +2,7 @@
 // The estimator receives two copied RGBA planes and an output slot.
 #include "core/runner.h"
 #include "adaptive/pipeline.h"
+#include "rgba.h"
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -11,33 +12,6 @@
 #include <vector>
 
 namespace {
-constexpr uint32_t expand(uint32_t c) { return (c * 1023 + 127) / 255; }
-constexpr uint32_t reduce10(uint32_t c) { return ((c & 1023) * 255 + 511) / 1023; }
-constexpr bool roundtrip() {
-    for (unsigned v = 0; v < 256; ++v)
-        if (v != reduce10(expand(v))) return false;
-    return true;
-}
-static_assert(roundtrip());
-
-void unpack(const uint32_t* words, uint8_t* rgba) {
-    for (int k = 0; k < zr::W*zr::H; ++k, rgba += 4) {
-        const auto v = words[k];
-        rgba[0] = uint8_t(reduce10(v));
-        rgba[1] = uint8_t(reduce10(v >> 10));
-        rgba[2] = uint8_t(reduce10(v >> 20));
-        rgba[3] = 255;
-    }
-}
-
-void pack(const uint8_t* rgba, std::vector<uint32_t>& words) {
-    words.resize(zr::W*zr::H);
-    for (auto& pixel : words) {
-        pixel = 0xc0000000u | expand(rgba[0]) | (expand(rgba[1]) << 10) | (expand(rgba[2]) << 20);
-        rgba += 4;
-    }
-}
-
 class Scalar final : public ztb::Runner {
     ztb::Profile profile_{};
     std::vector<uint8_t> a_, b_, out_;
@@ -74,8 +48,8 @@ public:
         available_ = view.width == zr::W && view.height == zr::H &&
                      view.slot[0].color && view.slot[2].color;
         if (!available_) return;
-        unpack(view.slot[0].color, a_.data());
-        unpack(view.slot[2].color, b_.data());
+        neuron_lab::unpack(zr::W*zr::H, view.slot[0].color, a_.data());
+        neuron_lab::unpack(zr::W*zr::H, view.slot[2].color, b_.data());
     }
     bool Run(ztb::Image2D&, ztb::Image2D&, int repeat, std::vector<uint32_t>* words,
              ztb::RunTimes* times, std::string* err) override {
@@ -94,7 +68,7 @@ public:
             accepted_ = w.sheets.active;
             cut_ = job.cut;
         }
-        pack(out_.data(), *words);
+        neuron_lab::pack(zr::W*zr::H, out_.data(), *words);
         std::sort(wall.begin(), wall.end());
         *times = {};
         times->wall_ms = (wall[wall.size()/2] + wall[(wall.size()-1)/2]) * 0.5;

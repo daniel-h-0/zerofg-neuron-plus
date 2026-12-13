@@ -33,3 +33,19 @@ target_include_directories(neuron_contract PRIVATE "${LAB_DIR}/src" "${NEURON_DI
 target_link_libraries(neuron_contract PRIVATE zerofg)
 enable_testing()
 add_test(NAME endpoints COMMAND neuron_contract)
+
+# Generate continuous synthetic clips using the lab renderer. This optional
+# target has no dependency on the Android or Hexagon SDKs.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(neuron_clip EXCLUDE_FROM_ALL clip.cpp
+    "${LAB_DIR}/src/core/scene.cc"
+    "${LAB_DIR}/src/core/renderer.cc"
+    "${LAB_DIR}/src/core/vk_context.cc"
+    "${LAB_DIR}/src/platform/linux/platform_linux.cc")
+  # The lab target generates the raycast header in its own build directory.
+  add_dependencies(neuron_clip ztb)
+  target_include_directories(neuron_clip PRIVATE $<TARGET_PROPERTY:ztb,INCLUDE_DIRECTORIES>)
+  target_compile_definitions(neuron_clip PRIVATE VK_NO_PROTOTYPES)
+  target_compile_features(neuron_clip PRIVATE cxx_std_17)
+  target_link_libraries(neuron_clip PRIVATE zerofg dl pthread)
+endif()

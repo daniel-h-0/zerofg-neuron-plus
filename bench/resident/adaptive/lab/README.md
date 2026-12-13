@@ -40,6 +40,23 @@ done
 * [Variations](variations.json) covers 100 more cases and 121 pairs. It changes grille width, camera pan and source spacing. Read the overlay and whole-image rows together. A change can help static lettering while freezing moving lines elsewhere.
 * Compare matching rows of `metrics.csv` by case, mask and profile. For RGB error in 8-bit levels, multiply the normalized MAE by 255. To weight cases equally, average one row per case per mask. An absent mask has no score. The testbed retains a higher precision reference, so rounding can cause small differences from a comparison of exported PNGs.
 
+## Generate clips for ×2, ×3 and ×4
+
+The optional Linux [sequence exporter](clip.cpp) turns a lab scene into a file of consecutive frames. Build the target once for either resolution. It uses the lab renderer independently of the estimator and its input size.
+
+```sh
+cmake --build "$out" --target neuron_clip
+bash "$src/check_clip.sh" "$out/neuron_clip" --validate
+"$out/neuron_clip" 1080 repeat "$out/stripes.rgba" --validate seed=1
+"$out/neuron_clip" 720 repeat "$out/reversal.rgba" --validate seed=1 warp=2 warp_at=4
+```
+
+With the default 16 pairs the output is 33 tightly packed opaque RGBA8 frames, no header. Use `--pairs=N` for a different length. Frame zero is the first source time. Each subsequent frame advances half a source interval. Each pair contributes the true middle followed by B. The exporter checks that the next A equals that B in packed 10-bit color before dropping the duplicate. Use a new destination for each run. With no validation layer, leave out `--validate`.
+
+For a multiplier F, feed frames 0 and F to the estimator and score the generated outputs against frames 1 through F−1. Then use F and 2F, and so on. Discard a trailing incomplete interval. The default sequence supplies 16, 10 or 8 complete intervals respectively. **The withheld frames belong only in scoring.** The separate native testbed runner still evaluates midpoints with a higher precision reference. An ×4 test here spans twice as much motion as an ×2 test.
+
+The renderer must have unit `span`. Use `cut_at` for a transition at a specific source time. A forced cut in every pair is incompatible with a shared endpoint. The exporter writes colors only, with the [same rounding](rgba.h) as the runner. It does not include labels, depth, alternative surfaces or motion. An export is suitable for an accuracy replay and carries no presentation timestamps.
+
 ## Where the boundary is
 
 [The runner](endpoint.cpp) copies only A and B color words from slots 0 and 2, rounds 10-bit channels to opaque RGBA8 and runs a fresh scalar pair. It converts the output to the testbed format. All 256 input levels round-trip exactly. The lab keeps the true middle, visibility classes, alternative colors, depth and motion. None are inputs to generation. A timing rerun reuses the copied endpoints. `separated` and `cuts` count pairs once regardless of repeats.
