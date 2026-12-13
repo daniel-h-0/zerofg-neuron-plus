@@ -1,0 +1,108 @@
+diff --git a/host/presenter/zerofg_independent_presenter.cc b/host/presenter/zerofg_independent_presenter.cc
+--- a/host/presenter/zerofg_independent_presenter.cc
++++ b/host/presenter/zerofg_independent_presenter.cc
+@@ -8781,13 +8781,14 @@
+   // made is never owed (the Always-S contract covers the S a pair has).
+   // tools/pacing_sim (zerofg-depth testbed), Gears-like Source, 10 min: x4 120 / x3 90 / x2 60 wells in 109-117 of 117
+   // windows -> 0 (p50 77-87 ms, p99 93-112 ms), with the head anchor.
+-  bool MfgShortPairWanted() {
++  // Forecasting the pair span must leave the admission call its rest.
++  bool MfgShortPairWanted(bool consume_rest = true) {
+     if (!cvars::zerofg_mfg_tick_retire || !MfgOneRefreshPerOutput() || !operating_latency_ns ||
+         mfg_lead_sample_count < kMfgLeadSamples) {
+       return false;
+     }
+     if (mfg_short_rest) {
+-      mfg_short_rest = false;  // never a run of shortened pairs
++      if (consume_rest) mfg_short_rest = false;  // never a run of shortened pairs
+       return false;
+     }
+     int64_t lead_ns = mfg_lead_samples[0];
+@@ -9517,6 +9518,7 @@
+   bool ApplyPendingLatencyDepthReanchor(uint64_t source_id,
+                                         uint64_t issue_ns,
+-                                        uint64_t desired_future_anchor_ns) {
++                                        uint64_t desired_future_anchor_ns,
++                                        uint64_t covered_until_ns = 0) {
+     if (!latency_depth_reanchor_pending || !stable_latency_metronome_armed ||
+         !stable_output_quantum_ns || !issue_ns ||
+         !desired_future_anchor_ns) {
+@@ -9621,7 +9623,8 @@
+         return false;
+       }
+       ++latency_depth_decay_actual_compacted_total;
+-    } else if (desired_future_anchor_ns <= previous_target_ns) {
++    } else if (desired_future_anchor_ns <=
++               std::max(previous_target_ns, covered_until_ns)) {
+       // Better D, the symmetric invariant: A RISE THE INSTALLED FRONTIER
+       // ALREADY COVERS MOVES NOTHING. If issue + D_new is not past the cursor,
+       // the next Real already gets at least D_new, and re-laying the lattice
+@@ -11656,7 +11659,9 @@
+   // right after the metronome). 0 when neither is known.
+   uint64_t ReanchorCutoverFloorNs(uint64_t b_source_id, uint64_t b_issue_ns,
+                                   uint64_t pair_a_source_id,
+-                                  bool transition_real_only) const {
++                                  bool transition_real_only,
++                                  uint64_t& pending_a_issue_ns) const {
++    pending_a_issue_ns = 0;
+     uint64_t head_source_id = 0;
+     uint64_t head_floor_ns = 0;
+     uint64_t head_pair_a_source_id = 0;
+@@ -11670,6 +11675,9 @@
+         head_source_id = logical.candidate.source_id;
+         head_floor_ns = logical.candidate.earliest_eligible_time_ns;
+         head_pair_a_source_id = logical.candidate.pair_a_source_id;
++        pending_a_issue_ns = head_source_id == pair_a_source_id
++                                 ? logical.candidate.issue_time_ns
++                                 : 0;
+       }
+     }
+     if (head_source_id) {
+@@ -11747,8 +11755,9 @@
+     UpdateBetterDTailStaleState();
+     DecayBetterD();
+     ApplyBetterDSetpoint();
++    uint64_t pending_a_issue_ns = 0;
+     const uint64_t cutover_floor_ns = ReanchorCutoverFloorNs(
+-        source_id, issue_ns, pair_a_source_id, transition_real_only);
++        source_id, issue_ns, pair_a_source_id, transition_real_only, pending_a_issue_ns);
+     const uint64_t issue_anchor_ns =
+         SaturatingAddNs(issue_ns, operating_latency_ns);
+     const uint64_t current_time_ns = PresenterMonotonicTimeNs();
+@@ -11825,7 +11834,35 @@
+       latency_depth_reanchor_pending = false;
+       latency_depth_reanchor_armed_by_decay = false;
+     } else {
+-      ApplyPendingLatencyDepthReanchor(source_id, issue_ns, issue_anchor_ns);
++      // A rise in D can arrive while A still awaits its first target. The
++      // next commitment then belongs to A. Giving it B's issue + D adds
++      // a whole source period to A and to every pair placed from A.
++      uint64_t depth_anchor_ns = issue_anchor_ns;
++      uint64_t covered_until_ns = 0;
++      if (latency_depth_reanchor_pending && !latency_depth_reanchor_armed_by_decay &&
++          cvars::zerofg_mfg_tick_retire && !transition_real_only &&
++          IsStablePacingState() && SplitAlwaysSArmed() &&
++          transition_planned_space_state == TransitionPlannedSpaceState::kIdle &&
++          !source_rate_transition_reanchor_pending && !source_phase_reanchor_pending &&
++          pair_a_source_id && source_id > 1 && source_id - 1 == pair_a_source_id &&
++          cutover_floor_ns && MfgOneRefreshPerOutput()) {
++        const uint64_t head_ns = pending_a_issue_ns;
++        const uint32_t ticks = EpochN() - uint32_t(MfgShortPairWanted(false));
++        const uint64_t span_ns =
++            SaturatingMultiplyNs(ticks, stable_output_quantum_ns);
++        if (head_ns && head_ns < issue_ns && span_ns) {
++          // B follows A at their pair spacing, including a possible short pair.
++          // Account for jitter. Give A its own full D and leave at
++          // least B's issue + D after that spacing.
++          const uint64_t credit_ns = std::min(issue_ns - head_ns, span_ns);
++          depth_anchor_ns = SaturatingAddNs(issue_ns - credit_ns, operating_latency_ns);
++          // If the pair floor already covers this rise, retain the lattice.
++          // Otherwise projecting that floor again could cost another tick.
++          covered_until_ns = cutover_floor_ns;
++        }
++      }
++      ApplyPendingLatencyDepthReanchor(
++          source_id, issue_ns, depth_anchor_ns, covered_until_ns);
+     }
+     ObserveSourcePhase(source_id, issue_ns, issue_anchor_ns, forward_skipped_out);
+     // A phase recovery places the epoch its cushion above issue + D. With

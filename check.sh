@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Linux host tests, no SDK, drivers or input files required.
+set -euo pipefail
+cd "$(dirname "$0")"
+src=bench/resident
+out=$(mktemp -d)
+trap 'rm -rf -- "$out"' EXIT
+unset RESIDENT_CROP RESIDENT_DETAIL RESIDENT_FRAME
+run() {
+    local height=$1 name=$2
+    shift 2
+    echo "Checking $name at ${height}p"
+    "${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -DRESIDENT_HEIGHT="$height" \
+        "$src/$name.cpp" -o "$out/test"
+    "$out/test" "$@"
+}
+run 720 present/link/test
+run 720 adaptive/check
+mkdir "$out/capture"
+run 720 adaptive/check_capture "$out/capture"
+for height in 720 1080; do
+    run "$height" adaptive/check_sheets
+    run "$height" adaptive/check_bands
+done

@@ -1,0 +1,533 @@
+// Detect an opaque, translating screen pattern over a second motion.
+// Use only on a strong two-frame fit. The ordinary local field handles
+// unconstrained scenes, partial coverage, and weak or ambiguous matches.
+#pragma once
+#include "warp.h"
+
+namespace zr::adaptive {
+struct Sheets {
+    Move front{},back{};
+    bool active=false;
+
+    // The two fits and their checks use different phases of a strided
+    // sampling pattern. Every candidate has a full 32-pixel strip.
+    static constexpr int radius=20, samples=64, check=48;
+    static constexpr int groups=2*radius+1, background=24;
+    static constexpr int bound_cost=0x7fffffff;
+    static_assert(W>352 && H>192 && radius+7<=32);
+    static_assert(128+radius+1<=160 && 64+radius<=96);
+    static constexpr int address(int k,bool test,bool far){
+        int mx=far?160:32,my=far?96:32;
+        if(!far && !test && k>=32){
+            int shift=k-32;
+            int y=my+((shift*19+11)%32)*(H-2*my)/32+(H-2*my)/64;
+            int x=mx+((shift+1)*479+121)%(W-2*mx-32);
+            return y*pitch+4*x;
+        }
+        int y=my+((k+1)*137+test*43)%(H-2*my);
+        int x=mx+((k+1)*157+test*83)%(W-2*mx-32);
+        return y*pitch+4*x;
+    }
+    static int error(const uint8_t* p,const uint8_t* q){
+        int d=0;
+        for(int i=0;i<4;i++)d+=diff(p[i],q[i]);
+        return d;
+    }
+    static int offset(Move m){return m.y*pitch+m.x*4;}
+    static bool eligible(const Job& j){
+        int sum=0;
+        for(const auto& row:j.s->coarse)for(auto m:row)sum+=m.cost;
+        return sum>=384*nx*ny;
+    }
+#ifdef __hexagon__
+    static int total(V v){
+        for(int d=64;d>=4;d/=2)v=add(v,Q6_V_vror_VR(v,d));
+        return Q6_R_vextract_VR(v,0);
+    }
+#endif
+    // Score eight horizontal shifts at a time on an eight-strip preview.
+    // Pack the number of matches above the absolute RGBA residual and
+    // the penalty for unequal pixels. Keep two finalists per row.
+    static constexpr int preview=8,unit4=1<<19;
+    static_assert(32*preview*(1020+256)<unit4);
+    static_assert(32*preview*unit4+unit4<bound_cost);
+    template<int N,bool Pack>
+    static inline Partial score(const Job& j,int d){
+#ifdef __hexagon__
+        V cost=Q6_V_vzero(),miss=Q6_V_vsplat_R(256),hit=Q6_V_vsplat_R(unit4);
+#pragma clang loop unroll_count(4)
+        for(int k=0;k<N;k++){
+            int i=address(k,false,false);
+            V a=load(j.a+i),b=load(j.b+(i+d));
+            auto same=Q6_Q_vcmp_eq_VwVw(a,b);
+            if constexpr(Pack)cost=add(cost,Q6_V_vmux_QVV(same,hit,add(sad(a,b),miss)));
+            else cost=Q6_Vw_condacc_QVwVw(Q6_Q_not_Q(same),add(cost,sad(a,b)),miss);
+        }
+#else
+        int cost=0;
+        for(int k=0;k<N;k++){
+            int i=address(k,false,false);
+            for(int l=i;l<i+128;l+=4){
+                int e=error(j.a+l,j.b+(l+d));
+                cost+=e?e+256:Pack?unit4:0;
+            }
+        }
+#endif
+        return cost;
+    }
+    static void scan(const Job& j,int y,Move* out){
+        out[0]=out[1]={0,y,bound_cost};
+        auto keep=[&](int x,int s){
+            if(!(x||y) || x>radius || s/unit4<20)return;
+            int v=s%unit4;
+            if(high(diff(x,0),diff(y,0))>16)v+=8*32*preview;
+            if(v<out[1].cost){
+                out[1]={x,y,v};
+                if(v<out[0].cost){
+                    auto prev=out[0];out[0]=out[1];out[1]=prev;
+                }
+            }
+        };
+#ifdef __hexagon__
+        for(int x=-radius;x<=radius;x+=8){
+            alignas(128) int sums[32];
+            // Eight neighboring 32-pixel strips span 39 pixels. Align
+            // them from the same two vector loads. The extra read can
+            // cross a scanline but stays in the reserved vertical margin.
+            V p[8]{};
+            const int d=y*pitch+4*x;
+            V miss=Q6_V_vsplat_R(256),hit=Q6_V_vsplat_R(unit4);
+#pragma clang loop unroll(disable)
+            for(int k=0;k<preview;k++){
+                int i=address(k,false,false);
+                V a=load(j.a+i);
+                V left=load(j.b+(i+d)),right=load(j.b+(i+d+128));
+#pragma clang loop unroll(full)
+                for(int r=0;r<8;r++){
+                    V b=r?Q6_V_valign_VVR(right,left,4*r):left;
+                    V delta=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(a,b),hit,add(sad(a,b),miss));
+                    p[r]=add(p[r],delta);
+                }
+            }
+            reduce(p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7],sums);
+            for(int k=0;k<8;k++)keep(x+k,sums[4*k]);
+        }
+#else
+        for(int x=-radius;x<=radius;x++)keep(x,score<preview,true>(j,y*pitch+4*x));
+#endif
+        for(int k=0;k<2;k++){
+            Move& m=out[k];
+            if(m.cost==bound_cost)continue;
+            auto value=score<samples,false>(j,offset(m));
+#ifdef __hexagon__
+            m.cost=total(value);
+#else
+            m.cost=value;
+#endif
+            if(high(diff(m.x,0),diff(y,0))>16)m.cost+=8*32*samples;
+        }
+        if(out[1].x<out[0].x){
+            auto prev=out[0];out[0]=out[1];out[1]=prev;
+        }
+    }
+    // If a periodic surface admits two explanations, require their
+    // foreground masks to agree in both source coordinate systems.
+    static bool same_mask(const Job& j,Move a,Move b){
+        const int dx=offset(a),dy=offset(b);
+#ifdef __hexagon__
+        V changes=Q6_V_vzero(),one=Q6_V_vsplat_R(1);
+        for(int k=0;k<check;k++){
+            int i=address(k,true,false);
+            V a0=load(j.a+i),b0=load(j.b+i);
+            auto p=Q6_Q_vcmp_eq_VwVw(a0,load(j.b+(i+dx)));
+            auto q=Q6_Q_vcmp_eq_VwVw(a0,load(j.b+(i+dy)));
+            auto u=Q6_Q_vcmp_eq_VwVw(b0,load(j.a+(i-dx)));
+            auto v=Q6_Q_vcmp_eq_VwVw(b0,load(j.a+(i-dy)));
+            changes=Q6_Vw_condacc_QVwVw(Q6_Q_xor_QQ(p,q),changes,one);
+            changes=Q6_Vw_condacc_QVwVw(Q6_Q_xor_QQ(u,v),changes,one);
+        }
+        return total(changes)<=42;
+#else
+        int changes=0;
+        for(int k=0;k<check;k++){
+            int i=address(k,true,false);
+            for(int l=i;l<i+128;l+=4){
+                changes+=(!error(j.a+l,j.b+(l+dx)))!=(!error(j.a+l,j.b+(l+dy)));
+                changes+=(!error(j.b+l,j.a+(l-dx)))!=(!error(j.b+l,j.a+(l-dy)));
+            }
+            if(changes>42)return false;
+        }
+        return true;
+#endif
+    }
+    static bool supported(const Job& j,Move motion){
+        if(motion.cost==bound_cost)return false;
+        int d=offset(motion),base=0,loss=0,hits=0,better=0,spread=0;
+#ifdef __hexagon__
+        // Score four rows at a time. The unused high bits of each
+        // 32-bit lane can count matches without affecting the sum.
+        static_assert(32*1020<65536);
+        static_assert(check%4==0);
+        for(int k=0;k<check;k+=4){
+            alignas(128) int totals[32];
+            V still[4],moving[4];
+#pragma clang loop unroll(full)
+            for(int z=0;z<4;z++){
+                int i=address(k+z,true,false);
+                V a=load(j.a+i),b=load(j.b+(i+d));
+                still[z]=sad(a,load(j.b+i));
+                moving[z]=Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_eq_VwVw(a,b),sad(a,b),Q6_V_vsplat_R(65536));
+            }
+            reduce(still[0],moving[0],still[1],moving[1],still[2],moving[2],still[3],moving[3],totals);
+            for(int z=0;z<4;z++){
+                int s=totals[8*z],m=totals[8*z+4],e=m&65535;
+                base+=s;loss+=e;hits+=m>>16;
+                better+=e<s;spread+=(m>>16)>=6;
+            }
+        }
+#else
+        for(int k=0;k<check;k++){
+            int i=address(k,true,false),still=0,moving=0,n=0;
+            for(int l=i;l<i+128;l+=4){
+                still+=error(j.a+l,j.b+l);
+                int e=error(j.a+l,j.b+(l+d));
+                moving+=e;
+                n+=!e;
+            }
+            base+=still;loss+=moving;hits+=n;
+            better+=moving<still;
+            spread+=n>=6;
+        }
+#endif
+        constexpr int n=32*check;
+        return base>60*n && 5*loss<3*base && 3*hits>=n && 3*hits<2*n &&
+               4*better>=3*check && 2*spread>=check;
+    }
+    // A background comparison is valid only if both endpoint samples
+    // are outside the observed moving mask. Pack count and loss together.
+    static constexpr int unit=1<<20;
+    static_assert(1020*32*background<unit && 32*background<1024);
+    static int behind(const Job& j,int fg,int shift,int& visible){
+#ifdef __hexagon__
+        V sum=Q6_V_vzero(),seen=sum,zero=sum,one=Q6_V_vsplat_R(1);
+        V hit=Q6_V_vsplat_R(unit);
+#pragma clang loop unroll_count(4)
+        for(int k=0;k<background;k++){
+            int i=address(k,false,true);
+            V a=load(j.a+i),b=load(j.b+(i+shift));
+            auto l=Q6_Q_vcmp_eq_VwVw(a,load(j.b+(i+fg)));
+            auto r=Q6_Q_vcmp_eq_VwVw(b,load(j.a+(i+shift-fg)));
+            seen=Q6_Vw_condacc_QVwVw(Q6_Q_not_Q(l),seen,one);
+            sum=add(sum,Q6_V_vmux_QVV(Q6_Q_or_QQ(l,r),zero,add(hit,sad(a,b))));
+        }
+        visible=total(seen);
+        return total(sum);
+#else
+        int sum=0;
+        visible=0;
+        for(int k=0;k<background;k++){
+            int i=address(k,false,true);
+            for(int l=i;l<i+128;l+=4){
+                if(!error(j.a+l,j.b+(l+fg)))continue;
+                visible++;
+                if(error(j.b+(l+shift),j.a+(l+shift-fg)))
+                    sum+=unit+error(j.a+l,j.b+(l+shift));
+            }
+        }
+        return sum;
+#endif
+    }
+    void consider(const Job& j,Move& best,int x,int y) const {
+        int d=y*pitch+4*x,fg=offset(front);
+        if(d==fg || diff(x,0)>128 || diff(y,0)>64)return;
+        int visible;
+        int packed=behind(j,fg,d,visible);
+        int n=packed/unit,cost=packed%unit;
+        if(n && 6*n>=visible){
+            int penalty=(cost*32+n/2)/n+diff(x,0)+diff(y,0);
+            if(penalty<best.cost)best={x,y,penalty};
+        }
+    }
+    // One coarse sweep for fast pans, a denser one around zero.
+    static constexpr int coarse=11,local=11;
+    Move line(const Job& j,int i) const {
+        Move best{0,0,bound_cost};
+        if(i==0)consider(j,best,0,0);
+        if(i<coarse){
+            for(int x=-112;x<=112;x+=8)consider(j,best,x,-40+8*i);
+        }else{
+            for(int x=-24;x<=24;x+=4)consider(j,best,x,-20+4*(i-coarse));
+        }
+        return best;
+    }
+    void finish(Job& j){
+        if(back.cost==bound_cost)return;
+        for(int step=4;step;step/=2){
+            Move center=back;
+            for(int y=center.y-step;y<=center.y+step;y+=step)
+                for(int x=center.x-step;x<=center.x+step;x+=step)
+                    if(x!=center.x || y!=center.y)consider(j,back,x,y);
+        }
+        int fg=offset(front),shift=offset(back);
+        int hits=0,visible=0,cost=0,precise=0,flat=0;
+        for(int k=0;k<check;k++){
+            int i=address(k,true,true);
+            for(int l=i;l<i+128;l+=4){
+                if(!error(j.a+l,j.b+(l+fg)))continue;
+                visible++;
+                if(!error(j.b+(l+shift),j.a+(l+shift-fg)))continue;
+                int e=error(j.a+l,j.b+(l+shift));
+                cost+=e;
+                flat+=e && !error(j.a+l,j.a+l+4) && !error(j.b+(l+shift),j.b+(l+shift+4));
+                hits++;
+                precise+=e<=24;
+            }
+        }
+        if(hits<128 || 6*hits<visible || 2*flat>hits)return;
+        // A shared moving object can survive a transition in the scene
+        // behind it. Require independent evidence for that scene too.
+        if(cost>108*hits && 20*precise<hits)j.cut=true;
+        else if(cost>96*hits || 10*precise<3*hits)return;
+        active=true;
+    }
+    // The foreground test below requires this much change on the very
+    // same strips. Reject most gameplay without running a motion scan.
+    static int base_error(const Job& j){
+#ifdef __hexagon__
+        V sum=Q6_V_vzero();
+        for(int k=0;k<check;k++){
+            int i=address(k,true,false);
+            sum=add(sum,sad(load(j.a+i),load(j.b+i)));
+        }
+        return total(sum);
+#else
+        int sum=0;
+        for(int k=0;k<check;k++){
+            int i=address(k,true,false);
+            for(int x=0;x<128;x+=4)sum+=error(j.a+i+x,j.b+i+x);
+        }
+        return sum;
+#endif
+    }
+    // Among candidates shorter than the original match, prefer a path
+    // that can be traversed in integer steps. Once the mask is verified,
+    // a slightly longer integer path can beat a fractional one.
+    static bool prefer(Move v,Move selected,Move original,int factor){
+        auto uniform=[&](Move a){return !(a.x%factor || a.y%factor);};
+        auto norm=[](Move a){return a.x*a.x+a.y*a.y;};
+        if(uniform(original) || v.cost>original.cost+65536 || norm(v)>=norm(original))return false;
+        if(uniform(v)!=uniform(selected))return uniform(v);
+        return norm(v)<norm(selected);
+    }
+    struct Fit {
+        Sheets& result;
+        Job& job;
+        int factor;
+        Move partial[2*groups];
+        static void gate(void* p,int,int){
+            auto& f=*static_cast<Fit*>(p);
+            f.partial[0].cost=base_error(f.job);
+        }
+        static void main_rows(void* p,int i,int){
+            auto& f=*static_cast<Fit*>(p);
+            scan(f.job,i-radius,f.partial+2*i);
+        }
+        static void verify(void* p,int,int){
+            auto& f=*static_cast<Fit*>(p);
+            auto m=f.best(2*groups);
+            if(!supported(f.job,m))return;
+            Move out=m;
+            for(auto alt:f.partial){
+                if(!prefer(alt,out,m,f.factor))continue;
+                if(same_mask(f.job,m,alt) && supported(f.job,alt))out=alt;
+            }
+            f.result.front=out;
+        }
+        static void second_rows(void* p,int i,int){
+            auto& f=*static_cast<Fit*>(p);
+            f.partial[i]=f.result.line(f.job,i);
+        }
+        static void final_test(void* p,int,int){
+            auto& f=*static_cast<Fit*>(p);
+            f.result.back=f.best(coarse+local);
+            f.result.finish(f.job);
+        }
+        Move best(int n) const {
+            auto pick=partial[0];
+            for(int i=1;i<n;i++)if(partial[i].cost<pick.cost)pick=partial[i];
+            return pick;
+        }
+    };
+    template<class Run>
+    int find(Job& j,int count,Run run){
+        *this={};
+        if(!eligible(j))return 0;
+        Fit fit{*this,j,count+1,{}};
+        int rc=run(Fit::gate,&fit,1);
+        if(rc || fit.partial[0].cost<=60*32*check)return rc;
+        rc=run(Fit::main_rows,&fit,groups);
+        if(rc || (rc=run(Fit::verify,&fit,1)))return rc;
+        if(!front.x && !front.y)return 0;
+        if((rc=run(Fit::second_rows,&fit,coarse+local)))return rc;
+        return run(Fit::final_test,&fit,1);
+    }
+#ifdef __hexagon__
+    // One row of the background footprint. Mean is the horizontally
+    // filtered color. Keep the nearest sample and its occlusion flag
+    // independently for each source, including opposite half-pixel ties.
+    struct Tap {
+        V nearest,mean;
+        HVX_VectorPred hidden,edge;
+    };
+    template<bool X,bool Fast>
+    static inline Tap taps(const uint8_t* a,const uint8_t* b,int x,int z,int part,bool far){
+        auto read=[](const uint8_t* p,int pos){
+            if constexpr(Fast)return load(p+pos*4);
+            return strip(p,pos,0);
+        };
+        V l=read(a,x);
+        auto m=Q6_Q_vcmp_eq_VwVw(l,read(b,z));
+        if constexpr(X){
+            V r=read(a,x+1);
+            auto n=Q6_Q_vcmp_eq_VwVw(r,read(b,z+1));
+            return {far?r:l,lerp(l,r,part),far?n:m,Q6_Q_or_QQ(m,n)};
+        }
+        return {l,l,m,m};
+    }
+    template<bool X,bool Y,bool Fast>
+    void span(const Job& j,int x,int start,int stop,int k,int t,Sample m,Sample f,Sample u) const {
+        auto row=[](const uint8_t* p,int y){
+            if constexpr(Fast)return p+y*pitch;
+            return p+bound(y,H-1)*pitch;
+        };
+        auto left=[&](int y){
+            return taps<X,Fast>(row(j.a,y+f.ay),row(j.b,y+f.ay+front.y),
+                                f.ax,f.ax+front.x,f.fx,u.ax!=f.ax);
+        };
+        auto right=[&](int y){
+            return taps<X,Fast>(row(j.b,y+f.by),row(j.a,y+f.by-front.y),
+                                f.bx,f.bx-front.x,f.fx,u.bx!=f.bx);
+        };
+        Tap l{},r{};
+        if constexpr(Y){l=left(start);r=right(start);}
+        auto out=j.output(k);
+        for(int y=start;y<stop;y++){
+            Tap a=left(y+Y),b=right(y+Y);
+            V p=a.nearest,q=b.nearest,w=a.mean,z=b.mean;
+            HVX_VectorPred cl=a.hidden,cr=b.hidden,edge=Q6_Q_or_QQ(a.edge,b.edge);
+            if constexpr(Y){
+                edge=Q6_Q_or_QQ(edge,Q6_Q_or_QQ(l.edge,r.edge));
+                w=lerp(l.mean,w,f.fy);
+                z=lerp(r.mean,z,f.fy);
+                if(u.ay==f.ay){p=l.nearest;cl=l.hidden;}
+                if(u.by==f.by){q=r.nearest;cr=r.hidden;}
+                l=a;r=b;
+            }
+            V mix=lerp(p,q,t);
+            if constexpr(X||Y)mix=Q6_V_vmux_QVV(edge,mix,grid_time(w,z,t,true));
+            V c,d;
+            if constexpr(Fast){
+                c=load(j.a+((y+m.ay)*pitch+m.ax*4));
+                d=load(j.b+((y+m.by)*pitch+m.bx*4));
+            }else{
+                c=strip(j.a,m.ax,y+m.ay);
+                d=strip(j.b,m.bx,y+m.by);
+            }
+            V base=Q6_V_vmux_QVV(cl,Q6_V_vmux_QVV(cr,lerp(c,d,t),q),Q6_V_vmux_QVV(cr,p,mix));
+            int at=y*pitch+4*x;
+            V predicted=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(c,d),c,base);
+            // A screen-fixed pixel should move with neither fitted
+            // surface. An unmoving background can itself be covered.
+            if(back.x || back.y){
+                V a0=load(j.a+at),b0=load(j.b+at),a1,b1;
+                if constexpr(Fast){
+                    a1=load(j.b+(at+offset(front)));
+                    b1=load(j.a+(at-offset(front)));
+                }else{
+                    a1=strip(j.b,x+front.x,y+front.y);
+                    b1=strip(j.a,x-front.x,y-front.y);
+                }
+                auto moved=Q6_Q_or_QQ(Q6_Q_vcmp_eq_VwVw(a0,a1),Q6_Q_vcmp_eq_VwVw(b0,b1));
+                auto fixed=Q6_Q_and_QQ(Q6_Q_vcmp_eq_VwVw(a0,b0),Q6_Q_not_Q(moved));
+                predicted=Q6_V_vmux_QVV(fixed,a0,predicted);
+            }
+            *reinterpret_cast<V*>(out+at)=predicted;
+        }
+    }
+    template<bool Fast>
+    void dispatch(const Job& j,int x,int start,int stop,int k,int t,Sample m,Sample f,Sample u) const {
+        if(f.fy){
+            if(f.fx)span<true,true,Fast>(j,x,start,stop,k,t,m,f,u);
+            else span<false,true,Fast>(j,x,start,stop,k,t,m,f,u);
+        }else if(f.fx)span<true,false,Fast>(j,x,start,stop,k,t,m,f,u);
+        else span<false,false,Fast>(j,x,start,stop,k,t,m,f,u);
+    }
+#endif
+    // A point matching along the first displacement belongs to the
+    // foreground. Otherwise consult the second motion and use only
+    // visible endpoints. Filter fractional taps only on clear footprints.
+    void paint(const Job& j,int x,int y0,int stop,int k,int t) const {
+        auto m=location<false>(x,t,front);
+        m.bx=m.ax+front.x;
+        m.by=m.ay+front.y;
+        auto u=location<false>(x,t,back),f=location<true>(x,t,back);
+#ifdef __hexagon__
+        Sample projected{f.ax+front.x,f.ay+front.y,f.bx-front.x,f.by-front.y,f.fx,f.fy};
+        Sample stationary{x+front.x,front.y,x-front.x,-front.y,0,0};
+        if(inside(m,y0,stop) && inside(f,y0,stop) && inside(projected,y0,stop) &&
+           inside(stationary,y0,stop))
+            dispatch<true>(j,x,y0,stop,k,t,m,f,u);
+        else dispatch<false>(j,x,y0,stop,k,t,m,f,u);
+#else
+        for(int y=y0;y<stop;y++){
+            auto dst=j.output(k)+y*pitch+x*4;
+            for(int i=0;i<32;i++){
+                auto fetch=[&](const uint8_t* p,int s,int w){
+                    return p+pitch*bound(w,H-1)+4*bound(s+i,W-1);
+                };
+                auto a=fetch(j.a,m.ax,y+m.ay),b=fetch(j.b,m.bx,y+m.by);
+                auto pa=fetch(j.a,x,y),pb=fetch(j.b,x,y);
+                if((back.x || back.y) && !error(pa,pb) && error(pa,fetch(j.b,x+front.x,y+front.y)) &&
+                   error(pb,fetch(j.a,x-front.x,y-front.y))){
+                    memcpy(dst+4*i,pa,4);
+                    continue;
+                }
+                auto l=fetch(j.a,u.ax,y+u.ay),r=fetch(j.b,u.bx,y+u.by);
+                bool left=!error(l,fetch(j.b,u.ax+front.x,y+u.ay+front.y));
+                bool right=!error(r,fetch(j.a,u.bx-front.x,y+u.by-front.y));
+                bool smooth=f.fx||f.fy;
+                for(int v=0;v<=int(f.fy!=0);v++)for(int h=0;h<=int(f.fx!=0);h++){
+                    int z=f.ax+h,s=y+f.ay+v,o=f.bx+h,w=y+f.by+v;
+                    if(!error(fetch(j.a,z,s),fetch(j.b,z+front.x,s+front.y)) ||
+                       !error(fetch(j.b,o,w),fetch(j.a,o-front.x,w-front.y)))smooth=false;
+                }
+                for(int c=0;c<4;c++){
+                    int val=lerp(a[c],b[c],t);
+                    if(error(a,b)){
+                        if(!left && !right){
+                            if(smooth)val=grid_time(sample(j.a,f.ax+i,y+f.ay,f.fx,f.fy,c),
+                                                   sample(j.b,f.bx+i,y+f.by,f.fx,f.fy,c),t,true);
+                            else val=lerp(l[c],r[c],t);
+                        }else if(!left)val=l[c];
+                        else if(!right)val=r[c];
+                    }
+                    dst[4*i+c]=uint8_t(val);
+                }
+            }
+        }
+#endif
+    }
+    void draw_rows(Job& j,int count,int task) const {
+        if(j.cut){
+            if(count==1)draw<1,true>(j,task);
+            else if(count==2)draw<2,true>(j,task);
+            else draw<3,true>(j,task);
+            return;
+        }
+        int row=task/(nx/group),x0=task%(nx/group)*32*group;
+        int start=row*32-j.first_row,stop=low(H-j.first_row,start+32);
+        for(int k=0;k<count;k++)for(int x=x0;x<x0+32*group;x+=32)
+            paint(j,x,start,stop,k,phase(count,k));
+    }
+};
+} // namespace zr::adaptive

@@ -1,0 +1,23 @@
+diff --git a/host/presenter/zerofg_independent_presenter.cc b/host/presenter/zerofg_independent_presenter.cc
+--- a/host/presenter/zerofg_independent_presenter.cc
++++ b/host/presenter/zerofg_independent_presenter.cc
+@@ -12126,4 +12126,19 @@
+     real_earliest_eligible_out =
+         SemanticTargetForTick(SaturatingAddNs(next_semantic_tick_index, 1));
++    // Budget one more output slot per source at the end of real-only
++    // qualification. A is committed before the first B can request the
++    // other N - 1 outputs. Keep the earlier drain and existing pair rules.
++    const uint32_t left = source_bootstrap_real_only_remaining.load(
++        std::memory_order_acquire);
++    const uint32_t n = EpochN();
++    if (!pair_a_source_id && left && n > 2 && left < n &&
++        stable_output_quantum_ns && issue) {
++      const uint64_t span_ns = SaturatingMultiplyNs(
++          stable_output_quantum_ns, n - left + 1);
++      const uint64_t floor_ns = std::min(
++          kBetterDCeilingNs, span_ns - stable_output_quantum_ns / 2);
++      real_earliest_eligible_out = std::max(
++          real_earliest_eligible_out, SaturatingAddNs(issue, floor_ns));
++    }
+     OutputCandidate committed_a;
+     if (pair_a_source_id &&

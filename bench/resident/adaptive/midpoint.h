@@ -1,0 +1,149 @@
+// Match at the midpoint of a trajectory. A displaced corner sits between
+// the centers of four regular tiles and must keep both real footprints
+// inside the original frame, even at its right and bottom edges.
+#pragma once
+#include "consensus.h"
+
+namespace zr::adaptive {
+inline bool staggered(int mode){return (mode>=33 && mode<=35) || retained_mode(mode);}
+inline bool recenter(int mode){return mode>=35;}
+
+template<bool Masked=false>
+inline Partial middle_taps(const Job& j,int x,int y,Move v){
+    int ax=bound(x-rnd(v.x,2),W-32),ay=bound(y-rnd(v.y,2),H-32);
+    int bx=bound(ax+v.x,W-32),by=bound(ay+v.y,H-32);
+    ax=bx-v.x;ay=by-v.y;
+    auto l=j.a+(ay-j.first_row+4)*pitch+4*ax;
+    auto r=j.b+(by-j.first_row+4)*pitch+4*bx;
+#ifdef __hexagon__
+    auto line=[&](int k){
+        V u=load(l+k),v=load(r+k);
+        V d=sad(u,v);
+        if constexpr(Masked){
+            // A candidate touches a stationary object at either endpoint.
+            // Bound the contribution from that pixel to one match row.
+            auto stillA=Q6_Q_vcmp_eq_VwVw(u,load(j.b+(l-j.a)+k));
+            auto stillB=Q6_Q_vcmp_eq_VwVw(v,load(j.a+(r-j.b)+k));
+            V limited=Q6_Vw_vmin_VwVw(d,Q6_V_vsplat_R(12));
+            d=Q6_V_vmux_QVV(Q6_Q_or_QQ(stillA,stillB),limited,d);
+        }
+        return d;
+    };
+    V a=add(line(0),line(8*pitch));
+    V b=add(line(16*pitch),line(24*pitch));
+    return add(a,b);
+#else
+    int score=0;
+    for(int k=0;k<4;k++)for(int i=0;i<128;i+=4){
+        int at=k*8*pitch+i,cost=0;
+        for(int c=0;c<4;c++)cost+=diff(l[at+c],r[at+c]);
+        if constexpr(Masked){
+            if(!memcmp(l+at,j.b+(l-j.a)+at,4) || !memcmp(r+at,j.a+(r-j.b)+at,4))
+                cost=low(cost,12);
+        }
+        score+=cost;
+    }
+    return score;
+#endif
+}
+
+template<int N,bool Bias,bool Masked=false>
+inline Move middle_best(const Job& j,int x,int y,const Move* moves,Move best,Move origin={}){
+    static_assert(N==5 || N==6 || N==8);
+    alignas(128) int scores[32];
+#ifdef __hexagon__
+    auto tap=[&](int k){return k<N?middle_taps<Masked>(j,x,y,moves[k]):Q6_V_vzero();};
+    reduce(tap(0),tap(1),tap(2),tap(3),tap(4),tap(5),tap(6),tap(7),scores);
+#else
+    for(int i=0;i<N;i++)scores[i*4]=middle_taps<Masked>(j,x,y,moves[i]);
+#endif
+    for(int k=0;k<N;k++){
+        Move c=moves[k];
+        c.cost=scores[k*4]+regularizer(c.x,c.y);
+        if constexpr(Bias)c.cost+=4*low(32,distance(c,origin));
+        if(c.cost<best.cost)best=c;
+    }
+    return best;
+}
+inline Move local_correction(const Job& j,int x,int y,Move best,Move origin){
+    // Clamp the added search to the existing vote-key and band limits.
+    // Duplicates cannot beat an equal earlier candidate.
+    int l=high(-199,best.x-1),r=low(199,best.x+1);
+    int t=high(-71,best.y-1),u=low(71,best.y+1);
+    Move trial[8]={{l,t,0},{best.x,t,0},{r,t,0},{l,best.y,0},{r,best.y,0},
+                   {l,u,0},{best.x,u,0},{r,u,0}};
+    return middle_best<8,true>(j,x,y,trial,best,origin);
+}
+// A three-by-three support fits the same one-row halo used by the
+// ordinary midpoint search. Trust a very good unmasked match anywhere
+// in this support. Require repeated evidence before revisiting a tile.
+inline bool obstructed(const Job& j,int x,int y){
+    int votes=0,lowest=0x7fffffff;
+    for(int v=high(0,y-1);v<=low(ny-1,y+1);v++)
+        for(int u=high(0,x-1);u<=low(nx-1,x+1);u++){
+            votes+=j.s->stroke[v][u];
+            lowest=low(lowest,j.s->fine[v][u].cost);
+        }
+    return votes>=5 && lowest>640;
+}
+
+inline Move screen_match(const Job& j,int x,int y,Move adjusted){
+    const auto& f=j.s->fine;
+    Move initial[8]={f[y][x],adjusted,{},f[y][high(0,x-1)],f[y][low(nx-1,x+1)],
+                     f[high(0,y-1)][x],f[low(ny-1,y+1)][x],j.s->coarse[y][x]};
+    Move best=middle_best<8,false,true>(j,x*32,y*32,initial,{0,0,0x7fffffff});
+    // Try the immediate coarse neighborhood independent of its winner.
+    // The original luma search can have followed the stationary stroke.
+    for(int step=8;step;step/=2){
+        Move m=step==8?Move{}:best;
+        int l=high(-199,m.x-step),r=low(199,m.x+step);
+        int t=high(-71,m.y-step),b=low(71,m.y+step);
+        Move trial[8]={{l,t,0},{m.x,t,0},{r,t,0},{l,m.y,0},{r,m.y,0},
+                       {l,b,0},{m.x,b,0},{r,b,0}};
+        best=middle_best<8,false,true>(j,x*32,y*32,trial,best);
+    }
+    return best;
+}
+constexpr int split=4;
+static_assert(nx%split==0);
+struct Midpoints {
+    Field adjusted;
+    Move corner[ny+1][nx+1];
+    bool screened[ny][nx];
+    // Keep the original field intact. Scene classification always sees
+    // the original costs and can veto a partially rendered image.
+    void polish(const Job& j,int task){
+        const auto& f=j.s->fine;
+        int y=task/split,i0=(task%split)*(nx/split);
+        for(int x=i0;x<i0+nx/split;x++){
+            Move m=f[y][x];
+            if(m.cost>=1600){
+                Move trial[6]={m,f[y][high(0,x-1)],f[y][low(nx-1,x+1)],
+                               f[high(0,y-1)][x],f[low(ny-1,y+1)][x],{}};
+                Move best=middle_best<6,true>(j,32*x,32*y,trial,{0,0,0x7fffffff},m);
+                best=local_correction(j,32*x,32*y,best,m);
+                if(distance(m,best))m=best;
+            }
+            if(j.mode>=40){
+                screened[y][x]=obstructed(j,x,y);
+                if(screened[y][x])m=screen_match(j,x,y,m);
+            }
+            adjusted[y][x]=m;
+        }
+    }
+    const Field& motion(const Job& j) const {return recenter(j.mode)?adjusted:j.s->fine;}
+    void connect(const Job& j,int task){
+        const auto& f=motion(j);
+        const int y=task/split,i0=(task%split)*(nx/split);
+        const int end=i0+nx/split+(task%split==split-1);
+        int a=high(y-1,0),b=low(y,ny-1);
+        for(int x=i0;x<end;x++){
+            int l=high(0,x-1),r=low(x,nx-1);
+            Move trial[5]={f[a][l],f[a][r],f[b][l],f[b][r],{}};
+            if(j.mode>=40 && (screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r]))
+                corner[y][x]=middle_best<5,false,true>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
+            else corner[y][x]=middle_best<5,false>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
+        }
+    }
+};
+} // namespace zr::adaptive

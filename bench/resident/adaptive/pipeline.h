@@ -1,0 +1,204 @@
+#pragma once
+#include "warp.h"
+#include "transition.h"
+#include "overlap.h"
+#include "stagger.h"
+#include "sheets.h"
+
+namespace zr::adaptive {
+// Reuse the original frame ring and synchronous worker pool. Motion
+// and output generation stay on the vector processor.
+struct Work {
+    Job& job;
+    Eighth* levels;
+    int count;
+    bool local_levels=false;
+    Plans* plans=nullptr;
+    Pair kind=Pair::Motion;
+    bool same[eh]{};
+    Sheets sheets{};
+    void prepare_row(int j){ shrink8(job,levels,j,local_levels); }
+    void prepared(){
+        if(job.history){
+            job.a=job.history+(job.src&1)*bytes;
+            job.b=job.history+((job.src+1)&1)*bytes;
+        }
+        if(job.mode>=27)kind=inspect_pair(levels[job.src&1],levels[(job.src+1)&1]);
+        else kind=Pair::Motion;
+        job.cut=false;
+        sheets={};
+    }
+    void compare(int j){
+        int at=j*8*pitch;
+        same[j]=equal_band(job.a+at,job.b+at);
+    }
+    void checked(){
+        if(kind==Pair::Maybe){
+            kind=Pair::Same;
+            for(bool row:same)if(!row){kind=Pair::Motion;break;}
+        }
+        if(!moving()) {
+            memset(job.s->coarse,0,sizeof(job.s->coarse));
+            memset(job.s->fine,0,sizeof(job.s->fine));
+        }
+    }
+    bool moving() const {return kind==Pair::Motion && !sheets.active;}
+    void search_row(int j){
+        auto& a=levels[job.src&1];
+        auto& b=levels[(job.src+1)&1];
+        if(job.mode>=19)anchored<true>(a,b,job.s->coarse,j);
+        else anchored(a,b,job.s->coarse,j);
+    }
+    void searched(){
+        job.cut=job.mode<23 && is_cut(job);
+    }
+    // Keep every HVX operation on a worker holding a vector context.
+    template<class Run>
+    int separate(Run run){
+        if(job.mode<43 || !moving())return 0;
+        int rc=sheets.find(job,count,run);
+        if(!rc && sheets.active){
+            for(auto& row:job.s->fine)for(auto& v:row)v=sheets.front;
+        }
+        return rc;
+    }
+    void separate_serial(){
+        separate([](auto fn,void* ctx,int n){
+            for(int i=n;i-->0;)fn(ctx,i,0);
+            return 0;
+        });
+    }
+    void refined(){
+        if(job.mode>=23 && moving())
+            job.cut=changed_scene(*job.s,levels[job.src&1],levels[(job.src+1)&1],job.mode>=42);
+    }
+    void strokes(int row,int x0,int x1){
+        if(job.mode<40)return;
+        int y0=row*32-job.first_row;
+        int y1=low(y0+32,H-job.first_row);
+        for(int x=x0;x<x1;x++)
+            job.s->stroke[row][x]=stationary_cross(job,x*32,y0,y1);
+    }
+    void refine(int j){
+        switch(job.mode){
+            case 10: refine_row<2>(job,j);break;
+            case 11: case 13: refine_row<4>(job,j);break;
+            case 20: refine_row<4,true,1>(job,j);break;
+            case 21: case 22: refine_row<4,true,2>(job,j);break;
+            default: refine_row<4,true>(job,j);break;
+        }
+        strokes(j,0,nx);
+    }
+    bool needs_plans() const {return job.mode>=24 && !job.cut && moving();}
+    void polish(int k){plans->middle.polish(job,k);}
+    void connect(int k){plans->middle.connect(job,k);}
+    void plan(int j){
+        if(retained_mode(job.mode)){
+            plans->collect(job.s->fine,j,job.mode);
+            plans->finalize(job,j);
+        }else plans->collect(plans->middle.motion(job),j,job.mode);
+    }
+    void plan_all(){
+        if(recenter(job.mode))for(int k=0;k<ny*split;k++)polish(k);
+        for(int j=0;j<ny;j++)plan(j);
+        if(staggered(job.mode))for(int k=0;k<(ny+1)*split;k++)connect(k);
+    }
+    void render(int k){
+        if(sheets.active){sheets.draw_rows(job,count,k);return;}
+        if(!moving()){
+            int row=k/(nx/group),x=32*group*(k%(nx/group));
+            int y0=row*32,y1=low(H,y0+32);
+            if(kind==Pair::Same){
+                for(int y=y0;y<y1;y++)for(int q=0;q<count;q++){
+                    int at=y*pitch+4*x;
+#ifdef __hexagon__
+                    for(int l=0;l<group*128;l+=128)
+                        *reinterpret_cast<V*>(job.output(q)+at+l)=*reinterpret_cast<const V*>(job.a+at+l);
+#else
+                    memcpy(job.output(q)+at,job.a+at,128*group);
+#endif
+                }
+            }else for(int i=x;i<x+32*group;i+=32){
+                if(count==1)stationary<1>(job,i,y0,y1);
+                else if(count==2)stationary<2>(job,i,y0,y1);
+                else stationary<3>(job,i,y0,y1);
+            }
+            return;
+        }
+        if(needs_plans()){
+            if(staggered(job.mode)){
+                if(count==1)stagger<1>(job,*plans,k);
+                else if(count==2)stagger<2>(job,*plans,k);
+                else stagger<3>(job,*plans,k);
+            }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
+                const auto p=plans->p[k/(nx/group)];
+                if(count==1)draw<1,true,true>(job,k,p);
+                else if(count==2)draw<2,true,true>(job,k,p);
+                else draw<3,true,true>(job,k,p);
+            }else if(count==1)overlap<1>(job,*plans,k);
+            else if(count==2)overlap<2>(job,*plans,k);
+            else overlap<3>(job,*plans,k);
+            return;
+        }
+        if(count==2){
+            if(job.mode==22 || job.mode<13)draw<2,false>(job,k);
+            else if(job.mode>=15 && job.mode!=17) draw<2,true,true>(job,k);
+            else draw<2,true>(job,k);
+        }else if(job.mode==22){
+            if(count==1)draw<1,false>(job,k);
+            else draw<3,false>(job,k);
+        }else if(job.mode>=15 && job.mode!=17){
+            if(count==1)draw<1,true,true>(job,k);
+            else draw<3,true,true>(job,k);
+        }else if(job.mode>=13){
+            if(count==1)draw<1,true>(job,k);
+            else draw<3,true>(job,k);
+        }else{
+            if(count==1)draw<1,false>(job,k);
+            else draw<3,false>(job,k);
+        }
+    }
+    // Also used as the independent host reference.
+    void run() {
+        for(int j=0;j<eh;j++)prepare_row(j);
+        prepared();
+        if(kind==Pair::Maybe)for(int j=0;j<eh;j++)compare(j);
+        checked();
+        if(moving())for(int j=0;j<ny;j++)search_row(j);
+        searched();
+        separate_serial();
+        if(moving() && !job.cut)for(int j=0;j<ny;j++)refine(j);
+        refined();
+        Plans local;
+        auto* saved=plans;
+        if(needs_plans()){
+            if(!plans)plans=&local;
+            plan_all();
+        }
+        for(int j=0;j<draw_tasks;j++)render(j);
+        plans=saved;
+    }
+};
+
+// Put the longest jobs first. The raw vote reads only the refined
+// field so it can run alongside midpoint correction. The second vote
+// and the shifted grid both read the adjusted field. No task in either
+// stage reads another task's results before its barrier.
+struct VoteBatch {
+    Work& w;
+    int first,count,offset;
+    template<bool Raw>
+    static void task(void* opaque,int i,int){
+        auto& b=*static_cast<VoteBatch*>(opaque);
+        if(i<b.count){
+            int row=b.first+i;
+            if constexpr(Raw)b.w.plans->collect(b.w.job.s->fine,row,b.w.job.mode);
+            else b.w.plans->finalize(b.w.job,row);
+        }else{
+            int k=b.offset+i-b.count;
+            if constexpr(Raw)b.w.polish(k);
+            else b.w.connect(k);
+        }
+    }
+};
+} // namespace zr::adaptive
