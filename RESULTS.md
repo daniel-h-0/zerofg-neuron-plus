@@ -149,6 +149,19 @@ In two synthetic replays on the Thor, mode 44 preserved the moving foreground th
 
 Two additional continuous-motion controls produced no new cuts. All 240 generated frames in these four mode 44 replays matched the scalar implementation. This narrow replay checks a specific failure. The [desktop demonstration](examples/README.md#motion-through-an-edit) uses a separate scene and includes an example that still fails.
 
+## Two moving colors over a third surface
+
+[Mode 47](bench/resident/adaptive/coats.h) tries a specific case of foreground occlusion. It searches for two translating colors and estimates the motion behind both. In the held-back comparisons the mean RGB error fell in **42 of 54** clip and multiplier combinations. The other 12 tied.
+
+| Held-back overlays | Mean error, 46 → 47 | Pixels off by ≥64 in any channel | Warm pair, ms | False cuts |
+| --- | ---: | ---: | ---: | ---: |
+| 12 clips at 720p | 16.66 → 6.96 | 14.15% → 4.71% | 4.35 → 5.05 | 138 → 35 |
+| 6 clips at 1080p | 22.80 → 9.64 | 21.26% → 7.40% | 12.25 → 8.19 | 53 → 34 |
+
+The graphics are synthetic, including the ones superimposed on gameplay. Each clip has 33 frames, with the intermediate frames withheld at ×2, ×3 and ×4. Clip and multiplier combinations carry equal weight. Times average the per-run warm medians on one AYN Thor with DD-Turnip 1.2.0 and four Hexagon workers. The 720p sample includes many pairs where mode 46 cheaply copied a source after misclassifying motion as an edit. The two resolutions use different scenes.
+
+In a separate development sequence the new path detected two background cuts at all three multipliers and removed nine spurious cut decisions. A translucent control did not improve. One held-back clip with a third pattern still triggered 33 false cuts. The 3,360 generated images including both modes and the development set matched their respective scalar references. Those comparisons test implementation consistency, independently of the scores against the withheld frames.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.
