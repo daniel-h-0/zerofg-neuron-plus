@@ -3,6 +3,7 @@
 // inside the original frame, even at its right and bottom edges.
 #pragma once
 #include "consensus.h"
+#include "fixed.h"
 
 namespace zr::adaptive {
 inline bool staggered(int mode){return (mode>=33 && mode<=35) || retained_mode(mode);}
@@ -206,6 +207,8 @@ inline Move screen_match(const Job& j,int x,int y,Move adjusted){
 constexpr int split=4;
 static_assert(nx%split==0);
 struct Midpoints {
+    static constexpr int width=nx/split;
+    fixed::Map<width> panels[ny][split];
     Field adjusted;
     Move corner[ny+1][nx+1];
     bool screened[ny][nx];
@@ -214,6 +217,7 @@ struct Midpoints {
     void polish(const Job& j,int task){
         const auto& f=j.s->fine;
         int y=task/split,i0=(task%split)*(nx/split);
+        if(j.mode>=46)panels[y][task%split].make(*j.s,i0,y);
         for(int x=i0;x<i0+nx/split;x++){
             Move m=f[y][x];
             if(m.cost>=1600){
@@ -240,7 +244,7 @@ struct Midpoints {
             int l=high(0,x-1),r=low(x,nx-1);
             Move trial[5]={f[a][l],f[a][r],f[b][l],f[b][r],{}};
             if(j.mode>=40 && (screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r]))
-                corner[y][x]=screen_choice(j,x*32-16,y*32-16,trial);
+                corner[y][x]=middle_best<5,false,true>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
             else corner[y][x]=middle_best<5,false>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
         }
     }

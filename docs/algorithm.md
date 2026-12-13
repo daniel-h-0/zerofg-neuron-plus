@@ -60,6 +60,12 @@ At a foreground edge, one endpoint can reveal a background pixel while the other
 
 With the main and offset grids, two samples can each match their own trajectory perfectly while predicting different colors. This happens on repeating patterns. Previously a perfect main-grid match always won. From mode 45, [the spatial weights](../bench/resident/adaptive/stagger.h) break that tie. A perfect main match still wins outright against an imperfect neighbor. Where one motion is correct and the other lands on a nearby copy, averaging them can create a ghost.
 
+### 4. Keep stationary edges visible under motion
+
+In mode 46 the [overlay check](../bench/resident/adaptive/fixed.h) looks at four neighboring 4×4 luma cells. A high-contrast straight edge has to stay quiet in both real frames. A weaker edge needs contrast in both directions. One pass builds flags for the whole pair. The final decision is per pixel and per output time, including for thirds.
+
+An eligible pixel keeps its screen position only when its real colors are close and the moving prediction is much farther from their temporal blend. This can restore text even with a little transparency or compression noise. A moving fence that lines up again can fool the test. Compare the [lab's overlay and thin-object scores](../bench/resident/adaptive/lab/README.md) together. This is an integer rule. It uses no learned weights.
+
 ## Special cases
 
 * **No change.** A cheap luma test can propose a duplicate. The worker compares the full pixel data before copying A into every generated slot.
@@ -86,6 +92,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 43 | Adds the optional global two-surface fit. | Compare with 42 and record `separated` and `cut`. |
 | 44 | Preserves a verified moving mask through a background cut. | Compare with 43 on the same edit, including newly uncovered areas. |
 | 45 | Uses both grids when the two trajectories match exactly. | Run the [grid sweep](../examples/README.md#check-for-a-square-grid) and compare severe errors alongside seam strength. |
+| 46 | Restores persistent edges and corners on the local-motion path. | Compare stable text, small moving wires and translucent overlays against 45. |
 
 ## Why 1080p uses a different schedule
 

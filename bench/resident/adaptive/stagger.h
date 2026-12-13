@@ -394,5 +394,6 @@ inline void stagger(Job& j,const Plans& plans,int task){
             else seam<true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k]);
         }
     }
+    if(j.mode>=46)fixed::restore<Count>(j,plans.middle.panels[row][i0/Midpoints::width],i0,y0);
 }
 } // namespace zr::adaptive

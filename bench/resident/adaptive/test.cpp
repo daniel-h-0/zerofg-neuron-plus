@@ -60,6 +60,85 @@ static bool agreement(State& s,Plans& p){
     }
     return true;
 }
+// Independent checks for partial tile rows, nibble order, direction,
+// clipped source cells, each phase and nonconsecutive output buffers.
+static bool panel_check(State& s,uint8_t* a){
+    constexpr int width=Midpoints::width;
+    fixed::Map<width> map;
+    // Adjacent even/odd cells alternate. A straight line must clear
+    // the higher bar. A checker must satisfy both axes in both frames.
+    for(int pass=0;pass<8;pass++){
+        const int change[]={9,10,0,11,12,11,0,0};
+        const int contrast[]={64,64,63,16,16,15,64,16};
+        bool both=pass>=3 && pass!=6;
+        bool present=pass==0 || pass==3 || pass==6;
+        const int row=pass%2?0:ny-1;
+        const int i0=(pass%3)*width;
+        const int rows=low(8,qh-8*row);
+        for(int r=high(0,8*row-1);r<low(qh,8*row+9);r++){
+            for(int k=0;k<2;k++){
+                auto p=s.g[k].y[r]+edge;
+                for(int x=0;x<qw;x++){
+                    int sign=pass==6?(r&1):(x^(both?r:0))&1;
+                    if(pass==7 && k)sign=x&1;
+                    p[x]=uint8_t(20+contrast[pass]*sign+k*change[pass]);
+                }
+                memset(p-edge,p[0],edge);
+                memset(p+qw,p[qw-1],stride-edge-qw);
+            }
+        }
+        memset(&map,0xff,sizeof(map));
+        map.make(s,i0,row);
+        for(int i=0;i<width*2;i++)for(int r=0;r<8;r++)
+            if(((map.value[i]>>(4*r))&15u)!=(present && r<rows?15u:0u))return false;
+    }
+    // Exercise each bit in isolation and with simultaneous requests.
+    // Model the last group of a rebased input and three distinct slots.
+    uint8_t* b=a+4*bytes;
+    int i0=nx-group,y0=4,rows=H-(ny-1)*32;
+    Job j{&s,a,b,a+bytes,0,46,2,false};
+    j.later[0]=a+3*bytes;
+    j.later[1]=a+2*bytes;
+    j.first_row=H-rows-y0;
+    for(int n=1;n<=3;n++){
+        memset(&map,0,sizeof(map));
+        for(int i=0;i<group;i++)for(int r=0;r<rows/4;r++){
+            int flag=i==0?255:(1<<((i*5+r*3+n)%8));
+            int k=(i0%width+i)*2;
+            map.value[k]|=unsigned(flag&15)<<(4*r);
+            map.value[k+1]|=unsigned(flag>>4)<<(4*r);
+        }
+        for(int y=y0-1;y<=y0+rows;y++)for(int x=i0*32-1;x<W;x++){
+            const int gap[]={0,1,79,80,8};
+            int p=y*pitch+x*4;
+            for(int c=0;c<4;c++){
+                a[p+c]=uint8_t(c==3?255:20);
+                b[p+c]=uint8_t(a[p+c]+(c==1?gap[(x+y)%5]:0));
+                for(int k=0;k<3;k++)j.output(k)[p+c]=uint8_t(c==3?255:c==0?(83+(x&1)):c==1?20:x%3?230:20);
+            }
+        }
+        if(n==1)fixed::restore<1>(j,map,i0,y0);
+        if(n==2)fixed::restore<2>(j,map,i0,y0);
+        if(n==3)fixed::restore<3>(j,map,i0,y0);
+        for(int y=y0-1;y<=y0+rows;y++)for(int x=i0*32-1;x<W;x++){
+            int i=x/32-i0,p=y*pitch+x*4;
+            bool use=i>=0 && y>=y0 && y<y0+rows &&
+                     (!i || (x%32)/4==(i*5+((y-y0)/4)*3+n)%8);
+            for(int k=0;k<3;k++){
+                int original[4]={83+(x&1),20,x%3?230:20,255};
+                int gap=b[p+1]-a[p+1];
+                int mid=avg(20,20+gap);
+                int val=n==2?(60+(k+1)*gap+1)/3:
+                        n==1 || k==1?mid:avg(mid,20+(k?gap:0));
+                int dist=original[0]-20+val-20+original[2]-20;
+                int still[4]={20,val,20,255};
+                bool replace=k<n && use && gap<80 && dist>=64+3*gap;
+                for(int c=0;c<4;c++)if(j.output(k)[p+c]!=(replace?still:original)[c])return false;
+            }
+        }
+    }
+    return true;
+}
 // Isolate the column scan from the ordinary four-row edge detector.
 // Exercise both clipped band heights, both ends of the bit order, and
 // every possible location of a single pixel that invalidates a match.
@@ -192,7 +271,8 @@ extern "C" int main(int argc,char** argv) {
     auto s=static_cast<State*>(allocate(sizeof(State)));
     auto e=static_cast<Eighth*>(allocate(2*sizeof(Eighth)));
     auto a=static_cast<uint8_t*>(allocate(5*bytes));
-    if(!a || !rule_check(a,a+4*bytes))return 7;
+    if(!a || !s || !rule_check(a,a+4*bytes))return 7;
+    if(!panel_check(*s,a)){printf("panel mismatch\n");return 11;}
     FILE* f=fopen(argv[1],"rb");
     FILE* out=fopen(argv[2],"wb");
     if(!s || !e || !a || !f || !out || fread(a,1,5*bytes,f)!=5*bytes)return 3;
@@ -251,6 +331,12 @@ extern "C" int main(int argc,char** argv) {
             fprintf(out," %08x",hash(plans->middle.adjusted,sizeof(Field)));
         if(w.needs_plans() && staggered(mode))
             fprintf(out," %08x",hash(plans->middle.corner,sizeof(plans->middle.corner)));
+        if(w.needs_plans() && mode>=46){
+            unsigned flags=17;
+            for(auto& row:plans->middle.panels)for(auto& m:row)
+                flags=flags*16777619u^hash(m.value,Midpoints::width*8);
+            fprintf(out," %08x",flags);
+        }
         for(int j=0;j<draw_tasks;j++)w.render(j);
         for(int k=0;k<w.count;k++)fprintf(out," %08x",hash(job.dest+k*bytes,bytes));
         fprintf(out,"\n");

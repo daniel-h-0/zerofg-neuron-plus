@@ -109,8 +109,8 @@ The [phase tool](phase.cpp) asks whether an error follows a building or stays on
 ```sh
 mkdir -p build
 g++ -std=c++17 -O3 examples/phase.cpp -o build/phase
-build/phase --city 0 44 45 > build/city.csv
-build/phase earlier.rgba later.rgba midpoint.rgba 0 44 45 > build/own.csv
+build/phase --city 0 44 45 46 > build/city.csv
+build/phase earlier.rgba later.rgba midpoint.rgba 0 44 45 46 > build/own.csv
 ```
 
 Use the same RGBA8 format and height option as for the pair example. The last input is the true midpoint. Only the first two frames go to the estimator. Mode 0 here is the rounded midpoint blend. Real modes begin at 24.

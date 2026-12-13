@@ -127,6 +127,7 @@ static void check_window(int mode,int count,int seed,bool scroll) {
             assert(!memcmp(g->middle.screened,p->middle.screened,sizeof(g->middle.screened)));
             assert(!memcmp(g->middle.adjusted,p->middle.adjusted,sizeof(Field)));
             assert(!memcmp(g->middle.corner,p->middle.corner,sizeof(g->middle.corner)));
+            if(mode>=46)assert(!memcmp(g->middle.panels,p->middle.panels,sizeof(g->middle.panels)));
         }
     }
     assert(full==parts);

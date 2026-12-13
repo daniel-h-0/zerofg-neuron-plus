@@ -19,6 +19,23 @@ Modes 44 and 45 differ in how they handle two equally exact predictions. The [de
 
 Each row uses a single synthetic triplet at all 32 translations on each axis. The simple temporal blend scored 1.00 at every position in each sweep. The city uses the scalar example. The separate HUD input is outside this repository. For that input the Thor replay matched the device scalar reference on all 256 scored outputs and the desktop runs agreed on the full-frame error sums. Scoring excludes the spacer pairs used for replay. The phase averages measure where discontinuities occur. Their visibility during play needs a separate check.
 
+## Persistent screen details
+
+Mode 46 tests for stable edges and corners before letting a pixel keep its screen position. Compare it to 45 with the [optional lab adapter](bench/resident/adaptive/lab/README.md). The lab at `42fc91b` retains the true midpoint and object classes. Each scalar profile gets only the two color inputs. The lab's frozen `rc3` profile runs on a desktop Vulkan implementation. Shipping GPU timings come from a separate test.
+
+| Midpoint test | Overlay cases | Lab rc3 | Mode 45 | Mode 46 | Lower / equal / higher vs 45 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Controls, 720p | 15 | 7.08 | 9.06 | 5.13 | 13 / 2 / 0 |
+| Controls, 1080p | 15 | 15.77 | 15.64 | 5.33 | 13 / 2 / 0 |
+| Variations, 720p | 82 | 7.15 | 9.88 | 8.15 | 63 / 19 / 0 |
+| Variations, 1080p | 82 | 22.76 | 19.75 | 12.05 | 59 / 23 / 0 |
+
+Numbers are mean absolute RGB errors in levels out of 255. Each case with an overlay counts once. Controls contain 50 cases and variations contain 100 at each size. The variations repeat patterns at different speeds and positions. These are development cases, so the counts do not estimate how often gameplay will improve.
+
+Whole-frame MAE increased in 24 of 300 case and resolution combinations, by at most 0.018. Thin-object MAE increased in 54 of 168 eligible combinations, by up to 0.066. A wire moving over a bright surface can look stationary for one pair. Check the image and the local masks as well as the average. One 720p overlay average still trails rc3.
+
+On a separate 32-position sweep of a stationary overlay over a 20-pixel pan, the percentage of severe midpoint errors fell from 3.69% to 3.51% at 720p and from 4.02% to 3.07% at 1080p. On the procedural city the error slightly increased. All 256 mode 46 outputs including spacer pairs matched the scalar check on the device. The 128 measured outputs also agreed with the desktop renderer's absolute RGB error sums.
+
 ## Under GPU load
 
 A second process continuously ran 720p ReallyZero while the presenter played a driving clip at a 120 Hz target. There were six matched comparisons per row, 36 in total.

@@ -21,7 +21,7 @@ ctest --test-dir "$out" --output-on-failure
 tool=$out/lab/ztb
 "$tool" selftest
 "$tool" run hud --res 1280x720 --set pairs=1 --set pan_px=20 \
-  --sweep hud_dx=0,16 --profiles rc3,neuron44,neuron45 \
+  --sweep hud_dx=0,16 --profiles rc3,neuron45,neuron46 \
   --images --no-baselines --validate --out "$out/hud"
 ```
 
@@ -32,7 +32,7 @@ If Vulkan validation layers are unavailable, omit `--validate` and record that l
 ```sh
 for suite in controls variations; do
   "$tool" run "$src/$suite.json" --res 1280x720 \
-    --profiles rc3,neuron44,neuron45 --no-baselines --validate --out "$out/$suite"
+    --profiles rc3,neuron45,neuron46 --no-baselines --validate --out "$out/$suite"
 done
 ```
 
