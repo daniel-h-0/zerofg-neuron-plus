@@ -17,6 +17,7 @@ using namespace ztb;
 struct Options {
     unsigned width{}, height{};
     int pairs=16;
+    double hfov=0;
     std::string scene, file;
     bool validate=false;
     ParamMap params;
@@ -27,7 +28,7 @@ void check(bool ok, const std::string& error) {
 }
 
 Options parse(int argc, char** argv) {
-    check(argc>=4, "usage: neuron_clip HEIGHT SCENE FILE [--validate] [--pairs=N] [key=value ...]");
+    check(argc>=4, "usage: neuron_clip HEIGHT SCENE FILE [--validate] [--pairs=N] [--hfov=DEGREES] [key=value ...]");
     Options o;
     std::string h=argv[1];
     check(h=="720" || h=="1080", "height must be 720 or 1080");
@@ -52,6 +53,9 @@ Options parse(int argc, char** argv) {
             check(!count && x>=1 && x<=1024 && x==int(x), "invalid or duplicate pair count");
             o.pairs=int(x);
             count=true;
+        } else if (key=="--hfov") {
+            check(o.hfov==0 && x>=1 && x<=179, "invalid or duplicate horizontal field of view");
+            o.hfov=x;
         } else {
             check(o.params.emplace(key,x).second, "duplicate parameter " + key);
         }
@@ -116,6 +120,13 @@ void run(const Options& o) {
     bool ok=BuildScene(o.scene,o.params,o.width,o.height,&scene,&problem);
     check(ok,problem);
     check(scene.span==1 && !scene.cut,"use unit span and cut_at for continuous clips");
+    if (o.hfov) {
+        // Override the pinhole projection only. Preserve the physical
+        // camera path from BuildScene so angles and positions still agree
+        // between exports of a scene at different focal lengths.
+        const double rad=o.hfov*(std::acos(-1.0)/180);
+        scene.camera.focal_px=float((0.5*o.width)/std::tan(0.5*rad));
+    }
     const int pixels=int(o.width*o.height);
     std::vector<uint32_t> last(pixels);
     std::vector<uint8_t> rgba(pixels*4);

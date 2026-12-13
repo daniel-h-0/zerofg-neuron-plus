@@ -57,6 +57,17 @@ For a multiplier F, feed frames 0 and F to the estimator and score the generated
 
 The renderer must have unit `span`. Use `cut_at` for a transition at a specific source time. A forced cut in every pair is incompatible with a shared endpoint. The exporter writes colors only, with the [same rounding](rgba.h) as the runner. It does not include labels, depth, alternative surfaces or motion. An export is suitable for an accuracy replay and carries no presentation timestamps.
 
+### Varying the field of view
+
+Pass `--hfov=120` to change the rectilinear horizontal field of view in degrees. The accepted range is 1 to 179. With this option the tool changes the focal length **after** the lab has built the scene. This preserves the camera's trajectory, including the angular speed derived from `pan_px` at the original focal length. The same turn covers fewer pixels at the center of a wider view. For a pure turn, set `strafe_px=0` and `dolly=0` on a scene that supports those controls.
+
+```sh
+"$out/neuron_clip" 720 ground "$out/narrow.rgba" --hfov=35 pan_px=12 strafe_px=0
+"$out/neuron_clip" 720 ground "$out/wide.rgba" --hfov=135 pan_px=12 strafe_px=0
+```
+
+Each export contains only pixels. Keep focal lengths and poses outside the estimator when evaluating inference from color alone. This option models a perspective camera. It does not add barrel distortion or simulate orthographic scrolling. The lab's independent noise samples can change between adjacent triplets. For a continuous noisy sequence, export without noise and perturb each shared frame once after conversion.
+
 ## Where the boundary is
 
 [The runner](endpoint.cpp) copies only A and B color words from slots 0 and 2, rounds 10-bit channels to opaque RGBA8 and runs a fresh scalar pair. It converts the output to the testbed format. All 256 input levels round-trip exactly. The lab keeps the true middle, visibility classes, alternative colors, depth and motion. None are inputs to generation. A timing rerun reuses the copied endpoints. `separated` and `cuts` count pairs once regardless of repeats.
