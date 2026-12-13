@@ -70,6 +70,41 @@ static Pixels city(int offset) {
     return image;
 }
 
+// The circular apertures move down and to the right as the scene behind
+// them changes. Twelve pixels give integer steps at every phase.
+// The edit falls at 60% of the interval. Only the viewer knows that.
+static Pixels screen(int step, bool strong) {
+    Pixels image(bytes);
+    const bool dusk = 5*step >= 3*12;
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        const int u = x+80-step, v = y+80-step;
+        const int dx = (u+21*(v/38%2))%42-21, dy = v%38-19;
+        const int d = dx*dx+dy*dy;
+        auto* p = image.data()+y*pitch+4*x;
+        if (d >= 17*17) {
+            int shade = (u*7+v*3+u/9)%19;
+            if (d <= 18*18 && dx+dy > 0) shade += 32;
+            p[0] = 13+shade; p[1] = 24+shade; p[2] = 37+shade;
+        } else {
+            int u0 = x+W-step*(dusk ? 4 : -3);
+            int h = (u0/47*19+u0/97*53)%(H/3) + H/3;
+            int light = (u0+2*y)%17;
+            if (y >= h) light += (u0%11 < 7 && y%17 < 9) ? 32 : -25;
+            if (strong) {
+                p[0] = uint8_t((dusk ? 55 : 207)+light);
+                p[1] = uint8_t((dusk ? 97 : 150)+light);
+                p[2] = uint8_t((dusk ? 204 : 77)+light);
+            } else {
+                p[0] = uint8_t((dusk ? 119 : 202)+light);
+                p[1] = uint8_t((dusk ? 143 : 164)+light);
+                p[2] = uint8_t((dusk ? 186 : 100)+light);
+            }
+        }
+        p[3] = 255;
+    }
+    return image;
+}
+
 // A top-down 24-bit BMP. Both supported widths already have aligned rows.
 static void bitmap(const fs::path& path, const uint8_t* rgba) {
     static_assert((W*3)%4 == 0);
@@ -93,16 +128,21 @@ static void bitmap(const fs::path& path, const uint8_t* rgba) {
 }
 
 int main(int argc, char** argv) try {
-    if (argc != 4 && argc != 6) {
-        std::cerr << "usage: pair MODE FACTOR NEW_DIRECTORY [a.rgba b.rgba]\n";
+    const bool strong = argc == 5 && std::string(argv[4]) == "--strong-cut";
+    const bool cut = strong || (argc == 5 && std::string(argv[4]) == "--cut");
+    if (argc != 4 && argc != 6 && !cut) {
+        std::cerr << "pair: usage: pair MODE FACTOR NEW_DIRECTORY [--cut | --strong-cut | a.rgba b.rgba]\n";
         return 2;
     }
     const int mode = number(argv[1], 24, latest_mode);
     const int factor = number(argv[2], 2, 4);
-    const bool demo = argc == 4;
+    const bool demo = argc == 4 || cut;
+    auto render = [&](int phase) {
+        return cut ? screen(12*phase/factor, strong) : city(48*phase/factor);
+    };
     const fs::path out(argv[3]);
-    const Pixels a = demo ? city(0) : read_frame(argv[4]);
-    const Pixels b = demo ? city(48) : read_frame(argv[5]);
+    const Pixels a = demo ? render(0) : read_frame(argv[4]);
+    const Pixels b = demo ? render(factor) : read_frame(argv[5]);
     if (!fs::create_directory(out))
         throw std::runtime_error("choose a new output directory");
 
@@ -129,6 +169,8 @@ section{display:flex;gap:1rem}a{min-width:0;flex:1;text-decoration:none;color:in
 img{width:100%;display:block;margin:.5rem 0} @media(max-width:780px){section{display:block}}
 </style><h1>ZeroFG Neuron+ · Scalar reference</h1>)"
          << W << " × " << H << " · Mode " << mode << " · ×" << factor
+         << " · " << (job.cut ? "Cut detected" : "Continuous")
+         << (work.sheets.active ? " · Two surfaces" : " · Local field")
          << " · Open any image at full size."
          << "<h2>Source pair</h2><section>";
     auto show = [&](const std::string& name, const char* caption, const uint8_t* image) {
@@ -145,7 +187,7 @@ img{width:100%;display:block;margin:.5rem 0} @media(max-width:780px){section{dis
         page << "<h2>Phase " << k << " / " << factor << "</h2><section>";
         show("frame-"+id, "Generated", result);
         if (demo) {
-            const Pixels truth = city(48*k/factor);
+            const Pixels truth = render(k);
             Pixels diff(bytes);
             uint64_t sum = 0;
             for (int i=0; i<bytes; i+=4) for (int c=0; c<3; ++c) {

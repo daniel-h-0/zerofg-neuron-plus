@@ -79,7 +79,18 @@ The average errors are close. Mode 38 won 69 of 135 cases against ReallyZero. Br
 * **Grid boundaries.** Mode 38 had fewer dense tiles than the GPU but a stronger error change across the original grid and slightly larger frame-to-frame error changes. These metrics describe different defects. A tile can contain a sharp edge while staying well below 256 misses.
 * **Source timing.** Compression and uneven timestamps limit the comparison. In six additional stretches of the recordings only 742 of 1,440 held-out images were within 3 ms of the ideal time. Those recordings also informed development. A broader test needs unseen, evenly timed inputs.
 
-The game tables do not evaluate modes 39–43. The [controlled overlay comparison](examples/README.md#reading-the-error-map) tests a local improvement, and its mode 43 run does not activate the global two-surface path.
+The game tables cover modes through 38. The [controlled overlay comparison](examples/README.md#reading-the-error-map) tests a local improvement, and its mode 43 run does not activate the global two-surface path.
+
+## Motion through a background cut
+
+In two synthetic replays on the Thor, mode 44 preserved the moving foreground through all six edits tested across ×2, ×3 and ×4. Mode 43 missed one. The table averages mean absolute RGB error over the six affected frames per scene, with each phase weighted equally. The reference is the actual withheld image.
+
+| Foreground | Mode 43 | Mode 44 |
+| --- | ---: | ---: |
+| Moving slats, 720p | 33.60 | 14.06 |
+| Moving brickwork, 1080p | 38.46 | 18.55 |
+
+Two additional continuous-motion controls produced no new cuts. All 240 generated frames in these four mode 44 replays matched the scalar implementation. This narrow replay checks a specific failure. The [desktop demonstration](examples/README.md#motion-through-an-edit) uses a separate scene and includes an example that still fails.
 
 ## Integration evidence
 

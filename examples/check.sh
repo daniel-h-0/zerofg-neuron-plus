@@ -11,6 +11,18 @@ for k in 1 2 3; do
         grep -Fq "src='$kind-$k.bmp'" "$tmp/demo/index.html"
     done
 done
+# The midpoints differ only where the new path keeps the mask moving.
+for m in 43 44; do
+    "$tmp/pair" "$m" 2 "$tmp/cut$m" --cut > "$tmp/result$m"
+    grep -Fq 'cut=1 separated=1' "$tmp/result$m"
+done
+cmp "$tmp/cut43/a.bmp" "$tmp/cut43/frame-1.bmp"
+cmp "$tmp/cut43/reference-1.bmp" "$tmp/cut44/reference-1.bmp"
+awk '/RGB MAE/{if (FNR == NR) a=$NF; else b=$NF} END{exit !(a>0 && b>0 && b<a)}' \
+    "$tmp/result43" "$tmp/result44"
+"$tmp/pair" 44 2 "$tmp/strong" --strong-cut > "$tmp/declined"
+grep -Fq 'cut=1 separated=0' "$tmp/declined"
+cmp "$tmp/strong/a.bmp" "$tmp/strong/frame-1.bmp"
 # Two identical opaque frames must give identical RGB output in both phases.
 LC_ALL=C awk 'BEGIN { for (i=0; i<1280*720; i++) printf "RGB%c",255 }' > "$tmp/a.rgba"
 "$tmp/pair" 38 3 "$tmp/raw" "$tmp/a.rgba" "$tmp/a.rgba"
@@ -24,6 +36,7 @@ reject() {
     fi
     grep -q '^pair: ' "$tmp/error"
 }
+reject 44 2 "$tmp/bad" --invalid
 reject 38 5 "$tmp/bad"
 reject 23 2 "$tmp/bad"
 reject 38 2 "$tmp/demo"

@@ -18,7 +18,7 @@ build/pair 43 4 build/surfaces
 
 Open each output directory’s `index.html` locally. Each row shows the generated frame, the true intermediate view and absolute per-channel error amplified four times. Click a picture to inspect the native resolution. Each run needs a **new** directory with an existing parent.
 
-The console prints the resolution, mode, multiplier and two flags, followed by the mean absolute error (MAE) for each generated phase. `cut=1` means the renderer repeated the nearest endpoint. `separated=1` means the two-surface model was accepted. Mode 43 enables that test and can still report `separated=0`.
+The console prints the resolution, mode, multiplier and two flags, followed by the mean absolute error (MAE) for each generated phase. `cut=1` means the colors come from the nearest endpoint. See [motion through an edit](#motion-through-an-edit) for the moving mask case. `separated=1` means the two-surface model was accepted. Mode 43 introduced that test and later modes can still report `separated=0`.
 
 ## Reading the error map
 
@@ -35,9 +35,9 @@ These numbers come from the built-in **720p ×4** example. The three MAE columns
 | 38 | 0.875041 | 0.955119 | 0.580804 | 7,831 | 2,076 |
 | 39 | 0.868694 | 0.950731 | 0.579972 | 7,728 | 1,973 |
 | 40 | 0.866989 | 0.948181 | 0.576266 | 7,674 | 1,919 |
-| 41–43 | 0.867000 | 0.948167 | 0.576269 | 7,674 | 1,919 |
+| 41–44 | 0.867000 | 0.948167 | 0.576269 | 7,674 | 1,919 |
 
-The crosshair tile already improves in **mode 39**. Mode 40 saves 54 more large misses across the region compared with 39. The final three modes have identical metrics here. Mode 43 reports `separated=0`, so this scene cannot establish whether its two-surface fit helps. [`check_sheets.cpp`](../bench/resident/adaptive/check_sheets.cpp) includes positive and negative cases for that branch.
+The crosshair tile already improves in **mode 39**. Mode 40 saves 54 more large misses across the region compared with 39. Modes 41 through 44 have identical metrics here. Mode 43 reports `separated=0`, so this scene cannot establish whether its two-surface fit helps. [`check_sheets.cpp`](../bench/resident/adaptive/check_sheets.cpp) includes positive and negative cases for that branch.
 
 ### Reproduce the counts
 
@@ -70,6 +70,20 @@ PY
 ```
 
 No full tile reaches the [dense-tile threshold](../RESULTS.md) of 256 misses on this midpoint. That metric alone would hide the change. The skyline is one controlled example. Its ordering of modes need not carry over to game footage.
+
+## Motion through an edit
+
+A perforated screen moves 12 pixels right and 12 down. The background changes at 60% of the interval. The renderer receives only the two endpoints. Open the three local pages to see the error maps.
+
+```sh
+build/pair 43 4 build/hold --cut
+build/pair 44 4 build/move --cut
+build/pair 44 4 build/strong --strong-cut
+```
+
+On the 720p midpoint the first two runs both report `cut=1 separated=1`. Mode 43 freezes the entire first image. Mode 44 moves the screen and holds the background, reducing the mean absolute RGB error from **51.82 to 9.70**. Inspect the apertures, where previously covered pixels have to be filled from the same input.
+
+The last run increases the color change behind the screen. Both modes report `cut=1 separated=0` and repeat the nearest endpoint. Midpoint error stays at **48.15**. This example demonstrates a limit of the detector. Both scenes are synthetic.
 
 ## Try your own pair
 

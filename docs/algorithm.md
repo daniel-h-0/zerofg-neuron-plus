@@ -38,7 +38,7 @@ A single 32×32 grid can leave a visible seam. The staggered path evaluates a se
 
 For a point `p` in the output, displacement `v` from A to B and time `t` between 0 and 1, the basic trajectory reads A at `p − t·v` and B at `p + (1 − t)·v`. Edge clamping, visibility and the stationary checks can change what survives in the output. The skyline moves left, so its horizontal displacement is −48.
 
-| Factor | Generated times | Skyline positions relative to A | If a cut is detected |
+| Factor | Generated times | Skyline positions relative to A | Color source on a cut |
 | --- | --- | --- | --- |
 | ×2 | ½ | −24 px | A |
 | ×3 | ⅓, ⅔ | −16, −32 px | A, B |
@@ -52,8 +52,9 @@ At a foreground edge, one endpoint can reveal a background pixel while the other
 
 * **No change.** A cheap luma test can propose a duplicate. The worker compares the full pixel data before copying A into every generated slot.
 * **Exposure change.** If the sampled luminance changes consistently across a stationary image, the worker blends at fixed coordinates. This avoids inventing motion during a fade.
-* **Scene cut.** Poor coarse and fine matches, too few coherent neighbors and no convincing exposure explanation can trigger a cut. The renderer repeats the nearest endpoint, with ties going to A. From mode 42, a camera-motion check can veto a proposed cut.
-* **Two translating surfaces.** Mode 43 can branch after coarse search. [`Sheets`](../bench/resident/adaptive/sheets.h) tests an opaque translating foreground and a second background motion on separate sample sets. Repeated patterns can admit several shifts, so the masks must agree across source coordinates. The background can still cut while the foreground survives. Weak fits return to local motion. A valid pair can have `separated=0`.
+* **Scene cut.** Poor coarse and fine matches, too few coherent neighbors and no convincing exposure explanation can trigger a cut. An ordinary cut repeats the nearest endpoint, with ties going to A. From mode 42, a camera-motion check can veto a proposed cut.
+* **Two translating surfaces.** Modes 43 and later can branch after coarse search. [`Sheets`](../bench/resident/adaptive/sheets.h) tests an opaque translating foreground and a second background motion on separate sample sets. Repeated patterns can admit several shifts, so the masks must agree across source coordinates. The background can still cut while the foreground survives. Weak fits return to local motion. A valid pair can have `separated=0`.
+* **Moving foreground across a cut.** From mode 44, low background agreement can trigger a second sample before the cut decision. With both `cut=1` and `separated=1`, the renderer keeps the foreground moving but takes every color from the single endpoint in the table. It holds visible background pixels in place. If the moving mask uncovers a pixel, the renderer borrows a nearby sample along that motion in the same endpoint. This cannot recover background detail hidden in that input. The [cut example](../examples/README.md#motion-through-an-edit) includes both an accepted and a rejected match.
 
 ## Mode guide
 
@@ -71,6 +72,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 41 | Adjusts how the main and offset grid predictions blend. | Compare seams at 16- and 32-pixel intervals. |
 | 42 | Checks for camera motion before accepting a proposed cut. | Fast pans versus genuine changes of scene. |
 | 43 | Adds the optional global two-surface fit. | Compare with 42 and record `separated` and `cut`. |
+| 44 | Preserves a verified moving mask through a background cut. | Compare with 43 on the same edit, including newly uncovered areas. |
 
 ## Why 1080p uses a different schedule
 
