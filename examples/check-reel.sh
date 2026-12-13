@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
-"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror reel.cpp -o "$tmp/reel"
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -I ../bench/resident reel.cpp -o "$tmp/reel"
 ffmpeg -v error -f lavfi -i testsrc2=size=640x360:rate=60 -frames:v 61 \
     -c:v libx264 -pix_fmt yuv420p "$tmp/test.mp4"
 ffmpeg -v error -i "$tmp/test.mp4" -vf scale=1280:720 -frames:v 5 \
@@ -24,9 +24,9 @@ size = pitch*720
 assert len(src) == 5*size
 a, b = src[:size], src[-size:]
 for factor in (2, 3, 4):
-    def run(middle):
+    def run(middle, mode=43):
         scored = t/'scores.csv'
-        out = subprocess.check_output([t/'reel', '43', str(factor), scored], input=a+middle+b)
+        out = subprocess.check_output([t/'reel', str(mode), str(factor), scored], input=a+middle+b)
         assert len(out) == (factor+1)*3*size
         with scored.open() as f:
             rows = list(csv.DictReader(f))
@@ -43,6 +43,38 @@ for factor in (2, 3, 4):
     pictures, scores = run(src[size:size*factor])
     other, new_scores = run(bytes((factor-1)*size))
     assert pictures == other and scores != new_scores
+
+    # The 2x2 video must contain both independent renders and exactly the
+    # same held inputs and references, in the positions the player expects.
+    middle = src[size:size*factor]
+    compare, baseline = run(middle, 37)
+    merged = subprocess.check_output(
+        [t/'reel', '43', str(factor), t/'dual.csv', '37', t/'details'], input=a+middle+b)
+    assert len(merged) == (factor+1)*4*size
+    for k in range(factor+1):
+        strip = merged[k*4*size:(k+1)*4*size]
+        for p, expected in enumerate((a*factor+b, pictures, a+middle+b, compare)):
+            start = (p//2)*2*size + (p%2)*pitch
+            actual = b''.join(strip[i:i+pitch] for i in range(start, start+2*size, 2*pitch))
+            assert actual == expected[k*size:(k+1)*size]
+    with (t/'dual.csv').open() as f:
+        dual = list(csv.DictReader(f))
+    assert [int(r['baseline']) for r in dual] == baseline
+    assert [int(r['output']) for r in dual] == scores
+    with (t/'details').open('rb') as f:
+        while line := f.readline():
+            index, x, y, w, h, old, new = map(int, line.split())
+            assert 0 < index < factor and (w,h) == (128,72) and old != new
+            rgb = [bytearray(), bytearray(), bytearray()]
+            for row in range(y, y+h):
+                pos = index*size + row*pitch + 4*x
+                for dest, data in zip(rgb, (compare, pictures, a+middle+b)):
+                    chunk = f.read(3*w)
+                    for c in range(3):
+                        assert chunk[c::3] == data[pos+c:pos+4*w:4]
+                    dest.extend(chunk)
+            for expected, view in zip((old, new), rgb[:2]):
+                assert sum(abs(a-b) for a,b in zip(view, rgb[2])) == expected
     assert subprocess.run([t/'reel', '43', str(factor), t/'bad.csv'],
                           input=a+b[:100], capture_output=True).returncode != 0
 PY
@@ -51,6 +83,10 @@ python3 -B reel.py "$tmp/player" --seconds 1 --clip 4 0 'Test clip' "$tmp/test.m
 test -s "$tmp/player/index.html"
 test -s "$tmp/player/clip-1.mp4"
 grep -q '"predicted": 45' "$tmp/player/clips.js"
+python3 -B reel.py "$tmp/dual" --seconds 1 --engine .. --compare 37 --clip 4 0 'Comparison' "$tmp/test.mp4"
+grep -q '"compare": 37' "$tmp/dual/clips.js"
+test -s "$tmp/dual/clip-1-gain.png"
+test -s "$tmp/dual/clip-1-loss.png"
 if python3 -B reel.py "$tmp/short" --clip 2 0 'Too short' "$tmp/test.mp4" 2>/dev/null; then
     exit 1
 fi

@@ -4,9 +4,41 @@
 
 Start with **Forza Horizon 5**. Follow the painted arrows as they pass under the car. At ×4 the renderer receives one frame out of four. Watch it fill the other three, then switch the comparison to the original recording and pause on a tree or a road sign.
 
+## Compare modes 43 and 46
+
+**Try Valorant first.** Select **Largest local gain**. The keyboard overlay in the recording should keep its white key outlines as the scene moves behind it. Compare the S and D keys across the three panels. Then try **Largest local regression** to see where the same update loses detail.
+
+Mode 46 protects stationary edges. The command below uses the player from this checkout with the [tested renderer revision](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/b2cb6ca91cbe476dc06259701445c8731a3ce730) from the development branch. It extracts the renderer into `build/` without changing your checkout. Use Linux or WSL with Git, curl, tar, Python 3.8+, a C++17 compiler and FFmpeg with `ffprobe` and `libx264`.
+
+```sh
+mkdir -p build/clips build/renderer-46
+git fetch origin codex/foreground-and-grid
+git archive b2cb6ca91cbe476dc06259701445c8731a3ce730 bench/resident | tar -x -C build/renderer-46
+curl -fL 'https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/resolve/5143e0151144cb4eaba4f58b2bcc594408983292/Dataset/Valorant/Action/clip_10_1767845234741.mp4' -o build/clips/clip_10_1767845234741.mp4
+python3 examples/reel.py build/compare --engine build/renderer-46 --mode 46 --compare 43 \
+  --clip 4 343 'Valorant' build/clips/clip_10_1767845234741.mp4
+```
+
+Open `build/compare/index.html`. The dropdown selects the left view. Mode 46 stays on the right. The player packs the held input, both modes and the recording into one 2×2 video frame. Keep all files in the output directory together.
+
+Each lossless close-up shows **mode 43, mode 46 and the original**, in that order. For each intervening frame, the tool measures absolute RGB error in 100 nonoverlapping 128×72 regions. It selects the largest decrease and increase across the clip and omits a button if no such change occurred. These regions show extremes. The clip averages below include the whole image. The locator uses the compressed video, and the crops come directly from the RGB buffers before encoding.
+
+| Recording | Factor | Mode 43 | Mode 46 |
+| --- | ---: | ---: | ---: |
+| Forza Horizon 5 | ×4 | 6.36476 | 6.36478 |
+| Fortnite | ×2 | 7.36461 | 7.36439 |
+| Ghost Recon Breakpoint | ×3 | 5.81969 | 5.81655 |
+| Asphalt Legends | ×4 | 7.97478 | 7.97331 |
+| Destiny 2 | ×4 | 8.82839 | 8.81777 |
+| Valorant | ×4 | 5.09794 | 5.09054 |
+
+These are desktop mean absolute RGB errors out of 255, before encoding. Most changes are small across a whole frame. In the selected Valorant region on source frame 360, error dropped from 30.342 to 23.943. Look at the remaining broken edges against the original. The complete six-clip comparison covers 1,000 intermediate frames.
+
+To rebuild all six, add the five `--clip` arguments from [the recording list](#five-excerpts) to the command above. To compare modes available in your current checkout, omit `--engine` and choose two supported mode numbers. The CSV adds `baseline` for the `--compare` mode.
+
 ## Make a player
 
-Use Linux or WSL with a C++17 compiler, Python 3 and FFmpeg with `ffprobe` and `libx264`. The player runs offline in a browser with H.264 support. The first example downloads one public recording from [Sunain Gameplay](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/tree/5143e0151144cb4eaba4f58b2bcc594408983292) by Aazar Jan. Run it from the repository root.
+The player runs offline in a browser with H.264 support. The commands use [Sunain Gameplay](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/tree/5143e0151144cb4eaba4f58b2bcc594408983292) by Aazar Jan. For a single mode, run this example from the repository root with the same build tools.
 
 ```sh
 mkdir -p build

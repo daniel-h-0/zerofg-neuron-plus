@@ -19,7 +19,7 @@ The estimator uses integer image processing and explicit motion and visibility d
 
 ## Try it on a desktop
 
-**[Watch Neuron+ on five real game recordings](examples/gameplay.md)** or bring your own clip. The offline player lets you slow down playback, step through ×2, ×3 and ×4 output and drag a divider across the original and reconstructed frames.
+**[Compare modes 43 and 46 on real gameplay](examples/gameplay.md#compare-modes-43-and-46)** or bring your own clip. The offline player lets you step through ×2, ×3 and ×4 output, drag a divider across synchronized views and inspect lossless close-ups of the largest local gains and regressions.
 
 ### Inspect a single pair
 
