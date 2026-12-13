@@ -97,6 +97,34 @@ static bool rule_check(uint8_t* a,uint8_t* b){
     }
     return true;
 }
+#ifdef __hexagon__
+// Compare pruning to the full vector search on the same input. Include
+// clamped footprints, a duplicate, a forced tie, and an empty second pass.
+static bool step_check(const Job& j){
+    unsigned seed=123;
+    auto next=[&](){return seed=1664525*seed+1013904223;};
+    for(int i=0;i<64;i++){
+        int x=i<4?(i&1)*(W-32):int(next()%nx)*32;
+        int y=i<4?(i/2)*(ny-1)*32:int(next()%ny)*32;
+        Move trial[8]={};
+        for(int k=1;k<7;k++)trial[k]={int(next()%399)-199,int(next()%143)-71,0};
+        trial[1]={-199,71,0};
+        trial[2]={199,-71,0};
+        trial[7]=trial[1];
+        Move start{1,-2,0x7fffffff};
+        auto full=[&](Move v){return middle_best<8,false,true>(j,x,y,trial,v);};
+        int floor=full(start).cost;
+        int bounds[]={0,floor/2,floor,floor+1,floor*2,0x7fffffff};
+        for(int cost:bounds){
+            start.cost=cost;
+            auto a=full(start),b=screen_step(j,x,y,trial,start);
+            if(a.cost!=b.cost || distance(a,b))return false;
+        }
+    }
+    return true;
+}
+#endif
+
 extern "C" int main(int argc,char** argv) {
     if(argc!=3)return 1;
 #ifdef __hexagon__
@@ -136,6 +164,9 @@ extern "C" int main(int argc,char** argv) {
     if(!s || !e || !a || !f || !out || fread(a,1,5*bytes,f)!=5*bytes)return 3;
     memset(s,0,sizeof(State));
     Job job{s,a,a+4*bytes,a+bytes,0,10,2,false};
+#ifdef __hexagon__
+    if(!step_check(job)){printf("masked step mismatch\n");return 8;}
+#endif
     Work w{job,e,3};
     Plans* plans=new Plans;
     if(!agreement(*s,*plans)){printf("motion vote mismatch\n");return 5;}

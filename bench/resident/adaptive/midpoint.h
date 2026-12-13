@@ -8,31 +8,43 @@ namespace zr::adaptive {
 inline bool staggered(int mode){return (mode>=33 && mode<=35) || retained_mode(mode);}
 inline bool recenter(int mode){return mode>=35;}
 
-template<bool Masked=false>
-inline Partial middle_taps(const Job& j,int x,int y,Move v){
+// Offsets are relative to the resident job, including a rebased window.
+// Clamp the pair as one footprint to keep the displacement intact.
+struct Footprint {int left,right;};
+inline Footprint middle_origin(const Job& j,int x,int y,Move v){
     int ax=bound(x-rnd(v.x,2),W-32),ay=bound(y-rnd(v.y,2),H-32);
     int bx=bound(ax+v.x,W-32),by=bound(ay+v.y,H-32);
     ax=bx-v.x;ay=by-v.y;
-    auto l=j.a+(ay-j.first_row+4)*pitch+4*ax;
-    auto r=j.b+(by-j.first_row+4)*pitch+4*bx;
+    return {(ay-j.first_row+4)*pitch+4*ax,(by-j.first_row+4)*pitch+4*bx};
+}
+
 #ifdef __hexagon__
-    auto line=[&](int k){
-        V u=load(l+k),v=load(r+k);
-        V d=sad(u,v);
-        if constexpr(Masked){
-            // A candidate touches a stationary object at either endpoint.
-            // Bound the contribution from that pixel to one match row.
-            auto stillA=Q6_Q_vcmp_eq_VwVw(u,load(j.b+(l-j.a)+k));
-            auto stillB=Q6_Q_vcmp_eq_VwVw(v,load(j.a+(r-j.b)+k));
-            V limited=Q6_Vw_vmin_VwVw(d,Q6_V_vsplat_R(12));
-            d=Q6_V_vmux_QVV(Q6_Q_or_QQ(stillA,stillB),limited,d);
-        }
-        return d;
-    };
-    V a=add(line(0),line(8*pitch));
-    V b=add(line(16*pitch),line(24*pitch));
-    return add(a,b);
+template<bool Masked>
+inline V middle_line(const Job& j,Footprint f,int row){
+    int a=f.left+row*pitch,b=f.right+row*pitch;
+    V u=load(j.a+a),v=load(j.b+b);
+    V d=sad(u,v);
+    if constexpr(Masked){
+        // A candidate touches a stationary object at either endpoint.
+        // Bound the contribution from that pixel to one match row.
+        auto stillA=Q6_Q_vcmp_eq_VwVw(u,load(j.b+a));
+        auto stillB=Q6_Q_vcmp_eq_VwVw(v,load(j.a+b));
+        V limited=Q6_Vw_vmin_VwVw(d,Q6_V_vsplat_R(12));
+        d=Q6_V_vmux_QVV(Q6_Q_or_QQ(stillA,stillB),limited,d);
+    }
+    return d;
+}
+#endif
+
+template<bool Masked=false>
+inline Partial middle_taps(const Job& j,int x,int y,Move v){
+    auto f=middle_origin(j,x,y,v);
+#ifdef __hexagon__
+    auto line=[&](int row){return middle_line<Masked>(j,f,row);};
+    return add(add(line(0),line(8)),add(line(16),line(24)));
 #else
+    auto l=j.a+f.left;
+    auto r=j.b+f.right;
     int score=0;
     for(int k=0;k<4;k++)for(int i=0;i<128;i+=4){
         int at=k*8*pitch+i,cost=0;
@@ -87,6 +99,41 @@ inline bool obstructed(const Job& j,int x,int y){
     return votes>=5 && lowest>640;
 }
 
+#ifdef __hexagon__
+// The mask only caps a row's contribution. All four rows and the motion
+// penalty stay nonnegative. An incumbent wins ties, so two rows suffice to
+// discard an entire candidate when their partial sum already meets its cost.
+inline Move screen_step(const Job& j,int x,int y,const Move (&trial)[8],Move best){
+    Footprint f[8];
+    int cost[8];
+    alignas(128) int partial[32],rest[32];
+    for(int k=0;k<8;k++){
+        f[k]=middle_origin(j,x,y,trial[k]);
+        cost[k]=regularizer(trial[k].x,trial[k].y);
+    }
+    auto half=[&](int i,int r){
+        return add(middle_line<true>(j,f[i],r),middle_line<true>(j,f[i],r+16));
+    };
+    auto probe=[&](int k){return half(k,0);};
+    reduce(probe(0),probe(1),probe(2),probe(3),probe(4),probe(5),probe(6),probe(7),partial);
+    int mask=0;
+    for(int k=0;k<8;k++){
+        cost[k]+=partial[k*4];
+        mask|=(cost[k]<best.cost)<<k;
+    }
+    if(!mask)return best;
+    auto finish=[&](int k){return (mask&(1<<k))?half(k,8):Q6_V_vzero();};
+    reduce(finish(0),finish(1),finish(2),finish(3),finish(4),finish(5),finish(6),finish(7),rest);
+    // A rejected candidate gets zero for its remaining rows. Its lower
+    // bound still cannot beat the incoming best or any later improvement.
+    for(int k=0;k<8;k++){
+        int sum=cost[k]+rest[k*4];
+        if(sum<best.cost)best={trial[k].x,trial[k].y,sum};
+    }
+    return best;
+}
+#endif
+
 inline Move screen_match(const Job& j,int x,int y,Move adjusted){
     const auto& f=j.s->fine;
     Move initial[8]={f[y][x],adjusted,{},f[y][high(0,x-1)],f[y][low(nx-1,x+1)],
@@ -100,7 +147,11 @@ inline Move screen_match(const Job& j,int x,int y,Move adjusted){
         int t=high(-71,m.y-step),b=low(71,m.y+step);
         Move trial[8]={{l,t,0},{m.x,t,0},{r,t,0},{l,m.y,0},{r,m.y,0},
                        {l,b,0},{m.x,b,0},{r,b,0}};
+#ifdef __hexagon__
+        best=screen_step(j,x*32,y*32,trial,best);
+#else
         best=middle_best<8,false,true>(j,x*32,y*32,trial,best);
+#endif
     }
     return best;
 }
