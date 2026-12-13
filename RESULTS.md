@@ -2,7 +2,7 @@
 
 [Overview](README.md) · [Mode guide](docs/algorithm.md#mode-guide) · [Reproduction guide](docs/validation.md)
 
-**The strongest result so far is the GPU capacity left for other work.** On the AYN Thor, moving generation to Hexagon let a competing GPU job run faster in every matched comparison with mode 37. When measured in isolation, ReallyZero completed a frame pair faster at every tested setting. Both results can hold because the two jobs compete for the same GPU when ReallyZero handles generation.
+**The strongest result so far is the GPU capacity left for other work.** On the AYN Thor, moving generation to Hexagon let a competing GPU job run faster in every matched comparison with mode 37 and again in a separate study of mode 46. When measured in isolation, ReallyZero completed a frame pair faster at every tested setting. Both results can hold because the two jobs compete for the same GPU when ReallyZero handles generation.
 
 The tables summarize earlier experiments on an AYN Thor. Each section identifies the renderer, workload and metric it covers. They are separate experiments. The full recordings and run logs are outside this repository. The [desktop skyline example](examples/README.md#reading-the-error-map) is reproducible from this checkout.
 
@@ -37,6 +37,27 @@ Whole-frame MAE increased in 24 of 300 case and resolution combinations, by at m
 On a separate 32-position sweep of a stationary overlay over a 20-pixel pan, the percentage of severe midpoint errors fell from 3.69% to 3.51% at 720p and from 4.02% to 3.07% at 1080p. On the procedural city the error slightly increased. All 256 mode 46 outputs including spacer pairs matched the scalar check on the device. The 128 measured outputs also agreed with the desktop renderer's absolute RGB error sums.
 
 ## Under GPU load
+
+### Mode 46 in the presenter
+
+A driving excerpt at native 1080p and resized 720p supplied 60, 40 or 30 real frames per second. While the presenter targeted 120 Hz, a second process continuously ran 720p ReallyZero. In each comparison the foreground either used ReallyZero with the direct RGBA8 path or generated all requested images on Hexagon. The latter used four workers with a separate owner and acquisition in Post. The GPU still handled input, synchronization, Post and presentation.
+
+| Target | Competing jobs/s, GPU → 46 | Paired gain | Range | Real age, GPU → 46 (ms) | Arrival gap p99, GPU → 46 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 720p ×2 | 344.0 → 388.5 | 12.7% | 12.5–13.6% | 41.34 → 20.84 | 10.67 → 10.80 |
+| 720p ×3 | 338.6 → 389.0 | 15.0% | 14.1–15.8% | 59.71 → 29.85 | 14.98 → 12.12 |
+| 720p ×4 | 334.9 → 388.2 | 15.7% | 12.9–17.5% | 34.79 → 38.03 | 16.02 → 10.77 |
+| 1080p ×2 | 301.8 → 382.0 | 26.4% | 25.2–27.6% | 44.59 → 24.58 | 14.14 → 10.89 |
+| 1080p ×3 | 277.7 → 381.3 | 37.5% | 37.1–39.8% | 65.67 → 36.78 | 19.24 → 11.14 |
+| 1080p ×4 | 260.3 → 380.8 | 46.4% | 45.1–48.0% | 53.24 → 46.15 | 24.85 → 11.02 |
+
+The second job gained throughput in all 36 paired comparisons. Each row is the median of six runs per path, in both orders on DD-Turnip 1.2.0, 1.4.2 and 1.5.0. The middle six seconds of each nine-second trial supply the timing data. Compute changes within pairs before taking the median. At 720p ×4 the paired increase in real image age was **3.54 ms**. At every other setting all six paired changes favored mode 46.
+
+The private Android reader received 14,040 of 14,040 real and 23,760 of 23,760 expected generated images with 46. The foreground GPU path delivered 13,976 real and 23,349 generated images. Every image arrived in order. Of 37,764 intervals with 46, 21 had nonincreasing requested presentation times, all within the first two seconds of their runs. The largest backward step was 2.41 ms. The control had one such step. During steady playback 29 of 25,884 arrival intervals with 46 were shorter than half a refresh, compared with 4,907 of 25,849 on the GPU path.
+
+The workload measures spare GPU capacity and age at a reader. A game may see a different benefit. Power, physical presentation and end-to-end input latency need separate measurements. The older study below used a different source. Comparing its numbers directly with this table would conflate scene, integration and model changes.
+
+### Earlier modes
 
 A second process continuously ran 720p ReallyZero while the presenter played a driving clip at a 120 Hz target. There were six matched comparisons per row, 36 in total.
 
