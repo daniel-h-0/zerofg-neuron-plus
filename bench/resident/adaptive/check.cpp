@@ -221,6 +221,37 @@ static void boundaries(){
     assert(e.dense==1 && e.worst_block==256);
 }
 
+// Opposite, equally exact displacements can reconstruct very different
+// colors in a periodic texture. Exercise both halves of both strip rows.
+static void tied_predictions(){
+    std::vector<uint8_t> a(bytes,40),b(bytes,170),out(bytes);
+    Job j{nullptr,a.data(),b.data(),out.data(),0,44,2,false};
+    Plan p{{2,0,0},{},false,false,false};
+    Move side[4]={{-2,0,0},{-2,0,0},{-2,0,0},{-2,0,0}};
+    for(int x:{0,31})for(int y:{8,23}){
+        int at=y*pitch+4*(64+x),bit=1<<(2*(y/16)+x/16);
+        auto check=[&](int mode,int mask,int expected){
+            EdgeCache cache;
+            j.mode=mode;
+            seam<true>(j,64,0,32,p,side,mask,0,2,cache);
+            for(int c=0;c<4;c++)assert(out[at+c]==expected);
+        };
+        std::fill_n(a.data()+at-4,4,220);
+        std::fill_n(b.data()+at+4,4,220);
+        std::fill_n(a.data()+at+4,4,35);
+        std::fill_n(b.data()+at-4,4,35);
+        int v=steady_weight(x,y);
+        check(44,bit,220);
+        check(45,bit^15,220);
+        check(45,bit,((64-v)*220+v*35+32)/64);
+        b[at-4]++;
+        check(45,bit,220);
+        b[at-4]--;
+        std::fill_n(b.data()+at,4,40);
+        check(45,bit,40);
+    }
+}
+
 static void corners(){
     for(int y=0;y<32;y++)for(int x=0;x<32;x++){
         int v=corner_weight(x,y);
@@ -463,6 +494,7 @@ int main(){
     screen_matching();
     masked_motion();
     filtered();
+    tied_predictions();
     corners();
     exposures();
     neighbors();

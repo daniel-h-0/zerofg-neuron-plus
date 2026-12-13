@@ -66,6 +66,13 @@ inline V protect_center(V rgb,V still,V d,V cost){
     out=Q6_V_vmux_QVV(Q6_Q_vcmp_gt_VwVw(cost,add(bias,d)),mean(m,still),out);
     return Q6_V_vmux_QVV(Q6_Q_vcmp_gt_VwVw(d,Q6_V_vzero()),out,still);
 }
+// A zero residual wins when only the main grid matched. Repetition can
+// produce two exact matches with different colors. In that case keep the
+// spatial blend. For nonnegative residuals, 1 - q is positive only at q=0.
+inline V corner_gate(int mode,V cost,V q){
+    V tie=Q6_Vw_vsub_VwVw(Q6_V_vsplat_R(mode>=45),q);
+    return Q6_Vw_vmax_VwVw(cost,tie);
+}
 inline V mix_corner(V a,V b,V weight,V cost){
     // All four channels use the same weight out of 64. Even and odd
     // bytes become separate half sums, re-interleaved by the shift.
@@ -115,7 +122,7 @@ inline V with_corner(int mode,V out,V still,V diff,V cost,const V* left,const V*
     V rgb=Q6_V_valign_VVR(right[y],left[y],64);
     V q=Q6_V_valign_VVR(right[y+32],left[y+32],64);
     rgb=protect_center(rgb,still,diff,q);
-    return mix_corner(out,rgb,grid_weight(mode,y),Q6_V_vand_VV(active,cost));
+    return mix_corner(out,rgb,grid_weight(mode,y),Q6_V_vand_VV(active,corner_gate(mode,cost,q)));
 }
 template<int T,bool X,bool Y,bool Corner,bool Repair,bool Fast>
 __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,int stop,PhaseSource m,
@@ -315,14 +322,17 @@ inline void seam(const Job& j,int x,int y0,int y1,const Plan& p,
         }
         m=protect_center(m,s,d,cost);
         if(mask&(3<<h)){
-            auto candidate=[&](int i){
-                if(!(mask&(1<<i)))return m;
-                V q;
+            auto candidate=[&](int i,V& q){
+                if(!(mask&(1<<i))){q=cost;return m;}
                 V alt=trajectory<Repair>(j,side[i],y,t,q);
                 return protect_center(alt,s,d,q);
             };
-            auto left=candidate(h),right=candidate(h+1);
-            m=mix_corner(m,Q6_V_vmux_QVV(Q6_Q_vsetq_R(64),left,right),grid_weight(j.mode,dy),cost);
+            V lq,rq;
+            auto left=candidate(h,lq),right=candidate(h+1,rq);
+            auto first=Q6_Q_vsetq_R(64);
+            V q=Q6_V_vmux_QVV(first,lq,rq);
+            m=mix_corner(m,Q6_V_vmux_QVV(first,left,right),grid_weight(j.mode,dy),
+                         corner_gate(j.mode,cost,q));
         }
         *reinterpret_cast<V*>(dst)=p.bracket?bracket(m,a,b):m;
 #else
@@ -337,7 +347,7 @@ inline void seam(const Job& j,int x,int y0,int y1,const Plan& p,
             auto& own=use?two:one;
             int r=own.cost[i],z=i>=16;
             int v=0;
-            if(r && (mask&(1<<(h+z))))
+            if((mask&(1<<(h+z))) && (r || (j.mode>=45 && !adjacent[z].cost[i])))
                 v=j.mode>=41?steady_weight(i,dy):16*corner_weight(i,dy);
             for(int c=0;c<4;c++){
                 int s=lerp(j.a[off+c],j.b[off+c],t);

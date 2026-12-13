@@ -130,6 +130,20 @@ extern "C" int main(int argc,char** argv) {
 #ifdef __hexagon__
     if(qurt_hvx_lock(QURT_HVX_MODE_128B)!=QURT_EOK)return 2;
     alignas(128) uint8_t l[128],r[128],result[128];
+    for(int mode=44;mode<=45;mode++){
+        alignas(128) int base[32],rival[32],active[32],gate[32];
+        for(int i=0;i<32;i++){
+            base[i]=(i&1)?(1<<(i/4)):0;
+            rival[i]=(i&2)?(1020-i):0;
+            active[i]=(i&4)?0:-1;
+        }
+        V v=corner_gate(mode,*reinterpret_cast<V*>(base),*reinterpret_cast<V*>(rival));
+        *reinterpret_cast<V*>(gate)=Q6_V_vand_VV(*reinterpret_cast<V*>(active),v);
+        for(int i=0;i<32;i++){
+            bool use=active[i] && (base[i] || (mode>=45 && !rival[i]));
+            if((gate[i]>0)!=use)return 9;
+        }
+    }
     for(int i=0;i<65536;i+=128){
         for(int x=0;x<128;x++){l[x]=(i+x)>>8;r[x]=(i+x)&255;}
         // Every channel combination, every weight, both
