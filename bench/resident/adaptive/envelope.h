@@ -210,13 +210,20 @@ struct Envelope {
 #else
     static int blend(int a,int b,int part){return (a*(16-part)+b*part+8)>>4;}
 #endif
-    void render(const Job& j,int n,int task) const{
+    // An exact visibility decision can save the whole regular pass. Track
+    // every lane and phase. Partial strips get a complete ordinary draw,
+    // then the verified lanes are applied to it, as in the two-pass path.
+    template<bool First>
+    unsigned paint(const Job& j,int n,int task,unsigned skip=0) const{
         int row=task/(nx/group);
-        if(!valid)return;
+        if(!valid)return 0;
+        unsigned done=0;
         int start=task%(nx/group)*group*32;
         int end=start+group*32;
         int lo=row*32,last=low(H,lo+32);
         for(int tile=start;tile<end;tile+=32){
+            const unsigned bit=1u<<((tile-start)/32);
+            if(skip&bit)continue;
             int i=tile/64;
             int center=shift[row][i];
             if(center==none)continue;
@@ -224,6 +231,12 @@ struct Envelope {
             int delta=k2>=0&&k2<ncol?shift[row][k2]:none;
             if(delta==none || diff(delta,center)>80)delta=center;
             int m=rnd(3*center+delta,4);
+#ifdef __hexagon__
+            V z0=Q6_V_vzero();
+            auto complete=Q6_Q_vcmp_eq_VwVw(z0,z0);
+#else
+            bool complete=true;
+#endif
             for(int y=lo;y<last;y++){
                 int other=y-lo<16?row-1:row+1;
                 int z=m,r=diff(y,lo+16);
@@ -253,7 +266,10 @@ struct Envelope {
                     auto ok=Q6_Q_or_QQ(known,Q6_Q_and_QQ(near,Q6_Q_not_Q(weak)));
                     V result=lerp(f?blend(l,al,f):l,g?blend(r,br,g):r,phase(n,k));
                     auto out=reinterpret_cast<V*>(dst+4*tile);
-                    *out=Q6_V_vmux_QVV(ok,result,*out);
+                    if constexpr(First){
+                        *out=result;
+                        complete=Q6_Q_and_QQ(complete,ok);
+                    }else *out=Q6_V_vmux_QVV(ok,result,*out);
 #else
                     for(int x=tile;x<tile+32;x++){
                         int u=x+x0,q=x+x1;
@@ -262,7 +278,10 @@ struct Envelope {
                         if(!fga && !fgb){
                             auto c=Coats::word(a+x*4),d=Coats::word(b+x*4);
                             if(Coats::diff_rgb(p,t)>192 ||
-                               (c!=ca[0] && c!=ca[1] && d!=cb[0] && d!=cb[1]))continue;
+                               (c!=ca[0] && c!=ca[1] && d!=cb[0] && d!=cb[1])){
+                                if constexpr(First)complete=false;
+                                continue;
+                            }
                         }
                         for(int c=0;c<4;c++){
                             int a0=fetch(a,u,c),a1=fetch(a,u+1,c);
@@ -274,7 +293,16 @@ struct Envelope {
 #endif
                 }
             }
+            if constexpr(First){
+#ifdef __hexagon__
+                V missing=Q6_V_vmux_QVV(complete,z0,Q6_V_vsplat_R(1));
+                if(!Coats::total(missing))done|=bit;
+#else
+                if(complete)done|=bit;
+#endif
+            }
         }
+        return done;
     }
 };
 } // namespace zr::adaptive

@@ -107,9 +107,10 @@ template<int Count,int Width>
 #ifdef __hexagon__
 __attribute__((noinline))
 #endif
-inline void restore(const Job& j,const Map<Width>& map,int i0,int y0){
+inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned skip=0){
     static_assert(Width%group==0);
     for(int tile=0;tile<group;tile++){
+        if(skip&(1u<<tile))continue;
         const int slot=(i0%Width+tile)*2;
         unsigned left=map.value[slot],right=map.value[slot+1];
         unsigned used=left|right;

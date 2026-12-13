@@ -131,10 +131,15 @@ struct Work {
             return;
         }
         if(needs_plans()){
+            unsigned complete=0;
+            if(line.valid){
+                complete=line.paint<true>(job,count,k);
+                if(complete==(1u<<group)-1)return;
+            }
             if(staggered(job.mode)){
-                if(count==1)stagger<1>(job,*plans,k);
-                else if(count==2)stagger<2>(job,*plans,k);
-                else stagger<3>(job,*plans,k);
+                if(count==1)stagger<1>(job,*plans,k,complete);
+                else if(count==2)stagger<2>(job,*plans,k,complete);
+                else stagger<3>(job,*plans,k,complete);
             }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
                 const auto p=plans->p[k/(nx/group)];
                 if(count==1)draw<1,true,true>(job,k,p);
@@ -143,7 +148,7 @@ struct Work {
             }else if(count==1)overlap<1>(job,*plans,k);
             else if(count==2)overlap<2>(job,*plans,k);
             else overlap<3>(job,*plans,k);
-            if(job.mode>=48)line.render(job,count,k);
+            if(line.valid)line.paint<false>(job,count,k,complete);
             return;
         }
         if(count==2){

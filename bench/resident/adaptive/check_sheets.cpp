@@ -386,6 +386,23 @@ static void repeating(){
             for(int y=128;y<H-128;y++)
                 assert(!memcmp(j.output(k)+y*pitch+W,truth.data()+y*pitch+W,W*2));
         }
+        // Verify that skipping fully covered tiles preserves the
+        // result of an ordinary draw plus the independently masked pass.
+        auto reference=out;
+        w.line.valid=false;
+        for(int i=draw_tasks;i-->0;)w.render(i);
+        w.line.valid=true;
+        for(int i=0;i<draw_tasks;i++)w.line.paint<false>(j,n,i);
+        assert(!memcmp(reference.data(),out.data(),n*bytes));
+        unsigned full=0,partial=0;
+        for(int i=0;i<draw_tasks;i++){
+            unsigned mask=w.line.paint<true>(j,n,i);
+            full+=mask!=0;
+            partial+=mask!=(1u<<group)-1;
+        }
+        assert(full && partial);
+        out.swap(reference);
+        j.dest=out.data();
         auto copy=std::make_unique<State>(*field);
         auto second=std::make_unique<Plans>();
         Job dst=j;
