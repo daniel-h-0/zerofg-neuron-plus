@@ -105,6 +105,7 @@ struct Bands {
                     const auto& p=b.w.plans->p[row][x];
                     if(p.layers && (3*diff(p.main.y,0)+3)/4+diff(p.second.y,0)>y){
                         Work full{b.source,b.w.levels,b.w.count,false,b.w.plans};
+                        if(b.w.line.valid)full.line=b.w.line;
                         full.render(task);
                         return;
                     }

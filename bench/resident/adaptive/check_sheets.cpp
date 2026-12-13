@@ -341,7 +341,94 @@ static void layered(){
     assert(!c.detect(j));
 }
 
+// An integer number of periods and a shift of the opposite sign can both
+// align the interior stripes. Use the moving boundary to disambiguate.
+static void repeating(){
+    Bytes a(bytes),b(bytes),out(3*bytes),parts(3*bytes),truth(bytes),local(Bands::storage);
+    auto field=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    auto plans=std::make_unique<Plans>();
+    Job j{field.get(),a.data(),b.data(),out.data(),0,48,2,false};
+    Work w{j,levels.get(),3,false,plans.get()};
+    auto fill=[](Bytes& dst,int d,bool full){
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            int u=x-d;
+            unsigned z=unsigned(y*W+x+5)*19289;
+            bool fg=full || (u>=W/8 && u<W-W/8 && y>64 && y<H-64);
+            for(int c=0;c<3;c++)
+                dst[y*pitch+x*4+c]=fg?(((u+160)&8)?216:38):uint8_t(70+((z>>(c*7))&63));
+            dst[y*pitch+x*4+3]=255;
+        }
+    };
+    auto run=[](Task f,void* p,int n){while(n--)f(p,n,0);return 0;};
+    Coats palette;
+    for(int dir:{-1,1})for(int n:{1,2,3}){
+        fill(a,0,false);
+        fill(b,dir*4*(1+n),false);
+        assert(palette.detect(j));
+        assert(!w.line.find(j,palette,run) && w.line.valid);
+        for(int row=4;row<ny-4;row++){
+            assert(w.line.shift[row][Envelope::ncol/2]==64*dir*(n+1));
+        }
+        w.count=n;
+        // Compare full-frame and banded work with the same independent
+        // strip fit. Read input rows in reverse order within each stage.
+        for(int i=0;i<eh;i++)w.prepare_row(i);
+        j.cut=false;
+        for(int y=0;y<ny;y++)w.search_row(y);
+        for(int y=0;y<ny;y++)w.refine(y);
+        w.refined();
+        assert(!j.cut);
+        w.plan_all();
+        for(int i=0;i<draw_tasks;i++)w.render(i);
+        for(int k=0;k<n;k++){
+            fill(truth,dir*4*(k+1),false);
+            for(int y=128;y<H-128;y++)
+                assert(!memcmp(j.output(k)+y*pitch+W,truth.data()+y*pitch+W,W*2));
+        }
+        auto copy=std::make_unique<State>(*field);
+        auto second=std::make_unique<Plans>();
+        Job dst=j;
+        dst.s=copy.get();
+        dst.dest=parts.data();
+        if(n>=2)dst.later[0]=parts.data()+bytes*2;
+        if(n>=3)dst.later[1]=parts.data()+bytes;
+        Work band{dst,levels.get(),n,false,second.get()};
+        band.line=w.line;
+        Bands task{band,local.data(),dst,true};
+        int rc=task.execute([&](Bands::Stage,Task f,void* p,int n){return run(f,p,n);});
+        assert(!rc);
+        for(int k=0;k<n;k++)assert(!memcmp(j.output(k),dst.output(k),bytes));
+    }
+    // Reject a grating without an outline, including a one-period move.
+    fill(a,0,true);
+    for(int dx:{8,16}){
+        fill(b,dx,true);
+        assert(palette.detect(j));
+        assert(!w.line.find(j,palette,run) && !w.line.valid);
+    }
+    // A completely flat strip does not have transitions at word edges.
+    std::fill(a.begin(),a.end(),100);
+    uint32_t pair[2]={0x64646464u,0x48484848u};
+    assert(!Envelope::scan(a.data(),pair).valid());
+
+    fill(a,0,false);fill(b,12,false);
+    assert(palette.detect(j));
+    for(int fail:{0,1}){
+        int step=0;
+        w.line.valid=true;
+        auto cb=[&](Task f,void* p,int n){
+            return step++==fail?11:run(f,p,n);
+        };
+        assert(w.line.find(j,palette,cb)==11 && step==fail+1 && !w.line.valid);
+    }
+    w.line.valid=true;
+    w.prepared();
+    assert(!w.line.valid);
+}
+
 int main(){
+    repeating();
     layered();
     ambiguous();
     fitting();

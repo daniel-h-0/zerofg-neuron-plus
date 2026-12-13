@@ -8,7 +8,7 @@
 namespace zr::adaptive {
 struct Sheets {
     Move front{},back{};
-    bool active=false,solid=false;
+    bool active=false,solid=false,palette=false;
     Coats detail{};
 
     // The two fits and their checks use different phases of a strided
@@ -339,8 +339,8 @@ struct Sheets {
         static void gate(void* p,int,int){
             auto& f=*static_cast<Fit*>(p);
             f.partial[0].cost=base_error(f.job);
-            if(f.job.mode>=47 && f.partial[0].cost>60*32*check)
-                f.result.solid=f.result.detail.detect(f.job);
+            if(f.job.mode>=48 || (f.job.mode==47 && f.partial[0].cost>60*32*check))
+                f.result.palette=f.result.detail.detect(f.job);
         }
         static void main_rows(void* p,int i,int){
             auto& f=*static_cast<Fit*>(p);
@@ -375,11 +375,14 @@ struct Sheets {
     template<class Run>
     int find(Job& j,int count,Run run){
         *this={};
-        if(!eligible(j))return 0;
+        if(!eligible(j)){
+            if(j.mode>=48)palette=detail.detect(j);
+            return 0;
+        }
         Fit fit{*this,j,count+1,{}};
         int rc=run(Fit::gate,&fit,1);
         if(rc || fit.partial[0].cost<=60*32*check)return rc;
-        if(solid){
+        if(palette){
             rc=detail.fit(j,run,solid);
             if(rc)return rc;
             if(solid){

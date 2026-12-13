@@ -4,6 +4,7 @@
 #include "overlap.h"
 #include "stagger.h"
 #include "sheets.h"
+#include "envelope.h"
 
 namespace zr::adaptive {
 // Reuse the original frame ring and synchronous worker pool. Motion
@@ -17,6 +18,7 @@ struct Work {
     Pair kind=Pair::Motion;
     bool same[eh]{};
     Sheets sheets{};
+    Envelope line{};
     void prepare_row(int j){ shrink8(job,levels,j,local_levels); }
     void prepared(){
         if(job.history){
@@ -27,6 +29,7 @@ struct Work {
         else kind=Pair::Motion;
         job.cut=false;
         sheets={};
+        line.valid=false;
     }
     void compare(int j){
         int at=j*8*pitch;
@@ -57,6 +60,8 @@ struct Work {
     int separate(Run run){
         if(job.mode<43 || !moving())return 0;
         int rc=sheets.find(job,count,run);
+        if(!rc && job.mode>=48 && !sheets.active && sheets.palette)
+            rc=line.find(job,sheets.detail,run);
         if(!rc && sheets.active){
             for(auto& row:job.s->fine)for(auto& v:row)v=sheets.front;
         }
@@ -138,6 +143,7 @@ struct Work {
             }else if(count==1)overlap<1>(job,*plans,k);
             else if(count==2)overlap<2>(job,*plans,k);
             else overlap<3>(job,*plans,k);
+            if(job.mode>=48)line.render(job,count,k);
             return;
         }
         if(count==2){

@@ -323,6 +323,11 @@ extern "C" int main(int argc,char** argv) {
 #endif
             w.plan_all();
         }
+        if(mode>=48){
+            fprintf(out,"boundary %d",int(w.line.valid));
+            if(w.line.valid)fprintf(out," %08x",hash(w.line.shift,sizeof(w.line.shift)));
+            fprintf(out,"\n");
+        }
         if(mode>=47){
             fprintf(out,"overlays %d",int(w.sheets.solid));
             if(w.sheets.solid)for(auto c:w.sheets.detail.t)
