@@ -199,7 +199,150 @@ static void fitting(){
     assert(!w.moving() && !w.sheets.active && !j.cut);
 }
 
+// Two moving, flat-colored layers over a third, textured plane. Deliberately
+// change the brightness of both colors. Check only observable ground truth.
+static void composite(Bytes& image,int t,int pan,bool translucent=false){
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+        int ax=(x+61+2*t-13)%61-30,ay=(y+67-4*t-7)%67-33;
+        int bx=x+71-3*t,by=y+t;
+        bool upper=ax*ax+ay*ay<=225;
+        bool lower=(bx+by/59*15)%71<33 && by%59<49;
+        unsigned seed=unsigned(x+128-pan*t)+unsigned(y+141)*8191u;
+        seed=(seed^(seed>>16))*0x7feb352du;
+        seed=(seed^(seed>>15))*0x846ca68bu;
+        auto p=image.data()+y*pitch+4*x;
+        for(int c=0;c<3;c++){
+            int v=80+((seed>>(c*8))&63);
+            int color=upper?246-6*c-2*t:20+7*c+2*t;
+            p[c]=uint8_t(upper||lower?(translucent?(color+v)/2:color):v);
+        }
+        p[3]=255;
+    }
+}
+static void layered(){
+    Bytes a(bytes),b(bytes),out(3*bytes),truth(bytes),band(3*bytes),scratch(Bands::storage);
+    auto s=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    Job j{s.get(),a.data(),b.data(),out.data(),0,47,2,false};
+    Work w{j,levels.get(),3};
+    auto setup=[&](){
+        for(int i=0;i<eh;i++)w.prepare_row(i);
+        w.prepared();
+        w.checked();
+        assert(w.moving());
+        for(int i=0;i<ny;i++)w.search_row(i);
+        w.searched();
+    };
+    for(int pan:{0,-4})for(int count:{1,2,3}){
+        int n=count+1;
+        w.count=count;
+        composite(a,0,pan);composite(b,n,pan);
+        setup();
+        w.separate_serial();
+        assert(w.sheets.active && w.sheets.solid && !j.cut && !w.needs_plans());
+        const auto& planes=w.sheets.detail;
+        assert(!distance(planes.t[0].motion,{-2*n,4*n,0}));
+        assert(!distance(planes.t[1].motion,{3*n,-n,0}));
+        assert(!distance(planes.back,{pan*n,0,0}));
+        for(int i=draw_tasks;i-->0;)w.render(i);
+        for(int k=0;k<count;k++){
+            int phase=k+1,remain=n-phase;
+            composite(truth,phase,pan);
+            int checked[3]={};
+            for(int y=24;y<H-24;y+=3)for(int x=32;x<W-32;x+=3){
+                int p=y*pitch+x*4;
+                int left=p-4*phase*pan,right=p+4*remain*pan;
+                int layer=truth[p]>200?0:truth[p]<80?1:2;
+                if(layer==1 && a[p-phase*(12-pitch)]>200 && b[p+remain*(12-pitch)]>200)continue;
+                auto open=[](int v){return v>=80 && v<144;};
+                if(layer==2 && !open(a[left]) && !open(b[right]))continue;
+                assert(!memcmp(j.output(k)+p,truth.data()+p,4));
+                checked[layer]++;
+            }
+            for(int n:checked)assert(n>100);
+        }
+        Job dst=j;
+        dst.dest=band.data();
+        if(count>1)dst.later[0]=band.data()+2*bytes;
+        if(count>2)dst.later[1]=band.data()+bytes;
+        Work part{dst,nullptr,count};
+        part.sheets=w.sheets;
+        Bands q{part,scratch.data(),dst,true};
+        int result=q.execute([](Bands::Stage,Task task,void* p,int n){
+            while(n--)task(p,n,0);
+            return 0;
+        });
+        assert(!result);
+        for(int k=0;k<count;k++)assert(!memcmp(j.output(k),dst.output(k),bytes));
+    }
+    setup();
+    int passes=0;
+    assert(!w.separate([&](Task task,void* p,int n){
+        ++passes;
+        while(n--)task(p,n,0);
+        return 0;
+    }));
+    assert(passes>=9 && w.sheets.solid);
+    for(int fail=0;fail<passes;fail++){
+        setup();
+        int k=0;
+        int rc=w.separate([&](Task task,void* p,int n){
+            if(k++==fail)return 18;
+            while(n--)task(p,n,0);
+            return 0;
+        });
+        assert(rc==18 && k==fail+1 && !w.sheets.active && !j.cut);
+    }
+    // An edit from black is behind both moving layers. Stop each
+    // scheduler stage in turn, including the second background sweep.
+    composite(a,0,0);
+    composite(b,4,0);
+    for(int p=0;p<bytes;p+=4)if(a[p]>=80 && a[p]<144)
+        a[p]=a[p+1]=a[p+2]=0;
+    setup();
+    int weak=0;
+    assert(!w.separate([&](Task task,void* p,int n){
+        ++weak;
+        while(n--)task(p,n,0);
+        return 0;
+    }));
+    assert(w.sheets.solid && w.sheets.active && j.cut && weak>=11);
+    for(int i=0;i<draw_tasks;i++)w.render(i);
+    for(int k=0;k<3;k++){
+        composite(truth,k+1,0);
+        auto src=k<2?a.data():b.data();
+        int count=0;
+        for(int y=32;y<H-32;y+=4)for(int x=32;x<W-32;x+=4){
+            int at=y*pitch+x*4;
+            if(truth[at]<80 || truth[at]>=144)continue;
+            if(k<2?src[at]!=0:(src[at]<80 || src[at]>=144))continue;
+            assert(!memcmp(j.output(k)+at,src+at,4));
+            count++;
+        }
+        assert(count>100);
+    }
+    for(int fail=0;fail<weak;fail++){
+        setup();
+        int seq=0;
+        int rc=w.separate([&](Task task,void* p,int n){
+            if(seq++==fail)return 12;
+            while(n--)task(p,n,0);
+            return 0;
+        });
+        assert(rc==12 && !w.sheets.active && !j.cut);
+    }
+    composite(a,0,-4);
+    composite(b,4,-4,true);
+    setup();w.separate_serial();
+    assert(!w.sheets.solid);
+    std::fill(a.begin(),a.end(),255);
+    std::fill(b.begin(),b.end(),255);
+    Coats c{};
+    assert(!c.detect(j));
+}
+
 int main(){
+    layered();
     ambiguous();
     fitting();
     windows();

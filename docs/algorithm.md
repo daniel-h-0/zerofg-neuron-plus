@@ -72,6 +72,7 @@ An eligible pixel keeps its screen position only when its real colors are close 
 * **Exposure change.** If the sampled luminance changes consistently across a stationary image, the worker blends at fixed coordinates. This avoids inventing motion during a fade.
 * **Scene cut.** Poor coarse and fine matches, too few coherent neighbors and no convincing exposure explanation can trigger a cut. An ordinary cut repeats the nearest endpoint, with ties going to A. From mode 42, a camera-motion check can veto a proposed cut.
 * **Two translating surfaces.** Modes 43 and later can branch after coarse search. [`Sheets`](../bench/resident/adaptive/sheets.h) tests an opaque translating foreground and a second background motion on separate sample sets. Repeated patterns can admit several shifts, so the masks must agree across source coordinates. The background can still cut while the foreground survives. Weak fits return to local motion. A valid pair can have `separated=0`.
+* **Two flat colors over a moving surface.** Mode 47 first checks for two frequent colors on high-change pairs. [`Coats`](../bench/resident/adaptive/coats.h) tries translations up to 24 pixels on each axis. It verifies the top mask on separate strips, then tests the lower mask only where both frames expose it. The background search ignores both colors. A weak fit gets a finer search before the edit test. Each output moves the two masks in order, filters only visible background taps and takes the background from one side of an edit. A rejected fit still gets the usual two-surface and local checks.
 * **Moving foreground across a cut.** From mode 44, low background agreement can trigger a second sample before the cut decision. With both `cut=1` and `separated=1`, the renderer keeps the foreground moving but takes every color from the single endpoint in the table. It holds visible background pixels in place. If the moving mask uncovers a pixel, the renderer borrows a nearby sample along that motion in the same endpoint. This cannot recover background detail hidden in that input. The [cut example](../examples/README.md#motion-through-an-edit) includes both an accepted and a rejected match.
 
 ## Mode guide
@@ -93,6 +94,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 44 | Preserves a verified moving mask through a background cut. | Compare with 43 on the same edit, including newly uncovered areas. |
 | 45 | Uses both grids when the two trajectories match exactly. | Run the [grid sweep](../examples/README.md#check-for-a-square-grid) and compare severe errors alongside seam strength. |
 | 46 | Restores persistent edges and corners on the local-motion path. | Compare stable text, small moving wires and translucent overlays against 45. |
+| 47 | Separates two independently moving solid colors from a background. | Include overlaps, changing tints, identical velocities, translucent controls and cuts. |
 
 ## Why 1080p uses a different schedule
 

@@ -323,6 +323,12 @@ extern "C" int main(int argc,char** argv) {
 #endif
             w.plan_all();
         }
+        if(mode>=47){
+            fprintf(out,"overlays %d",int(w.sheets.solid));
+            if(w.sheets.solid)for(auto c:w.sheets.detail.t)
+                fprintf(out," %08x %08x %d %d",unsigned(c.a),unsigned(c.b),c.motion.x,c.motion.y);
+            fprintf(out,"\n");
+        }
         if(mode>=43)
             fprintf(out,"planes %d %d %d %d %d %d\n",int(w.sheets.active),w.sheets.front.x,
                     w.sheets.front.y,w.sheets.back.x,w.sheets.back.y,int(job.cut));
