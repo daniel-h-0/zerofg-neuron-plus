@@ -70,4 +70,18 @@ printf 'x' >> "$tmp/a.rgba"
 reject 38 2 "$tmp/bad" "$tmp/a.rgba" "$tmp/a.rgba"
 if "$tmp/phase" "$tmp/a.rgba" "$tmp/a.rgba" "$tmp/a.rgba" 0 > /dev/null 2>&1; then exit 1; fi
 test ! -e "$tmp/bad"
-echo "Pair and grid example checks passed"
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror rotate.cpp -o "$tmp/rotate"
+"$tmp/rotate" --check
+"$tmp/rotate" 720 "$tmp" 16 > /dev/null
+"$tmp/rotate" --verify 720 "$tmp" 16 > /dev/null
+test "$(wc -c < "$tmp/s1416")" -eq "$((33*1280*720*4))"
+for bad in 16 13bad 18 -1; do
+    if "$tmp/rotate" 720 "$tmp" "$bad" > /dev/null 2>&1; then exit 1; fi
+done
+# The first scanline in the second frame of the flat pan must be shifted by exactly nine pixels.
+dd if="$tmp/s1416" of="$tmp/left" bs=4 skip=9 count=1271 status=none
+dd if="$tmp/s1416" of="$tmp/right" bs=4 skip=$((1280*720)) count=1271 status=none
+cmp "$tmp/left" "$tmp/right"
+printf 'x' >> "$tmp/s1416"
+if "$tmp/rotate" --verify 720 "$tmp" 16 > /dev/null 2>&1; then exit 1; fi
+echo "Pair, grid and camera example checks passed"

@@ -122,3 +122,35 @@ Read the summary on stderr. Each input moves right by 0–31 pixels, then down b
 * Check **MAE** and **severe** (any color channel off by 64 or more) as well. The [city results](../RESULTS.md#square-artifacts) show why.
 
 The CSV contains one row per mode, direction, input offset and grid position. Sum `squared` or `absolute` and divide by the matching sum of `n` before comparing positions. The remaining metrics repeat for each position of a given image. `full_rgb_sum` is the full-frame sum of absolute channel errors, including the border. `spk` is the mean squared difference of the signed luma error from its four-neighbor average, divided by mean squared luma error, with 0 for a perfect image. The luma weights are 0.2126, 0.7152 and 0.0722 on the stored RGB levels.
+
+## Compare camera turns and flat scrolling
+
+The [rotation generator](rotate.cpp) puts the same procedural texture on a sphere or on a flat plane. A perspective turn stretches the view near the left and right edges. A flat scroll moves each row by a fixed shift. The estimator only receives two RGBA8 buffers. Use the camera settings to label tests, never to guide the fit.
+
+```sh
+mkdir -p build/turns
+g++ -std=c++17 -O3 examples/rotate.cpp -o build/rotate
+g++ -std=c++17 -O3 examples/phase.cpp -o build/phase
+build/rotate 720 build/turns 5 16
+for clip in 1405 1416; do
+    for i in 0 1 2; do
+        dd if="build/turns/s$clip" of="build/turns/$clip-$i.rgba" bs=3686400 skip=$((15+i)) count=1 status=none
+    done
+    build/phase "build/turns/$clip-0.rgba" "build/turns/$clip-2.rgba" "build/turns/$clip-1.rgba" 0 48 > "build/turns/$clip.csv"
+done
+build/rotate --verify 720 build/turns 5 16
+```
+
+Each file holds 33 consecutive frames. Allow 117 MiB per 720p clip or 262 MiB per 1080p clip. The generator declines to replace a clip. Use `--verify` to compare every byte against a fresh rendering. For 1080p, use file numbers starting at 1420, `bs=8294400`, and a matching 1080p phase executable.
+
+| Case | Motion | Horizontal field of view in degrees |
+| --- | --- | --- |
+| 0–5 | Perspective yaw | 28, 68, 93, 124, 151, 166 |
+| 6–8 | Equidistant fisheye yaw | 120, 160, 180 |
+| 9 | Cylindrical yaw | 135 |
+| 10–11 | Panini yaw, distance 1 | 126, 165 |
+| 12–13 | Perspective pitch | 112, 150 |
+| 14–15 | Perspective or Panini yaw with a moving lattice and fixed meter | 114, 144 |
+| 16–17 | Constant scroll or three scrolling layers with lattice and meter | Flat |
+
+Case 16 advances by nine texels per frame. Case 17 samples at three different rates of 7, 14 and 21 texels per frame in the opposite direction. The angular rates also vary across cases. Compare algorithms on the same clip. The table does not isolate the effect of FOV alone.
