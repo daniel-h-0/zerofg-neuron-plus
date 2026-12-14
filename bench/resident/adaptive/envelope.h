@@ -192,7 +192,10 @@ struct Envelope {
         int n=0;
         for(auto e:spans)n+=e.valid();
         valid=n*6>=ny;
-        if(valid)extend();
+        if(valid){
+            extend();
+            if(j.mode==49){back.prepare(ca);front.prepare(cb);}
+        }
         return 0;
     }
     static int divides(int a){return a>=0?a/16:-((-a+15)/16);}
@@ -210,6 +213,56 @@ struct Envelope {
 #else
     static int blend(int a,int b,int part){return (a*(16-part)+b*part+8)>>4;}
 #endif
+    // Mode 49 is a separate experiment. Keep the default stripe
+    // reconstruction in subsequent modes for independent comparisons.
+    // For a filtered two-color step, an interior sample is proportional
+    // to the area covered. Advancing by f pixels changes that coverage
+    // by f times the difference between the two endpoints. Clamp at the
+    // nearest flat color. Keep the ordinary blend for all other taps.
+    struct Coverage {
+        uint32_t bottom=0,top=0,span[17]{};
+        void prepare(const uint32_t (&pair)[2]){
+            bottom=top=0;
+            for(auto& q:span)q=0;
+            for(int shift=0;shift<32;shift+=8){
+                int u=(pair[0]>>shift)&255,v=(pair[1]>>shift)&255;
+                bottom|=uint32_t(low(u,v))<<shift;
+                top|=uint32_t(high(u,v))<<shift;
+                for(int k=0;k<=16;k++)span[k]|=uint32_t((diff(u,v)*k+8)/16)<<shift;
+            }
+        }
+#ifdef __hexagon__
+        V apply(V a,V b,int f)const{
+            V lo=Q6_V_vsplat_R(bottom),hi=Q6_V_vsplat_R(top);
+            V part=Q6_V_vsplat_R(span[f]),rest=Q6_V_vsplat_R(span[16-f]);
+            auto limit=Q6_Q_or_QQ(Q6_Q_vcmp_gt_VubVub(Q6_Vub_vmax_VubVub(a,b),hi),
+                                  Q6_Q_vcmp_gt_VubVub(lo,Q6_Vub_vmin_VubVub(a,b)));
+            auto candidate=[&](V p,V q,V amount,V fallback){
+                V l=Q6_Vub_vmax_VubVub(lo,Q6_Vub_vsub_VubVub_sat(q,amount));
+                V r=Q6_Vub_vmin_VubVub(hi,Q6_Vub_vadd_VubVub_sat(q,amount));
+                V value=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VbVb(p,lo),l,fallback);
+                return Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VbVb(p,hi),r,value);
+            };
+            V base=blend(a,b,f);
+            V value=candidate(a,b,rest,candidate(b,a,part,base));
+            return Q6_V_vmux_QVV(limit,base,value);
+        }
+#else
+        int apply(int a,int b,int f,int c)const{
+            int l=(bottom>>(8*c))&255,r=(top>>(8*c))&255;
+            if(a>=l && a<=r && b>=l && b<=r){
+                int step=(span[f]>>(8*c))&255;
+                int rest=(span[16-f]>>(8*c))&255;
+                if(a==l)return high(l,b-rest);
+                if(a==r)return low(r,b+rest);
+                if(b==l)return high(l,a-step);
+                if(b==r)return low(r,a+step);
+            }
+            return blend(a,b,f);
+        }
+#endif
+    };
+    Coverage back,front;
     // An exact visibility decision can save the whole regular pass. Track
     // every lane and phase. Partial strips get a complete ordinary draw,
     // then the verified lanes are applied to it, as in the two-pass path.
@@ -264,7 +317,9 @@ struct Envelope {
                     auto known=Q6_Q_or_QQ(matches(p,ca),matches(q,cb));
                     auto weak=Q6_Q_vcmp_gt_VwVw(sad(p,q),Q6_V_vsplat_R(192));
                     auto ok=Q6_Q_or_QQ(known,Q6_Q_and_QQ(near,Q6_Q_not_Q(weak)));
-                    V result=lerp(f?blend(l,al,f):l,g?blend(r,br,g):r,phase(n,k));
+                    V s=f?(j.mode==49?back.apply(l,al,f):blend(l,al,f)):l;
+                    V t=g?(j.mode==49?front.apply(r,br,g):blend(r,br,g)):r;
+                    V result=lerp(s,t,phase(n,k));
                     auto out=reinterpret_cast<V*>(dst+4*tile);
                     if constexpr(First){
                         *out=result;
@@ -286,7 +341,8 @@ struct Envelope {
                         for(int c=0;c<4;c++){
                             int a0=fetch(a,u,c),a1=fetch(a,u+1,c);
                             int b0=fetch(b,q,c),b1=fetch(b,q+1,c);
-                            int pa=blend(a0,a1,f),pb=blend(b0,b1,g);
+                            int pa=j.mode==49?back.apply(a0,a1,f,c):blend(a0,a1,f);
+                            int pb=j.mode==49?front.apply(b0,b1,g,c):blend(b0,b1,g);
                             dst[4*x+c]=uint8_t(lerp(pa,pb,phase(n,k)));
                         }
                     }

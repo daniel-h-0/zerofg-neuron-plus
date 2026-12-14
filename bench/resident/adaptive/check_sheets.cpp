@@ -343,6 +343,28 @@ static void layered(){
 
 // An integer number of periods and a shift of the opposite sign can both
 // align the interior stripes. Use the moving boundary to disambiguate.
+static void coverage(){
+    Envelope::Coverage edge{};
+    uint32_t pair[2]={0xff34c814u,0xff3448d4u};
+    edge.prepare(pair);
+    for(int k=0;k<=16;k++){
+        // An antialiased step with coverage 0..1 over one pixel.
+        assert(edge.apply(20,212,k,0)==20+12*k);
+        assert(edge.apply(212,20,k,0)==212-12*k);
+        assert(edge.apply(200,72,k,1)==200-8*k);
+        assert(edge.apply(52,52,k,2)==52);
+        assert(edge.apply(255,255,k,3)==255);
+        assert(edge.apply(20,116,k,0)==high(20,116-12*(16-k)));
+        assert(edge.apply(116,212,k,0)==low(212,116+12*k));
+        assert(edge.apply(116,20,k,0)==high(20,116-12*k));
+        assert(edge.apply(212,116,k,0)==low(212,116+12*(16-k)));
+        assert(edge.apply(5,212,k,0)==Envelope::blend(5,212,k));
+        assert(edge.apply(75,92,k,0)==Envelope::blend(75,92,k));
+    }
+    edge.prepare(pair);
+    assert(edge.apply(116,212,4,0)==164);
+}
+
 static void repeating(){
     Bytes a(bytes),b(bytes),out(3*bytes),parts(3*bytes),truth(bytes),local(Bands::storage);
     auto field=std::make_unique<State>();
@@ -362,7 +384,8 @@ static void repeating(){
     };
     auto run=[](Task f,void* p,int n){while(n--)f(p,n,0);return 0;};
     Coats palette;
-    for(int dir:{-1,1})for(int n:{1,2,3}){
+    for(int mode:{48,49})for(int dir:{-1,1})for(int n:{1,2,3}){
+        j.mode=mode;
         fill(a,0,false);
         fill(b,dir*4*(1+n),false);
         assert(palette.detect(j));
@@ -445,6 +468,7 @@ static void repeating(){
 }
 
 int main(){
+    coverage();
     repeating();
     layered();
     ambiguous();
