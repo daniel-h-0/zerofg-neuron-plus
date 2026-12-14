@@ -73,6 +73,43 @@ int main(int argc,char** argv){
         }
     }
     assert(images.get()==EOF);
+    frame("all");
+    fails([&]{Observer q(root,1,false);});
+    fails([&]{Observer q(root,0,true);});
+    fails([&]{Observer q(root,4,true);});
+    fails([&]{Observer q(root,1,true);q.model(pair);});
+    j.src=0;j.mode=52;
+    pair.sheets={};
+    pair.camera.valid=pair.camera.guide=pair.projected=true;
+    pair.camera.model.p[4]=4.25f;
+    fails([&]{Observer q(root,3,true);q.model(pair);q.finish();});
+    fails([&]{Observer q(root,3,true);q.measure(0,0,1,a.data(),b.data(),a.data());});
+    fails([&]{Observer q(root,3,true);q.model(pair);q.measure(1,0,1,a.data(),b.data(),a.data());});
+    fails([&]{Observer q(root,3,true);q.model(pair);q.model(pair);});
+    Observer q(root,3,true);
+    for(int i=0;i<8;i++){
+        j.src=i;
+        q.model(pair);
+        for(int k=0;k<3;k++){
+            a[0]=uint8_t(3*i+k);
+            q.measure(i,k,k+1,a.data(),b.data(),a.data());
+        }
+    }
+    q.finish();
+    std::ifstream sequence(dir/"sequence.rgba",std::ios::binary);
+    std::ifstream projection(dir/"camera.csv");
+    assert(getline(projection,line) && line.find("slot,valid,guide,continuity,projected,shape,")==0);
+    for(int i=0;i<8;i++){
+        assert(getline(projection,line) && line==std::to_string(i)+",1,1,0,1,0,1,1,0,0,0,0,4.25,0,0,0");
+        for(int k=0;k<3;k++){
+            a[0]=uint8_t(3*i+k);
+            for(auto p:{&b,&a}){
+                assert(sequence.read(reinterpret_cast<char*>(row.data()),bytes));
+                assert(*p==row);
+            }
+        }
+    }
+    assert(sequence.get()==EOF && !getline(projection,line));
     frame(nullptr);
-    puts("Pair selection, scalar traces and capture order passed");
+    puts("Pair and sequence selection, scalar traces and capture order passed");
 }

@@ -175,6 +175,24 @@ The revised mode 48 skips the ordinary warp on tiles whose every pixel has a str
 
 Across all 22 pattern clips at ×2, ×3 and ×4, mode 49 beat the optimized mode 48 on mean error in 47 cases and tied in 19. Large errors became more common in 37 cases. The 2,640 generated frames matched their respective scalar outputs. These are synthetic 33-frame lab streams. Intermediate frames are held back for grading. The two resolutions use different cases. Each timing averages per-clip warm medians on one AYN Thor with four workers and DD-Turnip 1.2.0. These times include the replay transfers and synchronization.
 
+## Camera turns and scrolling
+
+[Modes 50–52](docs/algorithm.md#recognizing-a-turn) are optional. The largest changes came from camera turns where the edges move quickly. The estimator sees only the two source images. These are short diagnostic examples selected to show how the fit behaves.
+
+| Sequence | Turnip | Scalar 48 | Hexagon 52 |
+| --- | ---: | ---: | ---: |
+| 166° perspective chart, 1080p ×4 | 9.92 | 42.18 | 86.20 |
+| Xonotic Solarium, start, 720p ×2 | 91.58 | 86.46 | 92.18 |
+| Xonotic Solarium, frame 816, 720p ×2 | 49.68 | 68.63 | 95.36 |
+| Red Eclipse Institute, frame 300, 720p ×2 | 81.48 | 84.22 | 83.25 |
+| SuperTux Frosted Fields, frame 720, 720p ×3 | 73.13 | 64.91 | 64.91 |
+
+These are raw [CGVQM-5](https://github.com/IntelLabs/cgvqm) mean scores. Higher is better. Each comparison covers a single second with real frames interleaved at their original times, 16 spatial regions, no end padding and the same RGB reference. The [procedural chart](examples/README.md#compare-camera-turns-and-flat-scrolling) uses case 5 at 30 fps. [LOCI](https://huggingface.co/datasets/sum0214/LOCI-revisit-data/tree/9c3dbf3781d6e7acd92849b0db569be3b30213c0) supplied the 24 fps Solarium v3 03 and Institute v1 00 sequences. The [Frosted Fields recording by Dexxor](https://commons.wikimedia.org/wiki/File:SuperTux_Frosted_Fields_speedrun.webm) runs at 30 fps and was scaled to 720p with bicubic filtering. Indices are zero-based.
+
+The outer columns compare untimed [paired sequence captures](docs/validation.md#capture-every-generated-image) on the same AYN Thor using Turnip 1.2.0. The middle column runs the earlier algorithm on the host. For the first Solarium pair sequence the **weakest region** scored 80.07 on Turnip and 75.61 on Hexagon. The mean alone misses that difference. The 166° chart is an extreme synthetic case. On that sequence the desktop and device implementations of 52 differed at 43 RGB positions out of 49,766,400 generated pixels, by at most three levels. Use [the sequence scorer](examples/README.md#score-a-sequence) to check your own gaps and regions.
+
+For the scrolling check, modes 48 and 52 produced identical RGB in all 13,920 intermediate images across both SuperTux recordings ([second recording](https://commons.wikimedia.org/wiki/File:SuperTux_level_1_all_coins_run.webm)), ×2 through ×4 and both resolutions. These clips helped refine the scroll test. On [Guacamelee! by DrinkBox Studios](https://commons.wikimedia.org/wiki/File:Guacamelee!_STCE_B-roll_gameplay.webm), a separate check at 720p, one of 6,894 generated images changed. Mean absolute RGB error increased by 0.035 on that image. Matching an older version leaves its existing errors intact.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

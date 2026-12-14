@@ -29,6 +29,7 @@ The [example checks](../examples/check.sh) cover raw input size, invalid options
 | [`present/link/test.cpp`](../bench/resident/present/link/test.cpp) | Packet lengths, serial numbers, descriptor lifetime, idle handling and disconnects |
 | [`adaptive/check.cpp`](../bench/resident/adaptive/check.cpp) | Phase math, votes, scene decisions, rolling history and restart |
 | [`adaptive/check_capture.cpp`](../bench/resident/adaptive/check_capture.cpp) | Opt-in capture selection, trace rows and file order |
+| [`adaptive/check_view.cpp`](../bench/resident/adaptive/check_view.cpp) | Fits, rolling bands, mixed motion, edits, subpixel symmetry and layered scrolling. |
 | [`adaptive/check_sheets.cpp`](../bench/resident/adaptive/check_sheets.cpp) | Whether two surfaces should separate, including ambiguity, cuts and rollback |
 | [`adaptive/check_bands.cpp`](../bench/resident/adaptive/check_bands.cpp) | Whole-frame vs windowed output, edge rows, reordered destination slots and error recovery |
 
@@ -96,6 +97,14 @@ On a prepared Android target, run from the directory containing `linked` and `ow
 In [`times.csv`](../bench/resident/present/surface/session.hpp), `index=0` is a real image. Synthetic rows carry `a`, `b`, `index` and the actual `factor`. Compare the same source IDs and timestamps. The scheduler can shorten a pair. `sample_sum` and `sample_peak` measure sampled disagreement with the expected implementation. `truth_sum` and `truth_peak` compare with a withheld frame when the phase falls on one. A value of −1 means that comparison was unavailable.
 
 `arrival_ns` is the reader's observation. [`target_ns`](../bench/resident/present/surface/targets.hpp) comes from the desired presentation time and can be zero when no timing metadata was present. To request display timing, set `RESIDENT_DISPLAY_TIMING=1` and check the `display_timing advertised=… enabled=…` line. A requested target does not prove scanout at that time.
+
+### Capture every generated image
+
+For an untimed **resident** quality run, use the linear planes, an adaptive mode, zero rounds and full verification (16, 10 or 8 pairs for ×2, ×3 or ×4). Set `RESIDENT_FRAME=all` and give the harness a new output folder. The observer rejects partial verification and out-of-order writes. This option belongs to the resident comparison harness. Leave it unset for timings and presentation tests.
+
+* `sequence.rgba` contains each pair in order, each generated time within the pair, then Turnip followed by Hexagon at that time. Each image has width × height × 4 bytes. Expect 32, 40 or 48 images. There are no real frames or file header. A single zero-based pair number instead of `all` still selects just one pair in `selected.rgba`.
+* `detail.csv` describes the generated images in the same order. `models.csv` describes the independent scalar verification. For modes 50–52, `camera.csv` also describes its fit per source pair. Tiles on a fully projected pair have no ordinary fine motion plan. Use the projection trace for those pairs.
+* Retain the input and driver identities locally. Check the frame count, alpha and color statistics against the traces before comparing metrics. A score over generated images alone measures a different sequence from one that interleaves real frames.
 
 ## When a session fails
 

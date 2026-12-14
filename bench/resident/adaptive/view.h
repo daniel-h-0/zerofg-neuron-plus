@@ -1,0 +1,507 @@
+// Fit a screen-space motion field on the two existing luminance grids.
+// Projection affects the velocity at a pixel through x², xy and y².
+// Constant scrolling, roll and uniform zoom are nested within the model.
+// No focal length, depth, pose or motion data from the game are required.
+#pragma once
+#include "warp.h"
+namespace zr::adaptive {
+struct View {
+    // At a point (x,y) in units of a half-width from screen center,
+    // write the apparent displacement in pixels from A to B as
+    //
+    //   (tx,ty) + (x,y) * (s + qx*x + qy*y)
+    //           + (-y,x) * (r + bx*y - by*x).
+    //
+    // The first six parameters cover translation, zoom, roll and
+    // perspective curvature. The last two allow the cross-axis motion
+    // to depart from a rectilinear view. Depth and object motion can
+    // produce the same coefficients. Treat this as a prediction.
+    struct Model {
+        float p[8]{}; // tx,ty,s,r,qx,qy,bx,by
+        enum Shape {General,Perspective,Panini,Equidistant};
+        Shape shape=General;
+        float radius=0; // square of the angular scale for an equidistant view
+        static float angular(float a){
+            // Series for 3*(1-sqrt(a)*cot(sqrt(a)))/a, finite at center.
+            return 1+a*(1.f/15+a*(2.f/315+a*(1.f/1575+a*(2.f/31185+a*(.0000065f+a*.000001f)))));
+        }
+        void calibrate(){
+            if(shape==Equidistant){
+                radius=p[0]!=0?3*p[4]/p[0]:0;
+                if(!(radius>=0 && radius<=3.6f))radius=0;
+            }
+        }
+        void basis(float x,float y,float& a,float& b)const{
+            if(shape==Equidistant){
+                float bend=angular(radius*(x*x+y*y));
+                a=-y*y*bend;
+                b=x*y*bend;
+            }else{
+                a=x*x;
+                b=shape==Panini?2*x*y:x*y;
+            }
+        }
+        // Constrain a predominantly horizontal turn when its two
+        // curvature components suggest a familiar projection. All
+        // three choices get a fresh photometric fit and validation.
+        bool classify(){
+            float ax=absf(p[0]),q=absf(p[4]),z=absf(p[6]);
+            if(ax<2 || q+z<3 || q>230 || p[0]*(p[4]+p[6])<=0 ||
+               (absf(p[1])+absf(p[2])+absf(p[3]))>1.5f+.12f*ax ||
+               absf(p[5])+absf(p[7])>2.5f+.2f*(q+z))return false;
+            if(z>.7f*(q+z) && z<1.4f*ax){
+                shape=Equidistant;p[4]=p[6]*.82f;
+            }else if(z>.23f*(q+z) && p[4]*p[6]>0 && q<1.3f*ax){
+                shape=Panini;p[0]+=p[6]*.13f;p[4]=(p[4]+p[6])*.52f;
+            }else if(z<.2f*(q+z))shape=Perspective;
+            else return false;
+            p[1]=p[2]=p[3]=p[5]=p[6]=p[7]=0;
+            calibrate();
+            return true;
+        }
+        void at(float x,float y,float& u,float& v)const{
+            if(shape){basis(x,y,u,v);u=p[0]+u*p[4];v*=p[4];return;}
+            float s=p[2]+p[4]*x+p[5]*y;
+            u=p[0]+x*s-p[3]*y+p[7]*x*y-p[6]*y*y;
+            v=p[1]+y*s+p[3]*x+p[6]*x*y-p[7]*x*x;
+        }
+        float variation()const{
+            return absf(p[2])+absf(p[3])+.5f*(absf(p[4])+absf(p[5]))+.2f*(absf(p[6])+absf(p[7]));
+        }
+        // In layered 2D scrolling the fit can invent curvature in
+        // each axis while the cross terms cancel. Require a measurable
+        // cross term, roll or zoom to continue a weak fit.
+        bool flat()const{
+            float q=absf(p[4])+absf(p[5])+absf(p[6])+absf(p[7]);
+            float cross=absf(p[4]+p[6])+absf(p[5]+p[7]);
+            return variation()<1.30f || cross+4*(absf(p[2])+absf(p[3]))<.25f*q;
+        }
+        bool legal()const{
+            return variation()<450 && absf(p[0])<192 && absf(p[1])<89;
+        }
+    };
+    Model model{};
+    bool valid=false,guide=false,continuity=false;
+    float ratio=1,relative=1;
+    static float absf(float v){return __builtin_fabsf(v);}
+    static int nearest(float u){return int(u+(u>=0?.5f:-.5f));}
+    // Accumulate a symmetric normal matrix for the eight coefficients.
+    struct Equations {
+        float h[8][9]{};
+        void add(float a,float b,float x,float y,float z,float weight){
+            float d=a*x+b*y,tangent=b*x-a*y;
+            float j[]={a,b,d,tangent,d*x,d*y,tangent*y,-tangent*x,z};
+            for(int i=0;i<8;i++){
+                float w=weight*j[i];
+                for(int t=i;t<=8;t++)h[i][t]+=w*j[t];
+            }
+        }
+        void pair(float x,float y,float u,float v,float w){
+            // Radial (x,y) and tangential (-y,x) axes are orthogonal.
+            // Both have squared length r². Fill their joint normal
+            // equations directly for a two-component motion sample.
+            float X=w*x,Y=w*y,XX=X*x,XY=X*y,YY=Y*y;
+            float R=XX+YY;
+            auto* a=h[0];auto* b=h[1];
+            a[0]+=w;
+            a[2]+=X;a[3]-=Y;
+            a[4]+=XX;a[5]+=XY;a[6]-=YY;a[7]+=XY;
+            a[8]+=w*u;
+            b[1]+=w;
+            b[2]+=Y;b[3]+=X;
+            b[4]+=XY;b[5]+=YY;b[6]+=XY;b[7]-=XX;
+            b[8]+=w*v;
+            float radial=X*u+Y*v,tangent=X*v-Y*u,rx=R*x,ry=R*y;
+            h[2][2]+=R;h[2][4]+=rx;h[2][5]+=ry;h[2][8]+=radial;
+            h[3][3]+=R;h[3][6]+=ry;h[3][7]-=rx;h[3][8]+=tangent;
+            h[4][4]+=rx*x;h[4][5]+=rx*y;h[4][8]+=radial*x;
+            h[5][5]+=ry*y;h[5][8]+=radial*y;
+            h[6][6]+=ry*y;h[6][7]-=rx*y;h[6][8]+=tangent*y;
+            h[7][7]+=rx*x;h[7][8]-=tangent*x;
+        }
+        bool horizontal(Model& delta)const{
+            float a=h[0][0]+.05f,b=h[0][4],c=h[4][4]+.05f;
+            float determinant=a*c-b*b;
+            if(!(determinant>0))return false;
+            delta.p[0]=(c*h[0][8]-b*h[4][8])/determinant;
+            delta.p[4]=(a*h[4][8]-b*h[0][8])/determinant;
+            return delta.legal();
+        }
+        bool solve(Model& m,float regularizer){
+            for(int i=0;i<8;i++){
+                h[i][i]+=regularizer;
+                if(!(h[i][i]>0))return false;
+                float inv=1/h[i][i];
+                for(int j=i+1;j<8;j++){
+                    float k=h[i][j]*inv;
+                    for(int t=j;t<=8;t++)h[j][t]-=k*h[i][t];
+                }
+            }
+            for(int i=7;i>=0;i--){
+                float z=h[i][8];
+                for(int j=i+1;j<8;j++)z-=h[i][j]*m.p[j];
+                m.p[i]=z/h[i][i];
+            }
+            return m.legal();
+        }
+    };
+    static float coord(int x){return x*(2.f/W);}
+    // Do not give static UI or featureless sky a vote in the initial
+    // estimate. Test the resulting motion on both full luminance planes.
+    static constexpr int jobs=4;
+    struct alignas(128) Chunk {
+        Equations e;
+        int moving=0,support=0,wins=0,strong=0;
+        float sectors[12][3]{};
+        float side=0,up=0,fixed_x=0,fixed_y=0;
+    };
+    struct Batch {
+        const Job& j;
+        Model& q;
+        int k=0;
+        float u=0,v=0;
+        bool sparse=false;
+        Chunk t[jobs]{};
+        Equations& sum(){
+            for(int i=1;i<jobs;i++)for(int y=0;y<8;y++)
+                for(int x=y;x<9;x++)t[0].e.h[y][x]+=t[i].e.h[y][x];
+            return t[0].e;
+        }
+        static void initialize(void* ptr,int slot,int){
+            auto& b=*static_cast<Batch*>(ptr);
+            const auto& job=b.j;
+            auto& q=b.q;
+            auto& c=b.t[slot];
+            auto& e=c.e;
+            e={};
+            c.moving=0;
+            int pass=b.k;
+            constexpr int stride=W>=1920?3:2;
+            for(int row=slot*stride;row<ny;row+=stride*jobs)for(int i=(row/stride)%stride;i<nx;i+=stride){
+                auto m=job.s->coarse[row][i];
+                if(!m.x&&!m.y)continue;
+                c.moving++;
+                float x=coord(32*i+16-W/2),y=coord(32*row+16-H/2);
+                float u,v;q.at(x,y,u,v);
+                float dx=m.x-u,dy=m.y-v;
+                float r=1+(dx*dx+dy*dy)*(pass==1?1.f/256:1.f/49);
+                float w=512.f/((512.f+m.cost)*(pass?r*r:1.f));
+                {
+                    const auto& f=job.s->coarse;
+                    int neighbors=0;
+                    auto near=[&](Move z){neighbors+=distance(z,m)<=16;};
+                    if(row>0)near(f[row-1][i]);
+                    if(row<ny-1)near(f[row+1][i]);
+                    if(i>0)near(f[row][i-1]);
+                    if(i<nx-1)near(f[row][i+1]);
+                    if(neighbors<3)w*=.01f;
+                }
+                e.pair(x,y,float(m.x),float(m.y),w);
+            }
+        }
+        // Gauss-Newton on the luma mismatch between two samples
+        // placed symmetrically around the proposed middle position.
+        // Taper the weights of occlusions and independent movement.
+        static void adjust(void* ptr,int slot,int){
+            auto& r=*static_cast<Batch*>(ptr);
+            auto& e=r.t[slot].e;
+            e={};
+            auto& j=r.j;
+            auto& q=r.q;
+            int k=r.k;
+            auto& a=j.s->g[j.src&1];auto& b=j.s->g[(j.src+1)&1];
+            float scale=k==0?1.f/576:k==1?1.f/196:k==2?1.f/64:1.f/25;
+            for(int i=2+k*3%step+slot*step;i<qh-2;i+=step*jobs)for(int x=2+k*5%step;x<qw-2;x+=step){
+                // Mix integer and half-cell centers to reduce phase bias.
+                int ox=k>=2?2*((x/step+i/step)&1):0;
+                int oy=k>=2?2*((x/step)&1):0;
+                float px=coord(x*4+2+ox-W/2),py=coord(i*4+2+oy-H/2);
+                float dx,dy;symmetric(q,px,py,dx,dy);
+                dx*=.125f;dy*=.125f;
+                float fx=x+.25f*ox,fy=i+.25f*oy;
+                if(!inside(fx,fy,dx,dy))continue;
+                auto p=sample(a,fx-dx,fy-dy),other=sample(b,fx+dx,fy+dy);
+                float diff=p.value-other.value;
+                float ux=(p.dx+other.dx)*.125f,uy=(p.dy+other.dy)*.125f,w=1/(1+scale*diff*diff);
+                if(q.shape){
+                    float sx,sy;q.basis(px,py,sx,sy);
+                    float v=ux*sx+uy*sy;
+                    e.h[0][0]+=ux*w*ux;e.h[0][4]+=ux*w*v;e.h[0][8]+=ux*w*diff;
+                    e.h[4][4]+=v*w*v;e.h[4][8]+=v*w*diff;
+                }else e.add(ux,uy,px,py,diff,w);
+            }
+        }
+        static void validate(void* ptr,int slot,int){
+            auto& batch=*static_cast<Batch*>(ptr);
+            auto& piece=batch.t[slot];
+            auto& j=batch.j;
+            auto& a=j.s->g[j.src&1];
+            auto& b=j.s->g[(j.src+1)&1];
+            for(int i=6+slot*step;i<qh-1;i+=jobs*step)for(int x=7;x<qw-1;x+=step){
+                float px=coord(x*4+2-W/2),py=coord(i*4+2-H/2);
+                float u,v;symmetric(batch.q,px,py,u,v);
+                if(!inside(x,i,u*.125f,v*.125f))continue;
+                float c=error(a,b,x,i,u*.125f,v*.125f);
+                float f=error(a,b,x,i,batch.u*.125f,batch.v*.125f);
+                float z=float(diff(a.row(i)[x],b.row(i)[x]));
+                float h,w;
+                batch.q.at(px,0,h,w);
+                piece.up+=cap(error(a,b,x,i,h*.125f,w*.125f));
+                batch.q.at(0,py,h,w);
+                piece.side+=cap(error(a,b,x,i,h*.125f,w*.125f));
+                // Leaving the input coordinates unchanged, freeze one
+                // component of velocity. This differs from removing a
+                // spatial axis above. A pile of horizontal layers can
+                // depend on both x and y without moving vertically.
+                if(batch.sparse){
+                    piece.fixed_x+=cap(error(a,b,x,i,batch.u*.125f,v*.125f));
+                    piece.fixed_y+=cap(error(a,b,x,i,u*.125f,batch.v*.125f));
+                }
+                auto& e=piece.sectors[(3*i/qh)*4+4*x/qw];
+                e[0]+=cap(c);e[1]+=cap(f);e[2]+=cap(z);
+                piece.strong+=z>=3 && c<.6f*f;
+                if(z>=3){piece.support++;piece.wins+=c*3<2*z;}
+            }
+        }
+    };
+    struct Tap {float value,dx,dy;};
+    static Tap sample(const Grid& g,float x,float y){
+        int u=int(x),v=int(y);
+        auto a=g.row(v)+u,b=g.row(v+1)+u;
+        float fx=x-u,fy=y-v;
+        float du=float(a[1]-a[0]),dv=float(b[0]-a[0]),d=float(b[1]-b[0])-du;
+        return {a[0]+fx*du+fy*(dv+fx*d),du+fy*d,dv+fx*d};
+    }
+    static bool inside(float x,float y,float u,float v){
+        return absf(u)<x && absf(v)<y && absf(u)<(qw-1)-x && absf(v)<(qh-1)-y;
+    }
+    // Work on quarter-size grids. Each adjustment changes its lattice
+    // phase. Validation uses a separate set of locations.
+    static constexpr int step=W>=1920?16:11;
+    static float error(const Grid& a,const Grid& b,int x,int y,float dx,float dy){
+        if(!inside(x,y,dx,dy))return float(diff(a.row(y)[x],b.row(y)[x]));
+        return absf(sample(a,x-dx,y-dy).value-sample(b,x+dx,y+dy).value);
+    }
+    static float cap(float v){return v<32?v:32;}
+    bool accept(const Batch& batch){
+        int support=0,wins=0,strong=0;
+        float loss=0,flat=0,still=0;
+        float sectors[12][3]{};
+        for(auto& part:batch.t){
+            strong+=part.strong;wins+=part.wins;support+=part.support;
+            for(int i=0;i<12;i++)for(int k=0;k<3;k++)
+                sectors[i][k]+=part.sectors[i][k];
+        }
+        float side=0,up=0;
+        for(const auto& q:batch.t){side+=q.side;up+=q.up;}
+        int spread=0,regions=0;
+        for(auto& e:sectors){
+            float best=e[1]<e[2]?e[1]:e[2];
+            spread+=e[0]*1.2f<best && e[2]>36;
+            regions+=e[0]*1.5f<e[2] && e[2]>64;
+            loss+=e[0];flat+=best;still+=e[2];
+        }
+        ratio=loss/(still+.001f);
+        relative=loss/(flat+.001f);
+        if(batch.sparse){
+            float x=0,y=0;
+            for(const auto& q:batch.t){x+=q.fixed_x;y+=q.fixed_y;}
+            if(!(loss<.875f*x && loss<.875f*y))return false;
+        }
+        // Only let the fit overturn a cut if it demonstrates continuity.
+        // Require improvement in at least eight of twelve sectors and
+        // a two-thirds majority among individual changing samples.
+        continuity=regions>=8 && ratio<.55f && wins*3>=support*2;
+        // Compare to each sector's better of still and flat motion.
+        // Also remove each spatial axis in turn. If one axis suffices,
+        // horizontal or vertical layers already explain the motion.
+        return strong>=16 && spread>=2 && wins*3>=support && ratio<.65f && relative<0.85f
+               && loss<.90f*side && loss<.90f*up;
+    }
+    // Use a one-dimensional histogram of apparent angular speed. Near
+    // the center the constant term dominates. Farther out the displacement
+    // is almost radial. Require support from both sides of the screen.
+    static bool sweep(const Job& j,Model& guess) {
+        constexpr int bins=100;
+        int count[2][2][bins]{};
+        int moving=0;
+        for(int row=0;row<ny;row++)for(int i=0;i<nx;i++){
+            auto m=j.s->coarse[row][i];
+            if(!m.x && !m.y)continue;
+            int xx=32*i+16-W/2,yy=32*row+16-H/2;
+            moving++;
+            if(diff(xx,0)<W/7||diff(m.x,0)<16)continue;
+            float x=coord(xx),y=coord(yy);
+            if(absf(m.x*y-m.y*x)>7+.12f*absf(m.x))continue;
+            int b=nearest((m.x*x+m.y*y)/(8*x*(x*x+y*y)));
+            if(b==0||diff(b,0)>=bins)continue;
+            count[m.x<0][x<0][diff(b,0)]++;
+        }
+        int vote=0,sum=0;
+        for(int dir=0;dir<2;dir++)for(int q=10;q<bins-3;q++){
+            int d=2+q/12;
+            int l=0,r=0,s=0;
+            for(int i=q-d;i<=low(q+d,bins-1);i++){
+                int a=count[dir][0][i],b=count[dir][1][i];
+                l+=a;r+=b;s+=i*(a+b);
+            }
+            if(low(l,r)<4||l+r<=vote)continue;
+            vote=l+r;
+            sum=dir?-s:s;
+        }
+        if(vote<12 || vote*30<moving)return false;
+        float q=8.f*sum/vote;
+        if(absf(q)<100)return false;
+        int hist[12]{};
+        for(int row=0;row<ny;row++)for(int i=nx/3;i<2*nx/3;i++){
+            auto m=j.s->coarse[row][i];
+            float x=coord(32*i+16-W/2);
+            int t=nearest(((q>0?m.x:-m.x)-absf(q)*x*x)*.25f);
+            if(t>=0 && t<12)hist[t]++;
+        }
+        int peak=0,avg=0;
+        for(int i=1;i<11;i++){
+            int score=hist[i-1]+2*hist[i]+hist[i+1];
+            if(score>peak){peak=score;avg=score*i+hist[i+1]-hist[i-1];}
+        }
+        float a=peak?4.f*avg/peak:.022f*absf(q);
+        int center=0,slow=0;
+        for(int row=ny/8;row<ny-ny/8;row++){
+            for(int i=nx/2-nx/20;i<nx/2+nx/20;i++){
+                auto m=j.s->coarse[row][i];
+                slow+=diff(m.x,0)<=24 && diff(m.y,0)<=24;
+                center++;
+            }
+        }
+        if(slow*4<3*center)return false;
+        if(a<.01f*absf(q)||a>.22f*absf(q))a=.022f*absf(q);
+        guess={};
+        guess.p[0]=q>0?a:-a;
+        guess.p[4]=q-guess.p[0]*1.65f;
+        if(absf(q)>280)guess.p[4]+=0.40f*(q-(q>0?260:-260));
+        return true;
+    }
+    // Relate the velocity at a point to a chord between two endpoints
+    // centered there. For a horizontal turn the chord obeys
+    // dx + q*dx^2/W^2 = tx + q*x^2. Two fixed-point updates suffice
+    // over most of the frame.
+    static void symmetric(const Model& m,float x,float y,float& u,float& v){
+        m.at(x,y,u,v);
+        if(m.shape==Model::Equidistant)return;
+        float tx=m.p[4],ty=m.p[5],w=1.f/(W*W);
+        float h=(tx*u+ty*v)*w;
+        if(absf(h)>.36f){u=v=4*W;return;}
+        float gain=1-h*(1-2*h);
+        if(absf(h)>.025f)gain=1/(1+h*gain);
+        u*=gain;v*=gain;
+        if(absf(tx)>60)v*=1.f-(tx*m.p[0])*w;
+    }
+    // Screen a sparse set of tiles for a nearly uniform translation
+    // and decide whether to try the wide-turn initializer.
+    static int evaluate(const Job& j,bool& sparse){
+        // The coarse search returns multiples of eight pixels within
+        // +/-192 by +/-64. Histogram just the moving tiles. A partial
+        // scroll can have a nonzero common velocity on either axis.
+        unsigned short xs[49]{},ys[17]{};
+        int shared=0;
+        int count=0,hits=0,tall=0,score=0;
+        constexpr int samples=((ny+1)/2)*(nx/2);
+        Move mode{};
+        for(int y=0;y<ny;y+=2)for(int i=y/2%2;i<nx;i+=2){
+            auto m=j.s->coarse[y][i];
+            if(!score)mode=m;
+            score+=int(m.x==mode.x && m.y==mode.y)*2-1;
+            count+=bool(m.x || m.y);
+            if(m.x || m.y){
+                int ax=24+m.x/8,ay=8+m.y/8;
+                if(unsigned(ax)<49 && unsigned(ay)<17)
+                    shared=high(shared,high(++xs[ax],++ys[ay]));
+            }
+            tall+=diff(m.x,0)>=32;
+        }
+        // A large stationary region and a shared velocity
+        // component across most of the moving blocks are common in 2D scrolling. Avoid the
+        // solve here. A full-screen turn can have a small vertical
+        // component too, particularly with a narrow field of view.
+        sparse=count*3<=2*samples;
+        if(count<16 || (sparse && 4*shared>=3*count))return 0;
+        if((mode.x||mode.y) && score>samples/2){
+            for(int y=0;y<ny;y+=2)for(int i=y/2%2;i<nx;i+=2){
+                auto m=j.s->coarse[y][i];hits+=m.x==mode.x && m.y==mode.y;
+            }
+            if(hits*20>=19*samples)return 0;
+        }
+        return tall*7>count?2:1;
+    }
+    static bool credible(const Job& j,const Model& q) {
+        // A sparse check after the initial fit. Only reject large misses.
+        auto& a=j.s->g[j.src&1];auto& b=j.s->g[(j.src+1)&1];
+        float cost=0,still=0;
+        for(int y=qh/16;y<qh;y+=qh/8)for(int x=qw/24;x<qw;x+=qw/12){
+            float u,v;q.at(coord(4*x+2-W/2),coord(4*y+2-H/2),u,v);
+            cost+=cap(error(a,b,x,y,u*.125f,v*.125f));
+            still+=cap(float(diff(a.row(y)[x],b.row(y)[x])));
+        }
+        return cost<still*1.15f;
+    }
+    template<class Run>
+    int find(const Job& j,Run run){
+        valid=guide=continuity=false;
+        model={};
+        ratio=relative=1;
+        bool sparse=false;
+        int level=evaluate(j,sparse);
+        if(!level)return 0;
+        Batch b{j,model};
+        b.sparse=sparse;
+        int rc=0;
+        const bool wide=level>1 && sweep(j,model);
+        for(int k=0;!wide && k<3;k++){
+            b.k=k;
+            if((rc=run(Batch::initialize,&b,jobs)))return rc;
+            int moving=0;
+            for(auto& t:b.t)moving+=t.moving;
+            if(moving<18 || !b.sum().solve(model,.004f))return 0;
+        }
+        if(wide)model.shape=Model::Perspective;
+        // Three passes above reweight the coarse vectors. Refine
+        // from independent luma samples and stop at convergence.
+        int loops=wide?8:10;
+        for(int k=0;k<loops;k++){
+            b.k=k;
+            if((rc=run(Batch::adjust,&b,jobs)))return rc;
+            Model d;
+            if(!(model.shape?b.sum().horizontal(d):b.sum().solve(d,1.f)))return 0;
+            float max=0;
+            for(float c:d.p)if(absf(c)>max)max=absf(c);
+            float cap=wide?35:6;float gain=max>cap?cap/max:1;
+            for(int i=0;i<8;i++)model.p[i]+=gain*d.p[i]*(k>2?.80f:1.f);
+            if(!model.legal())return 0;
+            if(k>=4 && max<0.16f && !wide && !model.shape)break;
+            if(!wide && k==2 && model.flat())return 0;
+            if(!wide && k==2 &&
+               (absf(model.p[6])>.16f*absf(model.p[4]) || absf(model.p[4])>85) &&
+               model.classify())loops=k+1+4;
+            if(model.shape)model.calibrate();
+            if(k==0 && !wide && (model.variation()<1.20f || !credible(j,model)))return 0;
+        }
+        if(model.variation()<=1.5f)return 0;
+        // Quantize the fitted coefficients once, before validation.
+        // Avoid amplifying tiny platform-specific solver differences
+        // when rounding the final subpixel sample locations.
+        for(auto& v:model.p)v=nearest(v*128.f)*(1.f/128);
+        model.calibrate();
+        b.u=model.p[0];b.v=model.p[1];
+        if((rc=run(Batch::validate,&b,jobs)))return rc;
+        valid=accept(b);
+        return 0;
+    }
+    Move motion(int x,int y)const{
+        float a,b;
+        symmetric(model,coord(x-W/2),coord(y-H/2),a,b);
+        int u=nearest(a),v=nearest(b);
+        return diff(u,0)>192||diff(v,0)>64?Move{}:Move{u,v,0};
+    }
+    void propose(Job& j,int row,int begin,int end) const;
+};
+} // namespace zr::adaptive

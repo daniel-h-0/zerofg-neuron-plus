@@ -364,13 +364,15 @@ inline void seam(const Job& j,int x,int y0,int y1,const Plan& p,
     }
 }
 template<int Count>
-inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0){
+inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0){
     int row=task/(nx/group),i0=(task%(nx/group))*group;
     int y0=row*32-j.first_row,y1=low(H-j.first_row,y0+32);
     // Private to this task. There is no dependency between workers.
+    // Both masks skip synthesis here. The projected tiles still
+    // receive the fixed overlay pass below.
     EdgeCache cache[Count];
     for(int i=i0;i<i0+group;i++){
-        if(skip&(1u<<(i-i0)))continue;
+        if((skip|alternate)&(1u<<(i-i0)))continue;
         const auto& p=plans.p[row][i];
         if(p.layers){
             render_tile<Count,true,true>(j,i,y0,y1,p);

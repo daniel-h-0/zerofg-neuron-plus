@@ -201,7 +201,8 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
             if(rc)return rc;
         }
         mark(2);
-        if(s->band && (work.needs_plans() || (work.sheets.active && !job.cut))){
+        bool fitted=work.sheets.active || work.projected;
+        if(s->band && (work.needs_plans() || (fitted && !job.cut))){
             int prep=0;
             Bands bands{work,s->band,job,s->scroll};
             rc=bands.execute([&](Bands::Stage part,tf_task_fn fn,void* arg,int tasks){

@@ -6,7 +6,7 @@
 
 namespace zr::adaptive {
 struct Bands {
-    static constexpr int rows=520,plane=rows*pitch,storage=2*plane;
+    static constexpr int rows=Project::window_rows,plane=rows*pitch,storage=2*plane;
     static_assert(storage+2*sizeof(Eighth)<=8*1024*1024);
     // The largest vertical motion is 64 + 4 + 2 + 1 = 71. A visibility
     // test can read 3/4 of the first motion plus the entire second motion.
@@ -87,7 +87,8 @@ struct Bands {
         if constexpr(S==Refine){
             // Windowing is restricted to modes sharing this refinement.
             int x=(i%pieces)*span;
-            refine_row<4,true>(b.w.job,b.base+i/pieces,x,x+span);
+            b.w.guided(b.base+i/pieces,x,x+span);
+            b.w.camera.propose(b.w.job,b.base+i/pieces,x,x+span);
             b.w.strokes(b.base+i/pieces,x,x+span);
         }
         if constexpr(S==Polish)b.w.polish(b.base+i);
@@ -99,19 +100,20 @@ struct Bands {
             // Ordinary warps stay inside 54 lines. The visibility check
             // can reach 125 on a two-layer tile. If its upper input lies
             // outside the window, read the mapped reals for this group.
-            if(!b.w.sheets.active && b.w.job.first_row && y<before*32 && retained_mode(b.source.mode)){
+            if(!b.w.sheets.active && !b.w.projected && b.w.job.first_row && y<before*32 && retained_mode(b.source.mode)){
                 const int x0=(task%tasks_per_row)*group;
                 for(int x=x0;x<x0+group;x++){
                     const auto& p=b.w.plans->p[row][x];
                     if(p.layers && (3*diff(p.main.y,0)+3)/4+diff(p.second.y,0)>y){
                         Work full{b.source,b.w.levels,b.w.count,false,b.w.plans};
                         if(b.w.line.valid)full.line=b.w.line;
+                        full.camera=b.w.camera;
                         full.render(task);
                         return;
                     }
                 }
             }
-            b.w.render(task);
+            b.w.render_at(task,&b.source);
         }
     }
     template<class Run>
@@ -129,9 +131,10 @@ struct Bands {
         // mapping above the window. Leave enough local rows for the
         // primary warp. At the bottom reserve the actual pixel reach
         // of refinement before rounding to a whole number of tiles.
-        const bool flat=w.sheets.active;
-        // A fitted pair skips the local votes. Both projected footprints
-        // can reach 3/4 of 64 lines plus the entire 20-line foreground.
+        const bool flat=w.sheets.active || w.projected;
+        // A fitted pair skips local voting. The two-layer renderer
+        // reserves its foreground reach. A longer projection tap uses
+        // the original mapping if it extends outside the copied rows.
         constexpr int extent=48+Sheets::radius;
         const int margin=flat?(extent+31)/32:retained_mode(mode)?nearby:before;
         const int step=flat?(rows-extent)/32-margin:

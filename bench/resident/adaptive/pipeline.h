@@ -5,8 +5,40 @@
 #include "stagger.h"
 #include "sheets.h"
 #include "envelope.h"
+#include "view.h"
+#include "project.h"
 
 namespace zr::adaptive {
+inline int camera_cost(Partial d){
+#ifdef __hexagon__
+    return Coats::total(d);
+#else
+    return d;
+#endif
+}
+// Check ambiguous endpoint matches once more on the midpoint taps.
+// Recompute the ordinary endpoint cost of an accepted move so the
+// confidence and cut checks retain the same units.
+inline void View::propose(Job& j,int row,int begin,int end) const{
+    if(!valid || !guide)return;
+    int y=row*32;
+    float cy=coord(y+16-H/2);
+    for(int i=begin;i<end;i++){
+        int x=i*32;
+        float dx,dy;
+        symmetric(model,coord(x+16-W/2),cy,dx,dy);
+        auto& old=j.s->fine[row][i];
+        Move m{nearest(dx),nearest(dy),0};
+        if(diff(m.x,0)>167||diff(m.y,0)>71||!distance(m,old))continue;
+        int a=camera_cost(middle_taps(j,x,y,m))+regularizer(m.x,m.y);
+        int b=camera_cost(middle_taps(j,x,y,old))+regularizer(old.x,old.y);
+        if(a+512<b){
+            m.cost=camera_cost(stripes<4>(j,x,y,m.x,m.y))+regularizer(m.x,m.y);
+            old=m;
+        }
+    }
+}
+
 // Reuse the original frame ring and synchronous worker pool. Motion
 // and output generation stay on the vector processor.
 struct Work {
@@ -19,6 +51,8 @@ struct Work {
     bool same[eh]{};
     Sheets sheets{};
     Envelope line{};
+    View camera{};
+    bool projected=false;
     void prepare_row(int j){ shrink8(job,levels,j,local_levels); }
     void prepared(){
         if(job.history){
@@ -30,6 +64,8 @@ struct Work {
         job.cut=false;
         sheets={};
         line.valid=false;
+        camera={};
+        projected=false;
     }
     void compare(int j){
         int at=j*8*pitch;
@@ -45,7 +81,7 @@ struct Work {
             memset(job.s->fine,0,sizeof(job.s->fine));
         }
     }
-    bool moving() const {return kind==Pair::Motion && !sheets.active;}
+    bool moving() const {return kind==Pair::Motion && !sheets.active && !projected;}
     void search_row(int j){
         auto& a=levels[job.src&1];
         auto& b=levels[(job.src+1)&1];
@@ -62,6 +98,17 @@ struct Work {
         int rc=sheets.find(job,count,run);
         if(!rc && job.mode>=48 && !sheets.active && sheets.palette)
             rc=line.find(job,sheets.detail,run);
+        if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
+        if(!rc && camera.valid){
+            // If the original cut check may need the unmodified fine
+            // field, defer camera suggestions to the later voting pass.
+            int total=0;
+            for(auto& row:job.s->coarse)for(auto& m:row)total+=m.cost;
+            camera.guide=total<8*64*nx*ny || camera.continuity ||
+                         camera_move(levels[job.src&1],levels[(job.src+1)&1]);
+            projected=camera.guide && job.mode>=51 && Project{camera}.strong();
+            if(projected)memset(job.s->fine,0,sizeof(job.s->fine));
+        }
         if(!rc && sheets.active){
             for(auto& row:job.s->fine)for(auto& v:row)v=sheets.front;
         }
@@ -74,7 +121,7 @@ struct Work {
         });
     }
     void refined(){
-        if(job.mode>=23 && moving())
+        if(job.mode>=23 && moving() && !(camera.valid && camera.continuity))
             job.cut=changed_scene(*job.s,levels[job.src&1],levels[(job.src+1)&1],job.mode>=42);
     }
     void strokes(int row,int x0,int x1){
@@ -84,19 +131,25 @@ struct Work {
         for(int x=x0;x<x1;x++)
             job.s->stroke[row][x]=stationary_cross(job,x*32,y0,y1);
     }
+    void guided(int row,int x0,int x1){
+        if(camera.valid && camera.guide)
+            refine_row<4,true,0,true>(job,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
+        else refine_row<4,true>(job,row,x0,x1);
+    }
     void refine(int j){
         switch(job.mode){
             case 10: refine_row<2>(job,j);break;
             case 11: case 13: refine_row<4>(job,j);break;
             case 20: refine_row<4,true,1>(job,j);break;
             case 21: case 22: refine_row<4,true,2>(job,j);break;
-            default: refine_row<4,true>(job,j);break;
+            default: guided(j,0,nx);break;
         }
+        camera.propose(job,j,0,nx);
         strokes(j,0,nx);
     }
     bool needs_plans() const {return job.mode>=24 && !job.cut && moving();}
-    void polish(int k){plans->middle.polish(job,k);}
-    void connect(int k){plans->middle.connect(job,k);}
+    void polish(int k){plans->middle.polish(job,k,camera);}
+    void connect(int k){plans->middle.connect(job,k,camera);}
     void plan(int j){
         if(retained_mode(job.mode)){
             plans->collect(job.s->fine,j,job.mode);
@@ -108,7 +161,12 @@ struct Work {
         for(int j=0;j<ny;j++)plan(j);
         if(staggered(job.mode))for(int k=0;k<(ny+1)*split;k++)connect(k);
     }
-    void render(int k){
+    void render(int k){render_at(k,nullptr);}
+    void render_at(int k,const Job* source){
+        if(projected){
+            Project{camera}.render(job,source,count,k);
+            return;
+        }
         if(sheets.active){sheets.draw_rows(job,count,k);return;}
         if(!moving()){
             int row=k/(nx/group),x=32*group*(k%(nx/group));
@@ -137,9 +195,12 @@ struct Work {
                 if(complete==(1u<<group)-1)return;
             }
             if(staggered(job.mode)){
-                if(count==1)stagger<1>(job,*plans,k,complete);
-                else if(count==2)stagger<2>(job,*plans,k,complete);
-                else stagger<3>(job,*plans,k,complete);
+                unsigned changed=0;
+                if(job.mode>=52 && camera.valid && camera.guide)
+                    changed=Project{camera}.draw(job,source,plans,count,k);
+                if(count==1)stagger<1>(job,*plans,k,complete,changed);
+                else if(count==2)stagger<2>(job,*plans,k,complete,changed);
+                else stagger<3>(job,*plans,k,complete,changed);
             }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
                 const auto p=plans->p[k/(nx/group)];
                 if(count==1)draw<1,true,true>(job,k,p);

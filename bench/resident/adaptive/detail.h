@@ -67,7 +67,9 @@ struct Detail {
 };
 
 class Observer {
-    std::ofstream details,plans,images,corners,frames,fits;
+    std::ofstream details,plans,images,corners,frames,fits,camera;
+    int phases=0,models=0;
+    bool sequence=false,projected=false;
     int selected=-1,written=0,expected=0;
     adaptive::Sheets fit{};
     std::vector<int16_t> previous;
@@ -77,13 +79,23 @@ public:
     std::string root_path;
     Observer(const std::string& root,int count,bool complete) {
         if(const char* slot=getenv("RESIDENT_FRAME")){
-            char* end=nullptr;
-            long value=strtol(slot,&end,10);
-            if(!complete || !*slot || *end || value<0 || value>=32/(count+1))
-                throw std::runtime_error("capture requires a valid pair and full adaptive verification");
-            selected=int(value);
-            expected=count;
-            frames.open(root+"/selected.rgba",std::ios::binary);
+            sequence=std::string(slot)=="all";
+            if(!complete || count<1 || count>outputs)
+                throw std::runtime_error("capture requires full adaptive verification");
+            phases=count;
+            if(sequence){
+                expected=count*(32/(count+1));
+                frames.open(root+"/sequence.rgba",std::ios::binary);
+            }else{
+                char* end=nullptr;
+                long value=strtol(slot,&end,10);
+                if(!*slot || *end || value<0 || value>=32/(count+1))
+                    throw std::runtime_error("capture requires a valid pair or all");
+                selected=int(value);
+                expected=count;
+                frames.open(root+"/selected.rgba",std::ios::binary);
+            }
+            root_path=root;
             fits.open(root+"/models.csv");
             if(!frames || !fits)throw std::runtime_error("frame capture");
             fits<<"slot,separated,front_x,front_y,back_x,back_y,cut\n";
@@ -99,7 +111,7 @@ public:
             if(!plans || !images)throw std::runtime_error("capture files");
             plans<<"slot,x,y,raw_x,raw_y,cost,dx,dy,alt_x,alt_y,dual,visibility,cut\n";
         }
-        if(!region.empty() || selected>=0 || getenv("RESIDENT_DETAIL")){
+        if(!region.empty() || phases || getenv("RESIDENT_DETAIL")){
             details.open(root+"/detail.csv");
             if(!details)throw std::runtime_error("detail file");
             details<<"slot,phase,path,squared,severe,peak,edge,near,edge_n,temporal,temporal_n,"
@@ -111,6 +123,25 @@ public:
     // an extra readback or a second copy in the timed DSP route.
     void model(const adaptive::Work& w){
         fit=w.sheets;
+        projected=w.projected;
+        if(sequence){
+            if(w.job.src!=models || models*phases!=written || written>=expected)
+                throw std::runtime_error("capture model order");
+            ++models;
+        }
+        if(w.job.mode>=50 && (fits.is_open() || !region.empty())){
+            if(!camera.is_open()){
+                camera.open(root_path+"/camera.csv");
+                if(!camera)throw std::runtime_error("camera trace");
+                camera.precision(9);
+                camera<<"slot,valid,guide,continuity,projected,shape,ratio,relative,tx,ty,s,r,qx,qy,bx,by\n";
+            }
+            const auto& c=w.camera;
+            camera<<w.job.src<<','<<c.valid<<','<<c.guide<<','<<c.continuity<<','<<projected
+                  <<','<<int(c.model.shape)<<','<<c.ratio<<','<<c.relative;
+            for(float v:c.model.p)camera<<','<<v;
+            camera<<'\n';
+        }
         if(fits.is_open()){
             auto a=fit.active?fit.front:Move{},b=fit.active?fit.back:Move{};
             fits<<w.job.src<<','<<fit.active<<','<<a.x<<','<<a.y<<','
@@ -131,9 +162,11 @@ public:
             }
         }
         for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
-            Move v=j.cut?Move{}:j.s->fine[y][x];
+            // A full projection has no per-tile plan. The matching
+            // camera.csv row describes the source of the motion.
+            Move v=j.cut || projected?Move{}:j.s->fine[y][x];
             adaptive::Plan p=planned?trace->p[y][x]:
-                j.cut?adaptive::Plan{}:adaptive::choose(j.s->fine,x,y,j.mode);
+                j.cut || projected?adaptive::Plan{}:adaptive::choose(j.s->fine,x,y,j.mode);
             if(fit.active && !j.cut)p={fit.front,fit.back,true,true,false};
             plans<<j.src<<','<<x<<','<<y<<','<<v.x<<','<<v.y<<','<<v.cost<<','
                  <<p.main.x<<','<<p.main.y<<','<<p.second.x<<','<<p.second.y<<','
@@ -141,8 +174,11 @@ public:
         }
     }
     void measure(int slot,int k,int t,const uint8_t* target,const uint8_t* gpu,const uint8_t* dsp){
-        if(slot==selected){
-            if(k!=written)throw std::runtime_error("capture phase order");
+        if(sequence || slot==selected){
+            // Pair-major, timestamp-major, Turnip then resident RGBA8.
+            if(written>=expected || k!=written%phases ||
+               (sequence && (slot!=written/phases || models!=slot+1)))
+                throw std::runtime_error("capture phase order");
             for(auto frame:{gpu,dsp})
                 frames.write(reinterpret_cast<const char*>(frame),bytes);
             ++written;
@@ -164,7 +200,7 @@ public:
     }
     void finish(){
         if(written!=expected)throw std::runtime_error("incomplete capture");
-        for(auto file:{&details,&plans,&images,&corners,&frames,&fits})if(file->is_open()){
+        for(auto file:{&details,&plans,&images,&corners,&frames,&fits,&camera})if(file->is_open()){
             file->close();
             if(!*file)throw std::runtime_error("writing diagnostics");
         }

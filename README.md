@@ -8,7 +8,7 @@
 
 **Which way should a pixel move?** The train can cross the skyline while the heads-up display (HUD) stays still. Neuron+ receives two flat images. It has to infer which motion to follow where the layers meet. The illustration separates them so you can see the problem.
 
-The estimator uses integer image processing and explicit motion and visibility decisions. It needs no trained weights. ReallyZero is the GPU reference for comparisons. The current code is an experimental backend and test harness for collaborators.
+The estimator uses integer patch matching and explicit motion and visibility decisions. Modes 50–52 can also [fit a camera turn](docs/algorithm.md#recognizing-a-turn) with floating point math. No trained weights are required. ReallyZero is the GPU reference for comparisons. The current code is an experimental backend and test harness for collaborators.
 
 | Supported in this snapshot | Details |
 | --- | --- |

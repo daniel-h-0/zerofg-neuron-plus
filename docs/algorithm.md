@@ -77,6 +77,21 @@ An eligible pixel keeps its screen position only when its real colors are close 
 * **Filtered edges.** Mode 49 estimates how much of a pixel a moving bar covers. A pixel halfway between the two stripe colors may reach one of them after shifting by just half a pixel. This option keeps the transition sharper. It can also exaggerate individual errors.
 * **Moving foreground across a cut.** From mode 44, low background agreement can trigger a second sample before the cut decision. With both `cut=1` and `separated=1`, the renderer keeps the foreground moving but takes every color from the single endpoint in the table. It holds visible background pixels in place. If the moving mask uncovers a pixel, the renderer borrows a nearby sample along that motion in the same endpoint. This cannot recover background detail hidden in that input. The [cut example](../examples/README.md#motion-through-an-edit) includes both an accepted and a rejected match.
 
+## Recognizing a turn
+
+Consider a horizontal turn in an ordinary 120° perspective view. For a small turn the scenery at the left and right edges sweeps across the screen about four times as fast as at the center. Scrolling a flat map moves every column by the same amount. Both can look like a pan over a single small patch.
+
+[View](../bench/resident/adaptive/view.h) looks for evidence across the whole pair. It reuses the existing coarse vectors and two quarter-resolution luma grids. A turn about a fixed camera center can be explained [without knowing the scene depth](https://visionbook.mit.edu/homography.html). Once the camera translates, [nearby objects can move much faster](https://visionbook.mit.edu/2d_motion_from_3d.html). Sprites and menus can move independently in either view.
+
+* Fit translation, zoom, roll and curvature using groups of mutually consistent matches. A separate initialization uses the radial pattern of very wide horizontal turns. Refine the parameters against luma samples. Especially clear horizontal patterns can use a constrained perspective, Panini or equidistant fit.
+* Compare the result at a different set of locations with staying still, a constant translation and fits that ignore one spatial axis. When much of the screen is stationary, also check for a common velocity along either axis and test what happens if one velocity component is frozen. Separately scrolling layers can fool a flexible curve.
+* A fit can overrule a possible edit only with additional evidence of continuity across the image. A weak fit can help with a match without getting to replace the whole motion field.
+* For a strong fit, [Project](../bench/resident/adaptive/project.h) traces back from the output to the two original images at the requested time. It uses local changes in the velocity to bend the path. It shares that calculation across timestamps, samples in strips, checks for off-screen sources and restores stationary edges. At 1080p it can read the original pair when a strip needs pixels outside the current windows.
+
+The coefficient ratio for an ideal horizontal perspective turn is approximately `qx / tx = tan²(horizontal FOV / 2)`. This interpretation breaks down during translation or with other projections. No game-specific FOV, camera metadata, scene depth or intermediate undistorted image is needed. The fit uses floating point. The renderer quantizes displacements to sixteenths of a pixel.
+
+[Compare a controlled turn with a scroll](../examples/README.md#compare-camera-turns-and-flat-scrolling) or [inspect a recorded sequence](../examples/README.md#score-a-sequence).
+
 ## Mode guide
 
 Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). The branches below describe this revision. For a useful comparison, hold input frames, factor, device and driver fixed.
@@ -99,6 +114,9 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 47 | Separates two independently moving solid colors from a background. | Include overlaps, changing tints, identical velocities, translucent controls and cuts. |
 | 48 | Uses a visible boundary to pick between stripe matches. | Try partial clipping, unrelated motion, changing brightness, and a full-screen grating with identical endpoints. |
 | 49 | Adjusts the coverage of two-color edges in the stripe path. | Compare average error, large misses and time separately. |
+| 50 | Tries a camera prediction during local matching and voting on top of 48. | Test rapid changes of view and foreground motion. |
+| 51 | Also renders directly from a strong fit. | Check peripheral detail and stationary overlays. |
+| 52 | Also checks individual tiles on less certain fits. | Compare mixed motion and time against 51. |
 
 ## Why 1080p uses a different schedule
 

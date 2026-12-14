@@ -1,0 +1,287 @@
+// Exercise a known camera without sending any of its pose to the
+// estimator. Also check the limits of the rolling two-source window.
+#ifdef NDEBUG
+#error Run this check with assertions enabled
+#endif
+#include "bands.h"
+#include <algorithm>
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <vector>
+
+using namespace zr;
+using namespace zr::adaptive;
+namespace {
+using Bytes=std::vector<uint8_t>;
+using Model=View::Model;
+static int reverse_tasks(void(*fn)(void*,int,int),void* context,int n){
+    for(int i=n;i-->0;)fn(context,i,0);
+    return 0;
+}
+static void algebra(){
+    Model known{{15,-6,3,4,7,-5,2,-1}};
+    View::Equations joint,single;
+    for(int i=-7;i<=7;i++)for(int j=-4;j<=4;j++){
+        float x=i*.125f,y=j*.125f,u,v;
+        known.at(x,y,u,v);
+        float w=1.f/(1.f+std::abs(i)+std::abs(j));
+        joint.pair(x,y,u,v,w);
+        single.add(1,0,x,y,u,w);
+        single.add(0,1,x,y,v,w);
+    }
+    for(int i=0;i<8;i++)for(int k=i;k<=8;k++)
+        assert(std::abs(joint.h[i][k]-single.h[i][k])<.0004f);
+    Model fit;
+    assert(joint.solve(fit,0));
+    for(int i=0;i<8;i++)assert(std::abs(known.p[i]-fit.p[i])<.001f);
+    Model flat{{10,0,0,0,-18,0,18,0}};
+    assert(flat.flat() && !known.flat());
+    View bad;
+    bad.model.shape=Model::Equidistant;
+    bad.model.calibrate();
+    assert(bad.model.radius==0);
+    assert(bad.motion(10,15).x==0);
+    for(int f=-160;f<=160;f++){
+        Project::Offset off(0,f,-f);
+        assert(16*off.x+off.fx==f && 16*off.y+off.fy==-f);
+        off.sharpen();
+        assert(off.fx>=0 && off.fx<16 && off.fy>=0 && off.fy<16);
+        assert(16*off.x+off.fx==-(16*off.y+off.fy));
+    }
+    Project::Offset last(0,0,16);
+    assert(last.local(200,518,0) && !last.local(200,519,0));
+    assert(!last.local(96,128,128));
+    assert(last.local(H-32,H,H-Project::window_rows));
+}
+// Compare all five synthesis phases to directly rotating a ray and
+// projecting it back. Positions are measured in original pixels.
+static void trajectory(){
+    for(float focal:{W*.2f,W*.5f,W*1.25f})for(float turn:{-.047f,.036f}){
+        Model m;
+        m.p[0]=focal*std::tan(turn);
+        m.p[4]=m.p[0]*(W*.5f/focal)*(W*.5f/focal);
+        for(int y:{-H/2+2,0,H/2-1})for(int x:{-W/2+4,0,W/2-3}){
+            Project::Step step(View::coord(x),View::coord(y),m);
+            for(int n=2;n<=4;n++)for(int k=1;k<n;k++)for(int dir:{-1,1}){
+                float t=dir*float(k)/n,theta=turn*t;
+                auto a=step.tap(0,t);
+                float z=std::cos(theta)-x/focal*std::sin(theta);
+                float dx=(x*std::cos(theta)+focal*std::sin(theta))/z-x;
+                float dy=y/z-y;
+                assert(std::abs(a.x+a.fx/16.f-dx)<.06f);
+                assert(std::abs(a.y+a.fy/16.f-dy)<.06f);
+            }
+        }
+    }
+}
+uint32_t hash(int x,int y){
+    uint32_t v=unsigned(x)*2137u+unsigned(y)*27449u;
+    v=(v^(v>>16))*0x7feb352du;
+    v=(v^(v>>15))*0x846ca68bu;
+    return v^(v>>16);
+}
+void put(Bytes& a,int x,int y,unsigned color){
+    uint8_t* p=a.data()+pitch*y+x*4;
+    for(int i=0;i<3;i++,color>>=8)p[i]=uint8_t(color);
+    p[3]=255;
+}
+void turn(Bytes& a,float angle){
+    float f=W*.32f,c=std::cos(angle),s=std::sin(angle);
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+        float u=x+.5f-W/2,v=y+.5f-H/2;
+        float z=c-u/f*s;
+        float px=(u*c+f*s)/z,py=v/z;
+        int i=int(std::floor(px/14)),j=int(std::floor(py/14));
+        put(a,x,y,hash(i,j));
+    }
+}
+void scroll(Bytes& a,int t,bool layers){
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+        int u=x+t*(layers && y<H/2?-8:24),v=y+(layers?0:8*t);
+        put(a,x,y,hash((u+120)/8,(v+120)/8));
+    }
+}
+void prepare(Work& w){
+    for(int i=0;i<eh;i++)w.prepare_row(i);
+    w.prepared();
+    if(w.kind==Pair::Maybe)for(int i=0;i<eh;i++)w.compare(i);
+    w.checked();
+    assert(w.moving());
+    for(int i=0;i<ny;i++)w.search_row(i);
+    w.searched();
+}
+// Separate layers can have different horizontal speeds while jumping
+// at one vertical speed. Test both axes and a full-screen control.
+void check_axis(){
+    auto state=std::make_unique<State>();
+    Job j{state.get(),nullptr,nullptr,nullptr,0,52,2,false};
+    for(bool swap:{false,true}){
+        for(int height:{ny/2,ny}){
+            for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
+                int speed=x<nx/2?40:-24;
+                Move v=swap?Move{-8,speed,0}:Move{speed,-8,0};
+                state->coarse[y][x]=y<height?v:Move{};
+            }
+            bool sparse=false;
+            int result=View::evaluate(j,sparse);
+            assert(sparse==(height!=ny) && bool(result)==(height==ny));
+        }
+    }
+    View camera;
+    View::Batch batch{j,camera.model};
+    auto& t=batch.t[0];
+    t.strong=t.support=t.wins=24;
+    for(auto& a:t.sectors){a[0]=20;a[1]=40;a[2]=80;}
+    t.side=t.up=t.fixed_x=400;
+    t.fixed_y=245;
+    assert(camera.accept(batch));
+    batch.sparse=true;
+    assert(!camera.accept(batch));
+    t.fixed_y=400;
+    assert(camera.accept(batch));
+}
+void check_flat(bool layers){
+    Bytes a(bytes),b(bytes),out(3*bytes),base(3*bytes);
+    auto state=std::make_unique<State>();
+    auto grid=std::make_unique<Eighth[]>(2);
+    auto plan=std::make_unique<Plans>();
+    scroll(a,0,layers);scroll(b,1,layers);
+    Job j{state.get(),a.data(),b.data(),base.data(),0,48,2,false};
+    Work w{j,grid.get(),3,false,plan.get()};
+    w.run();
+    j.mode=52;j.dest=out.data();
+    w.run();
+    assert(!w.camera.valid && !w.projected && !j.cut && base==out);
+}
+void check_turn(){
+    Bytes a(bytes),b(bytes),ref(bytes),out(bytes);
+    turn(a,.023f);turn(b,-.023f);turn(ref,0);
+    auto state=std::make_unique<State>();
+    auto grid=std::make_unique<Eighth[]>(2);
+    auto plan=std::make_unique<Plans>();
+    Job j{state.get(),a.data(),b.data(),out.data(),0,50,2,false};
+    Work w{j,grid.get(),1,false,plan.get()};
+    prepare(w);
+    int calls=0;
+    int rc=w.camera.find(j,[&](auto fn,void* data,int n){
+        if(++calls==3)return 37;
+        return reverse_tasks(fn,data,n);
+    });
+    assert(rc==37 && !w.camera.valid);
+    assert(!w.separate(reverse_tasks));
+    assert(w.camera.valid && w.camera.guide && !w.projected && w.moving());
+    float expect=W*.32f*std::tan(.046f);
+    assert(std::abs(w.camera.model.p[0]-expect)<1);
+    auto error=[&](){
+        long long sum=0;
+        for(int i=0;i<bytes;i++)sum+=diff(ref[i],out[i]);
+        return sum;
+    };
+    j.mode=48;w.run();
+    auto base=error();
+    j.mode=51;w.run();
+    std::printf("fit %d project %d center %.2f expected %.2f relative %.3f ratio %.3f base %lld proposed %lld\n",
+        int(w.camera.valid),w.projected,w.camera.model.p[0],expect,w.camera.relative,w.camera.ratio,base,error());
+    assert(w.projected && !w.moving() && !j.cut && error()<base);
+    // Put a moving panel over the turn, then force the mixed route
+    // even if this texture still passes whole-frame validation.
+    for(int y=H/3;y<H/2;y++)for(int x=W/3;x<W/2;x++){
+        auto p=hash(550+x/4,700+y/4);
+        put(a,x,y,p);
+        put(b,x-20,y,p);
+    }
+    j.mode=52;
+    prepare(w);
+    assert(!w.separate(reverse_tasks));
+    assert(w.camera.valid && w.camera.guide);
+    w.projected=false;
+    for(int row=0;row<ny;row++)w.refine(row);
+    w.refined();
+    assert(w.needs_plans());
+    w.plan_all();
+    int used=0,panel=0;
+    for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
+        if(Project{w.camera}.use(j,plan->p[y][x],x*32,y*32)){
+            used++;
+            if(x*32>=W/3 && x*32+32<W/2-20 && y*32>=H/3 && y*32+32<H/2)panel++;
+        }
+    }
+    assert(used>10 && used<nx*ny && !panel);
+    Bytes normal(bytes),mixed(bytes),local(Bands::storage);
+    j.mode=51;j.dest=normal.data();
+    for(int k=0;k<draw_tasks;k++)w.render(k);
+    j.mode=52;j.dest=out.data();
+    for(int k=0;k<draw_tasks;k++)w.render(k);
+    assert(out!=normal);
+    j.dest=mixed.data();
+    Bands bands{w,local.data(),j,true};
+    assert(!bands.execute([](Bands::Stage,auto fn,void* ctx,int n){
+        return reverse_tasks(fn,ctx,n);
+    }));
+    assert(mixed==out);
+    j.dest=out.data();
+    // Reusing the work object must not apply the previous fit to
+    // identical frames, a cut or a mode that did not request it.
+    j.b=j.a;w.run();
+    assert(!w.camera.valid && !w.projected && !j.cut && out==a);
+    j.b=b.data();
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++)
+        put(b,x,y,hash(2900+x,3500+y));
+    w.run();
+    assert(!w.camera.valid && !w.projected && j.cut);
+}
+void check_window(int count,int sign,bool reuse,bool full){
+    // Force a wider reach than the normal 54-pixel warp. Include both
+    // the four-sided visibility logic and half-vector strips.
+    Bytes a(bytes),b(bytes),expected(3*bytes,1),got(3*bytes,1);
+    Bytes local(Bands::storage,0xd3);
+    auto grid=std::make_unique<Eighth[]>(2);
+    auto plan=std::make_unique<Plans>();
+    auto state=std::make_unique<State>();
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+        put(a,x,y,hash(x/6,y/6));
+        put(b,x,y,hash((x+17)/6,(y-11)/6));
+    }
+    Job j{state.get(),a.data(),b.data(),expected.data(),0,52,2,false};
+    j.later[0]=expected.data()+2*bytes;
+    j.later[1]=expected.data()+bytes;
+    Work w{j,grid.get(),count,false,plan.get()};
+    for(int i=0;i<eh;i++)w.prepare_row(i);
+    w.prepared();
+    w.camera.valid=w.camera.guide=true;
+    w.camera.model.p[0]=sign*7;
+    w.camera.model.p[4]=sign*370;
+    w.projected=full;
+    if(!full){
+        for(int y=0;y<ny;y++)w.refine(y);
+        w.refined();
+        assert(w.needs_plans());
+        w.plan_all();
+    }
+    for(int k=0;k<draw_tasks;k++)w.render(k);
+    // Re-run everything downstream of the fit in reverse task order.
+    j.dest=got.data();j.later[0]=got.data()+2*bytes;j.later[1]=got.data()+bytes;
+    Bands bands{w,local.data(),j,reuse};
+    int code=bands.execute([&](Bands::Stage stage,auto fn,void* ctx,int n){
+        if(full)assert(stage==Bands::Copy || stage==Bands::Shift || stage==Bands::Draw);
+        return reverse_tasks(fn,ctx,n);
+    });
+    assert(code==0 && j.first_row==0 && j.dest==got.data() && !j.cut && got==expected);
+    assert(count>=2 || j.later[0][7]==1);
+    assert(count==3 || j.later[1][7]==1);
+}
+}
+int main(){
+    setbuf(stdout,nullptr);
+    algebra();
+    trajectory();
+    check_axis();
+    check_flat(false);
+    check_flat(true);
+    check_turn();
+    for(int n=1;n<=3;n++)for(int sign:{1,-1})check_window(n,sign,n!=2,true);
+    check_window(3,1,true,false);
+    std::printf("%dx%d camera, scrolling, cuts and rolling bands passed\n",W,H);
+}

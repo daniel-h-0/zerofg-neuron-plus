@@ -4,6 +4,7 @@
 #pragma once
 #include "consensus.h"
 #include "fixed.h"
+#include "view.h"
 
 namespace zr::adaptive {
 inline bool staggered(int mode){return (mode>=33 && mode<=35) || retained_mode(mode);}
@@ -62,7 +63,7 @@ inline Partial middle_taps(const Job& j,int x,int y,Move v){
 
 template<int N,bool Bias,bool Masked=false>
 inline Move middle_best(const Job& j,int x,int y,const Move* moves,Move best,Move origin={}){
-    static_assert(N==5 || N==6 || N==8);
+    static_assert(N==5 || N==7 || N==6 || N==8);
     alignas(128) int scores[32];
 #ifdef __hexagon__
     auto tap=[&](int k){return k<N?middle_taps<Masked>(j,x,y,moves[k]):Q6_V_vzero();};
@@ -214,16 +215,20 @@ struct Midpoints {
     bool screened[ny][nx];
     // Keep the original field intact. Scene classification always sees
     // the original costs and can veto a partially rendered image.
-    void polish(const Job& j,int task){
+    void polish(const Job& j,int task,const View& camera={}){
         const auto& f=j.s->fine;
         int y=task/split,i0=(task%split)*(nx/split);
         if(j.mode>=46)panels[y][task%split].make(*j.s,i0,y);
         for(int x=i0;x<i0+nx/split;x++){
             Move m=f[y][x];
             if(m.cost>=1600){
-                Move trial[6]={m,f[y][high(0,x-1)],f[y][low(nx-1,x+1)],
+                Move trial[8]={m,f[y][high(0,x-1)],f[y][low(nx-1,x+1)],
                                f[high(0,y-1)][x],f[low(ny-1,y+1)][x],{}};
-                Move best=middle_best<6,true>(j,32*x,32*y,trial,{0,0,0x7fffffff},m);
+                Move best{0,0,0x7fffffff};
+                if(camera.valid){
+                    trial[6]=camera.motion(32*x+16,32*y+16);
+                    best=middle_best<7,true>(j,32*x,32*y,trial,best,m);
+                }else best=middle_best<6,true>(j,32*x,32*y,trial,best,m);
                 best=local_correction(j,32*x,32*y,best,m);
                 if(distance(m,best))m=best;
             }
@@ -235,15 +240,21 @@ struct Midpoints {
         }
     }
     const Field& motion(const Job& j) const {return recenter(j.mode)?adjusted:j.s->fine;}
-    void connect(const Job& j,int task){
+    void connect(const Job& j,int task,const View& camera={}){
         const auto& f=motion(j);
         const int y=task/split,i0=(task%split)*(nx/split);
         const int end=i0+nx/split+(task%split==split-1);
         int a=high(y-1,0),b=low(y,ny-1);
         for(int x=i0;x<end;x++){
             int l=high(0,x-1),r=low(x,nx-1);
-            Move trial[5]={f[a][l],f[a][r],f[b][l],f[b][r],{}};
-            if(j.mode>=40 && (screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r]))
+            Move trial[6]={f[a][l],f[a][r],f[b][l],f[b][r],{}};
+            if(camera.valid){
+                trial[5]=camera.motion(x*32,y*32);
+                bool occluded=screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r];
+                corner[y][x]=occluded?
+                    middle_best<6,false,true>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff}):
+                    middle_best<6,false>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
+            }else if(j.mode>=40 && (screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r]))
                 corner[y][x]=middle_best<5,false,true>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
             else corner[y][x]=middle_best<5,false>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
         }

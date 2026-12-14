@@ -82,6 +82,15 @@ done
 dd if="$tmp/s1416" of="$tmp/left" bs=4 skip=9 count=1271 status=none
 dd if="$tmp/s1416" of="$tmp/right" bs=4 skip=$((1280*720)) count=1271 status=none
 cmp "$tmp/left" "$tmp/right"
+# Compare a short flat sequence with the camera extension disabled and enabled.
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -pthread -ffp-contract=off footage.cpp -o "$tmp/footage"
+head -c "$((5*1280*720*4))" "$tmp/s1416" > "$tmp/five"
+"$tmp/footage" score 2 1 234 48 52 < "$tmp/five" > "$tmp/score"
+awk -F, 'NR>1 && ($8!=0 || $NF!=0){bad=1} END{exit bad || NR!=15}' "$tmp/score"
+{ head -c 3686400 "$tmp/five"; tail -c 3686400 "$tmp/five"; } > "$tmp/ends"
+"$tmp/footage" generate 4 52 < "$tmp/ends" > "$tmp/frames"
+test "$(wc -c < "$tmp/frames")" -eq "$((3*1280*720*4))"
+if "$tmp/footage" score 1 1 1 52 < "$tmp/ends" > /dev/null 2>&1; then exit 1; fi
 printf 'x' >> "$tmp/s1416"
 if "$tmp/rotate" --verify 720 "$tmp" 16 > /dev/null 2>&1; then exit 1; fi
 echo "Pair, grid and camera example checks passed"

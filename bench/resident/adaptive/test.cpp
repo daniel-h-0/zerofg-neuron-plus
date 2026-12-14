@@ -323,6 +323,15 @@ extern "C" int main(int argc,char** argv) {
 #endif
             w.plan_all();
         }
+        if(mode>=50){
+            auto& v=w.camera;
+            fprintf(out,"view %d %d %d %d",int(v.valid),int(v.guide),int(w.projected),int(v.continuity));
+            if(v.valid){
+                fprintf(out," %d",int(v.model.shape));
+                for(float c:v.model.p)fprintf(out," %d",int(c*128));
+            }
+            fprintf(out,"\n");
+        }
         if(mode>=48){
             fprintf(out,"boundary %d",int(w.line.valid));
             if(w.line.valid)fprintf(out," %08x",hash(w.line.shift,sizeof(w.line.shift)));
