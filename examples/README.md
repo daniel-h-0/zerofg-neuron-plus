@@ -166,6 +166,17 @@ for clip in 1405 1416; do
 done
 ```
 
+The GCC command above reproduces the existing desktop comparison settings. For a closer reference to the Android and Hexagon camera fits on an x86-64 host with FMA support, we also tested the following Linux build at each height.
+
+```sh
+for h in 720 1080; do
+    clang++-18 -std=c++17 -O3 -march=native -DNDEBUG -ffp-contract=on -pthread \
+        -DRESIDENT_HEIGHT="$h" examples/footage.cpp -o "build/ref$h"
+done
+```
+
+Clang 18.1.3 with expression-level contraction matched the saved device results for all 1,400 generated images in 67 sequences at modes 52 and 54. Disabling contraction on the same compiler reproduced differences in four sensitive test cases. `-ffp-contract=fast` also differed in three. This is a diagnostic for those builds and clips. An adjacent rounding choice can change a discrete motion decision. Always record the compiler and flags when comparing outputs across platforms.
+
 Supply consecutive RGBA8 frames on standard input. The default size is 1280×720. For 1920×1080 compile with `-DRESIDENT_HEIGHT=1080`. Use the right build for your data. Raw files carry no dimensions or frame rate. Modes start at 43.
 
 * `score 4 1 234` runs four host workers, takes every pair at each of ×2, ×3 and ×4, and uses the intermediate frames only for scoring. A hop of 3 in place of 1 takes every third pair within each factor. The first mode is the baseline. Each mode produces 60 rows for a 33-frame clip with all three factors and hop 1.
@@ -176,4 +187,4 @@ In the score CSV, `frame` is the zero-based index of the first endpoint. The tar
 
 Check `valid` for a fit passing validation, `guide` for its use in early refinement and `projected` for whole-image synthesis. Shape codes 0, 1, 2 and 3 identify general, perspective, Panini and equidistant fits. Parameters can be present for rejected fits. Treat a valid shape as a motion hypothesis.
 
-For mode 53 or later, check `scroll`, `scroll_x` and `scroll_y` for a separately validated whole-pixel translation. These displacements span the entire source pair. In the `s1416` example, a gap of four should report (−36, 0) with no camera fit and zero RGB error. [The example check](check.sh) verifies this on all three gaps. [The camera test](../bench/resident/adaptive/check_view.cpp) also renders a faster diagonal turn in both directions and compares the middle image to a separately rendered view.
+The `coats` column records an accepted fit of two flat colors over a third moving surface. For mode 53 or later, check `scroll`, `scroll_x` and `scroll_y` for a separately validated whole-pixel translation. These displacements span the entire source pair. In the `s1416` example, a gap of four should report (−36, 0) with no camera fit and zero RGB error. [The example check](check.sh) verifies this on all three gaps. [The camera test](../bench/resident/adaptive/check_view.cpp) also renders a faster diagonal turn in both directions and compares the middle image to a separately rendered view.
