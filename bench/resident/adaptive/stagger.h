@@ -124,10 +124,13 @@ inline V with_corner(int mode,V out,V still,V diff,V cost,const V* left,const V*
     rgb=protect_center(rgb,still,diff,q);
     return mix_corner(out,rgb,grid_weight(mode,y),Q6_V_vand_VV(active,corner_gate(mode,cost,q)));
 }
+// T=0 shares the two-grid cache with the fixed phases. Its runtime
+// phase comes from the output slot, also for both offset half-strips.
 template<int T,bool X,bool Y,bool Corner,bool Repair,bool Fast>
 __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,int stop,PhaseSource m,
                                              Interior alt,bool dual,const V* left,const V* right,
                                              int mask,V* dst,int k){
+    const int t=T?T:j.schedule.part[k];
     // Carry the minimum change over exactly the interpolation footprint.
     // Reuse the previous horizontal row and its change when Y is active.
     auto fetch=[&](const uint8_t* p,const uint8_t* q,int at,V& delta){
@@ -168,7 +171,7 @@ __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,
                 du=l;dv=r;
             }
         }
-        V cost=sad(c,d),out=grid_time(c,d,T,(X||Y) && (Fast || j.mode>=38));
+        V cost=sad(c,d),out=grid_time(c,d,t,(X||Y) && (Fast || j.mode>=38));
         if constexpr(Repair)out=unobstructed(c,d,da,db,cost,out);
         int yy=y-start;
         if constexpr(Corner){
@@ -177,12 +180,12 @@ __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,
         }else{
             if(!Fast && dual){
                 V q;
-                V rgb=alt.predict(j,y,T,q);
+                V rgb=alt.predict(j,y,t,q);
                 out=pick(out,rgb,cost,q);
             }
             V a=*reinterpret_cast<const V*>(j.a+at);
             V b=*reinterpret_cast<const V*>(j.b+at);
-            V still=lerp(a,b,T),diff=sad(a,b);
+            V still=lerp(a,b,t),diff=sad(a,b);
             out=protect_center(out,still,diff,cost);
             if(Fast || mask)out=with_corner(j.mode,out,still,diff,cost,left,right,yy,active[yy/16]);
             *reinterpret_cast<V*>(j.output(k)+at)=!Fast && m.limited?bracket(out,a,b):out;
@@ -202,12 +205,13 @@ inline void dispatch_rows(const Job& j,int x,int start,int stop,PhaseSource m,
     }
 }
 template<int T,bool Repair>
-__attribute__((noinline)) inline void offset_rows(const Job& j,int x,int start,int end,Sample s,V* dst){
+__attribute__((noinline)) inline void offset_rows(const Job& j,int x,int start,int end,Sample s,V* dst,int k){
+    const int t=T?T:j.schedule.part[k];
     PhaseSource m;
     if(unsigned(x)>W-32 || !m.bind(s,start,end)){
         for(int y=start;y<end;y++){
             V q;
-            V p=trajectory<Repair>(j,s,y,T,q);
+            V p=trajectory<Repair>(j,s,y,t,q);
             dst[y-start]=p;
             dst[y-start+32]=q;
         }
@@ -217,16 +221,17 @@ __attribute__((noinline)) inline void offset_rows(const Job& j,int x,int start,i
         for(int y=start;y<end;y++){
             int at=y*pitch+4*x;
             V a=load(j.a+at),b=load(j.b+at);
-            dst[y-start]=lerp(a,b,T);
+            dst[y-start]=lerp(a,b,t);
             dst[y-start+32]=sad(a,b);
         }
         return;
     }
-    dispatch_rows<T,true,Repair>(j,x,start,end,m,{},false,nullptr,nullptr,0,dst,0);
+    dispatch_rows<T,true,Repair>(j,x,start,end,m,{},false,nullptr,nullptr,0,dst,k);
 }
 template<int T,bool Repair>
 inline bool interior_cache(const Job& j,int x,int y0,int y1,Sample main,Sample second,const Plan& p,
                           const Sample* side,int mask,int k,EdgeCache& cache){
+    const int t=T?T:j.schedule.part[k];
     PhaseSource m;
     Interior alt{};
     if(!m.bind(main,y0,y1) || (p.dual && !alt.bind(second,y0,y1)))return false;
@@ -244,7 +249,7 @@ inline bool interior_cache(const Job& j,int x,int y0,int y1,Sample main,Sample s
                     auto s=side[2*h+v];
                     int offset=v?16:-16;
                     s.ax+=offset;s.bx+=offset;
-                    offset_rows<T,Repair>(j,x+offset,start,stop,s,dst);
+                    offset_rows<T,Repair>(j,x+offset,start,stop,s,dst,k);
                 }
             }else if(mask){
                 // Keep all vector loads defined even on masked-out lanes.
@@ -262,7 +267,7 @@ inline bool interior_cache(const Job& j,int x,int y0,int y1,Sample main,Sample s
             for(int y=y0+16*h;y<low(y0+16*(h+1),y1);y++){
                 int at=y*pitch+x*4;
                 V a=*reinterpret_cast<const V*>(j.a+at),b=*reinterpret_cast<const V*>(j.b+at);
-                V out=lerp(a,b,T);
+                V out=lerp(a,b,t);
                 if(bits){
                     V diff=sad(a,b);
                     out=with_corner(j.mode,out,out,diff,diff,cache.pixels[idx],cache.pixels[idx^1],y-y0,use);
@@ -290,7 +295,8 @@ inline bool interior_corner(const Job& j,int x,int y0,int y1,Sample main,Sample 
     case 2:return run(std::integral_constant<int,2>{});
     case 3:return run(std::integral_constant<int,3>{});
     case 4:return run(std::integral_constant<int,4>{});
-    default:return run(std::integral_constant<int,5>{});
+    case 5:return run(std::integral_constant<int,5>{});
+    default:return run(std::integral_constant<int,0>{});
     }
 }
 #else
@@ -391,7 +397,7 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned 
         bool repair=j.mode>=40?stroke_near(*j.s,i,row):
             j.mode==39 && stationary_edge(j,i*32,y0,y1);
         for(int k=0;k<Count;k++){
-            int t=phase(Count,k);
+            int t=phase(j,Count,k);
             if(repair)seam<true,true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k]);
             else if(j.mode==33)seam<false>(j,i*32,y0,y1,p,other,mask,k,t,cache[k]);
             else seam<true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k]);

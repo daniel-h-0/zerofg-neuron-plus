@@ -97,6 +97,7 @@ struct Sides {
 // share the integer sample. Nonzero taps use the same grid as T.
 template<int T>
 inline V subpixel(V a,V b,int part) {
+    if constexpr(!T)return lerp(a,b,part);
     if constexpr(T==2)return mean(a,b);
     if constexpr(T>=4)return lerp(a,b,part==4?4:5);
     V mid=mean(a,b);
@@ -173,7 +174,7 @@ inline void crossfade(const Job& j,int x,int y0,int y1,Move own,Move* other,int 
 #ifdef __hexagon__
     if constexpr(!Smooth){
         Sides sides{};
-        if(inside(s,y0,y1) && sides.bind(side,mask,y0,y1)){
+        if(t<=5 && inside(s,y0,y1) && sides.bind(side,mask,y0,y1)){
             switch(t){
             case 1:specialized<1>(j,x,y0,y1,s,sides,mask,k);break;
             case 2:specialized<2>(j,x,y0,y1,s,sides,mask,k);break;
@@ -245,7 +246,7 @@ inline void overlap(Job& j,const Plans& plans,int task){
             continue;
         }
         for(int k=0;k<Count;k++){
-            int t=phase(Count,k);
+            int t=phase(j,Count,k);
             if(j.mode==24)crossfade<true,true>(j,i*32,y0,y1,p.main,other,mask,k,t);
             else if(j.mode==26)crossfade<false,false>(j,i*32,y0,y1,p.main,other,mask,k,t);
             else crossfade<true,false>(j,i*32,y0,y1,p.main,other,mask,k,t);

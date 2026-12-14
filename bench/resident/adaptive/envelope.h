@@ -307,7 +307,7 @@ struct Envelope {
 #endif
                 for(int k=0;k<n;k++){
                     auto dst=j.output(k)+v*pitch;
-                    int offset=-rnd((k+1)*z,n+1),w=offset+z;
+                    int offset=-rnd(j.schedule.step(k)*z,j.schedule.span(n)),w=offset+z;
                     int x0=divides(offset),x1=divides(w);
                     int f=offset-16*x0,g=w-16*x1;
 #ifdef __hexagon__
@@ -319,7 +319,7 @@ struct Envelope {
                     auto ok=Q6_Q_or_QQ(known,Q6_Q_and_QQ(near,Q6_Q_not_Q(weak)));
                     V s=f?(j.mode==49?back.apply(l,al,f):blend(l,al,f)):l;
                     V t=g?(j.mode==49?front.apply(r,br,g):blend(r,br,g)):r;
-                    V result=lerp(s,t,phase(n,k));
+                    V result=lerp(s,t,phase(j,n,k));
                     auto out=reinterpret_cast<V*>(dst+4*tile);
                     if constexpr(First){
                         *out=result;
@@ -343,7 +343,7 @@ struct Envelope {
                             int b0=fetch(b,q,c),b1=fetch(b,q+1,c);
                             int pa=j.mode==49?back.apply(a0,a1,f,c):blend(a0,a1,f);
                             int pb=j.mode==49?front.apply(b0,b1,g,c):blend(b0,b1,g);
-                            dst[4*x+c]=uint8_t(lerp(pa,pb,phase(n,k)));
+                            dst[4*x+c]=uint8_t(lerp(pa,pb,phase(j,n,k)));
                         }
                     }
 #endif

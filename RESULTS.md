@@ -210,6 +210,55 @@ Across **7,348** intermediate images on two other 720p recordings, Xonotic Tride
 
 Mode 54 matched 52 across all 43,233 generated images from both SuperTux runs, Guacamelee! and [FEZ by Polytron](https://commons.wikimedia.org/wiki/File:FEZ_trial_gameplay_HD.webm) at 720p, with SuperTux also tested at 1080p. The exact-color scrolling check did not fire on any of those recordings. On Frosted Fields at frame 720, ×4, Turnip scored 69.76 to 64.57 for both 52 and 54. On a separate synthetic pixel-art scroll with a changing label, 54 reduced 720p ×4 error from 9.34 to 0.71 at a cost of 1.00 ms per pair. Its effects on uncompressed pixel art and on compressed recordings deserve separate tests.
 
+### Mode 55 on a side-scroller
+
+An instrumented build of SuperTux 0.6.3 rendered consecutive RGBA8
+frames and recorded its camera separately. Both modes saw only the two
+real images. The application supplied neither the camera nor the
+intervening frames to the estimator.
+
+| Desktop scalar test | Generated images | Mode 54 | Mode 55 |
+| --- | ---: | ---: | ---: |
+| 13 development routes | 11,192 | 2.064 | 1.738 |
+| 8 different levels held back during development | 5,840 | 2.502 | 2.224 |
+| Same 8 levels after H.264 encoding | 5,840 | 2.303 | 2.190 |
+
+Scores are mean absolute RGB error on a 0–255 scale, averaged per
+generated image over ×2, ×3 and ×4. On the eight unseen levels, 402
+native images improved by more than one level. None worsened by more
+than one, though the largest increase was 0.915. The estimated shift
+was within 1.5 pixels of the camera displacement on 851 of the 854
+hinted images. That checks the main layer. Other layers can move at
+different speeds. These routes are now known tests.
+
+On the device, 42 paired windows from those game captures yielded 916
+generated images per mode. Mean error fell from 4.767 to 3.612. The
+direct RGBA8 ReallyZero control on DD-Turnip 1.2.0 scored 2.896. Two
+level restarts accounted for about 62% of the residual gap. Keeping only ×2
+across the eight windows tested at that rate, mode 55 scored 2.438,
+mode 54 scored 3.281 and ReallyZero scored 2.858. Across all 42 cases
+the median change in warm pair duration was **+0.235 ms**. This was a
+quality improvement with extra work.
+
+### Caller-selected phases
+
+A host with five display intervals between real images requested
+ticks 1, 3 and 4. On eight paired windows at 720p and 1080p, mode 54
+scored 6.35 against the 144 withheld images. The same estimator given
+equal quarters instead scored 22.48. The set deliberately includes
+exact scrolling, gameplay and camera turns. The size of this difference
+depends on both the scene and the requested times.
+
+The [inline client](bench/resident/present/link/INLINE.md) then ran
+mode 55 on the device. Fourteen mapped-buffer tests produced 294
+images. Twenty-four Vulkan tests with InlinePacer on DD-Turnip 1.2.0,
+1.4.2 and 1.5.0 produced another 600. All 894 matched the scalar path
+on this unit. The tests exercised missing outputs, reset, unusual
+fractions and slot rotation. Old and mismatched workers were refused.
+The Vulkan tests used synthetic issue times and blocking checks. They
+establish correct handoff at the requested phases. They do not measure
+the latency of a game or a physical display.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

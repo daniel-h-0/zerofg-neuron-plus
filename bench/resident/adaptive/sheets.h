@@ -379,7 +379,7 @@ struct Sheets {
             if(j.mode>=48)palette=detail.detect(j);
             return 0;
         }
-        Fit fit{*this,j,count+1,{}};
+        Fit fit{*this,j,j.schedule.span(count),{}};
         int rc=run(Fit::gate,&fit,1);
         if(rc || fit.partial[0].cost<=60*32*check)return rc;
         if(palette){
@@ -549,8 +549,8 @@ struct Sheets {
     // mask use the fixed sample unless it was covered in that endpoint.
     // The projected sample supplies the exposed strip in that case.
     void hold(const Job& j,int x,int y0,int stop,int k,int count) const {
-        const bool early=2*(k+1)<=count+1;
-        auto m=location<false>(x,phase(count,k),front);
+        const bool early=!Schedule::late(phase(j,count,k));
+        auto m=location<false>(x,phase(j,count,k),front);
         const auto* src=early?j.a:j.b;
         const auto* other=early?j.b:j.a;
         const int u=early?m.ax:m.ax+front.x,v=early?m.ay:m.ay+front.y;
@@ -584,9 +584,9 @@ struct Sheets {
         int row=task/(nx/group),x0=task%(nx/group)*32*group;
         int start=row*32-j.first_row,stop=low(H-j.first_row,start+32);
         for(int k=0;k<count;k++)for(int x=x0;x<x0+32*group;x+=32){
-            if(solid)detail.paint(j,x,start,stop,k,phase(count,k));
+            if(solid)detail.paint(j,x,start,stop,k,phase(j,count,k));
             else if(j.cut)hold(j,x,start,stop,k,count);
-            else paint(j,x,start,stop,k,phase(count,k));
+            else paint(j,x,start,stop,k,phase(j,count,k));
         }
     }
 };

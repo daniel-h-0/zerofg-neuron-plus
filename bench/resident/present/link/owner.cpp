@@ -17,7 +17,7 @@ struct Owner {
         return status|planes.close();
     }
     ~Owner(){close();}
-    void offer(const Channel& channel,const Hello& req){
+    void offer(const Channel& channel,const Hello& req,bool timed){
         if(req.width!=W || req.height!=H || req.pitch!=pitch ||
            req.workers<1 || req.workers>4 || req.corner<1 || req.corner>3 ||
            req.flags!=(H==720?3:18))throw std::runtime_error("unsupported layout");
@@ -26,13 +26,15 @@ struct Owner {
         config.enable=1;
         require_ok(remote_session_control(DSPRPC_CONTROL_UNSIGNED_MODULE,&config,sizeof(config)),"session");
         require_ok(resident_open(resident_URI "&_dom=cdsp",&h),"open");
-        int geometry[3]{};
-        require_ok(resident_shape(h,geometry,3),"geometry");
-        if(geometry[0]!=W || geometry[1]!=H || geometry[2]!=pitch)
+        int geometry[4]{};
+        require_ok(resident_shape(h,geometry,timed?4:3),"geometry");
+        if(geometry[0]!=W || geometry[1]!=H || geometry[2]!=pitch ||
+           (timed && !(geometry[3]&Schedule::capability)))
             throw std::runtime_error("mismatched DSP build");
         planes.bind(h,req.workers,req.corner);
         require_ok(resident_cache(h,req.flags),"VTCM");
         Ready reply{};
+        if(timed)reply.reserved=Schedule::capability;
         reply.width=W;reply.height=H;reply.pitch=pitch;
         for(int s=0;s<buffers;s++){
             auto& p=planes.buffers[s];
@@ -50,12 +52,18 @@ int serve(int fd){
     Hello req{};
     if(!c.receive(req))return 2;
     Owner s;
-    s.offer(c,req);
+    const bool timed=(req.flags&Schedule::capability)!=0;
+    req.flags&=~Schedule::capability;
+    s.offer(c,req,timed);
     c.allow_idle();
     uint32_t expected=1;
     for(;;){
-        Request r{};
-        if(!c.receive(r) || !valid(r,expected++))return 3;
+        TimedRequest m{};
+        auto& r=m.batch;
+        if(timed){
+            if(!c.receive(m) || !valid(m,expected))return 3;
+        }else if(!c.receive(r) || !valid(r,expected))return 3;
+        ++expected;
         Reply a{};
         a.serial=r.serial;
         if(!r.n){
@@ -64,7 +72,8 @@ int serve(int fd){
             return c.send(a) && !a.rc?0:4;
         }
         const auto start=mono();
-        a.rc=resident_process(s.h,r.sequence,r.mode,r.order,r.n,a.marks,stamps);
+        a.rc=timed?resident_timed(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps)
+                  :resident_process(s.h,r.sequence,r.mode,r.order,r.n,a.marks,stamps);
         a.work_ns=mono()-start;
         if(!c.send(a) || a.rc)return 5;
     }

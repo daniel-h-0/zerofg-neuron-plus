@@ -131,7 +131,7 @@ struct Scroll {
     template<class Run>
     int find(const Job& j,int count,Run run){
         *this={};
-        Search scan{j,count+1};
+        Search scan{j,j.schedule.span(count)};
         if(!scan.candidates())return 0;
         int rc=run(Search::task,&scan,1);
         if(rc)return rc;
@@ -149,7 +149,7 @@ struct Scroll {
                      (window.first_row+Project::window_rows<H &&
                       end+reach>window.first_row+Project::window_rows);
         const Job& j=source && outside?*source:window;
-        int last=H-1-j.first_row,ux=dx/(count+1),uy=dy/(count+1);
+        int last=H-1-j.first_row,span=j.schedule.span(count),ux=dx/span,uy=dy/span;
         for(int x=x0;x<x0+32*group;x+=32){
             Tap back{x,-dx*16,-dy*16},ahead{x,dx*16,dy*16};
             for(int y=first-j.first_row;y<end-j.first_row;y++){
@@ -173,9 +173,10 @@ struct Scroll {
                 int e=4*dx+dy*pitch;
 #endif
                 for(int slot=0;slot<count;slot++){
-                    int t=phase(count,slot);
-                    Tap left{x,-ux*16*(slot+1),-uy*16*(slot+1)};
-                    Tap right{x,ux*16*(count-slot),uy*16*(count-slot)};
+                    int t=phase(j,count,slot);
+                    int step=j.schedule.step(slot);
+                    Tap left{x,-ux*16*step,-uy*16*step};
+                    Tap right{x,ux*16*(span-step),uy*16*(span-step)};
                     auto out=j.output(slot)+loc;
 #ifdef __hexagon__
                     V p=left.read(j.a,y,last),q=right.read(j.b,y,last);
@@ -193,7 +194,7 @@ struct Scroll {
                                     back.visible(y,last,i)?Sheets::error(b,a-e):2048);
                         if(gap==2048)gap=0;
                         int z=Sheets::error(a,b);
-                        int d=(slot+1)*(4*ux+pitch*uy);
+                        int d=step*(4*ux+pitch*uy);
                         bool p=left.visible(y,last,i),q=right.visible(y,last,i);
                         auto l=p?a-d:a,r=q?b+(e-d):b;
                         // One matching endpoint trajectory is sufficient

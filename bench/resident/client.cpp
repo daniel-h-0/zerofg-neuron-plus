@@ -96,6 +96,8 @@ struct Harness {
     Pixels source;
     Buffer io,shared;
     int factor,steps,count,hz;
+    uint32_t requested,rpc_schedule;
+    int offset(int k)const{return requested?int((requested>>(8*(k+1)))&255):k+1;}
     int reference=0;
     uint64_t seq=1;
     static std::unique_ptr<Interpolator> create(const CreateInfo& info){
@@ -103,8 +105,11 @@ struct Harness {
         check(e && e->Resize(W,H,Gpu::format,Gpu::format)==Status::kSuccess,"resize");
         return e;
     }
-    Harness(Remote& dsp,const char* input,int mult,int rate)
-        : remote(dsp),source(33*bytes),factor(mult),steps(32/mult),count(mult-1),hz(rate) {
+    Harness(Remote& dsp,const char* input,int mult,int rate,uint32_t schedule=0)
+        : remote(dsp),source(33*bytes),factor(schedule?int(schedule&255):mult),steps(32/factor),
+          count(mult-1),hz(rate),requested(schedule),rpc_schedule(getenv("RESIDENT_ORDINAL")?0:schedule) {
+        if(requested)fprintf(stderr,"timing span=%d schedule=%u rpc_schedule=%u steps=%d\n",
+                              factor,requested,rpc_schedule,steps);
         std::ifstream file(input,std::ios::ate|std::ios::binary);
         check(file && file.tellg()==std::streamoff(source.size()),"source size");
         file.seekg(0);
@@ -128,11 +133,11 @@ struct Harness {
         gpu.submit();
         if(remote.p && remote.length==arena){
             remote.sync(DMA_BUF_SYNC_START|DMA_BUF_SYNC_WRITE);
-            for(int s=0;s<=steps;s++) memcpy(remote.p+s*bytes,source.data()+s*mult*bytes,bytes);
+            for(int s=0;s<=steps;s++) memcpy(remote.p+s*bytes,source.data()+s*factor*bytes,bytes);
             remote.sync(DMA_BUF_SYNC_END|DMA_BUF_SYNC_WRITE);
         }
         for(int s=0;s<=steps;s++){
-            memcpy(io.data,source.data()+s*mult*bytes,bytes);
+            memcpy(io.data,source.data()+s*factor*bytes,bytes);
             gpu.begin();gpu.barrier();
             gpu.copy(real[s].image,W,H,io,0,true);
             gpu.barrier();gpu.submit();
@@ -155,7 +160,7 @@ struct Harness {
         if(!path){
             gpu.begin();
             for(int k=1;k<=count;k++)
-                check(engine->Interpolate(gpu.cmd,k,real[slot],real[slot+1],float(k)/factor,result[k-1])==
+                check(engine->Interpolate(gpu.cmd,k,real[slot],real[slot+1],float(offset(k-1))/factor,result[k-1])==
                         Status::kSuccess,"interpolation");
             gpu.submit();
         }else if(remote.planes){
@@ -167,7 +172,7 @@ struct Harness {
                 for(int k=1;k<=count;k++){
                     int idx=ids[k+1];
                     linear.owner(gpu,idx,true);
-                    check(linear_engine->Interpolate(gpu.cmd,k,real[slot],real[slot+1],float(k)/factor,
+                    check(linear_engine->Interpolate(gpu.cmd,k,real[slot],real[slot+1],float(offset(k-1))/factor,
                           linear.slots[idx])==Status::kSuccess,"linear interpolation");
                     linear.owner(gpu,idx,false);
                 }
@@ -176,7 +181,9 @@ struct Harness {
                 gpu.submit();
                 auto called=Clock::now();
                 r.to=since(t);
-                ok(resident_process(remote.h,slot,mode,ids.data(),count+2,r.t,11),"process");
+                if(rpc_schedule)
+                    ok(resident_timed(remote.h,slot,mode,rpc_schedule,ids.data(),count+2,r.t,11),"timed");
+                else ok(resident_process(remote.h,slot,mode,ids.data(),count+2,r.t,11),"process");
                 r.rpc=since(called);
             }
         }else{
@@ -290,7 +297,7 @@ struct Harness {
         bool inspect=getenv("RESIDENT_INSPECT")!=nullptr;
         int mismatch=0;
         check(!inspect || (remote.planes && verify>0),"inspection requires linear verification");
-        diagnostic::Observer observer(folder,count,mode>=10 && !inspect && verify==steps && remote.planes);
+        diagnostic::Observer observer(folder,count,!requested && mode>=10 && !inspect && verify==steps && remote.planes);
         if(remote.planes){
             int t[11]{};
             auto ids=Planes::order(0);
@@ -298,6 +305,15 @@ struct Harness {
                 check(resident_process(remote.h,slot,mode,ids.data(),size,t,11)!=0,
                       "invalid plane order accepted");
             };
+            if(requested){
+                // Neither a bad time nor a bad mode may consume slot 0.
+                for(uint32_t word:{0u,1u,0x01010105u,0x03040205u,requested&~255u}){
+                    check(resident_timed(remote.h,0,mode,word,ids.data(),count+2,t,11)!=0,
+                          "malformed time accepted");
+                }
+                check(resident_timed(remote.h,0,51,requested,ids.data(),count+2,t,11)!=0,
+                      "untimed mode accepted");
+            }
             bad(1);bad(0,2);
             ids[2]=ids[0];bad(0);
             ids[2]=Planes::total;bad(0);
@@ -349,7 +365,7 @@ struct Harness {
                     equal=false;
                     for(int k=0;k<count;k++){
                         int peak=0,changed=0,alpha=0,stored=0,native=0;
-                        auto* target=source.data()+(i*factor+k+1)*bytes;
+                        auto* target=source.data()+(i*factor+offset(k))*bytes;
                         for(int l=0;l<bytes;l++){
                             int g=control[k*bytes+l],s=saved[i][k*bytes+l];
                             if((l&3)==3)alpha+=g!=s;
@@ -375,6 +391,7 @@ struct Harness {
             const auto* b=a+factor*bytes;
             if(i<verify){
                 Job job{s.get(),a,b,returned.data(),i,mode,2,false};
+                check(job.schedule.set(rpc_schedule,count),"invalid reference schedule");
                 bool planned=false;
                 if(mode>=10){
                     adaptive::Work reference_work{job,levels.get(),count};
@@ -419,10 +436,10 @@ struct Harness {
                 observer.record(job,planned);
             }
             for(int k=0;k<count;k++){
-                const auto* target=a+(k+1)*bytes;
+                const auto* target=a+offset(k)*bytes;
                 const auto* g=control.data()+k*bytes;
                 const auto* d=image.data()+k*bytes;
-                int t=count==1?2:k+1;
+                int t=requested?offset(k):count==1?2:k+1;
                 observer.measure(i,k,t,target,g,d);
                 auto region=[&](const char* name,int x0,int y0,int w,int h) {
                     observer.capture(name,x0,y0,w,h,g,d);
@@ -434,8 +451,8 @@ struct Harness {
                             int z=target[j];
                             int gm=diff(g[j],z),dm=diff(d[j],z);
                             eg+=gm; ed+=dm;
-                            em+=diff((a[j]*(factor-k-1)+b[j]*(k+1)+factor/2)/factor,z);
-                            en+=diff(2*(k+1)<=factor?a[j]:b[j],z);
+                            em+=diff((a[j]*(factor-offset(k))+b[j]*offset(k)+factor/2)/factor,z);
+                            en+=diff(2*offset(k)<=factor?a[j]:b[j],z);
                             l|=gm>=32; m|=dm>=32;
                         }
                         lg+=l;ld+=m;
@@ -488,7 +505,22 @@ int main(int argc,char** argv) {
         int hz=number(argv[5],0,120), workers=number(argv[6],1,4),corner=number(argv[7],1,3);
         check(factor!=3 || (mode>=10 && (getenv("RESIDENT_PLANES") || !getenv("RESIDENT_COMPARE"))),
               "x3 requires adaptive motion on all resident paths");
-        int verify=number(argv[8],0,32/factor);
+        uint32_t word=0;
+        if(const char* s=getenv("RESIDENT_SCHEDULE")){
+            check(mode>=52 && getenv("RESIDENT_PLANES") && !getenv("RESIDENT_WINDOW") &&
+                  !getenv("RESIDENT_PRESENT") && !getenv("RESIDENT_CROP") && !getenv("RESIDENT_FRAME") &&
+                  !getenv("RESIDENT_COMPARE"),
+                  "timed replay requires linear planes without presenter, crop, capture or second DSP reference");
+            for(int i=0;i<factor;i++){
+                char* end=nullptr;
+                long v=strtol(s,&end,10);
+                check(end!=s && v>=1 && v<=32 && *end==(i+1==factor?'\0':','),"expected span,step,...");
+                word|=uint32_t(v)<<(8*i);
+                s=end+1;
+            }
+            check(Schedule::valid(word,factor-1),"invalid schedule");
+        }
+        int verify=number(argv[8],0,32/(word?int(word&255):factor));
         check((!getenv("RESIDENT_CROP") && !getenv("RESIDENT_DETAIL") && !getenv("RESIDENT_FRAME")) || !rounds || verify,
               "diagnostics require a quality pass");
 #ifdef RESIDENT_SURFACE
@@ -527,7 +559,7 @@ int main(int argc,char** argv) {
         }else
 #endif
         {
-            Harness h(dsp,argv[1],factor,hz);
+            Harness h(dsp,argv[1],factor,hz,word);
             if(!rounds || verify) h.quality(mode,verify,argv[9]);
             if(rounds){
                 for(int k=0;k<3;k++) h.sweep(k,mode,-1,k);

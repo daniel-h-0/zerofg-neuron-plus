@@ -249,8 +249,8 @@ struct Project {
         Step left{coord(x+(narrow?8:16)-W/2),cy,view.model};
         Step right=narrow?Step{coord(x+24-W/2),cy,view.model}:left;
         for(int slot=0;slot<count;slot++){
-            float t=float(slot+1)/(count+1);
-            int part=phase(count,slot);
+            float t=window.schedule.time(count,slot);
+            int part=phase(window,count,slot);
             auto a=left.tap(x,-t),b=left.tap(x,1-t);
             auto c=narrow?right.tap(x,-t):a,d=narrow?right.tap(x,1-t):b;
             if(full){

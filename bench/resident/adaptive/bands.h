@@ -15,6 +15,11 @@ struct Bands {
     static_assert(rows%8==0);
     static_assert(nearby*32>=(3*reach+3)/4);
     static_assert(before*32>=reach+(3*reach+3)/4);
+    // An inline pair can request instants outside the middle half of
+    // its interval. A sample can then move by almost the full motion.
+    static constexpr int longer=(reach+31)/32;
+    static constexpr int padding=(2*reach+31)/32;
+    static_assert(longer*32>=reach && padding*32>=2*reach);
     static constexpr int tasks_per_row=nx/group;
     Work& w;
     uint8_t* local;
@@ -22,13 +27,17 @@ struct Bands {
     bool scroll=false;
     int first=0,base=0;
     int retained=0;
+    bool extended()const{
+        auto& g=source.schedule;
+        return g.d && (4*g.n[0]<g.d || 4*g.n[w.count-1]>3*g.d);
+    }
 
     // Eight adjacent lines per worker task. Replicate the true bottom
     // scanline so the local horizontal filters can use their interior path.
     void fill(int task){
         const int side=task/(rows/8);
         const int y=(task%(rows/8))*8;
-        if(y<retained || y>=H-first+before*32)return;
+        if(y<retained || y>=H-first+(extended()?padding:before)*32)return;
         auto dst=local+side*plane+y*pitch;
         auto src=side?source.b:source.a;
 #ifdef __hexagon__
@@ -97,14 +106,16 @@ struct Bands {
         if constexpr(S==Draw){
             const int task=b.base+i,row=task/tasks_per_row;
             const int y=row*32-b.w.job.first_row;
-            // Ordinary warps stay inside 54 lines. The visibility check
-            // can reach 125 on a two-layer tile. If its upper input lies
-            // outside the window, read the mapped reals for this group.
-            if(!b.w.fitted() && b.w.job.first_row && y<before*32 && retained_mode(b.source.mode)){
+            // Visibility can need both motions. At extreme phases its
+            // upper tap can be 142 rows back instead of 125. Switch
+            // the group to the original mapping when the copy is short.
+            if(!b.w.fitted() && b.w.job.first_row && y<2*reach && retained_mode(b.source.mode)){
                 const int x0=(task%tasks_per_row)*group;
                 for(int x=x0;x<x0+group;x++){
                     const auto& p=b.w.plans->p[row][x];
-                    if(p.layers && (3*diff(p.main.y,0)+3)/4+diff(p.second.y,0)>y){
+                    const int d=diff(p.main.y,0);
+                    const int first=b.extended()?d:(3*d+3)/4;
+                    if(p.layers && first+diff(p.second.y,0)>y){
                         Work full{b.source,b.w.levels,b.w.count,false,b.w.plans};
                         if(b.w.line.valid)full.line=b.w.line;
                         full.camera=b.w.camera;
@@ -135,8 +146,9 @@ struct Bands {
         // A fitted pair skips local voting. The two-layer renderer
         // reserves its foreground reach. A longer projection tap uses
         // the original mapping if it extends outside the copied rows.
-        constexpr int extent=48+Sheets::radius;
-        const int margin=flat?(extent+31)/32:retained_mode(mode)?nearby:before;
+        const bool wide=extended();
+        const int extent=(wide?64:48)+Sheets::radius;
+        const int margin=flat?(extent+31)/32:retained_mode(mode)?(wide?longer:nearby):before;
         const int step=flat?(rows-extent)/32-margin:
                             (rows-reach)/32-margin-radius-adjacent-support;
         int refined=0,polished=0,planned=0,connected=0,drawn=0;

@@ -9,6 +9,7 @@ Run these commands from the repository root on Linux x86-64 or WSL. Keep separat
 | [Inspect an image pair](examples/README.md) | C++17 compiler | Local HTML report with full-size previews |
 | [Run the host tests](docs/validation.md#start-on-the-desktop) | Bash, Linux headers and a C++17 compiler | Invariant, windowing and socket checks |
 | [Build the Android client](#android-client) | NDK and pinned ZeroFG checkout | App-side static library and header |
+| [Use an existing scheduler](#inline-android-client) | NDK | C header and static library for caller-selected phases |
 | [Build the worker](#hexagon-worker) | NDK and Hexagon SDK | Android owner and matching DSP shared object |
 | [Compare scalar and HVX](docs/validation.md#optional-hvx-simulator) | Host compiler, Hexagon SDK simulator and a five-frame sequence | Stage and output hashes |
 | [Run the presenter harness](#optional-replay-harness) | Both SDKs, ZeroFG, fmt, a GPU control build, adrenotools and its loader | Android executables for controlled replay |
@@ -28,6 +29,22 @@ bash bench/resident/present/link/build_consumer.sh build/app "$kit"
 ```
 
 This produces `build/app/libzerofg_hexagon.a` and `consumer.hpp`, checks undefined symbols and compiles a separate caller. It uses the app’s existing Vulkan device. No Qualcomm SDK is needed on this side. Follow the [app integration notes](bench/resident/present/link/APP.md) before linking the presenter.
+
+## Inline Android client
+
+If your compositor already chooses presentation times, use the [inline
+interface](bench/resident/present/link/INLINE.md) to pass the requested phases to the worker.
+It takes a private worker socket and exposes linear hardware buffers.
+The application retains responsibility for fences, history, presentation
+and recovery. Build this client with the Android NDK alone.
+
+```sh
+bash bench/resident/present/link/build_inline_checks.sh build/inline
+```
+
+Link `build/inline/libzfn.a` and include `build/inline/inline.h`.
+The checks also build Android probes for both sizes. This path uses the
+matching [worker](#hexagon-worker) and does not require the presenter patches.
 
 ## Presenter
 

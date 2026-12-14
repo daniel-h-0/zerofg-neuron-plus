@@ -2,7 +2,7 @@
 
 **Frame generation on Qualcomm Hexagon for [ZeroFG’s portable presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable).** Neuron+ moves motion estimation and image synthesis onto the v73 HVX vector units so the game has more GPU time. Vulkan captures the inputs, synchronizes ownership, postprocesses and presents the results.
 
-[Gameplay demos](examples/gameplay.md) · [Try the example](#try-it-on-a-desktop) · [How it works](docs/algorithm.md) · [Build for Android](BUILD.md) · [Integrate](bench/resident/present/link/APP.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
+[Gameplay demos](examples/gameplay.md) · [Try the example](#try-it-on-a-desktop) · [How it works](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
 ![An exploded view of three sources of motion. A train passes in front of a city while a heads-up display stays fixed.](docs/figures/layers.svg)
 

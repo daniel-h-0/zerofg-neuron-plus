@@ -15,6 +15,7 @@ run() {
     "$out/test" "$@"
 }
 run 720 present/link/test
+run 720 present/link/test_interval
 run 720 adaptive/check
 mkdir "$out/capture"
 run 720 adaptive/check_capture "$out/capture"

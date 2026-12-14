@@ -71,7 +71,8 @@ int resident_close(remote_handle64 h) {
     return rc;
 }
 int resident_shape(remote_handle64 h,int* geometry,int n){
-    if(!get(h) || !geometry || n!=3)return AEE_EBADPARM;
+    if(!get(h) || !geometry || (n!=3 && n!=4))return AEE_EBADPARM;
+    if(n==4)geometry[3]=Schedule::capability;
     geometry[0]=W;geometry[1]=H;geometry[2]=pitch;
     return 0;
 }
@@ -146,7 +147,7 @@ int resident_stats(remote_handle64 h,int* counts,int n){
     counts[0]=s->calls;counts[1]=s->reloads;counts[2]=s->losses;
     return 0;
 }
-static int generate(Session* s,int slot,int mode,int count,const int* indices,int* stamps,int n) {
+static int generate(Session* s,int slot,int mode,int count,const int* indices,int* stamps,int n,uint32_t schedule=0) {
     if(!s || !s->ready || slot<0 || slot>=0x7fffffff || (slot && slot!=s->next) ||
        (s->frames==samples && slot>=samples-1) || (slot && mode>=10 && !s->has_eighth) ||
        !stamps || n!=11 || count<1 || count>3 || (count==2 && mode<10) ||
@@ -168,6 +169,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
     auto b=indices?s->plane[indices[1]]:s->base+((slot+1)%s->frames)*bytes;
     auto dst=indices?s->plane[indices[2]]:s->base+s->frames*bytes;
     Job job{&s->state,a,b,dst,slot,mode,2,false};
+    if(schedule && !job.schedule.set(schedule,count))return AEE_EBADPARM;
     if(indices)for(int k=1;k<count;k++)job.later[k-1]=s->plane[indices[2+k]];
     // Only the incoming real is new after a successful pair.
     if(indices && !slot){
@@ -272,6 +274,14 @@ int resident_generate(remote_handle64 h,int slot,int mode,int count,int* stamps,
 int resident_process(remote_handle64 h,int slot,int mode,const int* indices,int ni,int* stamps,int n){
     if(!indices || ni<3 || ni>5)return AEE_EBADPARM;
     return generate(get(h),slot,mode,ni-2,indices,stamps,n);
+}
+// Validate the full request before advancing history or changing any
+// output. Legacy process() and generate() keep their uniform schedule.
+int resident_timed(remote_handle64 h,int slot,int mode,unsigned int schedule,const int* indices,int ni,
+                   int* stamps,int n){
+    if(mode<52 || !schedule || !indices || ni<3 || ni>5 || !Schedule::valid(schedule,ni-2))
+        return AEE_EBADPARM;
+    return generate(get(h),slot,mode,ni-2,indices,stamps,n,schedule);
 }
 // Untimed diagnostics. Compare each full retained frame with its source
 // after an RPC boundary. No rows of either picture leave the DSP.

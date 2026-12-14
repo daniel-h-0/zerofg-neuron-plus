@@ -321,7 +321,7 @@ struct Coats {
     // Stay on the selected side of an edit. Replace a covered background
     // tap only with a neighbor from that same endpoint.
     void hold(const Job& j,int x,int y0,int end,int k,int part,Sample hi,Sample lo)const{
-        const bool late=part==phase(3,2) || part==phase(2,1);
+        const bool late=Schedule::late(part);
         auto src=late?j.b:j.a;
         auto solid=[&](const Color& u){
             return lerp(Q6_V_vsplat_R(int(u.a)),Q6_V_vsplat_R(int(u.b)),part);
@@ -449,7 +449,7 @@ struct Coats {
             }
             if(m<2)continue;
             if(j.cut){
-                int late=t0==phase(3,2) || t0==phase(2,1);
+                int late=Schedule::late(t0);
                 auto src=late?j.b:j.a;
                 auto tap=get(src,x0+i,y);
                 if(hidden(word(tap),late)){

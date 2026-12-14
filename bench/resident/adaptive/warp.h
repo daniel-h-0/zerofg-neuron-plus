@@ -11,11 +11,27 @@ struct Sample {
 constexpr int phase(int count,int k){
     return count==2 ? 4+k : count==1 ? 2 : 1+k;
 }
+inline int phase(const Job& j,int count,int k){
+    return j.schedule.d ? j.schedule.part[k] : phase(count,k);
+}
 inline int floor3(int n){return n<0?-((-n+2)/3):n/3;}
 inline int third_code(int r){return r?3+r:0;}
 inline int floor4(int n) {return n<0?-((-n+3)/4):n/4;}
 template<bool Fractional>
 inline Sample location(int x,int t,Move v) {
+    if(t>5){
+        int n=Schedule::numerator(t),d=Schedule::denominator(t);
+        int u=-n*v.x,w=-n*v.y;
+        if constexpr(Fractional){
+            // Floor for negative displacements. Both endpoints have the
+            // same subpixel offset because v is an integer displacement.
+            int dx=phase_math::floor(u,d),dy=phase_math::floor(w,d);
+            return {x+dx,dy,x+dx+v.x,dy+v.y,
+                    Schedule::code(u-d*dx,d),Schedule::code(w-d*dy,d)};
+        }
+        return {x+phase_math::nearest(u,d),phase_math::nearest(w,d),
+                x+phase_math::nearest((d-n)*v.x,d),phase_math::nearest((d-n)*v.y,d),0,0};
+    }
     if(t>=4){
         int u=-(t-3)*v.x,w=-(t-3)*v.y;
         int dx=Fractional?floor3(u):rnd(u,3),dy=Fractional?floor3(w):rnd(w,3);
@@ -33,6 +49,14 @@ inline Sample location(int x,int t,Move v) {
 
 #ifdef __hexagon__
 inline V lerp(V a,V b,int part) {
+    if(part>5){
+        unsigned w=Schedule::weight(part);
+        auto sum=Q6_Wh_vmpa_WubRub(Q6_W_vcombine_VV(b,a),int((256-w+256*w)*0x10001u));
+        // The largest channel sum is 65280. Adding 128 cannot carry
+        // into the adjacent halfword. Interleave the high bytes.
+        V bias=Q6_V_vsplat_R(0x00800080);
+        return Q6_Vb_vshuffo_VbVb(add(Q6_V_hi_W(sum),bias),add(Q6_V_lo_W(sum),bias));
+    }
     if(part>=4){
         // Sum a pair of bytes into each halfword. 10923/32768 times
         // any possible sum [0,765] differs from division by three by
@@ -169,7 +193,7 @@ inline bool interior_filter(const Job& j,int x,int y0,int y1,const Sample* p,con
     }
 #pragma clang loop unroll(disable)
     for(int k=0;k<Count;k++){
-        int t=phase(Count,k);
+        int t=phase(j,Count,k);
         auto s=p[k];
         if(s.fy){
             if(s.fx)filtered<true,true,Dual>(j,x,y0,y1,s,q[k],k,t);
@@ -197,7 +221,7 @@ inline bool interior(const Job& j,int x,int y0,int y1,const Sample* l,const Samp
         auto changed=Q6_Q_vcmp_gt_VwVw(d,Q6_V_vzero());
 #pragma clang loop unroll(full)
         for(int k=0;k<Count;k++){
-            int t=phase(Count,k);
+            int t=phase(j,Count,k);
             V a,b,s=lerp(u,v,t);
             V m=p[k].predict(j,y,t,a);
             if constexpr(Dual){
@@ -211,6 +235,10 @@ inline bool interior(const Job& j,int x,int y0,int y1,const Sample* l,const Samp
 }
 #else
 inline int lerp(int a,int b,int part){
+    if(part>5){
+        int w=Schedule::weight(part);
+        return ((256-w)*a+w*b+128)>>8;
+    }
     if(part>=4)return part==4?(2*a+b+1)/3:(a+2*b+1)/3;
     int mid=avg(a,b);
     return part==2?mid:avg(mid,part==1?a:b);
@@ -331,12 +359,12 @@ template<int Count,bool Dual>
 inline bool layers(const Job& j,int x,int y0,int y1,const Sample* primary,const Plan& p){
     Checks q[Count]{};
     for(int k=0;k<Count;++k){
-        if(!inside(primary[k],y0,y1) || !q[k].bind(x,phase(Count,k),y0,y1,p))return false;
+        if(!inside(primary[k],y0,y1) || !q[k].bind(x,phase(j,Count,k),y0,y1,p))return false;
     }
 #pragma clang loop unroll(disable)
     for(int k=0;k<Count;++k){
         auto s=primary[k];
-        int t=phase(Count,k);
+        int t=phase(j,Count,k);
         if(s.fy){
             if(s.fx)layer_rows<true,true,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
             else layer_rows<false,true,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
@@ -368,7 +396,7 @@ template<int Count,bool Fractional,bool Dual,bool PrimaryOnly=false,bool Visibil
 inline void synth(const Job& j,int x,int y0,int y1,const Plan& p) {
     Sample a[Count],b[Count];
     for(int k=0;k<Count;k++){
-        int t=phase(Count,k);
+        int t=phase(j,Count,k);
         a[k]=location<Fractional>(x,t,p.main);
         if constexpr(Dual)b[k]=location<Fractional && !PrimaryOnly>(x,t,p.second);
     }
@@ -391,7 +419,7 @@ inline void synth(const Job& j,int x,int y0,int y1,const Plan& p) {
 #pragma clang loop unroll(full)
 #endif
         for(int k=0;k<Count;k++){
-            int t=phase(Count,k);
+            int t=phase(j,Count,k);
             auto dest=j.output(k)+at;
 #ifdef __hexagon__
             V s=lerp(u,w,t),r,q=d;
@@ -444,10 +472,10 @@ inline void stationary(const Job& j,int x,int y0,int y1){
 #ifdef __hexagon__
         V a=load(j.a+at),b=load(j.b+at);
         for(int k=0;k<Count;k++)
-            *reinterpret_cast<V*>(j.output(k)+at)=lerp(a,b,phase(Count,k));
+            *reinterpret_cast<V*>(j.output(k)+at)=lerp(a,b,phase(j,Count,k));
 #else
         for(int k=0;k<Count;k++)for(int l=0;l<128;l++)
-            j.output(k)[at+l]=lerp(j.a[at+l],j.b[at+l],phase(Count,k));
+            j.output(k)[at+l]=lerp(j.a[at+l],j.b[at+l],phase(j,Count,k));
 #endif
     }
 }
@@ -479,7 +507,7 @@ inline void draw(Job& j,int task,const Plan* plans=nullptr) {
             int at=y*pitch+i0*128;
             // At a detected transition, repeat the nearest input.
             // Hold A for a midpoint tie to avoid showing B early.
-            auto src=j.mode>=23 && 2*(k+1)<=Count+1 ? j.a : j.b;
+            auto src=j.mode>=23 && !Schedule::late(phase(j,Count,k)) ? j.a : j.b;
 #ifdef __hexagon__
             for(int l=0;l<group*128;l+=128)
                 *reinterpret_cast<V*>(j.output(k)+at+l)=*reinterpret_cast<const V*>(src+at+l);

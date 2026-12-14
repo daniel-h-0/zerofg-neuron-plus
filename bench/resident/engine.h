@@ -3,6 +3,7 @@
 // parallel over independent bands. The last tile row may be partial.
 #pragma once
 #include "adaptive/modes.h"
+#include "adaptive/schedule.h"
 #include <stdint.h>
 #include <string.h>
 #ifdef __hexagon__
@@ -47,6 +48,7 @@ struct Job {
     // A high-resolution work window rebases real and output pointers.
     // Coarse motion and vote coordinates always stay global.
     int first_row{};
+    Schedule schedule{};
     uint8_t* output(int k) const {
         return k && later[k-1] ? later[k-1] : dest+k*bytes;
     }

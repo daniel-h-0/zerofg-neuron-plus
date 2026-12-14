@@ -1,0 +1,52 @@
+// Android inline interpolation. C ABI, one serialized owner per session.
+// No loader, platform service, compositor or presentation engine included.
+#pragma once
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct zfn_session zfn_session;
+struct AHardwareBuffer;
+
+enum { ZFN_OK=0, ZFN_INVALID=1, ZFN_FAILED=2 };
+enum { ZFN_INPUTS=3, ZFN_SLOTS=9, ZFN_OUTPUTS=3 };
+
+typedef struct zfn_options {
+    int32_t width,height;    // 1280x720 or 1920x1080
+    int32_t mode;            // 52 or later with explicit phase support
+    int32_t workers,corner;  // 1..4, 1..3
+} zfn_options;
+
+typedef struct zfn_pair {
+    uint64_t a_id,b_id; // nonzero content identities, never buffer indices
+    int32_t a,b;        // two different input slots in [0, 3)
+    uint32_t count;     // 1..3
+    int32_t output[ZFN_OUTPUTS]; // distinct slots in [3, 9)
+    float phase[ZFN_OUTPUTS];    // strictly increasing, inside (0, 1)
+} zfn_pair;
+
+// Takes ownership of the preconnected trusted SOCK_SEQPACKET descriptor,
+// even on failure. The worker must match the requested geometry.
+int zfn_open(zfn_session** result,int owned_fd,const zfn_options* options);
+
+// Borrowed linear RGBA8 handles, stable until zfn_close. The caller owns
+// all graphics synchronization, including external queue-family transfers.
+struct AHardwareBuffer* zfn_image(zfn_session* session,int32_t slot);
+
+// Blocking. Complete both input writes and all old uses of the selected
+// output slots before entering. No access to these slots until success.
+// ZFN_INVALID declines an invalid pair before dispatch. ZFN_FAILED is
+// terminal. In either case no output of this pair may be presented.
+int zfn_generate(zfn_session* session,const zfn_pair* pair);
+
+// Discard continuity after a seek, source reset, or rewritten previous
+// image. Keeping both the ID and slot promises unchanged input bytes.
+void zfn_reset(zfn_session* session);
+
+// Drain all consumers and release imports first. Always consumes session.
+int zfn_close(zfn_session* session);
+
+#ifdef __cplusplus
+}
+#endif

@@ -136,7 +136,7 @@ inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned sk
                 V limit=add(add(gap,gap),add(gap,Q6_V_vsplat_R(margin-1)));
                 for(int k=0;k<Count;k++){
                     V* output=reinterpret_cast<V*>(j.output(k)+at);
-                    V v=*output,still=lerp(a,b,phase(Count,k));
+                    V v=*output,still=lerp(a,b,phase(j,Count,k));
                     auto far=Q6_Q_vcmp_gt_VwVw(sad(v,still),limit);
                     *output=Q6_V_vmux_QVV(Q6_Q_and_QQ(use,Q6_Q_and_QQ(close,far)),still,v);
                 }
@@ -151,7 +151,7 @@ inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned sk
                         uint8_t still[4];
                         int distance=0;
                         for(int c=0;c<4;c++){
-                            still[c]=lerp(j.a[p+c],j.b[p+c],phase(Count,k));
+                            still[c]=lerp(j.a[p+c],j.b[p+c],phase(j,Count,k));
                             distance+=diff(still[c],out[c]);
                         }
                         if(distance>=3*gap+margin)memcpy(out,still,4);

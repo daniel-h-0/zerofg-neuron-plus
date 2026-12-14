@@ -1,7 +1,7 @@
 // One private descriptor, inherited at launch. No listener or named socket.
 // Native, single-machine records. A connection handles one pair at a time.
 #pragma once
-#include "../../adaptive/modes.h"
+#include "../../adaptive/schedule.h"
 #include <array>
 #include <cerrno>
 #include <cstdint>
@@ -31,6 +31,13 @@ struct Request {
     uint32_t magic=version,serial;
     int32_t sequence,mode,n,order[capacity]; // n==0 closes after drain
 };
+// Only an explicitly negotiated connection uses this extension.
+// Original peers keep exchanging exactly 40-byte requests.
+struct TimedRequest {
+    Request batch{};
+    uint32_t schedule{};
+};
+static_assert(sizeof(TimedRequest)==44 && std::is_standard_layout_v<TimedRequest>);
 struct Reply {
     uint32_t magic=version,serial;
     int32_t rc,marks[stamps];
@@ -54,6 +61,12 @@ inline bool valid(const Request& r,uint32_t serial){
         used|=1u<<s;
     }
     return true;
+}
+inline bool valid(const TimedRequest& t,uint32_t serial){
+    const auto& r=t.batch;
+    if(!valid(r,serial))return false;
+    if(!r.n)return !t.schedule;
+    return r.mode>=52 && t.schedule && Schedule::valid(t.schedule,r.n-2);
 }
 struct Channel {
     int fd=-1;
@@ -92,7 +105,9 @@ struct Channel {
         header.msg_iovlen=1;
         ssize_t n;
         do n=recvmsg(fd,&header,0);while(n<0 && errno==EINTR);
-        return n==ssize_t(sizeof(T)) && !(header.msg_flags&(MSG_TRUNC|MSG_CTRUNC)) && m.magic==version;
+        if(n!=ssize_t(sizeof(T)) || (header.msg_flags&(MSG_TRUNC|MSG_CTRUNC)))return false;
+        if constexpr(std::is_same_v<T,TimedRequest>)return m.batch.magic==version;
+        else return m.magic==version;
     }
 };
 } // namespace zr::link

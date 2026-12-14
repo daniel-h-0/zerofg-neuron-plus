@@ -13,22 +13,26 @@ namespace zr::link {
 class Client {
     Channel channel;
     uint32_t sent=0;
-    bool connected=false,fault=false;
+    bool connected=false,fault=false,timed=false;
     uint64_t total_ns=0,owner_ns=0,worst_ns=0;
     int error() noexcept{
         fault=true;
         channel.close();
         return -1;
     }
-    int run(int slot,int mode,const int* ids,int n,int* marks,int count) noexcept{
+    bool send(const Request& q,uint32_t schedule) noexcept{
+        if(!timed)return !schedule && valid(q,sent+1) && channel.send(q);
+        TimedRequest extended{q,schedule};
+        return valid(extended,sent+1) && channel.send(extended);
+    }
+    int run(int slot,int mode,const int* ids,int n,int* marks,int count,uint32_t schedule=0) noexcept{
         if(fault || !connected || !ids || !marks || count!=stamps || n<3 || n>capacity)return error();
         Request q{};
         q.serial=sent+1;q.sequence=slot;q.mode=mode;q.n=n;
         std::copy_n(ids,n,q.order);
-        if(!valid(q,sent+1))return error();
         Reply r{};
         auto t=mono();
-        if(!channel.send(q) || !channel.receive(r) || r.serial!=q.serial || r.rc)return error();
+        if(!send(q,schedule) || !channel.receive(r) || r.serial!=q.serial || r.rc)return error();
         auto dt=mono()-t;
         if(r.work_ns>dt)return error();
         ++sent;
@@ -47,7 +51,10 @@ public:
         if(!ctx)return -1;
         return reinterpret_cast<Client*>(uintptr_t(ctx))->run(seq,mode,ids,n,marks,count);
     }
-    void connect(int workers,int corner,int flags){
+    int process_at(int seq,int mode,const int* ids,int n,int* marks,uint32_t schedule) noexcept{
+        return run(seq,mode,ids,n,marks,stamps,schedule);
+    }
+    void connect(int workers,int corner,int flags,bool use_phases=false){
         if(connected || channel.fd<0)throw std::runtime_error("link already used");
         const auto& size=images.geometry;
         if(!size.supported())throw std::runtime_error("unsupported link geometry");
@@ -55,10 +62,12 @@ public:
         channel.limit(10);
         Hello h{};
         h.width=w;h.height=hgt;h.pitch=row;h.workers=workers;h.corner=corner;h.flags=flags;
+        timed=use_phases;
+        if(timed)h.flags|=Schedule::capability;
         Ready r{};
         static_assert(Planes::total==buffers && outputs+2==capacity);
         if(!channel.send(h) || !channel.receive(r) || r.width!=w || r.height!=hgt ||
-           r.pitch!=row || r.reserved)throw std::runtime_error("incompatible peer");
+           r.pitch!=row || r.reserved!=(timed?Schedule::capability:0))throw std::runtime_error("incompatible peer");
         struct stat meta[buffers]{};
         for(int i=0;i<buffers;i++){
             Plane& p=images.buffers[i];
@@ -93,7 +102,7 @@ public:
         Request q{};
         q.serial=sent+1;
         Reply r{};
-        if(fault || !connected || !channel.send(q) || !channel.receive(r) ||
+        if(fault || !connected || !send(q,0) || !channel.receive(r) ||
            r.serial!=q.serial || r.rc || r.marks[0]!=int(sent)){
             error();
             throw std::runtime_error("owner shutdown");

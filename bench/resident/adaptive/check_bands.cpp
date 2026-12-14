@@ -40,7 +40,7 @@ static void init(Work& w,int seed){
     w.separate_serial();
     assert(!w.sheets.active);
 }
-static void check_window(int mode,int count,int seed,bool scroll) {
+static void check_window(int mode,int count,int seed,bool scroll,uint32_t word=0) {
     Bytes a(bytes),b(bytes),local(Bands::storage,0x5c);
     Batch full,parts;
     for(auto& v:full)v.resize(bytes,0x12);
@@ -64,6 +64,7 @@ static void check_window(int mode,int count,int seed,bool scroll) {
     auto g=std::make_unique<Plans>(),p=std::make_unique<Plans>();
     Job ref{global.get(),a.data(),b.data(),full[0].data(),0,mode,2,false};
     Job dst{window.get(),a.data(),b.data(),parts[0].data(),0,mode,2,false};
+    assert(ref.schedule.set(word,count) && dst.schedule.set(word,count));
     ref.later[0]=full[2].data();ref.later[1]=full[1].data();
     dst.later[0]=parts[2].data();dst.later[1]=parts[1].data();
     auto levels=std::make_unique<Eighth[]>(2);
@@ -134,7 +135,7 @@ static void check_window(int mode,int count,int seed,bool scroll) {
 }
 // The first two rows of a rebased window can see the far side of
 // a second motion. Make that out-of-window sample decide the result.
-static void far_layer(){
+static void far_layer(bool timed=false){
     constexpr int first=256,offset=first*pitch;
     Bytes a(bytes),b(bytes),local(Bands::storage);
     Batch full,parts;
@@ -142,7 +143,8 @@ static void far_layer(){
     for(auto& v:parts)v.resize(bytes);
     auto p=std::make_unique<Plans>();
     auto state=std::make_unique<State>();
-    Job src{state.get(),a.data(),b.data(),full[0].data(),0,40,2,false};
+    Job src{state.get(),a.data(),b.data(),full[0].data(),0,timed?54:40,2,false};
+    if(timed)assert(src.schedule.set(0xfe7f01ffu,3));
     src.later[0]=full[2].data();
     src.later[1]=full[1].data();
     Job dst=src;
@@ -163,12 +165,12 @@ static void far_layer(){
             plane[at+3]=255;
         }
     };
-    for(int row:{10,11})for(int sign:{-1,1})for(bool dual:{false,true}){
+    for(int row:{10,11,12})for(int sign:{-1,1})for(bool dual:{false,true}){
         for(auto& v:full)memset(v.data(),0x1d,bytes);
         for(auto& v:parts)memset(v.data(),0x1d,bytes);
         fill(a,0,H,10);
         fill(b,0,H,200);
-        fill(sign>0?b:a,row*32-124,1,sign>0?10:200);
+        fill(sign>0?b:a,row*32-(timed?142:124),1,sign>0?10:200);
         for(int i=0;i<2*Bands::rows/8;i++)bands.fill(i);
         const int x=group-1;
         p->p[row][x]={{0,sign*71,0},{0,-sign*71,0},dual,true,false};
@@ -183,6 +185,15 @@ static void far_layer(){
 }
 int main(){
     far_layer();
+    far_layer(true);
+    for(bool scroll:{false,true}){
+        check_window(54,3,0,scroll,0xfe7f01ffu);
+        check_window(52,2,1,scroll,0x00040105u);
+        check_window(53,1,2,scroll,0x0000010bu);
+        check_window(54,1,0,scroll,0x00000203u);
+        check_window(55,3,2,scroll,0x04030105u);
+        check_window(55,2,1,scroll,0x00fe01ffu);
+    }
     for(bool scroll:{false,true}){
         for(int mode:{24,27,28,29,30,31,32})check_window(mode,mode%3+1,mode%2,scroll);
         for(int n=1;n<=3;n++){
