@@ -9,6 +9,7 @@
 #include "project.h"
 #include "scroll.h"
 #include "turn.h"
+#include "translation.h"
 
 namespace zr::adaptive {
 inline int camera_cost(Partial d){
@@ -114,6 +115,8 @@ struct Work {
         if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
         if(!rc && job.mode>=54 && !sheets.active && !line.valid && Turn::needed(job,camera))
             rc=Turn(levels,job.src&1).find(job,camera,run);
+        if(!rc && job.mode>=55 && !sheets.active && !line.valid && !camera.valid)
+            rc=Translation::find(job,camera,run);
         if(!rc && camera.valid){
             // If the original cut check may need the unmodified fine
             // field, defer camera suggestions to the later voting pass.
@@ -121,7 +124,7 @@ struct Work {
             for(auto& row:job.s->coarse)for(auto& m:row)total+=m.cost;
             camera.guide=total<8*64*nx*ny || camera.continuity ||
                          camera_move(levels[job.src&1],levels[(job.src+1)&1]);
-            projected=camera.guide && job.mode>=51 && Project{camera}.strong();
+            projected=!camera.translation && camera.guide && job.mode>=51 && Project{camera}.strong();
             if(projected)memset(job.s->fine,0,sizeof(job.s->fine));
         }
         if(!rc && sheets.active){
@@ -147,7 +150,9 @@ struct Work {
             job.s->stroke[row][x]=stationary_cross(job,x*32,y0,y1);
     }
     void guided(int row,int x0,int x1){
-        if(camera.valid && camera.guide)
+        if(job.mode>=55 && camera.translation && camera.guide)
+            refine_row<4,true,0,true,true>(job,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
+        else if(camera.valid && camera.guide)
             refine_row<4,true,0,true>(job,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
         else refine_row<4,true>(job,row,x0,x1);
     }
@@ -168,7 +173,7 @@ struct Work {
     void plan(int j){
         if(retained_mode(job.mode)){
             plans->collect(job.s->fine,j,job.mode);
-            plans->finalize(job,j);
+            plans->finalize(job,j,camera);
         }else plans->collect(plans->middle.motion(job),j,job.mode);
     }
     void plan_all(){
@@ -281,7 +286,7 @@ struct VoteBatch {
         if(i<b.count){
             int row=b.first+i;
             if constexpr(Raw)b.w.plans->collect(b.w.job.s->fine,row,b.w.job.mode);
-            else b.w.plans->finalize(b.w.job,row);
+            else b.w.plans->finalize(b.w.job,row,b.w.camera);
         }else{
             int k=b.offset+i-b.count;
             if constexpr(Raw)b.w.polish(k);

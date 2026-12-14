@@ -7,6 +7,7 @@ struct Plan {
     bool dual;
     bool layers;
     bool bracket;
+    bool prefer_main=false;
 };
 
 inline int low(int a,int b){return a<b?a:b;}

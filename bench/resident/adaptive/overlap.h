@@ -15,7 +15,12 @@ struct Plans {
     }
     // The two votes can run at different barriers. The first writes
     // p with raw motion and this one merges the adjusted consensus.
-    void finalize(const Job& job,int row) {
+    void finalize(const Job& job,int row,const View& camera) {
+        // On repeated textures, shifts one period apart may both be
+        // exact. Prefer the verified translation only when it also won
+        // this neighborhood. Any strictly better exact match still wins.
+        const bool translated=job.mode>=55 && camera.translation && camera.guide;
+        const Move hint=translated?camera.motion(0,0):Move{};
         Plan adjusted[nx];
         choose_row<2>(middle.adjusted,row,adjusted);
         choose_row<3>(middle.adjusted,row,adjusted);
@@ -35,6 +40,7 @@ struct Plans {
                 v.layers=false;
                 if(!v.second.x && !v.second.y)v.dual=false;
             }
+            v.prefer_main=(hint.x||hint.y) && v.layers && v.dual && !distance(v.main,hint);
             p[row][x]=v;
         }
     }

@@ -328,6 +328,7 @@ extern "C" int main(int argc,char** argv) {
 #endif
             w.plan_all();
         }
+        if(mode>=55)fprintf(out,"translation %d\n",int(w.camera.translation));
         if(mode>=53)
             fprintf(out,"scroll %d %d %d\n",int(w.scroll.active),w.scroll.dx,w.scroll.dy);
         if(mode>=50){

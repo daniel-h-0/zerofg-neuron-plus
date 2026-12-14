@@ -64,16 +64,18 @@ inline V support(V v){
     V z=Q6_V_vzero();
     return add(add(v,v),add(Q6_V_vlalign_VVR(v,z,4),Q6_V_valign_VVR(z,v,4)));
 }
-inline V pick(V a,V b,V& residual,V q,bool exact=false){
+inline V pick(V a,V b,V& residual,V q,bool exact=false,bool prefer_main=false){
     auto near=Q6_Q_vcmp_gt_VwVw(support(residual),add(support(q),Q6_V_vsplat_R(20)));
     auto strong=Q6_Q_vcmp_gt_VwVw(residual,add(q,Q6_V_vsplat_R(24)));
     auto use=Q6_Q_or_QQ(near,strong);
     if(exact){
-        // Preserve an exact match over horizontal voting. When both
-        // match, favor the repeated minority layer covering the scene.
+        // Exact matches outrank a horizontal vote. Only the double
+        // match changes when the primary layer has translation support.
         auto zero=Q6_V_vzero();
-        use=Q6_Q_or_QQ(Q6_Q_vcmp_eq_VwVw(q,zero),
-                       Q6_Q_and_QQ(use,Q6_Q_vcmp_gt_VwVw(residual,zero)));
+        auto hit=Q6_Q_vcmp_eq_VwVw(q,zero);
+        auto miss=Q6_Q_vcmp_gt_VwVw(residual,zero);
+        use=prefer_main?Q6_Q_and_QQ(miss,Q6_Q_or_QQ(hit,use)):
+                        Q6_Q_or_QQ(hit,Q6_Q_and_QQ(miss,use));
     }
     residual=Q6_V_vmux_QVV(use,q,residual);
     return Q6_V_vmux_QVV(use,b,a);
@@ -290,7 +292,7 @@ struct Checks {
 };
 template<bool X,bool Y,bool Dual>
 __attribute__((noinline)) inline void layer_rows(const Job& j,int x,int y0,int y1,
-                                                 Sample s,Checks q,int k,int t) {
+                                                 Sample s,Checks q,int k,int t,bool prefer_main) {
     const int a=s.ay*pitch+s.ax*4,b=s.by*pitch+s.bx*4;
     V u{},v{};
     if constexpr(Y){
@@ -314,7 +316,7 @@ __attribute__((noinline)) inline void layer_rows(const Job& j,int x,int y0,int y
         V first=sad(l,r),cost=first,m=lerp(l,r,t),second=d;
         if constexpr(Dual){
             V alt=q.other.predict(j,y,t,second);
-            m=pick(m,alt,cost,second,exact);
+            m=pick(m,alt,cost,second,exact,prefer_main);
         }
         auto changed=Q6_Q_vcmp_gt_VwVw(d,Q6_V_vzero());
         V rgb=Q6_V_vmux_QVV(changed,protect(m,still,d,cost),still);
@@ -336,11 +338,11 @@ inline bool layers(const Job& j,int x,int y0,int y1,const Sample* primary,const 
         auto s=primary[k];
         int t=phase(Count,k);
         if(s.fy){
-            if(s.fx)layer_rows<true,true,Dual>(j,x,y0,y1,s,q[k],k,t);
-            else layer_rows<false,true,Dual>(j,x,y0,y1,s,q[k],k,t);
+            if(s.fx)layer_rows<true,true,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
+            else layer_rows<false,true,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
         }else{
-            if(s.fx)layer_rows<true,false,Dual>(j,x,y0,y1,s,q[k],k,t);
-            else layer_rows<false,false,Dual>(j,x,y0,y1,s,q[k],k,t);
+            if(s.fx)layer_rows<true,false,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
+            else layer_rows<false,false,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
         }
     }
     return true;
@@ -397,7 +399,7 @@ inline void synth(const Job& j,int x,int y0,int y1,const Plan& p) {
             V first=r;
             if constexpr(Dual){
                 V f=predict<Fractional && !PrimaryOnly>(j,b[k],y,t,q);
-                m=pick(m,f,r,q,Visibility && j.mode>=29);
+                m=pick(m,f,r,q,Visibility && j.mode>=29,p.prefer_main);
             }
             V out=Q6_V_vmux_QVV(changed,protect(m,s,d,r),s);
             if constexpr(Visibility)
@@ -414,7 +416,10 @@ inline void synth(const Job& j,int x,int y0,int y1,const Plan& p) {
                 bool alt=Dual && (one.cost[l]>two.cost[l]+24 ||
                                   one.supported(l)>two.supported(l)+20);
                 if constexpr(Dual && Visibility)
-                    if(j.mode>=29)alt=!two.cost[l] || (one.cost[l] && alt);
+                    if(j.mode>=29){
+                        bool hit=!two.cost[l],miss=one.cost[l]!=0;
+                        alt=p.prefer_main?miss && (hit || alt):hit || (miss && alt);
+                    }
                 const auto& v=alt?two:one;
                 int r=v.cost[l];
                 if constexpr(Visibility){

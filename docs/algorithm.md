@@ -100,6 +100,10 @@ The renderer reads both original images directly. A repeated color may match equ
 
 A fast diagonal turn can put even the center outside the usual vertical search. When large moves are widespread and the first fit is weak, mode 54 tries a [second initialization](../bench/resident/adaptive/turn.h). It matches a 12×12 patch at one eighth resolution, testing both axes out to ±160 screen pixels at 720p or ±208 at 1080p. Sparse samples around the center rank possible roll and perspective terms. Refinement and validation then use the existing quarter-resolution images. A candidate must win on those checks to displace an accepted model. Local matches retain their ordinary bounds.
 
+Mode 55 adds [a translation check](../bench/resident/adaptive/translation.h) after those fits fail. It is useful when scrolling is widespread but changing pixels or compression prevent an exact match. Coarse votes nominate up to three shifts. The renderer searches around them on textured strips, also checking a wider horizontal range for repeating tiles. A separate sample of 6,144 pixels has to confirm the improvement, with at least five sixths close and fewer than one sixteenth showing a large residual. Repeated stationary scanlines or columns can veto motion across them.
+
+The resulting shift competes with local motion. It cannot authorize whole-frame projection or override the cut decision. A tile can instead select a slower layer, using an extra half-speed starting point in the fine search. When two moving layers both match a pixel exactly, the renderer favors the local majority only if the translation also agrees with it. This can distinguish two shifts one tile period apart, where the foreground looks right at both endpoints but jumps midway through a scroll.
+
 Constant velocity is still an assumption. A sudden stop near the end of a turn can make a geometrically accurate prediction arrive late. A periodic texture can also make two different shifts look equally plausible. Neither case can always be resolved from two endpoints.
 
 ## Mode guide
@@ -129,6 +133,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 52 | Also checks individual tiles on less certain fits. | Compare mixed motion and time against 51. |
 | 53 | Recognizes exact integer scrolling before trying a camera fit. | Compare pixel art, repeating tiles and anchored labels. |
 | 54 | Extends the camera search when even the center moves quickly. | Check combined yaw and pitch, fast stops and edit detection. |
+| 55 | Tests a common translation on inexact scrolls and keeps slower layers in the fine search. | Check parallax, fixed patterns and repeated foreground tiles. |
 
 ## Why 1080p uses a different schedule
 

@@ -108,12 +108,12 @@ struct Renderer {
                 auto& cam=w.camera;
                 auto h=cam.model.p;
                 int n=std::snprintf(line,sizeof(line),
-                    "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%lld,%lld,%lld,%lld,%d,%d,%d,%d,%d,%d\n",
+                    "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%.7g,%lld,%lld,%lld,%lld,%d,%d,%d,%d,%d,%d,%d\n",
                     p.frame,p.gap,analyze?0:i+1,mode,analyze?-1:int(j.cut),int(w.sheets.active),int(w.line.valid),
                     int(cam.valid),int(cam.guide),int(w.projected),int(cam.model.shape),cam.ratio,cam.relative,cam.model.radius,
                     h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],
                     z.absolute,z.squared,z.edge,z.center,z.large,z.different,int(w.scroll.active),w.scroll.dx,w.scroll.dy,
-                    int(w.sheets.solid));
+                    int(w.sheets.solid),int(cam.translation));
                 if(n<=0 || n>=int(sizeof(line)))std::abort();
                 result.append(line,size_t(n));
             }
@@ -148,7 +148,7 @@ int main(int argc,char**argv){
     }
     std::vector<Renderer> cpu(workers);
     std::vector<uint8_t> frames((span+halo)*bytes);
-    if(std::puts("frame,gap,phase,mode,cut,sheets,stripes,valid,guide,projected,shape,ratio,relative,radius,tx,ty,scale,roll,qx,qy,bx,by,abs,sq,edge,center,large,changed,scroll,scroll_x,scroll_y,coats")<0)return 4;
+    if(std::puts("frame,gap,phase,mode,cut,sheets,stripes,valid,guide,projected,shape,ratio,relative,radius,tx,ty,scale,roll,qx,qy,bx,by,abs,sq,edge,center,large,changed,scroll,scroll_x,scroll_y,coats,translation")<0)return 4;
     int got=0,head=0;
     long long pairs=0;
     auto start=std::chrono::steady_clock::now();

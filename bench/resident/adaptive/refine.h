@@ -60,7 +60,7 @@ inline Partial stripes(const Job& job,int x,int y,int dx,int dy){
 
 template<int Rows,int N,int Style=0>
 inline int evaluate(const Job& job,int x,int y,const Move (&moves)[8],Move& best) {
-    static_assert(N==2 || N==6 || N==5 || N==8);
+    static_assert(N==2 || (N>=5 && N<=8));
     alignas(128) int scores[32];
 #ifdef __hexagon__
     auto score=[&](int k) { return stripes<Rows,Style>(job,x,y,moves[k].x,moves[k].y); };
@@ -77,10 +77,10 @@ inline int evaluate(const Job& job,int x,int y,const Move (&moves)[8],Move& best
         scores[4]=scores[16];
     }else{
         reduce(score(0),score(1),score(2),score(3),score(4),score(5),
-               N>=6?score(6):z,N==8?score(7):z,scores);
+               N>=6?score(6):z,N>=7?score(7):z,scores);
     }
 #else
-    for(int i=0;i<((N==5||N==6)?N+1:N);i++)scores[i*4]=stripes<Rows,Style>(job,x,y,moves[i].x,moves[i].y);
+    for(int i=0;i<((N>=5&&N<8)?N+1:N);i++)scores[i*4]=stripes<Rows,Style>(job,x,y,moves[i].x,moves[i].y);
 #endif
     for(int i=0;i<N;i++){
         Move c=moves[i];
@@ -88,7 +88,7 @@ inline int evaluate(const Job& job,int x,int y,const Move (&moves)[8],Move& best
         c.cost=scores[i*4]*(4/Rows)+reg;
         if(c.cost<best.cost)best=c;
     }
-    if constexpr(N==5 || N==6)return scores[N*4]*(4/Rows);
+    if constexpr(N>=5 && N<8)return scores[N*4]*(4/Rows);
     return 0;
 }
 
@@ -100,7 +100,7 @@ inline void step(const Job& job,int x,int y,Move& b){
 }
 
 #ifdef __hexagon__
-// When the five seeds and the entire 4,2,1 search fit, half of all
+// When the seeds and the entire 4,2,1 search fit, half of all
 // matching scanlines are invariant. Load those four strips only once.
 struct Anchors {
     const uint8_t *a,*b;
@@ -125,19 +125,20 @@ struct Anchors {
         improve(best,l,t,Q6_R_vextract_VR(d,0));
         improve(best,r,u,Q6_R_vextract_VR(d,64));
     }
-    template<bool Guided>
+    template<bool Guided,bool Layer>
     inline Move search(const Move* seed) const {
         Move best{0,0,0x7fffffff};
         alignas(128) int scores[32];
         auto tap=[&](int i){return score(seed[i].x,seed[i].y);};
-        reduce(tap(0),tap(1),tap(2),tap(3),tap(4),score(0,0),Guided?tap(5):Q6_V_vzero(),Q6_V_vzero(),scores);
+        reduce(tap(0),tap(1),tap(2),tap(3),tap(4),score(0,0),Guided?tap(5):Q6_V_vzero(),Layer?tap(6):Q6_V_vzero(),scores);
         int z=scores[20];
         for(int i=0;i<5;i++)improve(best,seed[i].x,seed[i].y,scores[i*4]);
         if constexpr(Guided)improve(best,seed[5].x,seed[5].y,scores[24]);
+        if constexpr(Layer)improve(best,seed[6].x,seed[6].y,scores[28]);
         if(best.cost>240){
             // The fitted seed has already had subpixel refinement.
             // Search its eight immediate neighbors in a single reduction.
-            if constexpr(Guided)if(!distance(seed[5],best)){
+            if constexpr(Guided)if(!distance(seed[Layer?6:5],best)){
                 auto x=best.x,y=best.y;
                 auto u=[&](int a,int b){return score(x+a,y+b);};
                 reduce(u(-1,-1),u(0,-1),u(1,-1),u(-1,0),u(1,0),u(-1,1),u(0,1),u(1,1),scores);
@@ -155,10 +156,10 @@ struct Anchors {
         return z<best.cost?Move{0,0,z}:best;
     }
 };
-template<bool Guided=false>
+template<bool Guided=false,bool Layer=false>
 inline bool interior_search(Job& j,int x,int y,const Move* seed,Move& out){
     int xm=0,ym=0;
-    for(int i=0;i<(Guided?6:5);i++){
+    for(int i=0;i<(Layer?7:Guided?6:5);i++){
         int a=diff(seed[i].x,0),b=diff(seed[i].y,0);
         if(xm<a)xm=a;
         if(ym<b)ym=b;
@@ -168,12 +169,12 @@ inline bool interior_search(Job& j,int x,int y,const Move* seed,Move& out){
     auto p=j.a+off,q=j.b+off;
     Anchors taps{p,q,*reinterpret_cast<const V*>(p),*reinterpret_cast<const V*>(p+8*pitch),
                     *reinterpret_cast<const V*>(q+16*pitch),*reinterpret_cast<const V*>(q+24*pitch)};
-    out=taps.search<Guided>(seed);
+    out=taps.search<Guided,Layer>(seed);
     return true;
 }
 #endif
 
-template<int Rows,bool Axes=false,int Style=0,bool Guided=false,class Hint=int>
+template<int Rows,bool Axes=false,int Style=0,bool Guided=false,bool Layer=false,class Hint=int>
 inline void refine_row(Job& job,int j,int x0=0,int x1=nx,Hint hint={}){
     const auto& field=job.s->coarse;
     int y=j*32;
@@ -188,15 +189,25 @@ inline void refine_row(Job& job,int j,int x0=0,int x1=nx,Hint hint={}){
         Move m[8]={c,field[j][i?i-1:i],field[j][i+1<nx?i+1:i],
                    field[j?j-1:j][i],field[j+1<ny?j+1:j][i],{0,0,0}};
         // Leave space for the stationary cost after the last seed.
-        if constexpr(Guided)m[5]=hint(x+16,y+16);
+        if constexpr(Guided)m[Layer?6:5]=hint(x+16,y+16);
+        // A side scroller can have a second plane moving more slowly.
+        // Reserve one otherwise unused reduction lane for an intermediate
+        // seed. Keep zero motion separate and search the winner as usual.
+        if constexpr(Layer){
+            static_assert(Guided && Axes && !Style);
+            auto half=[](int v){return (v+(v>0)-(v<0))/2;};
+            m[5]={half(m[6].x),half(m[6].y),0};
+        }
 #ifdef __hexagon__
         if constexpr(Rows==4 && Axes && !Style){
-            if(interior_search<Guided>(job,x,y,m,job.s->fine[j][i]))continue;
+            if(interior_search<Guided,Layer>(job,x,y,m,job.s->fine[j][i]))continue;
         }
 #endif
-        int z=evaluate<Rows,Guided?6:5,Style>(job,x,y,m,b);
+        // Compare the intermediate seed before the fitted displacement.
+        // Matches to the regular seeds keep priority in a tie.
+        int z=evaluate<Rows,Layer?7:Guided?6:5,Style>(job,x,y,m,b);
         if constexpr(Guided){
-            if(!distance(m[5],b) && b.cost>240){
+            if(!distance(m[Layer?6:5],b) && b.cost>240){
                 step<Rows,1>(job,x,y,b);
                 if(z<b.cost)b={0,0,z};
                 job.s->fine[j][i]=b;

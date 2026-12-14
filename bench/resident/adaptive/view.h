@@ -81,7 +81,7 @@ struct View {
         }
     };
     Model model{};
-    bool valid=false,guide=false,continuity=false;
+    bool valid=false,guide=false,continuity=false,translation=false;
     float ratio=1,relative=1;
     static float absf(float v){return __builtin_fabsf(v);}
     static int nearest(float u){return int(u+(u>=0?.5f:-.5f));}
@@ -446,7 +446,7 @@ struct View {
     }
     template<class Run>
     int find(const Job& j,Run run){
-        valid=guide=continuity=false;
+        valid=guide=continuity=translation=false;
         model={};
         ratio=relative=1;
         bool sparse=false;

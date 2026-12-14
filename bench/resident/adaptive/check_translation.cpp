@@ -1,0 +1,192 @@
+// Exercise both the proposal and the places where a local match can
+// overrule it. These checks use no recorded images or camera metadata.
+#ifdef NDEBUG
+#error Run with assertions enabled
+#endif
+#include "bands.h"
+#include <cassert>
+#include <cstdio>
+#include <memory>
+#include <vector>
+
+using namespace zr;
+using namespace zr::adaptive;
+namespace {
+constexpr int size=W*H;
+using Image=std::vector<uint32_t>;
+uint8_t* plane(Image& image){return reinterpret_cast<uint8_t*>(image.data());}
+
+uint32_t texture(int x,int y){
+    uint32_t v=uint32_t(x)*0x37620441u+uint32_t(y)*0x45303191u;
+    v^=v>>16;
+    v*=0x85ebca6bu;
+    v^=v>>13;
+    return 0xff000000u|(v&0x00fefefeu);
+}
+void make(Image& image,int xoff,int yoff,bool quantized=false){
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++)
+        image[y*W+x]=texture(x-xoff,y-yoff)+(quantized?0x10101:0);
+}
+void seed(State& s,int dx,int dy){
+    for(auto& row:s.coarse)for(auto& m:row)m={dx,dy,0};
+}
+int reverse(void(*fn)(void*,int,int),void* ctx,int n){
+    for(int i=n;i-->0;)fn(ctx,i,0);
+    return 0;
+}
+
+struct PairTest {
+    std::unique_ptr<State> state=std::make_unique<State>();
+    Image a=Image(size),b=Image(size),out=Image(size*3);
+    Job j{state.get(),plane(a),plane(b),plane(out),0,55,2,false};
+    void shift(int x,int y,int cx,int cy){
+        make(a,0,0);
+        make(b,x,y,true);
+        // A small, fixed overlay does not share either displacement.
+        for(int v=H/3;v<H/3+24;v++)for(int u=W/3;u<W/3+96;u++)
+            a[v*W+u]=b[v*W+u]=texture(21,9);
+        seed(*state,cx,cy);
+        View hint;
+        assert(!Translation::find(j,hint,reverse));
+        assert(hint.valid && hint.translation && !hint.continuity && !hint.guide);
+        assert(!distance(hint.motion(W/2,H/2),Move{x,y,0}));
+        assert(!distance(hint.motion(W-1,H-1),Move{x,y,0}));
+        assert(!Translation::screen_grid<true>(j));
+        assert(!Translation::screen_grid<false>(j));
+        // On a failed barrier do not publish an unverified proposal.
+        for(int stop=1;stop<=4;stop++){
+            View other;
+            int calls=0;
+            auto fail=[&](auto fn,void* ctx,int n){
+                return ++calls==stop?83:reverse(fn,ctx,n);
+            };
+            assert(Translation::find(j,other,fail)==83 && calls==stop);
+            assert(!other.valid && !other.translation);
+        }
+    }
+    void reject(){
+        View hint;
+        auto none=[&](){
+            assert(!Translation::find(j,hint,reverse));
+            assert(!hint.translation && !hint.valid);
+        };
+        // Zero votes avoid the expensive checks entirely.
+        make(a,0,0);make(b,12,4,true);
+        seed(*state,0,0);
+        assert(!Translation::find(j,hint,[](auto,void*,int){return 7;}));
+        assert(!hint.valid);
+        // A repeated stationary pattern can have perfect endpoint
+        // agreement and still be wrong at a fractional displacement.
+        for(bool row:{false,true}){
+            for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+                auto px=[&](int u,int v){
+                    uint32_t base=((row?v:u)&1)?0xffb0b0b0u:0xff101010u;
+                    return base+(texture(u,v)&0x3f3f3fu);
+                };
+                a[y*W+x]=px(x,y);
+                b[y*W+x]=px(x-(row?0:16),y-(row?8:0));
+            }
+            seed(*state,row?0:16,row?8:0);
+            auto t=Translation::Search{j}.verify(row?0:16,row?8:0);
+            assert(t.accepts());
+            assert(Translation::screen_grid<true>(j)==row);
+            assert(Translation::screen_grid<false>(j)!=row);
+            none();
+        }
+        seed(*state,16,8);
+        make(a,0,0);make(b,0,0,true);
+        none();
+        make(b,600,-179); // Unrelated scene.
+        none();
+        make(b,16,8);
+        for(int k=0;k<size/2;k++)b[k]=texture(k,13);
+        none();
+    }
+    void parallax(int dx,int dy,int x,int y){
+        // Give the conventional seeds the wrong plane and supply
+        // a single translation for the faster plane.
+        make(a,0,0);make(b,x,y);
+        seed(*state,8*rnd(dx,8),8*rnd(dy,8));
+        auto hint=[=](int,int){return Move{dx,dy,0};};
+        for(int r:{0,ny/2,ny-1}){
+            refine_row<4,true,0,true,true>(j,r,0,nx,hint);
+            for(int i=2;i<nx-2;i++){
+                if((r==0 && y<0) || (r==ny-1 && y>0))continue;
+                assert(!distance(state->fine[r][i],Move{x,y,0}));
+            }
+        }
+        // Stationary content must still win when present.
+        make(b,0,0);
+        refine_row<4,true,0,true,true>(j,1,0,nx,hint);
+        for(auto m:state->fine[1])assert(!m.x && !m.y);
+    }
+    void ties(){
+        constexpr int r=6,c=8;
+        auto plans=std::make_unique<Plans>();
+        View hint;
+        hint.valid=hint.translation=hint.guide=true;
+        hint.model.p[0]=-12;
+        auto choose=[&](int mode){
+            j.mode=mode;
+            for(int y=0;y<ny;y++)for(int x=0;x<nx;x++)
+                state->fine[y][x]=plans->middle.adjusted[y][x]=Move{x==c-1?20:-12,0,0};
+            plans->collect(state->fine,r,mode);
+            plans->finalize(j,r,hint);
+            return plans->p[r][c];
+        };
+        assert(!choose(54).prefer_main);
+        hint.guide=false;
+        assert(!choose(55).prefer_main);
+        hint.guide=true;
+        hint.model.p[0]=20;
+        assert(!choose(55).prefer_main);
+        hint.model.p[0]=-12;
+        plans->middle.screened[r][c]=true;
+        assert(!choose(55).prefer_main);
+        plans->middle.screened[r][c]=false;
+        Plan p=choose(55);
+        assert(p.layers && p.dual && p.prefer_main && p.main.x==-12 && p.second.x==20);
+        // Both vectors explain a 32-pixel repeat perfectly. Only the
+        // phase distinguishes them. Use an interior and a clamped strip.
+        for(int i=0;i<size;i++){
+            a[i]=texture(i%32,0);
+            b[i]=texture((i+12)%32,0);
+        }
+        for(int x:{0,c*32,W-32}){
+            constexpr int offset=15;
+            int pos=x+offset;
+            auto render=[&](){
+                synth<1,true,true,true,true>(j,x,0,1,p);
+                assert(out[pos]>>24==255);
+                return out[pos];
+            };
+            p.prefer_main=false;
+            assert(render()==a[pos-10]);
+            p.prefer_main=true;
+            assert(render()==a[pos+6]);
+            uint32_t saved=b[pos-6];
+            b[pos-6]^=0x00ffffff;
+            // If only the alternate matches, it wins unconditionally.
+            assert(render()==a[pos-10]);
+            b[pos-6]=saved;
+            b[pos+10]^=0x00ffffff;
+            assert(render()==a[pos+6]);
+            b[pos+10]^=0x00ffffff;
+        }
+    }
+};
+}
+int main(){
+    PairTest t;
+    t.shift(13,-3,8,0);
+    t.shift(-33,17,-32,16);
+    t.shift(-104,0,24,0); // Wrong horizontal period.
+    t.shift(192,64,192,64);
+    t.shift(-192,-64,-192,-64);
+    t.reject();
+    t.parallax(-17,0,-9,0);
+    t.parallax(24,-6,12,-3);
+    t.parallax(18,6,9,3);
+    t.ties();
+    std::printf("%dx%d translation, parallax and exact layer ties passed\n",W,H);
+}
