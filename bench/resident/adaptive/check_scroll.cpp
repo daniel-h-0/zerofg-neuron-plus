@@ -1,0 +1,121 @@
+// Exact colors can repeat at the stationary taps and at the moving ones.
+// Check the translated answer directly against a third rendering.
+#ifdef NDEBUG
+#error Run this check with assertions enabled
+#endif
+#include "bands.h"
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <memory>
+#include <vector>
+
+using namespace zr;
+using namespace zr::adaptive;
+namespace {
+using Pixels32=std::vector<uint32_t>;
+static constexpr int size=W*H;
+static uint8_t* plane(Pixels32& p){return reinterpret_cast<uint8_t*>(p.data());}
+
+static uint32_t texel(int x,int y){
+    unsigned v=unsigned(x+256)/5*0x37620441u+unsigned(y+128)/7*0x45303191u;
+    v^=v>>16;v*=0x85ebca6bu;
+    return v&0x20000000u?0xfffbeeaeu:0xff0b1c31u;
+}
+static void make(Pixels32& p,int u,int v){
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++)p[y*W+x]=texel(x-u,y-v);
+}
+static int reverse_tasks(void(*fn)(void*,int,int),void* ctx,int n){
+    for(int i=n;i-->0;)fn(ctx,i,0);
+    return 0;
+}
+static void panel(Pixels32& p){
+    for(int y=13;y<21;y++)for(int i=1;i<117;i++)p[y*W+i]=0xff2f9071;
+}
+static void translate(int dx,int dy,int factor,bool hud,bool reuse){
+    Pixels32 a(size),b(size),expected(3*size,17),seen(3*size,17);
+    make(a,0,0);
+    make(b,dx,dy);
+    if(hud){panel(a);panel(b);}
+    auto st=std::make_unique<State>();
+    Job j{st.get(),plane(a),plane(b),plane(expected),0,53,2,false};
+    j.later[0]=j.dest+2*bytes;j.later[1]=j.dest+bytes;
+    Work w{j,nullptr,factor-1};
+    // Force the seed here to include displacements outside the ordinary
+    // checkerboard. The complete pipeline is tested separately.
+    for(auto& row:st->coarse)for(auto& m:row)
+        m={8*rnd(dx,8),8*rnd(dy,8),0};
+    if(diff(dx,0)>192 || diff(dy,0)>64){
+        for(auto& row:st->coarse)for(auto& m:row){
+            if(diff(dx,0)>192)m.x=dx<0?-192:192;
+            if(diff(dy,0)>64)m.y=dy<0?-64:64;
+        }
+    }
+    assert(!w.separate(reverse_tasks));
+    assert(w.scroll.active && w.scroll.dx==dx && w.scroll.dy==dy);
+    assert(!w.needs_plans() && !j.cut && !w.camera.valid);
+    for(int k=0;k<draw_tasks;k++)w.render(k);
+    for(int n=1;n<factor;n++){
+        int u=dx*n/factor,v=dy*n/factor;
+        auto* p=reinterpret_cast<uint32_t*>(j.output(n-1));
+        int ties=0;
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            int loc=y*W+x;
+            if(hud && y>=13 && y<21 && x>=1 && x<117){
+                assert(p[loc]==a[loc]);
+                continue;
+            }
+            if(hud && y<21+diff(dy,0))continue;
+            if((unsigned(x-u)>=W || unsigned(y-v)>=H) &&
+               (unsigned(x-u+dx)>=W || unsigned(y-v+dy)>=H))continue;
+            uint32_t target=texel(x-u,y-v);
+            ties+=a[loc]==b[loc] && a[loc]!=target;
+            assert(p[loc]==target);
+        }
+        assert(ties>size/20);
+    }
+    std::vector<uint8_t> local(Bands::storage,0x5b);
+    j.dest=plane(seen);j.later[0]=j.dest+2*bytes;j.later[1]=j.dest+bytes;
+    Bands bands{w,local.data(),j,reuse};
+    assert(!bands.execute([](Bands::Stage stage,auto fn,void* ctx,int n){
+        assert(stage==Bands::Copy || stage==Bands::Shift || stage==Bands::Draw);
+        return reverse_tasks(fn,ctx,n);
+    }));
+    assert(expected==seen && !j.first_row && j.dest==plane(seen));
+}
+static void decisions(){
+    Pixels32 a(size),b(size),out(3*size);
+    make(a,0,0);make(b,-24,0);
+    auto s=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    Job j{s.get(),plane(a),plane(b),plane(out),0,53,2,false};
+    Work w{j,levels.get(),2};
+    w.run();
+    assert(w.scroll.active && w.scroll.dx==-24 && !w.scroll.dy);
+    assert(!w.separate([](auto,void*,int){return 19;})); // already fitted
+    w.prepared();
+    assert(!w.scroll.active);
+    assert(w.separate([](auto,void*,int){return 19;})==19);
+    assert(!w.scroll.active);
+    Scroll test;
+    // The exact displacement is no longer divisible by three.
+    make(b,-23,0);
+    assert(!test.find(j,2,reverse_tasks) && !test.active);
+    // Opposing velocities across a vertical split.
+    make(b,-24,0);
+    for(int y=0;y<H;y++)for(int x=0;x<W/3;x++)b[y*W+x]=texel(x-24,y);
+    assert(!test.find(j,2,reverse_tasks) && !test.active);
+    b=a;j.b=plane(b);
+    w.run();
+    assert(!w.scroll.active && w.kind==Pair::Same);
+}
+}
+int main(){
+    decisions();
+    translate(-22,0,2,true,true);
+    translate(0,-39,3,false,false);
+    translate(36,12,4,false,true);
+    translate(-200,72,4,false,false);
+    translate(200,-72,4,false,true);
+    std::printf("%dx%d integer translation and overlay checks passed\n",W,H);
+}

@@ -100,7 +100,7 @@ struct Bands {
             // Ordinary warps stay inside 54 lines. The visibility check
             // can reach 125 on a two-layer tile. If its upper input lies
             // outside the window, read the mapped reals for this group.
-            if(!b.w.sheets.active && !b.w.projected && b.w.job.first_row && y<before*32 && retained_mode(b.source.mode)){
+            if(!b.w.fitted() && b.w.job.first_row && y<before*32 && retained_mode(b.source.mode)){
                 const int x0=(task%tasks_per_row)*group;
                 for(int x=x0;x<x0+group;x++){
                     const auto& p=b.w.plans->p[row][x];
@@ -131,7 +131,7 @@ struct Bands {
         // mapping above the window. Leave enough local rows for the
         // primary warp. At the bottom reserve the actual pixel reach
         // of refinement before rounding to a whole number of tiles.
-        const bool flat=w.sheets.active || w.projected;
+        const bool flat=w.fitted();
         // A fitted pair skips local voting. The two-layer renderer
         // reserves its foreground reach. A longer projection tap uses
         // the original mapping if it extends outside the copied rows.

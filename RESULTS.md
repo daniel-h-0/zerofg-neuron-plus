@@ -193,6 +193,23 @@ The outer columns compare untimed [paired sequence captures](docs/validation.md#
 
 For the scrolling check, modes 48 and 52 produced identical RGB in all 13,920 intermediate images across both SuperTux recordings ([second recording](https://commons.wikimedia.org/wiki/File:SuperTux_level_1_all_coins_run.webm)), ×2 through ×4 and both resolutions. These clips helped refine the scroll test. On [Guacamelee! by DrinkBox Studios](https://commons.wikimedia.org/wiki/File:Guacamelee!_STCE_B-roll_gameplay.webm), a separate check at 720p, one of 6,894 generated images changed. Mean absolute RGB error increased by 0.035 on that image. Matching an older version leaves its existing errors intact.
 
+### Fast turns and flat scrolling
+
+[Modes 53 and 54](docs/algorithm.md#scrolling-and-large-turns) address different failure cases. Mode 53 checks a whole-pixel displacement across the image. Mode 54 also looks for larger camera movement when the original fit leaves too much unexplained.
+
+| Starting at Solarium frame 816 | Turnip | Scalar 52 | Hexagon 54 | Warm pair, 52 → 54 |
+| --- | ---: | ---: | ---: | ---: |
+| 720p ×2 | 49.68 | 95.36 | 95.36 | 3.56 → 3.60 ms |
+| 720p ×3 | −13.97 | 28.82 | 89.26 | 6.63 → 5.63 ms |
+| 720p ×4 | −59.81 | −17.56 | 85.26 | 8.04 → 6.78 ms |
+| 1080p ×4 | −99.78 | −43.04 | 81.26 | 15.46 → 12.15 ms |
+
+These are the same one-second, 16-region CGVQM-5 comparisons as above. The metric can give a negative score. In separate timing runs at ×4, mean absolute RGB error on the 24 generated images from 33 source frames fell from **17.43 to 4.46** at 720p and from **19.94 to 5.35** at 1080p. Warm medians include transfer and synchronization. At 1080p the 95th percentile with 54 was 16.33 ms. Turnip here is the ReallyZero renderer on the same driver version.
+
+Across **7,348** intermediate images on two other 720p recordings, Xonotic Trident v1 00 and Red Eclipse Octavus v1 00 from the same archive, mean absolute RGB error fell from 5.345 to 4.346. The outer eighth on each side improved from 6.308 to 5.084. Of these images, 1,068 gained more than one level in mean error and three lost more than one. All three losses coincided with a sudden stop. These are other environments, with nearly the same recorded camera rotations as Solarium and Institute. The test changes appearance much more than motion.
+
+Mode 54 matched 52 across all 43,233 generated images from both SuperTux runs, Guacamelee! and [FEZ by Polytron](https://commons.wikimedia.org/wiki/File:FEZ_trial_gameplay_HD.webm) at 720p, with SuperTux also tested at 1080p. The exact-color scrolling check did not fire on any of those recordings. On Frosted Fields at frame 720, ×4, Turnip scored 69.76 to 64.57 for both 52 and 54. On a separate synthetic pixel-art scroll with a changing label, 54 reduced 720p ×4 error from 9.34 to 0.71 at a cost of 1.00 ms per pair. Its effects on uncompressed pixel art and on compressed recordings deserve separate tests.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

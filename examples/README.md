@@ -162,16 +162,18 @@ With the example clips above, use [footage.cpp](footage.cpp) to compare the came
 ```sh
 g++ -std=c++17 -O3 -ffp-contract=off -pthread examples/footage.cpp -o build/footage
 for clip in 1405 1416; do
-    build/footage score 4 1 234 48 50 51 52 < "build/turns/s$clip" > "build/turns/score-$clip.csv"
+    build/footage score 4 1 234 48 50 51 52 53 54 < "build/turns/s$clip" > "build/turns/score-$clip.csv"
 done
 ```
 
 Supply consecutive RGBA8 frames on standard input. The default size is 1280×720. For 1920×1080 compile with `-DRESIDENT_HEIGHT=1080`. Use the right build for your data. Raw files carry no dimensions or frame rate. Modes start at 43.
 
 * `score 4 1 234` runs four host workers, takes every pair at each of ×2, ×3 and ×4, and uses the intermediate frames only for scoring. A hop of 3 in place of 1 takes every third pair within each factor. The first mode is the baseline. Each mode produces 60 rows for a 33-frame clip with all three factors and hop 1.
-* `scan 4 1 1234 52` inspects the estimator on these gaps plus adjacent real frames. It skips synthesis. Phase 0, cut −1 and zero error counts mark unscored rows.
-* `generate 4 52` accepts **only** the spaced real frames on standard input and emits the three generated RGBA8 frames per pair in time order. For a full-reference video metric, interleave them with the exact input frames and align with the hidden originals. End the sequence at the last complete pair.
+* `scan 4 1 1234 54` inspects the estimator on these gaps plus adjacent real frames. It skips synthesis. Phase 0, cut −1 and zero error counts mark unscored rows.
+* `generate 4 54` accepts **only** the spaced real frames on standard input and emits the three generated RGBA8 frames per pair in time order. For a full-reference video metric, interleave them with the exact input frames and align with the hidden originals. End the sequence at the last complete pair.
 
 In the score CSV, `frame` is the zero-based index of the first endpoint. The target is `frame + phase`. Divide `abs` by three times the number of pixels for RGB MAE. The `edge` sum covers the outer eighth on either side and `center` covers the central quarter. Divide each by a quarter of the full denominator. `large` counts pixels with at least one RGB error of 64 or more. `changed` counts RGB pixels differing from the first mode, independent of ground truth.
 
 Check `valid` for a fit passing validation, `guide` for its use in early refinement and `projected` for whole-image synthesis. Shape codes 0, 1, 2 and 3 identify general, perspective, Panini and equidistant fits. Parameters can be present for rejected fits. Treat a valid shape as a motion hypothesis.
+
+For mode 53 or later, check `scroll`, `scroll_x` and `scroll_y` for a separately validated whole-pixel translation. These displacements span the entire source pair. In the `s1416` example, a gap of four should report (−36, 0) with no camera fit and zero RGB error. [The example check](check.sh) verifies this on all three gaps. [The camera test](../bench/resident/adaptive/check_view.cpp) also renders a faster diagonal turn in both directions and compares the middle image to a separately rendered view.

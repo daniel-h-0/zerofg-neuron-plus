@@ -7,6 +7,8 @@
 #include "envelope.h"
 #include "view.h"
 #include "project.h"
+#include "scroll.h"
+#include "turn.h"
 
 namespace zr::adaptive {
 inline int camera_cost(Partial d){
@@ -52,6 +54,7 @@ struct Work {
     Sheets sheets{};
     Envelope line{};
     View camera{};
+    Scroll scroll{};
     bool projected=false;
     void prepare_row(int j){ shrink8(job,levels,j,local_levels); }
     void prepared(){
@@ -65,6 +68,7 @@ struct Work {
         sheets={};
         line.valid=false;
         camera={};
+        scroll={};
         projected=false;
     }
     void compare(int j){
@@ -81,7 +85,8 @@ struct Work {
             memset(job.s->fine,0,sizeof(job.s->fine));
         }
     }
-    bool moving() const {return kind==Pair::Motion && !sheets.active && !projected;}
+    bool fitted() const {return sheets.active || projected || scroll.active;}
+    bool moving() const {return kind==Pair::Motion && !fitted();}
     void search_row(int j){
         auto& a=levels[job.src&1];
         auto& b=levels[(job.src+1)&1];
@@ -95,10 +100,20 @@ struct Work {
     template<class Run>
     int separate(Run run){
         if(job.mode<43 || !moving())return 0;
+        if(job.mode>=53){
+            int rc=scroll.find(job,count,run);
+            if(rc)return rc;
+            if(scroll.active){
+                for(auto& row:job.s->fine)for(auto& v:row)v={scroll.dx,scroll.dy,0};
+                return 0;
+            }
+        }
         int rc=sheets.find(job,count,run);
         if(!rc && job.mode>=48 && !sheets.active && sheets.palette)
             rc=line.find(job,sheets.detail,run);
         if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
+        if(!rc && job.mode>=54 && !sheets.active && !line.valid && Turn::needed(job,camera))
+            rc=Turn(levels,job.src&1).find(job,camera,run);
         if(!rc && camera.valid){
             // If the original cut check may need the unmodified fine
             // field, defer camera suggestions to the later voting pass.
@@ -163,6 +178,7 @@ struct Work {
     }
     void render(int k){render_at(k,nullptr);}
     void render_at(int k,const Job* source){
+        if(scroll.active){scroll.draw(job,source,count,k);return;}
         if(projected){
             Project{camera}.render(job,source,count,k);
             return;

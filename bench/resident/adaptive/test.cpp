@@ -308,6 +308,11 @@ extern "C" int main(int argc,char** argv) {
         if(mode==33)w.count=1;
         if(mode==34)w.count=2;
         w.searched();
+        if(mode>=54){
+            Turn window(e,0);
+            for(int k=0;k<View::jobs;k++)Turn::match(&window,k,0);
+            fprintf(out,"center %08x %d\n",hash(window.row,sizeof(window.row)),window.still);
+        }
         w.separate_serial();
         if(w.moving())for(int j=0;j<ny;j++)w.refine(j);
         w.refined();
@@ -323,6 +328,8 @@ extern "C" int main(int argc,char** argv) {
 #endif
             w.plan_all();
         }
+        if(mode>=53)
+            fprintf(out,"scroll %d %d %d\n",int(w.scroll.active),w.scroll.dx,w.scroll.dy);
         if(mode>=50){
             auto& v=w.camera;
             fprintf(out,"view %d %d %d %d",int(v.valid),int(v.guide),int(w.projected),int(v.continuity));

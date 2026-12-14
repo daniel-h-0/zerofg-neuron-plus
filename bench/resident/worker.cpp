@@ -201,7 +201,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
             if(rc)return rc;
         }
         mark(2);
-        bool fitted=work.sheets.active || work.projected;
+        bool fitted=work.fitted();
         if(s->band && (work.needs_plans() || (fitted && !job.cut))){
             int prep=0;
             Bands bands{work,s->band,job,s->scroll};

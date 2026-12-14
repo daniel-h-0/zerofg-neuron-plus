@@ -155,6 +155,58 @@ void check_flat(bool layers){
     w.run();
     assert(!w.camera.valid && !w.projected && !j.cut && base==out);
 }
+// Rotate about an axis in the image plane. The middle view is an
+// independent, unrotated render. Both components of the center motion
+// exceed the simultaneous search reach of an ordinary 32-pixel tile.
+void diagonal(Bytes& a,float angle,float f){
+    const float c=std::cos(angle),s=std::sin(angle);
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+        float u=x+.5f-W/2,v=y+.5f-H/2;
+        float m=.8f*u+.6f*v,n=.8f*v-.6f*u;
+        float k=1/(c-m/f*s),along=(m*c+f*s)*k;
+        float px=.8f*along-.6f*n*k,py=.6f*along+.8f*n*k;
+        put(a,x,y,hash(int(std::floor(px/19)),int(std::floor(py/21))));
+    }
+}
+void check_diagonal(){
+    Bytes a(bytes),b(bytes),ref(bytes),out(bytes);
+    const float focal=W*.385f,angle=.116f;
+    diagonal(a,angle,focal);diagonal(b,-angle,focal);diagonal(ref,0,focal);
+    auto state=std::make_unique<State>();
+    auto grid=std::make_unique<Eighth[]>(2);
+    auto plan=std::make_unique<Plans>();
+    Job j{state.get(),a.data(),b.data(),out.data(),0,53,2,false};
+    Work w{j,grid.get(),1,false,plan.get()};
+    auto error=[&](){
+        long long sum=0;
+        for(int i=0;i<bytes;i++)sum+=diff(ref[i],out[i]);
+        return sum;
+    };
+    w.run();
+    auto base=error();
+    j.mode=54;
+    for(int direction:{1,-1}){
+        w.run();
+        auto& q=w.camera;
+        float expect=direction*focal*std::tan(angle*2);
+        std::printf("turn %d %d (%.2f %.2f) target %.2f residual %.3f base %lld error %lld\n",
+                    int(q.valid),w.projected,q.model.p[0],q.model.p[1],expect,q.ratio,base,error());
+        assert(q.valid && w.projected && !j.cut && !w.needs_plans());
+        assert(std::abs(q.model.p[0]-.8f*expect)<4 && std::abs(q.model.p[1]-.6f*expect)<4);
+        assert(error()*3<base);
+        std::swap(j.a,j.b);
+    }
+    View empty;
+    Turn t(grid.get(),0);
+    for(int stop:{1,2,3}){
+        int n=0;
+        assert(t.find(j,empty,[&](auto fn,void* ctx,int tasks){
+            if(++n==stop)return 26;
+            return reverse_tasks(fn,ctx,tasks);
+        })==26);
+        assert(!empty.valid);
+    }
+}
 void check_turn(){
     Bytes a(bytes),b(bytes),ref(bytes),out(bytes);
     turn(a,.023f);turn(b,-.023f);turn(ref,0);
@@ -281,6 +333,7 @@ int main(){
     check_flat(false);
     check_flat(true);
     check_turn();
+    check_diagonal();
     for(int n=1;n<=3;n++)for(int sign:{1,-1})check_window(n,sign,n!=2,true);
     check_window(3,1,true,false);
     std::printf("%dx%d camera, scrolling, cuts and rolling bands passed\n",W,H);

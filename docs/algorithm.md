@@ -92,6 +92,16 @@ The coefficient ratio for an ideal horizontal perspective turn is approximately 
 
 [Compare a controlled turn with a scroll](../examples/README.md#compare-camera-turns-and-flat-scrolling) or [inspect a recorded sequence](../examples/README.md#score-a-sequence).
 
+### Scrolling and large turns
+
+[Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. If the displacement does not divide evenly in both directions, this shortcut cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
+
+The renderer reads both original images directly. A repeated color may match equally well at rest and in motion. Check where the *unshifted* endpoint pixels would land under the proposed translation. Agreement on a moving path can break this tie. Disagreement can protect a fixed label. At a diagonal corner both checks can land off screen, so a missing check alone cannot force a stationary pixel.
+
+A fast diagonal turn can put even the center outside the usual vertical search. When large moves are widespread and the first fit is weak, mode 54 tries a [second initialization](../bench/resident/adaptive/turn.h). It matches a 12×12 patch at one eighth resolution, testing both axes out to ±160 screen pixels at 720p or ±208 at 1080p. Sparse samples around the center rank possible roll and perspective terms. Refinement and validation then use the existing quarter-resolution images. A candidate must win on those checks to displace an accepted model. Local matches retain their ordinary bounds.
+
+Constant velocity is still an assumption. A sudden stop near the end of a turn can make a geometrically accurate prediction arrive late. A periodic texture can also make two different shifts look equally plausible. Neither case can always be resolved from two endpoints.
+
 ## Mode guide
 
 Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). The branches below describe this revision. For a useful comparison, hold input frames, factor, device and driver fixed.
@@ -117,6 +127,8 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 50 | Tries a camera prediction during local matching and voting on top of 48. | Test rapid changes of view and foreground motion. |
 | 51 | Also renders directly from a strong fit. | Check peripheral detail and stationary overlays. |
 | 52 | Also checks individual tiles on less certain fits. | Compare mixed motion and time against 51. |
+| 53 | Recognizes exact integer scrolling before trying a camera fit. | Compare pixel art, repeating tiles and anchored labels. |
+| 54 | Extends the camera search when even the center moves quickly. | Check combined yaw and pitch, fast stops and edit detection. |
 
 ## Why 1080p uses a different schedule
 
