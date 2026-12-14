@@ -219,6 +219,48 @@ void check_meter(){
     w.run();
     assert(w.kind==Pair::Same && !w.overlay && !w.camera.valid && again==a);
 }
+// A far patch agrees exactly at the center but is unrelated to the
+// rest of the image. Check that the same scan retains the closer turn.
+void check_decoy(){
+    Bytes a(bytes),b(bytes),out(bytes);
+    const float focal=W*.385f,angle=.116f;
+    diagonal(a,angle,focal);diagonal(b,-angle,focal);
+    auto state=std::make_unique<State>();
+    auto grid=std::make_unique<Eighth[]>(2);
+    auto plan=std::make_unique<Plans>();
+    Job j{state.get(),a.data(),b.data(),out.data(),0,60,2,false};
+    Work w{j,grid.get(),1,false,plan.get()};
+    prepare(w);
+    constexpr int dx=-50,dy=Turn::extra,half=Turn::half;
+    for(int y=-half;y<half;y++){
+        const auto* l=grid[0].row(eh/2+y-dy/2)+ew/2-dx/2-half;
+        auto* r=grid[1].y[eh/2+y+dy/2]+128+ew/2+dx/2-half;
+        std::copy_n(l,2*half,r);
+    }
+    for(int order:{0,1,2}){
+        Turn test(grid.get(),0);
+        View q;
+        int count=0;
+        auto run=[&](auto fn,void* ctx,int tasks){
+            if(tasks==int(std::size(test.options))){
+                count++;
+                if(order==2 && count==2)return 67;
+            }
+            if(order)return reverse_tasks(fn,ctx,tasks);
+            for(int i=0;i<tasks;i++)fn(ctx,i,0);
+            return 0;
+        };
+        int rc=test.find(j,q,run);
+        if(order==2){
+            assert(rc==67 && count==2 && !q.valid);
+            continue;
+        }
+        auto decoy=test.row[Turn::extra+dy];
+        float expect=focal*std::tan(2*angle);
+        assert(!rc && count==2 && decoy.cost==0 && decoy.x==dx);
+        assert(q.valid && std::abs(q.model.p[0]-.8f*expect)<4 && std::abs(q.model.p[1]-.6f*expect)<4);
+    }
+}
 void check_diagonal(){
     Bytes a(bytes),b(bytes),ref(bytes),out(bytes);
     const float focal=W*.385f,angle=.116f;
@@ -569,6 +611,7 @@ int main(){
     check_flat(true);
     check_turn();
     check_diagonal();
+    check_decoy();
     check_meter();
     for(int n=1;n<=3;n++)for(int sign:{1,-1})check_window(n,sign,n!=2,true);
     check_window(3,1,true,false);

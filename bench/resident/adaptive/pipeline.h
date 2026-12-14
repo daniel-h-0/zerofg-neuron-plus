@@ -115,8 +115,8 @@ struct Work {
         if(!rc && job.mode>=48 && !sheets.active && sheets.palette)
             rc=line.find(job,sheets.detail,run);
         if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
-        // A weak diagonal fit can mask a better wide, single-axis turn.
-        if(!rc && job.mode>=54 && (!camera.paired || camera.ratio>=.36f) &&
+        // A second center measurement can resolve a weak coupled fit.
+        if(!rc && job.mode>=54 &&
            !sheets.active && !line.valid && Turn::needed(job,camera))
             rc=Turn(levels,job.src&1).find(job,camera,run);
         if(!rc && job.mode>=55 && !sheets.active && !line.valid && !camera.valid)

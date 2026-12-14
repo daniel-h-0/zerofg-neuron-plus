@@ -21,6 +21,7 @@ struct Turn : View {
     static_assert(extra%2==0 && extra<64 && half+extra/2<eh/2);
     bool beyond=false;
     Move row[2*extra+1]{};
+    Move local[jobs]{};
     int still=0,extended=0;
 
     // In every row, lane l compares the first source at x-l to
@@ -64,11 +65,13 @@ struct Turn : View {
             report(x,sum);
         }
     }
-    void center(int v){
+    void center(int v,Move& near){
         Move best{0,v,1<<28};
         auto consider=[&](int x,int sum){
             if(sum<best.cost)best={x,v,sum};
             if(!x && !v)still=sum;
+            if(beyond && sum<near.cost && diff(x,0)<=radius && diff(v,0)<=radius)
+                near={x,v,sum};
         };
         if(beyond)scan<-60,60>(v,eh/2-half-(v>>1),consider);
         else scan<-radius,radius>(v,eh/2-half-(v>>1),consider);
@@ -77,12 +80,17 @@ struct Turn : View {
     static void match(void* ptr,int slot,int){
         auto& t=*static_cast<Turn*>(ptr);
         int n=t.beyond?extra:radius;
-        for(int y=slot-n;y<=n;y+=jobs)t.center(y);
+        Move best{0,0,1<<28};
+        for(int y=slot-n;y<=n;y+=jobs)t.center(y,best);
+        t.local[slot]=best;
     }
     bool seed(){
         Move best{0,0,still};
         int n=beyond?extra:radius;
         for(int i=extra-n;i<=extra+n;i++)if(row[i].cost<best.cost)best=row[i];
+        return valid_seed(best);
+    }
+    bool valid_seed(Move best){
         if(still<400 || best.cost*10>=still*8 || diff(best.x,0)+diff(best.y,0)<6)return false;
         model.p[0]=8*best.x;model.p[1]=8*best.y;
         return true;
@@ -266,7 +274,7 @@ struct Turn : View {
         return 0;
     }
     static bool needed(const Job& j,const View& target){
-        if(target.valid && target.ratio<.32f)return false;
+        if(target.valid && target.ratio<(j.mode>=60?.24f:.32f))return false;
         int moving=0,large=0;
         constexpr int n=(nx/2)*((ny+1)/2);
         for(int y=0;y<ny;y+=2)for(int x=y/2%2;x<nx;x+=2){
@@ -300,10 +308,29 @@ struct Turn : View {
                 if(rc || improved)return rc;
             }
         }
-        if(!ready)return 0;
+        // An unrelated patch can be the cheapest center match
+        // in the extended region. Check the winner on the full grid.
+        // If it fails, the ordinary candidate is still available
+        // from those same loads. Resolve ties in scanline order.
+        bool distant=ready && (absf(model.p[0])>8*radius || absf(model.p[1])>8*radius);
+        if(ready && (rc=refine(j,target,run)))return rc;
+        if(!beyond || (ready && !distant) || (target.valid && target.ratio<.32f))return 0;
+        Move best{0,0,still};
+        for(const auto& m:local)if(m.cost<best.cost || (m.cost==best.cost && m.y<best.y))best=m;
+        static_cast<View&>(*this)=View{};
+        beyond=false;
+        for(auto& option:options)option=Pick{};
+        if(!valid_seed(best))return 0;
+        return refine(j,target,run);
+    }
+    template<class Run>
+    int refine(const Job& j,View& target,Run run){
+        int rc=0;
         if((rc=run(test,this,11)))return rc;
         curvature();
-        model.oblique=beyond;
+        // The perpendicular correction assumes the camera turns
+        // about a fixed direction. Keep the general fit for large roll.
+        model.oblique=beyond && absf(model.p[3])<.02f*W;
         Batch b{j,model};
         for(int k=0;k<18;k++){
             b.k=k<5?1:k<9?2:k;

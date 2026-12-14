@@ -732,13 +732,10 @@ struct View {
             int rc=trial.oblique(j,run,sparse);
             if(rc)return rc;
             if(trial.valid){
-                // A noisy wide yaw can look diagonal if both axes
-                // share a single focal length. On a weak, mostly
-                // horizontal fit let the ordinary solver test its
-                // independent cross term (including Pannini).
-                auto p=trial.model.p;
-                if(trial.ratio>.28f && absf(p[4])<2*absf(p[0]) &&
-                   absf(p[5])<.33f*absf(p[4])){
+                // A weak coupled fit can explain a roll or a wide
+                // lens badly. Test the ordinary independent cross
+                // terms before making the choice for the whole pair.
+                if(trial.ratio>.24f){
                     View other;
                     rc=other.fit(j,run,sparse,false,false);
                     if(rc)return rc;

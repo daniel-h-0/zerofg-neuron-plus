@@ -463,6 +463,53 @@ paths now use the same stored mask, including with uneven times.
 These are offline results. Cost on a device, pacing and gameplay
 quality still need separate tests.
 
+### A false match on a fast turn
+
+In a 720p Xonotic recording the strongest center match was 184 pixels
+right and 272 down. It belonged to a different part of the scene.
+The original mode 60 discarded a much better nearby candidate.
+Keeping both during the same search brought midpoint RGB error down
+from 12.692 to 2.433. Mode 59 scored 2.430. The
+[camera regression](bench/resident/adaptive/check_view.cpp)
+plants a distant match in a procedural example, varies the order in
+which jobs run and checks an interrupted retry.
+
+We sampled four separate 13-frame windows from each of 40 recording
+and resolution combinations. Each window supplies 23 generated
+images across ×2, ×3 and ×4. The engine sees only the real endpoints.
+The same 3,680 images were used for diagnosis and retesting.
+
+| Version | Mean RGB error | Worst increase over 59 |
+| --- | ---: | ---: |
+| 59 | 5.63972 | — |
+| 60 before the retry | 5.64746 | 10.262 |
+| 60 with the retry and tighter projection checks | 5.62767 | 0.198 |
+
+Against 59, 521 images improved, 185 worsened and 2,974 tied in
+mean RGB error. The rare large change matters more here than the
+mean. Four additional windows per case gave 3,680 disjoint images
+from the same sources. Mean error fell from 5.932 to 5.922. Here
+542 images improved, 243 worsened and 2,895 tied. The largest
+increase was 0.820. These are development samples from 38 recordings.
+Only two of the 40 cases used 1080p.
+
+In a separate side-scrolling control, modes 59 and 60 returned the
+same motion decisions for all 9,635 native pairs and for the same
+pairs after a compression round trip. This scan stopped before
+drawing. It supports the decision to keep simple scrolling separate
+from the projection path.
+
+The functional v73 simulation of the revised Xonotic pair matched
+all eight scalar camera coefficients. The first and last quarter
+images matched exactly. At the midpoint 24 pixels differed, with one
+large error. The same projected coordinate rounded to adjacent
+sixteenths of a pixel. At (940, 127) the largest difference between
+the two sampled colors was 7 in the scalar renderer and 8 in the
+worker. That crossed the threshold for preserving a stationary detail.
+The worker kept a gray pixel where the reference was nearly black.
+The peak difference between implementations was 46. Alpha, the
+source checksums and the output guards all passed.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

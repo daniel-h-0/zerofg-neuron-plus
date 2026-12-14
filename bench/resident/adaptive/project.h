@@ -414,7 +414,9 @@ struct Project {
     // pixels and the best flat explanation. The restricted models
     // have fewer degrees of freedom than the general fit.
     bool strong()const{
-        if(view.paired)return true;
+        // With independently moving objects a plausible fit can
+        // still be a poor replacement for the entire local field.
+        if(view.paired)return view.continuity && view.ratio<.45f && view.relative<.67f;
         if(view.ratio<.27f && view.relative<.46f)return true;
         if(view.ratio<.20f && view.relative<.52f)return true;
         if(view.model.shape && view.ratio<.245f && view.relative<.56f)return true;
