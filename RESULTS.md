@@ -510,6 +510,38 @@ The worker kept a gray pixel where the reference was nearly black.
 The peak difference between implementations was 46. Alpha, the
 source checksums and the output guards all passed.
 
+### Sharing projection work across a row
+
+In a pure pitch turn, each column at a given height shares a vertical
+displacement. Its horizontal displacement is proportional to the
+column coordinate. Reusing those terms inside one worker task reduced
+the cycles for a synthetic 147° horizontal field of view, frames 4 to
+8 at ×4. Each entry is a whole pair in millions of simulated v73
+cycles, including the three generated images.
+
+| Height | First in the run | Earlier projector | Shared row terms |
+| --- | --- | ---: | ---: |
+| 720 | Earlier | 11.632 | 9.493 |
+| 720 | Shared | 11.630 | 9.485 |
+| 1080 | Earlier | 25.891 | 21.260 |
+| 1080 | Shared | 25.869 | 20.969 |
+
+Both paths used the same mode 60 estimator, four workers and the same
+binary within each run. The reverse 1080p run used a fresh build.
+The three output hashes agreed between the two paths and with the host
+in all four runs. A 151° yaw control at 720p took 9.635 to
+9.432 million cycles in the first order and 9.597 to 9.452 million
+in reverse. These measurements cover a small number of synthetic
+camera moves. Device speed and display pacing remain open.
+
+Reordering the arithmetic can change rounding. A separate host sweep
+covered five sequences at ×2, ×3 and ×4, with 300 generated images at
+each resolution. The two versions made the same camera and cut decisions.
+RGB changed at 283 of 276,480,000 pixel positions at 720p and 5,172 of
+622,080,000 at 1080p. Peak channel differences were 7 and 17 out of 255.
+The largest mean absolute RGB difference on any image was 0.00628.
+Alpha stayed identical.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

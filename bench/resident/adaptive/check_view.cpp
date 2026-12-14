@@ -446,17 +446,24 @@ void check_shift(){
     assert(rendered==512);
 }
 
-// Compare the expansion used by the fast yaw code with independently
-// splitting, interpolating and sharpening the offsets. Include negative
-// coordinates, where integer division alone rounds the wrong way.
+// Check the packed offsets against the original cubic expression.
+// Include negative coordinates and fractions that round to a carry.
+int cubic(int v){
+    int n=v<0?(v-15)/16:v/16,f=v-n*16;
+    return 16*n+(f*f*(24-f)+(f<8?64:63))/128;
+}
 void strips(){
     using P=Project;
     for(int n=-77;n<=77;n++)for(int d=-440;d<=440;d+=3){
-        P::Four a(n,n+d),b(-n,d-n);
-        auto both=P::Quarters::from({0,n,-n},{0,n+d,d-n});
+        int base=n<0?W-32:32;
+        auto both=P::Quarters::from({base,n,-n},{base,n+d,d-n});
+        int shift=d<0?(d-2)/4:(d+2)/4;
         for(int k=0;k<4;k++){
-            auto u=a.at(k,b),v=both.tap[k];
-            assert(u.x==v.x && u.y==v.y && u.fx==v.fx && u.fy==v.fy);
+            int delta=(k>=2?d:0)+(k%2?shift:-shift);
+            auto v=both.tap[k];
+            assert(v.fx>=0 && v.fx<16 && v.fy>=0 && v.fy<16);
+            assert(16*(v.x-base)+v.fx==cubic(n+delta));
+            assert(16*v.y+v.fy==cubic(-n+delta));
         }
     }
     Model m;
@@ -483,6 +490,48 @@ void pitch_trace(){
                 float dx=x/z-x,dy=(y*std::cos(t*turn)+focal*std::sin(t*turn))/z-y;
                 assert(std::abs(a.x+a.fx/16.f-dx)<.07f);
                 assert(std::abs(a.y+a.fy/16.f-dy)<.07f);
+            }
+        }
+    }
+}
+
+// Reuse the same row of the same model across neighboring tiles.
+// Exercise transitions between densities and a partial final strip.
+void pitch_rows(){
+    using P=Project;
+    auto state=std::make_unique<State>();
+    Job j{state.get(),nullptr,nullptr,nullptr,0,60,2,false};
+    for(int sign:{1,-1})for(int count=1;count<=3;count++){
+        Model m;
+        m.shape=Model::Pitch;
+        m.p[1]=sign*(W*.048f);
+        m.p[5]=sign*(W*.24f);
+        uint32_t times[]={0,0x070du,0x0d0211u,0xfe7801ffu};
+        assert(j.schedule.set(times[count],count));
+        for(int y:{0,32,H/64*32,(ny-1)*32}){
+            int end=low(y+32,H);
+            P::PitchSteps table;
+            for(int stride:{16,16,8,4,4,8,16}){
+                table.prepare(j,m,count,y,end,stride);
+                for(int r=y;r<end;r+=stride){
+                    float py=View::coord(r+low(end-r,stride)/2-H/2);
+                    for(int s=0;s<count;s++){
+                        auto& row=table.cache[(r-y)/stride][s];
+                        float t=j.schedule.time(count,s);
+                        for(int x:{0,W/2,W-32})for(int offset:{8,16,24}){
+                            float px=View::coord(x+offset-W/2);
+                            auto check=[&](P::Pitch::Tap tap,float f){
+                                auto ref=P::Step(px,py,m).tap(x,f);
+                                auto fast=tap.at(x,px);
+                                int u=cubic(ref.x*16+ref.fx),v=cubic(ref.y*16+ref.fy);
+                                // The two formulas can round on opposite sides
+                                // of a sixteenth. Sharpening doubles some steps.
+                                assert(diff(u,16*fast.x+fast.fx)<=2 && diff(v,16*fast.y+fast.fy)<=2);
+                            };
+                            check(row.a,-t);check(row.b,1-t);
+                        }
+                    }
+                }
             }
         }
     }
@@ -603,6 +652,7 @@ int main(){
     algebra();
     strips();
     pitch_trace();
+    pitch_rows();
     starting_point();
     trajectory();
     check_axis();

@@ -24,25 +24,21 @@ struct Project {
     struct Offset {
         int x,y,fx,fy;
         Offset(int base,int u,int v){
-            x=Envelope::divides(u);y=Envelope::divides(v);
-            fx=u-16*x;fy=v-16*y;x+=base;
+            static_assert((-1>>4)==-1 && (-1&15)==15);
+            x=base+(u>>4);y=v>>4;
+            fx=u&15;fy=v&15;
         }
         static Offset parts(int u,int v){
-            static_assert((-1>>4)==-1);
-            Offset o(0,0,0);
-            o.x=u>>4;o.y=v>>4;o.fx=u&15;o.fy=v&15;
-            return o;
+            return {0,u,v};
+        }
+        // Cubic smoothstep on sixteenths, rounded toward the center
+        // on ties. Keep negative samples on the lower integer tap.
+        static int smooth(int u){
+            constexpr unsigned char lut[16]={0,0,1,1,3,4,5,7,8,9,11,12,13,15,15,16};
+            return (u&~15)+lut[u&15];
         }
         void sharpen(){
-            // Cubic smoothstep reduces blur without overshoot. Only
-            // use it when the whole frame supports the projection.
-            auto adjust=[](int& n,int& f){
-                // Round half steps toward the center to keep opposite
-                // displacements exact mirrors of one another.
-                f=(f*f*(24-f)+(f<8?64:63))>>7;
-                if(f==16){n++;f=0;}
-            };
-            adjust(x,fx);adjust(y,fy);
+            *this=parts(smooth(16*x+fx),smooth(16*y+fy));
         }
         // Reserve the next row and column for cached bilinear taps,
         // even for an integer sample. A band touching the image border
@@ -113,12 +109,13 @@ struct Project {
             dv=(v*s+y*a+u*r+x*b)/W-k*v;
             theta2=4.f/(W*W)*(h[4]*h[0]+h[5]*h[1]+h[3]*h[3]);
         }
-        float rate(float t)const{
+        static float multiply(float t,float k,float theta2){
             // tan(t*theta) / (t*tan(theta)) to second order.
             float correction=1-(1-t*t)*theta2*(1.f/3);
             float denominator=1-t*k*correction;
             return t*16*correction/(denominator>.25f?denominator:.25f);
         }
+        float rate(float t)const{return multiply(t,k,theta2);}
         Offset tap(int base,float t)const{
             if(model.shape==View::Model::Panini || model.shape==View::Model::Equidistant){
                 float a,b;
@@ -189,18 +186,23 @@ struct Project {
     // A linear expansion of two unsharpened anchor coordinates in
     // sixteenths of a pixel. Four samples cost two evaluations of the
     // camera model. Keep the rounding symmetric about each anchor.
+    struct Four {
+        int z[4];
+        Four(int a,int b){
+            int d=rnd(b-a,4);
+            z[0]=Offset::smooth(a-d);z[1]=Offset::smooth(a+d);
+            z[2]=Offset::smooth(b-d);z[3]=Offset::smooth(b+d);
+        }
+        Offset at(int i,const Four& other)const{
+            return Offset::parts(z[i],other.z[i]);
+        }
+    };
     struct Quarters {
         Offset tap[4];
-        static Offset advance(Offset o,int u,int v){
-            return {o.x,o.fx+u,16*o.y+o.fy+v};
-        }
-        static Quarters from(Offset left,Offset right){
-            int dx=rnd(16*(right.x-left.x)+right.fx-left.fx,4);
-            int dy=rnd(16*(right.y-left.y)+right.fy-left.fy,4);
-            Quarters q{{advance(left,-dx,-dy),advance(left,dx,dy),
-                         advance(right,-dx,-dy),advance(right,dx,dy)}};
-            for(auto& o:q.tap)o.sharpen();
-            return q;
+        static Quarters from(const Offset& a,const Offset& b){
+            Four u(a.x*16+a.fx,b.x*16+b.fx);
+            Four v(a.y*16+a.fy,b.y*16+b.fy);
+            return {{u.at(0,v),u.at(1,v),u.at(2,v),u.at(3,v)}};
         }
         bool local(int row,int end,int first)const{
             // Every component is monotonic after the expansion and
@@ -489,24 +491,24 @@ struct Project {
         return true;
     }
     void four(const Job& window,const Job* source,int x,int y,int end,
-              int slot,int part,Quarters a,Quarters b)const{
+              int slot,int part,const Quarters& left,const Quarters& right)const{
+        if(!overlay)return quarter_strip(window,source,x,y,end,slot,part,left,right);
         // Replacing a projected source with an off-screen sentinel
         // invalidates the monotonic bound used by quarter_strip. Check
         // every pair independently if any of the four sources is hidden.
-        if(overlay){
-            bool masked=false;
-            for(int i=0;i<4;i++)
-                masked|=visible_pair(*overlay,y,end,8*i+4,a.tap[i],b.tap[i]);
-            if(masked){
-                for(int i=0;i<4;i++){
-                    auto& l=a.tap[i];auto& r=b.tap[i];
-                    bool here=l.local(y,end,window.first_row) && r.local(y,end,window.first_row);
-                    write(source && !here?*source:window,x,y,end,slot,part,l,r,8*i,8);
-                }
-                return;
+        auto a=left,b=right;
+        bool masked=false;
+        for(int i=0;i<4;i++)
+            masked|=visible_pair(*overlay,y,end,8*i+4,a.tap[i],b.tap[i]);
+        if(masked){
+            for(int i=0;i<4;i++){
+                auto& l=a.tap[i];auto& r=b.tap[i];
+                bool here=l.local(y,end,window.first_row) && r.local(y,end,window.first_row);
+                write(source && !here?*source:window,x,y,end,slot,part,l,r,8*i,8);
             }
+            return;
         }
-        quarter_strip(window,source,x,y,end,slot,part,a,b);
+        quarter_strip(window,source,x,y,end,slot,part,left,right);
     }
     static void quarter_strip(const Job& window,const Job* source,int x,int y,int end,
                               int slot,int part,const Quarters& a,const Quarters& b){
@@ -538,23 +540,6 @@ struct Project {
         }
         int shift(float y)const{return nearest(scale*y);}
     };
-    struct Four {
-        int z[4];
-        // In sixteenths, sharpen then split each displacement. Keep
-        // negative coordinates on the lower side of the integer tap.
-        static int smooth(int u){
-            constexpr unsigned char lut[16]={0,0,1,1,3,4,5,7,8,9,11,12,13,15,15,16};
-            return (u&~15)+lut[u&15];
-        }
-        Four(int a,int b){
-            int d=rnd(b-a,4);
-            z[0]=smooth(a-d);z[1]=smooth(a+d);
-            z[2]=smooth(b-d);z[3]=smooth(b+d);
-        }
-        Offset at(int i,const Four& other)const{
-            return Offset::parts(z[i],other.z[i]);
-        }
-    };
     struct Arc {
         Column a,b;
         Four x;
@@ -579,6 +564,97 @@ struct Project {
             }
         }
     }
+    void pair_lines(const Job& window,const Job* source,int x,int y,int end,int slot,int part,bool narrow,
+                    Offset a,Offset b,Offset c,Offset d)const{
+        if(overlay){
+            visible_pair(*overlay,y,end,narrow?8:16,a,b);
+            if(narrow)visible_pair(*overlay,y,end,24,c,d);
+        }
+        // The camera can reach far outside the usual motion limits.
+        // Use the resident originals if any tap escapes this window.
+        auto fits=[&](const Offset& v){return v.local(y,end,window.first_row);};
+        bool external=source && !(fits(a) && fits(b) && (!narrow || (fits(c) && fits(d))));
+        const Job& j=external?*source:window;
+#ifdef __hexagon__
+        if(narrow && a.interior(y,end,H-1) && b.interior(y,end,H-1) &&
+           c.interior(y,end,H-1) && d.interior(y,end,H-1)){
+            paired(j,x,y-j.first_row,end-j.first_row,slot,part,a,b,c,d);
+            return;
+        }
+#endif
+        // On HVX the first call writes a full vector. An optional
+        // second call replaces its upper half within this same task.
+        write(j,x,y,end,slot,part,a,b,0,narrow?16:32);
+        if(narrow)write(j,x,y,end,slot,part,c,d,16,16);
+    }
+    // During pitch a row has one vertical shift and a horizontal
+    // shift proportional to x. All columns in it share the rate.
+    struct Pitch {
+        float u,du,v,k,theta;
+        Pitch(float y,const View::Model& m){
+            float a=m.p[5];
+            u=y*a;du=m.p[1]*a/W;
+            v=m.p[1]+y*u;
+            k=2.f/W*u;theta=4.f/(W*W)*(a*m.p[1]);
+        }
+        // The projective denominator depends on y only. Substituting
+        // u = xyq and v = ty + yyq in Step gives du = x*ty*q/W, dv = 0.
+        struct Tap {
+            float coeff;
+            int y;
+            int column(int base,float col)const{return 16*base+nearest(coeff*col);}
+            Offset at(int base,float col)const{return Offset::parts(Offset::smooth(column(base,col)),y);}
+            Quarters four(int base,float l,float r)const{
+                Four u(column(base,l),column(base,r));
+                return {{Offset::parts(u.z[0],y),Offset::parts(u.z[1],y),
+                          Offset::parts(u.z[2],y),Offset::parts(u.z[3],y)}};
+            }
+        };
+        Tap tap(float t)const{
+            float rate=Step::multiply(t,k,theta);
+            return {rate*(u+t*du),Offset::smooth(nearest(rate*v))};
+        }
+    };
+    struct PitchSteps {
+        struct Row {Pitch::Tap a,b;};
+        // One instance per draw task. The model, output schedule and
+        // tile row stay fixed. Only the vertical interval affects this
+        // table as the sampling density changes from tile to tile.
+        int spacing=0;
+        Row cache[32/4][outputs];
+        void prepare(const Job& window,const View::Model& m,int count,int y,int end,int height){
+            if(spacing==height)return;
+            spacing=height;
+            int row=0;
+            for(int v=y;v<end;v+=height,row++){
+                int h=low(height,end-v);
+                Pitch line(coord(v+h/2-H/2),m);
+                for(int slot=0;slot<count;slot++){
+                    float t=window.schedule.time(count,slot);
+                    cache[row][slot]={line.tap(-t),line.tap(1-t)};
+                }
+            }
+        }
+    };
+    void pitch_tile(const Job& window,const Job* source,int count,int x,int y,int last,
+                    Density grid,PitchSteps& steps)const{
+        bool narrow=grid.width<32;
+        float left=coord(x+(narrow?8:16)-W/2),right=coord(x+24-W/2);
+        steps.prepare(window,view.model,count,y,last,grid.height);
+        int row=0;
+        for(int v=y;v<last;v+=grid.height,row++)for(int slot=0;slot<count;slot++){
+            const auto& pair=steps.cache[row][slot];
+            int end=low(last,v+grid.height);
+            int part=phase(window,count,slot);
+            if(grid.width==8){
+                four(window,source,x,v,end,slot,part,pair.a.four(x,left,right),pair.b.four(x,left,right));
+            }else{
+                auto a=pair.a.at(x,left),b=pair.b.at(x,left);
+                auto c=narrow?pair.a.at(x,right):a,d=narrow?pair.b.at(x,right):b;
+                pair_lines(window,source,x,v,end,slot,part,narrow,a,b,c,d);
+            }
+        }
+    }
     void strip_pair(const Job& window,const Job* source,int count,int x,int y,
                     int end,int height,bool narrow,bool full,bool quarter=false) const{
         float cy=coord(y+height/2-H/2);
@@ -597,26 +673,7 @@ struct Project {
                 a.sharpen();b.sharpen();
                 if(narrow){c.sharpen();d.sharpen();}
             }
-            if(overlay){
-                visible_pair(*overlay,y,end,narrow?8:16,a,b);
-                if(narrow)visible_pair(*overlay,y,end,24,c,d);
-            }
-            // The camera can reach far outside the usual motion limits.
-            // Use the resident originals if any tap escapes this window.
-            auto fits=[&](const Offset& v){return v.local(y,end,window.first_row);};
-            bool external=source && !(fits(a) && fits(b) && (!narrow || (fits(c) && fits(d))));
-            const Job& j=external?*source:window;
-#ifdef __hexagon__
-            if(narrow && a.interior(y,end,H-1) && b.interior(y,end,H-1) &&
-               c.interior(y,end,H-1) && d.interior(y,end,H-1)){
-                paired(j,x,y-j.first_row,end-j.first_row,slot,part,a,b,c,d);
-                continue;
-            }
-#endif
-            // On HVX the first call writes a full vector. An optional
-            // second call replaces its upper half within this same task.
-            write(j,x,y,end,slot,part,a,b,0,narrow?16:32);
-            if(narrow)write(j,x,y,end,slot,part,c,d,16,16);
+            pair_lines(window,source,x,y,end,slot,part,narrow,a,b,c,d);
         }
     }
     // A strongly supported object can move differently from the view.
@@ -683,6 +740,7 @@ struct Project {
     unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k) const{
         int row=k/(nx/group),i0=k%(nx/group)*group;
         unsigned done=0;
+        PitchSteps steps;
         for(int i=i0;i<i0+group;i++){
             int x=i*32,y=row*32;
             if(plans && !use(window,plans->p[row][i],x,y))continue;
@@ -704,6 +762,10 @@ struct Project {
                     }
                 }
                 auto grid=Density::choose(view.model,cx,cy);
+                if(view.model.shape==View::Model::Pitch){
+                    pitch_tile(window,source,count,x,y,end,grid,steps);
+                    continue;
+                }
                 if(grid.width==8 && view.model.shape==View::Model::Perspective){
                     column(window,source,count,x,y,end,grid.height);
                     continue;
