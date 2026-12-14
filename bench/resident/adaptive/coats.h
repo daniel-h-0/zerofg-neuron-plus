@@ -35,10 +35,22 @@ struct Coats {
     // Keep a bounded set of frequent adjacent colors. Exact matching and
     // the independent validation phase decide whether to use them.
     static void popular(const uint8_t* img,ColorCount* best){
+#ifdef __hexagon__
+        // A scalar gather directly from the shared inputs is expensive.
+        // Stage exactly the same 64 strips (8 KiB) on this worker's stack.
+        // Keep voting order and eligibility unchanged, even on sparse art.
+        static_assert(tile*4==sizeof(V));
+        alignas(128) V strips[checks];
+        for(int i=0;i<checks;i++)strips[i]=load(img+index(i));
+#endif
         ColorCount bins[16];
         int n=0;
         for(int i=0;i<checks;i++){
+#ifdef __hexagon__
+            auto* row=reinterpret_cast<const uint8_t*>(&strips[i]);
+#else
             auto* row=img+index(i);
+#endif
             for(int x=0;x<32;x+=4){
                 auto c=word(row+x*4);
                 if(c!=word(row+x*4+4))continue;
