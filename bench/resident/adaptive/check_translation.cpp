@@ -120,6 +120,93 @@ struct PairTest {
         refine_row<4,true,0,true,true>(j,1,0,nx,hint);
         for(auto m:state->fine[1])assert(!m.x && !m.y);
     }
+    void local(){
+        // A small object moves down seven pixels. Stationary detail and
+        // a ten-pixel pan win the two population votes around it.
+        constexpr int c=10,r=7;
+        auto plans=std::make_unique<Plans>();
+        auto& f=plans->middle.adjusted;
+        auto& raw=state->fine;
+        View hint;
+        hint.valid=hint.translation=hint.guide=true;
+        hint.model.p[0]=-10;
+        Move object{0,7,495};
+        make(a,0,0);
+        make(b,object.x,object.y);
+        for(int y=0;y<ny;y++)for(int x=0;x<nx;x++)
+            raw[y][x]=f[y][x]={x%3==0?-10:0,0,100};
+        raw[r][c]=f[r][c]=object;
+        auto choose=[&](int mode){
+            j.mode=mode;
+            plans->collect(raw,r,mode);
+            plans->finalize(j,r,hint);
+            return plans->p[r][c];
+        };
+        Plan old=choose(55);
+        assert(old.layers && !distance(old.main,{}) && !distance(old.second,{-10,0,0}));
+        hint.guide=false;
+        assert(choose(56).layers);
+        hint.guide=true;
+        hint.translation=false;
+        assert(choose(56).layers);
+        hint.translation=true;
+        Plan keep=choose(56);
+        assert(!keep.layers && !keep.dual && !keep.bracket && !keep.prefer_main);
+        assert(!distance(keep.main,object) && keep.main.cost==object.cost);
+        plans->middle.screened[r][c]=true;
+        assert(distance(choose(56).main,object));
+        plans->middle.screened[r][c]=false;
+
+        // A clipped window must not treat the tile itself or a diagonal as
+        // an independent neighbor. One genuine adjacent match is enough.
+        for(int x:{0,nx-1})for(int y:{0,ny-1}){
+            int i=x?x-1:1,k=y?y-1:1;
+            f[y][x]=f[k][i]=object;
+            assert(!local_wins(j,x,y,f,old));
+            f[y][i]={1,7,0};
+            assert(local_wins(j,x,y,f,old));
+            f[y][i]={};
+            f[k][x]={0,6,0};
+            assert(local_wins(j,x,y,f,old));
+        }
+        // Full and rebased inputs must give the same evidence.
+        int first=r*32-64;
+        Job band=j;
+        band.a+=first*pitch;
+        band.b+=first*pitch;
+        band.first_row=first;
+        assert(local_wins(band,c,r,f,old));
+        auto reject=[&](Move m){
+            make(b,m.x,m.y);
+            raw[r][c]=f[r][c]=m;
+            assert(!local_wins(j,c,r,f,old));
+        };
+        reject({0,7,4097});    // Inconsistent with the original search.
+        reject({0,1,0});       // Too close to a population vote.
+        reject({119,-45,0});   // A far copy of the same motif.
+        reject({-20,0,0});     // Extrapolating a repeating horizontal pattern.
+        // A weak two-tone match is enough inside one tile. Beyond
+        // it, even an exact local match needs stronger counterevidence.
+        auto stripes=[&](int d,int contrast){
+            raw[r][c]=f[r][c]={0,d,0};
+            for(int y=0;y<H;y++){
+                for(int x=0;x<W;x++){
+                    auto at=[&](int v){return 0xff000000u|uint32_t((v&2)?contrast:0);};
+                    a[y*W+x]=at(y);b[y*W+x]=at(y-d);
+                }
+            }
+            return local_wins(j,c,r,f,old);
+        };
+        assert(stripes(30,20));
+        assert(!stripes(34,20));
+        assert(stripes(34,40));
+        raw[r][c]=f[r][c]=object;
+        make(a,0,0);
+        make(b,0,0);
+        assert(!local_wins(j,c,r,f,old));
+        make(b,-10,0);
+        assert(!local_wins(j,c,r,f,old));
+    }
     void ties(){
         constexpr int r=6,c=8;
         auto plans=std::make_unique<Plans>();
@@ -188,5 +275,6 @@ int main(){
     t.parallax(24,-6,12,-3);
     t.parallax(18,6,9,3);
     t.ties();
-    std::printf("%dx%d translation, parallax and exact layer ties passed\n",W,H);
+    t.local();
+    std::printf("%dx%d translation, parallax, local motion and exact layer ties passed\n",W,H);
 }

@@ -108,6 +108,8 @@ int main(){
         compare(55,2,0,k);
         compare(55,3,0xfe7f01ffu,k);
         compare(55,2,0x00040105u,k);
+        compare(56,3,0,k);
+        compare(56,2,0x00040105u,k);
         compare(52+k%3,3,0x04030105u,k);
     }
     std::printf("%dx%d two-stage plans, scene decisions and independent slots passed\n",W,H);

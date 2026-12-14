@@ -5,13 +5,57 @@
 #include "midpoint.h"
 
 namespace zr::adaptive {
+// Two popular velocities can belong to the scrolling background and a
+// static overlay. A smaller object in this tile may follow neither.
+// Use only pre-vote measurements, and keep both votes on ambiguous taps.
+inline bool local_wins(const Job& j,int x,int y,const Field& adjusted,const Plan& p){
+    Move m=adjusted[y][x];
+    int da=distance(m,p.main),db=distance(m,p.second);
+    int nearest=low(da,db);
+    if(nearest<2 || nearest>64 || m.cost>4096)return false;
+    // Repeating textures often produce a distant copy on the same line
+    // as the two votes. Do not extrapolate along that line. One pixel
+    // of slack allows for the quantized displacements.
+    int span=distance(p.main,p.second);
+    int cross=(p.main.x-p.second.x)*(m.y-p.main.y)-(p.main.y-p.second.y)*(m.x-p.main.x);
+    if(da+db>span && diff(cross,0)<=span)return false;
+
+    // A correction found only by the midpoint pass needs support from
+    // another adjusted tile. Do not count the tile itself on a border.
+    if(distance(m,j.s->fine[y][x]) &&
+       !(x && distance(m,adjusted[y][x-1])<=1) &&
+       !(x+1<nx && distance(m,adjusted[y][x+1])<=1) &&
+       !(y && distance(m,adjusted[y-1][x])<=1) &&
+       !(y+1<ny && distance(m,adjusted[y+1][x])<=1))return false;
+
+    // All three candidates get the same 128 midpoint samples. The
+    // local estimate also retains its search cost including motion bias.
+    // A displacement over one tile from both votes can lock onto a
+    // different copy of a repeated texture. Require a larger margin
+    // then. All costs are sums of absolute channel differences.
+    auto a=middle_taps(j,32*x,32*y,p.main);
+    auto b=middle_taps(j,32*x,32*y,p.second);
+    auto local=middle_taps(j,32*x,32*y,m);
+#ifdef __hexagon__
+    V z=Q6_V_vzero();
+    alignas(128) int cost[32];
+    reduce(a,b,local,z,z,z,z,z,cost);
+    int voted=low(cost[0],cost[4]),center=high(cost[8],m.cost);
+#else
+    int voted=low(a,b),center=high(local,m.cost);
+#endif
+    return nearest>32 ? 4*center+4096<voted : 2*center+1024<voted;
+}
+
 struct Plans {
     Plan p[ny][nx];
     Midpoints middle;
     void collect(const Field& field,int row,int mode=0) {
-        choose_row<2>(field,row,p[row]);
-        if(vote_radius(mode)==4)choose_row<4>(field,row,p[row]);
-        else if(vote_radius(mode)==3)choose_row<3>(field,row,p[row]);
+        if(vote_radius(mode)==3)choose_row<3>(field,row,p[row]);
+        else{
+            choose_row<2>(field,row,p[row]);
+            if(vote_radius(mode)==4)choose_row<4>(field,row,p[row]);
+        }
     }
     // The two votes can run at different barriers. The first writes
     // p with raw motion and this one merges the adjusted consensus.
@@ -22,7 +66,6 @@ struct Plans {
         const bool translated=job.mode>=55 && camera.translation && camera.guide;
         const Move hint=translated?camera.motion(0,0):Move{};
         Plan adjusted[nx];
-        choose_row<2>(middle.adjusted,row,adjusted);
         choose_row<3>(middle.adjusted,row,adjusted);
         for(int x=0;x<nx;x++){
             // Prefer the background vote where the original candidates
@@ -39,6 +82,10 @@ struct Plans {
                 }
                 v.layers=false;
                 if(!v.second.x && !v.second.y)v.dual=false;
+            }
+            if(job.mode>=56 && translated && v.layers){
+                auto local=middle.adjusted[row][x];
+                if(local_wins(job,x,row,middle.adjusted,v))v={local,{},false,false,false};
             }
             v.prefer_main=(hint.x||hint.y) && v.layers && v.dual && !distance(v.main,hint);
             p[row][x]=v;

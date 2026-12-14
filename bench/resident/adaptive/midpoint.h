@@ -82,9 +82,9 @@ inline Move middle_best(const Job& j,int x,int y,const Move* moves,Move best,Mov
 // Adjacent tiles often offer the same motion. The first occurrence
 // wins every tie. Drop later copies before touching either full-size
 // source and preserve the order of all distinct candidates.
-template<int N>
-inline Move screen_choice(const Job& j,int x,int y,const Move (&moves)[N]){
-    static_assert(N==5 || N==8);
+template<int N,bool Masked,int Size>
+inline Move distinct_choice(const Job& j,int x,int y,const Move (&moves)[Size]){
+    static_assert(N<=Size && (N==5 || N==6 || N==8));
     Move best{0,0,0x7fffffff};
 #ifdef __hexagon__
     alignas(128) int scores[32];
@@ -101,7 +101,7 @@ inline Move screen_choice(const Job& j,int x,int y,const Move (&moves)[N]){
         const auto v=pick[k];
         // At zero motion the stationary test can only cap a cost of
         // zero, so skip the two extra loads on that path.
-        if(!v.x && !v.y)return middle_taps<false>(j,x,y,v);
+        if(!Masked || (!v.x && !v.y))return middle_taps<false>(j,x,y,v);
         return middle_taps<true>(j,x,y,v);
     };
     // One fold per level leaves either four or eight words per
@@ -123,7 +123,7 @@ inline Move screen_choice(const Job& j,int x,int y,const Move (&moves)[N]){
     }
     return best;
 #else
-    return middle_best<N,false,true>(j,x,y,moves,best);
+    return middle_best<N,false,Masked>(j,x,y,moves,best);
 #endif
 }
 
@@ -188,7 +188,7 @@ inline Move screen_match(const Job& j,int x,int y,Move adjusted){
     const auto& f=j.s->fine;
     Move initial[8]={f[y][x],adjusted,{},f[y][high(0,x-1)],f[y][low(nx-1,x+1)],
                      f[high(0,y-1)][x],f[low(ny-1,y+1)][x],j.s->coarse[y][x]};
-    Move best=screen_choice(j,x*32,y*32,initial);
+    Move best=distinct_choice<8,true>(j,x*32,y*32,initial);
     // Try the immediate coarse neighborhood independent of its winner.
     // The original luma search can have followed the stationary stroke.
     for(int step=8;step;step/=2){
@@ -248,15 +248,17 @@ struct Midpoints {
         for(int x=i0;x<end;x++){
             int l=high(0,x-1),r=low(x,nx-1);
             Move trial[6]={f[a][l],f[a][r],f[b][l],f[b][r],{}};
+            bool occluded=(j.mode>=40 || camera.valid) &&
+                (screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r]);
+            int u=x*32-16,v=y*32-16;
             if(camera.valid){
                 trial[5]=camera.motion(x*32,y*32);
-                bool occluded=screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r];
-                corner[y][x]=occluded?
-                    middle_best<6,false,true>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff}):
-                    middle_best<6,false>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
-            }else if(j.mode>=40 && (screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r]))
-                corner[y][x]=middle_best<5,false,true>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
-            else corner[y][x]=middle_best<5,false>(j,x*32-16,y*32-16,trial,{0,0,0x7fffffff});
+                corner[y][x]=occluded?distinct_choice<6,true>(j,u,v,trial):
+                                      distinct_choice<6,false>(j,u,v,trial);
+            }else{
+                corner[y][x]=occluded?distinct_choice<5,true>(j,u,v,trial):
+                                      distinct_choice<5,false>(j,u,v,trial);
+            }
         }
     }
 };

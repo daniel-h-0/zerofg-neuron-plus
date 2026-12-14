@@ -355,11 +355,54 @@ __attribute__((noinline)) inline void layer_rows(const Job& j,int x,int y0,int y
         *reinterpret_cast<V*>(j.output(k)+at)=visible(oa,ob,da,db,rgb,d,first,second,cost);
     }
 }
+// When the primary motion is zero, every phase uses the real pixels
+// here. Both visibility probes and the primary support are invariant.
+// Keep the moving second prediction separate at each requested time.
+template<int Count>
+__attribute__((noinline)) inline void fixed_primary(const Job& j,int x,int y0,int y1,const Checks* q){
+    V zero=Q6_V_vzero(),gap=Q6_V_vsplat_R(20);
+    for(int y=y0;y<y1;y++){
+        const int line=y*pitch,at=line+4*x;
+        V a=*reinterpret_cast<const V*>(j.a+at),b=*reinterpret_cast<const V*>(j.b+at);
+        V d=sad(a,b),nearby=support(d);
+        V da=sad(a,load(j.b+(line+q[0].to)));
+        V db=sad(b,load(j.a+(line+q[0].from)));
+        auto useB=Q6_Q_and_QQ(Q6_Q_vcmp_eq_VwVw(da,zero),Q6_Q_vcmp_gt_VwVw(db,gap));
+        auto useA=Q6_Q_and_QQ(Q6_Q_vcmp_eq_VwVw(db,zero),Q6_Q_vcmp_gt_VwVw(da,gap));
+        V save=Q6_V_vmux_QVV(useA,a,b);
+        // First cost and stationary cost are both d. Visibility
+        // therefore requires d > 20, regardless of the phase.
+        auto occluded=Q6_Q_and_QQ(Q6_Q_vcmp_gt_VwVw(d,gap),Q6_Q_or_QQ(useA,useB));
+        auto changed=Q6_Q_vcmp_gt_VwVw(d,zero);
+#pragma clang loop unroll(full)
+        for(int k=0;k<Count;k++){
+            int t=phase(j,Count,k);
+            V s=lerp(a,b,t),error;
+            V v=q[k].other.predict(j,y,t,error);
+            auto near=Q6_Q_vcmp_gt_VwVw(nearby,add(support(error),gap));
+            auto strong=Q6_Q_vcmp_gt_VwVw(d,add(error,Q6_V_vsplat_R(24)));
+            auto hit=Q6_Q_vcmp_eq_VwVw(error,zero);
+            auto alt=Q6_Q_and_QQ(changed,Q6_Q_or_QQ(hit,Q6_Q_or_QQ(near,strong)));
+            V out=Q6_V_vmux_QVV(alt,protect(v,s,d,error),s);
+            // With d > 20 an exact alternate always wins. If it won,
+            // the visibility rule needs error > 4. If it lost then
+            // error > 0 and the chosen cost is already above 20.
+            auto allow=Q6_Q_or_QQ(Q6_Q_not_Q(alt),Q6_Q_vcmp_gt_VwVw(error,Q6_V_vsplat_R(4)));
+            *reinterpret_cast<V*>(j.output(k)+at)=Q6_V_vmux_QVV(Q6_Q_and_QQ(occluded,allow),save,out);
+        }
+    }
+}
 template<int Count,bool Dual>
 inline bool layers(const Job& j,int x,int y0,int y1,const Sample* primary,const Plan& p){
     Checks q[Count]{};
     for(int k=0;k<Count;++k){
         if(!inside(primary[k],y0,y1) || !q[k].bind(x,phase(j,Count,k),y0,y1,p))return false;
+    }
+    if constexpr(Dual && Count>1){
+        if(j.mode>=29 && !p.main.x && !p.main.y && !p.prefer_main){
+            fixed_primary<Count>(j,x,y0,y1,q);
+            return true;
+        }
     }
 #pragma clang loop unroll(disable)
     for(int k=0;k<Count;++k){

@@ -192,7 +192,10 @@ static bool choice_check(const Job& j){
             seq[i].cost=900-i;
         }
         auto all=middle_best<N,false,true>(j,x,y,seq,{0,0,0x7fffffff});
-        auto few=screen_choice(j,x,y,seq);
+        auto few=distinct_choice<N,true>(j,x,y,seq);
+        if(all.cost!=few.cost || distance(all,few))return false;
+        all=middle_best<N,false,false>(j,x,y,seq,{0,0,0x7fffffff});
+        few=distinct_choice<N,false>(j,x,y,seq);
         if(all.cost!=few.cost || distance(all,few))return false;
     }
     return true;
@@ -224,6 +227,58 @@ static bool step_check(const Job& j){
 }
 #endif
 
+#ifdef __hexagon__
+// Compare the fused stationary path to separate phase renders. Check the
+// output of every lane before the next trial overwrites it. Place the
+// forward and reverse probes on different rows, including one-sided
+// visibility and residuals immediately around the strict thresholds.
+template<int Count>
+static bool primary_check(State& s,uint8_t* a,unsigned schedule){
+    auto b=a+4*bytes;
+    Job j{&s,a,b,a+bytes,0,29,2,false};
+    j.later[0]=a+3*bytes;
+    j.later[1]=a+2*bytes;
+    if(!j.schedule.set(schedule,Count))return false;
+    constexpr int x=256,y=32,at=y*pitch+4*x;
+    const int gaps[]={0,1,4,5,19,20,21,23,24,25,64,129};
+    unsigned seed=37;
+    for(int trial=0;trial<48;trial++){
+        int sign=(trial&1)?-1:1;
+        Plan p{{},{sign*(68+trial),sign*(12+trial%5),0},true,true,false};
+        Checks q[Count]{};
+        for(int k=0;k<Count;k++)
+            if(!q[k].bind(x,phase(j,Count,k),y,y+1,p))return false;
+        auto pixel=[](uint8_t* ptr,int v){
+            ptr[0]=uint8_t(v);ptr[1]=43;ptr[2]=113;ptr[3]=255;
+        };
+        for(int i=0;i<32;i++){
+            seed=seed*1664525+1013904223;
+            int gap=gaps[(i+trial)%12],offset=y*pitch+4*i;
+            for(int k=0;k<Count;k++){
+                // Very early and late phases may coincide with a real
+                // pixel or its probe. Write those real samples last.
+                int z=gaps[((seed>>4)+k)%12];
+                pixel(a+offset+q[k].other.a,96);
+                pixel(b+offset+q[k].other.b,96+z);
+            }
+            pixel(a+at+4*i,16);
+            pixel(b+at+4*i,16+gap);
+            pixel(b+offset+q[0].to,16+((seed&1)?0:64));
+            pixel(a+offset+q[0].from,16+gap+((seed&2)?0:64));
+        }
+        uint8_t expected[Count][128];
+        for(int k=0;k<Count;k++){
+            int t=phase(j,Count,k);
+            layer_rows<false,false,true>(j,x,y,y+1,location<true>(x,t,{}),q[k],k,t,false);
+            memcpy(expected[k],j.output(k)+at,128);
+            memset(j.output(k)+at,0x5a,128);
+        }
+        fixed_primary<Count>(j,x,y,y+1,q);
+        for(int k=0;k<Count;k++)if(memcmp(expected[k],j.output(k)+at,128))return false;
+    }
+    return true;
+}
+#endif
 extern "C" int main(int argc,char** argv) {
     if(argc!=3)return 1;
 #ifdef __hexagon__
@@ -273,14 +328,20 @@ extern "C" int main(int argc,char** argv) {
     auto a=static_cast<uint8_t*>(allocate(5*bytes));
     if(!a || !s || !rule_check(a,a+4*bytes))return 7;
     if(!panel_check(*s,a)){printf("panel mismatch\n");return 11;}
+#ifdef __hexagon__
+    if(!primary_check<2>(*s,a,0) || !primary_check<3>(*s,a,0) ||
+       !primary_check<2>(*s,a,0x00fe01ffu) || !primary_check<3>(*s,a,0xfe7f01ffu)){
+        printf("stationary layer mismatch\n");return 12;
+    }
+#endif
     FILE* f=fopen(argv[1],"rb");
     FILE* out=fopen(argv[2],"wb");
     if(!s || !e || !a || !f || !out || fread(a,1,5*bytes,f)!=5*bytes)return 3;
     memset(s,0,sizeof(State));
     Job job{s,a,a+4*bytes,a+bytes,0,10,2,false};
 #ifdef __hexagon__
-    if(!choice_check<5>(job) || !choice_check<8>(job)){
-        printf("masked choice mismatch\n");return 10;
+    if(!choice_check<5>(job) || !choice_check<6>(job) || !choice_check<8>(job)){
+        printf("distinct choice mismatch\n");return 10;
     }
     if(!step_check(job)){printf("masked step mismatch\n");return 8;}
 #endif

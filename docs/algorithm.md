@@ -104,6 +104,12 @@ Mode 55 adds [a translation check](../bench/resident/adaptive/translation.h) aft
 
 The resulting shift competes with local motion. It cannot authorize whole-frame projection or override the cut decision. A tile can instead select a slower layer, using an extra half-speed starting point in the fine search. When two moving layers both match a pixel exactly, the renderer favors the local majority only if the translation also agrees with it. This can distinguish two shifts one tile period apart, where the foreground looks right at both endpoints but jumps midway through a scroll.
 
+Mode 56 checks a specific failure in those scenes. Imagine a sprite dropping seven pixels while the map moves ten pixels left. A neighborhood vote can choose the map and the stationary overlay, overlooking the sprite entirely. When the translation guided refinement, [a local check](../bench/resident/adaptive/overlap.h) compares all three motions at the same 128 samples. It only changes a tile if its own estimate beats both popular motions by a wide margin. The shifted grid and fixed-overlay protection still run.
+
+A midpoint correction needs either the original match or a neighboring tile to back it up. The check rejects small differences and extensions along the same line as the two votes. Beyond 32 pixels from both votes it requires more evidence, since a repeated pattern can align with the wrong copy. The decision uses the same two images at every requested phase. An accepted movement still gets its own sample positions for each phase.
+
+The Hexagon worker shares the comparisons for the nested 5×5 and 7×7 votes. It preserves the original raster order to resolve ties. Identical shifted-grid candidates are scored once. Where the primary layer is stationary and the other is moving, a batch can reuse the stationary support and visibility probes. Both trajectories and their final blend are evaluated at the requested times.
+
 Constant velocity is still an assumption. A sudden stop near the end of a turn can make a geometrically accurate prediction arrive late. A periodic texture can also make two different shifts look equally plausible. Neither case can always be resolved from two endpoints.
 
 ## Mode guide
@@ -134,6 +140,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 53 | Recognizes exact integer scrolling before trying a camera fit. | Compare pixel art, repeating tiles and anchored labels. |
 | 54 | Extends the camera search when even the center moves quickly. | Check combined yaw and pitch, fast stops and edit detection. |
 | 55 | Tests a common translation on inexact scrolls and keeps slower layers in the fine search. | Check parallax, fixed patterns and repeated foreground tiles. |
+| 56 | Checks whether both common scrolling motions missed a smaller moving object. | Compare sprite edges and repeating textures with mode 55. |
 
 ## Why 1080p uses a different schedule
 

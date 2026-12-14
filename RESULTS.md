@@ -240,6 +240,34 @@ mode 54 scored 3.281 and ReallyZero scored 2.858. Across all 42 cases
 the median change in warm pair duration was **+0.235 ms**. This was a
 quality improvement with extra work.
 
+### Mode 56 on small moving objects
+
+A local match can now survive when both layer votes miss the object.
+This retest uses the same SuperTux routes as mode 55. All routes were
+known during development. The desktop scalar renderer sees only the
+two real frames. Each generated image has equal weight.
+
+| Input | Images | RGB MAE 55 → 56 | Severe pixels 55 → 56 |
+| --- | ---: | ---: | ---: |
+| First 13 routes | 11,192 | 1.738 → 1.714 | 0.881% → 0.866% |
+| Other 8 routes | 5,840 | 2.224 → 2.206 | 1.298% → 1.286% |
+| First 13, H.264 | 11,192 | 1.854 → 1.840 | 0.595% → 0.587% |
+| Other 8, H.264 | 5,840 | 2.190 → 2.178 | 0.743% → 0.735% |
+
+The effect is easier to see in the affected tiles. A pixel counts as
+severe when any RGB channel misses by at least 64 out of 255. Across
+52,233 changed native tile images, 6,595 lost at least 100 severe
+pixels and 10 gained that many. The largest improvement in a single
+tile was 795 → 22, the largest regression 42 → 214. H.264 yielded
+3,746 improvements and 6 regressions at the same threshold.
+
+Grid boundaries remain visible in the error signal. On the 3,528
+changed native frames the mean squared step in signed luma error fell
+from 62.73 to 60.86 at 32-pixel boundaries. The average of the other
+30 offsets excluding the half-tile dropped faster, from 53.56 to 50.11.
+The ratio rose from 1.17 to 1.21. This improves local accuracy and
+leaves room to reduce the grid pattern. Device cost is unmeasured.
+
 ### Caller-selected phases
 
 A host with five display intervals between real images requested
