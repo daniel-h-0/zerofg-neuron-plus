@@ -162,6 +162,19 @@ The graphics are synthetic, including the ones superimposed on gameplay. Each cl
 
 In a separate development sequence the new path detected two background cuts at all three multipliers and removed nine spurious cut decisions. A translucent control did not improve. One held-back clip with a third pattern still triggered 33 false cuts. The 3,360 generated images including both modes and the development set matched their respective scalar references. Those comparisons test implementation consistency, independently of the scores against the withheld frames.
 
+## Repeated patterns
+
+A moving gate can look identical one stripe over. Mode 48 checks the outer boundary before trying to follow the bars. The first implementation improved mean RGB error over mode 47 on 47 of 66 pattern and factor comparisons, with 19 ties. Another 30 comparisons on unrelated scenes tied. One full-screen grating had identical endpoints but a different midpoint. Both methods failed on it. Both also missed one background edit at all three multipliers at 720p.
+
+The revised mode 48 skips the ordinary warp on tiles whose every pixel has a stripe result at every required time. The scores on all ten development clips were unchanged. Mode 49 then tested a different treatment of antialiasing. It estimates the fraction of each edge pixel covered by a bar. The improvement in average error came with a small increase in large errors.
+
+| Development clips at ×4 | Warm ms per pair, 48 → optimized 48 → 49 | Mean RGB error, optimized 48 → 49 | Pixels off by ≥64 in any channel |
+| --- | ---: | ---: | ---: |
+| 5 at 720p | 8.38 → 7.72 → 7.97 | 8.75 → 8.38 | 5.498% → 5.510% |
+| 5 at 1080p | 17.90 → 16.04 → 17.19 | 11.52 → 11.00 | 7.636% → 7.770% |
+
+Across all 22 pattern clips at ×2, ×3 and ×4, mode 49 beat the optimized mode 48 on mean error in 47 cases and tied in 19. Large errors became more common in 37 cases. The 2,640 generated frames matched their respective scalar outputs. These are synthetic 33-frame lab streams. Intermediate frames are held back for grading. The two resolutions use different cases. Each timing averages per-clip warm medians on one AYN Thor with four workers and DD-Turnip 1.2.0. These times include the replay transfers and synchronization.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.
