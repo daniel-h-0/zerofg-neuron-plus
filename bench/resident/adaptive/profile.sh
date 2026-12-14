@@ -22,6 +22,8 @@ layout=${SIM_LAYOUT:-2}
 [[ $workers =~ ^[1-4]$ && $layout =~ ^[012]$ && $gap =~ ^[234]$ ]] || usage
 [[ $first =~ ^(0|[1-9][0-9]{0,8})$ && -d $parent && -f $clip ]] || usage
 for mode in "$@"; do [[ $mode =~ ^[1-9][0-9]$ && $mode -ge 55 ]] || usage; done
+pixels=${SIM_PIXELS:-0}
+[[ $pixels =~ ^[01]$ ]] || usage
 timing=()
 case ${SIM_TIMING:-0} in
     0) label="functional model counters";;
@@ -38,6 +40,10 @@ done
 [[ $(wc -c < "$work/input.bin") == $((2*bytes)) ]] || { echo "missing endpoint" >&2; exit 3; }
 args=("$gap" "$workers" "$layout" "$@")
 common=(-std=c++17 -O3 -Wall -DRESIDENT_HEIGHT="$height")
+if (( pixels )); then
+    g++ "${common[@]}" -Wextra -Werror "$src/profile_compare.cpp" -o "$work/compare"
+    common+=(-DZR_COMPARE_PIXELS)
+fi
 g++ "${common[@]}" -Wextra -Werror "$src/profile.cpp" -o "$work/host"
 "$work/host" "$work/input.bin" "$work/reference.txt" "${args[@]}"
 tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)
@@ -53,6 +59,10 @@ sed 's/\r$//' "$rpc/frame_sim.sh" > "$work/sim.sh"
 echo "$label    height gap mode workers layout prepare coarse fit copy plan draw total"
 TMPDIR=/tmp bash "$work/sim.sh" run "$sdk" "$work/profile.so" "$work" "${timing[@]}" \
     input.bin sim.txt "${args[@]}"
+if (( pixels )); then
+    "$work/compare" "$work/reference.txt" "$work/sim.txt" "$gap" "$@"
+    exit 0
+fi
 diff -u "$work/reference.txt" "$work/sim.txt"
 cat "$work/sim.txt"
 echo "Worker and scalar hashes match"

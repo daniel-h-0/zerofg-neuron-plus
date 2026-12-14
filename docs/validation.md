@@ -63,6 +63,10 @@ The script makes a temporary subdirectory in the selected parent and removes it 
 
 Start with the default functional simulator for correctness. Set `SIM_TIMING=1` to enable the slower cycle model for comparisons on identical inputs. Neither setting measures a handset deadline. Look for a successful exit and `Worker and scalar hashes match`. The runner checks the input checksum, buffer guards, worker task counts and output hashes. The simulator can also print a semaphore teardown diagnostic after a run. We reproduced that diagnostic in a minimal QuRT program without any frame generation. A nonzero status or a failed comparison still requires investigation.
 
+For a pixel comparison, set `SIM_PIXELS=1` on the same command. Both paths write RGBA8 outputs to the temporary directory after timing each mode. Allow about 48 MiB per 1080p ×4 mode for the two sets of generated frames. The script removes the directory on exit. The report compares the state signatures and adds the camera shape and coefficients in units of 1/128 when a fit is valid. For each phase it counts changed RGB pixels and alpha values separately. It also prints the mean absolute RGB difference, the largest channel difference and its first pixel, and the number of pixels with a channel difference of at least 16. These are differences between the two implementations. Measuring interpolation quality requires a withheld reference frame.
+
+The pixel comparison is strict. A difference returns 1 after all slots are reported. Invalid comparison arguments return 2 and missing or incomplete results return 3. Without `SIM_PIXELS`, the original hash comparison remains in effect.
+
 ## Replay on Android
 
 The [optional replay harness](../BUILD.md#optional-replay-harness) uses an [AImageReader window](../bench/resident/present/surface/window.hpp). It measures delivery into a private reader. It cannot measure physical scanout or controller-to-photon latency.

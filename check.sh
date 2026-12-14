@@ -17,6 +17,7 @@ run() {
 run 720 present/link/test
 run 720 present/link/test_interval
 run 720 adaptive/check
+bash "$src/adaptive/check_profile.sh"
 mkdir "$out/capture"
 run 720 adaptive/check_capture "$out/capture"
 for height in 720 1080; do

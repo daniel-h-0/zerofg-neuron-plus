@@ -1,6 +1,8 @@
 // Run a simulated worker pool and check hashes against the unbanded scalar.
 // Hash the intermediate data too, so address, search and warp failures
 // can be distinguished without exporting a recording from the simulator.
+// ZR_COMPARE_PIXELS writes just the generated images to private scratch
+// after the timed region for a strict, pixel-by-pixel host comparison.
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef __hexagon__
@@ -118,8 +120,16 @@ static int probe(Pool& pool,Work& w,uint8_t* cache,int layout,int workers,FILE* 
          int(w.camera.guide),int(w.projected),int(w.scroll.active));
     if(w.needs_plans())fprintf(out," %08x %08x %08x",hash(j.s->fine,sizeof(Field)),
         hash(w.plans->middle.adjusted,sizeof(Field)),hash(w.plans->middle.corner,sizeof(w.plans->middle.corner)));
+#ifdef ZR_COMPARE_PIXELS
+    fprintf(out," %d",w.camera.valid?int(w.camera.model.shape):-1);
+    if(w.camera.valid)for(float p:w.camera.model.p)fprintf(out," %d",View::nearest(p*128));
+    fprintf(out,"\n");
+    for(int k=0;k<w.count;k++)
+        if(fwrite(j.output(k),1,bytes,out)!=size_t(bytes))return 1;
+#else
     for(int k=0;k<w.count;k++)fprintf(out," %08x",hash(j.output(k),bytes));
     fprintf(out,"\n");
+#endif
     return 0;
 }
 // The shell selects exactly two frames. The scalar reference always
