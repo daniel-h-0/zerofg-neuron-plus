@@ -360,6 +360,61 @@ The Vulkan tests used synthetic issue times and blocking checks. They
 establish correct handoff at the requested phases. They do not measure
 the latency of a game or a physical display.
 
+In another v73 check at 1080p (`s1425`, frames 4 and 8), the mode 58
+output hashes differed from the host in the first and third phases.
+The fitted coefficients agreed. Comparing all 6,220,800 generated pixel
+positions found three RGB differences, none over one level, and no alpha
+differences. Input and output range guards passed. A hash mismatch by
+itself says little about the visible size of an error.
+
+### Mode 59 on a falling object
+
+A small object can cross two larger moving surfaces and lose both votes
+for motion in its patch. [The falling object](examples/README.md#follow-a-falling-object)
+tests whether nearby overlapping estimates can recover the movement.
+The renderer sees only the two inputs.
+
+At the default origin the 32×32 patch at the midpoint had 929 → 342
+incorrect pixels at 720p and 904 → 352 at 1080p. Counting only errors
+of 64 or more in any RGB channel gives **780 → 44** and **707 → 8**.
+
+To check alignment sensitivity, move the scene by every combination
+of horizontal and vertical offsets from −16 to +15 pixels. Score the
+same 80×80 area around the object, which moves with the scene. Each
+row covers 1,024 offsets. Better and worse count offsets where the
+number of severely wrong pixels fell or rose.
+
+| Resolution | Phase | Better | Tied | Worse | Mean RGB error, 58 → 59 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 720p | ×2 midpoint | 976 | 48 | 0 | 24.16 → 15.92 |
+| 720p | ×4 first quarter | 963 | 61 | 0 | 22.74 → 15.13 |
+| 720p | ×4 midpoint | 976 | 48 | 0 | 24.16 → 15.92 |
+| 720p | ×4 third quarter | 974 | 50 | 0 | 23.10 → 16.32 |
+| 1080p | ×2 midpoint | 884 | 140 | 0 | 22.14 → 15.52 |
+| 1080p | ×4 first quarter | 858 | 166 | 0 | 21.86 → 15.40 |
+| 1080p | ×4 midpoint | 884 | 140 | 0 | 22.14 → 15.52 |
+| 1080p | ×4 third quarter | 831 | 193 | 0 | 22.03 → 17.04 |
+
+Individual pixels can get worse within an improved crop. The two
+midpoint schedules agree on these statistics. They reuse the
+same inputs and do not count as independent evidence. Severity misses
+smaller errors. Across all four outputs per offset, mean RGB error in
+the crop rose in 376 of 8,192 comparisons. Its largest increase was
+2.14 levels.
+
+On separate native game frames there were improvements and regressions.
+One 1080p tile went from 722 severe errors to 70. Another went from
+355 to 674 near an abrupt stop. A matching pattern on
+both sides of the object can also support the wrong motion. The
+example cannot predict how often these situations occur in a game.
+
+The v73 worker and scalar checks agreed on the example at both
+resolutions. On a separate 720p game pair at ×2 with four simulated
+workers and rolling buffers, mode 59 reduced the severe count from
+3,327 to 2,784, with 4,841,500 modeled cycles against 4,817,872.
+An unchanged pair took 4,856,564 against 4,847,612. These are isolated
+simulation results. Device cost and presentation timing remain open.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

@@ -128,6 +128,14 @@ The Hexagon worker shares the comparisons for the nested 5×5 and 7×7 votes. It
 
 Constant velocity is still an assumption. A sudden stop near the end of a turn can make a geometrically accurate prediction arrive late. A periodic texture can also make two different shifts look equally plausible. Neither case can always be resolved from two endpoints.
 
+### A small object crossing two layers
+
+Two horizontal speeds can fill the two available layer slots. A falling character then inherits a background speed even when several overlapping windows tracked the character. In the error view the mistake can end abruptly at a 32-pixel boundary. Black regions of an absolute error view simply mean agreement with the reference.
+
+Mode 59 adds a check at the last choice of motion in [stagger.h](../bench/resident/adaptive/stagger.h). It runs on a layered patch with a verified horizontal translation, after the earlier paths have claimed their patches. Both layer estimates must be horizontal. The center must be unmasked and differ from both choices. At least two of the four shifted windows must agree with it. A vertical component needs support from the original local search. A horizontal correction has to match the verified pan.
+
+The center then goes through the ordinary shifted-grid renderer. No new image is allocated and the estimator sees no extra frame. This can still pick a repeated copy. Reversal or acceleration inside the interval can defeat even a correct endpoint match. [Try the crossing scene](../examples/README.md#follow-a-falling-object) to inspect one case.
+
 ## Mode guide
 
 Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). The branches below describe this revision. For a useful comparison, hold input frames, factor, device and driver fixed.
@@ -159,6 +167,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 56 | Checks whether both common scrolling motions missed a smaller moving object. | Compare sprite edges and repeating textures with mode 55. |
 | 57 | Checks whether two competing trajectories follow copies of a repeated texture. | Compare repeated scenery, moving platforms and uneven scrolls with mode 56. |
 | 58 | Fits rapid horizontal or vertical turns and varies strip size with the projection. | Compare fast turns, overlays and scrolling layers with mode 57. |
+| 59 | Lets overlapping patches recover a small object missed by both scrolling layers. | Inspect the crossing scene, jumps, stops and repeated scenery against mode 58. |
 
 ## Why 1080p uses a different schedule
 

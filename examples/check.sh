@@ -23,6 +23,26 @@ awk '/RGB MAE/{if (FNR == NR) a=$NF; else b=$NF} END{exit !(a>0 && b>0 && b<a)}'
 "$tmp/pair" 44 2 "$tmp/strong" --strong-cut > "$tmp/declined"
 grep -Fq 'cut=1 separated=0' "$tmp/declined"
 cmp "$tmp/strong/a.bmp" "$tmp/strong/frame-1.bmp"
+# A small foreground crosses two moving backgrounds. Generate the
+# truth from the same renderer in both runs, after the estimator returns.
+for m in 58 59; do
+    "$tmp/pair" "$m" 2 "$tmp/fall$m" --crossing > "$tmp/tile$m"
+    grep -Fq 'cut=0' "$tmp/tile$m"
+    grep -Fq 'Central 32' "$tmp/fall$m/index.html"
+done
+for name in a b reference-1; do
+    cmp "$tmp/fall58/$name.bmp" "$tmp/fall59/$name.bmp"
+done
+awk '/^tile 1\/2 .* severe / {e[++n]=$NF} END{exit !(n==2 && e[1]>2*e[2])}' \
+    "$tmp/tile58" "$tmp/tile59"
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror ../bench/resident/adaptive/crossing.cpp -o "$tmp/crossing"
+"$tmp/crossing" --quick > "$tmp/crossing.csv"
+awk -F, '
+    NR==1 {if ($5!="severe58" || $6!="severe59") bad=1; next}
+    NF!=13 || $5>6400 || $6>6400 || $3<2 || $4<1 || $4>=$3 {bad=1}
+    {total+=$5-$6}
+    END {exit bad || NR!=17 || total<=0}
+' "$tmp/crossing.csv"
 # Two identical opaque frames must give identical RGB output in both phases.
 LC_ALL=C awk 'BEGIN { for (i=0; i<1280*720; i++) printf "RGB%c",255 }' > "$tmp/a.rgba"
 "$tmp/pair" 38 3 "$tmp/raw" "$tmp/a.rgba" "$tmp/a.rgba"
@@ -85,15 +105,15 @@ cmp "$tmp/left" "$tmp/right"
 # Compare a short flat sequence with the camera extension disabled, enabled and superseded by the exact scroll.
 "${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -pthread -ffp-contract=off footage.cpp -o "$tmp/footage"
 head -c "$((5*1280*720*4))" "$tmp/s1416" > "$tmp/five"
-"$tmp/footage" score 2 1 234 48 52 53 54 55 56 57 58 < "$tmp/five" > "$tmp/score"
+"$tmp/footage" score 2 1 234 48 52 53 54 55 56 57 58 59 < "$tmp/five" > "$tmp/score"
 awk -F, '
     NR==1 {if ($28!="changed" || $29!="scroll" || $30!="scroll_x" || $31!="scroll_y" || $32!="coats" || $33!="translation") bad=1; next}
     $8!=0 || $32!=0 || $33!=0 || ($4<=52 && ($28!=0 || $29!=0)) {bad=1}
     $4>=53 && ($23!=0 || $29!=1 || $30!=-9*$2 || $31!=0) {bad=1}
-    END {exit bad || NR!=57}
+    END {exit bad || NR!=64}
 ' "$tmp/score"
 { head -c 3686400 "$tmp/five"; tail -c 3686400 "$tmp/five"; } > "$tmp/ends"
-"$tmp/footage" generate 4 58 < "$tmp/ends" > "$tmp/frames"
+"$tmp/footage" generate 4 59 < "$tmp/ends" > "$tmp/frames"
 test "$(wc -c < "$tmp/frames")" -eq "$((3*1280*720*4))"
 if "$tmp/footage" score 1 1 1 52 < "$tmp/ends" > /dev/null 2>&1; then exit 1; fi
 printf 'x' >> "$tmp/s1416"

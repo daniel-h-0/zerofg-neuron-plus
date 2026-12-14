@@ -376,6 +376,37 @@ static bool strip_check(Job j,FILE* out){
     fprintf(out,"strips %08x\n",digest);
     return true;
 }
+// Vary the slot count and use a nonuniform schedule. Compare a pair
+// of outvoted horizontal layers against the explicitly local plan.
+// Only the selected tile is writable by this invocation.
+template<int Count>
+static bool crossing_check(Job j,Plans& plans,FILE* out){
+    constexpr int x=6,y=5,task=y*(nx/group)+x/group;
+    constexpr unsigned skip=((1u<<group)-1)^(1u<<(x%group));
+    j.mode=59;
+    if(Count==3 && !j.schedule.set(0xfe7f01ffu,3))return false;
+    Move v{-1,37,0};
+    j.s->fine[y][x]=v;
+    auto& m=plans.middle;
+    m.adjusted[y][x]=v;
+    m.screened[y][x]=false;
+    for(int q=0;q<4;q++)m.corner[y+q/2][x+q%2]=q<2?v:Move{3,32,0};
+    m.panels[y][x/Midpoints::width]={};
+    auto& p=plans.p[y][x];
+    p={{-27,0,0},{-13,0,0},true,true,true};
+    auto paint=[&](){
+        stagger<Count>(j,plans,task,skip,0,-27);
+        unsigned h=17;
+        for(int k=0;k<Count;k++)for(int row=0;row<32;row++)
+            h=h*16777619u^hash(j.output(k)+(y*32+row)*pitch+x*128,128);
+        return h;
+    };
+    if(!supported_center(j,plans,x,y,-27))return false;
+    auto actual=paint();
+    p={v,{},false,false,false};
+    fprintf(out,"cross %d %08x\n",Count,actual);
+    return paint()==actual;
+}
 extern "C" int main(int argc,char** argv) {
     if(argc!=3)return 1;
 #ifdef __hexagon__
@@ -447,6 +478,8 @@ extern "C" int main(int argc,char** argv) {
     if(!strip_check(job,out)){printf("projection strips mismatch\n");return 15;}
     Work w{job,e,3};
     Plans* plans=new Plans;
+    if(!crossing_check<1>(job,*plans,out) || !crossing_check<2>(job,*plans,out) ||
+       !crossing_check<3>(job,*plans,out)){printf("crossing mismatch\n");return 16;}
     if(!agreement(*s,*plans)){printf("motion vote mismatch\n");return 5;}
     w.plans=plans;
     for(int j=0;j<eh;j++)w.prepare_row(j);

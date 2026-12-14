@@ -220,9 +220,11 @@ struct Work {
                 unsigned changed=0;
                 if(job.mode>=52 && camera.valid && camera.guide)
                     changed=Project{camera}.draw(job,source,plans,count,k);
-                if(count==1)stagger<1>(job,*plans,k,complete,changed);
-                else if(count==2)stagger<2>(job,*plans,k,complete,changed);
-                else stagger<3>(job,*plans,k,complete,changed);
+                int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
+                    int(camera.model.p[0]):0;
+                if(count==1)stagger<1>(job,*plans,k,complete,changed,pan);
+                else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan);
+                else stagger<3>(job,*plans,k,complete,changed,pan);
             }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
                 const auto p=plans->p[k/(nx/group)];
                 if(count==1)draw<1,true,true>(job,k,p);

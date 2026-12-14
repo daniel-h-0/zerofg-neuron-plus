@@ -4,6 +4,7 @@
 #error Run with assertions enabled
 #endif
 #include "bands.h"
+#include "check_crossing.h"
 #include <cassert>
 #include <cstdio>
 #include <memory>
@@ -16,13 +17,7 @@ constexpr int size=W*H;
 using Image=std::vector<uint32_t>;
 uint8_t* plane(Image& image){return reinterpret_cast<uint8_t*>(image.data());}
 
-uint32_t texture(int x,int y){
-    uint32_t v=uint32_t(x)*0x37620441u+uint32_t(y)*0x45303191u;
-    v^=v>>16;
-    v*=0x85ebca6bu;
-    v^=v>>13;
-    return 0xff000000u|(v&0x00fefefeu);
-}
+using zr::crossing::texture;
 void make(Image& image,int xoff,int yoff,bool quantized=false){
     for(int y=0;y<H;y++)for(int x=0;x<W;x++)
         image[y*W+x]=texture(x-xoff,y-yoff)+(quantized?0x10101:0);
@@ -304,6 +299,94 @@ struct PairTest {
         make(b,-10,0);
         assert(!local_wins(j,c,r,f,old));
     }
+    void crossing(){
+        // A repeated background gets two horizontal votes. The center
+        // is dropping 38 pixels and every overlapping patch sees it.
+        auto plans=std::make_unique<Plans>();
+        auto& m=plans->middle;
+        constexpr int y=6,x=7,task=y*(nx/group)+x/group;
+        auto& p=plans->p[y][x];
+        Move local{0,38,0};
+        p={{-27,0,0},{-13,0,0},true,true,true};
+        m.adjusted[y][x]=state->fine[y][x]=local;
+        for(int q=0;q<4;q++)m.corner[y+q/2][x+q%2]=local;
+        auto accepts=[&](){return supported_center(j,*plans,x,y,-27);};
+        assert(accepts() && !supported_center(j,*plans,x,y,0));
+        m.screened[y][x]=true;
+        assert(!accepts());
+        m.screened[y][x]=false;
+        for(int* axis:{&p.main.y,&p.second.y}){
+            *axis=1;
+            assert(!accepts());
+            *axis=0;
+        }
+        state->fine[y][x].x=4;
+        assert(!accepts());
+        state->fine[y][x]=local;
+        for(int q=0;q<4;q++){
+            m.corner[y+q/2][x+q%2]={3,38,0};
+            assert(accepts()==(q<2));
+        }
+        auto place=[&](int dx,int dy){
+            m.adjusted[y][x]=state->fine[y][x]={dx,dy,0};
+            for(int q=0;q<4;q++)m.corner[y+q/2][x+q%2]={dx,dy,0};
+        };
+        place(0,3);assert(!accepts());
+        place(0,52);assert(!accepts());
+        place(-27,0);assert(!accepts());
+        p.main.x=5;
+        place(-28,0);assert(accepts());
+        place(-29,0);assert(!accepts());
+        p.main.x=-27;
+        place(0,38);
+        make(a,0,0);
+        make(b,0,38);
+        // Isolate the final decision. The preferred layer already
+        // equals the camera shift so the camera cannot win the tile.
+        Job test{state.get(),plane(a),plane(b),plane(out),0,58,2,false};
+        Work w{test,nullptr,1,false,plans.get()};
+        w.camera.valid=w.camera.guide=w.camera.translation=true;
+        w.camera.model.p[0]=-27;
+        constexpr int at=(y*32+15)*W+x*32+16;
+        auto read=[&](){
+            w.render(task);
+            return out[at];
+        };
+        auto before=read();
+        assert(before!=a[at-19*W]);
+        test.mode=59;
+        assert(read()==a[at-19*W]);
+        w.camera.guide=false;
+        assert(read()==before);
+        w.camera.guide=true;
+        w.camera.model.p[1]=1;
+        test.mode=58;
+        auto vertical=read();
+        test.mode=59;
+        assert(read()==vertical);
+    }
+    void fall(){
+        // Recover the motion from the two images alone. No seeded
+        // vectors or reused frame history, even between the two modes.
+        zr::crossing::draw(plane(a),0,2);
+        zr::crossing::draw(plane(b),2,2);
+        auto render=[&](int mode){
+            auto cold=std::make_unique<State>();
+            auto levels=std::make_unique<Eighth[]>(2);
+            Job test{cold.get(),plane(a),plane(b),plane(out),0,mode,2,false};
+            Work w{test,levels.get(),1};
+            w.run();
+            assert(!test.cut && w.camera.translation && w.camera.guide);
+            Image truth(size);
+            zr::crossing::draw(plane(truth),1,2);
+            return zr::crossing::score(plane(truth),plane(out));
+        };
+        auto before=render(58);
+        auto after=render(59);
+        std::printf("%dx%d crossing tile changed %d -> %d, severe %d -> %d\n",
+                    W,H,before.changed,after.changed,before.severe,after.severe);
+        assert(2*after.changed<before.changed && 2*after.severe<before.severe);
+    }
     void ties(){
         constexpr int r=6,c=8;
         auto plans=std::make_unique<Plans>();
@@ -374,5 +457,7 @@ int main(){
     t.ties();
     t.local();
     t.periods();
+    t.crossing();
+    t.fall();
     std::printf("%dx%d translation, parallax, local motion and repeated layer checks passed\n",W,H);
 }

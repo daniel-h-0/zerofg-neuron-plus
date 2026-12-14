@@ -1,5 +1,6 @@
 // A cold pair on the scalar reference path. No Android, Vulkan or DSP state.
 #include "../bench/resident/adaptive/pipeline.h"
+#include "../bench/resident/adaptive/check_crossing.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -130,14 +131,20 @@ static void bitmap(const fs::path& path, const uint8_t* rgba) {
 int main(int argc, char** argv) try {
     const bool strong = argc == 5 && std::string(argv[4]) == "--strong-cut";
     const bool cut = strong || (argc == 5 && std::string(argv[4]) == "--cut");
-    if (argc != 4 && argc != 6 && !cut) {
-        std::cerr << "pair: usage: pair MODE FACTOR NEW_DIRECTORY [--cut | --strong-cut | a.rgba b.rgba]\n";
+    const bool fall = argc == 5 && std::string(argv[4]) == "--crossing";
+    if (argc != 4 && argc != 6 && !cut && !fall) {
+        std::cerr << "pair: usage: pair MODE FACTOR NEW_DIRECTORY [--cut | --strong-cut | --crossing | a.rgba b.rgba]\n";
         return 2;
     }
     const int mode = number(argv[1], 24, latest_mode);
     const int factor = number(argv[2], 2, 4);
-    const bool demo = argc == 4 || cut;
+    const bool demo = argc == 4 || cut || fall;
     auto render = [&](int phase) {
+        if (fall) {
+            Pixels image(bytes);
+            crossing::draw(image.data(), phase, factor);
+            return image;
+        }
         return cut ? screen(12*phase/factor, strong) : city(48*phase/factor);
     };
     const fs::path out(argv[3]);
@@ -200,6 +207,29 @@ img{width:100%;display:block;margin:.5rem 0} @media(max-width:780px){section{dis
             double mae = double(sum)/(3*W*H);
             std::cout << "phase " << k << "/" << factor << " RGB MAE " << mae << '\n';
             page << "</section><p>Mean absolute RGB error " << mae << " / 255</p>";
+            if (fall) {
+                auto score = crossing::score(truth.data(), result);
+                std::cout << "tile " << k << "/" << factor << " mismatches " << score.changed
+                          << " severe " << score.severe << '\n';
+                page << "<p>Central 32 × 32 patch · " << score.severe
+                     << " / 1,024 pixels differ by 64 or more in at least one RGB channel.</p>"
+                     << "<section>";
+                // Reuse the full-size bitmaps. All three windows have the same
+                // origin and the outline marks the tile used in the count.
+                auto zoom = [&](const char* kind, const char* label) {
+                    page << "<a href='" << kind << id << ".bmp'><svg viewBox='"
+                         << crossing::left-48 << " " << crossing::top-48 << " 128 128'>"
+                         << "<image width='" << W << "' height='" << H
+                         << "' style='image-rendering:pixelated' href='" << kind << id << ".bmp'/>"
+                         << "<rect x='" << crossing::left << "' y='" << crossing::top
+                         << "' width='32' height='32' fill='none' stroke='#8ae6d1' stroke-width='.45'/>"
+                         << "</svg>" << label << "</a>";
+                };
+                zoom("frame-", "Generated");
+                zoom("reference-", "Withheld reference");
+                zoom("error-", "Absolute RGB error ×4");
+                page << "</section>";
+            }
         } else page << "</section>";
     }
     page << "</html>\n";

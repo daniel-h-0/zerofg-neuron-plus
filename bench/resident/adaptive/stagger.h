@@ -369,8 +369,28 @@ inline void seam(const Job& j,int x,int y0,int y1,const Plan& p,
 #endif
     }
 }
+// Two horizontal background speeds can win a large neighborhood even
+// when a smaller object has strong vertical motion. A local estimate can
+// also follow a verified pan that was outvoted by two repeated patterns.
+// The staggered samples overlap the center on opposite sides. Require
+// independent support before replacing a pair of horizontal candidates.
+inline bool supported_center(const Job& j,const Plans& plans,int x,int y,int pan){
+    auto& p=plans.p[y][x];
+    auto& m=plans.middle;
+    if(!pan || p.main.y || p.second.y || m.screened[y][x])return false;
+    Move v=m.adjusted[y][x];
+    if(v.y){
+        if(diff(v.y,0)<4 || distance(j.s->fine[y][x],v)>3)return false;
+    }else if(diff(v.x,pan)>1)return false;
+    int d=low(distance(v,p.main),distance(v,p.second));
+    if(d<2 || d>64)return false;
+    int agree=0;
+    for(int q=0;q<4;q++)
+        agree+=distance(m.corner[y+q/2][x+q%2],v)<=2;
+    return agree>=2;
+}
 template<int Count>
-inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0){
+inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0,int pan=0){
     int row=task/(nx/group),i0=(task%(nx/group))*group;
     int y0=row*32-j.first_row,y1=low(H-j.first_row,y0+32);
     // Private to this task. There is no dependency between workers.
@@ -379,7 +399,14 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned 
     EdgeCache cache[Count];
     for(int i=i0;i<i0+group;i++){
         if((skip|alternate)&(1u<<(i-i0)))continue;
-        const auto& p=plans.p[row][i];
+        const auto& old=plans.p[row][i];
+        Plan center;
+        const Plan* pick=&old;
+        if(pan && old.layers && supported_center(j,plans,i,row,pan)){
+            center={plans.middle.adjusted[row][i],{},false,false,false};
+            pick=&center;
+        }
+        const auto& p=*pick;
         if(p.layers){
             render_tile<Count,true,true>(j,i,y0,y1,p);
             continue;

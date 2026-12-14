@@ -89,6 +89,29 @@ On the 720p midpoint the first two runs both report `cut=1 separated=1`. Mode 43
 
 The last run increases the color change behind the screen. Both modes report `cut=1 separated=0` and repeat the nearest endpoint. Midpoint error stays at **48.15**. This example demonstrates a limit of the detector. Both scenes are synthetic.
 
+## Follow a falling object
+
+```sh
+build/pair 58 2 build/layers --crossing
+build/pair 59 2 build/crossing --crossing
+```
+
+Open the two local review pages. Two textured surfaces scroll left by 24 and 12 pixels. A square drops by 48 pixels. The source pair is identical in both runs and only the scorer sees the true midpoint. Look at the enlarged area below each output. The outline marks a 32 × 32 patch where the two background motions can outvote the moving square.
+
+The `tile` line counts pixels with any RGB mismatch and the subset off by at least 64 in one or more channels. The `phase` line averages RGB error over the **whole** image. Local damage to a small object can be hard to see in a global average. This example puts the object deliberately across a patch boundary. See the [measured results](../RESULTS.md#mode-59-on-a-falling-object) for the limits of this test.
+
+### Vary the grid origin
+
+```sh
+g++ -std=c++17 -O3 bench/resident/adaptive/crossing.cpp -o build/check-crossing
+build/check-crossing --quick
+build/check-crossing > build/crossing-720.csv
+```
+
+Add `-DRESIDENT_HEIGHT=1080` for the larger image. The quick check uses four placements. The full test moves the complete scene through all 1,024 grid origins with no frame dumps. Each placement produces a midpoint at ×2 and three outputs at ×4. The two midpoint rows use identical source times and different output schedules.
+
+The first two columns give the origin in scene coordinates. The `severe` counts and RGB MAE follow an 80 × 80 crop centered on the square’s halfway position. The last five columns cover the whole frame. They count severe errors removed and introduced, all changed RGB pixels, the largest net increase on one tile (zero if none), and the number of tiles with a net increase.
+
 ## Try your own pair
 
 ```sh
