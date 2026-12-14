@@ -18,7 +18,7 @@ struct View {
     // produce the same coefficients. Treat this as a prediction.
     struct Model {
         float p[8]{}; // tx,ty,s,r,qx,qy,bx,by
-        enum Shape {General,Perspective,Panini,Equidistant};
+        enum Shape {General,Perspective,Panini,Equidistant,Pitch};
         Shape shape=General;
         float radius=0; // square of the angular scale for an equidistant view
         static float angular(float a){
@@ -60,6 +60,7 @@ struct View {
             return true;
         }
         void at(float x,float y,float& u,float& v)const{
+            if(shape==Pitch){u=x*y*p[5];v=p[1]+y*y*p[5];return;}
             if(shape){basis(x,y,u,v);u=p[0]+u*p[4];v*=p[4];return;}
             float s=p[2]+p[4]*x+p[5]*y;
             u=p[0]+x*s-p[3]*y+p[7]*x*y-p[6]*y*y;
@@ -76,8 +77,11 @@ struct View {
             float cross=absf(p[4]+p[6])+absf(p[5]+p[7]);
             return variation()<1.30f || cross+4*(absf(p[2])+absf(p[3]))<.25f*q;
         }
-        bool legal()const{
-            return variation()<450 && absf(p[0])<192 && absf(p[1])<89;
+        bool legal(bool axial=false)const{
+            // Curvature in pixels grows with image width. Keep the
+            // ordinary ceiling for unconstrained motion and deltas.
+            float limit=axial && W>1600?.28f*W:450;
+            return variation()<limit && absf(p[0])<192 && absf(p[1])<89;
         }
     };
     // Verified spacings between repeated columns. Keep them with the
@@ -135,12 +139,12 @@ struct View {
             h[6][6]+=ry*y;h[6][7]-=rx*y;h[6][8]+=tangent*y;
             h[7][7]+=rx*x;h[7][8]-=tangent*x;
         }
-        bool horizontal(Model& delta)const{
+        bool axial(Model& delta,bool pitch)const{
             float a=h[0][0]+.05f,b=h[0][4],c=h[4][4]+.05f;
             float determinant=a*c-b*b;
             if(!(determinant>0))return false;
-            delta.p[0]=(c*h[0][8]-b*h[4][8])/determinant;
-            delta.p[4]=(a*h[4][8]-b*h[0][8])/determinant;
+            delta.p[pitch]=(c*h[0][8]-b*h[4][8])/determinant;
+            delta.p[4+pitch]=(a*h[4][8]-b*h[0][8])/determinant;
             return delta.legal();
         }
         bool solve(Model& m,float regularizer){
@@ -170,6 +174,7 @@ struct View {
         int moving=0,support=0,wins=0,strong=0;
         float sectors[12][3]{};
         float side=0,up=0,fixed_x=0,fixed_y=0;
+        float trial[2]{};
     };
     struct Batch {
         const Job& j;
@@ -218,6 +223,44 @@ struct View {
         // Gauss-Newton on the luma mismatch between two samples
         // placed symmetrically around the proposed middle position.
         // Taper the weights of occlusions and independent movement.
+        // A large turn can saturate the outer block search. The first
+        // two adjustments usually recover the speed near the center
+        // before the curvature at the edges has converged. Keep the
+        // center fixed and test a wider range of positive corrections
+        // to the magnitude, plus two in the other direction.
+        static float bend(const Model& m,int i){
+            float q=m.p[m.shape==Model::Pitch?5:4];
+            return q+q*(i-2)*.07f;
+        }
+        static void spread(void* ptr,int slot,int){
+            auto& b=*static_cast<Batch*>(ptr);
+            const auto& a=b.j.s->g[b.j.src&1];
+            const auto& z=b.j.s->g[(b.j.src+1)&1];
+            for(int side=0;side<2;side++){
+                Model m=b.q;
+                m.p[m.shape==Model::Pitch?5:4]=bend(b.q,2*slot+side);
+                float cost=0;
+                if(m.legal(true)){
+                    // Identical points for all candidates. Validation
+                    // still uses the ordinary, independent field grid.
+                    for(int r=0;r<3;r++)for(int i=0;i<8;i++){
+                        int x=qw/6+(8*i+3*r+1)*qw/96;
+                        int y=qh/6+(8*r+5*i%7+1)*qh/36;
+                        float dx,dy;
+                        symmetric(m,coord(x*4+2-W/2),coord(y*4+2-H/2),dx,dy);
+                        cost+=cap(error(a,z,x,y,dx*.125f,dy*.125f));
+                    }
+                }else cost=1.e9f;
+                b.t[slot].trial[side]=cost;
+            }
+        }
+        void select_bend(){
+            static_assert(jobs==4);
+            int pick=2; // Keep the existing estimate on a tie.
+            for(int i=0;i<2*jobs;i++)
+                if(t[i/2].trial[i%2]<t[pick/2].trial[pick%2])pick=i;
+            q.p[q.shape==Model::Pitch?5:4]=bend(q,pick);
+        }
         static void adjust(void* ptr,int slot,int){
             auto& r=*static_cast<Batch*>(ptr);
             auto& e=r.t[slot].e;
@@ -240,6 +283,9 @@ struct View {
                 float diff=p.value-other.value;
                 float ux=(p.dx+other.dx)*.125f,uy=(p.dy+other.dy)*.125f,w=1/(1+scale*diff*diff);
                 if(q.shape){
+                    if(q.shape==Model::Pitch){
+                        float a=px,b=ux;px=py;py=a;ux=uy;uy=b;
+                    }
                     float sx,sy;q.basis(px,py,sx,sy);
                     float v=ux*sx+uy*sy;
                     e.h[0][0]+=ux*w*ux;e.h[0][4]+=ux*w*v;e.h[0][8]+=ux*w*diff;
@@ -299,7 +345,7 @@ struct View {
         return absf(sample(a,x-dx,y-dy).value-sample(b,x+dx,y+dy).value);
     }
     static float cap(float v){return v<32?v:32;}
-    bool accept(const Batch& batch){
+    bool accept(const Batch& batch,bool measured_y=false){
         int support=0,wins=0,strong=0;
         float loss=0,flat=0,still=0;
         float sectors[12][3]{};
@@ -322,7 +368,7 @@ struct View {
         if(batch.sparse){
             float x=0,y=0;
             for(const auto& q:batch.t){x+=q.fixed_x;y+=q.fixed_y;}
-            if(!(loss<.875f*x && loss<.875f*y))return false;
+            if(!(loss<.875f*x && (measured_y || loss<.875f*y)))return false;
         }
         // Only let the fit overturn a cut if it demonstrates continuity.
         // Require improvement in at least eight of twelve sectors and
@@ -332,11 +378,152 @@ struct View {
         // Also remove each spatial axis in turn. If one axis suffices,
         // horizontal or vertical layers already explain the motion.
         return strong>=16 && spread>=2 && wins*3>=support && ratio<.65f && relative<0.85f
-               && loss<.90f*side && loss<.90f*up;
+               && loss<.90f*side && (measured_y || loss<.90f*up);
     }
     // Use a one-dimensional histogram of apparent angular speed. Near
     // the center the constant term dominates. Farther out the displacement
     // is almost radial. Require support from both sides of the screen.
+    // A rapidly changing cross component can survive coarse matching
+    // even when the outer samples exceed the search radius. Remove the
+    // modal motion on the central axis, then vote for the remaining
+    // radial term. Use both signs and both sides of the center.
+    struct Axial {
+        int support=0;
+        float t=0,bend=0;
+        template<bool Vertical>
+        void fit(const Job& j){
+            int axis[35]{};
+            for(int r=0;r<ny;r++)for(int i=0;i<nx;i++){
+                int d=Vertical?32*r+16-H/2:32*i+16-W/2;
+                if(diff(d,0)>=W/20)continue;
+                auto v=j.s->coarse[r][i];
+                int main=Vertical?v.y:v.x,side=Vertical?v.x:v.y;
+                if(diff(main,0)<136 && diff(side,0)<32)axis[17+main/8]++;
+            }
+            int peak=0;
+            for(int i=1;i<34;i++){
+                int total=axis[i-1]+2*axis[i]+axis[i+1];
+                if(total>peak){
+                    peak=total;
+                    t=8*(i-17)+8.f*(axis[i+1]-axis[i-1])/total;
+                }
+            }
+            if(peak<8 || (!Vertical && absf(t)<20))return;
+            constexpr int bins=75;
+            unsigned short frequency[2][2][bins]{};
+            for(int r=0;r<ny;r++)for(int i=r%2;i<nx;i+=2){
+                auto m=j.s->coarse[r][i];
+                int u=Vertical?m.y:m.x,v=Vertical?m.x:m.y;
+                if(diff(u,0)<=8 || !v || u*t<0)continue;
+                int xx=32*i+16-W/2,yy=32*r+16-H/2;
+                float x=coord(Vertical?yy:xx),y=coord(Vertical?xx:yy);
+                if(absf(x)<=.1f || absf(x)>=.75f || x*x+y*y<.05f || u*v*x*y<=0 ||
+                   absf((u-t)*y-v*x)>6+.08f*absf(u))continue;
+                int q=nearest(((u-t)*x+v*y)/(12*x*(x*x+y*y)));
+                if(q*u<=0 || diff(q,0)>=bins)continue;
+                frequency[u<0][x<0][diff(q,0)]++;
+            }
+            for(int dir=0;dir<2;dir++)for(int i=6;i<bins;i++){
+                int l=0,r=0,sum=0,d=2+i/10;
+                for(int k=i-d;k<=low(i+d,bins-1);k++){
+                    int a=frequency[dir][0][k],b=frequency[dir][1][k];
+                    l+=a;r+=b;sum+=(a+b)*k;
+                }
+                int votes=l+r+low(l,r);
+                if(low(l,r)<5 || votes<=support)continue;
+                support=votes;
+                bend=(dir?-12.f:12.f)*sum/(l+r);
+            }
+            if(bend*t<0 || absf(bend)<100 || support<high(16,nx*ny/34))support=0;
+        }
+        // At very wide angles the usual far-field matches saturate.
+        // Closer to the center, dy = q*x*y is still measurable and
+        // independent of the horizontal translation. Require both
+        // sides to agree, then recover the constant from dx - q*x*x.
+        static bool inner(const Job& j,int yaw,Model& m){
+            constexpr int bins=36;
+            struct Cell {int total=0,side=0,up=0;float q=0,x=0,y=0;};
+            Cell hist[bins+1]{};
+            for(int r=0;r<ny;r++)for(int i=nx/3+(r&1);i<2*nx/3;i+=2){
+                auto z=j.s->coarse[r][i];
+                if(!z.y || z.x*yaw<0)continue;
+                float x=coord(i*32+16-W/2),y=coord(r*32+16-H/2);
+                float xy=x*y;
+                if(absf(x)<.066f || absf(x)>=.30f || absf(y)<.07f ||
+                   absf(xy)<.018f || z.y*yaw*xy<=0)continue;
+                float q=z.y/xy;
+                int k=nearest(absf(q)*(1.f/32));
+                if(k>bins)continue;
+                auto& h=hist[k];
+                ++h.total;h.side+=x<0;h.up+=z.y<0;
+                h.q+=q;h.x+=z.x;h.y+=x*x;
+            }
+            int at=0,best=0;
+            for(int i=7;i<=31;i++){
+                int n=0,left=0,up=0;
+                for(int k=i-3;k<=i+3;k++){
+                    n+=hist[k].total;left+=hist[k].side;up+=hist[k].up;
+                }
+                // A combined yaw, pitch or roll can appear to bend across
+                // left and right with almost all dy in one direction.
+                // A yaw alone also has both signs of transverse flow.
+                if(5*low(up,n-up)<n)continue;
+                int both=low(left,n-left);
+                if(both<high(7,nx*ny/145) || n+both<=best)continue;
+                at=i;best=n+both;
+            }
+            if(!at)return false;
+            float q=0,x=0,xx=0;
+            int count=0;
+            for(int k=at-3;k<=at+3;k++){
+                auto& h=hist[k];
+                count+=h.total;q+=h.q;x+=h.x;xx+=h.y;
+            }
+            q/=count;
+            float t=(x-q*xx)/count;
+            if(absf(q)<230 || t*q<=0 || absf(t)>.10f*absf(q))return false;
+            m.p[0]=t;m.p[4]=q*1.09f;
+            m.shape=Model::Perspective;
+            return true;
+        }
+        static bool begin(const Job& j,Model& m){
+            // For pitch, horizontal motion changes sign between
+            // quadrants. Yaw does that to vertical motion. Use signs
+            // rather than magnitudes so a few long jumps cannot choose
+            // the axis on an otherwise level side-scroller.
+            int yaw=0,tilt=0;
+            for(int r=0;r<ny;r+=2)for(int i=(r/2)%2;i<nx;i+=2){
+                int xx=32*i+16-W/2,yy=32*r+16-H/2;
+                auto z=j.s->coarse[r][i];
+                int q=(xx<0)==(yy<0)?1:-1;
+                yaw+=z.y>0?q:z.y<0?-q:0;
+                tilt+=z.x>0?q:z.x<0?-q:0;
+            }
+            constexpr int count=(nx/2)*((ny+1)/2);
+            if(6*diff(tilt,0)>=count && diff(tilt,0)>diff(yaw,0)){
+                Axial v;
+                v.fit<true>(j);
+                if(!v.support || tilt*v.bend<=0)return false;
+                m.p[1]=v.t;m.p[5]=v.bend*1.08f;
+                m.shape=Model::Pitch;
+            }else{
+                if(16*diff(yaw,0)>=count && inner(j,yaw,m))return true;
+                if(sweep(j,m)){
+                    m.shape=Model::Perspective;
+                    return true;
+                }
+                if(16*diff(yaw,0)<count)return false;
+                Axial h;
+                h.fit<false>(j);
+                // Leave ordinary lenses to the general solver. Its
+                // cross terms distinguish Pannini from perspective.
+                if(!h.support || yaw*h.bend<=0 || absf(h.bend)<2*absf(h.t))return false;
+                m.p[0]=h.t;m.p[4]=h.bend*1.23f;
+                m.shape=Model::Perspective;
+            }
+            return m.legal();
+        }
+    };
     static bool sweep(const Job& j,Model& guess) {
         constexpr int bins=100;
         int count[2][2][bins]{};
@@ -411,6 +598,7 @@ struct View {
         if(absf(h)>.025f)gain=1/(1+h*gain);
         u*=gain;v*=gain;
         if(absf(tx)>60)v*=1.f-(tx*m.p[0])*w;
+        if(m.shape==Model::Pitch)u*=1.f-(ty*m.p[1])*w;
     }
     // Screen a sparse set of tiles for a nearly uniform translation
     // and decide whether to try the wide-turn initializer.
@@ -468,10 +656,31 @@ struct View {
         bool sparse=false;
         int level=evaluate(j,sparse);
         if(!level)return 0;
+        if(level>1 && j.mode>=58 && Axial::begin(j,model)){
+            int rc=fit(j,run,sparse,true,true);
+            if(rc || valid)return rc;
+            // A mixed turn can agree with a one-axis seed in two
+            // quadrants. A rejected seed must not suppress the ordinary
+            // camera solver or leave continuity evidence for a cut.
+            continuity=false;
+            ratio=relative=1;
+        }
+        bool wide=false;
+        model={};
+        if(level>1){
+            Model guess;
+            if((wide=sweep(j,guess))){
+                guess.shape=Model::Perspective;
+                model=guess;
+            }
+        }
+        return fit(j,run,sparse,wide,false);
+    }
+    template<class Run>
+    int fit(const Job& j,Run run,bool sparse,bool wide,bool probe){
         Batch b{j,model};
         b.sparse=sparse;
         int rc=0;
-        const bool wide=level>1 && sweep(j,model);
         for(int k=0;!wide && k<3;k++){
             b.k=k;
             if((rc=run(Batch::initialize,&b,jobs)))return rc;
@@ -479,20 +688,23 @@ struct View {
             for(auto& t:b.t)moving+=t.moving;
             if(moving<18 || !b.sum().solve(model,.004f))return 0;
         }
-        if(wide)model.shape=Model::Perspective;
         // Three passes above reweight the coarse vectors. Refine
         // from independent luma samples and stop at convergence.
-        int loops=wide?8:10;
+        int loops=wide?(probe?6:8):10;
         for(int k=0;k<loops;k++){
+            if(probe && k==2){
+                if((rc=run(Batch::spread,&b,jobs)))return rc;
+                b.select_bend();
+            }
             b.k=k;
             if((rc=run(Batch::adjust,&b,jobs)))return rc;
             Model d;
-            if(!(model.shape?b.sum().horizontal(d):b.sum().solve(d,1.f)))return 0;
+            if(!(model.shape?b.sum().axial(d,model.shape==Model::Pitch):b.sum().solve(d,1.f)))return 0;
             float max=0;
             for(float c:d.p)if(absf(c)>max)max=absf(c);
             float cap=wide?35:6;float gain=max>cap?cap/max:1;
             for(int i=0;i<8;i++)model.p[i]+=gain*d.p[i]*(k>2?.80f:1.f);
-            if(!model.legal())return 0;
+            if(!model.legal(probe))return 0;
             if(k>=4 && max<0.16f && !wide && !model.shape)break;
             if(!wide && k==2 && model.flat())return 0;
             if(!wide && k==2 &&

@@ -21,9 +21,10 @@ struct Turn : View {
     // In every row, lane l compares the first source at x-l to
     // the second at x+l (even displacement) and x+l+1 (odd).
     // The eightfold reduction already pads each side by >=128 bytes.
-    void center(int v){
-        Move best{0,v,1<<28};
-        int y0=eh/2-half-(v>>1),x0=ew/2-half;
+    template<int First,int Last,class Sink>
+    void scan(int v,int y0,Sink report)const{
+        static_assert(!(First&1) && Last-First<128);
+        int x0=ew/2-half;
 #ifdef __hexagon__
         V even{},odd{};
         V reverse=Q6_V_vsplat_R(0x7f7f7f7f),cap=Q6_V_vsplat_R(0x20202020);
@@ -32,8 +33,8 @@ struct Turn : View {
             return Q6_Vh_vadd_VhVh(cost,Q6_V_lo_W(Q6_Wuh_vunpack_Vub(d)));
         };
         for(int y=y0;y<y0+2*half;y++){
-            auto p=a.row(y)+(x0+radius/2-127);
-            auto q=b.row(y+v)+(x0-radius/2);
+            auto p=a.row(y)+(x0-First/2-127);
+            auto q=b.row(y+v)+(x0+First/2);
 #pragma clang loop unroll_count(4)
             for(int i=0;i<2*half;i++){
                 V l=Q6_V_vdelta_VV(load(p+i),reverse);
@@ -45,9 +46,9 @@ struct Turn : View {
         *reinterpret_cast<V*>(e)=even;
         *reinterpret_cast<V*>(o)=odd;
 #endif
-        for(int x=-radius;x<=radius;x++){
+        for(int x=First;x<=Last;x++){
 #ifdef __hexagon__
-            int sum=(x&1?o:e)[(x+radius)/2];
+            int sum=(x&1?o:e)[(x-First)/2];
 #else
             int sum=0,left=x0-(x>>1);
             for(int y=y0;y<y0+2*half;y++){
@@ -55,9 +56,15 @@ struct Turn : View {
                 for(int i=0;i<2*half;i++)sum+=low(32,diff(p[i],q[i]));
             }
 #endif
+            report(x,sum);
+        }
+    }
+    void center(int v){
+        Move best{0,v,1<<28};
+        scan<-radius,radius>(v,eh/2-half-(v>>1),[&](int x,int sum){
             if(sum<best.cost)best={x,v,sum};
             if(!x && !v)still=sum;
-        }
+        });
         row[radius+v]=best;
     }
     static void match(void* ptr,int slot,int){
@@ -110,6 +117,110 @@ struct Turn : View {
         model.p[4]=best.t*model.p[0];
         model.p[5]=best.t*model.p[1];
     }
+    // A narrow lens can move more than a third of the screen in
+    // a horizontal turn. Use three central patches on independent
+    // rows. A textureless patch cannot displace the other two.
+    struct Long {
+        const Turn& turn;
+        static constexpr int span=ew/2;
+        static_assert(span%2==0 && span<128);
+        unsigned short cost[6][span+1]{};
+        static void match(void* ptr,int k,int){
+            auto& a=*static_cast<Long*>(ptr);
+            int y=eh/2-half+(k/2-1)*(eh/4);
+            if(k&1)a.turn.scan<0,span>(0,y,[&](int x,int sum){a.cost[k][x]=sum;});
+            else a.turn.scan<-span,-1>(0,y,[&](int x,int sum){a.cost[k][x+span]=sum;});
+        }
+        int sum(int x)const{
+            int i=x<0?0:1,k=x<0?x+span:x;
+            return cost[i][k]+cost[2+i][k]+cost[4+i][k];
+        }
+        int pick()const{
+            int start=sum(0);
+            Move best{0,0,start};
+            for(int x=-span;x<=span;x++){
+                int v=sum(x);
+                if(v<best.cost)best={x,0,v};
+            }
+            if(start<900 || diff(best.x,0)<radius-2 || 2*best.cost>=start)return 0;
+            // The minimum can span many shifts on smooth surfaces.
+            // Center the first contiguous run. Separate repeated
+            // matches must remain separate hypotheses.
+            int last=best.x;
+            while(last<span && sum(last+1)==best.cost)++last;
+            return (last+best.x)*4;
+        }
+    };
+    // On narrow fields of view the vertical motion can be smaller
+    // than one quarter-grid sample. Two interpolated endpoints can
+    // obscure it. Anchor first on an actual sample from A and then
+    // one from B. A purely horizontal layer should still favor zero
+    // vertical displacement at the predicted horizontal coordinate.
+    static bool transverse(const Job& j,const Model& m){
+        float bent=0,level=0;
+        for(int d=0;d<2;d++){
+            const Grid& a=j.s->g[(j.src+d)&1];
+            const Grid& b=j.s->g[(j.src+d+1)&1];
+            float t=d?-m.p[0]:m.p[0],q=d?-m.p[4]:m.p[4];
+            for(int r=0;r<12;r++)for(int i=0;i<20;i++){
+                int u=(2*i+1)*qw/40,v=(2*r+1)*qh/24;
+                float x=coord(4*u+2-W/2),y=coord(4*v+2-H/2);
+                float scale=1.f/(1-(2.f/W)*q*x);
+                float dx=scale*(t+q*x*x),dy=scale*(q*x*y);
+                float xx=u+.25f*dx,yy=v+.25f*dy;
+                if(xx<1 || xx>=qw-2 || yy<1 || yy>=qh-2 || absf(dy)<=.7f)continue;
+                float p=a.row(v)[u];
+                bent+=cap(absf(sample(b,xx,yy).value-p));
+                level+=cap(absf(sample(b,xx,v).value-p));
+            }
+        }
+        return level>32 && bent<.85f*level;
+    }
+    template<class Run>
+    int longer(const Job& j,View& target,Run run,bool& solved)const{
+        Long scan{*this};
+        int rc=run(Long::match,&scan,6);
+        if(rc)return rc;
+        int shift=scan.pick();
+        if(!shift)return 0;
+
+        // A center match alone can be a cut or repeating scenery.
+        // Resolve the curvature from the whole image. Require it to
+        // explain both components better than a pure translation.
+        View trial;
+        auto& m=trial.model;
+        m.p[0]=shift;m.p[4]=shift*.10f;
+        m.shape=Model::Perspective;
+        Batch b{j,m};b.sparse=true;
+        for(int k=0;k<10;k++){
+            b.k=k;
+            if((rc=run(Batch::adjust,&b,jobs)))return rc;
+            Model d;
+            if(!b.sum().axial(d,false))return 0;
+            float mag=absf(d.p[4]);
+            if(mag<absf(d.p[0]))mag=absf(d.p[0]);
+            float gain=(mag>35?35/mag:1)*(k>2?.8f:1.f);
+            m.p[0]+=gain*d.p[0];m.p[4]+=gain*d.p[4];
+            if(absf(m.p[0]-shift)>64 || absf(m.p[4])>W/3)return 0;
+            if(k>=5 && mag<.16f)break;
+        }
+        for(auto& x:m.p)x=nearest(x*128.f)*(1.f/128);
+        float t=m.p[0],q=m.p[4];
+        if(t*q<=0 || t*q>.05f*W*W || absf(q)<4 || absf(q)>.5f*absf(t) ||
+           absf(t)>.5f*W)return 0;
+        b.u=t;
+        if((rc=run(Batch::validate,&b,jobs)))return rc;
+        bool good=trial.accept(b);
+        if(!good && trial.ratio<.06f && trial.relative<.40f &&
+           trial.accept(b,true) && trial.continuity)
+            good=transverse(j,m);
+        if(good && trial.continuity && trial.ratio<.24f && trial.relative<.46f){
+            trial.valid=true;
+            target=trial;
+            solved=true;
+        }
+        return 0;
+    }
     static bool needed(const Job& j,const View& target){
         if(target.valid && target.ratio<.32f)return false;
         int moving=0,large=0;
@@ -124,6 +235,11 @@ struct Turn : View {
     template<class Run>
     int find(const Job& j,View& target,Run run){
         int rc=run(match,this,jobs);
+        if(!rc && j.mode>=58 && !target.valid){
+            bool solved=false;
+            rc=longer(j,target,run,solved);
+            if(rc || solved)return rc;
+        }
         if(rc || !seed())return rc;
         if((rc=run(test,this,11)))return rc;
         curvature();

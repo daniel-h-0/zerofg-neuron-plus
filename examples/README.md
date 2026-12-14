@@ -194,3 +194,5 @@ Mode 55 adds `translation` at the end of the score rows. It identifies a verifie
 To compare the local check, pass `55 56` as the two modes to `footage score`. The `changed` column counts RGB pixels different from the first mode. Changes are confined to uncut pairs with both `translation` and `guide`. A value of one in both columns makes a pair eligible. Its predictions may still be identical.
 
 Pass `56 57` to compare the repeat check. Look at `tx` together with `translation` and `guide` in both rows. A new or changed shift is possible in mode 57. The two columns alone cannot tell you whether a repeating layer determined the outcome. Both modes use the same cuts and exact-scroll path.
+
+Pass `57 58` for the [steep turn check](../docs/algorithm.md#steep-turns-and-narrow-lenses). Compare the edges as well as the center. A successful fit can turn a false cut into interpolated motion. A change is also possible when both modes project the frame, because the sampling density can differ. Check fast scrolling with two different speeds, an overlay and a moving object as controls.

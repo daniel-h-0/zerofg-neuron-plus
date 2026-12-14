@@ -90,6 +90,14 @@ Consider a horizontal turn in an ordinary 120° perspective view. For a small tu
 
 The coefficient ratio for an ideal horizontal perspective turn is approximately `qx / tx = tan²(horizontal FOV / 2)`. This interpretation breaks down during translation or with other projections. No game-specific FOV, camera metadata, scene depth or intermediate undistorted image is needed. The fit uses floating point. The renderer quantizes displacements to sixteenths of a pixel.
 
+### Steep turns and narrow lenses
+
+Mode 58 looks for a pattern that survives when corners move beyond the local search. During a horizontal turn the *vertical* motion changes sign across the horizontal and vertical midlines. A vertical turn has the corresponding pattern in horizontal motion. The solver tests the signs in all four quadrants and uses the better supported axis. It measures both axes in units of half the screen width, even for a vertical turn. If the image rejects this initial estimate, the ordinary fit still gets a chance.
+
+There is a separate problem at the other end of the range. A narrow lens can move the center by hundreds of pixels with very little motion perpendicular to the turn. A horizontal search on three strips can reach half the image width. Extra samples test whether adding the predicted vertical displacement actually improves alignment. This helps distinguish the turn from fast horizontal scrolling.
+
+Once a camera explains the whole pair, the renderer estimates how fast displacement changes along each axis. It can use strips as small as 8 by 4 pixels near a steep bend while leaving a flat region at 32 by 16. The HVX path combines four neighboring 8-pixel groups into one 128-byte row. The fine strips can cost more even on a frame where the camera fit is better. A strong camera can still carry an independently moving object the wrong way.
+
 [Compare a controlled turn with a scroll](../examples/README.md#compare-camera-turns-and-flat-scrolling) or [inspect a recorded sequence](../examples/README.md#score-a-sequence).
 
 ### Scrolling and large turns
@@ -150,6 +158,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 55 | Tests a common translation on inexact scrolls and keeps slower layers in the fine search. | Check parallax, fixed patterns and repeated foreground tiles. |
 | 56 | Checks whether both common scrolling motions missed a smaller moving object. | Compare sprite edges and repeating textures with mode 55. |
 | 57 | Checks whether two competing trajectories follow copies of a repeated texture. | Compare repeated scenery, moving platforms and uneven scrolls with mode 56. |
+| 58 | Fits rapid horizontal or vertical turns and varies strip size with the projection. | Compare fast turns, overlays and scrolling layers with mode 57. |
 
 ## Why 1080p uses a different schedule
 

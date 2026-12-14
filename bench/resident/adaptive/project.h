@@ -26,6 +26,12 @@ struct Project {
             x=Envelope::divides(u);y=Envelope::divides(v);
             fx=u-16*x;fy=v-16*y;x+=base;
         }
+        static Offset parts(int u,int v){
+            static_assert((-1>>4)==-1);
+            Offset o(0,0,0);
+            o.x=u>>4;o.y=v>>4;o.fx=u&15;o.fy=v&15;
+            return o;
+        }
         void sharpen(){
             // Cubic smoothstep reduces blur without overshoot. Only
             // use it when the whole frame supports the projection.
@@ -101,17 +107,20 @@ struct Project {
             dv=(v*s+y*a+u*r+x*b)/W-k*v;
             theta2=4.f/(W*W)*(h[4]*h[0]+h[5]*h[1]+h[3]*h[3]);
         }
+        float rate(float t)const{
+            // tan(t*theta) / (t*tan(theta)) to second order.
+            float correction=1-(1-t*t)*theta2*(1.f/3);
+            float denominator=1-t*k*correction;
+            return t*16*correction/(denominator>.25f?denominator:.25f);
+        }
         Offset tap(int base,float t)const{
             if(model.shape==View::Model::Panini || model.shape==View::Model::Equidistant){
                 float a,b;
                 model.at(x+t*u/W,y+t*v/W,a,b);
                 return {base,nearest(t*16*a),nearest(t*16*b)};
             }
-            // tan(t*theta) / (t*tan(theta)) to second order.
-            float correction=1-(1-t*t)*theta2*(1.f/3);
-            float denominator=1-t*k*correction;
-            float rate=t*16*correction/(denominator>.25f?denominator:.25f);
-            return {base,nearest(rate*(u+t*du)),nearest(rate*(v+t*dv))};
+            float r=rate(t);
+            return {base,nearest(r*(u+t*du)),nearest(r*(v+t*dv))};
         }
     };
 #ifdef __hexagon__
@@ -141,23 +150,117 @@ struct Project {
             top=bottom;
         }
     }
-    // Two half-strips share the same real pixels and destination.
-    // Combine both halves before the blend and the only output store.
-    static void paired(const Job& j,int x,int row,int end,int slot,int t,Offset a,Offset b,Offset c,Offset d){
-        V u0=a.horizontal(j.a,row),v0=b.horizontal(j.b,row);
-        V u1=c.horizontal(j.a,row),v1=d.horizontal(j.b,row);
-        auto left=Q6_Q_vsetq_R(64);
+#endif
+    // A linear expansion of two unsharpened anchor coordinates in
+    // sixteenths of a pixel. Four samples cost two evaluations of the
+    // camera model. Keep the rounding symmetric about each anchor.
+    struct Quarters {
+        Offset tap[4];
+        static Offset advance(Offset o,int u,int v){
+            return {o.x,o.fx+u,16*o.y+o.fy+v};
+        }
+        static Quarters from(Offset left,Offset right){
+            int dx=rnd(16*(right.x-left.x)+right.fx-left.fx,4);
+            int dy=rnd(16*(right.y-left.y)+right.fy-left.fy,4);
+            Quarters q{{advance(left,-dx,-dy),advance(left,dx,dy),
+                         advance(right,-dx,-dy),advance(right,dx,dy)}};
+            for(auto& o:q.tap)o.sharpen();
+            return q;
+        }
+        bool local(int row,int end,int first)const{
+            // Every component is monotonic after the expansion and
+            // remapping. The two extremes bound every inner sample.
+            return tap[0].local(row,end,first) && tap[3].local(row,end,first);
+        }
+        bool outside(int row,int end,int last)const{
+            for(auto& o:tap)if(!o.outside(row,end,last))return false;
+            return true;
+        }
+        bool interior(int row,int end,int last)const{
+            return tap[0].interior(row,end,last) && tap[3].interior(row,end,last);
+        }
+    };
+#ifdef __hexagon__
+    static V weighted(V a,V b,V weight){
+        auto v=Q6_Wh_vmpa_WubWub(Q6_W_vcombine_VV(b,a),
+            Q6_W_vcombine_VV(weight,Q6_Vw_vsub_VwVw(Q6_V_vsplat_R(0x10101010),weight)));
+        return Q6_Vub_vasr_VhVhR_rnd_sat(Q6_V_hi_W(v),Q6_V_lo_W(v),4);
+    }
+    template<int N>
+    static V select(V left,V right){
+        return Q6_V_vmux_QVV(Q6_Q_vsetq_R(N*4),left,right);
+    }
+    static V fraction(int x){return Q6_V_vsplat_R(x*0x01010101);}
+    struct HalfRows {
+        const uint8_t* lo;
+        const uint8_t* hi;
+        V fx,fy;
+        HalfRows(const uint8_t* src,int row,Offset a,Offset b):
+            lo(src+(row+a.y)*pitch+4*a.x),hi(src+(row+b.y)*pitch+4*(b.x+1)),
+            fx(select<16>(fraction(a.fx),fraction(b.fx))),
+            fy(select<16>(fraction(a.fy),fraction(b.fy))){}
+        V next(int delta)const{
+            V l=load(lo+delta),r=load(hi+delta);
+            V a=select<16>(l,Q6_V_valign_VVR(r,l,124));
+            V b=select<16>(Q6_V_valign_VVR(r,l,4),r);
+            return weighted(a,b,fx);
+        }
+    };
+    struct QuarterRows {
+        const uint8_t* p[4];
+        V fx,fy;
+        static V weights(int a,int b,int c,int d){
+            return select<16>(select<8>(fraction(a),fraction(b)),select<24>(fraction(c),fraction(d)));
+        }
+        QuarterRows(const uint8_t* src,int row,const Quarters& q){
+            auto z=q.tap;
+            for(int i=0;i<4;i++)
+                p[i]=src+(row+z[i].y)*pitch+4*(z[i].x+(i&1));
+            fx=weights(z[0].fx,z[1].fx,z[2].fx,z[3].fx);
+            fy=weights(z[0].fy,z[1].fy,z[2].fy,z[3].fy);
+        }
+        V next(int delta)const{
+            V a=load(p[0]+delta),b=load(p[1]+delta),c=load(p[2]+delta),d=load(p[3]+delta);
+            // Lanes 0..7 and 16..23 start at the left texel.
+            // Lanes 8..15 and 24..31 start at the right texel.
+            // The unused lane next to each group holds its other
+            // neighbor. Both rotations stay within that group's load.
+            V l=select<16>(a,c),r=select<16>(b,d);
+            auto left=Q6_Q_xor_QQ(Q6_Q_vsetq_R(32),Q6_Q_xor_QQ(
+                Q6_Q_vsetq_R(64),Q6_Q_vsetq_R(96)));
+            V first=Q6_V_vmux_QVV(left,l,Q6_V_vror_VR(r,124));
+            V second=Q6_V_vmux_QVV(left,Q6_V_vror_VR(l,4),r);
+            return weighted(first,second,fx);
+        }
+    };
+    template<class Rows>
+    static void resample(const Job& j,int x,int row,int end,int slot,int t,Rows left,Rows right){
+        V a=left.next(0),b=right.next(0);
         for(int y=row;y<end;y++){
-            V p0=a.horizontal(j.a,y+1),q0=b.horizontal(j.b,y+1);
-            V p1=c.horizontal(j.a,y+1),q1=d.horizontal(j.b,y+1);
-            V p=Q6_V_vmux_QVV(left,mixed(u0,p0,a.fy),mixed(u1,p1,c.fy));
-            V q=Q6_V_vmux_QVV(left,mixed(v0,q0,b.fy),mixed(v1,q1,d.fy));
+            int offset=(y+1-row)*pitch;
+            V c=left.next(offset),d=right.next(offset);
+            V p=weighted(a,c,left.fy),q=weighted(b,d,right.fy);
             int at=pitch*y+x*4;
             V l=*reinterpret_cast<const V*>(j.a+at),r=*reinterpret_cast<const V*>(j.b+at);
             V cur=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(l,r),l,lerp(p,q,t));
             *reinterpret_cast<V*>(j.output(slot)+at)=cur;
-            u0=p0;u1=p1;v0=q0;v1=q1;
+            a=c;b=d;
         }
+    }
+    template<class Rows>
+    static void single(const Job& j,int x,int row,int end,int slot,Rows visible){
+        V a=visible.next(0);
+        for(int y=row;y<end;y++){
+            V b=visible.next((y+1-row)*pitch);
+            *reinterpret_cast<V*>(j.output(slot)+pitch*y+x*4)=weighted(a,b,visible.fy);
+            a=b;
+        }
+    }
+    static void paired(const Job& j,int x,int row,int end,int slot,int t,Offset a,Offset b,Offset c,Offset d){
+        resample(j,x,row,end,slot,t,HalfRows(j.a,row,a,c),HalfRows(j.b,row,b,d));
+    }
+    static void quarters(const Job& j,int x,int row,int end,int slot,int t,const Quarters& a,const Quarters& b){
+        resample(j,x,row,end,slot,t,QuarterRows(j.a,row,a),QuarterRows(j.b,row,b));
     }
 #endif
     static void write(const Job& j,int x,int y,int end,int slot,int t,Offset a,Offset b,int lane,int width){
@@ -270,7 +373,8 @@ struct Project {
         if(view.ratio<.27f && view.relative<.46f)return true;
         if(view.ratio<.20f && view.relative<.52f)return true;
         if(view.model.shape && view.ratio<.245f && view.relative<.56f)return true;
-        return view.model.shape==View::Model::Perspective && absf(view.model.p[4])>=100 &&
+        bool pitch=view.model.shape==View::Model::Pitch;
+        return (view.model.shape==View::Model::Perspective || pitch) && absf(view.model.p[pitch?5:4])>=100 &&
                view.ratio<.36f && view.relative<.55f;
     }
     void render(const Job& j,const Job* source,int count,int k)const{
@@ -283,8 +387,115 @@ struct Project {
         if(count==2)fixed::restore<2>(j,panel,i0,y);
         if(count==3)fixed::restore<3>(j,panel,i0,y);
     }
+    // Approximate the displacement change across half a tile on each
+    // axis. Use the fitted projection, including cross-axis curvature.
+    // Estimate both rates once per tile, shared by all output phases.
+    struct Density {
+        int width,height;
+        static Density choose(const View::Model& m,float x,float y){
+            const auto p=m.p;
+            float rx,ry;
+            if(m.shape==View::Model::Equidistant){
+                // A short central difference also captures the radial
+                // correction away from the optical center.
+                float u,v,a,b;
+                m.at(x-.03125f,y,u,v);m.at(x+.03125f,y,a,b);
+                rx=512.f/W*(absf(a-u)+absf(b-v));
+                m.at(x,y-.03125f,u,v);m.at(x,y+.03125f,a,b);
+                ry=512.f/W*(absf(a-u)+absf(b-v));
+            }else if(m.shape==View::Model::Pitch){
+                float q=32.f/W*absf(p[5]);
+                rx=q*absf(y);
+                ry=q*(absf(x)+2*absf(y));
+            }else if(m.shape){
+                float q=32.f/W*absf(p[4]);
+                float z=m.shape==View::Model::Panini?2.f:1.f;
+                rx=q*(2*absf(x)+z*absf(y));
+                ry=q*z*absf(x);
+            }else{
+                float a=p[5]+p[7],b=p[4]+p[6];
+                rx=32.f/W*(absf(p[2]+2*p[4]*x+a*y)+absf(p[3]+b*y-2*p[7]*x));
+                ry=32.f/W*(absf(-p[3]+a*x-2*p[6]*y)+absf(p[2]+b*x+2*p[5]*y));
+            }
+            return {rx>1.05f?8:rx>.5f?16:32,ry>=1.8f?4:ry>=.55f?8:16};
+        }
+    };
+    // The four sub-strips share a destination vector. Use the full
+    // resident frames for the whole vector if any sample escapes a
+    // cached band. Apply the visibility rules independently at borders.
+    static void quarter_strip(const Job& window,const Job* source,int x,int y,int end,
+                              int slot,int part,const Quarters& a,const Quarters& b){
+        const int first=window.first_row;
+        bool external=source && !(a.local(y,end,first) && b.local(y,end,first));
+        const Job& j=external?*source:window;
+#ifdef __hexagon__
+        const int row=y-j.first_row,stop=end-j.first_row;
+        bool left=a.interior(y,end,H-1),right=b.interior(y,end,H-1);
+        if(left && right)return quarters(j,x,row,stop,slot,part,a,b);
+        if(left && b.outside(y,end,H-1))
+            return single(j,x,row,stop,slot,QuarterRows(j.a,row,a));
+        if(right && a.outside(y,end,H-1))
+            return single(j,x,row,stop,slot,QuarterRows(j.b,row,b));
+#endif
+        for(int i=0;i<4;i++)
+            write(j,x,y,end,slot,part,a.tap[i],b.tap[i],8*i,8);
+    }
+    // In yaw the horizontal component depends only on x. Both
+    // the vertical component and its derivative are linear in y.
+    // Evaluate them at unit y and share the slope through the tile.
+    struct Column {
+        int dx;
+        float scale;
+        Column(const Step& step,float t) {
+            const float r=step.rate(t);
+            dx=nearest(r*(step.u+t*step.du));
+            scale=r*(step.v+t*step.dv);
+        }
+        int shift(float y)const{return nearest(scale*y);}
+    };
+    struct Four {
+        int z[4];
+        // In sixteenths, sharpen then split each displacement. Keep
+        // negative coordinates on the lower side of the integer tap.
+        static int smooth(int u){
+            constexpr unsigned char lut[16]={0,0,1,1,3,4,5,7,8,9,11,12,13,15,15,16};
+            return (u&~15)+lut[u&15];
+        }
+        Four(int a,int b){
+            int d=rnd(b-a,4);
+            z[0]=smooth(a-d);z[1]=smooth(a+d);
+            z[2]=smooth(b-d);z[3]=smooth(b+d);
+        }
+        Offset at(int i,const Four& other)const{
+            return Offset::parts(z[i],other.z[i]);
+        }
+    };
+    struct Arc {
+        Column a,b;
+        Four x;
+        Arc(const Step& l,const Step& r,float t,int base):a(l,t),b(r,t),
+            x(16*base+a.dx,16*base+b.dx){}
+        Quarters taps(float y)const{
+            Four v(a.shift(y),b.shift(y));
+            return {{x.at(0,v),x.at(1,v),x.at(2,v),x.at(3,v)}};
+        }
+    };
+    void column(const Job& window,const Job* source,int count,int x,int y,int end,int height) const{
+        Step left{coord(x+8-W/2),1,view.model};
+        Step right{coord(x+24-W/2),1,view.model};
+        for(int slot=0;slot<count;slot++){
+            float t=window.schedule.time(count,slot);
+            int part=phase(window,count,slot);
+            Arc a(left,right,-t,x),b(left,right,1-t,x);
+            for(int v=y;v<end;v+=height){
+                int h=low(height,end-v);
+                float cy=coord(v+h/2-H/2);
+                quarter_strip(window,source,x,v,v+h,slot,part,a.taps(cy),b.taps(cy));
+            }
+        }
+    }
     void strip_pair(const Job& window,const Job* source,int count,int x,int y,
-                    int end,int height,bool narrow,bool full) const{
+                    int end,int height,bool narrow,bool full,bool quarter=false) const{
         float cy=coord(y+height/2-H/2);
         Step left{coord(x+(narrow?8:16)-W/2),cy,view.model};
         Step right=narrow?Step{coord(x+24-W/2),cy,view.model}:left;
@@ -293,6 +504,10 @@ struct Project {
             int part=phase(window,count,slot);
             auto a=left.tap(x,-t),b=left.tap(x,1-t);
             auto c=narrow?right.tap(x,-t):a,d=narrow?right.tap(x,1-t):b;
+            if(quarter){
+                quarter_strip(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
+                continue;
+            }
             if(full){
                 a.sharpen();b.sharpen();
                 if(narrow){c.sharpen();d.sharpen();}
@@ -340,11 +555,23 @@ struct Project {
             }
             // Use smaller strips where the fitted displacement changes
             // quickly. Reuse the local derivative for all timestamps.
-            const auto* p=view.model.p;
+            int end=low(H,y+32);
             float cx=coord(x+16-W/2),cy=coord(y+16-H/2);
+            if(!plans && window.mode>=58){
+                auto grid=Density::choose(view.model,cx,cy);
+                if(grid.width==8 && view.model.shape==View::Model::Perspective){
+                    column(window,source,count,x,y,end,grid.height);
+                    continue;
+                }
+                for(int v=y;v<end;v+=grid.height){
+                    int h=low(grid.height,end-v);
+                    strip_pair(window,source,count,x,v,v+h,h,grid.width<32,true,grid.width==8);
+                }
+                continue;
+            }
+            const auto* p=view.model.p;
             float rate=32.f/W*(absf(p[2]+2*p[4]*cx+p[5]*cy)+absf(p[3]+p[4]*cy));
             int height=rate>=1?8:16;
-            int end=low(H,y+32);
             for(int v=y;v<end;v+=height)
                 strip_pair(window,source,count,x,v,low(v+height,end),height,rate>.70f,!plans);
         }

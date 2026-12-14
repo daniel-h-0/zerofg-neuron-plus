@@ -336,6 +336,46 @@ static bool pan_check(Job j){
     }
     return true;
 }
+// Compare the fused four-strip loads against independent ordinary
+// filters and export the same trace on the scalar and HVX builds.
+static bool strip_check(Job j,FILE* out){
+    using P=Project;
+    if(!j.schedule.set(0xfe7f01ffu,3))return false;
+    unsigned digest=37;
+    for(int i=0;i<64;i++){
+        int x=32*(1+i*7%(nx-2));
+        int y=H/3+i;
+        int first=i%8==0?-64:i%8==1?W+4:i%8==2?-7:x;
+        int other=i%8==3?-40:i%8==4?W+30:i%8==5?W-14:x;
+        auto a=P::Quarters::from({first,i,-i},{first,3*i+17,2*i+7});
+        auto b=P::Quarters::from({other,-i,3*i},{other,-4*i-3,-2*i-1});
+        int slot=i%3,t=phase(j,3,slot),end=y+5;
+        auto read=[&](){
+            unsigned code=17;
+            for(int r=y;r<end;r++){
+                auto p=j.output(slot)+r*pitch+4*x;
+                code=code*16777619u^hash(p,128);
+                memset(p,0xaa,128);
+            }
+            return code;
+        };
+        for(int k=0;k<4;k++)P::write(j,x,y,end,slot,t,a.tap[k],b.tap[k],8*k,8);
+        auto ref=read();
+        P::quarter_strip(j,nullptr,x,y,end,slot,t,a,b);
+        if(read()!=ref)return false;
+        digest=digest*16777619u^ref;
+        if(i%8<6)continue;
+        for(int k=0;k<2;k++)P::write(j,x,y,end,slot,t,a.tap[k],b.tap[k],16*k,16);
+        ref=read();
+#ifdef __hexagon__
+        P::paired(j,x,y,end,slot,t,a.tap[0],b.tap[0],a.tap[1],b.tap[1]);
+        if(read()!=ref)return false;
+#endif
+        digest=digest*16777619u^ref;
+    }
+    fprintf(out,"strips %08x\n",digest);
+    return true;
+}
 extern "C" int main(int argc,char** argv) {
     if(argc!=3)return 1;
 #ifdef __hexagon__
@@ -404,6 +444,7 @@ extern "C" int main(int argc,char** argv) {
     if(!step_check(job)){printf("masked step mismatch\n");return 8;}
 #endif
     if(!pan_check(job)){printf("translation taps mismatch\n");return 14;}
+    if(!strip_check(job,out)){printf("projection strips mismatch\n");return 15;}
     Work w{job,e,3};
     Plans* plans=new Plans;
     if(!agreement(*s,*plans)){printf("motion vote mismatch\n");return 5;}
@@ -412,6 +453,10 @@ extern "C" int main(int argc,char** argv) {
     for(int j=0;j<ny;j++)w.search_row(j);
     fprintf(out,"%08x %08x %08x\n",hash(s->g,sizeof(s->g)),hash(e,sizeof(Eighth)*2),
             hash(s->coarse,sizeof(Field)));
+    Turn rotation(e,0);
+    Turn::Long far{rotation};
+    for(int k=5;k>=0;k--)Turn::Long::match(&far,k,0);
+    fprintf(out,"span %08x %d\n",hash(far.cost,sizeof(far.cost)),far.pick());
     for(int mode=10;mode<=latest_mode;mode++){
         job.mode=mode;
         w.prepared();

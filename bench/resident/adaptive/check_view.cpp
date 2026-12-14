@@ -154,6 +154,11 @@ void check_flat(bool layers){
     j.mode=52;j.dest=out.data();
     w.run();
     assert(!w.camera.valid && !w.projected && !j.cut && base==out);
+    j.mode=57;j.dest=base.data();
+    w.run();
+    j.mode=58;j.dest=out.data();
+    w.run();
+    assert(!w.projected && !j.cut && base==out);
 }
 // Rotate about an axis in the image plane. The middle view is an
 // independent, unrotated render. Both components of the center motion
@@ -353,7 +358,106 @@ void check_shift(){
     assert(rendered==512);
 }
 
-void check_window(int count,int sign,bool reuse,bool full){
+// Compare the expansion used by the fast yaw code with independently
+// splitting, interpolating and sharpening the offsets. Include negative
+// coordinates, where integer division alone rounds the wrong way.
+void strips(){
+    using P=Project;
+    for(int n=-77;n<=77;n++)for(int d=-440;d<=440;d+=3){
+        P::Four a(n,n+d),b(-n,d-n);
+        auto both=P::Quarters::from({0,n,-n},{0,n+d,d-n});
+        for(int k=0;k<4;k++){
+            auto u=a.at(k,b),v=both.tap[k];
+            assert(u.x==v.x && u.y==v.y && u.fx==v.fx && u.fy==v.fy);
+        }
+    }
+    Model m;
+    auto flat=P::Density::choose(m,.9f,.5f);
+    assert(flat.width==32 && flat.height==16);
+    m.shape=Model::Perspective;m.p[4]=W*.25f;
+    auto center=P::Density::choose(m,0.f,0.f),border=P::Density::choose(m,.97f,-.46f);
+    assert(center.width==32 && center.height==16 && border.width==8 && border.height==4);
+}
+
+// Pitch uses the image width to normalize both axes, even at 16:9.
+// A transpose of the ray-rotation test catches an aspect-ratio error.
+void pitch_trace(){
+    for(float focal:{W*.12f,W*.45f,W*1.2f})for(float turn:{-.039f,.042f}){
+        Model m;
+        m.shape=Model::Pitch;
+        m.p[1]=focal*std::tan(turn);
+        m.p[5]=m.p[1]*(W*.5f/focal)*(W*.5f/focal);
+        for(int y:{-H/2+5,0,H/2-3})for(int x:{-W/2+7,0,W/2-1}){
+            Project::Step step(View::coord(x),View::coord(y),m);
+            for(float t:{-1.f,-.7f,-.125f,.25f,.5f,.99f}){
+                auto a=step.tap(0,t);
+                float z=std::cos(t*turn)-y/focal*std::sin(t*turn);
+                float dx=x/z-x,dy=(y*std::cos(t*turn)+focal*std::sin(t*turn))/z-y;
+                assert(std::abs(a.x+a.fx/16.f-dx)<.07f);
+                assert(std::abs(a.y+a.fy/16.f-dy)<.07f);
+            }
+        }
+    }
+}
+
+void starting_point(){
+    auto state=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    Job j{state.get(),nullptr,nullptr,nullptr,0,58,2,false};
+    for(bool pitch:{false,true})for(int sign:{1,-1}){
+        Model m,guess;
+        m.shape=pitch?Model::Pitch:Model::Perspective;
+        m.p[pitch]=sign*8;m.p[4+pitch]=sign*W*.22f;
+        for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
+            float u,v;
+            View::symmetric(m,View::coord(x*32+16-W/2),View::coord(y*32+16-H/2),u,v);
+            int dx=std::clamp(View::nearest(u/8),-24,24)*8;
+            int dy=std::clamp(View::nearest(v/8),-8,8)*8;
+            state->coarse[y][x]=Move{dx,dy,0};
+        }
+        assert(View::Axial::begin(j,guess) && guess.shape==m.shape);
+        assert(guess.p[4+pitch]*sign>100 && guess.p[pitch]*sign>0);
+        if(!pitch){
+            // All original pixels are zero. The proposed curvature
+            // has no image support. After rejection, keep the ordinary
+            // fit available and propagate errors from either attempt.
+            bool sparse=false;
+            assert(View::evaluate(j,sparse)==2);
+            View retry;
+            int spread=0,validated=0;
+            auto rc=retry.find(j,[&](auto fn,void* ctx,int tasks){
+                if(validated)return 27;
+                spread+=fn==View::Batch::spread;
+                validated+=fn==View::Batch::validate;
+                return reverse_tasks(fn,ctx,tasks);
+            });
+            assert(rc==27 && spread==1 && validated==1);
+            assert(!retry.valid && !retry.continuity);
+            assert(retry.find(j,[](auto,void*,int){return 31;})==31);
+            assert(!retry.valid && !retry.continuity);
+        }
+    }
+    Turn turn(levels.get(),0);
+    Turn::Long scan{turn};
+    assert(!scan.pick());
+    for(auto& row:scan.cost)for(auto& x:row)x=700;
+    constexpr int off=Turn::Long::span;
+    for(int d=0;d<3;d++){
+        scan.cost[2*d][off-44]=scan.cost[2*d][off-43]=50;
+        scan.cost[2*d+1][51]=50;
+    }
+    assert(scan.pick()==-348);
+    bool solved=false;
+    View target;
+    assert(turn.longer(j,target,[](auto,void*,int){return 19;},solved)==19);
+    assert(!target.valid && !solved);
+    for(int y=0;y<ny;y++)for(int x=0;x<nx;x++)
+        state->coarse[y][x]=Move{y<ny/2?-24:8,0,0};
+    Model choice;
+    assert(!View::Axial::begin(j,choice));
+}
+
+void check_window(int count,int sign,bool reuse,bool full,Model::Shape shape=Model::General){
     // Force a wider reach than the normal 54-pixel warp. Include both
     // the four-sided visibility logic and half-vector strips.
     Bytes a(bytes),b(bytes),expected(3*bytes,1),got(3*bytes,1);
@@ -372,8 +476,14 @@ void check_window(int count,int sign,bool reuse,bool full){
     for(int i=0;i<eh;i++)w.prepare_row(i);
     w.prepared();
     w.camera.valid=w.camera.guide=true;
-    w.camera.model.p[0]=sign*7;
-    w.camera.model.p[4]=sign*370;
+    if(shape!=Model::General){
+        j.mode=58;
+        assert(j.schedule.set(0xfe7f01ffu,3));
+        w.camera.model.shape=shape;
+    }
+    int index=shape==Model::Pitch;
+    w.camera.model.p[index]=sign*7;
+    w.camera.model.p[4+index]=sign*370;
     w.projected=full;
     if(!full){
         for(int y=0;y<ny;y++)w.refine(y);
@@ -397,6 +507,9 @@ void check_window(int count,int sign,bool reuse,bool full){
 int main(){
     std::setvbuf(stdout,nullptr,_IONBF,0);
     algebra();
+    strips();
+    pitch_trace();
+    starting_point();
     trajectory();
     check_axis();
     check_shift();
@@ -406,5 +519,7 @@ int main(){
     check_diagonal();
     for(int n=1;n<=3;n++)for(int sign:{1,-1})check_window(n,sign,n!=2,true);
     check_window(3,1,true,false);
+    for(auto shape:{Model::Perspective,Model::Pitch})for(int sign:{1,-1})
+        check_window(3,sign,sign>0,true,shape);
     std::printf("%dx%d camera, scrolling, cuts and rolling bands passed\n",W,H);
 }

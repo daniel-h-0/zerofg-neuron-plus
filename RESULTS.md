@@ -296,6 +296,51 @@ RGB MAE shifted from 4.7277 to 4.7263. The largest single increase was
 0.1413. These controls and the recordings were available during tuning.
 The handset cost and the appearance during live play remain unmeasured.
 
+### Mode 58 on steep turns
+
+The [turn example](examples/README.md#compare-camera-turns-and-flat-scrolling)
+includes a 166° perspective sweep. The corners move much faster than the
+center. A good fit lets the worker skip both local voting passes. A less
+obvious cost is the extra sampling along the curved edges of the picture.
+
+| Desktop test | Images | RGB MAE 57 → 58 | Edge MAE 57 → 58 |
+| --- | ---: | ---: | ---: |
+| All 18 example scenes at 720p | 1,080 | 1.359 → 1.272 | 1.522 → 1.375 |
+| All 18 example scenes at 1080p | 1,080 | 1.088 → 1.055 | 1.153 → 1.107 |
+| 166° sweep at 720p, all gaps | 60 | 2.854 → 1.662 | 3.046 → 0.928 |
+
+The third row is part of the first. Each 33-frame sequence supplied 60
+intermediate targets at ×2, ×3 and ×4 spacing. The edge column
+measures the leftmost and rightmost eighths, together one quarter of the
+image. In the full set, 16 targets improved by more than one RGB level.
+The largest increase was 0.79. The flat controls include an independent
+moving layer. Their rendered RGB values stayed identical.
+
+A particularly helpful pair was frames 4 and 8 of `s1405`. With mode 57
+the worker used local motion. Mode 58 projected the entire pair. Across
+the three output images the error fell from 10.585 to 1.723. In one
+v73 simulation with four workers and rolling buffers the total fell
+from 18,684,825 to 7,480,148 modeled cycles. Each run matched its own
+scalar reference. This example illustrates a change of rendering path.
+On the same pair in the 151° sequence (`s1404`), both modes projected
+the full image. The error improved from 1.552 to 1.217, while the extra
+sampling raised the cost from 7,267,629 to 7,910,731 modeled cycles. The
+simulator matched both scalar outputs. These are two individual trials.
+Hardware time and the frequency of each path in play are still open.
+
+To repeat both pairs, generate the 720p inputs in the turn example and
+follow the [worker pool instructions](docs/validation.md#profile-a-worker-pool)
+with the following arguments.
+
+```sh
+RESIDENT_HEIGHT=720 SIM_WORKERS=4 SIM_LAYOUT=2 SIM_TIMING=1 \
+    bash bench/resident/adaptive/profile.sh \
+    "$HEXAGON_SDK_ROOT" build build/turns/s1405 4 4 57 58
+RESIDENT_HEIGHT=720 SIM_WORKERS=4 SIM_LAYOUT=2 SIM_TIMING=1 \
+    bash bench/resident/adaptive/profile.sh \
+    "$HEXAGON_SDK_ROOT" build build/turns/s1404 4 4 58 57
+```
+
 ### Caller-selected phases
 
 A host with five display intervals between real images requested
