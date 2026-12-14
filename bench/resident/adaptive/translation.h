@@ -21,6 +21,18 @@ struct Translation {
             if(score<pick.cost)pick={x,y,score};
         }
     };
+    // Ranking a single shift per 16-pixel interval can discard the
+    // real motion before it reaches the common verification grid.
+    struct Ranked : Candidate {
+        Candidate second{};
+        void check(int x,int y,int v){
+            int score=v+diff(x,0)+diff(y,0);
+            if(score<pick.cost){
+                second.pick=pick;
+                pick={x,y,score};
+            }else if(score<second.pick.cost)second.pick={x,y,score};
+        }
+    };
     struct Search {
         static constexpr int radius=7,height=2*radius+1;
         static constexpr int seeds=3,sample=20;
@@ -31,6 +43,36 @@ struct Translation {
         Candidate options[height*seeds]{};
         Test checked[finalists]{};
         int active=0,peak=0;
+        // A pan can line up two different copies of the same texture.
+        // Record which of the same 1,024 reference pixels improved for
+        // each horizontal finalist. Only sample strips anchored in A.
+        struct Support {
+            int x=0;
+            unsigned word[32];
+            // Two real layers can also overlap on the common grid.
+            // Keep the alternate if it explains a substantial set of
+            // moving pixels that the winner cannot explain.
+            bool repeats(const Support& alternate)const{
+                int both=0,extra=0;
+                for(int i=0;i<32;i++){
+                    auto v=alternate.word[i];
+                    both+=__builtin_popcount(v&word[i]);
+                    extra+=__builtin_popcount(v&~word[i]);
+                }
+                return both>=64 && both>=8*extra;
+            }
+        };
+        Support matches[seeds+finalists]{};
+        int start=0;
+        void periods(int dx,View::Periods& output)const{
+            const Support* winner=nullptr;
+            for(auto& m:matches)if(m.x==dx)winner=&m;
+            if(!winner)return;
+            for(auto& m:matches){
+                int space=diff(dx,m.x);
+                if(m.x && space>=16 && winner->repeats(m))output.admit(space);
+            }
+        }
         bool poll(){
             unsigned short hist[17*49]{};
             for(int y=0;y<ny;y+=2)for(int x=(y/2)%2;x<nx;x+=2){
@@ -62,11 +104,19 @@ struct Translation {
 #endif
         // Leave one pixel on the right for a full vector of gradients.
         // Sum 8-bit RGB differences in 32-bit lanes even for 8x weights.
-        Test verify(int dx,int dy)const{
+        template<bool Track=false>
+        Test verify(int dx,int dy,Support* proof=nullptr)const{
+            unsigned marker=1;
+            if constexpr(Track){
+                proof->x=dx;
+#ifndef __hexagon__
+                for(auto& w:proof->word)w=0;
+#endif
+            }
             constexpr int samples=Test::samples;
             int e=dx*4+dy*pitch;
 #ifdef __hexagon__
-            V sum{},still{},wins{},hard{},right{},score{};
+            V sum{},still{},wins{},hard{},right{},score{},mask{};
             V one=Q6_V_vsplat_R(1),cap=Q6_V_vsplat_R(96);
 #else
             int sum=0,still=0,wins=0,hard=0,right=0;
@@ -92,7 +142,12 @@ struct Translation {
                 wins=Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_gt_VwVw(z,add(t,Q6_V_vsplat_R(8))),wins,one);
                 V e160=Q6_Vw_vmin_VwVw(t,Q6_V_vsplat_R(160));
                 score=add(score,weighted(e160,detail(a,j.a+p+4)));
-                right=Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(19),t),right,one);
+                auto close=Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(19),t);
+                right=Q6_Vw_condacc_QVwVw(close,right,one);
+                if constexpr(Track)if(!side && k%3==0){
+                    auto moved=Q6_Q_vcmp_gt_VwVw(z,Q6_V_vsplat_R(18));
+                    mask=Q6_Vw_condacc_QVwVw(Q6_Q_and_QQ(close,moved),mask,Q6_V_vsplat_R(int(marker)));
+                }
                 hard=Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_gt_VwVw(t,Q6_V_vsplat_R(63)),hard,one);
 #else
                 for(int i=p;i<p+128;i+=4){
@@ -104,9 +159,15 @@ struct Translation {
                     int w=grad>14;
                     score+=low(t,160)*(1+7*w);
                     wins+=t+8<z;hard+=t>=64;right+=t<=18;
+                    if constexpr(Track)if(!side && k%3==0 && t<=18 && z>18)
+                        proof->word[(i-p)/4]|=marker;
                 }
 #endif
+                if constexpr(Track)if(!side && k%3==0)marker<<=1;
             }
+#ifdef __hexagon__
+            if constexpr(Track)memcpy(proof->word,&mask,sizeof(mask));
+#endif
             auto total=[](auto q){
 #ifdef __hexagon__
                 return Sheets::total(q);
@@ -126,8 +187,8 @@ struct Translation {
             int y=80+((k/cols)*64+((k*17+k*k*7)%52+6))*h/(64*rows);
             return y*pitch+x*4;
         }
-        template<int N>
-        static void span(const Job& j,int x,int y,Candidate& c){
+        template<int N,class C>
+        static void span(const Job& j,int x,int y,C& c){
 #ifdef __hexagon__
             // Evaluate eight adjacent integer shifts of a 32-pixel strip.
             V p[8]{};
@@ -179,6 +240,16 @@ struct Translation {
             auto& s=*static_cast<Search*>(ctx);
             for(int k=0;k<s.used;k++){
                 int y=s.seed[k].y;
+                // At most two rows are revisited. The third block of
+                // options is available after solving the coarse seeds.
+                if(!k && s.j.mode>=57 && s.used<seeds){
+                    Ranked c;
+                    span<sample>(s.j,16*i-119,y,c);
+                    span<sample>(s.j,16*i-111,y,c);
+                    s.options[i]=c;
+                    s.options[s.used*height+i]=c.second;
+                    continue;
+                }
                 s.options[k*height+i]={};
                 span<sample>(s.j,16*i-119,y,s.options[k*height+i]);
                 span<sample>(s.j,16*i-111,y,s.options[k*height+i]);
@@ -187,13 +258,15 @@ struct Translation {
         static void check(void* ctx,int i,int){
             auto& s=*static_cast<Search*>(ctx);
             auto v=s.seed[i];
-            s.checked[i]=s.verify(v.x,v.y);
+            if(s.j.mode>=57 && v.x && !v.y)
+                s.checked[i]=s.verify<true>(v.x,0,&s.matches[s.start+i]);
+            else s.checked[i]=s.verify(v.x,v.y);
         }
         // Preserve distinct minima until the denser common-grid
         // check. A tile period can produce a stronger low-sample match
         // than the true displacement.
         void shortlist(){
-            int count=used*height;
+            int count=(used+(j.mode>=57 && used<seeds))*height;
             int k=0;
             for(;k<finalists;k++){
                 int top=-1;
@@ -267,8 +340,15 @@ struct Translation {
         if(best.dy)s.seed[s.used++]={0,best.dy,0};
         if((rc=run(Search::wider,&s,Search::height)))return rc;
         s.shortlist();
+        s.start=Search::seeds;
         if((rc=s.select(best,run)))return rc;
-        if(best.accepts() && !(best.dy && screen_grid<true>(j)) &&
+        constexpr int n=Test::n;
+        // A strong gain over staying still on a broadly supported
+        // horizontal motion can survive a second moving plane.
+        bool broad=j.mode>=57 && !best.dy && diff(best.dx,0)>=4 && diff(best.dx,0)<=64 &&
+            best.wins*10>n*3 && best.sum*2<best.still && best.still>6*n &&
+            best.close*3>=2*n && best.hard*8<n;
+        if((best.accepts()||broad) && !(best.dy && screen_grid<true>(j)) &&
            !(best.dx && screen_grid<false>(j))){
             hint={};
             hint.translation=true;
@@ -276,6 +356,7 @@ struct Translation {
             hint.model.p[0]=best.dx;
             hint.model.p[1]=best.dy;
             hint.ratio=float(best.sum)/(best.still+1);
+            if(j.mode>=57 && !best.dy)s.periods(best.dx,hint.periods);
         }
         return 0;
     }

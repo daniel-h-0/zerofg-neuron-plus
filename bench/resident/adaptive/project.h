@@ -204,9 +204,49 @@ struct Project {
 #endif
         }
     }
+    // A verified scrolling proposal is an integer displacement.
+    // On the quarter grid each endpoint is displaced by eighths of a
+    // sample. Compute the same bilinear residuals in units of 1/64.
+    // Only positions strictly inside both image borders are sampled.
+    struct Shift {
+        int dx,dy;
+        bool inside(int x,int y)const{
+            return diff(dx,0)<low(x,8*(qw-1)-x) && diff(dy,0)<low(y,8*(qh-1)-y);
+        }
+        static int sample(const Grid& g,int x,int y){
+            auto p=g.row(y>>3)+(x>>3);
+            auto q=g.row((y>>3)+1)+(x>>3);
+            int a=x&7,b=y&7;
+            int top=8*p[0]+a*(p[1]-p[0]);
+            int bottom=8*q[0]+a*(q[1]-q[0]);
+            return top*8+b*(bottom-top);
+        }
+        int error(const Grid& a,const Grid& b,int x,int y)const{
+            return low(32*64,diff(sample(a,x-dx,y-dy),sample(b,x+dx,y+dy)));
+        }
+    };
+    bool use_shift(const Job& j,const Plan& p,int x,int y)const{
+        Shift cam{int(view.model.p[0]),int(view.model.p[1])};
+        Shift move{p.main.x,p.main.y};
+        // Equal residuals can never satisfy the strict improvement.
+        if(cam.dx==move.dx && cam.dy==move.dy)return false;
+        auto& a=j.s->g[j.src&1];
+        auto& b=j.s->g[(j.src+1)&1];
+        int tested=0,cost=0,local=0,still=0;
+        for(int v=y/4+2;v<low(qh,y/4+8);v+=4)for(int u=x/4+1;u<x/4+8;u+=2){
+            if(!cam.inside(8*u,8*v))continue;
+            int z=64*low(32,diff(a.row(v)[u],b.row(v)[u]));
+            cost+=cam.error(a,b,8*u,8*v);
+            local+=move.inside(8*u,8*v)?move.error(a,b,8*u,8*v):z;
+            still+=z;
+            ++tested;
+        }
+        return tested>=3 && cost<.55f*local && cost<.45f*still;
+    }
     // A merely plausible fit can compete on a tile, but has to beat
     // both the local motion and staying still on additional luma probes.
     bool use(const Job& j,const Plan& p,int x,int y) const{
+        if(view.translation)return use_shift(j,p,x,y);
         auto& a=j.s->g[j.src&1];
         auto& b=j.s->g[(j.src+1)&1];
         float cost=0,local=0,still=0;
@@ -275,6 +315,18 @@ struct Project {
             if(narrow)write(j,x,y,end,slot,part,c,d,16,16);
         }
     }
+    // A translation uses one pair of taps throughout the tile.
+    void pan(const Job& window,const Job* source,int count,int x,int y,int end)const{
+        const float* p=view.model.p;
+        for(int slot=0;slot<count;slot++){
+            float t=window.schedule.time(count,slot);
+            auto tap=[&](float u){return Offset{x,nearest(u*16*p[0]),nearest(u*16*p[1])};};
+            auto a=tap(-t),b=tap(1-t);
+            auto fits=[&](const Offset& v){return v.local(y,end,window.first_row);};
+            const Job& j=source && !(fits(a) && fits(b))?*source:window;
+            write(j,x,y,end,slot,phase(window,count,slot),a,b,0,32);
+        }
+    }
     unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k) const{
         int row=k/(nx/group),i0=k%(nx/group)*group;
         unsigned done=0;
@@ -282,6 +334,10 @@ struct Project {
             int x=i*32,y=row*32;
             if(plans && !use(window,plans->p[row][i],x,y))continue;
             done|=1u<<(i-i0);
+            if(plans && view.translation){
+                pan(window,source,count,x,y,low(y+32,H));
+                continue;
+            }
             // Use smaller strips where the fitted displacement changes
             // quickly. Reuse the local derivative for all timestamps.
             const auto* p=view.model.p;

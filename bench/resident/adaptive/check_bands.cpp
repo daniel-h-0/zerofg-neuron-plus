@@ -194,6 +194,8 @@ int main(){
         check_window(55,3,2,scroll,0x04030105u);
         check_window(55,2,1,scroll,0x00fe01ffu);
         check_window(56,3,0,scroll,0xfe7f01ffu);
+        check_window(57,3,0,scroll,0xfe7f01ffu);
+        check_window(57,2,1,scroll,0x00040105u);
     }
     for(bool scroll:{false,true}){
         for(int mode:{24,27,28,29,30,31,32})check_window(mode,mode%3+1,mode%2,scroll);

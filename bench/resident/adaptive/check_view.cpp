@@ -284,6 +284,75 @@ void check_turn(){
     w.run();
     assert(!w.camera.valid && !w.projected && j.cut);
 }
+// Audit the specialized integer translation scorer against the
+// unrestricted floating-point projection, including strict edge rules.
+void check_shift(){
+    auto state=std::make_unique<State>();
+    std::vector<uint8_t> a(bytes),b(bytes),base(3*bytes),test(3*bytes);
+    unsigned seed=223;
+    auto noise=[&](){seed=1664525*seed+1013904223;return int(seed>>24);};
+    for(auto& g:state->g)for(auto& row:g.y)for(auto& v:row)v=uint8_t(noise());
+    for(int k=0;k<bytes;k++){
+        a[k]=uint8_t(noise());
+        b[k]=k/4%19==0?a[k]:uint8_t(noise());
+    }
+    View fast;
+    fast.valid=fast.translation=fast.guide=true;
+    Job j{state.get(),a.data(),b.data(),base.data(),0,57,2,false};
+    int hits=0,miss=0,rendered=0;
+    for(int k=0;k<40000;k++){
+        int x=(noise()%nx)*32,y=(noise()%ny)*32;
+        if(k%8==0)x=0;
+        if(k%8==1)x=W-32;
+        if(k%8==2)y=(ny-1)*32;
+        if(k%8==3)y=0;
+        int dx=((k*37)%400)-199,dy=k%4==0?0:(k*11)%143-71;
+        if(k%16==0)dx=0;
+        int u=k%5==0?dx:noise()-128,v=k%3==0?dy:noise()%143-71;
+        int atx=noise(),aty=noise();
+        atx=(atx+256*noise())%qw;aty=(aty+256*noise())%qh;
+        fast.model.p[0]=dx;fast.model.p[1]=dy;
+        View general=fast;
+        general.translation=false;
+        Plan p{};
+        p.main={u,v,0};
+        j.src=k&1;
+        bool old=Project{general}.use(j,p,x,y);
+        bool win=Project{fast}.use(j,p,x,y);
+        assert(win==old);
+        win?++hits:++miss;
+        assert(!distance(fast.motion(x,y),general.motion(x,y)));
+        Project::Shift m{dx,dy};
+        bool allowed=m.inside(8*atx,8*aty);
+        assert(allowed==View::inside(atx,aty,dx*.125f,dy*.125f));
+        if(allowed){
+            auto& g=state->g[j.src];auto& h=state->g[1-j.src];
+            assert(m.error(g,h,8*atx,8*aty)==64*View::cap(View::error(g,h,atx,aty,dx*.125f,dy*.125f)));
+        }
+        // Replaying both 16-row halves must give the same image
+        // as reusing the tap pair across all 32 rows.
+        if(k>=512)continue;
+        int count=1+(k%3);
+        j.schedule={};
+        if(k%2){
+            unsigned schedule=count==1?0x0000010bu:count==2?0x00040105u:0xfe7f01ffu;
+            assert(j.schedule.set(schedule,count));
+        }
+        int end=low(H,y+32);
+        j.dest=base.data();
+        for(int l=y;l<end;l+=16)Project{general}.strip_pair(j,nullptr,count,x,l,low(l+16,end),16,false,false);
+        j.dest=test.data();
+        Project{fast}.pan(j,nullptr,count,x,y,end);
+        for(int i=0;i<count;i++)for(int l=y;l<end;l++){
+            int at=i*bytes+l*pitch+x*4;
+            assert(!memcmp(base.data()+at,test.data()+at,128));
+        }
+        ++rendered;
+    }
+    assert(hits>0 && miss>0);
+    assert(rendered==512);
+}
+
 void check_window(int count,int sign,bool reuse,bool full){
     // Force a wider reach than the normal 54-pixel warp. Include both
     // the four-sided visibility logic and half-vector strips.
@@ -326,10 +395,11 @@ void check_window(int count,int sign,bool reuse,bool full){
 }
 }
 int main(){
-    setbuf(stdout,nullptr);
+    std::setvbuf(stdout,nullptr,_IONBF,0);
     algebra();
     trajectory();
     check_axis();
+    check_shift();
     check_flat(false);
     check_flat(true);
     check_turn();

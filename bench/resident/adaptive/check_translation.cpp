@@ -120,6 +120,103 @@ struct PairTest {
         refine_row<4,true,0,true,true>(j,1,0,nx,hint);
         for(auto m:state->fine[1])assert(!m.x && !m.y);
     }
+    void periods(){
+        j.mode=57;
+        using Search=Translation::Search;
+        using Support=Search::Support;
+        // Distinct nearby guesses survive until the common grid. Include
+        // the same tie order that the original candidate used.
+        Translation::Ranked rank;
+        rank.check(5,0,80);
+        rank.check(6,0,79);
+        assert(rank.pick.x==5 && rank.second.pick.x==6);
+        rank.check(7,0,52);
+        assert(rank.pick.x==7 && rank.second.pick.x==5);
+        rank.check(8,0,55);
+        assert(rank.pick.x==7 && rank.second.pick.x==8);
+        View::Periods limits;
+        limits.admit(15);
+        assert(!limits.has(15) && !limits.has(30));
+        limits.admit(16);
+        limits.admit(400);
+        assert(!limits.has(399));
+        limits.admit(399);
+        assert(limits.has(16) && limits.has(17) && !limits.has(18));
+        assert(limits.has(31) && limits.has(32) && limits.has(33));
+        assert(limits.has(399) && !limits.has(400));
+        // Most rows have a 32-pixel period but a distinct strip establishes
+        // which direction is correct. A foreground at another speed can
+        // also have the opposite velocity without sharing a single match.
+        auto arrange=[&](bool pattern){
+            for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+                bool repeated=pattern && y<3*H/4;
+                int dx=pattern || y<H*9/10?-19:13;
+                a[y*W+x]=texture(repeated?x%32:x,y);
+                b[y*W+x]=texture(repeated?(x-dx)%32:x-dx,y);
+            }
+            seed(*state,-16,0);
+        };
+        Search search{j};
+        Support left{},right{};
+        // Two strips of complete agreement are sufficient. With
+        // only 64 common pixels, nine unique ones protect a real
+        // second layer even if both shifts align other regions.
+        left.word[0]=left.word[1]=right.word[0]=~0u;
+        right.word[1]=0x7fffffffu;
+        assert(!left.repeats(right));
+        right.word[1]=~0u;
+        right.word[2]=0xff;
+        assert(left.repeats(right));
+        right.word[2]=0x1ff;
+        assert(!left.repeats(right) && right.repeats(left));
+        auto common=[&](){
+            auto a=search.verify<true>(-19,0,&left);
+            auto b=search.verify<true>(13,0,&right);
+            assert(a.wins && b.wins && left.x==-19 && right.x==13);
+            return left.repeats(right);
+        };
+        arrange(true);
+        assert(common());
+        View hint;
+        assert(!Translation::find(j,hint,reverse) && hint.translation && hint.valid);
+        assert(hint.model.p[0]==-19 && !hint.continuity);
+        assert(hint.periods.has(32) && hint.periods.has(64));
+        for(int shift:{12,13,14,45,-51}){
+            Plan primary{{-19,0,19},{shift,0,23},true,true,false};
+            Plan alt{primary.second,primary.main,true,true,false};
+            for(auto plan:{primary,alt}){
+                assert(resolve_period(hint.periods,-19,plan));
+                assert(plan.main.x==-19 && plan.main.cost==19 && plan.layers && !plan.dual);
+                assert(!plan.second.x && plan.prefer_main);
+            }
+        }
+        for(auto m:{Move{13,1,0},Move{0,0,0},Move{-8,0,0},Move{35,0,0}}){
+            Plan plan{{-19,0,0},m,true,true,false};
+            assert(!resolve_period(hint.periods,-19,plan) && plan.dual);
+        }
+        Plan plan{{-19,0,0},{13,0,0},true,true,false};
+        assert(!resolve_period(hint.periods,0,plan));
+        assert(!resolve_period(hint.periods,-25,plan));
+        plan.dual=false;
+        assert(!resolve_period(hint.periods,-19,plan));
+        plan.dual=true;
+        arrange(false);
+        assert(!common());
+        hint={};
+        assert(!Translation::find(j,hint,reverse));
+        assert(hint.translation && hint.model.p[0]==-19 && !hint.periods.has(32));
+        assert(!resolve_period(hint.periods,-19,plan) && plan.dual);
+
+        // Equality, unrelated content and stationary screen grids never
+        // provide the moving-pixel support required for a repeat.
+        make(a,0,0);
+        for(int i=0;i<size;i++)b[i]=a[i];
+        search.verify<true>(16,0,&left);
+        assert(!left.repeats(left));
+        reject();
+        shift(192,64,192,64);
+        shift(-192,-64,-192,-64);
+    }
     void local(){
         // A small object moves down seven pixels. Stationary detail and
         // a ten-pixel pan win the two population votes around it.
@@ -276,5 +373,6 @@ int main(){
     t.parallax(18,6,9,3);
     t.ties();
     t.local();
-    std::printf("%dx%d translation, parallax, local motion and exact layer ties passed\n",W,H);
+    t.periods();
+    std::printf("%dx%d translation, parallax, local motion and repeated layer checks passed\n",W,H);
 }

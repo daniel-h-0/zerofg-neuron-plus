@@ -279,6 +279,63 @@ static bool primary_check(State& s,uint8_t* a,unsigned schedule){
     return true;
 }
 #endif
+// Each of the 32 strips marks exactly one different pixel. The word at
+// that lane must hold its bit, including bit 31. Values straddle the
+// two inclusive/exclusive comparisons. Fill before loading the replay.
+static bool support_check(uint8_t* a,uint8_t* b){
+    memset(a,0,bytes);memset(b,0,bytes);
+    constexpr int dx=64;
+    int n=0;
+    for(int k=0;k<192;k+=3){
+        int x=k%16,y=k/16;
+        if((x+y)&1)continue;
+        int u=200+x*(W-433)/15+(x&&x<15?(13*k+7*y)%43-21:0);
+        int v=72+y*(H-145)/11+(y&&y<11?(11*k+3*x)%35-17:0);
+        auto p=b+v*pitch+u*4;
+        for(int i=0;i<32;i++){
+            p[4*i]=uint8_t(i==n?19:18);
+            p[4*(dx+i)]=uint8_t(i==n?18:19);
+        }
+        ++n;
+    }
+    Job job{nullptr,a,b,nullptr,0,57,2,false};
+    Translation::Search s{job};
+    Translation::Search::Support sample{};
+    s.verify<true>(dx,0,&sample);
+    if(n!=32 || sample.x!=dx)return false;
+    for(int i=0;i<32;i++)if(sample.word[i]!=(1u<<i))return false;
+    return true;
+}
+// Verify the specialized scrolling renderer on real pixels, with
+// independent first, middle and last timestamps and the bottom band.
+static bool pan_check(Job j){
+    using P=Project;
+    if(!j.schedule.set(0xfe7f01ffu,3))return false;
+    for(int i=0;i<24;i++){
+        View v{};
+        v.model.p[0]=i*37%399-199;
+        v.model.p[1]=(i%3)?0:i*11%143-71;
+        int x=32*(i%4==0?0:i%4==1?nx-1:i*7%nx);
+        int y=32*(i%3==0?0:i%3==1?ny-1:i*5%ny);
+        int end=low(y+32,H);
+        for(int k=y;k<end;k+=16)
+            P{v}.strip_pair(j,nullptr,3,x,k,low(end,k+16),16,false,false);
+        auto digest=[&](){
+            unsigned z=13;
+            for(int slot=0;slot<3;slot++)for(int k=y;k<end;k++){
+                auto p=j.output(slot)+k*pitch+x*4;
+                z=z*16777619u^hash(p,128);
+                memset(p,0x9a,128);
+            }
+            return z;
+        };
+        auto z=digest();
+        v.translation=true;
+        P{v}.pan(j,nullptr,3,x,y,end);
+        if(digest()!=z)return false;
+    }
+    return true;
+}
 extern "C" int main(int argc,char** argv) {
     if(argc!=3)return 1;
 #ifdef __hexagon__
@@ -334,6 +391,7 @@ extern "C" int main(int argc,char** argv) {
         printf("stationary layer mismatch\n");return 12;
     }
 #endif
+    if(!support_check(a,a+4*bytes)){printf("repeat mask mismatch\n");return 13;}
     FILE* f=fopen(argv[1],"rb");
     FILE* out=fopen(argv[2],"wb");
     if(!s || !e || !a || !f || !out || fread(a,1,5*bytes,f)!=5*bytes)return 3;
@@ -345,6 +403,7 @@ extern "C" int main(int argc,char** argv) {
     }
     if(!step_check(job)){printf("masked step mismatch\n");return 8;}
 #endif
+    if(!pan_check(job)){printf("translation taps mismatch\n");return 14;}
     Work w{job,e,3};
     Plans* plans=new Plans;
     if(!agreement(*s,*plans)){printf("motion vote mismatch\n");return 5;}
@@ -390,6 +449,7 @@ extern "C" int main(int argc,char** argv) {
             w.plan_all();
         }
         if(mode>=55)fprintf(out,"translation %d\n",int(w.camera.translation));
+        if(mode>=57)fprintf(out,"periods %08x\n",hash(w.camera.periods.map,sizeof(w.camera.periods.map)));
         if(mode>=53)
             fprintf(out,"scroll %d %d %d\n",int(w.scroll.active),w.scroll.dx,w.scroll.dy);
         if(mode>=50){

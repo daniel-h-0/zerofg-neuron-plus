@@ -192,3 +192,5 @@ The `coats` column records an accepted fit of two flat colors over a third movin
 Mode 55 adds `translation` at the end of the score rows. It identifies a verified suggestion on inexact scrolling scenes. `valid` includes it. Read `tx` and `ty` for its full displacement and `guide` to see whether it guided refinement. The exact `scroll` path stays independent. A proposal never sets `projected` for the entire frame, though a tile can use it after local comparison.
 
 To compare the local check, pass `55 56` as the two modes to `footage score`. The `changed` column counts RGB pixels different from the first mode. Changes are confined to uncut pairs with both `translation` and `guide`. A value of one in both columns makes a pair eligible. Its predictions may still be identical.
+
+Pass `56 57` to compare the repeat check. Look at `tx` together with `translation` and `guide` in both rows. A new or changed shift is possible in mode 57. The two columns alone cannot tell you whether a repeating layer determined the outcome. Both modes use the same cuts and exact-scroll path.

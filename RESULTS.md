@@ -268,6 +268,34 @@ from 62.73 to 60.86 at 32-pixel boundaries. The average of the other
 The ratio rose from 1.17 to 1.21. This improves local accuracy and
 leaves room to reduce the grid pattern. Device cost is unmeasured.
 
+### Mode 57 on repeating scenery
+
+We replayed two scrolling recordings at 720p and 1080p with ×2, ×3 and
+×4 spacing. The renderer saw only each pair of endpoints. The results
+below give every generated image equal weight. An image can contribute
+to several tests. These are desktop development runs.
+
+| Recording | Height | Images | RGB MAE 56 → 57 | Severe pixels 56 → 57 |
+| --- | ---: | ---: | ---: | ---: |
+| A | 720 | 3,273 | 6.889 → 6.238 | 3.281% → 2.549% |
+| A | 1080 | 3,273 | 7.035 → 6.649 | 3.483% → 3.144% |
+| B | 720 | 3,687 | 7.532 → 7.184 | 4.607% → 3.934% |
+| B | 1080 | 3,687 | 7.164 → 7.110 | 4.049% → 3.951% |
+| Both | Both | 13,920 | 7.166 → 6.816 | 3.883% → 3.427% |
+
+Of the 4,454 outputs that changed, 1,422 improved by more than one RGB
+level and 24 worsened that much. Cut decisions agreed throughout. The
+largest regression was 9.62 → 14.06 at ×4 in recording B. The measured
+successive steps were 0, 6, 6 and 14 pixels. A constant velocity between
+endpoints predicts motion where the first recorded step stood still.
+A second failure is choosing the wrong copy of a texture. This can move
+a whole region by one period even where both endpoints match well.
+
+Across 80 synthetic 2D controls, 141 of 4,800 outputs changed. Average
+RGB MAE shifted from 4.7277 to 4.7263. The largest single increase was
+0.1413. These controls and the recordings were available during tuning.
+The handset cost and the appearance during live play remain unmeasured.
+
 ### Caller-selected phases
 
 A host with five display intervals between real images requested

@@ -29,7 +29,8 @@ inline void View::propose(Job& j,int row,int begin,int end) const{
     for(int i=begin;i<end;i++){
         int x=i*32;
         float dx,dy;
-        symmetric(model,coord(x+16-W/2),cy,dx,dy);
+        if(translation){dx=model.p[0];dy=model.p[1];}
+        else symmetric(model,coord(x+16-W/2),cy,dx,dy);
         auto& old=j.s->fine[row][i];
         Move m{nearest(dx),nearest(dy),0};
         if(diff(m.x,0)>167||diff(m.y,0)>71||!distance(m,old))continue;

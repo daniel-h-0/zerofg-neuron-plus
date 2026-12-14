@@ -16,6 +16,26 @@ using Bytes=std::vector<uint8_t>;
 using Task=void(*)(void*,int,int);
 
 static void pair_image(Bytes& a,Bytes& b,int pattern){
+    if(pattern==6){
+        // A 32-pixel repeat, a distinct region which determines the
+        // true displacement and narrow bands with opposite motion.
+        // Run these through both banded and full-frame schedules.
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            int dx=(y%211<6?13:-19);
+            int period=(y%211>=6 && y%211<156)?32:W;
+            auto rgba=[&](int x,uint8_t* p){
+                uint32_t u=uint32_t((x+W)%period)*0x37620441u+uint32_t(y/3)*0x45303191u;
+                u^=u>>16;
+                u*=0x85ebca6bu;
+                u^=u>>13;
+                for(int i=0;i<3;i++)p[i]=uint8_t(u>>(8*i));
+                p[3]=255;
+            };
+            rgba(x,a.data()+y*pitch+4*x);
+            rgba(x-dx,b.data()+y*pitch+4*x);
+        }
+        return;
+    }
     uint32_t seed=247;
     for(int y=0;y<H;y++)for(int x=0;x<W;x++){
         auto* p=a.data()+pitch*y+4*x;
@@ -72,6 +92,10 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
     if(w.moving())for(int i=0;i<ny;i++)w.search_row(i);
     w.searched();
     w.separate_serial();
+    if(pattern==6){
+        assert(w.camera.translation && w.camera.guide && w.camera.model.p[0]==-19);
+        assert(w.camera.periods.has(32) && !w.fitted());
+    }
     Remaining saved;
     saved.take(w,a.data(),b.data());
     assert(w.count==1 && saved.count==count-1 && saved.job.dest==next.data());
@@ -111,6 +135,11 @@ int main(){
         compare(56,3,0,k);
         compare(56,2,0x00040105u,k);
         compare(52+k%3,3,0x04030105u,k);
+    }
+    for(int k=0;k<=6;k++){
+        compare(57,3,0,k);
+        compare(57,2,0x00040105u,k);
+        if(k==6)compare(57,3,0xfe7f01ffu,k);
     }
     std::printf("%dx%d two-stage plans, scene decisions and independent slots passed\n",W,H);
 }

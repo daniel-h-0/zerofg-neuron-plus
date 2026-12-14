@@ -85,15 +85,15 @@ cmp "$tmp/left" "$tmp/right"
 # Compare a short flat sequence with the camera extension disabled, enabled and superseded by the exact scroll.
 "${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -pthread -ffp-contract=off footage.cpp -o "$tmp/footage"
 head -c "$((5*1280*720*4))" "$tmp/s1416" > "$tmp/five"
-"$tmp/footage" score 2 1 234 48 52 53 54 55 56 < "$tmp/five" > "$tmp/score"
+"$tmp/footage" score 2 1 234 48 52 53 54 55 56 57 < "$tmp/five" > "$tmp/score"
 awk -F, '
     NR==1 {if ($28!="changed" || $29!="scroll" || $30!="scroll_x" || $31!="scroll_y" || $32!="coats" || $33!="translation") bad=1; next}
     $8!=0 || $32!=0 || $33!=0 || ($4<=52 && ($28!=0 || $29!=0)) {bad=1}
     $4>=53 && ($23!=0 || $29!=1 || $30!=-9*$2 || $31!=0) {bad=1}
-    END {exit bad || NR!=43}
+    END {exit bad || NR!=50}
 ' "$tmp/score"
 { head -c 3686400 "$tmp/five"; tail -c 3686400 "$tmp/five"; } > "$tmp/ends"
-"$tmp/footage" generate 4 56 < "$tmp/ends" > "$tmp/frames"
+"$tmp/footage" generate 4 57 < "$tmp/ends" > "$tmp/frames"
 test "$(wc -c < "$tmp/frames")" -eq "$((3*1280*720*4))"
 if "$tmp/footage" score 1 1 1 52 < "$tmp/ends" > /dev/null 2>&1; then exit 1; fi
 printf 'x' >> "$tmp/s1416"

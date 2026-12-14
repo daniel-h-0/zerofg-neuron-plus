@@ -47,6 +47,24 @@ inline bool local_wins(const Job& j,int x,int y,const Field& adjusted,const Plan
     return nearest>32 ? 4*center+4096<voted : 2*center+1024<voted;
 }
 
+// If two motions from the same neighborhood differ by a verified
+// texture period, an alternate trajectory can draw a different copy
+// at every intermediate phase. Require the near motion to have its
+// own local vote. Keep slower, same-direction parallax and stationary
+// overlays. Visibility and fixed-pixel tests still apply to the draw.
+inline bool resolve_period(const View::Periods& periods,int d,Plan& plan){
+    if(!d || !plan.dual || !plan.layers || plan.main.y || plan.second.y)return false;
+    bool swap=diff(plan.second.x,d)<=1;
+    Move keep=swap?plan.second:plan.main,other=swap?plan.main:plan.second;
+    if(diff(keep.x,d)>1 || !other.x || (other.x*d>=0 && diff(other.x,0)<=2*diff(d,0)) ||
+       !periods.has(diff(other.x,d)))return false;
+    plan.main=keep;
+    plan.second={};
+    plan.dual=false;
+    plan.prefer_main=true;
+    return true;
+}
+
 struct Plans {
     Plan p[ny][nx];
     Midpoints middle;
@@ -88,6 +106,7 @@ struct Plans {
                 if(local_wins(job,x,row,middle.adjusted,v))v={local,{},false,false,false};
             }
             v.prefer_main=(hint.x||hint.y) && v.layers && v.dual && !distance(v.main,hint);
+            if(job.mode>=57 && !hint.y)resolve_period(camera.periods,hint.x,v);
             p[row][x]=v;
         }
     }

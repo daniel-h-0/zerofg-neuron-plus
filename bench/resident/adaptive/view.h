@@ -80,6 +80,22 @@ struct View {
             return variation()<450 && absf(p[0])<192 && absf(p[1])<89;
         }
     };
+    // Verified spacings between repeated columns. Keep them with the
+    // pair so drawing never consults another row's unfinished plans.
+    struct Periods {
+        // Possible signed shifts are in [-199,200]. Mark a distance,
+        // its second multiple and the two adjoining quantized shifts.
+        unsigned map[13]{};
+        void admit(int n){
+            if(n<16 || n>=400)return;
+            for(int t=n;t<=2*n;t+=n)for(int i=t-1;i<=t+1;i++)
+                if(i<400)map[i/32]|=1u<<(i%32);
+        }
+        bool has(int n)const{
+            return n>=16 && n<400 && (map[n/32]&(1u<<(n%32)));
+        }
+    };
+    Periods periods{};
     Model model{};
     bool valid=false,guide=false,continuity=false,translation=false;
     float ratio=1,relative=1;
@@ -498,7 +514,8 @@ struct View {
     }
     Move motion(int x,int y)const{
         float a,b;
-        symmetric(model,coord(x-W/2),coord(y-H/2),a,b);
+        if(translation){a=model.p[0];b=model.p[1];}
+        else symmetric(model,coord(x-W/2),coord(y-H/2),a,b);
         int u=nearest(a),v=nearest(b);
         return diff(u,0)>192||diff(v,0)>64?Move{}:Move{u,v,0};
     }
