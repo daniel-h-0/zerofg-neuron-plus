@@ -29,9 +29,10 @@ The [example checks](../examples/check.sh) cover raw input size, invalid options
 | [`present/link/test.cpp`](../bench/resident/present/link/test.cpp) | Packet lengths, serial numbers, descriptor lifetime, idle handling and disconnects |
 | [`adaptive/check.cpp`](../bench/resident/adaptive/check.cpp) | Phase math, votes, scene decisions, rolling history and restart |
 | [`adaptive/check_capture.cpp`](../bench/resident/adaptive/check_capture.cpp) | Opt-in capture selection, trace rows and file order |
-| [`adaptive/check_view.cpp`](../bench/resident/adaptive/check_view.cpp) | Fits, rolling bands, mixed motion, edits, subpixel symmetry and layered scrolling. |
+| [`adaptive/check_view.cpp`](../bench/resident/adaptive/check_view.cpp) | Fits, diagonal turns, stationary graphics, rolling bands, mixed motion, edits, subpixel symmetry and layered scrolling. |
 | [`adaptive/check_sheets.cpp`](../bench/resident/adaptive/check_sheets.cpp) | Whether two surfaces should separate, including ambiguity, cuts and rollback |
 | [`adaptive/check_bands.cpp`](../bench/resident/adaptive/check_bands.cpp) | Whole-frame vs windowed output, edge rows, reordered destination slots and error recovery |
+| [`adaptive/check_remaining.cpp`](../bench/resident/adaptive/check_remaining.cpp) | Early delivery of one output followed by the remaining phases. Includes irregular timestamps and a fixed graphic. |
 
 The last two run at both heights. To inspect a visible difference, run the [pair viewer](../examples/README.md) on the same inputs before and after the change. Keep the multiplier and phase fixed.
 

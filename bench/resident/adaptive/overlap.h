@@ -68,6 +68,7 @@ inline bool resolve_period(const View::Periods& periods,int d,Plan& plan){
 struct Plans {
     Plan p[ny][nx];
     Midpoints middle;
+    fixed::Overlay overlay;
     void collect(const Field& field,int row,int mode=0) {
         if(vote_radius(mode)==3)choose_row<3>(field,row,p[row]);
         else{

@@ -105,17 +105,32 @@ cmp "$tmp/left" "$tmp/right"
 # Compare a short flat sequence with the camera extension disabled, enabled and superseded by the exact scroll.
 "${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -pthread -ffp-contract=off footage.cpp -o "$tmp/footage"
 head -c "$((5*1280*720*4))" "$tmp/s1416" > "$tmp/five"
-"$tmp/footage" score 2 1 234 48 52 53 54 55 56 57 58 59 < "$tmp/five" > "$tmp/score"
+"$tmp/footage" score 2 1 234 48 52 53 54 55 56 57 58 59 60 < "$tmp/five" > "$tmp/score"
 awk -F, '
     NR==1 {if ($28!="changed" || $29!="scroll" || $30!="scroll_x" || $31!="scroll_y" || $32!="coats" || $33!="translation") bad=1; next}
     $8!=0 || $32!=0 || $33!=0 || ($4<=52 && ($28!=0 || $29!=0)) {bad=1}
     $4>=53 && ($23!=0 || $29!=1 || $30!=-9*$2 || $31!=0) {bad=1}
-    END {exit bad || NR!=64}
+    END {exit bad || NR!=71}
 ' "$tmp/score"
 { head -c 3686400 "$tmp/five"; tail -c 3686400 "$tmp/five"; } > "$tmp/ends"
 "$tmp/footage" generate 4 59 < "$tmp/ends" > "$tmp/frames"
+"$tmp/footage" generate 4 60 < "$tmp/ends" > "$tmp/turn"
+cmp "$tmp/frames" "$tmp/turn"
 test "$(wc -c < "$tmp/frames")" -eq "$((3*1280*720*4))"
 if "$tmp/footage" score 1 1 1 52 < "$tmp/ends" > /dev/null 2>&1; then exit 1; fi
 printf 'x' >> "$tmp/s1416"
 if "$tmp/rotate" --verify 720 "$tmp" 16 > /dev/null 2>&1; then exit 1; fi
+# Keep the synthetic camera poses out of the worker. Check the two
+# results for each requested timestamp, including a clear screen.
+"${CXX:-g++}" -std=c++17 -O2 -Wall -Wextra -Werror -ffp-contract=off ../bench/resident/adaptive/oblique.cpp -o "$tmp/oblique"
+"$tmp/oblique" --quick > "$tmp/turns"
+if "$tmp/oblique" bad > /dev/null 2>&1; then exit 1; fi
+awk -F, '
+    NR==1 {if ($14!="rgb_sum" || $15!="region_sum") bad=1; next}
+    NF!=15 || $7<1 || $7>=$6 {bad=1}
+    $8==59 {before[$1,$7] = $14; next}
+    $8!=60 || $9 || $12!=$5 || !(($1,$7) in before) {bad=1}
+    {sum+=$14; base+=before[$1,$7]; delete before[$1,$7]}
+    END {exit bad || NR!=19 || length(before) || sum>=base}
+' "$tmp/turns"
 echo "Pair, grid and camera example checks passed"

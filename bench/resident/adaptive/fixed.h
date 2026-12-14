@@ -103,12 +103,13 @@ struct Map {
     }
 };
 
-template<int Count,int Width>
+template<int Count,int Width,bool Translucent=false>
 #ifdef __hexagon__
 __attribute__((noinline))
 #endif
 inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned skip=0){
     static_assert(Width%group==0);
+    constexpr int ceiling=Translucent?150:close_rgb;
     for(int tile=0;tile<group;tile++){
         if(skip&(1u<<tile))continue;
         const int slot=(i0%Width+tile)*2;
@@ -132,12 +133,15 @@ inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned sk
 #ifdef __hexagon__
                 V a=*reinterpret_cast<const V*>(j.a+at),b=*reinterpret_cast<const V*>(j.b+at);
                 V gap=sad(a,b);
-                auto close=Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(close_rgb),gap);
-                V limit=add(add(gap,gap),add(gap,Q6_V_vsplat_R(margin-1)));
+                auto close=Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(ceiling),gap);
+                V limit=Translucent?add(gap,Q6_V_vsplat_R(46)):
+                    add(add(gap,gap),add(gap,Q6_V_vsplat_R(margin-1)));
                 for(int k=0;k<Count;k++){
                     V* output=reinterpret_cast<V*>(j.output(k)+at);
                     V v=*output,still=lerp(a,b,phase(j,Count,k));
-                    auto far=Q6_Q_vcmp_gt_VwVw(sad(v,still),limit);
+                    V distance=sad(v,still);
+                    if constexpr(Translucent)distance=add(distance,distance);
+                    auto far=Q6_Q_vcmp_gt_VwVw(distance,limit);
                     *output=Q6_V_vmux_QVV(Q6_Q_and_QQ(use,Q6_Q_and_QQ(close,far)),still,v);
                 }
 #else
@@ -145,7 +149,7 @@ inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned sk
                     int p=at+4*i;
                     int gap=0;
                     for(int c=0;c<4;c++)gap+=diff(j.a[p+c],j.b[p+c]);
-                    if(gap>=close_rgb)continue;
+                    if(gap>=ceiling)continue;
                     for(int k=0;k<Count;k++){
                         auto out=j.output(k)+p;
                         uint8_t still[4];
@@ -154,7 +158,7 @@ inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned sk
                             still[c]=lerp(j.a[p+c],j.b[p+c],phase(j,Count,k));
                             distance+=diff(still[c],out[c]);
                         }
-                        if(distance>=3*gap+margin)memcpy(out,still,4);
+                        if(distance>=(Translucent?gap/2+24:3*gap+margin))memcpy(out,still,4);
                     }
                 }
 #endif
@@ -162,5 +166,138 @@ inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned sk
         }
     }
 }
+
+// A translucent layer can retain a steep edge even when the scene seen
+// through it changes. Look for several such edges, since one coincidence
+// at a projected source coordinate can otherwise hide good background.
+// Use the same four-pixel grid as Map, with a seven-cell centered window.
+struct Overlay {
+    static constexpr int groups=4,width=nx/groups;
+    static_assert(nx%groups==0 && width%group==0);
+    static_assert(8*width+7<=128 && edge+qw-8*width-3+128<=stride);
+    static constexpr int contrast=38,slack=36,threshold=19;
+    Map<width> part[ny][groups];
+    uint8_t used[ny][groups];
+
+#ifdef __hexagon__
+    static V plus(V a,V b){return Q6_Vub_vadd_VubVub_sat(a,b);}
+    static V strong(V a,V b,V p,V q){
+        V left=delta(a,p),right=delta(b,q);
+        V small=Q6_Vub_vmin_VubVub(left,right);
+        V change=Q6_Vub_vmax_VubVub(delta(a,b),delta(p,q));
+        auto steep=Q6_Q_vcmp_gt_VubVub(small,Q6_V_vsplat_R((contrast-1)*0x01010101));
+        auto stable=Q6_Q_vcmp_gt_VubVub(Q6_V_vsplat_R(contrast*0x01010101),change);
+        auto similar=Q6_Q_vcmp_gt_VubVub(Q6_V_vsplat_R((slack+1)*0x01010101),delta(left,right));
+        return Q6_V_vmux_QVV(Q6_Q_and_QQ(Q6_Q_and_QQ(steep,stable),similar),
+                              Q6_V_vsplat_R(0x01010101),Q6_V_vzero());
+    }
+    static V evidence(const State& s,int x,int y){
+        if(y<0 || y>=qh-1)return Q6_V_vzero();
+        V a=load(s.g[0].row(y)+x),b=load(s.g[1].row(y)+x);
+        V down=strong(a,b,load(s.g[0].row(y+1)+x),load(s.g[1].row(y+1)+x));
+        V scores=plus(strong(a,b,shift(a),shift(b)),down);
+        if(x<0)scores=Q6_V_vmux_QVV(Q6_Q_vsetq_R(-x),Q6_V_vzero(),scores);
+        if(qw-1-x<128)scores=Q6_V_vmux_QVV(Q6_Q_vsetq_R(qw-1-x),scores,Q6_V_vzero());
+        return scores;
+    }
+#else
+    static int evidence(const State& s,int x,int y){
+        if(x<0 || x>=qw-1 || y<0 || y>=qh-1)return 0;
+        auto& a=s.g[0];auto& b=s.g[1];
+        int f=a.row(y)[x],g=b.row(y)[x];
+        if(diff(f,g)>=contrast)return 0;
+        auto strong=[&](int p,int q){
+            int l=diff(f,p),r=diff(g,q);
+            // Similar gradients cannot have opposite signs when both
+            // endpoints change by less than the minimum contrast.
+            return low(l,r)>=contrast && diff(p,q)<contrast && diff(l,r)<=slack;
+        };
+        return strong(a.row(y)[x+1],b.row(y)[x+1])+strong(a.row(y+1)[x],b.row(y+1)[x]);
+    }
+#endif
+    void fill(const State& s,int index,int threshold_cells){
+        int r=index/groups,col=index%groups;
+        int rows=low(8,qh-r*8),x=col*width*8-3,y=r*8-3;
+        auto& dst=part[r][col];
+#ifdef __hexagon__
+        V ring[7],sum=Q6_V_vzero(),packed=sum;
+        for(int k=0;k<rows+6;k++){
+            // Subtract only a line still present in this column sum.
+            // No byte can borrow, and the largest window sum is 98.
+            if(k>=7)sum=Q6_Vw_vsub_VwVw(sum,ring[k%7]);
+            ring[k%7]=evidence(s,x,y+k);
+            sum=plus(sum,ring[k%7]);
+            if(k<6)continue;
+            V pair=plus(sum,shift(sum));
+            V four=plus(pair,Q6_V_valign_VVR(pair,pair,2));
+            V three=plus(pair,Q6_V_valign_VVR(sum,sum,2));
+            V energy=plus(four,Q6_V_valign_VVR(three,three,4));
+            auto take=Q6_Q_vcmp_gt_VubVub(energy,Q6_V_vsplat_R((threshold-1)*0x01010101));
+            auto flags=Q6_V_vmux_QVV(take,Q6_V_vsplat_R(0x01010101),Q6_V_vzero());
+            V nibble=Q6_Vuw_vrmpy_VubRub(flags,0x08040201);
+            packed=Q6_V_vor_VV(packed,Q6_Vw_vasl_VwR(nibble,4*(k-6)));
+        }
+        memcpy(dst.value,&packed,sizeof(packed));
+#else
+        constexpr int span=width*8;
+        int columns[span+6]{};
+        memset(dst.value,0,sizeof(dst.value));
+        for(int k=0;k<rows+6;k++){
+            int energy=0;
+            for(int u=0;u<span+6;u++){
+                if(k>=7)columns[u]-=evidence(s,x+u,y+k-7);
+                columns[u]+=evidence(s,x+u,y+k);
+                energy+=columns[u];
+                if(u>=7)energy-=columns[u-7];
+                if(k>=6 && u>=6 && energy>=threshold)
+                    dst.value[(u-6)/4]|=1u<<((k-6)*4+(u-6)%4);
+            }
+        }
+#endif
+        int any=0,supported=0;
+        for(int i=0;i<2*width;i++){
+            auto& cells=dst.value[i];
+            if(!cells)continue;
+            int n=__builtin_popcount(cells);
+            if(n<threshold_cells){cells=0;continue;}
+            any=1;supported+=n>=16;
+        }
+        used[r][col]=any+supported;
+    }
+    struct Build {
+        Overlay& mask;
+        const State& state;
+        int threshold_cells;
+        static void task(void* ctx,int k,int){
+            auto& w=*static_cast<Build*>(ctx);
+            w.mask.fill(w.state,k,w.threshold_cells);
+        }
+    };
+    bool empty(int minimum)const{
+        int total=0;
+        for(auto& row:used)for(int value:row){
+            if(!value)continue;
+            total+=value-1;
+            if(total>=minimum)return false;
+        }
+        return true;
+    }
+    bool includes(int x,int y)const{
+        if(unsigned(x)>=W || unsigned(y)>=H)return false;
+        int i=x/(32*width),word=(x/16)%(2*width);
+        return (part[y/32][i].value[word]>>((y&28)+((x>>2)&3)))&1;
+    }
+    template<int Count>
+    void paint(const Job& j,int i0,int row)const{
+        int c=i0/width;
+        if(used[row][c])restore<Count,width,true>(j,part[row][c],i0,row*32-j.first_row);
+    }
+    void paint(const Job& j,int count,int k)const{
+        int i0=k%(nx/group)*group,row=k/(nx/group);
+        if(count==1)paint<1>(j,i0,row);
+        else if(count==2)paint<2>(j,i0,row);
+        else paint<3>(j,i0,row);
+    }
+};
 } // namespace fixed
 } // namespace zr::adaptive

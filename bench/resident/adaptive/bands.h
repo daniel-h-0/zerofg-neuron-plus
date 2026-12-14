@@ -119,6 +119,7 @@ struct Bands {
                         Work full{b.source,b.w.levels,b.w.count,false,b.w.plans};
                         if(b.w.line.valid)full.line=b.w.line;
                         full.camera=b.w.camera;
+                        full.overlay=b.w.overlay;
                         full.render(task);
                         return;
                     }

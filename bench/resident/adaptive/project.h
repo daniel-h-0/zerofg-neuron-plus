@@ -9,6 +9,7 @@ namespace zr::adaptive {
 struct Project {
     static constexpr int window_rows=520;
     const View& view;
+    const fixed::Overlay* overlay=nullptr;
     static int nearest(float v){return View::nearest(v);}
     static float coord(int x){return View::coord(x);}
     static float absf(float v){return View::absf(v);}
@@ -102,6 +103,11 @@ struct Project {
             float q=h[4]*x+h[5]*y;
             float s=h[2]+q,r=h[3]+h[6]*y-h[7]*x;
             float a=h[4]*u+h[5]*v,b=h[6]*v-h[7]*u;
+            if(model.shape==View::Model::Depth){
+                float ax=h[4]+(x>0?h[6]:-h[6]),ay=h[5]+(y>0?h[7]:-h[7]);
+                q=ax*x+ay*y;s=h[2]+q;r=h[3];
+                a=ax*u+ay*v;b=0;
+            }
             k=2.f/W*q;
             du=(u*s+x*a-v*r-y*b)/W-k*u;
             dv=(v*s+y*a+u*r+x*b)/W-k*v;
@@ -125,25 +131,54 @@ struct Project {
     };
 #ifdef __hexagon__
     // Adjacent scanlines reuse one of the two filtered source rows.
-    static void interior(const Job& j,int x,int row,int end,int slot,int t,Offset a,Offset b,int lane){
+    // At a repeating texture two stationary samples can be identical
+    // while the two projected samples agree on a different color. Keep
+    // an isolated match only if the projected sources disagree.
+    static V compose(bool check,V l,V r,V p,V q,int t){
+        auto still=Q6_Q_vcmp_eq_VwVw(l,r);
+        if(check){
+            V spread=Q6_Vub_vabsdiff_VubVub(p,q);
+            V high=Q6_V_vand_VV(spread,Q6_V_vsplat_R(0xf8f8f8f8));
+            V other=Q6_V_vdelta_VV(Q6_V_vxor_VV(l,r),Q6_V_vsplat_R(0x10101010));
+            auto lone=Q6_Q_and_QQ(Q6_Q_vcmp_eq_VwVw(high,Q6_V_vzero()),
+                                   Q6_Q_not_Q(Q6_Q_vcmp_eq_VwVw(other,Q6_V_vzero())));
+            still=Q6_Q_and_QQ(still,Q6_Q_not_Q(lone));
+        }
+        return Q6_V_vmux_QVV(still,l,lerp(p,q,t));
+    }
+    static void interior(const Job& j,int x,int row,int end,int slot,int t,Offset a,Offset b,int lane,bool check){
         V top=a.horizontal(j.a,row),other=b.horizontal(j.b,row);
         for(int y=row;y<end;y++){
             V bottom=a.horizontal(j.a,y+1),next=b.horizontal(j.b,y+1);
             V p=mixed(top,bottom,a.fy),q=mixed(other,next,b.fy);
             int at=pitch*y+x*4;
             V l=*reinterpret_cast<const V*>(j.a+at),r=*reinterpret_cast<const V*>(j.b+at);
-            V cur=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(l,r),l,lerp(p,q,t));
+            V cur=compose(check,l,r,p,q,t);
             auto dst=reinterpret_cast<V*>(j.output(slot)+at);
             if(lane)cur=Q6_V_vmux_QVV(Q6_Q_vsetq_R(lane*4),*dst,cur);
             *dst=cur;
             top=bottom;other=next;
         }
     }
-    static void edge(const Job& j,const uint8_t* src,int x,int row,int end,int slot,Offset a,int lane){
+    static V anchored(V l,V r,V cur){
+        V diff=Q6_V_vxor_VV(l,r);
+        // Also ask the corresponding pixel in the other four-pixel
+        // cell. The permutation stays inside each group of eight.
+        V flags=Q6_V_vor_VV(diff,Q6_V_vdelta_VV(diff,Q6_V_vsplat_R(0x10101010)));
+        return Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(flags,Q6_V_vzero()),l,cur);
+    }
+    static V exact(const Job& j,int at,V cur){
+        if(j.mode<60)return cur;
+        V l=*reinterpret_cast<const V*>(j.a+at);
+        V r=*reinterpret_cast<const V*>(j.b+at);
+        return anchored(l,r,cur);
+    }
+    static void edge(const Job& j,const uint8_t* src,int x,int row,int end,int slot,Offset a,int lane,bool check){
         V top=a.horizontal(src,row);
         for(int y=row;y<end;y++){
             V bottom=a.horizontal(src,y+1);
             V cur=mixed(top,bottom,a.fy);
+            if(check)cur=exact(j,pitch*y+x*4,cur);
             auto dst=reinterpret_cast<V*>(j.output(slot)+pitch*y+x*4);
             if(lane)cur=Q6_V_vmux_QVV(Q6_Q_vsetq_R(lane*4),*dst,cur);
             *dst=cur;
@@ -242,7 +277,7 @@ struct Project {
             V p=weighted(a,c,left.fy),q=weighted(b,d,right.fy);
             int at=pitch*y+x*4;
             V l=*reinterpret_cast<const V*>(j.a+at),r=*reinterpret_cast<const V*>(j.b+at);
-            V cur=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(l,r),l,lerp(p,q,t));
+            V cur=compose(j.mode>=60,l,r,p,q,t);
             *reinterpret_cast<V*>(j.output(slot)+at)=cur;
             a=c;b=d;
         }
@@ -252,7 +287,7 @@ struct Project {
         V a=visible.next(0);
         for(int y=row;y<end;y++){
             V b=visible.next((y+1-row)*pitch);
-            *reinterpret_cast<V*>(j.output(slot)+pitch*y+x*4)=weighted(a,b,visible.fy);
+            *reinterpret_cast<V*>(j.output(slot)+pitch*y+x*4)=exact(j,pitch*y+x*4,weighted(a,b,visible.fy));
             a=b;
         }
     }
@@ -263,7 +298,8 @@ struct Project {
         resample(j,x,row,end,slot,t,QuarterRows(j.a,row,a),QuarterRows(j.b,row,b));
     }
 #endif
-    static void write(const Job& j,int x,int y,int end,int slot,int t,Offset a,Offset b,int lane,int width){
+    static void write(const Job& j,int x,int y,int end,int slot,int t,Offset a,Offset b,int lane,int width,bool pan=false){
+        const bool check=j.mode>=60 && !pan;
         const int last=H-1-j.first_row;
         y-=j.first_row;
         end-=j.first_row;
@@ -271,10 +307,10 @@ struct Project {
         (void)width;
         // A strip that is visible in only one input is a single
         // resample. Do not read the other source or mix in its border.
-        if(a.outside(y,end,last) && b.interior(y,end,last))return edge(j,j.b,x,y,end,slot,b,lane);
-        if(b.outside(y,end,last) && a.interior(y,end,last))return edge(j,j.a,x,y,end,slot,a,lane);
+        if(a.outside(y,end,last) && b.interior(y,end,last))return edge(j,j.b,x,y,end,slot,b,lane,check);
+        if(b.outside(y,end,last) && a.interior(y,end,last))return edge(j,j.a,x,y,end,slot,a,lane,check);
         if(a.interior(y,end,last) && b.interior(y,end,last)){
-            interior(j,x,y,end,slot,t,a,b,lane);
+            interior(j,x,y,end,slot,t,a,b,lane,check);
             return;
         }
 #endif
@@ -284,10 +320,11 @@ struct Project {
 #ifdef __hexagon__
             V p=a.read(j.a,y,last),q=b.read(j.b,y,last);
             V l=load(j.a+at),r=load(j.b+at);
-            V cur=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(l,r),l,lerp(p,q,t));
+            V cur=compose(check,l,r,p,q,t);
             V va=a.visible(y,last),vb=b.visible(y,last);
             V value=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(va,vb),cur,Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(va,Q6_V_vzero()),q,p));
             auto dst=reinterpret_cast<V*>(out);
+            if(check)value=anchored(l,r,value);
             if(lane)value=Q6_V_vmux_QVV(Q6_Q_vsetq_R(lane*4),*dst,value);
             *dst=value;
 #else
@@ -298,10 +335,17 @@ struct Project {
                     p[c]=a.read(j.a,y,last,i,c);q[c]=b.read(j.b,y,last,i,c);
                     s+=diff(j.a[at+4*i+c],j.b[at+4*i+c]);
                 }
+                int addr=at+4*(i^4);
+                bool keep=check && !s && !memcmp(j.a+addr,j.b+addr,4);
+                if(check && !s && !keep){
+                    int spread=0;
+                    for(int c=0;c<4;c++)spread=high(spread,diff(p[c],q[c]));
+                    if(spread<8)s=1;
+                }
                 for(int c=0;c<4;c++){
                     int v=lerp(p[c],q[c],t),f=lerp(j.a[at+4*i+c],j.b[at+4*i+c],t);
                     int z=s?v:f;
-                    out[4*i+c]=uint8_t(left!=right?(left?p[c]:q[c]):z);
+                    out[4*i+c]=uint8_t(left!=right && !keep?(left?p[c]:q[c]):z);
                 }
             }
 #endif
@@ -370,6 +414,7 @@ struct Project {
     // pixels and the best flat explanation. The restricted models
     // have fewer degrees of freedom than the general fit.
     bool strong()const{
+        if(view.paired)return true;
         if(view.ratio<.27f && view.relative<.46f)return true;
         if(view.ratio<.20f && view.relative<.52f)return true;
         if(view.model.shape && view.ratio<.245f && view.relative<.56f)return true;
@@ -395,7 +440,12 @@ struct Project {
         static Density choose(const View::Model& m,float x,float y){
             const auto p=m.p;
             float rx,ry;
-            if(m.shape==View::Model::Equidistant){
+            if(m.shape==View::Model::Depth){
+                float ax=p[4]+(x>0?p[6]:-p[6]),ay=p[5]+(y>0?p[7]:-p[7]);
+                float s=p[2]+ax*x+ay*y;
+                rx=32.f/W*(absf(s+ax*x)+absf(p[3]+ax*y));
+                ry=32.f/W*(absf(-p[3]+ay*x)+absf(s+ay*y));
+            }else if(m.shape==View::Model::Equidistant){
                 // A short central difference also captures the radial
                 // correction away from the optical center.
                 float u,v,a,b;
@@ -423,6 +473,39 @@ struct Project {
     // The four sub-strips share a destination vector. Use the full
     // resident frames for the whole vector if any sample escapes a
     // cached band. Apply the visibility rules independently at borders.
+    // Use a single decision per strip. A projected source landing
+    // inside a fixed graphic cannot supply the underlying background.
+    // An off-screen tap already selects the other real image.
+    static bool visible_pair(const fixed::Overlay& mask,int row,int end,int ox,Offset& a,Offset& b){
+        const int y=(row+end)/2;
+        auto held=[&](Offset v){return mask.includes(v.x+ox+(v.fx>=8),y+v.y+(v.fy>=8));};
+        bool left=held(a),right=held(b);
+        if(left==right)return false;
+        if(left && b.interior(row,end,H-1))a=Offset(-32,0,0);
+        else if(right && a.interior(row,end,H-1))b=Offset(-32,0,0);
+        else return false;
+        return true;
+    }
+    void four(const Job& window,const Job* source,int x,int y,int end,
+              int slot,int part,Quarters a,Quarters b)const{
+        // Replacing a projected source with an off-screen sentinel
+        // invalidates the monotonic bound used by quarter_strip. Check
+        // every pair independently if any of the four sources is hidden.
+        if(overlay){
+            bool masked=false;
+            for(int i=0;i<4;i++)
+                masked|=visible_pair(*overlay,y,end,8*i+4,a.tap[i],b.tap[i]);
+            if(masked){
+                for(int i=0;i<4;i++){
+                    auto& l=a.tap[i];auto& r=b.tap[i];
+                    bool here=l.local(y,end,window.first_row) && r.local(y,end,window.first_row);
+                    write(source && !here?*source:window,x,y,end,slot,part,l,r,8*i,8);
+                }
+                return;
+            }
+        }
+        quarter_strip(window,source,x,y,end,slot,part,a,b);
+    }
     static void quarter_strip(const Job& window,const Job* source,int x,int y,int end,
                               int slot,int part,const Quarters& a,const Quarters& b){
         const int first=window.first_row;
@@ -490,7 +573,7 @@ struct Project {
             for(int v=y;v<end;v+=height){
                 int h=low(height,end-v);
                 float cy=coord(v+h/2-H/2);
-                quarter_strip(window,source,x,v,v+h,slot,part,a.taps(cy),b.taps(cy));
+                four(window,source,x,v,v+h,slot,part,a.taps(cy),b.taps(cy));
             }
         }
     }
@@ -505,12 +588,16 @@ struct Project {
             auto a=left.tap(x,-t),b=left.tap(x,1-t);
             auto c=narrow?right.tap(x,-t):a,d=narrow?right.tap(x,1-t):b;
             if(quarter){
-                quarter_strip(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
+                four(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
                 continue;
             }
             if(full){
                 a.sharpen();b.sharpen();
                 if(narrow){c.sharpen();d.sharpen();}
+            }
+            if(overlay){
+                visible_pair(*overlay,y,end,narrow?8:16,a,b);
+                if(narrow)visible_pair(*overlay,y,end,24,c,d);
             }
             // The camera can reach far outside the usual motion limits.
             // Use the resident originals if any tap escapes this window.
@@ -530,16 +617,65 @@ struct Project {
             if(narrow)write(j,x,y,end,slot,part,c,d,16,16);
         }
     }
+    // A strongly supported object can move differently from the view.
+    // Refine its translation with one set of samples, then check it
+    // against the projected scene on a fixed, staggered sample grid.
+    bool secondary(const Job& j,int x,int y,float& tx,float& ty)const{
+        int r=y/32,i=x/32;
+        auto m=j.s->coarse[r][i];
+        if(!m.x && !m.y)return false;
+        float u,v;
+        View::symmetric(view.model,coord(x+16-W/2),coord(y+16-H/2),u,v);
+        float gap=absf(m.x-u)+absf(m.y-v);
+        if(gap<5 || gap>180)return false;
+        int support=0;
+        for(int k=high(0,r-1);k<=low(ny-1,r+1);k++)
+            for(int l=high(0,i-1);l<=low(nx-1,i+1);l++)
+                support+=distance(j.s->coarse[k][l],m)<=8;
+        if(support<3)return false;
+        auto& a=j.s->g[j.src&1];auto& b=j.s->g[(j.src+1)&1];
+        tx=m.x*.125f;ty=m.y*.125f;
+        for(int k=0;k<4;k++){
+            float xx=48,xy=0,yy=48,ex=0,ey=0;
+            for(int l=1;l<7;l+=2)for(int h=0;h<8;h+=2){
+                float p=x/4+h+((k+l/2)&1),q=y/4+l-.5f*(k&1);
+                if(!View::inside(p,q,tx,ty))continue;
+                auto t=View::sample(a,p-tx,q-ty),z=View::sample(b,p+tx,q+ty);
+                float dx=t.dx+z.dx,dy=t.dy+z.dy;
+                float diff=t.value-z.value;
+                float w=1.f/(1.f+diff*diff*(k?1.f/225:1.f/900));
+                xx+=w*dx*dx;yy+=w*dy*dy;xy+=w*dx*dy;
+                ex+=w*dx*diff;ey+=w*dy*diff;
+            }
+            float det=1.f/(xx*yy-xy*xy);
+            float dx=(ex*yy-ey*xy)*det,dy=(ey*xx-ex*xy)*det;
+            if(absf(dx)+absf(dy)>1.15f)return false;
+            tx+=dx;ty+=dy;
+        }
+        float total=0,local=0;
+        int n=0,wins=0;
+        for(int p=x/4+1;p<x/4+8;p+=2)for(int q=y/4;q<low(qh,y/4+8);q+=2){
+            float dx,dy;
+            View::symmetric(view.model,coord(p*4+2-W/2),coord(q*4+2-H/2),dx,dy);
+            dx*=.125f;dy*=.125f;
+            if(!View::inside(p,q,tx,ty)||!View::inside(p,q,dx,dy))continue;
+            float z=View::cap(View::error(a,b,p,q,dx,dy)),w=View::cap(View::error(a,b,p,q,tx,ty));
+            local+=w;total+=z;
+            wins+=w+1<z;n++;
+        }
+        tx*=8;ty*=8;
+        constexpr float factor=.66f;
+        return n>=6 && wins*2>=n && local+n<factor*total;
+    }
     // A translation uses one pair of taps throughout the tile.
-    void pan(const Job& window,const Job* source,int count,int x,int y,int end)const{
-        const float* p=view.model.p;
+    void pan(const Job& window,const Job* source,int count,int x,int y,int end,const float* p)const{
         for(int slot=0;slot<count;slot++){
             float t=window.schedule.time(count,slot);
             auto tap=[&](float u){return Offset{x,nearest(u*16*p[0]),nearest(u*16*p[1])};};
             auto a=tap(-t),b=tap(1-t);
             auto fits=[&](const Offset& v){return v.local(y,end,window.first_row);};
             const Job& j=source && !(fits(a) && fits(b))?*source:window;
-            write(j,x,y,end,slot,phase(window,count,slot),a,b,0,32);
+            write(j,x,y,end,slot,phase(window,count,slot),a,b,0,32,view.translation);
         }
     }
     unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k) const{
@@ -550,7 +686,7 @@ struct Project {
             if(plans && !use(window,plans->p[row][i],x,y))continue;
             done|=1u<<(i-i0);
             if(plans && view.translation){
-                pan(window,source,count,x,y,low(y+32,H));
+                pan(window,source,count,x,y,low(y+32,H),view.model.p);
                 continue;
             }
             // Use smaller strips where the fitted displacement changes
@@ -558,6 +694,13 @@ struct Project {
             int end=low(H,y+32);
             float cx=coord(x+16-W/2),cy=coord(y+16-H/2);
             if(!plans && window.mode>=58){
+                if(window.mode>=60){
+                    float t[2];
+                    if(secondary(window,x,y,t[0],t[1])){
+                        pan(window,source,count,x,y,end,t);
+                        continue;
+                    }
+                }
                 auto grid=Density::choose(view.model,cx,cy);
                 if(grid.width==8 && view.model.shape==View::Model::Perspective){
                     column(window,source,count,x,y,end,grid.height);

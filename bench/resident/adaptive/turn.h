@@ -15,8 +15,13 @@ struct Turn : View {
     static constexpr int half=6;
     static_assert(radius%2==0 && radius<64 && half+radius/2<eh/2);
     static_assert(half*half*4*32<32768);
-    Move row[2*radius+1]{};
-    int still=0;
+    // The same two horizontal vectors can cover a wider scan. Extend
+    // the vertical limits only when a normal camera fit has failed.
+    static constexpr int extra=H==720?34:46;
+    static_assert(extra%2==0 && extra<64 && half+extra/2<eh/2);
+    bool beyond=false;
+    Move row[2*extra+1]{};
+    int still=0,extended=0;
 
     // In every row, lane l compares the first source at x-l to
     // the second at x+l (even displacement) and x+l+1 (odd).
@@ -61,19 +66,23 @@ struct Turn : View {
     }
     void center(int v){
         Move best{0,v,1<<28};
-        scan<-radius,radius>(v,eh/2-half-(v>>1),[&](int x,int sum){
+        auto consider=[&](int x,int sum){
             if(sum<best.cost)best={x,v,sum};
             if(!x && !v)still=sum;
-        });
-        row[radius+v]=best;
+        };
+        if(beyond)scan<-60,60>(v,eh/2-half-(v>>1),consider);
+        else scan<-radius,radius>(v,eh/2-half-(v>>1),consider);
+        row[extra+v]=best;
     }
     static void match(void* ptr,int slot,int){
         auto& t=*static_cast<Turn*>(ptr);
-        for(int y=slot-radius;y<=radius;y+=jobs)t.center(y);
+        int n=t.beyond?extra:radius;
+        for(int y=slot-n;y<=n;y+=jobs)t.center(y);
     }
     bool seed(){
         Move best{0,0,still};
-        for(auto v:row)if(v.cost<best.cost)best=v;
+        int n=beyond?extra:radius;
+        for(int i=extra-n;i<=extra+n;i++)if(row[i].cost<best.cost)best=row[i];
         if(still<400 || best.cost*10>=still*8 || diff(best.x,0)+diff(best.y,0)<6)return false;
         model.p[0]=8*best.x;model.p[1]=8*best.y;
         return true;
@@ -177,11 +186,11 @@ struct Turn : View {
         return level>32 && bent<.85f*level;
     }
     template<class Run>
-    int longer(const Job& j,View& target,Run run,bool& solved)const{
+    int longer(const Job& j,View& target,Run run,bool& solved){
         Long scan{*this};
         int rc=run(Long::match,&scan,6);
         if(rc)return rc;
-        int shift=scan.pick();
+        int shift=extended=scan.pick();
         if(!shift)return 0;
 
         // A center match alone can be a cut or repeating scenery.
@@ -221,6 +230,41 @@ struct Turn : View {
         }
         return 0;
     }
+    template<class Run>
+    int lens(const Job& j,View& target,Run run,bool vertical,bool circular,int speed,bool& changed)const{
+        View v;
+        auto& m=v.model;
+        int d=vertical;
+        m.shape=circular?Model::Equidistant:vertical?Model::Pitch:Model::Perspective;
+        m.p[d]=speed;m.p[4+d]=speed*(circular?.62f:.77f);
+        m.calibrate();
+        Batch b{j,m};b.sparse=true;
+        for(int k=0;k<10;k++){
+            b.k=k;
+            int rc=run(Batch::adjust,&b,jobs);if(rc)return rc;
+            Model u;
+            if(!b.sum().axial(u,vertical))return 0;
+            float mag=absf(u.p[d]);
+            if(absf(u.p[4+d])>mag)mag=absf(u.p[4+d]);
+            float gain=(mag>24?24/mag:1)*(k>2?.72f:1.f);
+            m.p[d]+=gain*u.p[d];m.p[4+d]+=gain*u.p[4+d];
+            if(absf(m.p[d]-speed)>24 || absf(m.p[4+d])>W/3)return 0;
+            m.calibrate();
+            if(k>4 && mag<.18f)break;
+        }
+        for(auto& x:m.p)x=nearest(128*x)*(1.f/128);
+        m.calibrate();
+        float t=m.p[d],q=m.p[4+d];
+        if(t*q<=0 || t*q>.07f*W*W || absf(q)<6 || absf(q)>2.f*absf(t) ||
+           absf(t)>.5f*(vertical?H:W) || (circular && !m.radius))return 0;
+        b.u=m.p[0];b.v=m.p[1];
+        int rc=run(Batch::validate,&b,jobs);if(rc)return rc;
+        if(v.accept(b) && v.continuity && v.ratio<.48f && v.relative<.62f &&
+            (!target.valid || v.ratio+.03f<target.ratio)){
+            v.valid=true;target=v;changed=true;
+        }
+        return 0;
+    }
     static bool needed(const Job& j,const View& target){
         if(target.valid && target.ratio<.32f)return false;
         int moving=0,large=0;
@@ -234,15 +278,32 @@ struct Turn : View {
     }
     template<class Run>
     int find(const Job& j,View& target,Run run){
+        beyond=j.mode>=60 && !target.valid;
         int rc=run(match,this,jobs);
         if(!rc && j.mode>=58 && !target.valid){
             bool solved=false;
             rc=longer(j,target,run,solved);
             if(rc || solved)return rc;
         }
-        if(rc || !seed())return rc;
+        if(rc)return rc;
+        bool ready=seed();
+        if(j.mode>=60 && (!target.valid || target.ratio>.29f)){
+            bool improved=false;
+            if(extended){
+                rc=lens(j,target,run,false,false,extended,improved);
+                if(rc || improved)return rc;
+            }
+            if(ready && (model.p[0]==0 || model.p[1]==0)){
+                bool up=model.p[0]==0;
+                int speed=int(model.p[up]);
+                rc=lens(j,target,run,up,true,speed,improved);
+                if(rc || improved)return rc;
+            }
+        }
+        if(!ready)return 0;
         if((rc=run(test,this,11)))return rc;
         curvature();
+        model.oblique=beyond;
         Batch b{j,model};
         for(int k=0;k<18;k++){
             b.k=k<5?1:k<9?2:k;
@@ -254,7 +315,7 @@ struct Turn : View {
             float cap=k>5?10.f:25.f;
             float gain=max>cap?cap/max:1;
             for(int i=0;i<8;i++)model.p[i]+=gain*d.p[i]*(k>8?.80f:1.f);
-            if(model.variation()>540 || absf(model.p[0])>260 || absf(model.p[1])>210)return 0;
+            if(model.variation()>540 || absf(model.p[0])>(beyond?520:260) || absf(model.p[1])>(beyond?400:210))return 0;
             if(k>=10 && max<.16f)break;
         }
         if(model.variation()<=2.f || model.flat())return 0;

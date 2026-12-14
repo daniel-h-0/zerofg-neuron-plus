@@ -4,6 +4,8 @@
 #error Run this check with assertions enabled
 #endif
 #include "bands.h"
+#include "check_meter.h"
+#include "check_project.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -14,7 +16,7 @@
 using namespace zr;
 using namespace zr::adaptive;
 namespace {
-using Bytes=std::vector<uint8_t>;
+using namespace zr::adaptive::fixture;
 using Model=View::Model;
 static int reverse_tasks(void(*fn)(void*,int,int),void* context,int n){
     for(int i=n;i-->0;)fn(context,i,0);
@@ -75,17 +77,6 @@ static void trajectory(){
             }
         }
     }
-}
-uint32_t hash(int x,int y){
-    uint32_t v=unsigned(x)*2137u+unsigned(y)*27449u;
-    v=(v^(v>>16))*0x7feb352du;
-    v=(v^(v>>15))*0x846ca68bu;
-    return v^(v>>16);
-}
-void put(Bytes& a,int x,int y,unsigned color){
-    uint8_t* p=a.data()+pitch*y+x*4;
-    for(int i=0;i<3;i++,color>>=8)p[i]=uint8_t(color);
-    p[3]=255;
 }
 void turn(Bytes& a,float angle){
     float f=W*.32f,c=std::cos(angle),s=std::sin(angle);
@@ -163,15 +154,70 @@ void check_flat(bool layers){
 // Rotate about an axis in the image plane. The middle view is an
 // independent, unrotated render. Both components of the center motion
 // exceed the simultaneous search reach of an ordinary 32-pixel tile.
-void diagonal(Bytes& a,float angle,float f){
-    const float c=std::cos(angle),s=std::sin(angle);
-    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-        float u=x+.5f-W/2,v=y+.5f-H/2;
-        float m=.8f*u+.6f*v,n=.8f*v-.6f*u;
-        float k=1/(c-m/f*s),along=(m*c+f*s)*k;
-        float px=.8f*along-.6f*n*k,py=.6f*along+.8f*n*k;
-        put(a,x,y,hash(int(std::floor(px/19)),int(std::floor(py/21))));
-    }
+// The image plane moves around a diagonal axis. The translucent meter
+// stays fixed. Neither the pose nor the reference enters Work.
+void check_meter(){
+    constexpr float focal=.21f*W,angle=.067f;
+    Bytes a(bytes),b(bytes),truth(bytes),base(bytes),out(bytes),again(bytes);
+    diagonal(a,angle,focal);diagonal(b,-angle,focal);diagonal(truth,0,focal);
+    meter(a);meter(b);meter(truth);
+    auto state=std::make_unique<State>();
+    auto grid=std::make_unique<Eighth[]>(2);
+    auto plan=std::make_unique<Plans>();
+    Job j{state.get(),a.data(),b.data(),base.data(),0,59,2,false};
+    Work w{j,grid.get(),1,false,plan.get()};
+    w.run();
+    assert(!w.overlay);
+    j.mode=60;
+    j.dest=out.data();
+    w.run();
+    auto& m=w.camera.model;
+    float target=focal*std::tan(2*angle);
+    assert(w.projected && w.camera.paired && !j.cut);
+    assert(std::abs(m.p[0]-.8f*target)<2 && std::abs(m.p[1]-.6f*target)<2);
+    assert(w.overlay==&plan->overlay && w.overlay->includes(W/2,label_y+32));
+    assert(!w.overlay->includes(-1,0) && !w.overlay->includes(W,H-1));
+    assert(score(out,truth,0,false)<score(base,truth,0,false));
+    assert(score(out,truth,0,true)<score(base,truth,0,true));
+    std::printf("oblique full %lld -> %lld meter %lld -> %lld\n",
+        score(base,truth,0,false),score(out,truth,0,false),
+        score(base,truth,0,true),score(out,truth,0,true));
+
+    // The scalar one-shot runner may supply its own plan storage.
+    // No pointer into that storage may outlive the draw.
+    j.dest=again.data();
+    Work single{j,grid.get(),1};
+    single.run();
+    assert(again==out && !single.overlay && !single.plans);
+    Bytes cache(Bands::storage,0xbb);
+    memset(again.data(),0xb5,bytes);
+    Bands bands{w,cache.data(),j,true};
+    int rc=bands.execute([&](Bands::Stage stage,auto fn,void* ctx,int tasks){
+        assert(stage==Bands::Copy || stage==Bands::Shift || stage==Bands::Draw);
+        return reverse_tasks(fn,ctx,tasks);
+    });
+    assert(rc==0 && again==out && j.first_row==0 && j.a==a.data() && j.b==b.data());
+
+    // A failed mask job may have written part of the map. The next
+    // pair cannot use it before its own completion barrier.
+    prepare(w);
+    bool reached=false;
+    rc=w.separate([&](auto fn,void* ctx,int n){
+        if(fn==fixed::Overlay::Build::task){
+            reached=true;
+            fn(ctx,0,0);
+            return 19;
+        }
+        return reverse_tasks(fn,ctx,n);
+    });
+    assert(reached && rc==19 && !w.overlay);
+    prepare(w);
+    w.separate_serial();
+    assert(w.overlay && !w.overlay->empty(4));
+    // A duplicate should not inherit a camera or a mask.
+    j.b=j.a;
+    w.run();
+    assert(w.kind==Pair::Same && !w.overlay && !w.camera.valid && again==a);
 }
 void check_diagonal(){
     Bytes a(bytes),b(bytes),ref(bytes),out(bytes);
@@ -347,7 +393,7 @@ void check_shift(){
         j.dest=base.data();
         for(int l=y;l<end;l+=16)Project{general}.strip_pair(j,nullptr,count,x,l,low(l+16,end),16,false,false);
         j.dest=test.data();
-        Project{fast}.pan(j,nullptr,count,x,y,end);
+        Project{fast}.pan(j,nullptr,count,x,y,end,fast.model.p);
         for(int i=0;i<count;i++)for(int l=y;l<end;l++){
             int at=i*bytes+l*pitch+x*4;
             assert(!memcmp(base.data()+at,test.data()+at,128));
@@ -505,6 +551,12 @@ void check_window(int count,int sign,bool reuse,bool full,Model::Shape shape=Mod
 }
 }
 int main(){
+    {
+        auto data=std::make_unique<uint8_t[]>(3*bytes);
+        auto state=std::make_unique<State>();
+        auto mask=std::make_unique<fixed::Overlay>();
+        assert(check_pins(*state,data.get()) && check_overlay(*state,*mask));
+    }
     std::setvbuf(stdout,nullptr,_IONBF,0);
     algebra();
     strips();
@@ -517,6 +569,7 @@ int main(){
     check_flat(true);
     check_turn();
     check_diagonal();
+    check_meter();
     for(int n=1;n<=3;n++)for(int sign:{1,-1})check_window(n,sign,n!=2,true);
     check_window(3,1,true,false);
     for(auto shape:{Model::Perspective,Model::Pitch})for(int sign:{1,-1})

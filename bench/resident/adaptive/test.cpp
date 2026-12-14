@@ -6,6 +6,7 @@
 #include "qurt.h"
 #endif
 #include "pipeline.h"
+#include "check_project.h"
 using namespace zr;
 using namespace zr::adaptive;
 static unsigned hash(const void* data,int n){
@@ -331,7 +332,7 @@ static bool pan_check(Job j){
         };
         auto z=digest();
         v.translation=true;
-        P{v}.pan(j,nullptr,3,x,y,end);
+        P{v}.pan(j,nullptr,3,x,y,end,v.model.p);
         if(digest()!=z)return false;
     }
     return true;
@@ -463,6 +464,10 @@ extern "C" int main(int argc,char** argv) {
     }
 #endif
     if(!support_check(a,a+4*bytes)){printf("repeat mask mismatch\n");return 13;}
+    auto mask=new fixed::Overlay;
+    bool ok=fixture::check_pins(*s,a) && fixture::check_overlay(*s,*mask);
+    delete mask;
+    if(!ok){printf("projection match or overlay mismatch\n");return 14;}
     FILE* f=fopen(argv[1],"rb");
     FILE* out=fopen(argv[2],"wb");
     if(!s || !e || !a || !f || !out || fread(a,1,5*bytes,f)!=5*bytes)return 3;

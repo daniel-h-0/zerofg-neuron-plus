@@ -18,16 +18,21 @@ struct View {
     // produce the same coefficients. Treat this as a prediction.
     struct Model {
         float p[8]{}; // tx,ty,s,r,qx,qy,bx,by
-        enum Shape {General,Perspective,Panini,Equidistant,Pitch};
+        enum Shape {General,Perspective,Panini,Equidistant,Pitch,Depth};
         Shape shape=General;
         float radius=0; // square of the angular scale for an equidistant view
+        bool oblique=false;
         static float angular(float a){
             // Series for 3*(1-sqrt(a)*cot(sqrt(a)))/a, finite at center.
             return 1+a*(1.f/15+a*(2.f/315+a*(1.f/1575+a*(2.f/31185+a*(.0000065f+a*.000001f)))));
         }
+        bool vertical()const{
+            return shape==Pitch || (shape==Equidistant && p[1]!=0);
+        }
         void calibrate(){
             if(shape==Equidistant){
-                radius=p[0]!=0?3*p[4]/p[0]:0;
+                int d=vertical();
+                radius=p[d]!=0?3*p[4+d]/p[d]:0;
                 if(!(radius>=0 && radius<=3.6f))radius=0;
             }
         }
@@ -60,7 +65,13 @@ struct View {
             return true;
         }
         void at(float x,float y,float& u,float& v)const{
+            if(shape==Depth){
+                float s=p[2]+p[4]*x+p[5]*y+p[6]*absf(x)+p[7]*absf(y);
+                u=p[0]+x*s-p[3]*y;v=p[1]+y*s+p[3]*x;
+                return;
+            }
             if(shape==Pitch){u=x*y*p[5];v=p[1]+y*y*p[5];return;}
+            if(shape==Equidistant && vertical()){basis(y,x,v,u);u*=p[5];v=p[1]+v*p[5];return;}
             if(shape){basis(x,y,u,v);u=p[0]+u*p[4];v*=p[4];return;}
             float s=p[2]+p[4]*x+p[5]*y;
             u=p[0]+x*s-p[3]*y+p[7]*x*y-p[6]*y*y;
@@ -77,10 +88,10 @@ struct View {
             float cross=absf(p[4]+p[6])+absf(p[5]+p[7]);
             return variation()<1.30f || cross+4*(absf(p[2])+absf(p[3]))<.25f*q;
         }
-        bool legal(bool axial=false)const{
+        bool legal(bool axial=false,bool high_curve=false)const{
             // Curvature in pixels grows with image width. Keep the
             // ordinary ceiling for unconstrained motion and deltas.
-            float limit=axial && W>1600?.28f*W:450;
+            float limit=high_curve?.65f*W:axial && W>1600?.28f*W:450;
             return variation()<limit && absf(p[0])<192 && absf(p[1])<89;
         }
     };
@@ -101,19 +112,22 @@ struct View {
     };
     Periods periods{};
     Model model{};
-    bool valid=false,guide=false,continuity=false,translation=false;
+    bool valid=false,guide=false,continuity=false,translation=false,paired=false;
     float ratio=1,relative=1;
     static float absf(float v){return __builtin_fabsf(v);}
     static int nearest(float u){return int(u+(u>=0?.5f:-.5f));}
     // Accumulate a symmetric normal matrix for the eight coefficients.
     struct Equations {
         float h[8][9]{};
-        void add(float a,float b,float x,float y,float z,float weight){
+        template<int N=8>
+        void add(float a,float b,float x,float y,float z,float weight,bool depth=false){
             float d=a*x+b*y,tangent=b*x-a*y;
             float j[]={a,b,d,tangent,d*x,d*y,tangent*y,-tangent*x,z};
-            for(int i=0;i<8;i++){
+            if(depth){j[6]=d*absf(x);j[7]=d*absf(y);}
+            for(int i=0;i<N;i++){
                 float w=weight*j[i];
-                for(int t=i;t<=8;t++)h[i][t]+=w*j[t];
+                for(int t=i;t<N;t++)h[i][t]+=w*j[t];
+                h[i][8]+=w*z;
             }
         }
         void pair(float x,float y,float u,float v,float w){
@@ -139,6 +153,29 @@ struct View {
             h[6][6]+=ry*y;h[6][7]-=rx*y;h[6][8]+=tangent*y;
             h[7][7]+=rx*x;h[7][8]-=tangent*x;
         }
+        // During initialization, constrain roll to zero. The two
+        // extra radial derivatives are only needed for changing depth.
+        template<bool depth>
+        void radial_pair(float x,float y,float u,float v,float w){
+            float X=w*x,Y=w*y,XX=X*x,XY=X*y,YY=Y*y;
+            float R=XX+YY,rx=R*x,ry=R*y;
+            float z=X*u+Y*v;
+            h[0][0]+=w;h[0][2]+=X;h[0][4]+=XX;h[0][5]+=XY;h[0][8]+=w*u;
+            h[1][1]+=w;h[1][2]+=Y;h[1][4]+=XY;h[1][5]+=YY;h[1][8]+=w*v;
+            h[2][2]+=R;h[2][4]+=rx;h[2][5]+=ry;h[2][8]+=z;
+            h[4][4]+=rx*x;h[4][5]+=rx*y;h[4][8]+=z*x;
+            h[5][5]+=ry*y;h[5][8]+=z*y;
+            if constexpr(depth){
+                float i=absf(x),j=absf(y);
+                h[0][6]+=X*i;h[0][7]+=X*j;
+                h[1][6]+=Y*i;h[1][7]+=Y*j;
+                h[2][6]+=R*i;h[2][7]+=R*j;
+                h[4][6]+=rx*i;h[4][7]+=rx*j;
+                h[5][6]+=ry*i;h[5][7]+=ry*j;
+                h[6][6]+=rx*x;h[6][7]+=R*i*j;h[6][8]+=z*i;
+                h[7][7]+=ry*y;h[7][8]+=z*j;
+            }
+        }
         bool axial(Model& delta,bool pitch)const{
             float a=h[0][0]+.05f,b=h[0][4],c=h[4][4]+.05f;
             float determinant=a*c-b*b;
@@ -147,7 +184,7 @@ struct View {
             delta.p[4+pitch]=(a*h[4][8]-b*h[0][8])/determinant;
             return delta.legal();
         }
-        bool solve(Model& m,float regularizer){
+        bool solve(Model& m,float regularizer,bool high_curve=false){
             for(int i=0;i<8;i++){
                 h[i][i]+=regularizer;
                 if(!(h[i][i]>0))return false;
@@ -162,7 +199,7 @@ struct View {
                 for(int j=i+1;j<8;j++)z-=h[i][j]*m.p[j];
                 m.p[i]=z/h[i][i];
             }
-            return m.legal();
+            return m.legal(false,high_curve);
         }
     };
     static float coord(int x){return x*(2.f/W);}
@@ -181,7 +218,7 @@ struct View {
         Model& q;
         int k=0;
         float u=0,v=0;
-        bool sparse=false;
+        bool sparse=false,coupled=false;
         Chunk t[jobs]{};
         Equations& sum(){
             for(int i=1;i<jobs;i++)for(int y=0;y<8;y++)
@@ -282,15 +319,17 @@ struct View {
                 auto p=sample(a,fx-dx,fy-dy),other=sample(b,fx+dx,fy+dy);
                 float diff=p.value-other.value;
                 float ux=(p.dx+other.dx)*.125f,uy=(p.dy+other.dy)*.125f,w=1/(1+scale*diff*diff);
-                if(q.shape){
-                    if(q.shape==Model::Pitch){
+                if(q.shape==Model::Depth)e.add(ux,uy,px,py,diff,w,true);
+                else if(q.shape){
+                    if(q.vertical()){
                         float a=px,b=ux;px=py;py=a;ux=uy;uy=b;
                     }
                     float sx,sy;q.basis(px,py,sx,sy);
                     float v=ux*sx+uy*sy;
                     e.h[0][0]+=ux*w*ux;e.h[0][4]+=ux*w*v;e.h[0][8]+=ux*w*diff;
                     e.h[4][4]+=v*w*v;e.h[4][8]+=v*w*diff;
-                }else e.add(ux,uy,px,py,diff,w);
+                }else if(r.coupled)e.add<6>(ux,uy,px,py,diff,w);
+                else e.add(ux,uy,px,py,diff,w);
             }
         }
         static void validate(void* ptr,int slot,int){
@@ -592,10 +631,24 @@ struct View {
         m.at(x,y,u,v);
         if(m.shape==Model::Equidistant)return;
         float tx=m.p[4],ty=m.p[5],w=1.f/(W*W);
+        if(m.shape==Model::Depth){tx+=x>0?m.p[6]:-m.p[6];ty+=y>0?m.p[7]:-m.p[7];}
         float h=(tx*u+ty*v)*w;
         if(absf(h)>.36f){u=v=4*W;return;}
         float gain=1-h*(1-2*h);
         if(absf(h)>.025f)gain=1/(1+h*gain);
+        if(m.oblique && m.shape==Model::General){
+            // Along the turn the end positions have a quadratic
+            // product. The perpendicular component has a different
+            // denominator. Correct it in the local camera basis.
+            if(absf(h)>.04f){
+                gain=1/(1+h*gain);
+                gain=1/(1+h*gain);
+            }
+            float side=(m.p[0]*v-m.p[1]*u)*(w*gain);
+            u=(u+ty*side)*gain;
+            v=(v-tx*side)*gain;
+            return;
+        }
         u*=gain;v*=gain;
         if(absf(tx)>60)v*=1.f-(tx*m.p[0])*w;
         if(m.shape==Model::Pitch)u*=1.f-(ty*m.p[1])*w;
@@ -650,7 +703,7 @@ struct View {
     }
     template<class Run>
     int find(const Job& j,Run run){
-        valid=guide=continuity=translation=false;
+        valid=guide=continuity=translation=paired=false;
         model={};
         ratio=relative=1;
         bool sparse=false;
@@ -658,12 +711,43 @@ struct View {
         if(!level)return 0;
         if(level>1 && j.mode>=58 && Axial::begin(j,model)){
             int rc=fit(j,run,sparse,true,true);
-            if(rc || valid)return rc;
+            if(rc)return rc;
+            if(valid){
+                if(j.mode>=60 && ratio>.28f){
+                    View trial;
+                    rc=trial.oblique(j,run,sparse);
+                    if(rc)return rc;
+                    if(trial.valid && trial.ratio+.03f<ratio)*this=trial;
+                }
+                return 0;
+            }
             // A mixed turn can agree with a one-axis seed in two
             // quadrants. A rejected seed must not suppress the ordinary
             // camera solver or leave continuity evidence for a cut.
             continuity=false;
             ratio=relative=1;
+        }
+        if(level>1 && j.mode>=60){
+            View trial;
+            int rc=trial.oblique(j,run,sparse);
+            if(rc)return rc;
+            if(trial.valid){
+                // A noisy wide yaw can look diagonal if both axes
+                // share a single focal length. On a weak, mostly
+                // horizontal fit let the ordinary solver test its
+                // independent cross term (including Pannini).
+                auto p=trial.model.p;
+                if(trial.ratio>.28f && absf(p[4])<2*absf(p[0]) &&
+                   absf(p[5])<.33f*absf(p[4])){
+                    View other;
+                    rc=other.fit(j,run,sparse,false,false);
+                    if(rc)return rc;
+                    if(other.valid && other.ratio+.03f<trial.ratio &&
+                       (other.continuity || !trial.continuity))trial=other;
+                }
+                *this=trial;
+                return 0;
+            }
         }
         bool wide=false;
         model={};
@@ -722,6 +806,256 @@ struct View {
         b.u=model.p[0];b.v=model.p[1];
         if((rc=run(Batch::validate,&b,jobs)))return rc;
         valid=accept(b);
+        return 0;
+    }
+    // Average disagreement at 40 sites. Use it to skip both curvature
+    // sweeps when the two real images already line up.
+    static float rough(const Batch& t){
+        auto& a=t.j.s->g[t.j.src&1];auto& b=t.j.s->g[(t.j.src+1)&1];
+        float loss=0;int n=0;
+        for(int i=0;i<5;i++)for(int k=0;k<8;k++){
+            int x=qw*(4*k+1+(i&1)*2)/32,y=qh*(2*i+1)/10;
+            float u,v;
+            symmetric(t.q,coord(4*x+2-W/2),coord(4*y+2-H/2),u,v);
+            if(!inside(x,y,u*.125f,v*.125f))continue;
+            n++;loss+=cap(error(a,b,x,y,u*.125f,v*.125f));
+        }
+        return n>=10?loss/n:32;
+    }
+    // Try a new curvature when the outer motion is beyond the search
+    // window. In a rectilinear turn about an axis parallel to the
+    // screen, center displacement and curvature share a direction.
+    // Relax that assumption when there is enough motion to trust both.
+    struct Radial {
+        Batch& b;
+        static constexpr int probes=48;
+        float err[probes+1]{};
+        Model candidate(int i)const{
+            Model m=b.q;
+            if(!i)return m;
+            float x=m.p[0],y=m.p[1];
+            float s=1/(.001f+absf(x)+absf(y));
+            x*=s;y*=s;
+            if(absf(m.p[0])+absf(m.p[1])>.015f*W){
+                float z=absf(m.p[4])+absf(m.p[5]);
+                if(z>50 && m.p[4]*x+m.p[5]*y>0){
+                    float mix=.40f;
+                    x+=(m.p[4]/z-x)*mix;y+=(m.p[5]/z-y)*mix;
+                }
+            }
+            m.shape=Model::General;
+            m.p[2]=m.p[3]=m.p[6]=m.p[7]=0;
+            float k=W*(i+2)/40.f;
+            m.p[4]=x*k;m.p[5]=y*k;
+            return m;
+        }
+        static void step(void* ctx,int slot,int){
+            auto& s=*static_cast<Radial*>(ctx);
+            auto& t=s.b;
+            auto& a=t.j.s->g[t.j.src&1];
+            auto& b=t.j.s->g[(t.j.src+1)&1];
+            constexpr int dy=qh/8,dx=qw/12;
+            for(int k=slot;k<=probes;k+=jobs){
+                Model m=s.candidate(k);
+                if(!m.legal(true,true)){s.err[k]=1e8f;continue;}
+                float sum=0,n=0;
+                for(int y=dy/2;y<qh-2;y+=dy)
+                    for(int x=dx/2;x<qw-2;x+=dx){
+                        float u,v;
+                        symmetric(m,coord(4*x+2-W/2),coord(4*y+2-H/2),u,v);
+                        float x0=u*.125f,y0=v*.125f;
+                        if(!inside(x,y,x0,y0))continue;
+                        sum+=cap(error(a,b,x,y,x0,y0));n++;
+                    }
+                s.err[k]=(sum+26*4)/(n+4);
+            }
+        }
+        void pick(){
+            int best=0;
+            for(int i=1;i<=probes;i++)if(err[i]<err[best])best=i;
+            if(err[best]+.6f<err[0])b.q=candidate(best);
+        }
+    };
+    // Keep the current direction, roll and zoom. Test smaller changes
+    // in both curvature components together, with 1.0 at index eight.
+    struct Magnitude {
+        Batch& b;
+        static constexpr int probes=24;
+        float err[probes]{};
+        static float scale(int k){return (k+16)*(1.f/24);}
+        static void step(void* ctx,int slot,int){
+            auto& s=*static_cast<Magnitude*>(ctx);
+            auto& t=s.b;
+            auto& a=t.j.s->g[t.j.src&1];
+            auto& b=t.j.s->g[(t.j.src+1)&1];
+            constexpr int dy=qh/8,dx=qw/12;
+            for(int k=slot;k<probes;k+=jobs){
+                Model m=t.q;
+                m.p[4]*=scale(k);m.p[5]*=scale(k);
+                if(!m.legal(true,true)){s.err[k]=1e8f;continue;}
+                float loss=0;
+                for(int y=dy/2;y<qh-2;y+=dy)
+                    for(int x=dx/2;x<qw-2;x+=dx){
+                        float u,v;
+                        symmetric(m,coord(4*x+2-W/2),coord(4*y+2-H/2),u,v);
+                        float x0=u*.125f,y0=v*.125f;
+                        loss+=inside(x,y,x0,y0)?cap(error(a,b,x,y,x0,y0)):26;
+                    }
+                s.err[k]=loss;
+            }
+        }
+        void pick(){
+            int best=8;
+            for(int i=0;i<probes;i++)if(err[i]<err[best])best=i;
+            if(err[best]+15<err[8]){
+                b.q.p[4]*=scale(best);
+                b.q.p[5]*=scale(best);
+            }
+        }
+    };
+    // Overlapping motion on the two axes can defeat an initializer
+    // which assumes the other rotation vanishes. Seed from the middle
+    // two thirds, where a fast turn still falls inside the coarse search.
+    // Start with small, mutually supported neighborhoods near the center,
+    // then reweight all samples by the current two-dimensional residual.
+    struct Coupled {
+        Batch& b;
+        static void coarse(void* obj,int id,int){
+            auto& batch=static_cast<Coupled*>(obj)->b;
+            auto& f=batch.j.s->coarse;
+            auto& part=batch.t[id];
+            auto& e=part.e;
+            part.moving=0;
+            e={};
+            for(int row=id;row<ny;row+=jobs)for(int i=nx/6;i<nx-nx/6;i++){
+                auto m=f[row][i];
+                if(!m.x&&!m.y)continue;
+                float x=coord(32*i+16-W/2),y=coord(32*row+16-H/2);
+                float w=256.f/(256.f+m.cost);
+                int pass=batch.k;
+                if(!pass){
+                    int support=int(distance(f[row][i-1],m)<=16)+int(distance(f[row][i+1],m)<=16);
+                    support+=row>0 && distance(f[row-1][i],m)<=16;
+                    support+=row+1<ny && distance(f[row+1][i],m)<=16;
+                    float t=1+8*(x*x+y*y);
+                    float cube=t*t*t;
+                    w*=(support>=2?1.f:.05f)/(cube*cube);
+                    part.moving+=support>=2;
+                }else{
+                    float u,v;batch.q.at(x,y,u,v);
+                    float dx=u-m.x,dy=v-m.y;
+                    float r=1+(dx*dx+dy*dy)*(pass==1?1.f/361:pass==2?1.f/144:1.f/81);
+                    w/=r*r;
+                }
+                if(batch.q.shape==Model::Depth)e.radial_pair<true>(x,y,float(m.x),float(m.y),w);
+                else e.radial_pair<false>(x,y,float(m.x),float(m.y),w);
+            }
+        }
+    };
+    template<class Run>
+    int oblique(const Job& j,Run run,bool sparse){
+        Batch b{j,model};
+        b.sparse=sparse;
+        b.coupled=true;
+        model.oblique=true;
+        Coupled pair{b};
+        int rc=0;
+        for(int k=0;k<5;k++){
+            b.k=k;
+            if(k==3){
+                auto p=model.p;
+                float q=absf(p[4])+absf(p[5]);
+                if(absf(p[2])>W*.005f && absf(p[2])>.04f*q)model.shape=Model::Depth;
+            }
+            if((rc=run(Coupled::coarse,&pair,jobs)))return rc;
+            if(!k){
+                int n=0;for(auto& u:b.t)n+=u.moving;
+                if(n<20)return 0;
+            }
+            if(!b.sum().solve(model,.00001f,true))return 0;
+            if(k==1){
+                auto p=model.p;
+                float a=absf(p[4])+absf(p[5]);
+                if(a<28 || p[0]*p[4]+p[1]*p[5]<0){
+                    if(a<28 || absf(p[0])+absf(p[1])<.017f*W)return 0;
+                    Radial trial{b};
+                    if((rc=run(Radial::step,&trial,jobs)))return rc;
+                    trial.pick();
+                    if(p[0]*p[4]+p[1]*p[5]<=0)return 0;
+                    break;
+                }
+            }
+        }
+        auto p=model.p;
+        float a=absf(p[4]),c=absf(p[5]);
+        float dot=p[0]*p[4]+p[1]*p[5];
+        if(a+c<75 || absf(p[4]*p[1]-p[5]*p[0])>.65f*dot || dot<128)return 0;
+        float scale=1+(.001f*(a+c)<.28f?.001f*(a+c):.28f);
+        p[4]*=scale;p[5]*=scale;
+        if(model.shape==Model::Depth){
+            p[6]*=scale;p[7]*=scale;
+        }
+        for(int k=0;k<16;k++){
+            b.k=k;
+            // Let the fit near the center settle before testing the edges.
+            if(k==4 && absf(p[4])+absf(p[5])>.06f*W){
+                constexpr float threshold=6;
+                if(rough(b)>threshold){
+                    bool scale=model.shape==Model::General && absf(p[4])+absf(p[5])>.14f*W;
+                    if(scale){
+                        Magnitude mag{b};
+                        if((rc=run(Magnitude::step,&mag,jobs)))return rc;
+                        mag.pick();
+                    }
+                    if(!scale || rough(b)>threshold){
+                        Radial trial{b};
+                        if((rc=run(Radial::step,&trial,jobs)))return rc;
+                        trial.pick();
+                    }
+                }
+            }
+            if((rc=run(Batch::adjust,&b,jobs)))return rc;
+            Model d;
+            if(model.shape==Model::Depth){
+                auto& eq=b.sum();
+                eq.h[6][6]+=1;eq.h[7][7]+=1;
+                if(!eq.solve(d,.1f))return 0;
+            }else{
+                auto& eq=b.sum();
+                if(k<10){
+                    // A rectilinear rotation has a shared horizontal and
+                    // vertical focal length. Penalize curvature perpendicular
+                    // to the central motion, then let the image override it.
+                    float speed=p[0]*p[0]+p[1]*p[1];
+                    float err=p[1]*p[4]-p[0]*p[5];
+                    float h=.05f*(10-k);
+                    float w=h*(eq.h[4][4]+eq.h[5][5])/(speed+4);
+                    float u=p[1]*w,v=-p[0]*w;
+                    eq.h[4][4]+=u*p[1];eq.h[4][5]-=u*p[0];
+                    eq.h[5][5]-=v*p[0];
+                    eq.h[4][8]-=err*u;
+                    eq.h[5][8]-=err*v;
+                }
+                if(!eq.solve(d,.1f))return 0;
+            }
+            float m=0;for(float v:d.p)if(absf(v)>m)m=absf(v);
+            float gain=(m>42?42/m:1)*(k>=3?.8f:1.f);
+            for(int i=0;i<8;i++)p[i]+=d.p[i]*gain;
+            if(!model.legal(true,true))return 0;
+            if(k>=5 && m<.13f)break;
+            if(k>=9 && m<.5f)break;
+        }
+        for(auto& v:model.p)v=nearest(v*128.f)*(1.f/128);
+        b.u=p[0];b.v=p[1];
+        if((rc=run(Batch::validate,&b,jobs)))return rc;
+        valid=accept(b);
+        if(valid){
+            // A strong initial bend can disappear after refinement.
+            // Require a clear win over flat motion in that case.
+            float bend=absf(p[4])+absf(p[5]);
+            if(bend<.05f*W && relative>.50f)valid=false;
+        }
+        paired=valid;
         return 0;
     }
     Move motion(int x,int y)const{

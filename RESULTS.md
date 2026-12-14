@@ -415,6 +415,54 @@ workers and rolling buffers, mode 59 reduced the severe count from
 An unchanged pair took 4,856,564 against 4,847,612. These are isolated
 simulation results. Device cost and presentation timing remain open.
 
+### Mode 60 on diagonal turns
+
+The [diagonal camera example](examples/README.md#turn-diagonally-past-a-meter)
+rotates through a textured scene. A checkerboard covers a fixed
+320 × 80 rectangle in 42 of the 144 input pairs. Its opacity is 75%.
+This is a development test. It deliberately stresses the geometry and
+includes no independently moving objects.
+
+The table compares mode 59 with mode 60. Errors are mean absolute RGB
+differences on a 0–255 scale. The meter column covers only that
+rectangle on images where it exists. False cuts count **pairs** once,
+including when they were tested at multiple factors.
+
+| Sweep | Images per mode | False cuts | Frame error | Meter error |
+| --- | ---: | ---: | ---: | ---: |
+| 720p, default | 288 | 36 → 0 | 11.831 → 1.510 | 31.05 → 8.48 |
+| 1080p, default | 288 | 42 → 0 | 13.748 → 1.079 | 27.95 → 8.55 |
+| 720p, all gaps | 864 | 36 → 0 | 12.145 → 1.538 | 31.29 → 8.59 |
+| 1080p, all gaps | 864 | 42 → 0 | 13.853 → 1.099 | 28.48 → 8.68 |
+
+The default run and the full sweep share inputs. The full sweep tests
+every pair at ×2, ×3 and ×4. In 76 of its 1,728 comparisons frame
+error increased, by less than 0.003 in each. The overlay map activated
+on the 42 marked pairs and none of the others at both resolutions.
+That only tests one kind of high-contrast graphic. The remaining
+meter error includes background visible through the graphic.
+
+**Where this breaks down.** A weak diagonal estimate can obscure a
+better single-axis fit. In a separate 168° Pannini test at 1080p,
+the middle image of an ×4 pair went from 1.437 to 4.680 in an early
+version. Rechecking weak near-horizontal cases against the ordinary
+lens fit brought this image to 1.212. Across 32 separate lens and
+scrolling scenes at 1080p, false-cut outputs fell from 54 to 11 out of
+1,920. The largest increase in frame error was 0.245. Those scenes
+also informed development. Mean RGB error across those images
+fell from 3.600 to 2.955. Of the 1,920 images, 850 improved and
+695 worsened. All 240 outputs from the four flat scrolling scenes
+were unchanged. The larger gains came from a minority of hard turns.
+
+The v73 functional simulator and scalar renderer agreed on the fitted
+coefficients and all three outputs of the 168° pair in both modes.
+Other turns can have small rounding differences. A separate test
+compares early release of the first image against drawing the whole
+set together. It caught a missing overlay map on later phases. Both
+paths now use the same stored mask, including with uneven times.
+These are offline results. Cost on a device, pacing and gameplay
+quality still need separate tests.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

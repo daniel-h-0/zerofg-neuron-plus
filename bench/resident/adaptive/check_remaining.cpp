@@ -4,6 +4,7 @@
 #error assertions are required
 #endif
 #include "remaining.h"
+#include "check_meter.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -16,6 +17,12 @@ using Bytes=std::vector<uint8_t>;
 using Task=void(*)(void*,int,int);
 
 static void pair_image(Bytes& a,Bytes& b,int pattern){
+    if(pattern==7){
+        fixture::diagonal(a,.067f,.21f*W);
+        fixture::diagonal(b,-.067f,.21f*W);
+        fixture::meter(a);fixture::meter(b);
+        return;
+    }
     if(pattern==6){
         // A 32-pixel repeat, a distinct region which determines the
         // true displacement and narrow bands with opposite motion.
@@ -96,6 +103,7 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
         assert(w.camera.translation && w.camera.guide && w.camera.model.p[0]==-19);
         assert(w.camera.periods.has(32) && !w.fitted());
     }
+    if(pattern==7)assert(w.overlay==&plans->overlay && w.projected);
     Remaining saved;
     saved.take(w,a.data(),b.data());
     assert(w.count==1 && saved.count==count-1 && saved.job.dest==next.data());
@@ -116,6 +124,7 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
     std::fill(scratch.begin(),scratch.end(),0xe4);
     levels.reset();
     Work tail=saved.restore(*plans);
+    assert(tail.overlay==w.overlay);
     if(H==1080 && (tail.needs_plans() || (tail.fitted() && !tail.job.cut))){
         Bands bands{tail,scratch.data(),tail.job,true};
         assert(!bands.execute(run,true));
@@ -127,6 +136,10 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
 }
 
 int main(){
+    compare(60,3,0,7);
+    compare(60,3,0xfe7f01ffu,7);
+    compare(60,2,0x00040105u,7);
+    compare(60,3,0,6);
     for(int k=0;k<6;k++){
         compare(55,3,0,k);
         compare(55,2,0,k);

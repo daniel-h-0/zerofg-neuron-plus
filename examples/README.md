@@ -178,6 +178,28 @@ Each file holds 33 consecutive frames. Allow 117 MiB per 720p clip or 262 MiB pe
 
 Case 16 advances by nine texels per frame. Case 17 samples at three different rates of 7, 14 and 21 texels per frame in the opposite direction. The angular rates also vary across cases. Compare algorithms on the same clip. The table does not isolate the effect of FOV alone.
 
+## Turn diagonally past a meter
+
+The [procedural test](../bench/resident/adaptive/oblique.cpp) rotates the camera across a textured surface. Some pairs have a semi-transparent checkerboard fixed to the display. The worker sees only the two endpoint frames. Each reference is rendered directly at the requested intermediate time.
+
+From the repository root, run the following in a fresh output directory.
+
+```sh
+mkdir -p build
+for h in 720 1080
+do
+    g++ -std=c++17 -O3 -ffp-contract=off -DRESIDENT_HEIGHT="$h" \
+        bench/resident/adaptive/oblique.cpp -o "build/oblique$h"
+    "build/oblique$h" > "build/turn$h.csv"
+done
+```
+
+Use `--quick` for four pairs. The full sweep has 144 pairs and 288 generated frames per mode at each height. It covers eight horizontal fields of view from 36° through 164°, six screen directions and three turn amounts. The `mrad` column gives the requested half-angle in milliradians. The renderer reduces it for long focal lengths. The gap cycles through 2, 3 and 4. Each direction always uses the same gap in the default sweep. Pass `--all-gaps` to render every direction at every factor, giving 864 frames per mode and height.
+
+Read `rgb_sum` as a sum of absolute RGB errors. Divide by three times the number of pixels in the frame for mean error on the 0–255 scale. On rows with `meter=1`, divide `region_sum` by `3 * 320 * 80` for the rectangle alone. It includes the background seen through the meter. Compare the `cut` and `projected` flags before interpreting a change in error. A cut on this continuous scene is always a false alarm. `mask` indicates that the worker used its screen-space overlay map.
+
+See [the results and limitations](../RESULTS.md#mode-60-on-diagonal-turns). The turns are a development test. Flat scrolling, camera translation and moving objects need their own controls.
+
 ## Score a sequence
 
 With the example clips above, use [footage.cpp](footage.cpp) to compare the camera experiments against mode 48.

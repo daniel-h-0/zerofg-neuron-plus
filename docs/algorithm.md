@@ -100,6 +100,19 @@ Once a camera explains the whole pair, the renderer estimates how fast displacem
 
 [Compare a controlled turn with a scroll](../examples/README.md#compare-camera-turns-and-flat-scrolling) or [inspect a recorded sequence](../examples/README.md#score-a-sequence).
 
+### Diagonal turns and overlays
+
+Consider a player looking up while turning right. A single yaw estimate can fit the middle and miss two corners. Mode 60 fits the **change in displacement across the screen**. Use [the two-input example](../examples/README.md#turn-diagonally-past-a-meter) to see when this helps.
+
+* First try the established single-axis fit. On a miss or a weak fit, the [camera solver](../bench/resident/adaptive/view.h) can estimate the two curvature components together. Neighboring coarse matches with similar displacements get more weight. A rectilinear rotation should have nearly the same ratio of curvature to central velocity along both axes. The solver prefers that relationship early in the fit. It relaxes the preference as more image evidence comes in.
+* For a large miss, test a range of bends against the two luma grids. A different sample lattice checks agreement against staying still and against flat motion. The ordinary fit gets another chance on weak, mostly horizontal turns. This matters on Pannini views, which have more vertical displacement than a rectilinear yaw with the same horizontal curvature.
+* At draw time the [projector](../bench/resident/adaptive/project.h) evaluates each output time separately. On a whole-frame projection, a patch can still follow its own translation if neighbors support the motion and it explains both inputs better on a second set of samples. This can help a moving object. Its boundary still has 32-pixel granularity.
+* A high-contrast fixed graphic can hide the background in one of the two inputs. [Overlay detection](../bench/resident/adaptive/fixed.h) looks for clusters of persistent edges on the quarter-size grids. If a projected tap lands in the graphic, prefer the other input when it is available. Restore screen-aligned detail where the mask has support. The worker builds the mask once per pair and retains it for later phases, including a split first output.
+
+A matching pixel at the same coordinate can be a coincidence on a repeating wall. With the new projection path, a second matching pixel four columns away supports the fixed interpretation. A large disagreement between two visible projected colors can also justify keeping that match. These checks and the overlay pass stay out of translation rendering.
+
+The fitted coefficients describe an image motion field. They do not identify a unique physical field of view or recover a depth buffer. A moving foreground, a zoom or a highly textured transparent panel can lead to the wrong interpretation. The exact layer and scrolling exits still precede this fit. Check side-scrollers separately when changing the camera tests.
+
 ### Scrolling and large turns
 
 [Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. If the displacement does not divide evenly in both directions, this shortcut cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
@@ -168,6 +181,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 57 | Checks whether two competing trajectories follow copies of a repeated texture. | Compare repeated scenery, moving platforms and uneven scrolls with mode 56. |
 | 58 | Fits rapid horizontal or vertical turns and varies strip size with the projection. | Compare fast turns, overlays and scrolling layers with mode 57. |
 | 59 | Lets overlapping patches recover a small object missed by both scrolling layers. | Inspect the crossing scene, jumps, stops and repeated scenery against mode 58. |
+| 60 | Fits combined rotations and checks for a fixed overlay and local motion. | Compare diagonal turns, repeating walls and meters with mode 59. Keep flat scrolling as a control. |
 
 ## Why 1080p uses a different schedule
 

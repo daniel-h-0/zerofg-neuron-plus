@@ -183,7 +183,47 @@ static void far_layer(bool timed=false){
         assert(parts==full);
     }
 }
+// Near the top of a sliding band, a distant alternate can cause the
+// entire group to read the original images. An adjacent tile still
+// needs its overlay restoration on that route.
+void far_overlay(){
+    constexpr int first=256,row=10,slot=1;
+    constexpr int at=row*32*pitch+slot*128;
+    Bytes a(bytes,220),b(bytes,220),got(bytes,1),expected(bytes,1),cache(Bands::storage);
+    for(int k=3;k<bytes;k+=4)a[k]=b[k]=255;
+    for(int i=0;i<4;i++)for(int c=0;c<3;c++){
+        a[at+4*i+c]=80;b[at+4*i+c]=120;
+    }
+    auto plan=std::make_unique<Plans>();
+    auto state=std::make_unique<State>();
+    auto& mask=plan->overlay;
+    mask.part[row][0].value[slot*2]=1;
+    mask.used[row][0]=1;
+    plan->p[row][group-1]={{0,71,0},{0,-71,0},true,true,false};
+    plan->p[row][slot].main={-32,0,0};
+    for(int i=0;i<4;i++)plan->middle.corner[row+i/2][slot+i%2]={-32,0,0};
+    Job src{state.get(),a.data(),b.data(),expected.data(),0,60,2,false};
+    Work full{src,nullptr,1,false,plan.get()};
+    constexpr int task=row*Bands::tasks_per_row;
+    full.render(task);
+    assert(expected[at]>150);
+    full.overlay=&mask;
+    full.render(task);
+    assert(expected[at]==100);
+    Job dst=src;dst.dest=got.data();
+    Work parts{dst,nullptr,1,false,plan.get()};
+    parts.overlay=&mask;
+    Bands bands{parts,cache.data(),dst,true};
+    bands.first=dst.first_row=first;
+    dst.a=cache.data();dst.b=cache.data()+Bands::plane;
+    dst.dest+=first*pitch;
+    for(int i=0;i<2*Bands::rows/8;i++)bands.fill(i);
+    bands.base=task;
+    Bands::dispatch<Bands::Draw>(&bands,0,0);
+    assert(got==expected);
+}
 int main(){
+    far_overlay();
     far_layer();
     far_layer(true);
     for(bool scroll:{false,true}){

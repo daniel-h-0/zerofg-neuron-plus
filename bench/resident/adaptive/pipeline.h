@@ -58,6 +58,7 @@ struct Work {
     View camera{};
     Scroll scroll{};
     bool projected=false;
+    const fixed::Overlay* overlay=nullptr;
     void prepare_row(int j){ shrink8(job,levels,j,local_levels); }
     void prepared(){
         if(job.history){
@@ -71,7 +72,7 @@ struct Work {
         line.valid=false;
         camera={};
         scroll={};
-        projected=false;
+        projected=false;overlay=nullptr;
     }
     void compare(int j){
         int at=j*8*pitch;
@@ -114,7 +115,9 @@ struct Work {
         if(!rc && job.mode>=48 && !sheets.active && sheets.palette)
             rc=line.find(job,sheets.detail,run);
         if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
-        if(!rc && job.mode>=54 && !sheets.active && !line.valid && Turn::needed(job,camera))
+        // A weak diagonal fit can mask a better wide, single-axis turn.
+        if(!rc && job.mode>=54 && (!camera.paired || camera.ratio>=.36f) &&
+           !sheets.active && !line.valid && Turn::needed(job,camera))
             rc=Turn(levels,job.src&1).find(job,camera,run);
         if(!rc && job.mode>=55 && !sheets.active && !line.valid && !camera.valid)
             rc=Translation::find(job,camera,run);
@@ -127,6 +130,14 @@ struct Work {
                          camera_move(levels[job.src&1],levels[(job.src+1)&1]);
             projected=!camera.translation && camera.guide && job.mode>=51 && Project{camera}.strong();
             if(projected)memset(job.s->fine,0,sizeof(job.s->fine));
+            if(job.mode>=60 && plans && camera.guide && !camera.translation){
+                // Six cells in a word before it can claim a patch.
+                // Require four words with at least half their cells set
+                // before projecting around a translucent graphic.
+                fixed::Overlay::Build build{plans->overlay,*job.s,6};
+                if((rc=run(fixed::Overlay::Build::task,&build,ny*fixed::Overlay::groups)))return rc;
+                if(!plans->overlay.empty(4))overlay=&plans->overlay;
+            }
         }
         if(!rc && sheets.active){
             for(auto& row:job.s->fine)for(auto& v:row)v=sheets.front;
@@ -186,7 +197,8 @@ struct Work {
     void render_at(int k,const Job* source){
         if(scroll.active){scroll.draw(job,source,count,k);return;}
         if(projected){
-            Project{camera}.render(job,source,count,k);
+            Project{camera,overlay}.render(job,source,count,k);
+            if(overlay)overlay->paint(job,count,k);
             return;
         }
         if(sheets.active){sheets.draw_rows(job,count,k);return;}
@@ -219,12 +231,13 @@ struct Work {
             if(staggered(job.mode)){
                 unsigned changed=0;
                 if(job.mode>=52 && camera.valid && camera.guide)
-                    changed=Project{camera}.draw(job,source,plans,count,k);
+                    changed=Project{camera,overlay}.draw(job,source,plans,count,k);
                 int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
                     int(camera.model.p[0]):0;
                 if(count==1)stagger<1>(job,*plans,k,complete,changed,pan);
                 else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan);
                 else stagger<3>(job,*plans,k,complete,changed,pan);
+                if(overlay)overlay->paint(job,count,k);
             }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
                 const auto p=plans->p[k/(nx/group)];
                 if(count==1)draw<1,true,true>(job,k,p);
@@ -262,16 +275,15 @@ struct Work {
         checked();
         if(moving())for(int j=0;j<ny;j++)search_row(j);
         searched();
+        Plans local;
+        auto* saved=plans;
+        if(!plans)plans=&local;
         separate_serial();
         if(moving() && !job.cut)for(int j=0;j<ny;j++)refine(j);
         refined();
-        Plans local;
-        auto* saved=plans;
-        if(needs_plans()){
-            if(!plans)plans=&local;
-            plan_all();
-        }
+        if(needs_plans())plan_all();
         for(int j=0;j<draw_tasks;j++)render(j);
+        if(!saved)overlay=nullptr;
         plans=saved;
     }
 };
