@@ -46,7 +46,22 @@ RESIDENT_HEIGHT=720 bash bench/resident/adaptive/simulate.sh \
 
 Use an empty scratch directory and a matching height. [`test.cpp`](../bench/resident/adaptive/test.cpp) varies the output count by mode. It does not run every factor for every mode. If hashes differ, compare `reference.txt` and `sim.txt` from the first disagreement onward. A mismatch on the first luma or coarse line is upstream of the warp. The simulator exercises arithmetic without testing Android imports, FastRPC scheduling or physical hardware timing.
 
-A 720p check on this snapshot used the skyline endpoints in slots 0 and 4. The simulator reported `Grid, motion and output hashes match`. Expect this run to take several minutes. The final lines of each hash file cover the surface-fit decision and mode 43 output. A match on this input says nothing about other motion patterns.
+An earlier 720p check used the skyline endpoints in slots 0 and 4. The simulator reported `Grid, motion and output hashes match`. Expect this run to take several minutes. The last output line identifies the highest mode included in that build. A match on this input says nothing about other motion patterns.
+
+### Profile a worker pool
+
+For a narrower test, [profile.sh](../bench/resident/adaptive/profile.sh) runs just the requested modes on one pair. It uses the v73 QuRT worker pool and compares each result against the scalar implementation working directly on both full frames. Use a tightly packed RGBA8 clip, the zero-based index of the first endpoint, the gap (2, 3 or 4) and at least one mode from 55 through the latest supported mode. This example uses frames 12 and 14. It needs at least 15 frames.
+
+```sh
+mkdir -p build
+RESIDENT_HEIGHT=720 SIM_WORKERS=4 SIM_LAYOUT=2 \
+    bash bench/resident/adaptive/profile.sh \
+    "$HEXAGON_SDK_ROOT" build "$CLIP_RGBA" 12 2 55 56 57
+```
+
+The script makes a temporary subdirectory in the selected parent and removes it on exit. Use one to four workers. Layout 0 reads the full images, 1 copies bands, and 2 retains their overlap. A direct path reports layout 0 even if the test requested a window. Each `profile` line identifies the height, gap, mode, worker count and actual layout, followed by counters for preparation, coarse search, model fitting, copying, planning, synthesis and total time. The total includes coordination between stages.
+
+Start with the default functional simulator for correctness. Set `SIM_TIMING=1` to enable the slower cycle model for comparisons on identical inputs. Neither setting measures a handset deadline. Look for a successful exit and `Worker and scalar hashes match`. The runner checks the input checksum, buffer guards, worker task counts and output hashes. The simulator can also print a semaphore teardown diagnostic after a run. We reproduced that diagnostic in a minimal QuRT program without any frame generation. A nonzero status or a failed comparison still requires investigation.
 
 ## Replay on Android
 

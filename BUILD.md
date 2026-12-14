@@ -8,6 +8,7 @@ Run these commands from the repository root on Linux x86-64 or WSL. Keep separat
 | --- | --- | --- |
 | [Inspect an image pair](examples/README.md) | C++17 compiler | Local HTML report with full-size previews |
 | [Run the host tests](docs/validation.md#start-on-the-desktop) | Bash, Linux headers and a C++17 compiler | Invariant, windowing and socket checks |
+| [Profile one pair in QuRT](docs/validation.md#profile-a-worker-pool) | Linux Hexagon SDK with v73 simulator, G++ and raw RGBA8 frames | Worker counters and a scalar comparison |
 | [Build the Android client](#android-client) | NDK and pinned ZeroFG checkout | App-side static library and header |
 | [Use an existing scheduler](#inline-android-client) | NDK | C header and static library for caller-selected phases |
 | [Build the worker](#hexagon-worker) | NDK and Hexagon SDK | Android owner and matching DSP shared object |
