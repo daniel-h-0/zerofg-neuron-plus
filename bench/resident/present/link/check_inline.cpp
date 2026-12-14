@@ -41,10 +41,11 @@ void invalid(zfn_session* s){
     t=p;t.phase[1]=1;bad(t);
     check(!zfn_image(s,-1) && !zfn_image(s,9),"buffer index");
 }
-void run(const char* path,const char* source,bool reject){
+void run(const char* path,const char* source,bool reject,bool split){
     link::Child child;
     zfn_session* s=nullptr;
-    int rc=zfn_open(&s,child.start(path),&options);
+    auto open=split?zfn_open_progressive:zfn_open;
+    int rc=open(&s,child.start(path),&options);
     Session session(s,zfn_close);
     if(reject){
         check(rc==ZFN_FAILED && !s && !child.reap(),"incompatible peer");
@@ -68,7 +69,8 @@ void run(const char* path,const char* source,bool reject){
     access(s,ia,a.data(),true);
     access(s,8,guard.data(),true);
     uint64_t id=42;
-    int compared=0,changed=0,peak=0;
+    int compared=0,changed=0,peak=0,released=0;
+    std::vector<uint8_t> head(bytes);
     for(unsigned i=0;i<std::size(cases);i++){
         auto& t=cases[i];
         int ib=(ia+1)%3;
@@ -92,7 +94,30 @@ void run(const char* path,const char* source,bool reject){
             pair.phase[k]=float(t.num[k])/t.span;
             word|=uint32_t(t.num[k])<<(8+8*k);
         }
-        check(zfn_generate(s,&pair)==ZFN_OK,"generate");
+        // Read every byte on notification and compare it again on return.
+        // This deliberately slow consumer tests the fence, never timing.
+        struct Audit {
+            AHardwareBuffer* p;
+            uint8_t* bytes_out;
+            int calls;
+            bool ok;
+        } audit{zfn_image(s,pair.output[0]),head.data(),0,false};
+        auto early=[](void* opaque)noexcept{
+            auto& a=*static_cast<Audit*>(opaque);
+            void* src=nullptr;
+            ++a.calls;
+            if(AHardwareBuffer_lock(a.p,AHARDWAREBUFFER_USAGE_CPU_READ_RARELY,-1,nullptr,&src))return;
+            if(src)std::memcpy(a.bytes_out,src,bytes);
+            a.ok=!AHardwareBuffer_unlock(a.p,nullptr) && src;
+        };
+        if(split){
+            check(zfn_generate_progressive(s,&pair,early,&audit)==ZFN_OK,"progressive generation");
+            check(audit.calls==(t.count>1) && (!audit.calls || audit.ok),"notification");
+            released+=audit.calls;
+        }else{
+            check(zfn_generate_progressive(s,&pair,early,&audit)==ZFN_INVALID && !audit.calls,"no negotiation");
+            check(zfn_generate(s,&pair)==ZFN_OK,"generate");
+        }
         Job job{state.get(),a.data(),b.data(),expected.data(),0,zr::latest_mode,2,false};
         check(job.schedule.set(word,t.count),"reference schedule");
         adaptive::Work reference{job,levels.get(),t.count};
@@ -100,6 +125,7 @@ void run(const char* path,const char* source,bool reject){
         for(int k=0;k<t.count;k++){
             access(s,pair.output[k],read.data(),false);
             check(read!=empty,"unwritten slot");
+            if(!k && audit.calls)check(read==head,"first output overwritten");
             int different=0,largest=0;
             for(int j=0;j<bytes;j++){
                 int d=std::abs(int(read[j])-int(expected[k*bytes+j]));
@@ -117,14 +143,15 @@ void run(const char* path,const char* source,bool reject){
         a.swap(b);ia=ib;id++;
     }
     check(zfn_close(session.release())==ZFN_OK && child.reap(),"close");
+    if(split)std::printf("released=%d\n",released);
     std::printf("inline verified height=%d batches=%zu images=%d changed=%d peak=%d\n",
                 H,std::size(cases),compared,changed,peak);
 }
 }
 int main(int argc,char** argv){
     try{
-        if(argc!=3)return 2;
-        run(argv[1],argv[2],!std::strcmp(argv[2],"reject"));
+        if(argc!=3 && !(argc==4 && !std::strcmp(argv[3],"first")))return 2;
+        run(argv[1],argv[2],!std::strcmp(argv[2],"reject"),argc==4);
         return 0;
     }catch(const std::exception& e){
         std::fprintf(stderr,"probe error: %s\n",e.what());

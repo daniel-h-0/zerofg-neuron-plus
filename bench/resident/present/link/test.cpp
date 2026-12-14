@@ -73,6 +73,43 @@ static void lengths(){
     a.close();
     assert(!b.receive(next));
 }
+static void completions(){
+    // Queue replies before reading to cover a client scheduled too late
+    // to overlap the worker. Closing the writer tests incomplete batches.
+    constexpr uint32_t id=17;
+    for(int k=0;k<15;k++){
+        int pair[2];
+        assert(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair));
+        Channel host(pair[0]),owner(pair[1]);
+        host.limit(2);
+        Reply a{},b{},r{};
+        a.serial=~id;a.work_ns=1;
+        b.serial=id;b.work_ns=3;b.marks[2]=9;
+        bool split=k!=8 && k!=9;
+        uint64_t start=mono();
+        if(k==1)a.serial=id;
+        if(k==2)a.magic=0;
+        if(k==3)a.rc=4;
+        if(k==4)b.rc=7;
+        if(k==5)b.serial=id+1;
+        if(k==6)b.serial=~id;
+        if(k==7)b.magic=0;
+        if(k==10)a.work_ns=UINT64_MAX;
+        if(k==11)b.work_ns=0;
+        if(k==13)assert(owner.send(Hello{}));
+        if(k!=8)assert(owner.send(a));
+        if(k!=12)assert(owner.send(b));
+        owner.close();
+        int calls=0;
+        auto signal=[](void* p)noexcept{++*static_cast<int*>(p);};
+        void (*notify)(void*)=signal;
+        if(k==14)notify=nullptr; // ordinary blocking API on a negotiated link
+        bool ok=host.completion(id,split,start,r,notify,&calls);
+        assert(ok==(k==0 || k==8 || k==14));
+        assert(calls==int(k==0 || (k>=4 && k<=7) || k==11 || k==12));
+        if(ok)assert(r.marks[2]==9 && r.serial==id);
+    }
+}
 static void pause_contract(){
     int pair[2];
     assert(!socketpair(AF_UNIX,SOCK_SEQPACKET|SOCK_CLOEXEC,0,pair));
@@ -105,6 +142,7 @@ int main(int argc,char** argv){
     }
     validation();
     lengths();
+    completions();
     pause_contract();
     lifecycle(argv[0]);
     puts("Link packet validation, boundaries, child exit and closed sockets passed");

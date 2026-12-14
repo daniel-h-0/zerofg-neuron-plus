@@ -109,5 +109,19 @@ struct Channel {
         if constexpr(std::is_same_v<T,TimedRequest>)return m.batch.magic==version;
         else return m.magic==version;
     }
+    // A negotiated pair can send one irrevocable early release. The
+    // second reply still gates every other output and the input planes.
+    // A bad or missing tail cannot take that first release back.
+    bool completion(uint32_t serial,bool split,uint64_t start,Reply& out,
+                    void (*first)(void*),void* ctx) const noexcept{
+        if(!serial || !receive(out) || out.rc)return false;
+        if(split){
+            uint64_t elapsed=out.work_ns;
+            if(out.serial!=~serial || elapsed>mono()-start)return false;
+            if(first)first(ctx);
+            if(!receive(out) || out.rc || out.work_ns<elapsed)return false;
+        }
+        return out.serial==serial;
+    }
 };
 } // namespace zr::link

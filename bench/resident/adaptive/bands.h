@@ -128,7 +128,7 @@ struct Bands {
         }
     }
     template<class Run>
-    int process(Run run) {
+    int process(Run run,bool prepared) {
         const int mode=source.mode;
         const int radius=vote_radius(mode);
         const int adjacent=(mode<27 || mode==28 || mode==30 || mode==32)?1:0;
@@ -168,7 +168,7 @@ struct Bands {
             if(retained && (rc=run(Shift,dispatch<Shift>,this,2*columns)))return rc;
             rc=run(Copy,dispatch<Copy>,this,2*rows/8);
             if(rc)return rc;
-            if(flat){
+            if(flat || prepared){
                 base=drawn*tasks_per_row;
                 if((rc=run(Draw,dispatch<Draw>,this,(end-drawn)*tasks_per_row)))return rc;
                 drawn=end;
@@ -206,14 +206,15 @@ struct Bands {
         // The scene test needs the entire motion field. No output has been
         // flushed or published yet. Overwrite speculation on a scene cut.
         w.job=source;
+        if(prepared)return 0;
         w.refined();
         base=0;
         if(w.job.cut)return run(Draw,dispatch<Draw>,this,draw_tasks);
         return 0;
     }
     template<class Run>
-    int execute(Run run) {
-        int rc=process(run);
+    int execute(Run run,bool prepared=false) {
+        int rc=process(run,prepared);
         if(rc)w.job=source;
         return rc;
     }

@@ -40,6 +40,19 @@ struct AHardwareBuffer* zfn_image(zfn_session* session,int32_t slot);
 // terminal. In either case no output of this pair may be presented.
 int zfn_generate(zfn_session* session,const zfn_pair* pair);
 
+// Opt in at connection time. A worker and owner that do not support two
+// completion points refuse this handshake. Ordinary zfn_open is unchanged.
+int zfn_open_progressive(zfn_session** result,int owned_fd,const zfn_options* options);
+
+// As in zfn_generate, with one early notification for pairs with 2 or 3
+// outputs. The callback can submit output[0] for reading. Only that plane
+// is ready. Keep both inputs and all other outputs untouched until return.
+// A later failure invalidates the remaining outputs, never the one already
+// released. A single-output pair needs no callback. Do not re-enter, block
+// or throw in the callback. The caller must drain before closing as usual.
+typedef void (*zfn_ready)(void* context);
+int zfn_generate_progressive(zfn_session* session,const zfn_pair* pair,zfn_ready first,void* context);
+
 // Discard continuity after a seek, source reset, or rewritten previous
 // image. Keeping both the ID and slot promises unchanged input bytes.
 void zfn_reset(zfn_session* session);

@@ -10,4 +10,6 @@ interface resident : remote_handle64 {
     long stats(rout sequence<long> counts);
     long shape(rout sequence<long> geometry);
     long timed(in long slot, in long mode, in unsigned long schedule, in sequence<long> indices, rout sequence<long> stamps);
+    long leading(in long slot, in long mode, in unsigned long schedule, in sequence<long> indices, rout sequence<long> stamps);
+    long remaining(rout sequence<long> stamps);
 };

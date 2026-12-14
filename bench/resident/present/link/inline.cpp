@@ -15,14 +15,14 @@ struct zfn_session {
     const int mode;
     int previous=-1,next=0;
     uint64_t previous_id=0;
-    bool failed=false;
+    bool failed=false,progressive=false,busy=false;
     zfn_session(Channel& c,const zfn_options& o) noexcept:
         client(std::exchange(c.fd,-1),{o.width,o.height}),mode(o.mode){}
 };
 
 static_assert(ZFN_SLOTS==zr::link::buffers && ZFN_INPUTS==zr::Planes::sources &&
               ZFN_OUTPUTS==zr::outputs);
-extern "C" int zfn_open(zfn_session** out,int owned,const zfn_options* options){
+static int open_session(zfn_session** out,int owned,const zfn_options* options,bool split){
     Channel c(owned);
     if(!out)return ZFN_INVALID;
     *out=nullptr;
@@ -32,18 +32,27 @@ extern "C" int zfn_open(zfn_session** out,int owned,const zfn_options* options){
        o.workers<1 || o.workers>4 || o.corner<1 || o.corner>3)return ZFN_INVALID;
     try{
         auto session=std::make_unique<zfn_session>(c,o);
-        session->client.connect(o.workers,o.corner,o.height==720?3:18,true);
+        session->client.connect(o.workers,o.corner,o.height==720?3:18,true,split);
+        session->progressive=split;
         *out=session.release();
         return ZFN_OK;
     }catch(...){return ZFN_FAILED;}
+}
+
+extern "C" int zfn_open(zfn_session** out,int owned,const zfn_options* options){
+    return open_session(out,owned,options,false);
+}
+
+extern "C" int zfn_open_progressive(zfn_session** out,int owned,const zfn_options* options){
+    return open_session(out,owned,options,true);
 }
 
 extern "C" AHardwareBuffer* zfn_image(zfn_session* s,int32_t slot){
     return s && !s->failed && unsigned(slot)<ZFN_SLOTS?s->client.images.buffers[slot].buffer:nullptr;
 }
 
-extern "C" int zfn_generate(zfn_session* s,const zfn_pair* p){
-    if(!s)return ZFN_INVALID;
+static int generate(zfn_session* s,const zfn_pair* p,zfn_ready first,void* context){
+    if(!s || s->busy || (first && !s->progressive))return ZFN_INVALID;
     if(s->failed)return ZFN_FAILED;
     if(!p || !p->a_id || !p->b_id || p->a_id==p->b_id)return ZFN_INVALID;
     uint32_t word=zr::link::encode(p->phase,p->count);
@@ -60,7 +69,10 @@ extern "C" int zfn_generate(zfn_session* s,const zfn_pair* p){
     q.schedule=word;
     if(!zr::link::valid(q,r.serial))return ZFN_INVALID;
     int marks[zr::link::stamps]{};
-    if(s->client.process_at(r.sequence,r.mode,r.order,r.n,marks,word)){
+    s->busy=true;
+    int rc=s->client.process_at(r.sequence,r.mode,r.order,r.n,marks,word,first,context);
+    s->busy=false;
+    if(rc){
         s->failed=true;
         return ZFN_FAILED;
     }
@@ -70,12 +82,21 @@ extern "C" int zfn_generate(zfn_session* s,const zfn_pair* p){
     return ZFN_OK;
 }
 
+extern "C" int zfn_generate(zfn_session* s,const zfn_pair* p){
+    return generate(s,p,nullptr,nullptr);
+}
+
+extern "C" int zfn_generate_progressive(zfn_session* s,const zfn_pair* p,zfn_ready first,void* context){
+    if(!first)return ZFN_INVALID;
+    return generate(s,p,first,context);
+}
+
 extern "C" void zfn_reset(zfn_session* s){
-    if(s)s->previous=-1;
+    if(s && !s->busy)s->previous=-1;
 }
 
 extern "C" int zfn_close(zfn_session* session){
-    if(!session)return ZFN_INVALID;
+    if(!session || session->busy)return ZFN_INVALID;
     std::unique_ptr<zfn_session> s(session);
     if(s->failed)return ZFN_FAILED;
     try{

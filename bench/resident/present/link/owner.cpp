@@ -17,7 +17,8 @@ struct Owner {
         return status|planes.close();
     }
     ~Owner(){close();}
-    void offer(const Channel& channel,const Hello& req,bool timed){
+    void offer(const Channel& channel,const Hello& req,uint32_t flags){
+        bool timed=(flags&Schedule::capability)!=0;
         if(req.width!=W || req.height!=H || req.pitch!=pitch ||
            req.workers<1 || req.workers>4 || req.corner<1 || req.corner>3 ||
            req.flags!=(H==720?3:18))throw std::runtime_error("unsupported layout");
@@ -29,12 +30,12 @@ struct Owner {
         int geometry[4]{};
         require_ok(resident_shape(h,geometry,timed?4:3),"geometry");
         if(geometry[0]!=W || geometry[1]!=H || geometry[2]!=pitch ||
-           (timed && !(geometry[3]&Schedule::capability)))
+           (timed && (uint32_t(geometry[3])&flags)!=flags))
             throw std::runtime_error("mismatched DSP build");
         planes.bind(h,req.workers,req.corner);
         require_ok(resident_cache(h,req.flags),"VTCM");
         Ready reply{};
-        if(timed)reply.reserved=Schedule::capability;
+        reply.reserved=flags;
         reply.width=W;reply.height=H;reply.pitch=pitch;
         for(int s=0;s<buffers;s++){
             auto& p=planes.buffers[s];
@@ -53,8 +54,11 @@ int serve(int fd){
     if(!c.receive(req))return 2;
     Owner s;
     const bool timed=(req.flags&Schedule::capability)!=0;
-    req.flags&=~Schedule::capability;
-    s.offer(c,req,timed);
+    const bool split=(req.flags&Schedule::progressive)!=0;
+    const uint32_t features=req.flags&(Schedule::capability|Schedule::progressive);
+    if(split && !timed)return 2;
+    req.flags&=~features;
+    s.offer(c,req,features);
     c.allow_idle();
     uint32_t expected=1;
     for(;;){
@@ -72,7 +76,16 @@ int serve(int fd){
             return c.send(a) && !a.rc?0:4;
         }
         const auto start=mono();
-        a.rc=timed?resident_timed(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps)
+        if(split && r.n>3){
+            a.rc=resident_leading(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps);
+            a.work_ns=mono()-start;
+            // A first reply always precedes the final reply on this
+            // negotiated path. Distinct serials identify the two fences.
+            a.serial=~r.serial;
+            if(!c.send(a) || a.rc)return 5;
+            a.serial=r.serial;
+            a.rc=resident_remaining(s.h,a.marks,stamps);
+        }else a.rc=timed?resident_timed(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps)
                   :resident_process(s.h,r.sequence,r.mode,r.order,r.n,a.marks,stamps);
         a.work_ns=mono()-start;
         if(!c.send(a) || a.rc)return 5;

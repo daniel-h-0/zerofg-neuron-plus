@@ -5,7 +5,7 @@
 #include "tf_common.h"
 #include "tf_pool.h"
 #include "resident.h"
-#include "adaptive/bands.h"
+#include "adaptive/remaining.h"
 extern "C" int tf_power(void*,int,int64_t*);
 
 namespace {
@@ -30,6 +30,8 @@ struct Session {
     adaptive::Eighth* local;
     int previous_source,calls,reloads,losses;
     bool reuse;
+    bool pending;
+    adaptive::Remaining rest;
 };
 Session* get(remote_handle64 h) { return reinterpret_cast<Session*>(uintptr_t(h)); }
 template<void (*fn)(Job&,int)> void stage(void* p,int t,int) {
@@ -72,7 +74,7 @@ int resident_close(remote_handle64 h) {
 }
 int resident_shape(remote_handle64 h,int* geometry,int n){
     if(!get(h) || !geometry || (n!=3 && n!=4))return AEE_EBADPARM;
-    if(n==4)geometry[3]=Schedule::capability;
+    if(n==4)geometry[3]=Schedule::capability | Schedule::progressive;
     geometry[0]=W;geometry[1]=H;geometry[2]=pitch;
     return 0;
 }
@@ -147,8 +149,8 @@ int resident_stats(remote_handle64 h,int* counts,int n){
     counts[0]=s->calls;counts[1]=s->reloads;counts[2]=s->losses;
     return 0;
 }
-static int generate(Session* s,int slot,int mode,int count,const int* indices,int* stamps,int n,uint32_t schedule=0) {
-    if(!s || !s->ready || slot<0 || slot>=0x7fffffff || (slot && slot!=s->next) ||
+static int generate(Session* s,int slot,int mode,int count,const int* indices,int* stamps,int n,uint32_t schedule=0,bool leading=false) {
+    if(!s || !s->ready || s->pending || slot<0 || slot>=0x7fffffff || (slot && slot!=s->next) ||
        (s->frames==samples && slot>=samples-1) || (slot && mode>=10 && !s->has_eighth) ||
        !stamps || n!=11 || count<1 || count>3 || (count==2 && mode<10) ||
        mode<(H==720?1:10) || mode>latest_mode || (s->band && mode<24))return AEE_EBADPARM;
@@ -202,6 +204,10 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
             rc=work.separate([&](tf_task_fn fn,void* ctx,int n){return tf_pool_run(&s->pool,fn,ctx,n);});
             if(rc)return rc;
         }
+        if(leading){
+            s->rest.take(work,a,b);
+            count=1;
+        }
         mark(2);
         bool fitted=work.fitted();
         if(s->band && (work.needs_plans() || (fitted && !job.cut))){
@@ -240,7 +246,10 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
         }else if((rc=maintain(job.dest,count*bytes,true))) return rc;
         mark(5);
         for(int i=6;i<10;i++) stamps[i]=stamps[5];
-        s->next=slot+1;
+        if(leading){
+            s->rest.job.cut=job.cut;
+            s->pending=true;
+        }else s->next=slot+1;
         return 0;
     }
     if((rc=tf_pool_run(&s->pool,stage<prepare>,&job,qh))) return rc;
@@ -282,6 +291,60 @@ int resident_timed(remote_handle64 h,int slot,int mode,unsigned int schedule,con
     if(mode<52 || !schedule || !indices || ni<3 || ni>5 || !Schedule::valid(schedule,ni-2))
         return AEE_EBADPARM;
     return generate(get(h),slot,mode,ni-2,indices,stamps,n,schedule);
+}
+int resident_leading(remote_handle64 h,int slot,int mode,unsigned int schedule,const int* indices,int ni,
+                     int* stamps,int n){
+    Session* s=get(h);
+    if(!s || !s->ready || !s->local || (H==720?!s->history:!s->band) || s->reuse ||
+       mode<52 || !schedule || !indices || ni<4 || ni>5 || !Schedule::valid(schedule,ni-2))
+        return AEE_EBADPARM;
+    return generate(s,slot,mode,ni-2,indices,stamps,n,schedule,true);
+}
+// Refill both local frames from the original planes, even when the
+// preceding call returned moments ago. The power domain can idle.
+static void refill(void* ctx,int i,int){
+    auto& j=*static_cast<Job*>(ctx);
+    const int side=i/(H/8);
+    const int off=i%(H/8)*8*pitch;
+    auto* dst=j.history+((j.src+side)&1)*bytes+off;
+    auto* src=(side?j.b:j.a)+off;
+    prefetch(src,pitch,8);
+    for(int k=0;k<8*pitch;k+=128)
+        *reinterpret_cast<V*>(dst+k)=*reinterpret_cast<const V*>(src+k);
+}
+int resident_remaining(remote_handle64 h,int* stamps,int n){
+    Session* s=get(h);
+    if(!s || !s->ready || !s->pending || !stamps || n!=11)return AEE_EBADPARM;
+    s->pending=false;
+    ++s->calls;
+    memset(stamps,0,n*sizeof(int));
+    uint64_t start=tf_ticks();
+    using namespace adaptive;
+    Work w=s->rest.restore(s->plans);
+    auto& j=w.job;
+    int rc=0;
+    if(s->band && (w.needs_plans() || (w.fitted() && !j.cut))){
+        Bands bands{w,s->band,j,s->scroll};
+        rc=bands.execute([&](Bands::Stage,tf_task_fn fn,void* arg,int tasks){
+            return tf_pool_run(&s->pool,fn,arg,tasks);
+        },true);
+        if(rc)return rc;
+    }else{
+        if(s->history && !j.cut && w.kind==Pair::Motion){
+            j.history=s->history;
+            if((rc=tf_pool_run(&s->pool,refill,&j,2*(H/8))))return rc;
+            j.a=s->history+(j.src&1)*bytes;
+            j.b=s->history+((j.src+1)&1)*bytes;
+        }
+        if((rc=tf_pool_run(&s->pool,dispatch<&Work::render>,&w,draw_tasks)))return rc;
+    }
+    stamps[4]=int(tf_ticks()-start);
+    for(int k=0;k<w.count;k++)if((rc=maintain(j.output(k),bytes,true)))return rc;
+    stamps[5]=int(tf_ticks()-start);
+    for(int i=6;i<10;i++)stamps[i]=stamps[5];
+    stamps[10]=int(j.cut);
+    s->next=j.src+1;
+    return 0;
 }
 // Untimed diagnostics. Compare each full retained frame with its source
 // after an RPC boundary. No rows of either picture leave the DSP.

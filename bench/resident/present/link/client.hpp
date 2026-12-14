@@ -12,8 +12,8 @@
 namespace zr::link {
 class Client {
     Channel channel;
-    uint32_t sent=0;
-    bool connected=false,fault=false,timed=false;
+    uint32_t sent=0,extra=0;
+    bool connected=false,fault=false,timed=false,progressive=false;
     uint64_t total_ns=0,owner_ns=0,worst_ns=0;
     int error() noexcept{
         fault=true;
@@ -25,14 +25,17 @@ class Client {
         TimedRequest extended{q,schedule};
         return valid(extended,sent+1) && channel.send(extended);
     }
-    int run(int slot,int mode,const int* ids,int n,int* marks,int count,uint32_t schedule=0) noexcept{
+    int run(int slot,int mode,const int* ids,int n,int* marks,int count,uint32_t schedule=0,
+            void (*first)(void*)=nullptr,void* ctx=nullptr) noexcept{
         if(fault || !connected || !ids || !marks || count!=stamps || n<3 || n>capacity)return error();
         Request q{};
         q.serial=sent+1;q.sequence=slot;q.mode=mode;q.n=n;
         std::copy_n(ids,n,q.order);
         Reply r{};
         auto t=mono();
-        if(!send(q,schedule) || !channel.receive(r) || r.serial!=q.serial || r.rc)return error();
+        bool split=progressive && n>3;
+        if(!send(q,schedule) || !channel.completion(q.serial,split,t,r,first,ctx))return error();
+        if(split)++extra;
         auto dt=mono()-t;
         if(r.work_ns>dt)return error();
         ++sent;
@@ -51,10 +54,12 @@ public:
         if(!ctx)return -1;
         return reinterpret_cast<Client*>(uintptr_t(ctx))->run(seq,mode,ids,n,marks,count);
     }
-    int process_at(int seq,int mode,const int* ids,int n,int* marks,uint32_t schedule) noexcept{
-        return run(seq,mode,ids,n,marks,stamps,schedule);
+    int process_at(int seq,int mode,const int* ids,int n,int* marks,uint32_t schedule,
+                   void (*first)(void*)=nullptr,void* ctx=nullptr) noexcept{
+        if(first && !progressive)return error();
+        return run(seq,mode,ids,n,marks,stamps,schedule,first,ctx);
     }
-    void connect(int workers,int corner,int flags,bool use_phases=false){
+    void connect(int workers,int corner,int flags,bool use_phases=false,bool split=false){
         if(connected || channel.fd<0)throw std::runtime_error("link already used");
         const auto& size=images.geometry;
         if(!size.supported())throw std::runtime_error("unsupported link geometry");
@@ -63,11 +68,14 @@ public:
         Hello h{};
         h.width=w;h.height=hgt;h.pitch=row;h.workers=workers;h.corner=corner;h.flags=flags;
         timed=use_phases;
-        if(timed)h.flags|=Schedule::capability;
+        if(split && !timed)throw std::runtime_error("progressive delivery needs timed mode");
+        progressive=split;
+        uint32_t features=(timed?Schedule::capability:0)|(split?Schedule::progressive:0);
+        h.flags|=features;
         Ready r{};
         static_assert(Planes::total==buffers && outputs+2==capacity);
         if(!channel.send(h) || !channel.receive(r) || r.width!=w || r.height!=hgt ||
-           r.pitch!=row || r.reserved!=(timed?Schedule::capability:0))throw std::runtime_error("incompatible peer");
+           r.pitch!=row || r.reserved!=features)throw std::runtime_error("incompatible peer");
         struct stat meta[buffers]{};
         for(int i=0;i<buffers;i++){
             Plane& p=images.buffers[i];
@@ -103,7 +111,7 @@ public:
         q.serial=sent+1;
         Reply r{};
         if(fault || !connected || !send(q,0) || !channel.receive(r) ||
-           r.serial!=q.serial || r.rc || r.marks[0]!=int(sent)){
+           r.serial!=q.serial || r.rc || r.marks[0]!=int(sent+extra)){
             error();
             throw std::runtime_error("owner shutdown");
         }
@@ -111,8 +119,9 @@ public:
         connected=false;
         require_ok(images.close(),"release shared handles");
         fprintf(stderr,"local calls=%d reloads=%d losses=%d\n",r.marks[0],r.marks[1],r.marks[2]);
+        if(progressive)fprintf(stderr,"progressive pairs=%u tails=%u\n",sent,extra);
         fprintf(stderr,"link complete rpc=%u total_ns=%llu service_ns=%llu worst_extra_ns=%llu\n",
-                sent,(unsigned long long)total_ns,(unsigned long long)owner_ns,
+                sent+extra,(unsigned long long)total_ns,(unsigned long long)owner_ns,
                 (unsigned long long)worst_ns);
     }
 };

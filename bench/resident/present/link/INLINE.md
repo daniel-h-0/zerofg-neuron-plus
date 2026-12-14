@@ -77,6 +77,43 @@ not wait for readers or clear the application's own pacing state.
 Before `zfn_close`, drain consumers and release all imports. The call
 consumes the session, including on failure. Always reap a child you own.
 
+## Optional early completion
+
+When the first synthetic image has a tighter deadline than the others,
+use `zfn_open_progressive` instead of `zfn_open`. Both the owner and DSP
+module must advertise support. An old peer refuses this option before
+sending any images. Ordinary sessions still use one request per pair
+and one worker call. The two-stage path does more work. Measure frame
+age and spacing in your host before choosing it.
+
+Call `zfn_generate_progressive(session, &request, ready, context)` with a
+non-null callback. For **two or three** outputs the client calls
+`ready(context)` once, on the calling thread, after the first image has
+been written and flushed. It may be read immediately. Hand the lease for
+that slot to the presenter and return promptly. The callback must not
+throw, block or reenter the API. Never use it as permission to recycle a
+slot that still has a reader. A **single** output completes at return,
+without any callback. `zfn_generate` on a negotiated session waits for
+both replies without publishing an early slot.
+
+* Hold both inputs and every unreleased slot until the call succeeds.
+  On failure retire the owner as usual. An image already released by the
+  callback stays valid. Discard all unreleased slots.
+* Use the **original** plan, including all phases. The worker computes
+  scene decisions and motion once and renders the first phase. It keeps
+  the plans, reads fresh copies of the sources and draws the remainder.
+  No local pixel memory is assumed to survive across RPC calls.
+* Record completion against every output deadline. For a two-stage plan
+  with timestamps `t0 < t1`, the effective completion relative to the
+  first deadline is `max(first, finish - (t1 - t0))`. This charges a
+  long second stage to the estimator. Include the host's copy and latch
+  costs when planning actual scanout.
+
+To check this path without a presenter, add `first` as the last argument
+to the CPU probe below. It reads the complete first output inside the
+callback and checks it again after the other outputs finish. The probe
+intentionally stalls the caller and must stay out of performance tests.
+
 ## Precision and tests
 
 The client accepts one to three increasing, finite phases inside (0, 1).
