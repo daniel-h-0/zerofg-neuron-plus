@@ -107,17 +107,28 @@ def roll_errors(grid, reverse=False):
     return sorted(errors)
 
 
-def check(raw, record, case=None):
-    a, b = endpoints(raw)
+def validate(record, ids):
+    """Check one profile.cpp submission against precomputed endpoint checksums."""
     if len(record) != RECORD:
         raise ValueError("wrong record size")
     magic, w, h, seq, flags, first, second, pad = struct.unpack_from("<8I", record)
     if (magic, w, h, seq, pad) != (0x314D535A, W, H, 1, 0) or flags not in (0, 1, 2, 3, 4):
         raise ValueError("invalid record header")
-    if (first, second) != (checksum(a), checksum(b)):
+    if (first, second) != ids:
         raise ValueError("record belongs to a different pair")
     if flags in (0, 4) and any(record[32:]):
         raise ValueError("motion leaked through a reset or empty record")
+    if flags in (1, 2):
+        # Each cell packs the local vector, then the camera vector.
+        inactive = 0 if flags == 1 else 1
+        if any(cell[inactive] for cell in struct.iter_unpack("<II", record[32:])):
+            raise ValueError("inactive field contains motion")
+    return flags
+
+
+def check(raw, record, case=None):
+    a, b = endpoints(raw)
+    flags = validate(record, (checksum(a), checksum(b)))
     grid = list(struct.iter_unpack("<4h", record[32:]))
     if case in ("cut", "still") and flags != (4 if case == "cut" else 0):
         raise ValueError(f"unexpected {case} decision")

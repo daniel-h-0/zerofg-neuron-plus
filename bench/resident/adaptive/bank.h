@@ -113,6 +113,55 @@ struct Bank {
             return true;
         }
     };
+    // A fit can visit the same screen edge dozens of times. Its
+    // neighborhood depends only on the two real images. Pack one
+    // bit per grid cell for the lifetime of the camera search.
+    struct Stencil {
+        static constexpr int line=(qw+127)&~127;
+        static_assert(((qh+7)/8)*line<=sizeof(Field));
+        static_assert(edge>=1 && edge+line+1<=stride);
+        const State& s;
+        uint8_t* dst;
+        bool ready=false;
+        static void build(void* ptr,int row,int){
+            auto& m=*static_cast<Stencil*>(ptr);
+            auto& a=m.s.g[0];auto& b=m.s.g[1];
+            auto out=m.dst+row*line;
+            int y=row*8;
+#ifdef __hexagon__
+            for(int x=0;x<line;x+=128){
+                V packed=Q6_V_vzero();
+                for(int k=0;k<8;k++){
+                    V l=load(a.row(y+k)+x),r=load(b.row(y+k)+x);
+                    V ceiling=Q6_Vub_vmin_VubVub(l,r),floor=Q6_Vub_vmax_VubVub(l,r);
+                    auto touch=[&](int i,int j){
+                        V p=load(a.row(j)+i),q=load(b.row(j)+i);
+                        ceiling=Q6_Vub_vmax_VubVub(ceiling,Q6_Vub_vmin_VubVub(p,q));
+                        floor=Q6_Vub_vmin_VubVub(floor,Q6_Vub_vmax_VubVub(p,q));
+                    };
+                    touch(x-1,y+k-1);touch(x+1,y+k-1);
+                    touch(x-1,y+k+1);touch(x+1,y+k+1);
+                    V gap=Q6_Vub_vmax_VubVub(Q6_Vub_vabsdiff_VubVub(l,r),Q6_V_vsplat_R(0x10101010));
+                    auto set=Q6_Q_vcmp_gt_VubVub(Q6_Vub_vsub_VubVub_sat(ceiling,floor),gap);
+                    V bit=Q6_V_vsplat_R(0x01010101u<<k);
+                    packed=Q6_V_vmux_QVV(set,Q6_V_vor_VV(packed,bit),packed);
+                }
+                memcpy(out+x,&packed,sizeof(packed));
+            }
+#else
+            memset(out,0,line);
+            for(int k=0;k<8 && y+k<qh;k++)for(int x=0;x<qw;x++)
+                if(View::Batch::fixed_edge(a,b,float(x),float(y+k)))out[x]|=uint8_t(1u<<k);
+#endif
+        }
+        template<class Run>
+        int prepare(Run run){
+            if(ready)return 0;
+            int rc=run(build,this,(qh+7)/8);
+            ready=!rc;
+            return rc;
+        }
+    };
     struct Fit {
         const Job& j;
         Bank& model;
@@ -120,6 +169,7 @@ struct Bank {
         int iteration=0;
         bool ring=false,final=false;
         Eq part[jobs]{};
+        const uint8_t* fixed=nullptr;
     };
     static constexpr int early=6;
     template<class Plane>
@@ -165,11 +215,17 @@ struct Bank {
                 float gradient=l.dx*l.dx+l.dy*l.dy+m.dx*m.dx+m.dy*m.dy;
                 w=1/(1+scale*z*z+gradient*(1.f/1024));
                 float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
-                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy) ||
-                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy))continue;
+                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy,t.fixed) ||
+                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy,t.fixed))continue;
             }else w=1/(1+scale*z*z);
             if(it>=(t.ring?2:4) && it<=6){
                 e.residual+=mag(z);e.reference+=diff(p.row(j)[i],q.row(j)[i]);++e.count;
+            }else if constexpr(robust && !coarse){
+                if(it>=7 && it<10 && t.j.mode>=64){
+                    e.residual+=View::cap(mag(z));
+                    e.reference+=low(32,high(1,diff(p.row(j)[i],q.row(j)[i])));
+                    ++e.count;
+                }
             }
             float gx=unit*(l.dx+m.dx),gy=unit*(l.dy+m.dy);
             // Implicit differentiation of the symmetric endpoints.
@@ -185,13 +241,19 @@ struct Bank {
         }
     }
     template<class Run>
-    int fit(const Job& j,Run run,View& result,const Eighth* levels,int start=0,bool ring=false,bool dense=false){
+    int fit(const Job& j,Run run,View& result,const Eighth* levels,int start=0,bool ring=false,bool dense=false,Stencil* edges=nullptr){
         Fit t{j,*this,levels};t.ring=ring;t.final=dense;
         float residual=0,short_loss=0;
         int reference=0,count=0,short_base=0;
         // Keep the original dynamic bound through mode 62.
         int limit=dense?22:ring?28:k>4?36:25;
         for(int i=start;i<(j.mode>=63?limit:k>4?36:25);i++){
+            // Wait until the weak proposals have failed their early
+            // checks. A later fit of this pair can reuse the same table.
+            if(edges && (edges->ready || i>early)){
+                int rc=edges->prepare(run);if(rc)return rc;
+                t.fixed=edges->dst;
+            }
             t.iteration=i;
             auto fn=j.mode>=63?(i<early?update<true,true>:update<false,true>):
                                 (i<early?update<true,false>:update<false,false>);
@@ -209,6 +271,14 @@ struct Bank {
             if(!start && i>=4 && i<=6){
                 residual+=e.residual;reference+=e.reference;count+=e.count;
                 if(i==6 && residual>0.72f*reference+count)return 0;
+                if(i==6){residual=0;reference=count=0;}
+            }
+            // Reject a poor fresh hypothesis on three finer grids.
+            // Cap outliers equally in both scores. A small visible
+            // patch on a very wide turn cannot overrule the full fit.
+            if(!start && j.mode>=64 && i>=7 && i<10){
+                residual+=e.residual;reference+=e.reference;count+=e.count;
+                if(i==9 && count>=256 && residual>.60f*reference+.75f*count)return 0;
             }
             float d[4];
             if(!e.solve(d))return 0;
@@ -250,21 +320,21 @@ struct Bank {
         m.p[0]=x;m.p[1]=y;m.p[3]=r;m.p[4]=x*k;m.p[5]=y*k;
         for(auto& c:m.p)c=View::nearest(128*c)*(1.f/128);
         m.rotation.chord((m.p[0]*m.p[4]+m.p[1]*m.p[5]+m.p[3]*m.p[3])*(1.f/(W*W)));
-        View::Batch b{j,m};b.u=m.p[0];b.v=m.p[1];
+        View::Batch b{j,m};b.u=m.p[0];b.v=m.p[1];b.fixed=t.fixed;
         int rc=run(View::Batch::validate,&b,jobs);if(rc)return rc;
         bool accept=result.accept(b);
         result.valid=accept&&result.continuity&&result.ratio<.30f&&result.relative<.50f;
         return 0;
     }
     template<class Run>
-    static int settle(const Job& j,View& v,const Eighth* levels,Run run){
+    static int settle(const Job& j,View& v,const Eighth* levels,Run run,Stencil* edges=nullptr){
         if(!v.valid || !v.model.twist || v.ratio<.145f)return 0;
         const auto& p=v.model.p;
         float k=(p[0]*p[4]+p[1]*p[5])/(p[0]*p[0]+p[1]*p[1]+1.e-9f);
         if(k<0 || k>145)return 0;
         Bank z{p[0],p[1],p[3],k};
         View next;
-        int rc=z.fit(j,run,next,levels,10,false,true);if(rc)return rc;
+        int rc=z.fit(j,run,next,levels,10,false,true,edges);if(rc)return rc;
         if(next.valid && next.ratio<v.ratio*1.04f && next.relative<v.relative*1.04f)v=next;
         return 0;
     }
@@ -363,7 +433,7 @@ struct Bank {
         }
     };
     template<class Run>
-    static int polish(const Job& j,View& v,const Eighth* levels,Run run){
+    static int polish(const Job& j,View& v,const Eighth* levels,Run run,Stencil* edges=nullptr){
         auto& p=v.model.p;
         if(!v.valid || v.model.twist || v.model.shape!=View::Model::General ||
            mag(p[2])>W*.02f)return 0;
@@ -399,7 +469,7 @@ struct Bank {
             start=0;
         }
         View checked;
-        int rc=z.fit(j,run,checked,levels,start);if(rc)return rc;
+        int rc=z.fit(j,run,checked,levels,start,false,false,edges);if(rc)return rc;
         if(checked.valid && checked.ratio<=v.ratio*1.03f && checked.relative<v.relative*1.1f)v=checked;
         return 0;
     }
@@ -496,7 +566,7 @@ struct Bank {
         if(out.valid && (!target.valid || (out.ratio+.07f<target.ratio && out.relative<target.relative)))target=out;
     }
     template<class Run>
-    static int third(Turn& turn,const Job& j,View& target,Run run){
+    static int third(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr){
         Move best{0,0,1<<28};
         for(auto m:turn.row)if(m.cost<best.cost)best=m;
         if(best.cost>3050)return 0;
@@ -506,12 +576,12 @@ struct Bank {
         for(auto p:w.best)if(p.cost<choice.cost)choice=p;
         Bank model{8.f*best.x,8.f*best.y,choice.r,choice.k};
         View out;
-        if((rc=model.fit(j,run,out,turn.levels)))return rc;
+        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges)))return rc;
         consider(target,out);
         return 0;
     }
     template<class Run>
-    static int second(Turn& turn,const Job& j,View& target,Run run){
+    static int second(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr){
         int rc=run(another,&turn,jobs);
         if(rc)return rc;
         Initial z{turn.a,turn.b};
@@ -519,27 +589,27 @@ struct Bank {
         if((rc=run(Initial::inspect,&z,z.size)))return rc;
         Initial::Proposal best;
         for(auto& p:z.patch)if(p.cost<best.cost)best=p;
-        if(best.cost>864*20)return third(turn,j,target,run);
+        if(best.cost>864*20)return third(turn,j,target,run,edges);
         Wide w{turn,8.f*best.m.x,8.f*best.m.y,best.spin};
         if((rc=run(Wide::grade,&w,5)))return rc;
         Wide::Trial trial;
         for(auto p:w.tests)if(p.cost<trial.cost)trial=p;
         Bank model{trial.x,trial.y,trial.r,trial.k};
         View out;
-        if((rc=model.fit(j,run,out,turn.levels)))return rc;
+        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges)))return rc;
         if(out.valid)consider(target,out);
-        else return third(turn,j,target,run);
+        else return third(turn,j,target,run,edges);
         return 0;
     }
     template<class Run>
-    static int find(Turn& turn,const Job& j,View& target,Run run){
+    static int find(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr){
         if(local(j,turn.a,turn.b) || !comparable(turn.a,turn.b))return 0;
         Initial z{turn.a,turn.b};
         z.collect(turn.row,2*Turn::extra+1,turn.still);
         int rc=run(Initial::inspect,&z,z.size);if(rc)return rc;
         Initial::Proposal best;
         for(auto& p:z.patch)if(p.cost<best.cost)best=p;
-        if(best.cost>864*20)return second(turn,j,target,run);
+        if(best.cost>864*20)return second(turn,j,target,run,edges);
         turn.model.p[0]=8.f*best.m.x;turn.model.p[1]=8.f*best.m.y;
         Lens g{turn,best.spin};
         if((rc=run(Lens::grade,&g,5)))return rc;
@@ -547,9 +617,9 @@ struct Bank {
         for(auto v:g.result)if(v.cost<p.cost)p=v;
         Bank model{turn.model.p[0],turn.model.p[1],p.r,p.k};
         View out;
-        if((rc=model.fit(j,run,out,turn.levels)))return rc;
+        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges)))return rc;
         if(out.valid)consider(target,out);
-        else return second(turn,j,target,run);
+        else return second(turn,j,target,run,edges);
         return 0;
     }
 };

@@ -446,6 +446,48 @@ static bool compass_check(Eighth* levels,FILE* out){
     return fprintf(out,"compass %08x\n",digest)>0;
 }
 
+static uint32_t ramp_hash(Job& j,int mode,int n,bool arbitrary){
+    View v{};
+    Project p{v,nullptr};
+    uint32_t h=2166136261u;
+    for(int m=0;m<16;m++){
+        int x=96;
+        int l=mode==1?-88:mode==3?-7:54;
+        int r=mode==2?W+64:mode==3?W-23:65;
+        int row=20,hi=row+n;
+        Project::Offset a{l,(m*25+8)%49-24,5*m%27-14},c{l,3*m+16,7*m-55};
+        Project::Offset b{r,(m*37+3)%49-24,11*m%59-28},d{r,16-5*m,40-9*m};
+        Project::Slope u{5*m-37,7*m-48},q{41-6*m,53-7*m};
+        int phase=arbitrary?Schedule::code(1+(m*17)%254,255):m%5+1;
+        p.slant(j,nullptr,x,row,hi,0,phase,a,b,c,d,u,q);
+        for(int y=row;y<hi;y++)for(int k=0;k<128;k++)
+            h=h*16777619u^j.output(0)[y*pitch+4*x+k];
+    }
+    return h;
+}
+// Exercise both views, one visible view in either direction, then
+// border fallback. Include standard and arbitrary phase schedules.
+static bool ramp_check(State& s,uint8_t* mem,FILE* out){
+    constexpr int size=64*pitch;
+    memset(mem,0,size*3);
+    for(int k=0;k<64;k++)for(int q=0;q<10;q++){
+        int x=q*32;
+        if(q>5)x=W-(q-5)*32;
+        for(int j=0;j<128;j++){
+            int i=k*pitch+4*x+j;
+            int v=(i*1237u)^(k*3341+17*j);
+            mem[i]=uint8_t(v);
+            mem[size+i]=uint8_t(j<36 || (j>=64 && j<68)?v:3*v+(k*7));
+        }
+    }
+    Job j{&s,mem,mem+size,mem+2*size,0,64,2,false};
+    for(int i=0;i<4;i++)for(int n=4;n<=16;n*=2){
+        auto a=ramp_hash(j,i,n,false),b=ramp_hash(j,i,n,true);
+        if(fprintf(out,"ramp %d %d %08x %08x\n",i,n,unsigned(a),unsigned(b))<0)return false;
+    }
+    return true;
+}
+
 extern "C" int main(int argc,char** argv) {
     if(argc!=3)return 1;
 #ifdef __hexagon__
@@ -504,6 +546,7 @@ extern "C" int main(int argc,char** argv) {
     if(!support_check(a,a+4*bytes)){printf("repeat mask mismatch\n");return 13;}
     auto mask=new fixed::Overlay;
     bool ok=fixture::check_pins(*s,a) && fixture::check_overlay(*s,*mask);
+    ok=ok && fixture::check_fringe(*s,*mask) && fixture::check_margin(*s,a);
     delete mask;
     if(!ok){printf("projection match or overlay mismatch\n");return 14;}
     FILE* f=fopen(argv[1],"rb");
@@ -521,6 +564,7 @@ extern "C" int main(int argc,char** argv) {
     }
     if(!layer_check<1>(job,out) || !layer_check<2>(job,out) ||
        !layer_check<3>(job,out) || !layer_check<3>(job,out,0xfe7f01ffu))return 17;
+    if(!ramp_check(*s,a,out))return 19;
     if(fread(a,1,5*bytes,f)!=5*bytes)return 3;
     memset(s,0,sizeof(State));
 #ifdef __hexagon__
@@ -536,6 +580,7 @@ extern "C" int main(int argc,char** argv) {
     if(!crossing_check<1>(job,*plans,out) || !crossing_check<2>(job,*plans,out) ||
        !crossing_check<3>(job,*plans,out)){printf("crossing mismatch\n");return 16;}
     if(!agreement(*s,*plans)){printf("motion vote mismatch\n");return 5;}
+    if(!fixture::check_stencil(*s,*plans)){printf("edge cache mismatch\n");return 20;}
     w.plans=plans;
     unsigned random=596021u;
     for(int k=0;k<2;k++){

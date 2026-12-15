@@ -252,6 +252,9 @@ int main(){
         check_window(63,3,1,scroll,0xfe7f01ffu);
         check_window(63,2,2,scroll,0x00040105u);
         check_window(63,1,0,scroll,0x0000010bu);
+        check_window(64,3,1,scroll,0xfe7f01ffu);
+        check_window(64,2,2,scroll,0x00040105u);
+        check_window(64,1,0,scroll,0x0000010bu);
     }
     for(bool scroll:{false,true}){
         for(int mode:{24,27,28,29,30,31,32})check_window(mode,mode%3+1,mode%2,scroll);

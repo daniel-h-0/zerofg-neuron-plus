@@ -161,4 +161,107 @@ inline bool check_overlay(State& s,fixed::Overlay& mask){
     }
     return check_edges(s,mask);
 }
+inline bool check_stencil(State& s,Plans& p){
+    // Include flat patches, opposite extremes and a stable edge
+    // exactly one level above the threshold.
+    uint32_t seed=17;
+    for(int y=0;y<qh;y++)for(int x=0;x<qw;x++){
+        seed=seed*1664525u+1013904223u;
+        int a=seed&255,b=(seed>>15)&255;
+        if((x>>5)%3==0)b=a;
+        if((x>>5)%3==1)a=b=((x+y/3)&1)?16+(y&1):0;
+        s.g[0].y[y][x+edge]=uint8_t(a);
+        s.g[1].y[y][x+edge]=uint8_t(b);
+    }
+    for(int k=0;k<2;k++)for(int y=0;y<qh;y++){
+        auto p=s.g[k].y[y]+edge;
+        memset(p-edge,p[0],edge);
+        memset(p+qw,p[qw-1],stride-edge-qw);
+    }
+    auto& field=p.middle.adjusted;
+    memset(&field,0x5b,sizeof(field));
+    auto raw=reinterpret_cast<uint8_t*>(&field);
+    Bank::Stencil mask{s,raw};
+    int calls=0;
+    auto run=[&](auto fn,void* data,int n){
+        if(!calls++)return 74;
+        for(int i=n;i-->0;)fn(data,i,0);
+        return 0;
+    };
+    if(mask.prepare(run)!=74 || mask.ready || mask.prepare(run) || !mask.ready ||
+       mask.prepare(run) || calls!=2)return false;
+    int seen=0;
+    for(int y=-1;y<=qh;y++)for(int x=-1;x<=qw;x++){
+        float u=float(x)+.375f,v=float(y)-.25f;
+        bool a=View::Batch::fixed_edge(s.g[0],s.g[1],u,v);
+        bool b=View::Batch::fixed_edge(s.g[1],s.g[0],u,v,raw);
+        if(a!=b)return false;
+        seen+=a;
+    }
+    for(unsigned i=Bank::Stencil::line*ny;i<sizeof(field);i++)if(raw[i]!=0x5b)return false;
+    return seen>qw*qh/8 && seen<qw*qh*7/8;
+}
+
+// Exactly one coincident edge amid near-stationary lettering. It
+// should be revoked unless separate, strong regions support a HUD.
+inline bool check_fringe(State& s,fixed::Overlay& mask){
+    using O=fixed::Overlay;
+    O::Build build{mask,s,6,true,true};
+    for(int solid=0;solid<=1;solid++){
+        for(int y=0;y<qh;y++)for(int k=0;k<2;k++){
+            auto p=s.g[k].y[y]+edge;
+            for(int x=0;x<qw;x++){
+                bool same=(solid && x>=qw/2) || (y==4 && (x==12 || x==13));
+                p[x]=uint8_t(24+(x&1)*12+(same?0:k*4));
+            }
+            memset(p-edge,p[0],edge);
+            memset(p+qw,p[qw-1],stride-edge-qw);
+        }
+        if(O::edge_count(s,0,0)!=1)return false;
+        O::Build::task(&build,0,0);
+        if(!(mask.used[0][0]&O::provisional))return false;
+        for(int fail=0;fail<=(solid?1:2);fail++){
+            bool active=true;
+            int calls=0;
+            int rc=build.prepare([&](auto fn,void* data,int n){
+                if(++calls==fail)return 75;
+                for(int i=n;i-->0;)fn(data,i,0);
+                return 0;
+            },active);
+            if(fail){
+                if(rc!=75 || active || calls!=fail)return false;
+            }else if(rc || active!=bool(solid) || calls!=2-solid ||
+                     mask.includes(48,16)!=active || mask.includes(W-24,H-8)!=active)return false;
+        }
+    }
+    memset(mask.used,0,sizeof(mask.used));
+    mask.used[0][0]=O::anchored+O::provisional+6;
+    mask.used[0][1]=O::anchored+4;
+    if(!mask.recheck())return false;
+    mask.used[0][1]++;
+    return !mask.recheck();
+}
+
+inline bool check_margin(State& state,uint8_t* mem){
+    Job j{&state,mem,mem+bytes,mem+2*bytes,0,64,2,false};
+    fixed::Map<group> map{};
+    map.value[0]=15;
+    // All endpoint differences live in red. Use green for the
+    // replacement error. At 180, even the larger margin must fail.
+    const int gap[4]={179,179,180,80};
+    for(int y=0;y<4;y++)for(int x=0;x<32;x++){
+        int i=pitch*y+4*x,g=gap[x&3];
+        auto a=mem+i,b=a+bytes;
+        memset(a,0,4);memset(b,0,4);b[0]=uint8_t(g);
+        auto out=j.output(0)+i;
+        memset(out,0,4);out[0]=uint8_t((g+1)/2);out[1]=uint8_t(g+64-(x%4==1));
+    }
+    fixed::restore<1,group,false,true>(j,map,0,0);
+    for(int y=0;y<4;y++)for(int x=0;x<32;x++){
+        int i=pitch*y+4*x,g=gap[x&3];
+        bool use=x<16 && (x%4==0 || x%4==3);
+        if(j.output(0)[i]!=(g+1)/2 || j.output(0)[i+1]!=(use?0:g+64-(x%4==1)))return false;
+    }
+    return true;
+}
 } // namespace zr::adaptive::fixture

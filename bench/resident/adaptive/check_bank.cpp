@@ -79,9 +79,9 @@ void math(){
     LensTest{W/24.,.802,d*std::sin(p),d*std::cos(p),z}.check();
 }
 using Bytes=std::vector<uint8_t>;
-void paint(const LensTest& scene,Bytes& a,double t){
+void paint(const LensTest& scene,Bytes& a,double t,double scale=1){
     for(int y=0;y<H;y++)for(int x=0;x<W;x++){
-        auto p=scene.rotate(x+.5-W/2,y+.5-H/2,-t);
+        auto p=scene.rotate((x+.5-W/2)*scale,(y+.5-H/2)*scale,-t);
         double k=1/std::sqrt(p.x*p.x+p.y*p.y+p.z*p.z);
         double u=p.x*k,v=p.y*k,w=p.z*k;
         double color=124+31*std::sin(11*u+19*v-13*w)+29*std::sin(30*u-18*v+16*w)
@@ -265,12 +265,61 @@ void shallow(){
     assert(!Bank::polish(j,v,w.levels,run) && calls && v.valid && v.model.twist);
     for(int i:{0,1,3,4,5})assert(std::abs(v.model.p[i]-m.p[i])<2.);
 }
+// A small focal change can share the same well-supported rotation
+// seed. It must improve both residual checks before leaving that
+// trajectory. Preserve the original on weak input or dispatch failure.
+void relaxed(double scale){
+    LensTest scene{.38*W,.12,.36,-.48,.8};
+    auto state=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    Bytes a(bytes),b(bytes);
+    paint(scene,a,-.5);
+    paint(scene,b,.5,scale);
+    Job j{state.get(),a.data(),b.data(),nullptr,0,64,2,false};
+    Work w{j,levels.get(),1};
+    for(int i=0;i<eh;i++)w.prepare_row(i);
+    View v;
+    v.model=scene.known();
+    View::Batch batch{j,v.model};
+    batch.u=v.model.p[0];batch.v=v.model.p[1];
+    for(int i=0;i<View::jobs;i++)View::Batch::validate(&batch,i,0);
+    v.valid=v.accept(batch);
+    assert(v.valid && v.continuity);
+    for(int stop:{0,1,9,13}){
+        int calls=0;
+        View trial=v;
+        int rc=Project::relax(j,trial,[&](auto task,void* ctx,int count){
+            if(++calls==stop)return 43;
+            for(int i=count;i-->0;)task(ctx,i,0);
+            return 0;
+        });
+        if(scale==1.020){
+            assert(!Project{v}.strong() && !calls && !rc);
+        }else{
+            assert(Project{v}.strong());
+            assert(calls==(stop?stop:13) && rc==(stop?43:0));
+        }
+        if(!stop && scale==1.010){
+            assert(!trial.model.twist && !trial.model.rotation.bend && trial.continuity);
+            assert(trial.ratio<.25f*v.ratio && trial.relative<.25f*v.relative);
+            assert(std::abs(trial.model.p[2]+.005*W)<.4);
+        }else{
+            assert(trial.model.twist && trial.model.rotation.bend==v.model.rotation.bend);
+            assert(trial.ratio==v.ratio && trial.relative==v.relative);
+            for(int i=0;i<8;i++)assert(trial.model.p[i]==v.model.p[i]);
+        }
+    }
+    // A strong residual on its own cannot override a cut.
+    v.continuity=false;
+    assert(!Project::relax(j,v,[](auto,void*,int){return 65;}));
+}
 } // namespace
 int main(){
     math();
     repeated();
     shallow();
-    for(int mode:{62,63}){
+    for(double scale:{1.,1.010,1.020})relaxed(scale);
+    for(int mode:{62,63,64}){
         solve(LensTest{.38*W,.22,.36,-.48,.8},mode);
         solve(LensTest{.052*W,.11,.36,-.48,.8},mode);
     }

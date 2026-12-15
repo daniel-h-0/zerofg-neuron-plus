@@ -23,6 +23,9 @@ struct Project {
 #endif
     struct Offset {
         int x,y,fx,fy;
+#ifndef __hexagon__
+        int lastx=-1;
+#endif
         Offset(int base,int u,int v){
             static_assert((-1>>4)==-1 && (-1&15)==15);
             x=base+(u>>4);y=v>>4;
@@ -33,7 +36,7 @@ struct Project {
         }
         // Cubic smoothstep on sixteenths, rounded toward the center
         // on ties. Keep negative samples on the lower integer tap.
-        static int smooth(int u){
+        static constexpr int smooth(int u){
             constexpr unsigned char lut[16]={0,0,1,1,3,4,5,7,8,9,11,12,13,15,15,16};
             return (u&~15)+lut[u&15];
         }
@@ -75,11 +78,11 @@ struct Project {
         }
 #else
         int read(const uint8_t* src,int row,int last,int i,int c) const{
-            auto h=[&](int y){
+            auto h=[&](int y,int w){
                 auto p=src+bound(y,last)*pitch+c;
-                return Envelope::blend(p[bound(x+i,W-1)*4],p[bound(x+i+1,W-1)*4],fx);
+                return Envelope::blend(p[bound(x+i,W-1)*4],p[bound(x+i+1,W-1)*4],w);
             };
-            return Envelope::blend(h(y+row),h(y+row+1),fy);
+            return Envelope::blend(h(y+row,fx),h(y+row+1,lastx<0?fx:lastx),fy);
         }
         bool visible(int row,int last,int i)const{
             return row+y>=0 && row+y+(fy!=0)<=last && x+i>=0 && x+i+(fx!=0)<W;
@@ -211,10 +214,10 @@ struct Project {
     // camera model. Keep the rounding symmetric about each anchor.
     struct Four {
         int z[4];
-        Four(int a,int b){
+        Four(int a,int b,bool sharpen=true){
             int d=rnd(b-a,4);
-            z[0]=Offset::smooth(a-d);z[1]=Offset::smooth(a+d);
-            z[2]=Offset::smooth(b-d);z[3]=Offset::smooth(b+d);
+            z[0]=a-d;z[1]=a+d;z[2]=b-d;z[3]=b+d;
+            if(sharpen)for(auto& v:z)v=Offset::smooth(v);
         }
         Offset at(int i,const Four& other)const{
             return Offset::parts(z[i],other.z[i]);
@@ -222,9 +225,9 @@ struct Project {
     };
     struct Quarters {
         Offset tap[4];
-        static Quarters from(const Offset& a,const Offset& b){
-            Four u(a.x*16+a.fx,b.x*16+b.fx);
-            Four v(a.y*16+a.fy,b.y*16+b.fy);
+        static Quarters from(const Offset& a,const Offset& b,bool sharpen=true){
+            Four u(a.x*16+a.fx,b.x*16+b.fx,sharpen);
+            Four v(a.y*16+a.fy,b.y*16+b.fy,sharpen);
             return {{u.at(0,v),u.at(1,v),u.at(2,v),u.at(3,v)}};
         }
         bool local(int row,int end,int first)const{
@@ -438,6 +441,52 @@ struct Project {
     // Require a large residual reduction versus both the original
     // pixels and the best flat explanation. The restricted models
     // have fewer degrees of freedom than the general fit.
+    // The rotation seed ties the two perspective terms together.
+    // On a shallower turn, translation and changing scale may leave
+    // visible residual motion. Try the ordinary eight-coefficient
+    // field only after a strong, continuous rotation. The trial
+    // cannot create a guide, rescue a cut or displace a weak fit.
+    template<class Run>
+    static int relax(const Job& j,View& v,Run run){
+        if(!v.valid || !v.continuity || !v.model.twist || !Project{v}.strong())return 0;
+        const auto& p=v.model.p;
+        float shift=p[0]*p[0]+p[1]*p[1],radial=p[0]*p[4]+p[1]*p[5];
+        if(!(shift>=1 && radial>0 && radial<5*shift))return 0;
+        View trial=v;
+        auto& m=trial.model;
+        m.twist=false;m.rotation={};
+        float bend=(radial+p[3]*p[3])*(1.f/(W*W));
+        if(!(bend>0 && bend<.19f))return 0;
+        float scale=1.f/(1.f-bend);
+        for(float& c:m.p)c*=scale;
+        View::Batch b{j,m};
+        for(int i=0;i<12;i++){
+            b.k=i<2?1:i<5?2:i;
+            int rc=run(View::Batch::adjust,&b,View::jobs);if(rc)return rc;
+            View::Model d;
+            if(!b.sum().solve(d,1.f,true))return 0;
+            for(int k=0;k<8;k++)m.p[k]+=.8f*d.p[k];
+            if(!m.legal(false,true))return 0;
+        }
+        for(auto& c:m.p)c=nearest(128*c)*(1.f/128);
+        if(m.flat() || !m.legal(false,true))return 0;
+        b.u=m.p[0];b.v=m.p[1];
+        int rc=run(View::Batch::validate,&b,View::jobs);if(rc)return rc;
+        if(!trial.accept(b) || !trial.continuity || !Project{trial}.strong() ||
+           trial.ratio>.92f*v.ratio || trial.relative>.95f*v.relative)return 0;
+
+        // The rotation renderer clips invisible rays for the signed
+        // Q4 guide. Keep that model if an unconstrained trial exceeds
+        // the record range, even at the outermost tile centers.
+        for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
+            Step s(coord(x*32+16-W/2),coord(y*32+16-H/2),m);
+            auto d=s.tap(0,-1);
+            int u=16*d.x+d.fx,w=16*d.y+d.fy;
+            if(u < -32768 || u > 32767 || w < -32768 || w > 32767)return 0;
+        }
+        v=trial;
+        return 0;
+    }
     bool strong()const{
         // With independently moving objects a plausible fit can
         // still be a poor replacement for the entire local field.
@@ -679,6 +728,120 @@ struct Project {
         }
     }
     struct Times { View::Model::Interval a,b; };
+    // Fractional drift within a projected eight-pixel strip.
+    // The integer taps stay in the original four neighborhoods.
+    // Both slopes are in sixteenths over a 16-pixel baseline.
+    struct Slope {
+        int u,v;
+        static int clamp(int a){return low(256,high(-256,a));}
+        static Slope between(Offset a,Offset b){
+            return {clamp(16*(b.x-a.x)+b.fx-a.fx),clamp(16*(b.y-a.y)+b.fy-a.fy)};
+        }
+    };
+#ifdef __hexagon__
+    struct alignas(128) Ramp {
+        int16_t pos[64]{};
+        uint16_t table[64]{};
+        constexpr Ramp(){
+            for(int i=0;i<64;i++)pos[i]=(i&14)-7;
+            for(int i=0;i<=16;i++)table[i]=Offset::smooth(i);
+        }
+    };
+    // Each word carries horizontal and vertical phase in signed
+    // halfwords. The lower source row is reused as the next upper
+    // row, so evaluate its horizontal phase a line ahead. The
+    // vertical weight belongs to the midpoint between those rows.
+    static const Ramp& ramp(){
+        static constexpr Ramp table{};
+        return table;
+    }
+    struct Inclined {
+        QuarterRows rows;
+        V acc,step,fy;
+        static int pack(int a,int b){return int(unsigned(a&65535)|(unsigned(b)<<16));}
+        static V pair(int a,int b){return Q6_V_vsplat_R(pack(a,b));}
+        Inclined(const uint8_t* src,int row,int height,const Quarters& q,Slope dx,Slope dy):rows(src,row,q){
+            auto line=[&](const Offset& z){
+                return pair(32*z.fx+16-dy.u*height,32*z.fy+16-dy.v*(height+1));
+            };
+            auto p=q.tap;
+            V centers=select<16>(select<8>(line(p[0]),line(p[1])),select<24>(line(p[2]),line(p[3])));
+            V tilt=Q6_Vh_vmpyi_VhVh(*reinterpret_cast<const V*>(ramp().pos),pair(dx.u,dx.v));
+            acc=Q6_Vh_vadd_VhVh(centers,tilt);
+            step=pair(2*dy.u,2*dy.v);
+        }
+        V next(int delta){
+            V i=Q6_Vh_vasr_VhR(acc,5);
+            acc=Q6_Vh_vadd_VhVh(acc,step);
+            i=Q6_Vh_vmax_VhVh(Q6_V_vzero(),Q6_Vh_vmin_VhVh(i,Q6_Vh_vsplat_R(16)));
+            V w=Q6_Vb_vlut32_VbVbR(i,*reinterpret_cast<const V*>(ramp().table),0);
+            rows.fx=Q6_V_vdelta_VV(w,Q6_V_vsplat_R(0x03020100));
+            fy=Q6_V_vdelta_VV(w,Q6_V_vsplat_R(0x01000302));
+            return rows.next(delta);
+        }
+    };
+#endif
+    void slant(const Job& window,const Job* source,int x,int y,int end,int slot,int part,
+               Offset a,Offset b,Offset c,Offset d,Slope da,Slope db)const{
+        auto l=Quarters::from(a,c,false),r=Quarters::from(b,d,false);
+        bool left=l.interior(y,end,H-1),right=r.interior(y,end,H-1);
+        bool fast=(left && right) || (left && r.outside(y,end,H-1)) ||
+                  (right && l.outside(y,end,H-1));
+        if(fast && overlay){
+            for(int i=0;i<4;i++){
+                auto u=l.tap[i],v=r.tap[i];u.sharpen();v.sharpen();
+                if(visible_pair(*overlay,y,end,8*i+4,u,v)){fast=false;break;}
+            }
+        }
+        if(!fast)
+            return four(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
+        int first=window.first_row;
+        bool external=source && !(l.local(y,end,first)&&r.local(y,end,first));
+        const Job& j=external?*source:window;
+        auto u=Slope::between(a,c),v=Slope::between(b,d);
+        int n=end-y;
+#ifdef __hexagon__
+        int row=y-j.first_row,stop=end-j.first_row;
+        if(left && right)return resample(j,x,row,stop,slot,part,
+            Inclined(j.a,row,n,l,u,da),Inclined(j.b,row,n,r,v,db));
+        if(left)return single(j,x,row,stop,slot,Inclined(j.a,row,n,l,u,da));
+        return single(j,x,row,stop,slot,Inclined(j.b,row,n,r,v,db));
+#else
+        for(int k=0;k<32;k++)for(int z=y;z<end;z++){
+            auto shift=[&](Offset h,Slope p,Slope q){
+                int i=2*(k&7)-7,t=2*(z-y)-n;
+                auto f=[](int a,int b){return Offset::smooth(high(0,low(16,a+((b+16)>>5))));};
+                h.lastx=f(h.fx,p.u*i+q.u*(t+2));
+                h.fx=f(h.fx,p.u*i+q.u*t);
+                h.fy=f(h.fy,p.v*i+q.v*(t+1));
+                return h;
+            };
+            auto p=shift(l.tap[k>>3],u,da),q=shift(r.tap[k>>3],v,db);
+            write(j,x,z,z+1,slot,part,p,q,k,1);
+        }
+#endif
+    }
+    void angled(const Job& window,const Job* source,int count,int x,int y,int end,
+                float cx,float cy,int rows,const Times* times)const{
+        Step top{cx,cy-16.f/W,view.model},bottom{cx,cy+16.f/W,view.model};
+        Slope da[outputs],db[outputs];
+        for(int k=0;k<count;k++){
+            auto calc=[&](View::Model::Interval t){
+                return Slope::between(top.travel(x,t),bottom.travel(x,t));};
+            da[k]=calc(times[k].a);db[k]=calc(times[k].b);
+        }
+        for(int j=y;j<end;j+=rows){
+            int stop=low(end,j+rows);
+            float mid=(j+stop-H)*(1.f/W);
+            Step left{coord(x+8-W/2),mid,view.model};
+            Step right{coord(x+24-W/2),mid,view.model};
+            for(int k=0;k<count;k++){
+                slant(window,source,x,j,stop,k,phase(window,count,k),
+                     left.travel(x,times[k].a),left.travel(x,times[k].b),
+                     right.travel(x,times[k].a),right.travel(x,times[k].b),da[k],db[k]);
+            }
+        }
+    }
     void strip_pair(const Job& window,const Job* source,int count,int x,int y,
                     int end,int height,bool narrow,bool full,bool quarter=false,
                     const Times* angles=nullptr) const{
@@ -770,6 +933,12 @@ struct Project {
         PitchSteps steps;
         Times times[outputs];
         const auto& turn=view.model.rotation;
+        bool steep=false;
+        if(window.mode>=64 && view.model.twist && turn.bend){
+            const auto& p=view.model.p;
+            float shift=p[0]*p[0]+p[1]*p[1];
+            steep=shift>0 && p[0]*p[4]+p[1]*p[5]>=5*shift;
+        }
         if(turn.bend){
             for(int slot=0;slot<count;slot++){
                 float t=window.schedule.time(count,slot);
@@ -797,6 +966,10 @@ struct Project {
                     }
                 }
                 auto grid=Density::choose(view.model,cx,cy);
+                if(steep && grid.width==8){
+                    angled(window,source,count,x,y,end,cx,cy,grid.height,times);
+                    continue;
+                }
                 if(view.model.shape==View::Model::Pitch){
                     pitch_tile(window,source,count,x,y,end,grid,steps);
                     continue;

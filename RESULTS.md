@@ -675,6 +675,14 @@ reference throughout. The profiling library's text grew by 6,240
 bytes. Two pairs give a narrow view of the tradeoff. Hardware timing
 and the frequency of integer alternate motion in play remain open.
 
+## Mode 64 projection and fixed details
+
+In the [16 OpenArena suites](docs/progress/mode-64-study.md), mean absolute RGB error fell from 5.686 to 5.570. There were 2,200,065 fewer severe pixels. Four images regressed. At horizontal fields of view of 155° and wider, the excess jump in squared luma error at the grid boundary fell from 40.24 to 24.74 levels squared. These scores use 2,196 withheld images. On the original 1,620 images alone the mean RGB error fell from 5.414 to 5.293.
+
+[OpenMW](docs/progress/README.md#mode-64-on-openmw) improved on Wheel ×2 and Drum ×4. Dive ×4 had three gains and six losses. Three runs matched byte for byte. In [shared motion tests](bench/resident/adaptive/stack/README.md#rotation-tests), one of 408 records changed relative to mode 63. That change slightly reduced the final frame score on three ZeroSR profiles.
+
+The comparisons use scalar host builds. Neither the [mode 63 simulator timing](bench/resident/adaptive/stack/README.md#mode-63-timing) nor the earlier Android benchmarks measure mode 64 throughput.
+
 ## Mode 63 on wide turns
 
 [OpenArena and recorded gameplay](docs/progress/mode-63-study.md) cover 1,620 controlled images and 7,360 predictions from recordings. Mean RGB error fell from 5.7183 to 5.7157 on the recordings. In the widest fixed-origin views, [jumps in brightness error](docs/progress/mode-63-study.md#square-boundaries) increased every eight pixels even as whole-frame RGB error fell.

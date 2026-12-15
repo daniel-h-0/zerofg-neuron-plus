@@ -103,13 +103,14 @@ struct Map {
     }
 };
 
-template<int Count,int Width,bool Translucent=false>
+template<int Count,int Width,bool Translucent=false,bool Fringe=false>
 #ifdef __hexagon__
 __attribute__((noinline))
 #endif
 inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned skip=0){
     static_assert(Width%group==0);
-    constexpr int ceiling=Translucent?150:close_rgb;
+    static_assert(!Translucent || !Fringe);
+    constexpr int ceiling=Translucent?150:Fringe?180:close_rgb;
     for(int tile=0;tile<group;tile++){
         if(skip&(1u<<tile))continue;
         const int slot=(i0%Width+tile)*2;
@@ -135,6 +136,7 @@ inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned sk
                 V gap=sad(a,b);
                 auto close=Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(ceiling),gap);
                 V limit=Translucent?add(gap,Q6_V_vsplat_R(46)):
+                    Fringe?add(gap,Q6_V_vsplat_R(margin-1)):
                     add(add(gap,gap),add(gap,Q6_V_vsplat_R(margin-1)));
                 for(int k=0;k<Count;k++){
                     V* output=reinterpret_cast<V*>(j.output(k)+at);
@@ -158,7 +160,7 @@ inline void restore(const Job& j,const Map<Width>& map,int i0,int y0,unsigned sk
                             still[c]=lerp(j.a[p+c],j.b[p+c],phase(j,Count,k));
                             distance+=diff(still[c],out[c]);
                         }
-                        if(distance>=(Translucent?gap/2+24:3*gap+margin))memcpy(out,still,4);
+                        if(distance>=(Translucent?gap/2+24:Fringe?gap+margin:3*gap+margin))memcpy(out,still,4);
                     }
                 }
 #endif
@@ -179,8 +181,10 @@ struct Overlay {
     Map<width> part[ny][groups];
     // Zero means empty. Otherwise store one plus the number of
     // well-supported words, and flag recurring edges in the high bit.
-    static constexpr unsigned anchored=128;
-    static_assert(2*width+1<anchored);
+    // A provisional group may use the extra evidence only after
+    // other regions independently confirm the presence of a HUD.
+    static constexpr int anchored=128,provisional=64;
+    static_assert(2*width+1<provisional);
     uint8_t used[ny][groups];
 
 #ifdef __hexagon__
@@ -237,7 +241,7 @@ struct Overlay {
     // lettering than contrast alone. Count unchanged horizontal edges
     // on alternate grid rows, including two cells of overlap. Ignore
     // padding even when the image ends in the middle of a group.
-    static bool anchored_edges(const State& s,int x,int y){
+    static int edge_count(const State& s,int x,int y){
         constexpr int amount=width*8+4;
         static_assert(amount<128);
         x-=2;
@@ -256,18 +260,19 @@ struct Overlay {
         sum=Q6_V_vmux_QVV(Q6_Q_vsetq_R(limit),sum,Q6_V_vzero());
         V v=Q6_Vuw_vrmpy_VubRub(sum,0x01010101);
         for(int d=64;d>=4;d/=2)v=add(v,Q6_V_vror_VR(v,d));
-        return Q6_R_vextract_VR(v,0)>=7;
+        return low(Q6_R_vextract_VR(v,0),7);
 #else
         int n=0;
         for(int k=y-2;k<y+10;k+=2){
             if(unsigned(k)>=qh)continue;
             auto a=s.g[0].row(k),b=s.g[1].row(k);
             for(int i=high(0,x);i<x+limit;i++)
-                if(a[i]==b[i] && a[i+1]==b[i+1] && diff(a[i],a[i+1])>=10 && ++n>=7)return true;
+                if(a[i]==b[i] && a[i+1]==b[i+1] && diff(a[i],a[i+1])>=10 && ++n>=7)return 7;
         }
-        return false;
+        return n;
 #endif
     }
+    static bool anchored_edges(const State& s,int x,int y){return edge_count(s,x,y)>=7;}
     template<bool Marked>
     void build(const State& s,int index,int threshold_cells){
         int r=index/groups,col=index%groups;
@@ -319,26 +324,62 @@ struct Overlay {
         }
         used[r][col]=uint8_t((any+supported)|(Marked && any?anchored:0));
     }
-    void fill(const State& s,int index,int threshold_cells,bool extra=false){
-        if(extra && anchored_edges(s,index%groups*width*8,index/groups*8))
+    void fill(const State& s,int index,int threshold_cells,bool extra=false,bool offer=false){
+        int r=index/groups,c=index%groups;
+        int n=extra?edge_count(s,c*width*8,r*8):0;
+        if(n>=7 || (offer && n)){
             build<true>(s,index,threshold_cells);
-        else build<false>(s,index,threshold_cells);
+            if(n<7 && used[r][c])used[r][c]|=provisional;
+        }else build<false>(s,index,threshold_cells);
     }
     struct Build {
         Overlay& mask;
         const State& state;
         int threshold_cells;
-        bool extra=false;
+        bool extra=false,offer=false;
         static void task(void* ctx,int k,int){
             auto& w=*static_cast<Build*>(ctx);
-            w.mask.fill(w.state,k,w.threshold_cells,w.extra);
+            w.mask.fill(w.state,k,w.threshold_cells,w.extra,w.offer);
+        }
+        static void revoke(void* ctx,int k,int){
+            auto& w=*static_cast<Build*>(ctx);
+            if(w.mask.used[k/groups][k%groups]&provisional)
+                w.mask.build<false>(w.state,k,w.threshold_cells);
+        }
+        // The provisional evidence can only add cells. If the mask
+        // still falls short there's no overlay to draw. Otherwise
+        // require four supported words in confirmed groups alone.
+        // Rebuild just the doubtful groups on a failed check.
+        template<class Run>
+        int prepare(Run run,bool& active){
+            active=false;
+            int rc=run(task,this,ny*groups);
+            if(rc || mask.empty(4))return rc;
+            if(offer && mask.recheck()){
+                if((rc=run(revoke,this,ny*groups)))return rc;
+                if(mask.empty(4))return 0;
+            }
+            active=true;
+            return 0;
         }
     };
+    bool recheck()const{
+        bool offered=false;
+        int count=0;
+        for(auto& row:used)for(int value:row){
+            if(value&provisional)offered=true;
+            else if(value&anchored){
+                count+=(value&(provisional-1))-1;
+                if(count>=4)return false;
+            }
+        }
+        return offered;
+    }
     bool empty(int minimum)const{
         int total=0;
         for(auto& row:used)for(int value:row){
             if(!value)continue;
-            total+=(value&127)-1;
+            total+=(value&(provisional-1))-1;
             if(total>=minimum)return false;
         }
         return true;
@@ -393,7 +434,10 @@ struct Overlay {
         if(used[row][c])restore<Count,width,true>(j,part[row][c],i0,row*32-j.first_row);
         if(extend){
             Map<group> halo;
-            if(expand(halo,i0,row))restore<Count>(j,halo,i0,row*32-j.first_row);
+            if(expand(halo,i0,row)){
+                if(j.mode>=64)restore<Count,group,false,true>(j,halo,i0,row*32-j.first_row);
+                else restore<Count>(j,halo,i0,row*32-j.first_row);
+            }
         }
     }
     void paint(const Job& j,int count,int k,bool extend=false)const{

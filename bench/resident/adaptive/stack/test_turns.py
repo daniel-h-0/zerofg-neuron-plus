@@ -1,0 +1,76 @@
+"""Host checks for the rotation scorer. No compiled driver or fixture needed."""
+import struct
+import unittest
+
+import numpy as np
+
+if __package__:
+    from . import pair, turns
+else:
+    import pair
+    import turns
+
+
+class Rotation(unittest.TestCase):
+    ids = (11, 22)
+
+    def setUp(self):
+        self.xy = np.zeros((23, 40, 2))
+        self.visible = np.zeros((23, 40), bool)
+        self.visible[1, 3] = True
+
+    def make(self, flags, local=(0, 0), camera=(0, 0)):
+        record = bytearray(pair.RECORD)
+        struct.pack_into("<8I", record, 0, 0x314D535A, pair.W, pair.H, 1, flags, *self.ids, 0)
+        struct.pack_into("<4h", record, 32 + 43*8, *local, *camera)
+        return bytes(record)
+
+    def read(self, record):
+        return turns.measure(record, self.ids, self.xy, self.visible)
+
+    def test_units_direction_mask(self):
+        record = self.make(3, local=(77, 18), camera=(-42, 1))
+        self.xy[:] = np.nan
+        self.xy[1, 3] = (-2.625, .0625)
+        self.assertEqual(self.read(record), (3, 1, 0., 0., 0))
+        self.xy[1, 3] = (2.375, .0625)
+        self.assertEqual(self.read(record), (3, 1, 5., 5., 1))
+        self.xy[1, 3] = (1.375, .0625)
+        self.assertEqual(self.read(record), (3, 1, 4., 4., 0))
+        self.visible[:] = True
+        with self.assertRaises(ValueError):
+            self.read(record)
+
+    def test_missing_guide_is_not_a_zero_error(self):
+        for flags in (0, 2, 4):
+            self.assertEqual(self.read(self.make(flags)), (flags, 0, "", "", ""))
+        self.visible[:] = False
+        self.assertEqual(self.read(self.make(1)), (1, 0, "", "", ""))
+
+    def test_inactive_and_reset(self):
+        for flags in (0, 1, 2, 4, 5, 6):
+            with self.subTest(flags=flags), self.assertRaises(ValueError):
+                self.read(self.make(flags, (1, 0), (0, -1)))
+
+    def test_header(self):
+        record = self.make(3)
+        for offset in range(0, 32, 4):
+            bad = bytearray(record)
+            bad[offset] ^= 128
+            with self.subTest(offset=offset), self.assertRaises(ValueError):
+                self.read(bad)
+        with self.assertRaises(ValueError):
+            self.read(record[:-1])
+
+    def test_reindex(self):
+        src = [self.make(1, camera=(-n, n)) for n in range(6)]
+        batch = turns.chronological(src)
+        for i, record in enumerate(src):
+            item = batch[i*pair.RECORD:(i+1)*pair.RECORD]
+            self.assertEqual(item, record[:12] + struct.pack("<I", i+1) + record[16:])
+        with self.assertRaises(ValueError):
+            turns.chronological(src[1:])
+
+
+if __name__ == "__main__":
+    unittest.main()

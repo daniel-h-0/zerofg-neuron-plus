@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 770 425" role="img" aria-labelledby="title description">
+<title id="title">Error across the 32-pixel grid during extreme camera turns</title>
+<desc id="description">For 486 OpenArena frames at a horizontal field of view of at least 155 degrees, mode 64 reduces the sharp peaks at offsets 0, 8, 16 and 24. The peaks persist in both modes.</desc>
+<rect width="770" height="425" rx="12" fill="#101b20"/>
+<g fill="#eef4ef" font-family="system-ui, sans-serif">
+<text x="28" y="39" font-size="23" font-weight="650">Luma error by distance from a tile boundary</text>
+<text x="28" y="67" font-size="16" fill="#bed0d1">486 withheld frames · horizontal field of view ≥ 155° · squared levels</text>
+<path d="M65 350.0H737" stroke="#45565e"/><text x="50" y="356.0" text-anchor="end" font-size="16">20</text>
+<path d="M65 274.0H737" stroke="#45565e"/><text x="50" y="280.0" text-anchor="end" font-size="16">40</text>
+<path d="M65 198.0H737" stroke="#45565e"/><text x="50" y="204.0" text-anchor="end" font-size="16">60</text>
+<path d="M65 122.0H737" stroke="#45565e"/><text x="50" y="128.0" text-anchor="end" font-size="16">80</text>
+<path d="M65 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="65" y="375" text-anchor="middle" font-size="16">0</text>
+<path d="M149 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="149" y="375" text-anchor="middle" font-size="16">4</text>
+<path d="M233 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="233" y="375" text-anchor="middle" font-size="16">8</text>
+<path d="M317 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="317" y="375" text-anchor="middle" font-size="16">12</text>
+<path d="M401 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="401" y="375" text-anchor="middle" font-size="16">16</text>
+<path d="M485 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="485" y="375" text-anchor="middle" font-size="16">20</text>
+<path d="M569 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="569" y="375" text-anchor="middle" font-size="16">24</text>
+<path d="M653 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="653" y="375" text-anchor="middle" font-size="16">28</text>
+<path d="M737 110V350" stroke="#496469" stroke-dasharray="3 5"/><text x="737" y="375" text-anchor="middle" font-size="16">32</text>
+<path d="M65 94h35" stroke="#ffb275" stroke-width="4"/><text x="108" y="100" font-size="16" fill="#ffb275">Mode 63</text><polyline points="65,127.37 86,278.24 107,293.92 128,291.94 149,250.52 170,296.30 191,298.52 212,290.39 233,154.63 254,288.29 275,298.98 296,297.12 317,253.18 338,290.27 359,296.83 380,287.36 401,127.87 422,285.30 443,296.94 464,296.33 485,254.17 506,297.61 527,299.69 548,291.47 569,156.90 590,291.88 611,300.81 632,297.42 653,258.38 674,296.80 695,297.98 716,282.35 737,127.37" fill="none" stroke="#ffb275" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="65" cy="127.37" r="4" fill="#ffb275"/>
+<circle cx="233" cy="154.63" r="4" fill="#ffb275"/>
+<circle cx="401" cy="127.87" r="4" fill="#ffb275"/>
+<circle cx="569" cy="156.90" r="4" fill="#ffb275"/>
+<circle cx="737" cy="127.37" r="4" fill="#ffb275"/>
+<path d="M222 94h35" stroke="#70e1c9" stroke-width="4"/><text x="265" y="100" font-size="16" fill="#70e1c9">Mode 64</text><polyline points="65,202.37 86,295.10 107,307.58 128,308.87 149,298.85 170,313.59 191,311.48 212,301.35 233,218.15 254,301.51 275,312.10 296,314.15 317,303.12 338,310.19 359,310.79 380,299.14 401,200.29 422,298.95 443,311.12 464,313.37 485,300.98 506,314.85 527,312.38 548,303.84 569,222.09 590,304.52 611,312.95 632,313.96 653,303.81 674,313.80 695,310.66 716,297.67 737,202.37" fill="none" stroke="#70e1c9" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="65" cy="202.37" r="4" fill="#70e1c9"/>
+<circle cx="233" cy="218.15" r="4" fill="#70e1c9"/>
+<circle cx="401" cy="200.29" r="4" fill="#70e1c9"/>
+<circle cx="569" cy="222.09" r="4" fill="#70e1c9"/>
+<circle cx="737" cy="202.37" r="4" fill="#70e1c9"/>
+<text x="401" y="406" font-size="16" fill="#bed0d1" text-anchor="middle">Offset in pixels · 32 repeats the first bin</text></g></svg>

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark"><link rel="icon" href="data:,"><title>ZeroFG Neuron+ · Modes 62 and 63</title>
+<meta name="color-scheme" content="dark"><link rel="icon" href="data:,"><title>ZeroFG Neuron+ · Modes 63 and 64</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101415;color:#edf0eb;font:16px/1.48 system-ui,sans-serif;--a:#ffbc85;--m:#a3b1b3}
 main{max-width:880px;margin:auto;padding:20px clamp(14px,4vw,40px) 32px}
@@ -23,7 +23,7 @@ p{margin:12px 0}footer{border-top:1px solid #334144;margin-top:18px;padding-top:
 </style></head><body><main>
 <header><b>ZeroFG Neuron+</b><small>OPENMW / INTERPOLATION</small></header>
 <nav><button id="prev" aria-label="Previous scene">←</button><select aria-label="Scene" id="list"></select><button id="next" aria-label="Next scene">→</button></nav>
-<div class="mode" role="group" aria-label="Comparison" id="pair"><button aria-pressed="false">Earlier vs 62</button><button aria-pressed="true">62 vs 63</button></div>
+<div class="mode" role="group" aria-label="Comparison" id="pair"><button aria-pressed="false">Earlier vs 62</button><button aria-pressed="false">62 vs 63</button><button aria-pressed="true">63 vs 64</button></div>
 <h1 id="title"></h1><div class="meta" id="meta"></div>
 <div class="mode" role="group" aria-label="View"><button>Wipe</button><button id="left"></button><button id="right"></button><button>Reference</button></div>
 <div id="stage"><img id="b" alt=""><img id="a" alt=""><img hidden id="gt" alt=""><div id="line"></div></div>
@@ -31,9 +31,198 @@ p{margin:12px 0}footer{border-top:1px solid #334144;margin-top:18px;padding-top:
 <div class="ends" id="scores"></div>
 <div class="mode" id="frames" role="group" aria-label="Frame"></div>
 <p id="caption" aria-live="polite"></p>
-<footer>Drag the divider or select a single image. Scores show mean absolute RGB error in the 192 × 96 crop on a 0–255 scale. Lower is better. Reference uses the withheld 720p game frame. Mode 63 gallery. Scalar desktop replay. Nearest-neighbor display. Frame numbers start at zero.</footer>
+<footer>Drag the divider or select a single image. Scores show mean absolute RGB error in the 192 × 96 crop on a 0–255 scale. Lower is better. Reference uses the withheld 720p game frame. Mode 64 gallery. Scalar desktop replay. The first three scenes were selected for local changes. Nearest-neighbor display. Frame numbers start at zero.</footer>
 </main><script>
 const rows=[
+  {
+    "name": "Ebonheart · rigging",
+    "head": "Diagonal rigging",
+    "left": "Mode 61",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 5,
+        "files": [
+          "drum-rig-5-61.png",
+          "drum-rig-5-62.png",
+          "drum-rig-5-63.png",
+          "drum-rig-5-64.png",
+          "drum-rig-5-truth.png"
+        ],
+        "errors": [
+          15.9141,
+          7.2031,
+          7.1778,
+          5.0005
+        ],
+        "meta": "Drum · 720p ×4 · frame 5 · 4 → 8 · (576, 224)",
+        "identical": false
+      },
+      {
+        "frame": 6,
+        "files": [
+          "drum-rig-6-61.png",
+          "drum-rig-6-62.png",
+          "drum-rig-6-63.png",
+          "drum-rig-6-64.png",
+          "drum-rig-6-truth.png"
+        ],
+        "errors": [
+          15.9681,
+          8.1417,
+          8.1037,
+          4.8402
+        ],
+        "meta": "Drum · 720p ×4 · frame 6 · 4 → 8 · (576, 224)",
+        "identical": false
+      },
+      {
+        "frame": 7,
+        "files": [
+          "drum-rig-7-61.png",
+          "drum-rig-7-62.png",
+          "drum-rig-7-63.png",
+          "drum-rig-7-64.png",
+          "drum-rig-7-truth.png"
+        ],
+        "errors": [
+          14.6311,
+          6.5664,
+          6.5452,
+          4.798
+        ],
+        "meta": "Drum · 720p ×4 · frame 7 · 4 → 8 · (576, 224)",
+        "identical": false
+      }
+    ],
+    "note": "The lines appear more continuous in mode 64. The reference still separates the two middle cables more clearly."
+  },
+  {
+    "name": "Balmora · HUD edge",
+    "head": "Dark specks beside the HUD",
+    "left": "Mode 61",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 1,
+        "files": [
+          "dive-hud-1-61.png",
+          "dive-hud-1-62.png",
+          "dive-hud-1-63.png",
+          "dive-hud-1-64.png",
+          "dive-hud-1-truth.png"
+        ],
+        "errors": [
+          9.966,
+          9.966,
+          7.8591,
+          7.9304
+        ],
+        "meta": "Dive · 720p ×4 · frame 1 · 0 → 4 · (960, 608)",
+        "identical": false
+      },
+      {
+        "frame": 2,
+        "files": [
+          "dive-hud-2-61.png",
+          "dive-hud-2-62.png",
+          "dive-hud-2-63.png",
+          "dive-hud-2-64.png",
+          "dive-hud-2-truth.png"
+        ],
+        "errors": [
+          14.046,
+          14.046,
+          6.2952,
+          6.2967
+        ],
+        "meta": "Dive · 720p ×4 · frame 2 · 0 → 4 · (960, 608)",
+        "identical": false
+      },
+      {
+        "frame": 3,
+        "files": [
+          "dive-hud-3-61.png",
+          "dive-hud-3-62.png",
+          "dive-hud-3-63.png",
+          "dive-hud-3-64.png",
+          "dive-hud-3-truth.png"
+        ],
+        "errors": [
+          8.3195,
+          8.3195,
+          4.3812,
+          4.3812
+        ],
+        "meta": "Dive · 720p ×4 · frame 3 · 0 → 4 · (960, 608)",
+        "identical": true
+      }
+    ],
+    "note": "Inspect the lower right of frame 1. Extra dark specks appear just to the left of the screen overlay. The error increase is small over the whole crop."
+  },
+  {
+    "name": "Khuul · bank",
+    "head": "Cable edges on the bank",
+    "left": "Mode 61",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 9,
+        "files": [
+          "wheel-bank-9-61.png",
+          "wheel-bank-9-62.png",
+          "wheel-bank-9-63.png",
+          "wheel-bank-9-64.png",
+          "wheel-bank-9-truth.png"
+        ],
+        "errors": [
+          20.547,
+          5.7245,
+          5.6505,
+          3.9823
+        ],
+        "meta": "Wheel · 720p ×2 · frame 9 · 8 → 10 · (928, 608)",
+        "identical": false
+      },
+      {
+        "frame": 11,
+        "files": [
+          "wheel-bank-11-61.png",
+          "wheel-bank-11-62.png",
+          "wheel-bank-11-63.png",
+          "wheel-bank-11-64.png",
+          "wheel-bank-11-truth.png"
+        ],
+        "errors": [
+          17.3713,
+          5.1106,
+          5.1355,
+          3.5785
+        ],
+        "meta": "Wheel · 720p ×2 · frame 11 · 10 → 12 · (928, 608)",
+        "identical": false
+      },
+      {
+        "frame": 13,
+        "files": [
+          "wheel-bank-13-61.png",
+          "wheel-bank-13-62.png",
+          "wheel-bank-13-63.png",
+          "wheel-bank-13-64.png",
+          "wheel-bank-13-truth.png"
+        ],
+        "errors": [
+          12.4478,
+          2.3701,
+          2.3983,
+          1.6308
+        ],
+        "meta": "Wheel · 720p ×2 · frame 13 · 12 → 14 · (928, 608)",
+        "identical": false
+      }
+    ],
+    "note": "Mode 64 reduces error where the dark diagonal lines cross the mottled ground. Compare frame 11 with the reference."
+  },
   {
     "name": "Balmora · upper wall",
     "head": "Upper wall",
@@ -47,14 +236,17 @@ const rows=[
           "dive-east-1-61.png",
           "dive-east-1-62.png",
           "dive-east-1-63.png",
+          "dive-east-1-64.png",
           "dive-east-1-truth.png"
         ],
         "errors": [
           11.1712,
           11.1712,
+          4.6031,
           4.6031
         ],
-        "meta": "Dive · 720p ×4 · frame 1 · 0 → 4 · (0, 0)"
+        "meta": "Dive · 720p ×4 · frame 1 · 0 → 4 · (0, 0)",
+        "identical": true
       },
       {
         "frame": 2,
@@ -62,14 +254,17 @@ const rows=[
           "dive-east-2-61.png",
           "dive-east-2-62.png",
           "dive-east-2-63.png",
+          "dive-east-2-64.png",
           "dive-east-2-truth.png"
         ],
         "errors": [
           17.5335,
           17.5335,
+          5.1805,
           5.1805
         ],
-        "meta": "Dive · 720p ×4 · frame 2 · 0 → 4 · (0, 0)"
+        "meta": "Dive · 720p ×4 · frame 2 · 0 → 4 · (0, 0)",
+        "identical": true
       },
       {
         "frame": 3,
@@ -77,14 +272,17 @@ const rows=[
           "dive-east-3-61.png",
           "dive-east-3-62.png",
           "dive-east-3-63.png",
+          "dive-east-3-64.png",
           "dive-east-3-truth.png"
         ],
         "errors": [
           16.9233,
           16.9233,
+          6.1162,
           6.1162
         ],
-        "meta": "Dive · 720p ×4 · frame 3 · 0 → 4 · (0, 0)"
+        "meta": "Dive · 720p ×4 · frame 3 · 0 → 4 · (0, 0)",
+        "identical": true
       }
     ],
     "new": "Mode 62 draws a second diagonal seam across the wall. Mode 63 uses the camera fit and recovers more surface texture. The reference is still sharper."
@@ -102,14 +300,17 @@ const rows=[
           "dive-west-1-61.png",
           "dive-west-1-62.png",
           "dive-west-1-63.png",
+          "dive-west-1-64.png",
           "dive-west-1-truth.png"
         ],
         "errors": [
           5.1483,
           5.007,
+          5.1398,
           5.1398
         ],
-        "meta": "Dive · 720p ×4 · frame 1 · 0 → 4 · (384, 448)"
+        "meta": "Dive · 720p ×4 · frame 1 · 0 → 4 · (384, 448)",
+        "identical": true
       },
       {
         "frame": 2,
@@ -117,14 +318,17 @@ const rows=[
           "dive-west-2-61.png",
           "dive-west-2-62.png",
           "dive-west-2-63.png",
+          "dive-west-2-64.png",
           "dive-west-2-truth.png"
         ],
         "errors": [
           5.8151,
           5.4649,
+          5.6094,
           5.6094
         ],
-        "meta": "Dive · 720p ×4 · frame 2 · 0 → 4 · (384, 448)"
+        "meta": "Dive · 720p ×4 · frame 2 · 0 → 4 · (384, 448)",
+        "identical": true
       },
       {
         "frame": 3,
@@ -132,14 +336,17 @@ const rows=[
           "dive-west-3-61.png",
           "dive-west-3-62.png",
           "dive-west-3-63.png",
+          "dive-west-3-64.png",
           "dive-west-3-truth.png"
         ],
         "errors": [
           6.7069,
           4.8348,
+          4.9411,
           4.9411
         ],
-        "meta": "Dive · 720p ×4 · frame 3 · 0 → 4 · (384, 448)"
+        "meta": "Dive · 720p ×4 · frame 3 · 0 → 4 · (384, 448)",
+        "identical": true
       }
     ],
     "new": "Both versions soften the edge. Mode 63 has slightly higher local error in all three frames, even though it improves the full image."
@@ -157,14 +364,17 @@ const rows=[
           "wheel-7-61.png",
           "wheel-7-62.png",
           "wheel-7-63.png",
+          "wheel-7-64.png",
           "wheel-7-truth.png"
         ],
         "errors": [
           8.7474,
           1.4288,
-          1.4304
+          1.4304,
+          1.0972
         ],
-        "meta": "Wheel · 720p ×2 · frame 7 · 6 → 8"
+        "meta": "Wheel · 720p ×2 · frame 7 · 6 → 8",
+        "identical": false
       },
       {
         "frame": 9,
@@ -172,14 +382,17 @@ const rows=[
           "wheel-61.png",
           "wheel-62.png",
           "wheel-63.png",
+          "wheel-64.png",
           "wheel-truth.png"
         ],
         "errors": [
           69.6268,
           3.409,
-          3.4004
+          3.4004,
+          2.4385
         ],
-        "meta": "Wheel · 720p ×2 · frame 9 · 8 → 10"
+        "meta": "Wheel · 720p ×2 · frame 9 · 8 → 10",
+        "identical": false
       },
       {
         "frame": 11,
@@ -187,14 +400,17 @@ const rows=[
           "wheel-11-61.png",
           "wheel-11-62.png",
           "wheel-11-63.png",
+          "wheel-11-64.png",
           "wheel-11-truth.png"
         ],
         "errors": [
           12.0091,
           1.2814,
-          1.2788
+          1.2788,
+          0.9832
         ],
-        "meta": "Wheel · 720p ×2 · frame 11 · 10 → 12"
+        "meta": "Wheel · 720p ×2 · frame 11 · 10 → 12",
+        "identical": false
       }
     ],
     "new": "Both versions use projection throughout this turn. Mode 63 has slightly higher error over the full sequence.",
@@ -213,14 +429,17 @@ const rows=[
           "heel-13-61.png",
           "heel-13-62.png",
           "heel-13-63.png",
+          "heel-13-64.png",
           "heel-13-truth.png"
         ],
         "errors": [
           63.4417,
           29.412,
+          29.5794,
           29.5794
         ],
-        "meta": "Heel · 720p ×4 · frame 13 · 12 → 16"
+        "meta": "Heel · 720p ×4 · frame 13 · 12 → 16",
+        "identical": true
       },
       {
         "frame": 14,
@@ -228,14 +447,17 @@ const rows=[
           "heel-61.png",
           "heel-62.png",
           "heel-63.png",
+          "heel-64.png",
           "heel-truth.png"
         ],
         "errors": [
           101.701,
           23.1292,
+          22.6666,
           22.6666
         ],
-        "meta": "Heel · 720p ×4 · frame 14 · 12 → 16"
+        "meta": "Heel · 720p ×4 · frame 14 · 12 → 16",
+        "identical": true
       },
       {
         "frame": 15,
@@ -243,14 +465,17 @@ const rows=[
           "heel-15-61.png",
           "heel-15-62.png",
           "heel-15-63.png",
+          "heel-15-64.png",
           "heel-15-truth.png"
         ],
         "errors": [
           60.062,
           16.4295,
+          16.2675,
           16.2675
         ],
-        "meta": "Heel · 720p ×4 · frame 15 · 12 → 16"
+        "meta": "Heel · 720p ×4 · frame 15 · 12 → 16",
+        "identical": true
       }
     ],
     "new": "Mode 63 improves the middle frame and the next one. The previous frame has more error at the same coordinates.",
@@ -269,14 +494,17 @@ const rows=[
           "dive-5-61.png",
           "dive-5-62.png",
           "dive-5-63.png",
+          "dive-5-64.png",
           "dive-5-truth.png"
         ],
         "errors": [
           18.3787,
           9.0709,
+          6.4413,
           6.4413
         ],
-        "meta": "Dive · 720p ×4 · frame 5 · 4 → 8"
+        "meta": "Dive · 720p ×4 · frame 5 · 4 → 8",
+        "identical": true
       },
       {
         "frame": 6,
@@ -284,14 +512,17 @@ const rows=[
           "dive-61.png",
           "dive-62.png",
           "dive-63.png",
+          "dive-64.png",
           "dive-truth.png"
         ],
         "errors": [
           20.3894,
           7.266,
+          7.1663,
           7.1663
         ],
-        "meta": "Dive · 720p ×4 · frame 6 · 4 → 8"
+        "meta": "Dive · 720p ×4 · frame 6 · 4 → 8",
+        "identical": true
       },
       {
         "frame": 7,
@@ -299,14 +530,17 @@ const rows=[
           "dive-7-61.png",
           "dive-7-62.png",
           "dive-7-63.png",
+          "dive-7-64.png",
           "dive-7-truth.png"
         ],
         "errors": [
           9.6719,
           4.3152,
+          3.9002,
           3.9002
         ],
-        "meta": "Dive · 720p ×4 · frame 7 · 4 → 8"
+        "meta": "Dive · 720p ×4 · frame 7 · 4 → 8",
+        "identical": true
       }
     ],
     "new": "Both versions use projection for frames 5–7. The biggest improvement in this patch occurs on frame 5.",
@@ -325,14 +559,17 @@ const rows=[
           "drum-9-61.png",
           "drum-9-62.png",
           "drum-9-63.png",
+          "drum-9-64.png",
           "drum-9-truth.png"
         ],
         "errors": [
           67.095,
           1.1955,
-          1.1995
+          1.1995,
+          0.9794
         ],
-        "meta": "Drum · 720p ×4 · frame 9 · 8 → 12"
+        "meta": "Drum · 720p ×4 · frame 9 · 8 → 12",
+        "identical": false
       },
       {
         "frame": 10,
@@ -340,14 +577,17 @@ const rows=[
           "drum-61.png",
           "drum-62.png",
           "drum-63.png",
+          "drum-64.png",
           "drum-truth.png"
         ],
         "errors": [
           131.7896,
           0.4019,
-          0.4069
+          0.4069,
+          0.3222
         ],
-        "meta": "Drum · 720p ×4 · frame 10 · 8 → 12"
+        "meta": "Drum · 720p ×4 · frame 10 · 8 → 12",
+        "identical": false
       },
       {
         "frame": 11,
@@ -355,14 +595,17 @@ const rows=[
           "drum-11-61.png",
           "drum-11-62.png",
           "drum-11-63.png",
+          "drum-11-64.png",
           "drum-11-truth.png"
         ],
         "errors": [
           11.0441,
           0.1554,
-          0.1504
+          0.1504,
+          0.1
         ],
-        "meta": "Drum · 720p ×4 · frame 11 · 8 → 12"
+        "meta": "Drum · 720p ×4 · frame 11 · 8 → 12",
+        "identical": false
       }
     ],
     "new": "Both versions preserve the horizon. The average error falls slightly across this route, but it rises here in frames 9 and 10.",
@@ -381,14 +624,17 @@ const rows=[
           "skiff-9-46.png",
           "skiff-9-62.png",
           "skiff-9-63.png",
+          "skiff-9-64.png",
           "skiff-9-truth.png"
         ],
         "errors": [
           15.4939,
           4.5834,
+          4.5834,
           4.5834
         ],
-        "meta": "Skiff · 720p ×4 · frame 9 · 8 → 12"
+        "meta": "Skiff · 720p ×4 · frame 9 · 8 → 12",
+        "identical": true
       },
       {
         "frame": 10,
@@ -396,14 +642,17 @@ const rows=[
           "skiff-46.png",
           "skiff-62.png",
           "skiff-63.png",
+          "skiff-64.png",
           "skiff-truth.png"
         ],
         "errors": [
           17.3514,
           4.7467,
+          4.7467,
           4.7467
         ],
-        "meta": "Skiff · 720p ×4 · frame 10 · 8 → 12"
+        "meta": "Skiff · 720p ×4 · frame 10 · 8 → 12",
+        "identical": true
       },
       {
         "frame": 11,
@@ -411,14 +660,17 @@ const rows=[
           "skiff-11-46.png",
           "skiff-11-62.png",
           "skiff-11-63.png",
+          "skiff-11-64.png",
           "skiff-11-truth.png"
         ],
         "errors": [
           16.3377,
           4.6159,
+          4.6159,
           4.6159
         ],
-        "meta": "Skiff · 720p ×4 · frame 11 · 8 → 12"
+        "meta": "Skiff · 720p ×4 · frame 11 · 8 → 12",
+        "identical": true
       }
     ],
     "new": "The entire Skiff output stream is identical in modes 62 and 63.",
@@ -437,14 +689,17 @@ const rows=[
           "over-5-61.png",
           "over-5-62.png",
           "over-5-63.png",
+          "over-5-64.png",
           "over-5-truth.png"
         ],
         "errors": [
           38.1803,
           73.4744,
+          73.4744,
           73.4744
         ],
-        "meta": "Wheel · 720p ×4 · frame 5 · 4 → 8"
+        "meta": "Wheel · 720p ×4 · frame 5 · 4 → 8",
+        "identical": true
       },
       {
         "frame": 6,
@@ -452,14 +707,17 @@ const rows=[
           "over-61.png",
           "over-62.png",
           "over-63.png",
+          "over-64.png",
           "over-truth.png"
         ],
         "errors": [
           29.9983,
           119.7006,
+          119.7006,
           119.7006
         ],
-        "meta": "Wheel · 720p ×4 · frame 6 · 4 → 8"
+        "meta": "Wheel · 720p ×4 · frame 6 · 4 → 8",
+        "identical": true
       },
       {
         "frame": 7,
@@ -467,14 +725,17 @@ const rows=[
           "over-7-61.png",
           "over-7-62.png",
           "over-7-63.png",
+          "over-7-64.png",
           "over-7-truth.png"
         ],
         "errors": [
           15.5978,
           16.6568,
+          16.6568,
           16.6568
         ],
-        "meta": "Wheel · 720p ×4 · frame 7 · 4 → 8"
+        "meta": "Wheel · 720p ×4 · frame 7 · 4 → 8",
+        "identical": true
       }
     ],
     "new": "Both versions mark frames 4 to 8 as a cut. They show sky in place of the timber in frame 6. The full ×4 output is identical.",
@@ -483,7 +744,7 @@ const rows=[
 ];
 const $=id=>document.getElementById(id), buttons=[...document.querySelectorAll('#meta + .mode button')],list=$('list'),slider=$('split'),stage=$('stage');
 const pairs=[...$('pair').children];
-let view=0,grab=false,first=1,current=1;
+let view=0,grab=false,first=2,current=1;
 rows.forEach((r,i)=>list.add(new Option((i+1)+' / '+rows.length+'   '+r.name,i)));
 function show(k){
  view=k;buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)));
@@ -495,14 +756,22 @@ function frame(r,j){
  current=j;
  const f=r.sequence[j];$('meta').textContent=f.meta;
  [...$('frames').children].forEach((button,k)=>button.setAttribute('aria-pressed',String(k===j)));
- const labels=first ? [r.right,'Mode 63','Reference'] : [r.left,r.right,'Reference'];
+ const modes=[r.left,r.right,'Mode 63','Mode 64'];
+ const labels=[modes[first],modes[first+1],'Reference'];
  $('title').textContent=first ? (r.newhead || r.head) : r.head;
  pairs[0].textContent=r.left.slice(5)+' vs 62';
- const files=[f.files[first],f.files[first+1],f.files[3]];
+ const files=[f.files[first],f.files[first+1],f.files[4]];
  $('left').textContent=labels[0];$('right').textContent=labels[1];
  ['a','b','gt'].forEach((id,k)=>{$(id).src=files[k];$(id).alt=r.name+' · '+labels[k]+', frame '+f.frame});
  $('scores').replaceChildren(...labels.slice(0,2).map((x,k)=>{let s=document.createElement('span');s.textContent=x+'  ·  '+f.errors[first+k].toFixed(3);return s}));
- $('caption').textContent=first ? r.new : j===1?r.desc:(j===0?'Previous':'Next')+' frame at the same coordinates. The caption describes frame '+r.sequence[1].frame+'.';
+ const delta=f.errors[first+1]-f.errors[first];
+ const summary=Math.abs(delta)<.00005 ? 'Both crops have the same mean error to four decimal places.' :
+  'Mean RGB error '+(delta<0?'fell':'rose')+' by '+Math.abs(delta).toFixed(4)+' levels in this crop.';
+ if(first===2){
+  $('caption').textContent=(r.note ? r.note+' ' : '')+(f.identical?'These two crops match pixel for pixel.':summary);
+ }else if(r.note){
+  $('caption').textContent=summary;
+ }else $('caption').textContent=first ? r.new : j===1?r.desc:(j===0?'Previous':'Next')+' frame at the same coordinates. The caption describes frame '+r.sequence[1].frame+'.';
 }
 function load(i){
  list.selectedIndex=(i+rows.length)%rows.length;const r=rows[list.selectedIndex];

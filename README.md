@@ -4,9 +4,21 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+## Mode 64 projection and HUD tests
+
+[**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-64-gallery/Neuron-Mode-64.html) · [OpenMW crops and scores](docs/progress/README.md#mode-64-on-openmw) · [OpenArena grid measurements](docs/progress/mode-64-study.md)
+
+Mode 64 varies the sampling weights within each eight-pixel strip. On this Ebonheart turn at ×4, the diagonal rigging has fewer gaps. The [Balmora HUD edge](docs/progress/README.md#balmora-hud-edge) shows a regression.
+
+Mode 63 · 8.1037 | Mode 64 · 4.8402 | Withheld frame 6
+:---:|:---:|:---:
+<img src="docs/progress/drum-rig-6-63.png" width="304" alt="Ebonheart rigging, mode 63"> | <img src="docs/progress/drum-rig-6-64.png" width="304" alt="Ebonheart rigging, mode 64"> | <img src="docs/progress/drum-rig-6-truth.png" width="304" alt="Ebonheart rigging, game render">
+
+Across 2,196 withheld OpenArena frames, 972 had lower mean RGB error and four had higher error. The 32-pixel boundary peaks fell but remain visible in the measurements. These are desktop results. Mode 64 stays opt-in.
+
 ## Mode 63 camera rotation tests
 
-[**OpenMW comparisons**](docs/progress/README.md) · [Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-63-gallery/Neuron-Mode-63.html) · [False cuts](docs/progress/README.md#false-cuts-on-continuous-turns) · [Compare six recordings](examples/gameplay.md#compare-modes-61-and-62)
+[**OpenMW comparisons**](docs/progress/README.md) · [Earlier viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-63-gallery/Neuron-Mode-63.html) · [False cuts](docs/progress/README.md#false-cuts-on-continuous-turns) · [Compare six recordings](examples/gameplay.md#compare-modes-61-and-62)
 
 Mode 63 adds two searches for wide turns with camera roll. It stays opt-in. On the 720p Balmora turn at ×4 it used the camera fit on three of five intervals, up from one in mode 62. Mean RGB error across all 15 generated frames fell from **5.28 to 4.32**.
 
@@ -38,8 +50,9 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 61 | [Integer scrolling independent of display timing](docs/algorithm.md#scrolling-and-large-turns) and [larger diagonal turns](docs/algorithm.md#large-diagonal-turns) behind fixed reticles |
 | 62 | [Camera roll and tile boundary checks](docs/algorithm.md#camera-roll-and-layer-boundaries), fixed overlays during fast turns and revised cut detection. [Turn and roll test](examples/README.md#diagonal-turns-with-a-fixed-meter) |
 | 63 | [Wide turns with fixed overlays](docs/algorithm.md#wide-turns-with-fixed-overlays) and a second camera search. [Controlled rotations](RESULTS.md#mode-63-on-wide-turns) |
+| 64 | [Fractional strip sampling](docs/algorithm.md#projection-within-strips), repeated HUD edges and camera refinement. [Tests](RESULTS.md#mode-64-projection-and-fixed-details) |
 
-Modes 56–63 are opt-in experiments. The results above for mode 63 come from the desktop only. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+Modes 56–64 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |

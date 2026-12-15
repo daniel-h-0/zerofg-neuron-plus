@@ -10,13 +10,22 @@
         "46": 13.68621,
         "61": 13.68621,
         "62": 2.84623,
-        "63": 2.84786
+        "63": 2.84786,
+        "64": 2.6229
       },
       "sha256": {
         "46": "c508316f28436192f35d589a9a9a2261645e2ed3ddc4ca34cda8685b4779a34e",
         "61": "c508316f28436192f35d589a9a9a2261645e2ed3ddc4ca34cda8685b4779a34e",
         "62": "87c045d946c80fb94176014a5d63718ae1f012bfbd9d2fb8693829d1a312cb7a",
-        "63": "a7e84bc8758a6de38a74d1baffdf6c2a07436b871f2091128ec6e78dc6687114"
+        "63": "a7e84bc8758a6de38a74d1baffdf6c2a07436b871f2091128ec6e78dc6687114",
+        "64": "62f7e748e6579e0025d9a1ac55c1694aca1b4c08410e1cbafecebbf52a80eda6"
+      },
+      "mode64_vs_63": {
+        "images": 11,
+        "lower": 7,
+        "higher": 0,
+        "identical_frames": 4,
+        "fewer_severe": 6195
       }
     },
     "heel4": {
@@ -25,13 +34,22 @@
         "46": 16.67684,
         "61": 15.25076,
         "62": 13.95763,
-        "63": 13.9517
+        "63": 13.9517,
+        "64": 13.9517
       },
       "sha256": {
         "46": "c04d0be4156debe1e23d0398790a287805f20a50c6f571a3873b53a5225132f6",
         "61": "187671eb5e736d912cac84f5459cb73c7ededbbf873664c928e078506d799804",
         "62": "df92c273aede114abaee9dce8164551c590879fda66269e15a5f1e8fd14de600",
-        "63": "0eae32a6486a016b61fb68eb69b19b10a144c0a0fcbe3f7d9eae7ec000b77ab2"
+        "63": "0eae32a6486a016b61fb68eb69b19b10a144c0a0fcbe3f7d9eae7ec000b77ab2",
+        "64": "0eae32a6486a016b61fb68eb69b19b10a144c0a0fcbe3f7d9eae7ec000b77ab2"
+      },
+      "mode64_vs_63": {
+        "images": 15,
+        "lower": 0,
+        "higher": 0,
+        "identical_frames": 15,
+        "fewer_severe": 0
       }
     },
     "dive4": {
@@ -40,13 +58,22 @@
         "46": 6.66916,
         "61": 5.6762,
         "62": 5.27595,
-        "63": 4.31961
+        "63": 4.31961,
+        "64": 4.31783
       },
       "sha256": {
         "46": "ac828f93d2fb1a706a308b7662d926354cf6b29a1f940fa840f53c38b7362248",
         "61": "ec6528fb944f6ff31c7e6cbb9847c0997cd1fcb74c56a2e170cce2c58986d1e7",
         "62": "2916f4d7a2372de24a93945965fa6dad11410094ddb25051fcc01cee830844b7",
-        "63": "d8dd60681a2e856cc70c59127ba50342ce78bce44653c6dc1b545c4e8d86f45c"
+        "63": "d8dd60681a2e856cc70c59127ba50342ce78bce44653c6dc1b545c4e8d86f45c",
+        "64": "b06000edd7c51e22215f9ccca4bb590ea158600b2336d8e0ffa6f7582f10c3f5"
+      },
+      "mode64_vs_63": {
+        "images": 15,
+        "lower": 3,
+        "higher": 6,
+        "identical_frames": 6,
+        "fewer_severe": 290
       }
     },
     "drum4": {
@@ -55,13 +82,22 @@
         "46": 15.70974,
         "61": 15.70974,
         "62": 1.54614,
-        "63": 1.54043
+        "63": 1.54043,
+        "64": 1.31691
       },
       "sha256": {
         "46": "cd6ee3e42174d3bdebb9fa74dbdf79b81a9e88c2408f12ac3e85fed52aa4be93",
         "61": "cd6ee3e42174d3bdebb9fa74dbdf79b81a9e88c2408f12ac3e85fed52aa4be93",
         "62": "f94bbe841604ffe87831e789658391b6b1b6e8263508126d3f4f51ffdb9b1706",
-        "63": "8921aba3b11c54d2b1f2094a35a26b88613f23f680f19d98c59bd5b8b99c4f52"
+        "63": "8921aba3b11c54d2b1f2094a35a26b88613f23f680f19d98c59bd5b8b99c4f52",
+        "64": "4dd60532e414e02afd3b9adeac8e888d12b3a72eba0e029ed37ed2398e68f297"
+      },
+      "mode64_vs_63": {
+        "images": 15,
+        "lower": 12,
+        "higher": 0,
+        "identical_frames": 3,
+        "fewer_severe": 6977
       }
     },
     "skiff4": {
@@ -70,13 +106,22 @@
         "46": 1.93959,
         "61": 0.94242,
         "62": 0.94242,
-        "63": 0.94242
+        "63": 0.94242,
+        "64": 0.94242
       },
       "sha256": {
         "46": "cdf3940ef1c33b5f1ec06081ab4a431253a03a9682b2fd3811967dc6d8549120",
         "61": "fdc3b7088824532d51f6770cbc296b39b168c694998b4be3f9ff0b4194978bdd",
         "62": "fdc3b7088824532d51f6770cbc296b39b168c694998b4be3f9ff0b4194978bdd",
-        "63": "fdc3b7088824532d51f6770cbc296b39b168c694998b4be3f9ff0b4194978bdd"
+        "63": "fdc3b7088824532d51f6770cbc296b39b168c694998b4be3f9ff0b4194978bdd",
+        "64": "fdc3b7088824532d51f6770cbc296b39b168c694998b4be3f9ff0b4194978bdd"
+      },
+      "mode64_vs_63": {
+        "images": 15,
+        "lower": 0,
+        "higher": 0,
+        "identical_frames": 15,
+        "fewer_severe": 0
       }
     },
     "wheel4": {
@@ -85,13 +130,22 @@
         "46": 25.32856,
         "61": 25.32856,
         "62": 26.67386,
-        "63": 26.67386
+        "63": 26.67386,
+        "64": 26.67386
       },
       "sha256": {
         "46": "c5f6c96a80d62969d7863c759fc0786bc3896ee6f0350051ef34c28f7d8779d7",
         "61": "c5f6c96a80d62969d7863c759fc0786bc3896ee6f0350051ef34c28f7d8779d7",
         "62": "16c9d5b9e89674553fd8982fc04738ff4a7e63e9379d26db0313e400d5e67061",
-        "63": "16c9d5b9e89674553fd8982fc04738ff4a7e63e9379d26db0313e400d5e67061"
+        "63": "16c9d5b9e89674553fd8982fc04738ff4a7e63e9379d26db0313e400d5e67061",
+        "64": "16c9d5b9e89674553fd8982fc04738ff4a7e63e9379d26db0313e400d5e67061"
+      },
+      "mode64_vs_63": {
+        "images": 15,
+        "lower": 0,
+        "higher": 0,
+        "identical_frames": 15,
+        "fewer_severe": 0
       }
     }
   },
@@ -105,13 +159,16 @@
         "wheel-7-61.png",
         "wheel-7-62.png",
         "wheel-7-63.png",
+        "wheel-7-64.png",
         "wheel-7-truth.png"
       ],
       "mae": [
         8.7474,
         1.4288,
-        1.4304
-      ]
+        1.4304,
+        1.0972
+      ],
+      "same_rgb_63_64": false
     },
     {
       "key": "wheel2",
@@ -122,13 +179,16 @@
         "wheel-61.png",
         "wheel-62.png",
         "wheel-63.png",
+        "wheel-64.png",
         "wheel-truth.png"
       ],
       "mae": [
         69.6268,
         3.409,
-        3.4004
-      ]
+        3.4004,
+        2.4385
+      ],
+      "same_rgb_63_64": false
     },
     {
       "key": "wheel2",
@@ -139,13 +199,16 @@
         "wheel-11-61.png",
         "wheel-11-62.png",
         "wheel-11-63.png",
+        "wheel-11-64.png",
         "wheel-11-truth.png"
       ],
       "mae": [
         12.0091,
         1.2814,
-        1.2788
-      ]
+        1.2788,
+        0.9832
+      ],
+      "same_rgb_63_64": false
     },
     {
       "key": "heel4",
@@ -156,13 +219,16 @@
         "heel-13-61.png",
         "heel-13-62.png",
         "heel-13-63.png",
+        "heel-13-64.png",
         "heel-13-truth.png"
       ],
       "mae": [
         63.4417,
         29.412,
+        29.5794,
         29.5794
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "heel4",
@@ -173,13 +239,16 @@
         "heel-61.png",
         "heel-62.png",
         "heel-63.png",
+        "heel-64.png",
         "heel-truth.png"
       ],
       "mae": [
         101.701,
         23.1292,
+        22.6666,
         22.6666
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "heel4",
@@ -190,13 +259,16 @@
         "heel-15-61.png",
         "heel-15-62.png",
         "heel-15-63.png",
+        "heel-15-64.png",
         "heel-15-truth.png"
       ],
       "mae": [
         60.062,
         16.4295,
+        16.2675,
         16.2675
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -207,13 +279,16 @@
         "dive-5-61.png",
         "dive-5-62.png",
         "dive-5-63.png",
+        "dive-5-64.png",
         "dive-5-truth.png"
       ],
       "mae": [
         18.3787,
         9.0709,
+        6.4413,
         6.4413
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -224,13 +299,16 @@
         "dive-61.png",
         "dive-62.png",
         "dive-63.png",
+        "dive-64.png",
         "dive-truth.png"
       ],
       "mae": [
         20.3894,
         7.266,
+        7.1663,
         7.1663
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -241,13 +319,16 @@
         "dive-7-61.png",
         "dive-7-62.png",
         "dive-7-63.png",
+        "dive-7-64.png",
         "dive-7-truth.png"
       ],
       "mae": [
         9.6719,
         4.3152,
+        3.9002,
         3.9002
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "drum4",
@@ -258,13 +339,16 @@
         "drum-9-61.png",
         "drum-9-62.png",
         "drum-9-63.png",
+        "drum-9-64.png",
         "drum-9-truth.png"
       ],
       "mae": [
         67.095,
         1.1955,
-        1.1995
-      ]
+        1.1995,
+        0.9794
+      ],
+      "same_rgb_63_64": false
     },
     {
       "key": "drum4",
@@ -275,13 +359,16 @@
         "drum-61.png",
         "drum-62.png",
         "drum-63.png",
+        "drum-64.png",
         "drum-truth.png"
       ],
       "mae": [
         131.7896,
         0.4019,
-        0.4069
-      ]
+        0.4069,
+        0.3222
+      ],
+      "same_rgb_63_64": false
     },
     {
       "key": "drum4",
@@ -292,13 +379,16 @@
         "drum-11-61.png",
         "drum-11-62.png",
         "drum-11-63.png",
+        "drum-11-64.png",
         "drum-11-truth.png"
       ],
       "mae": [
         11.0441,
         0.1554,
-        0.1504
-      ]
+        0.1504,
+        0.1
+      ],
+      "same_rgb_63_64": false
     },
     {
       "key": "skiff4",
@@ -309,13 +399,16 @@
         "skiff-9-46.png",
         "skiff-9-62.png",
         "skiff-9-63.png",
+        "skiff-9-64.png",
         "skiff-9-truth.png"
       ],
       "mae": [
         15.4939,
         4.5834,
+        4.5834,
         4.5834
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "skiff4",
@@ -326,13 +419,16 @@
         "skiff-46.png",
         "skiff-62.png",
         "skiff-63.png",
+        "skiff-64.png",
         "skiff-truth.png"
       ],
       "mae": [
         17.3514,
         4.7467,
+        4.7467,
         4.7467
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "skiff4",
@@ -343,13 +439,16 @@
         "skiff-11-46.png",
         "skiff-11-62.png",
         "skiff-11-63.png",
+        "skiff-11-64.png",
         "skiff-11-truth.png"
       ],
       "mae": [
         16.3377,
         4.6159,
+        4.6159,
         4.6159
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "wheel4",
@@ -360,13 +459,16 @@
         "over-5-61.png",
         "over-5-62.png",
         "over-5-63.png",
+        "over-5-64.png",
         "over-5-truth.png"
       ],
       "mae": [
         38.1803,
         73.4744,
+        73.4744,
         73.4744
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "wheel4",
@@ -377,13 +479,16 @@
         "over-61.png",
         "over-62.png",
         "over-63.png",
+        "over-64.png",
         "over-truth.png"
       ],
       "mae": [
         29.9983,
         119.7006,
+        119.7006,
         119.7006
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "wheel4",
@@ -394,13 +499,16 @@
         "over-7-61.png",
         "over-7-62.png",
         "over-7-63.png",
+        "over-7-64.png",
         "over-7-truth.png"
       ],
       "mae": [
         15.5978,
         16.6568,
+        16.6568,
         16.6568
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -411,13 +519,16 @@
         "dive-east-1-61.png",
         "dive-east-1-62.png",
         "dive-east-1-63.png",
+        "dive-east-1-64.png",
         "dive-east-1-truth.png"
       ],
       "mae": [
         11.1712,
         11.1712,
+        4.6031,
         4.6031
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -428,13 +539,16 @@
         "dive-east-2-61.png",
         "dive-east-2-62.png",
         "dive-east-2-63.png",
+        "dive-east-2-64.png",
         "dive-east-2-truth.png"
       ],
       "mae": [
         17.5335,
         17.5335,
+        5.1805,
         5.1805
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -445,13 +559,16 @@
         "dive-east-3-61.png",
         "dive-east-3-62.png",
         "dive-east-3-63.png",
+        "dive-east-3-64.png",
         "dive-east-3-truth.png"
       ],
       "mae": [
         16.9233,
         16.9233,
+        6.1162,
         6.1162
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -462,13 +579,16 @@
         "dive-west-1-61.png",
         "dive-west-1-62.png",
         "dive-west-1-63.png",
+        "dive-west-1-64.png",
         "dive-west-1-truth.png"
       ],
       "mae": [
         5.1483,
         5.007,
+        5.1398,
         5.1398
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -479,13 +599,16 @@
         "dive-west-2-61.png",
         "dive-west-2-62.png",
         "dive-west-2-63.png",
+        "dive-west-2-64.png",
         "dive-west-2-truth.png"
       ],
       "mae": [
         5.8151,
         5.4649,
+        5.6094,
         5.6094
-      ]
+      ],
+      "same_rgb_63_64": true
     },
     {
       "key": "dive4",
@@ -496,13 +619,207 @@
         "dive-west-3-61.png",
         "dive-west-3-62.png",
         "dive-west-3-63.png",
+        "dive-west-3-64.png",
         "dive-west-3-truth.png"
       ],
       "mae": [
         6.7069,
         4.8348,
+        4.9411,
         4.9411
-      ]
+      ],
+      "same_rgb_63_64": true
+    },
+    {
+      "key": "drum4",
+      "frame": 5,
+      "x": 576,
+      "y": 224,
+      "files": [
+        "drum-rig-5-61.png",
+        "drum-rig-5-62.png",
+        "drum-rig-5-63.png",
+        "drum-rig-5-64.png",
+        "drum-rig-5-truth.png"
+      ],
+      "mae": [
+        15.9141,
+        7.2031,
+        7.1778,
+        5.0005
+      ],
+      "same_rgb_63_64": false
+    },
+    {
+      "key": "drum4",
+      "frame": 6,
+      "x": 576,
+      "y": 224,
+      "files": [
+        "drum-rig-6-61.png",
+        "drum-rig-6-62.png",
+        "drum-rig-6-63.png",
+        "drum-rig-6-64.png",
+        "drum-rig-6-truth.png"
+      ],
+      "mae": [
+        15.9681,
+        8.1417,
+        8.1037,
+        4.8402
+      ],
+      "same_rgb_63_64": false
+    },
+    {
+      "key": "drum4",
+      "frame": 7,
+      "x": 576,
+      "y": 224,
+      "files": [
+        "drum-rig-7-61.png",
+        "drum-rig-7-62.png",
+        "drum-rig-7-63.png",
+        "drum-rig-7-64.png",
+        "drum-rig-7-truth.png"
+      ],
+      "mae": [
+        14.6311,
+        6.5664,
+        6.5452,
+        4.798
+      ],
+      "same_rgb_63_64": false
+    },
+    {
+      "key": "dive4",
+      "frame": 1,
+      "x": 960,
+      "y": 608,
+      "files": [
+        "dive-hud-1-61.png",
+        "dive-hud-1-62.png",
+        "dive-hud-1-63.png",
+        "dive-hud-1-64.png",
+        "dive-hud-1-truth.png"
+      ],
+      "mae": [
+        9.966,
+        9.966,
+        7.8591,
+        7.9304
+      ],
+      "same_rgb_63_64": false
+    },
+    {
+      "key": "dive4",
+      "frame": 2,
+      "x": 960,
+      "y": 608,
+      "files": [
+        "dive-hud-2-61.png",
+        "dive-hud-2-62.png",
+        "dive-hud-2-63.png",
+        "dive-hud-2-64.png",
+        "dive-hud-2-truth.png"
+      ],
+      "mae": [
+        14.046,
+        14.046,
+        6.2952,
+        6.2967
+      ],
+      "same_rgb_63_64": false
+    },
+    {
+      "key": "dive4",
+      "frame": 3,
+      "x": 960,
+      "y": 608,
+      "files": [
+        "dive-hud-3-61.png",
+        "dive-hud-3-62.png",
+        "dive-hud-3-63.png",
+        "dive-hud-3-64.png",
+        "dive-hud-3-truth.png"
+      ],
+      "mae": [
+        8.3195,
+        8.3195,
+        4.3812,
+        4.3812
+      ],
+      "same_rgb_63_64": true
+    },
+    {
+      "key": "wheel2",
+      "frame": 9,
+      "x": 928,
+      "y": 608,
+      "files": [
+        "wheel-bank-9-61.png",
+        "wheel-bank-9-62.png",
+        "wheel-bank-9-63.png",
+        "wheel-bank-9-64.png",
+        "wheel-bank-9-truth.png"
+      ],
+      "mae": [
+        20.547,
+        5.7245,
+        5.6505,
+        3.9823
+      ],
+      "same_rgb_63_64": false
+    },
+    {
+      "key": "wheel2",
+      "frame": 11,
+      "x": 928,
+      "y": 608,
+      "files": [
+        "wheel-bank-11-61.png",
+        "wheel-bank-11-62.png",
+        "wheel-bank-11-63.png",
+        "wheel-bank-11-64.png",
+        "wheel-bank-11-truth.png"
+      ],
+      "mae": [
+        17.3713,
+        5.1106,
+        5.1355,
+        3.5785
+      ],
+      "same_rgb_63_64": false
+    },
+    {
+      "key": "wheel2",
+      "frame": 13,
+      "x": 928,
+      "y": 608,
+      "files": [
+        "wheel-bank-13-61.png",
+        "wheel-bank-13-62.png",
+        "wheel-bank-13-63.png",
+        "wheel-bank-13-64.png",
+        "wheel-bank-13-truth.png"
+      ],
+      "mae": [
+        12.4478,
+        2.3701,
+        2.3983,
+        1.6308
+      ],
+      "same_rgb_63_64": false
     }
-  ]
+  ],
+  "mode64_build": {
+    "tag": "mode-64-gallery",
+    "source": "7ba9e61e",
+    "replay": "examples/footage.cpp",
+    "height": 720,
+    "tool_sha256": "fd156cb0fb0bb224660828dd18f02545a7dd437550283b0f2caf2ba3062f0058",
+    "inputs": "24 RGBA frames in chronological order",
+    "output": "Only generated frames between regularly spaced endpoints",
+    "severe": "Max channel error >= 64",
+    "mae_order": "earlier, 62, 63, 64"
+  }
 }

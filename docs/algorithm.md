@@ -175,6 +175,16 @@ The [fixed overlay check](../bench/resident/adaptive/fixed.h) uses stable edges 
 
 See [both outcomes on a single Balmora frame](progress/README.md#mode-63-on-the-same-routes).
 
+### Projection within strips
+
+When a wide turn bends a straight edge, the ideal source coordinate can move considerably over eight output pixels. Mode 63 could find a good camera transform yet reuse one fractional shift across a strip. Where adjacent strips picked different shifts, a continuous line could break into steps.
+
+1. [Camera fit](../bench/resident/adaptive/project.h). After a strong, continuous rotation, mode 64 can try a less constrained fit with eight coefficients. The trial must improve both fit tests and stay within the motion record's signed range at every grid center. A failed trial keeps the earlier fit.
+2. [Sampling](../bench/resident/adaptive/project.h). The renderer estimates how the projected offset changes in both axes. It adjusts fractional weights along the strip while reusing two source rows. The four integer neighborhoods stay fixed. Larger shifts can exceed that range. The [remaining spikes at offsets 8, 16 and 24](progress/mode-64-study.md#tile-and-strip-boundaries) are consistent with this limit.
+3. [Stationary detail](../bench/resident/adaptive/fixed.h). Short recurring edges can extend the projected mask once stronger groups establish an overlay. The renderer checks the mask when choosing a source and again when restoring detail. A stationary icon can otherwise land twice, once at its screen position and again at a displaced sample.
+
+The [worker](../bench/resident/adaptive/pipeline.h) temporarily uses midpoint scratch space for a bit map of fixed edges during the search. The camera work finishes before the same memory is reused. The [shared motion record](../bench/resident/adaptive/stack/README.md#record-format) retains the same layout. A different fit can change the vectors. The sampling and restoration steps only change the generated pixels.
+
 ### Scrolling and large turns
 
 [Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. In modes 53 through 60, if the displacement does not divide evenly in both directions, the exact scroll path cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
@@ -251,6 +261,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 61 | Separates integer scrolling and alias selection from the display schedule. Fits larger diagonal turns. | Check odd shifts and flat backgrounds at ×2 through ×4. Try `oblique --stress` for rapid turns behind a reticle. |
 | 62 | Fits camera roll, checks neighboring layers and revisits weak scene changes. | Compare `oblique --bank`, a side scroller and a cut behind a menu. Check the result at every phase. |
 | 63 | Searches wider rolling turns and checks stationary edges near fixed graphics. | Run `oblique --wide`. Include continuous turns where earlier modes reported a cut. |
+| 64 | Varies fractional weights inside projected strips and checks short overlay edges. | Compare [OpenMW frames](progress/README.md#mode-64-on-openmw) and [all 32 grid offsets](progress/mode-64-study.md#tile-and-strip-boundaries). |
 
 ## 1080p memory schedule
 

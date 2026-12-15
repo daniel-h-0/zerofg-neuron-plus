@@ -89,7 +89,7 @@ struct Compass {
         }
     }
     template<class Run>
-    static int attempt(Turn& turn,const Job& j,View& target,Run run){
+    static int attempt(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr){
         Compass c{turn.a,turn.b};
         int rc=run(measure,&c,groups);if(rc)return rc;
         for(int n=0;n<keep;n++){
@@ -109,7 +109,7 @@ struct Compass {
         for(auto& x:c.choice)if(x.cost<q.cost)q=x;
         if(q.cost>=1<<28)return 0;
         View v;
-        if((rc=q.z.fit(j,run,v,turn.levels,0,true)))return rc;
+        if((rc=q.z.fit(j,run,v,turn.levels,0,true,false,edges)))return rc;
         Bank::consider(target,v);
         return 0;
     }

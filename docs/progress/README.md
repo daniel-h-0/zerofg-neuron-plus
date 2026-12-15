@@ -1,6 +1,6 @@
-# Mode 63 camera rotation tests
+# OpenMW frame comparisons
 
-[ZeroFG Neuron+](../../README.md) · **[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-63-gallery/Neuron-Mode-63.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
+[ZeroFG Neuron+](../../README.md) · **[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-64-gallery/Neuron-Mode-64.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
 
 For [square boundaries, changing HUD elements and 38 recordings](mode-63-study.md), see the separate replay study. The examples below use OpenMW.
 
@@ -9,6 +9,49 @@ At Khuul, mode 62 used camera projection for all 11 pairs at ×2. At ×4 the cam
 These desktop tests use OpenMW renders of *Morrowind* with a moving camera and a frozen world. The renderer receives only the two endpoints of each interval. The reference is the withheld game frame.
 
 Each comparison shows the same 192 × 96 crop. Scores report mean absolute RGB error on a 0–255 scale. Lower is better. Frame numbers and pixel coordinates start at zero. The arrow connects the two input frames. The offline viewer includes three generated frames per crop.
+
+## Mode 64 on OpenMW
+
+The [gallery build](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/mode-64-gallery) uses the scalar 720p renderer at research revision `7ba9e61e` with GCC 13.3 on x86-64 Linux. It reproduced the complete mode 63 output hashes on all six runs. The two modes had identical camera acceptance, projection and cut decisions. They changed the sampled pixels on three runs.
+
+| Route | Frames | Mode 63 MAE | Mode 64 MAE | Lower / equal / higher | Fewer severe pixels |
+|---|---:|---:|---:|---:|---:|
+| Wheel ×2 | 11 | 2.84786 | 2.62290 | 7 / 4 / 0 | 6,195 |
+| Heel ×4 | 15 | 13.95170 | 13.95170 | 0 / 15 / 0 | 0 |
+| Dive ×4 | 15 | 4.31961 | 4.31783 | 3 / 6 / 6 | 290 |
+| Drum ×4 | 15 | 1.54043 | 1.31691 | 12 / 3 / 0 | 6,977 |
+| Skiff ×4 | 15 | 0.94242 | 0.94242 | 0 / 15 / 0 | 0 |
+| Wheel ×4 | 15 | 26.67386 | 26.67386 | 0 / 15 / 0 | 0 |
+
+Of 86 withheld frames, 22 improved, 58 tied and six regressed. All six increases came from Dive. A severe pixel has at least one RGB channel off by 64 or more. The total fell by 13,462. Heel, Skiff and Wheel ×4 were byte-identical. Wheel ×4 still has three false cuts. The [OpenArena study](mode-64-study.md) measures the remaining grid errors separately.
+
+### Ebonheart rigging
+
+Drum ×4 · frame 6 · 4 → 8 · (576, 224). The dark lines cross the sky with fewer gaps. Two of the lines still merge near the right edge.
+
+Mode 63 · 8.1037 | Mode 64 · 4.8402 | Withheld frame 6
+:---:|:---:|:---:
+<img src="drum-rig-6-63.png" width="304" alt="Ebonheart rigging, mode 63"> | <img src="drum-rig-6-64.png" width="304" alt="Ebonheart rigging, mode 64"> | <img src="drum-rig-6-truth.png" width="304" alt="Ebonheart rigging, game render">
+
+### Balmora HUD edge
+
+Dive ×4 · frame 1 · 0 → 4 · (960, 608). More dark specks appear on the slope just left of the overlay. The average error fell slightly over the sequence but rose here.
+
+Mode 63 · 7.8591 | Mode 64 · 7.9304 | Withheld frame 1
+:---:|:---:|:---:
+<img src="dive-hud-1-63.png" width="304" alt="Balmora overlay and slope, mode 63"> | <img src="dive-hud-1-64.png" width="304" alt="Balmora overlay and slope, mode 64"> | <img src="dive-hud-1-truth.png" width="304" alt="Balmora overlay and slope, game render">
+
+### Khuul bank
+
+Wheel ×2 · frame 11 · 10 → 12 · (928, 608). The thin lines cross a textured bank. Compare the diagonal edges against the game render.
+
+Mode 63 · 5.1355 | Mode 64 · 3.5785 | Withheld frame 11
+:---:|:---:|:---:
+<img src="wheel-bank-11-63.png" width="304" alt="Khuul bank, mode 63"> | <img src="wheel-bank-11-64.png" width="304" alt="Khuul bank, mode 64"> | <img src="wheel-bank-11-truth.png" width="304" alt="Khuul bank, game render">
+
+### Crop selection
+
+The [viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-64-gallery/Neuron-Mode-64.html) starts with these three new locations. We evaluated every complete 192 × 96 window on a 32-pixel grid. At ×4 we pooled each pair's three generated frames. At ×2 we slid a three-frame window across successive midpoints. We used the largest mean decreases on Drum and Wheel ×2 and the largest mean increase on Dive. These are selected extremes. The table above uses every generated pixel. The remaining eight locations keep the earlier coordinates and frame numbers.
 
 ## Mode 63 on the same routes
 
@@ -156,11 +199,11 @@ Each route supplies 24 top-down RGBA8 frames. At ×2 we provide 0, 2, …, 22 an
 ```sh
 mkdir -p build
 g++ -O3 -std=c++17 -pthread -DRESIDENT_HEIGHT=720 examples/footage.cpp -o build/footage
-build/footage score 1 1 4 62 63 < input.rgba > build/turns.csv
+build/footage score 1 1 4 63 64 < input.rgba > build/turns.csv
 ```
 
 For ×2 replace the 4 with 2. Add the phase to the first input index to get the missing frame number. Divide `abs` by 2,764,800 for its RGB error. When comparing 62 first and 63 second, the scorer also checks pairs where neither camera fit is valid. Every changed pixel in those pairs must be inside the fixed display mask. The `valid` column means the camera passed a check. The `projected` column records whether the renderer used that fit for the entire image.
 
-The [renderer](../../examples/footage.cpp) received only the endpoints via `generate 4 63` or `generate 2 63` for mode 63, with the last number changed for the controls. A second run with `score` reproduced the route errors. For the original six crops we searched 192 × 96 windows on a four-pixel grid inside a four-pixel margin for the largest decrease or increase in squared RGB error. The labels use absolute error. The viewer shows the chosen patch plus adjacent generated frames. At ×4 the three frames lie between the same endpoints. At ×2 they span three pairs.
+The [renderer](../../examples/footage.cpp) received only the endpoints via `generate 4 64` or `generate 2 64` for mode 64, with the last number changed for the controls. A second run with `score` reproduced the route errors. For the original six crops we searched 192 × 96 windows on a four-pixel grid inside a four-pixel margin for the largest decrease or increase in squared RGB error. The labels use absolute error. The viewer shows the chosen patch plus adjacent generated frames. At ×4 the three frames lie between the same endpoints. At ×2 they span three pairs.
 
-Open [index.html](index.html) with its adjacent images or run `python3 docs/progress/pack.py Neuron-Mode-63.html` for a single file. The [recording player](../../examples/gameplay.md#compare-modes-61-and-62) covers six gameplay recordings.
+Open [index.html](index.html) with its adjacent images or run `python3 docs/progress/pack.py Neuron-Mode-64.html` for a single file. The [recording player](../../examples/gameplay.md#compare-modes-61-and-62) covers six gameplay recordings.

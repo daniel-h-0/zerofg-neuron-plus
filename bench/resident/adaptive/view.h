@@ -285,6 +285,7 @@ struct View {
         float u=0,v=0;
         bool sparse=false,coupled=false;
         Chunk t[jobs]{};
+        const uint8_t* fixed=nullptr;
         Equations& sum(){
             for(int i=1;i<jobs;i++)for(int y=0;y<8;y++)
                 for(int x=y;x<9;x++)t[0].e.h[y][x]+=t[i].e.h[y][x];
@@ -402,9 +403,10 @@ struct View {
         // The two views can agree at a stationary HUD edge while the
         // scenery moves by hundreds of pixels. Such an edge should
         // neither drive a camera update nor veto the resulting warp.
-        static bool fixed_edge(const Grid& a,const Grid& b,float x,float y){
+        static bool fixed_edge(const Grid& a,const Grid& b,float x,float y,const uint8_t* bits=nullptr){
             int i=nearest(x),j=nearest(y);
             if(i<1 || j<1 || i>=qw-1 || j>=qh-1)return false;
+            if(bits)return (bits[(j>>3)*((qw+127)&~127)+i]>>(j&7))&1;
             auto l=a.row(j)+i,r=b.row(j)+i;
             int p=diff(*l,*r);
             int ceiling=low(*l,*r),floor=high(*l,*r);
@@ -429,7 +431,7 @@ struct View {
                 if(!inside(x,i,u*.125f,v*.125f))continue;
                 if(j.mode>=63 && batch.q.twist){
                     float du=u*.125f,dv=v*.125f;
-                    if(fixed_edge(a,b,x-du,i-dv) || fixed_edge(a,b,x+du,i+dv))continue;
+                    if(fixed_edge(a,b,x-du,i-dv,batch.fixed) || fixed_edge(a,b,x+du,i+dv,batch.fixed))continue;
                 }
                 float c=error(a,b,x,i,u*.125f,v*.125f);
                 float f=error(a,b,x,i,batch.u*.125f,batch.v*.125f);

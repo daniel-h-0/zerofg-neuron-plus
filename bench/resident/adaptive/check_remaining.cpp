@@ -158,6 +158,8 @@ int main(){
     for(int k:{6,7,8}){
         compare(63,3,0xfe7f01ffu,k);
         compare(63,2,0x00040105u,k);
+        compare(64,3,0xfe7f01ffu,k);
+        compare(64,2,0x00040105u,k);
     }
     compare(62,3,0xfe7f01ffu,8);
     compare(62,2,0x00040105u,7);

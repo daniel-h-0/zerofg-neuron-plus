@@ -127,7 +127,7 @@ struct Meridian {
         }
     }
     template<class Run>
-    static int recover(Turn& turn,const Job& j,View& target,Run run){
+    static int recover(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr){
         Meridian m{turn.a,turn.b,{}};
         int rc=run(measure,&m,directions);if(rc)return rc;
         if((rc=run(vote,&m,rows)))return rc;
@@ -139,7 +139,7 @@ struct Meridian {
         if(avg<=best || first.cost*10>9*avg || 6*(avg-first.cost)<avg-best)return 0;
         auto z=first.proposal();
         View v;
-        if((rc=z.fit(j,run,v,turn.levels,0,true)))return rc;
+        if((rc=z.fit(j,run,v,turn.levels,0,true,false,edges)))return rc;
         Bank::consider(target,v);
         return 0;
     }
