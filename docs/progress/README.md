@@ -1,6 +1,8 @@
 # OpenMW frame comparisons
 
-[ZeroFG Neuron+](../../README.md) · **[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
+[**Modes 65 and 66**](seams/README.md) · [Download the mode 66 comparison](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-66-gallery/Neuron-Mode-66.html)
+
+[ZeroFG Neuron+](../../README.md) · **[Download the earlier viewer through mode 65](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
 
 For [square boundaries, changing HUD elements and 38 recordings](mode-63-study.md), see the separate replay study. The examples below use OpenMW.
 

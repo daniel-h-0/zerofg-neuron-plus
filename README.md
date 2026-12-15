@@ -4,6 +4,18 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+## Mode 66 local motion
+
+[**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-66-gallery/Neuron-Mode-66.html) · [Results and regressions](docs/progress/seams/README.md) · [Blend weights](docs/algorithm.md#mode-66-local-motion)
+
+Mode 66 changes the blend between two offset grids of motion estimates. On six OpenMW replays, nine of 86 generated frames had lower mean RGB error. The other 77 matched mode 65 exactly. This is a desktop comparison. Mode 66 is optional.
+
+Wheel ×4, frame 18, shows the largest local improvement in this selection. [Frame 2](docs/progress/seams/README.md#wheel-frame-2) shows a regression elsewhere in the same scene.
+
+Mode 65 · 32.4017 | Mode 66 · 32.1022 | Withheld frame
+:---:|:---:|:---:
+![Mode 65](docs/progress/seams/wheel4-gain-18-65.png) | ![Mode 66](docs/progress/seams/wheel4-gain-18-66.png) | ![Game reference](docs/progress/seams/wheel4-gain-18-truth.png)
+
 ## Mode 65 camera and HUD checks
 
 [**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html) · [All six replays](docs/progress/README.md#mode-65-on-openmw) · [How the fit changes](docs/algorithm.md#mode-65-camera-and-overlay-checks)
@@ -66,8 +78,9 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 63 | [Wide turns with fixed overlays](docs/algorithm.md#wide-turns-with-fixed-overlays) and a second camera search. [Controlled rotations](RESULTS.md#mode-63-on-wide-turns) |
 | 64 | [Fractional strip sampling](docs/algorithm.md#projection-within-strips), repeated HUD edges and camera refinement. [Tests](RESULTS.md#mode-64-projection-and-fixed-details) |
 | 65 | [Low overlap and fixed overlays](docs/algorithm.md#mode-65-camera-and-overlay-checks). [OpenMW comparisons](docs/progress/README.md#mode-65-on-openmw) |
+| 66 | [Local motion near tile boundaries](docs/algorithm.md#mode-66-local-motion). [OpenMW comparisons](docs/progress/seams/README.md) |
 
-Modes 56–65 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+Modes 56–66 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |

@@ -66,8 +66,20 @@ inline Move middle_best(const Job& j,int x,int y,const Move* moves,Move best,Mov
     static_assert(N==5 || N==7 || N==6 || N==8);
     alignas(128) int scores[32];
 #ifdef __hexagon__
-    auto tap=[&](int k){return k<N?middle_taps<Masked>(j,x,y,moves[k]):Q6_V_vzero();};
-    reduce(tap(0),tap(1),tap(2),tap(3),tap(4),tap(5),tap(6),tap(7),scores);
+    // Keep all candidates at the same row of their footprints.
+    // This bounds the live vectors to one sum and the current taps
+    // per candidate. Reusing each origin four times also avoids
+    // repeating clamp work at the picture edges.
+    Footprint windows[N];
+    V score[8]{};
+#pragma clang loop unroll(disable)
+    for(int i=0;i<N;i++)windows[i]=middle_origin(j,x,y,moves[i]);
+#pragma clang loop unroll(disable)
+    for(int r=0;r<32;r+=8){
+#pragma clang loop unroll(full)
+        for(int i=0;i<N;i++)score[i]=add(score[i],middle_line<Masked>(j,windows[i],r));
+    }
+    reduce(score[0],score[1],score[2],score[3],score[4],score[5],score[6],score[7],scores);
 #else
     for(int i=0;i<N;i++)scores[i*4]=middle_taps<Masked>(j,x,y,moves[i]);
 #endif

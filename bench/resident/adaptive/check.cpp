@@ -230,10 +230,10 @@ static void tied_predictions(){
     Move side[4]={{-2,0,0},{-2,0,0},{-2,0,0},{-2,0,0}};
     for(int x:{0,31})for(int y:{8,23}){
         int at=y*pitch+4*(64+x),bit=1<<(2*(y/16)+x/16);
-        auto check=[&](int mode,int mask,int expected){
+        auto check=[&](int mode,int mask,int expected,bool local=false){
             EdgeCache cache;
             j.mode=mode;
-            seam<true>(j,64,0,32,p,side,mask,0,2,cache);
+            seam<true>(j,64,0,32,p,side,mask,0,2,cache,local);
             for(int c=0;c<4;c++)assert(out[at+c]==expected);
         };
         std::fill_n(a.data()+at-4,4,220);
@@ -244,11 +244,24 @@ static void tied_predictions(){
         check(44,bit,220);
         check(45,bit^15,220);
         check(45,bit,((64-v)*220+v*35+32)/64);
+        int t=seam_weight(x,y);
+        check(66,bit,((64-v)*220+v*35+32)/64);
+        check(66,bit,((64-t)*220+t*35+32)/64,true);
+        check(66,bit^15,220,true);
+        p.bracket=true;
+        check(66,bit,((64-v)*220+v*35+32)/64,true);
+        p.bracket=false;
         b[at-4]++;
         check(45,bit,220);
+        check(66,bit,220,true);
         b[at-4]--;
+        // Only the offset prediction is exact. All four channels
+        // of the center now miss their partner by five.
+        std::fill_n(b.data()+at+4,4,210);
+        check(66,bit,((60-t)*215+(t+4)*35+32)/64,true);
         std::fill_n(b.data()+at,4,40);
         check(45,bit,40);
+        check(66,bit,40,true);
     }
 }
 
@@ -262,11 +275,25 @@ static void corners(){
         int w=steady_weight(x,y);
         assert(w>=8 && w<=56 && w==steady_weight(y,x));
         assert(w==steady_weight(31-x,y) && w==steady_weight(x,31-y));
+        int u=seam_weight(x,y);
+        assert(u==seam_weight(y,x) && u==seam_weight(31-x,31-y));
+        assert(u+seam_weight((x+16)%32,(y+16)%32)==64);
+        assert(u>=12 && u<=52);
+        for(int cost:{0,1,8,9,15,16,38,39,41,1020})for(int q:{0,1,8,9,15,16,38,39,41,1020}){
+            int a=paired_weight(x,y,cost,q);
+            assert(a>=8 && a<=56);
+            assert(a+paired_weight((x+16)%32,(y+16)%32,q,cost)==64);
+            if(cost==q || (cost>=16 && q>=16))assert(a==u);
+        }
+        assert(paired_weight(x,y,38,15)==u && paired_weight(x,y,39,15)==u+4);
+        assert(paired_weight(x,y,15,39)==u-4 && paired_weight(x,y,16,1020)==u);
         // Move only toward an equal contribution and do not overshoot.
         assert(w>=low(16*v,32) && w<=high(16*v,32));
         if(x>=2 && x<=13 && y>=2 && y<=13)assert(w==32);
     }
     assert(corner_weight(15,15)==0 && corner_weight(0,0)==4);
+    assert(seam_weight(0,8)==52 && seam_weight(1,8)==36 && seam_weight(2,8)==32);
+    assert(seam_weight(0,15)==32 && seam_weight(15,15)==12 && seam_weight(14,14)==28);
     assert(steady_weight(15,15)==8 && steady_weight(0,0)==56);
     for(int a=0;a<=255;a++)for(int b=0;b<=255;b++){
         // The CPU policy and nested byte averages must round identically.

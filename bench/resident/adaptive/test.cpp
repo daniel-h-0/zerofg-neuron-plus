@@ -493,6 +493,48 @@ static bool ramp_check(State& s,uint8_t* mem,FILE* out){
     return true;
 }
 
+// Cross all picture edges and a true interior row. Reuse an offset
+// strip across neighboring tiles, then draw each tile from scratch.
+// Both paths must agree, including changes of repair policy mid-row.
+static bool seam_check(Job j,FILE* out){
+    unsigned digest=17;
+    for(int n=0;n<8;n++){
+        j.mode=n<4?65:66;
+        unsigned word=n==5?0x2f81:n==6?0x0107:n==7?0xfeff:0;
+        if(!j.schedule.set(word,1))return false;
+        int t=word?j.schedule.part[0]:n+1;
+        for(int k=0;k<5;k++){
+            int x0=k==4?96:k&1?W-128:0;
+            int y0=k==4?96:k&2?(ny-1)*32:0,y1=low(y0+32,H);
+            EdgeCache shared;
+            for(int col=0;col<4;col++){
+                int x=x0+col*32;
+                int h=(n&1)?7:-17,v=(n&1)?-11:13;
+                Plan p{{h,v,0},{-5,6,0},n==1 || n==6,false,n==3};
+                if(n==0)p.main.y=0;
+                if(n==4)p.main.x=0;
+                Move side[4]={{8,-5,0},{8,-5,0},{-9,6,0},{-9,6,0}};
+                bool repair=bool(n&2)!=(col==3);
+                int mask=col<2?15:(n+4*k+col)&15;
+                auto paint=[&](EdgeCache& cache,int slot){
+                    Job copy=j;
+                    copy.dest=j.dest+slot*bytes;
+                    if(repair)seam<true,true>(copy,x,y0,y1,p,side,mask,0,t,cache,n>=4);
+                    else seam<true>(copy,x,y0,y1,p,side,mask,0,t,cache,n>=4);
+                };
+                EdgeCache cold;
+                paint(shared,0);paint(cold,1);
+                for(int i=y0;i<y1;i++){
+                    auto a=j.dest+i*pitch+x*4;
+                    if(memcmp(a,a+bytes,128))return false;
+                    digest=digest*16777619u^hash(a,128);
+                }
+            }
+        }
+    }
+    return fprintf(out,"seams %08x\n",digest)>0;
+}
+
 extern "C" int main(int argc,char** argv) {
     if(argc!=3)return 1;
 #ifdef __hexagon__
@@ -510,6 +552,23 @@ extern "C" int main(int argc,char** argv) {
         for(int i=0;i<32;i++){
             bool use=active[i] && (base[i] || (mode>=45 && !rival[i]));
             if((gate[i]>0)!=use)return 9;
+        }
+    }
+    // Exercise both half-strip orientations, including residuals
+    // exactly at the strict tests, with four identical weight bytes.
+    for(int y=0;y<32;y++){
+        alignas(128) int center[32],side[32],packed[32];
+        int costs[]={0,1,8,9,15,16,38,39,41,1020};
+        for(int x=0;x<32;x++){
+            center[x]=costs[x%10];side[x]=costs[y%10];
+        }
+        for(int local=0;local<=1;local++){
+            V a=*reinterpret_cast<V*>(center),b=*reinterpret_cast<V*>(side);
+            *reinterpret_cast<V*>(packed)=grid_weight(66,y,local,a,b);
+            for(int x=0;x<32;x++){
+                auto w=local?paired_weight(x,y,center[x],side[x]):steady_weight(x,y);
+                if(packed[x]!=w*0x01010101)return 23;
+            }
         }
     }
     for(int i=0;i<65536;i+=128){
@@ -572,6 +631,7 @@ extern "C" int main(int argc,char** argv) {
        !layer_check<3>(job,out) || !layer_check<3>(job,out,0xfe7f01ffu))return 17;
     if(!ramp_check(*s,a,out))return 19;
     if(fread(a,1,5*bytes,f)!=5*bytes)return 3;
+    if(!seam_check(job,out)){printf("strip cache mismatch\n");return 21;}
     memset(s,0,sizeof(State));
 #ifdef __hexagon__
     if(!choice_check<5>(job) || !choice_check<6>(job) || !choice_check<8>(job)){

@@ -185,6 +185,14 @@ When a wide turn bends a straight edge, the ideal source coordinate can move con
 
 The [worker](../bench/resident/adaptive/pipeline.h) temporarily uses midpoint scratch space for a bit map of fixed edges during the search. The camera work finishes before the same memory is reused. The [shared motion record](../bench/resident/adaptive/stack/README.md#record-format) retains the same layout. A different fit can change the vectors. The sampling and restoration steps only change the generated pixels.
 
+### Mode 66 local motion
+
+Two overlapping grids estimate motion on 32-pixel tiles. A boundary in one grid often passes through the interior of a tile in the other grid. [Mode 66](../bench/resident/adaptive/stagger.h) favors the prediction that crosses that boundary. Its nominal weight is 52/64 on the first pixel, 36/64 on the second and 32/64 farther in. Both predictions have equal spatial weight at a crossing.
+
+A match costing less than 16 gains another 4/64 if its rival costs more than twice as much plus eight. The exact-match check still applies. The [renderer](../bench/resident/adaptive/pipeline.h) uses this rule only when neither the camera nor line fit is valid and the local plan does not request a bracket. Camera projection, cut decisions and exported motion retain their earlier paths.
+
+On HVX the worker reuses clamped edge rows and [scores midpoint candidates](../bench/resident/adaptive/midpoint.h) together within a vector row. The [six desktop replays](progress/seams/README.md) measure image differences. Hardware timing remains open.
+
 ### Mode 65 camera and overlay checks
 
 * **Limited overlap.** During a steep turn the two inputs may share only a narrow strip. The [camera search](../bench/resident/adaptive/bank.h) can test support on a second, shifted sampling grid. Where too little of the frame overlaps, one good match is weak evidence. The fit has to explain visible samples on both grids.
@@ -271,6 +279,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 63 | Searches wider rolling turns and checks stationary edges near fixed graphics. | Run `oblique --wide`. Include continuous turns where earlier modes reported a cut. |
 | 64 | Varies fractional weights inside projected strips and checks short overlay edges. | Compare [OpenMW frames](progress/README.md#mode-64-on-openmw) and [all 32 grid offsets](progress/mode-64-study.md#tile-and-strip-boundaries). |
 | 65 | Checks a second grid on limited overlap and rejects duplicate fixed samples. | [Camera and overlay checks](#mode-65-camera-and-overlay-checks) |
+| 66 | Blends local motion at tile boundaries. | [Seam weights](#mode-66-local-motion) |
 
 ## 1080p memory schedule
 

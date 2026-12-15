@@ -24,7 +24,9 @@ def pack(root):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New .html file to create")
+    parser.add_argument("--seams", action="store_true", help="pack modes 65 and 66")
     args = parser.parse_args()
-    result = pack(Path(__file__).resolve().parent)
+    root = Path(__file__).resolve().parent
+    result = pack(root / "seams" if args.seams else root)
     with args.output.open("x", encoding="utf-8", newline="\n") as output:
         output.write(result)

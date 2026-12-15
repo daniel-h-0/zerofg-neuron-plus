@@ -58,7 +58,7 @@ struct Numbers {
     long long absolute=0,squared=0,edge=0,center=0;
     int large=0,different=0;
     void compare(const uint8_t* v,const uint8_t* ref,const uint8_t* base,
-                 bool local,const fixed::Overlay* overlay){
+                 bool local,const fixed::Overlay* overlay,const Work* blend){
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){
             int i=(y*W+x)*4,d=0,peak=0,changed=0;
             for(int c=0;c<3;c++){
@@ -72,6 +72,14 @@ struct Numbers {
             if(x>=3*W/8 && x<5*W/8)center+=d;
             large+=peak>=64;
             different+=changed!=0;
+            if(blend && changed){
+                const auto& w=*blend;
+                bool local=w.moving() && !w.job.cut && !w.camera.valid && !w.line.valid;
+                if(!local || w.plans->p[y/32][x/32].layers || w.plans->p[y/32][x/32].bracket){
+                    std::fprintf(stderr,"65/66 change outside local grid at %d,%d\n",x,y);
+                    std::abort();
+                }
+            }
             // With no global fit in either mode, the only new source
             // of changed pixels in 63 is the fixed display mask. The
             // extended halo is reserved for a full camera projection.
@@ -112,7 +120,7 @@ struct Renderer {
                     auto v=j.output(i);
                     auto r=base.data()+i*bytes;
                     if(mode==modes[0])std::memcpy(r,v,bytes);
-                    z.compare(v,first+(i+1)*bytes,r,local,w.overlay);
+                    z.compare(v,first+(i+1)*bytes,r,local,w.overlay,modes[0]==65 && mode==66?&w:nullptr);
                 }
                 char line[768];
                 auto& cam=w.camera;

@@ -42,18 +42,46 @@ constexpr int steady_weight(int x,int y){
     return (16-k)*corner_weight(x,y)+2*k;
 }
 
+// A motion estimate at a tile center has two neighboring estimates
+// from the staggered grid. At a seam, trust the grid that crosses it.
+// Taper over two pixels. At a crossing the two grids have equal weight.
+constexpr int seam_weight(int x,int y){
+    int dx=x<16?x:31-x,dy=y<16?y:31-y;
+    int a=dx<dy?dx:dy,b=15-(dx>dy?dx:dy);
+    int d=a<b?a:b;
+    int step=d==0?20:d==1?4:0;
+    return 32+(a<b?step:a>b?-step:0);
+}
+// Shift just four parts in 64 toward a much better match. The
+// absolute ceiling keeps two poor matches on the spatial blend.
+// Apply the exact-match gate separately, including tied exact hits.
+constexpr int paired_weight(int x,int y,int cost,int q){
+    int bias=(q<16 && cost>2*q+8)-(cost<16 && q>2*cost+8);
+    return seam_weight(x,y)+4*bias;
+}
+
 #ifdef __hexagon__
 struct alignas(128) Weights {
     int lane[16][32]{};
-    constexpr Weights(bool steady){
+    constexpr Weights(int (*weight)(int,int)){
         for(int y=0;y<16;y++)for(int x=0;x<32;x++)
-            lane[y][x]=(steady?steady_weight(x,y):16*corner_weight(x,y))*0x01010101;
+            lane[y][x]=weight(x,y)*0x01010101;
     }
     V get(int y) const {return *reinterpret_cast<const V*>(lane[y<16?y:31-y]);}
 };
-inline constexpr Weights weights{false},steady{true};
-inline V grid_weight(int mode,int y){
-    return (mode>=41?steady:weights).get(y);
+inline constexpr Weights weights{[](int x,int y){return 16*corner_weight(x,y);}};
+inline constexpr Weights steady{steady_weight},taper{seam_weight};
+inline V grid_weight(int mode,int y,bool adapt,V cost,V q){
+    if(!adapt)return (mode>=41?steady:weights).get(y);
+    auto prefer=[](V good,V other){
+        V limit=add(add(good,good),Q6_V_vsplat_R(8));
+        return Q6_Q_and_QQ(Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(16),good),
+                           Q6_Q_vcmp_gt_VwVw(other,limit));
+    };
+    V up=Q6_V_vsplat_R(0x04040404),down=Q6_V_vsplat_R(-0x04040404);
+    V shift=Q6_V_vmux_QVV(prefer(q,cost),up,Q6_V_vmux_QVV(prefer(cost,q),down,Q6_V_vzero()));
+    // Every byte stays between 8 and 56, with no cross-byte carry.
+    return add(taper.get(y),shift);
 }
 
 // Quarter interpolation rounded once. Truncate the inner average and
@@ -90,11 +118,11 @@ inline int protect_center(int rgb,int still,int d,int cost){
 #endif
 
 #ifdef __hexagon__
-// Bind the interpolation offsets once per strip. Keep the caller's
-// clamped sampler for trajectories that reach outside the picture.
+// Bind interpolation offsets once per strip. Switch to clamped
+// sampling when a trajectory reaches outside the picture.
 struct PhaseSource {
     int a,b,fx,fy;
-    bool limited;
+    bool limited,adapt=false;
     bool bind(Sample s,int y0,int y1){
         limited=false;
         a=s.ay*pitch+s.ax*4;
@@ -118,11 +146,11 @@ struct EdgeCache {
 inline V active_halves(int bits){
     return Q6_V_vmux_QVV(Q6_Q_vsetq_R(64),Q6_V_vsplat_R(-(bits&1)),Q6_V_vsplat_R(-((bits>>1)&1)));
 }
-inline V with_corner(int mode,V out,V still,V diff,V cost,const V* left,const V* right,int y,V active){
+inline V with_corner(int mode,V out,V still,V diff,V cost,const V* left,const V* right,int y,V active,bool adapt){
     V rgb=Q6_V_valign_VVR(right[y],left[y],64);
     V q=Q6_V_valign_VVR(right[y+32],left[y+32],64);
     rgb=protect_center(rgb,still,diff,q);
-    return mix_corner(out,rgb,grid_weight(mode,y),Q6_V_vand_VV(active,corner_gate(mode,cost,q)));
+    return mix_corner(out,rgb,grid_weight(mode,y,adapt,cost,q),Q6_V_vand_VV(active,corner_gate(mode,cost,q)));
 }
 // T=0 shares the two-grid cache with the fixed phases. Its runtime
 // phase comes from the output slot, also for both offset half-strips.
@@ -187,7 +215,7 @@ __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,
             V b=*reinterpret_cast<const V*>(j.b+at);
             V still=lerp(a,b,t),diff=sad(a,b);
             out=protect_center(out,still,diff,cost);
-            if(Fast || mask)out=with_corner(j.mode,out,still,diff,cost,left,right,yy,active[yy/16]);
+            if(Fast || mask)out=with_corner(j.mode,out,still,diff,cost,left,right,yy,active[yy/16],m.adapt);
             *reinterpret_cast<V*>(j.output(k)+at)=!Fast && m.limited?bracket(out,a,b):out;
         }
     }
@@ -204,17 +232,92 @@ inline void dispatch_rows(const Job& j,int x,int start,int stop,PhaseSource m,
         else paint_corner<T,false,false,Corner,Repair,Fast>(j,x,start,stop,m,alt,dual,left,right,mask,dst,k);
     }
 }
+// Near a picture boundary a fractional vertical step still has one
+// entire sampled row in common with the next step. Carry that row and
+// the minimum change across its horizontal footprint on each side.
+template<bool Repair>
+struct ClampedRows {
+    struct Row { V color,change; };
+    const Job& j;
+    Sample s;
+    Row a,b;
+    Row horizontal(const uint8_t* p,const uint8_t* q,int x,int y)const{
+        V l=strip(p,x,y),d=Q6_V_vzero();
+        if constexpr(Repair)d=sad(l,strip(q,x,y));
+        if(s.fx){
+            V r=strip(p,x+1,y);
+            if constexpr(Repair)d=Q6_Vw_vmin_VwVw(d,sad(r,strip(q,x+1,y)));
+            l=lerp(l,r,s.fx);
+        }
+        return {l,d};
+    }
+    ClampedRows(const Job& j,Sample s,int y):j(j),s(s){
+        if(s.fy){
+            a=horizontal(j.a,j.b,s.ax,y+s.ay);
+            b=horizontal(j.b,j.a,s.bx,y+s.by);
+        }
+    }
+    Row next(const uint8_t* p,const uint8_t* q,int x,int y,Row& previous){
+        Row r=horizontal(p,q,x,y+(s.fy!=0));
+        if(!s.fy)return r;
+        Row top=previous;
+        previous=r;
+        r.color=lerp(top.color,r.color,s.fy);
+        if constexpr(Repair)r.change=Q6_Vw_vmin_VwVw(top.change,r.change);
+        return r;
+    }
+    V predict(int y,int t,V& cost){
+        auto c=next(j.a,j.b,s.ax,y+s.ay,a);
+        auto d=next(j.b,j.a,s.bx,y+s.by,b);
+        cost=sad(c.color,d.color);
+        V out=grid_time(c.color,d.color,t,(Repair || j.mode>=38) && (s.fx||s.fy));
+        if constexpr(Repair){
+            // Coincident endpoints have equal change, so neither
+            // endpoint can qualify as the sole clean donor.
+            out=unobstructed(c.color,d.color,c.change,d.change,cost,out);
+        }
+        return out;
+    }
+};
+
+template<bool Repair>
+__attribute__((noinline)) inline void clamped_offset(const Job& j,int start,int end,Sample s,V* dst,int t){
+    ClampedRows<Repair> rows(j,s,start);
+    for(int y=start;y<end;y++){
+        V q;
+        dst[y-start]=rows.predict(y,t,q);
+        dst[y-start+32]=q;
+    }
+}
+
+template<bool Repair>
+__attribute__((noinline)) inline void clamped_tile(const Job& j,int x,int y0,int y1,Sample main,Sample second,
+                                   const Plan& p,int mask,int k,int t,const V* left,const V* right,bool adapt){
+    ClampedRows<Repair> rows(j,main,y0);
+    V active[]={active_halves(mask),active_halves(mask>>2)};
+    for(int y=y0;y<y1;y++){
+        V cost;
+        V out=rows.predict(y,t,cost);
+        if(p.dual){
+            V q;
+            V alt=predict<false>(j,second,y,t,q);
+            out=pick(out,alt,cost,q);
+        }
+        int at=y*pitch+x*4,h=(y-y0)/16;
+        V a=*reinterpret_cast<const V*>(j.a+at);
+        V b=*reinterpret_cast<const V*>(j.b+at);
+        V still=lerp(a,b,t),diff=sad(a,b);
+        out=protect_center(out,still,diff,cost);
+        if(mask&(3<<(2*h)))out=with_corner(j.mode,out,still,diff,cost,left,right,y-y0,active[h],adapt);
+        *reinterpret_cast<V*>(j.output(k)+at)=p.bracket?bracket(out,a,b):out;
+    }
+}
 template<int T,bool Repair>
 __attribute__((noinline)) inline void offset_rows(const Job& j,int x,int start,int end,Sample s,V* dst,int k){
     const int t=T?T:j.schedule.part[k];
     PhaseSource m;
     if(unsigned(x)>W-32 || !m.bind(s,start,end)){
-        for(int y=start;y<end;y++){
-            V q;
-            V p=trajectory<Repair>(j,s,y,t,q);
-            dst[y-start]=p;
-            dst[y-start+32]=q;
-        }
+        clamped_offset<Repair>(j,start,end,s,dst,t);
         return;
     }
     if(s.ax==x && s.bx==x && !s.ay && !s.by && !s.fx && !s.fy){
@@ -229,13 +332,14 @@ __attribute__((noinline)) inline void offset_rows(const Job& j,int x,int start,i
     dispatch_rows<T,true,Repair>(j,x,start,end,m,{},false,nullptr,nullptr,0,dst,k);
 }
 template<int T,bool Repair>
-inline bool interior_cache(const Job& j,int x,int y0,int y1,Sample main,Sample second,const Plan& p,
-                          const Sample* side,int mask,int k,EdgeCache& cache){
+inline void corner_rows(const Job& j,int x,int y0,int y1,Sample main,Sample second,const Plan& p,
+                          const Sample* side,int mask,int k,EdgeCache& cache,bool adapt){
     const int t=T?T:j.schedule.part[k];
     PhaseSource m;
     Interior alt{};
-    if(!m.bind(main,y0,y1) || (p.dual && !alt.bind(second,y0,y1)))return false;
+    bool outside=!m.bind(main,y0,y1) || (p.dual && !alt.bind(second,y0,y1));
     m.limited=p.bracket;
+    m.adapt=adapt;
     int idx=(x/32)&1;
     for(int h=0;h<2;h++){
         int start=y0+h*16,stop=low(start+16,y1);
@@ -258,7 +362,9 @@ inline bool interior_cache(const Job& j,int x,int y0,int y1,Sample main,Sample s
         }
         cache.valid[h]=(bits&2)?key+32:-2;
     }
-    if(!p.dual && !p.main.x && !p.main.y){
+    if(outside){
+        clamped_tile<Repair>(j,x,y0,y1,main,second,p,mask,k,t,cache.pixels[idx],cache.pixels[idx^1],adapt);
+    }else if(!p.dual && !p.main.x && !p.main.y){
         // The main prediction and stationary samples coincide. Its
         // disagreement still gates the shifted grid's contribution.
         for(int h=0;h<2;h++){
@@ -270,7 +376,7 @@ inline bool interior_cache(const Job& j,int x,int y0,int y1,Sample main,Sample s
                 V out=lerp(a,b,t);
                 if(bits){
                     V diff=sad(a,b);
-                    out=with_corner(j.mode,out,out,diff,diff,cache.pixels[idx],cache.pixels[idx^1],y-y0,use);
+                    out=with_corner(j.mode,out,out,diff,diff,cache.pixels[idx],cache.pixels[idx^1],y-y0,use,adapt);
                     if(p.bracket)out=bracket(out,a,b);
                 }
                 *reinterpret_cast<V*>(j.output(k)+at)=out;
@@ -282,13 +388,12 @@ inline bool interior_cache(const Job& j,int x,int y0,int y1,Sample main,Sample s
         // the per-row interpolation loop.
         dispatch_rows<T,false,false,true>(j,x,y0,y1,m,{},false,cache.pixels[idx],cache.pixels[idx^1],mask,nullptr,k);
     }else dispatch_rows<T,false,Repair>(j,x,y0,y1,m,alt,p.dual,cache.pixels[idx],cache.pixels[idx^1],mask,nullptr,k);
-    return true;
 }
 template<bool Repair>
-inline bool interior_corner(const Job& j,int x,int y0,int y1,Sample main,Sample second,const Plan& p,
-                            const Sample* side,int mask,int k,int t,EdgeCache& cache){
+inline void draw_corner(const Job& j,int x,int y0,int y1,Sample main,Sample second,const Plan& p,
+                            const Sample* side,int mask,int k,int t,EdgeCache& cache,bool adapt){
     auto run=[&](auto tag){
-        return interior_cache<decltype(tag)::value,Repair>(j,x,y0,y1,main,second,p,side,mask,k,cache);
+        corner_rows<decltype(tag)::value,Repair>(j,x,y0,y1,main,second,p,side,mask,k,cache,adapt);
     };
     switch(t){
     case 1:return run(std::integral_constant<int,1>{});
@@ -305,43 +410,18 @@ struct EdgeCache {};
 
 template<bool Smooth,bool Repair=false>
 inline void seam(const Job& j,int x,int y0,int y1,const Plan& p,
-                 const Move* other,int mask,int k,int t,[[maybe_unused]] EdgeCache& cache){
+                 const Move* other,int mask,int k,int t,[[maybe_unused]] EdgeCache& cache,bool local=false){
+    bool adapt=local && !p.bracket;
     Sample main=location<true>(x,t,p.main),second=location<false>(x,t,p.second);
     Sample side[4]{};
     for(int d=0;d<4;d++)if(mask&(1<<d))side[d]=location<Smooth>(x,t,other[d]);
 #ifdef __hexagon__
-    if(interior_corner<Repair>(j,x,y0,y1,main,second,p,side,mask,k,t,cache))return;
-#endif
+    draw_corner<Repair>(j,x,y0,y1,main,second,p,side,mask,k,t,cache,adapt);
+#else
     for(int y=y0;y<y1;y++){
         int at=y*pitch+4*x;
         int dy=y-y0,h=dy>=16?2:0;
         auto dst=j.output(k)+at;
-#ifdef __hexagon__
-        V a=*reinterpret_cast<const V*>(j.a+at);
-        V b=*reinterpret_cast<const V*>(j.b+at);
-        V d=sad(a,b),s=lerp(a,b,t),cost;
-        V m=trajectory<Repair>(j,main,y,t,cost);
-        if(p.dual){
-            V q;
-            V alt=predict<false>(j,second,y,t,q);
-            m=pick(m,alt,cost,q);
-        }
-        m=protect_center(m,s,d,cost);
-        if(mask&(3<<h)){
-            auto candidate=[&](int i,V& q){
-                if(!(mask&(1<<i))){q=cost;return m;}
-                V alt=trajectory<Repair>(j,side[i],y,t,q);
-                return protect_center(alt,s,d,q);
-            };
-            V lq,rq;
-            auto left=candidate(h,lq),right=candidate(h+1,rq);
-            auto first=Q6_Q_vsetq_R(64);
-            V q=Q6_V_vmux_QVV(first,lq,rq);
-            m=mix_corner(m,Q6_V_vmux_QVV(first,left,right),grid_weight(j.mode,dy),
-                         corner_gate(j.mode,cost,q));
-        }
-        *reinterpret_cast<V*>(dst)=p.bracket?bracket(m,a,b):m;
-#else
         Pixels one,two,adjacent[2];
         trajectory<Repair>(j,main,y,t,one);
         if(p.dual)predict(j,second,y,t,two);
@@ -354,7 +434,8 @@ inline void seam(const Job& j,int x,int y0,int y1,const Plan& p,
             int r=own.cost[i],z=i>=16;
             int v=0;
             if((mask&(1<<(h+z))) && (r || (j.mode>=45 && !adjacent[z].cost[i])))
-                v=j.mode>=41?steady_weight(i,dy):16*corner_weight(i,dy);
+                v=adapt?paired_weight(i,dy,r,adjacent[z].cost[i]):
+                  j.mode>=41?steady_weight(i,dy):16*corner_weight(i,dy);
             for(int c=0;c<4;c++){
                 int s=lerp(j.a[off+c],j.b[off+c],t);
                 int a=protect_center(own.rgba[i][c],s,d,r);
@@ -366,8 +447,8 @@ inline void seam(const Job& j,int x,int y0,int y1,const Plan& p,
                 dst[4*i+c]=uint8_t(a);
             }
         }
-#endif
     }
+#endif
 }
 // Two horizontal background speeds can win a large neighborhood even
 // when a smaller object has strong vertical motion. A local estimate can
@@ -548,7 +629,7 @@ inline bool supported_layer(const Job& j,int i,int row,const Plan& p){
 }
 
 template<int Count>
-inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0,int pan=0){
+inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0,int pan=0,bool local=false){
     int row=task/(nx/group),i0=(task%(nx/group))*group;
     int y0=row*32-j.first_row,y1=low(H-j.first_row,y0+32);
     // Private to this task. There is no dependency between workers.
@@ -590,9 +671,9 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned 
             j.mode==39 && stationary_edge(j,i*32,y0,y1);
         for(int k=0;k<Count;k++){
             int t=phase(j,Count,k);
-            if(repair)seam<true,true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k]);
-            else if(j.mode==33)seam<false>(j,i*32,y0,y1,p,other,mask,k,t,cache[k]);
-            else seam<true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k]);
+            if(repair)seam<true,true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k],local);
+            else if(j.mode==33)seam<false>(j,i*32,y0,y1,p,other,mask,k,t,cache[k],local);
+            else seam<true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k],local);
         }
     }
     if(j.mode>=46)fixed::restore<Count>(j,plans.middle.panels[row][i0/Midpoints::width],i0,y0,skip);

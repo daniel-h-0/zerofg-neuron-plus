@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark"><link rel="icon" href="data:,"><title>ZeroFG Neuron+ · Mode 66</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101415;color:#edf0eb;font:16px/1.48 system-ui,sans-serif;--a:#7ce4c6;--m:#a3b1b3}
+main{max-width:880px;margin:auto;padding:20px clamp(14px,4vw,40px) 32px}
+header,nav,.ends,.mode{display:flex;align-items:center;gap:8px}header,.ends{justify-content:space-between}
+header{font-weight:750;padding-bottom:14px;border-bottom:1px solid #334144}b{color:var(--a)}small,footer,.ends,.meta{color:var(--m);font-size:13px}small,.meta{font:12px/1.6 ui-monospace,monospace;letter-spacing:.04em}
+h1{font-size:clamp(24px,5vw,36px);line-height:1.1;margin:18px 0 6px;letter-spacing:-.035em}
+button,select{min-height:44px;padding:7px 12px;border:1px solid #405052;background:#1b2325;color:inherit;border-radius:8px;font:600 14px system-ui;cursor:pointer}
+button:hover,select:hover{border-color:var(--a)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+nav{margin:14px 0}nav button{font-size:20px;min-width:44px}select{flex:1;min-width:0;font-size:16px}
+#stage{position:relative;aspect-ratio:2;touch-action:pan-y;cursor:ew-resize;overflow:hidden;background:#000;--at:50%}
+img{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
+#layer{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--at)) 0 0)}
+#line{position:absolute;left:var(--at);top:0;bottom:0;border-left:1px solid white;box-shadow:0 0 2px #111}
+#stage.single #line{display:none}#stage.single{cursor:auto}
+input{display:block;width:100%;margin:0;accent-color:var(--a);height:34px;cursor:ew-resize}
+.mode{gap:6px;margin:10px 0}.mode button{flex:1;padding:6px 2px;font-size:clamp(12px,3vw,15px)}
+[aria-pressed=true]{background:var(--a);border-color:var(--a);color:#101415}
+.ends{font-variant-numeric:tabular-nums}.ends span:last-child{text-align:right;color:var(--a)}
+p{margin:12px 0}footer{border-top:1px solid #334144;margin-top:18px;padding-top:14px}
+#pair{display:grid;grid-template-columns:repeat(3,1fr)}
+@media(max-width:570px){#pair{grid-template-columns:repeat(2,1fr)}}
+#stage.changed{isolation:isolate;filter:brightness(8)}
+#stage.changed #layer{clip-path:none}#stage.changed #a{mix-blend-mode:difference}
+[aria-label="View"] button{min-width:0;overflow-wrap:anywhere}
+@media(max-width:480px){[aria-label="View"]{display:grid;grid-template-columns:repeat(5,1fr)}}
+#heading{display:flex;align-items:center;gap:8px;justify-content:space-between}
+h1{font-size:clamp(21px,4vw,31px);margin:2px 0 6px}
+#zoom{white-space:nowrap;min-width:88px}#zoom[aria-pressed=true]{background:#7ce4c6}
+#stage.zoom img{width:400%;height:400%;left:var(--l);top:var(--t)}
+#mark{display:none;pointer-events:none;position:absolute;left:var(--u);top:var(--v);width:calc(100% / 48);height:calc(100% / 24);outline:1px solid #fff;box-shadow:0 0 0 2px #000}
+#stage.zoom:not(.changed) #mark{display:block}
+#readout{font:12px/1.5 ui-monospace,monospace;padding:9px 0;color:var(--m)}
+#readout div{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:3px}
+#readout span{color:#edf0eb}#readout strong{display:block;font-weight:500;color:var(--a)}
+@media(max-width:450px){#readout{font-size:11px}#frames button{font-size:13px}.meta{letter-spacing:0}}
+</style></head><body><main>
+<header><b>Neuron+</b><small>OPENMW · 720P</small></header>
+<nav><button id="prev" aria-label="Previous scene">←</button><select aria-label="Scene" id="list"></select><button id="next" aria-label="Next scene">→</button></nav>
+<div id="heading"><h1 id="title"></h1><button id="zoom" type="button" aria-pressed="false">4× zoom</button></div><div class="meta" id="meta"></div>
+<div class="mode" role="group" aria-label="View"><button>Wipe</button><button id="left"></button><button id="right"></button><button>Reference</button><button title="Absolute RGB difference between the two outputs, amplified eight times">Δ ×8</button></div>
+<div id="stage"><img id="b" alt=""><div id="layer"><img id="a" alt=""></div><img hidden id="gt" alt=""><div id="line"></div><div id="mark"></div></div>
+<input id="split" aria-label="Left image share" type="range" max="100" value="50">
+<div class="ends" id="scores"></div>
+<div id="readout" hidden></div>
+<div class="mode" id="frames" role="group" aria-label="Frame"></div>
+<p id="caption" aria-live="polite"></p>
+<footer>Drag the divider or select a single image. Each group shows three successive generated frames at 4×. The reference is the withheld 720p game frame. The two modes use the same endpoints. These are desktop replays. Use 4× zoom for RGB values at the outlined pixel. Scores show mean absolute RGB error over the full 192 × 96 crop, on a 0–255 scale. Lower is better. Δ ×8 amplifies the absolute RGB difference between outputs. Black means they agree. Frame numbers start at zero.</footer>
+</main><script>
+const rows=[
+  {
+    "name": "Wheel · 4× · 720p · Lower local error",
+    "head": "Lower local error",
+    "info": "Wheel · 4× · 720p",
+    "sequence": [
+      {
+        "frame": 17,
+        "meta": "Wheel · 4× · 720p · frame 17",
+        "files": [
+          "wheel4-gain-17-65.png",
+          "wheel4-gain-17-66.png",
+          "wheel4-gain-17-truth.png"
+        ],
+        "errors": [
+          29.5644,
+          29.3867
+        ],
+        "x": 572,
+        "y": 303,
+        "point": [
+          44,
+          87
+        ],
+        "rgb": [
+          [
+            28,
+            34,
+            43
+          ],
+          [
+            23,
+            27,
+            34
+          ],
+          [
+            18,
+            21,
+            24
+          ]
+        ]
+      },
+      {
+        "frame": 18,
+        "meta": "Wheel · 4× · 720p · frame 18",
+        "files": [
+          "wheel4-gain-18-65.png",
+          "wheel4-gain-18-66.png",
+          "wheel4-gain-18-truth.png"
+        ],
+        "errors": [
+          32.4017,
+          32.1022
+        ],
+        "x": 572,
+        "y": 303,
+        "point": [
+          44,
+          87
+        ],
+        "rgb": [
+          [
+            62,
+            74,
+            92
+          ],
+          [
+            36,
+            42,
+            51
+          ],
+          [
+            19,
+            22,
+            26
+          ]
+        ]
+      },
+      {
+        "frame": 19,
+        "meta": "Wheel · 4× · 720p · frame 19",
+        "files": [
+          "wheel4-gain-19-65.png",
+          "wheel4-gain-19-66.png",
+          "wheel4-gain-19-truth.png"
+        ],
+        "errors": [
+          32.5026,
+          32.4344
+        ],
+        "x": 572,
+        "y": 303,
+        "point": [
+          44,
+          87
+        ],
+        "rgb": [
+          [
+            117,
+            134,
+            162
+          ],
+          [
+            121,
+            140,
+            170
+          ],
+          [
+            157,
+            189,
+            236
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Wheel · 4× · 720p · Higher local error",
+    "head": "Higher local error",
+    "info": "Wheel · 4× · 720p",
+    "sequence": [
+      {
+        "frame": 1,
+        "meta": "Wheel · 4× · 720p · frame 1",
+        "files": [
+          "wheel4-loss-1-65.png",
+          "wheel4-loss-1-66.png",
+          "wheel4-loss-1-truth.png"
+        ],
+        "errors": [
+          61.2215,
+          61.1603
+        ],
+        "x": 557,
+        "y": 383,
+        "point": [
+          157,
+          23
+        ],
+        "rgb": [
+          [
+            107,
+            114,
+            121
+          ],
+          [
+            94,
+            99,
+            103
+          ],
+          [
+            206,
+            227,
+            255
+          ]
+        ]
+      },
+      {
+        "frame": 2,
+        "meta": "Wheel · 4× · 720p · frame 2",
+        "files": [
+          "wheel4-loss-2-65.png",
+          "wheel4-loss-2-66.png",
+          "wheel4-loss-2-truth.png"
+        ],
+        "errors": [
+          57.6787,
+          57.9685
+        ],
+        "x": 557,
+        "y": 383,
+        "point": [
+          157,
+          23
+        ],
+        "rgb": [
+          [
+            67,
+            74,
+            81
+          ],
+          [
+            41,
+            45,
+            49
+          ],
+          [
+            206,
+            227,
+            255
+          ]
+        ]
+      },
+      {
+        "frame": 3,
+        "meta": "Wheel · 4× · 720p · frame 3",
+        "files": [
+          "wheel4-loss-3-65.png",
+          "wheel4-loss-3-66.png",
+          "wheel4-loss-3-truth.png"
+        ],
+        "errors": [
+          40.3701,
+          40.3801
+        ],
+        "x": 557,
+        "y": 383,
+        "point": [
+          157,
+          23
+        ],
+        "rgb": [
+          [
+            33,
+            37,
+            42
+          ],
+          [
+            27,
+            30,
+            34
+          ],
+          [
+            204,
+            224,
+            251
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Heel · 4× · 720p · Lower local error",
+    "head": "Lower local error",
+    "info": "Heel · 4× · 720p",
+    "sequence": [
+      {
+        "frame": 1,
+        "meta": "Heel · 4× · 720p · frame 1",
+        "files": [
+          "heel4-gain-1-65.png",
+          "heel4-gain-1-66.png",
+          "heel4-gain-1-truth.png"
+        ],
+        "errors": [
+          11.0811,
+          10.9982
+        ],
+        "x": 479,
+        "y": 429,
+        "point": [
+          15,
+          85
+        ],
+        "rgb": [
+          [
+            183,
+            189,
+            213
+          ],
+          [
+            193,
+            198,
+            219
+          ],
+          [
+            178,
+            191,
+            229
+          ]
+        ]
+      },
+      {
+        "frame": 2,
+        "meta": "Heel · 4× · 720p · frame 2",
+        "files": [
+          "heel4-gain-2-65.png",
+          "heel4-gain-2-66.png",
+          "heel4-gain-2-truth.png"
+        ],
+        "errors": [
+          14.931,
+          14.7171
+        ],
+        "x": 479,
+        "y": 429,
+        "point": [
+          15,
+          85
+        ],
+        "rgb": [
+          [
+            150,
+            159,
+            181
+          ],
+          [
+            173,
+            184,
+            212
+          ],
+          [
+            197,
+            203,
+            225
+          ]
+        ]
+      },
+      {
+        "frame": 3,
+        "meta": "Heel · 4× · 720p · frame 3",
+        "files": [
+          "heel4-gain-3-65.png",
+          "heel4-gain-3-66.png",
+          "heel4-gain-3-truth.png"
+        ],
+        "errors": [
+          17.5714,
+          17.5652
+        ],
+        "x": 479,
+        "y": 429,
+        "point": [
+          15,
+          85
+        ],
+        "rgb": [
+          [
+            96,
+            98,
+            106
+          ],
+          [
+            101,
+            103,
+            112
+          ],
+          [
+            178,
+            192,
+            232
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Heel · 4× · 720p · Higher local error",
+    "head": "Higher local error",
+    "info": "Heel · 4× · 720p",
+    "sequence": [
+      {
+        "frame": 2,
+        "meta": "Heel · 4× · 720p · frame 2",
+        "files": [
+          "heel4-loss-2-65.png",
+          "heel4-loss-2-66.png",
+          "heel4-loss-2-truth.png"
+        ],
+        "errors": [
+          17.2208,
+          17.2596
+        ],
+        "x": 463,
+        "y": 386,
+        "point": [
+          135,
+          90
+        ],
+        "rgb": [
+          [
+            170,
+            173,
+            192
+          ],
+          [
+            165,
+            168,
+            185
+          ],
+          [
+            221,
+            220,
+            234
+          ]
+        ]
+      },
+      {
+        "frame": 3,
+        "meta": "Heel · 4× · 720p · frame 3",
+        "files": [
+          "heel4-loss-3-65.png",
+          "heel4-loss-3-66.png",
+          "heel4-loss-3-truth.png"
+        ],
+        "errors": [
+          14.9356,
+          15.0146
+        ],
+        "x": 463,
+        "y": 386,
+        "point": [
+          135,
+          90
+        ],
+        "rgb": [
+          [
+            150,
+            152,
+            169
+          ],
+          [
+            142,
+            143,
+            157
+          ],
+          [
+            187,
+            196,
+            230
+          ]
+        ]
+      },
+      {
+        "frame": 5,
+        "meta": "Heel · 4× · 720p · frame 5",
+        "files": [
+          "heel4-loss-5-65.png",
+          "heel4-loss-5-66.png",
+          "heel4-loss-5-truth.png"
+        ],
+        "errors": [
+          20.9153,
+          20.9153
+        ],
+        "x": 463,
+        "y": 386,
+        "point": [
+          135,
+          90
+        ],
+        "rgb": [
+          [
+            99,
+            99,
+            105
+          ],
+          [
+            99,
+            99,
+            105
+          ],
+          [
+            83,
+            82,
+            88
+          ]
+        ]
+      }
+    ]
+  }
+];
+const $=id=>document.getElementById(id), buttons=[...document.querySelectorAll('#meta + .mode button')],list=$('list'),slider=$('split'),stage=$('stage');
+
+let view=0,grab=false,current=1;
+rows.forEach((r,i)=>list.add(new Option((i+1)+' / '+rows.length+'   '+r.name,i)));
+function show(k){
+ view=k;buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)));
+ stage.classList.toggle('single',k!==0);stage.classList.toggle('changed',k===4);
+ $('gt').hidden=k!==3;$('a').hidden=k===2||k===3;$('b').hidden=k===1||k===3;
+ stage.style.setProperty('--at',(k===1?100:slider.value)+'%');
+}
+const comparisons=[[0,1,'Mode 65','Mode 66']];
+function inspect(f,labels){
+ const [x,y]=f.point;
+ const l=Math.max(0,Math.min(144,x-24)), t=Math.max(0,Math.min(72,y-12));
+ stage.style.setProperty('--l',(-100*l/48)+'%');
+ stage.style.setProperty('--t',(-100*t/24)+'%');
+ stage.style.setProperty('--u',(100*(x-l)/48)+'%');
+ stage.style.setProperty('--v',(100*(y-t)/24)+'%');
+ const values=document.createElement('div');
+ labels.forEach((label,k)=>{
+  const value=document.createElement('span'), tag=document.createElement('strong');
+  tag.textContent=label;
+  value.append(tag,f.rgb[k].join(' '));values.append(value);
+ });
+ $('readout').replaceChildren('RGB at ('+f.x+', '+f.y+')',values);
+}
+$('zoom').onclick=()=>{
+ const zoomed=stage.classList.toggle('zoom');
+ $('zoom').setAttribute('aria-pressed',String(zoomed));
+ $('readout').hidden=!zoomed;
+};
+function frame(r,j){
+ current=j;
+ const f=r.sequence[j];$('meta').textContent=f.meta;
+ [...$('frames').children].forEach((button,k)=>button.setAttribute('aria-pressed',String(k===j)));
+ const [a,b,left,right]=comparisons[0];
+ const labels=[left,right,'Reference'];
+ inspect(f,labels);
+ const files=[f.files[a],f.files[b],f.files[2]];
+ $('left').textContent=labels[0];$('right').textContent=labels[1];
+ ['a','b','gt'].forEach((id,k)=>{$(id).src=files[k];$(id).alt=r.name+' · '+labels[k]+', frame '+f.frame});
+ $('scores').replaceChildren(...labels.slice(0,2).map((x,k)=>{let s=document.createElement('span');s.textContent=x+'  ·  '+f.errors[k?b:a].toFixed(4);return s}));
+ const delta=f.errors[b]-f.errors[a];
+ $('caption').textContent=Math.abs(delta)<.00005 ? 'The two mean errors agree to four decimal places.' :
+   'Mean RGB error '+(delta<0?'fell':'rose')+' by '+Math.abs(delta).toFixed(4)+' levels in this crop.';
+}
+function load(i){
+ list.selectedIndex=(i+rows.length)%rows.length;const r=rows[list.selectedIndex];
+ $('title').textContent=r.head;
+ $('frames').replaceChildren(...r.sequence.map((f,j)=>{let b=document.createElement('button');b.textContent='Frame '+f.frame;b.onclick=()=>frame(r,j);return b}));
+ frame(r,1);
+ slider.value=i===0?47:50;show(0);
+}
+buttons.forEach((b,i)=>b.onclick=()=>show(i));slider.oninput=()=>show(0);
+list.onchange=()=>load(list.selectedIndex);$('prev').onclick=()=>load(list.selectedIndex-1);$('next').onclick=()=>load(list.selectedIndex+1);
+function drag(e){let box=stage.getBoundingClientRect();slider.value=100*(e.clientX-box.left)/box.width;show(0)}
+stage.onpointerdown=e=>{if(view===0){grab=true;stage.setPointerCapture(e.pointerId);drag(e)}};
+stage.onpointermove=e=>{if(grab)drag(e)};stage.onlostpointercapture=()=>{grab=false};load(0)
+</script></body></html>
