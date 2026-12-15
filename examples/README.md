@@ -196,6 +196,17 @@ done
 
 Use `--quick` for four pairs. The full sweep has 144 pairs and 288 generated frames per mode at each height. It covers eight horizontal fields of view from 36° through 164°, six screen directions and three turn amounts. The `mrad` column gives the requested half-angle in milliradians. The renderer reduces it for long focal lengths. The gap cycles through 2, 3 and 4. Each direction always uses the same gap in the default sweep. Pass `--all-gaps` to render every direction at every factor, giving 864 frames per mode and height.
 
+To compare modes 60 and 61 on larger rotations, run the same binaries with `--stress`. This independent sweep uses 180 pairs per height, a fixed overlay on every fourth pair and 360 output frames per mode. The focal-length and angle convention above still applies. The other invocations continue to compare modes 59 and 60.
+
+```sh
+for h in 720 1080
+do
+    "build/oblique$h" --stress > "build/large$h.csv"
+done
+```
+
+See [large turns](../RESULTS.md#mode-61-on-large-turns) for scores and limitations.
+
 Read `rgb_sum` as a sum of absolute RGB errors. Divide by three times the number of pixels in the frame for mean error on the 0–255 scale. On rows with `meter=1`, divide `region_sum` by `3 * 320 * 80` for the rectangle alone. It includes the background seen through the meter. Compare the `cut` and `projected` flags before interpreting a change in error. A cut on this continuous scene is always a false alarm. `mask` indicates that the worker used its screen-space overlay map.
 
 See [the results and limitations](../RESULTS.md#mode-60-on-diagonal-turns). The turns are a development test. Flat scrolling, camera translation and moving objects need their own controls.

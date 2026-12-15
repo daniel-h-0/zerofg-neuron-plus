@@ -10,7 +10,7 @@
 
 The estimator uses integer patch matching and explicit motion and visibility decisions. Modes 50 and up can [fit a camera turn](docs/algorithm.md#recognizing-a-turn) using floating point math. Mode 53 also checks for [integer scrolling](docs/algorithm.md#scrolling-and-large-turns). Mode 54 extends the search for fast turns. Mode 55 adds a local motion hint for scrolling scenes with parallax or compression. Mode 56 lets a small moving object challenge both background votes when they miss it. Mode 57 checks whether competing motions come from different copies of the same texture. Mode 58 [fits steep turns](docs/algorithm.md#steep-turns-and-narrow-lenses) and uses finer strips where the projection changes quickly. Mode 59 [recovers a falling foreground](examples/README.md#follow-a-falling-object) when both layer votes follow horizontal scenery. Mode 60 [fits diagonal turns](docs/algorithm.md#diagonal-turns-and-overlays) and protects stationary overlays.
 
-Mode 61 [separates exact scrolling from display timing](docs/algorithm.md#scrolling-and-large-turns). A change in the requested output times can no longer exclude an integer shift from the search.
+Mode 61 [separates exact scrolling from display timing](docs/algorithm.md#scrolling-and-large-turns). A change in the requested output times can no longer exclude an integer shift from the search. It also [tracks larger diagonal turns](docs/algorithm.md#large-diagonal-turns), including turns behind a fixed reticle.
 
 Modes 56 through 61 are opt-in experiments with desktop and simulator checks only. Use matching client and worker builds. No trained weights are required. ReallyZero is the GPU reference for comparisons. The current code is an experimental backend and test harness for collaborators.
 

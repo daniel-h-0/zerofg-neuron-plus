@@ -116,12 +116,18 @@ struct Project {
             return t*16*correction/(denominator>.25f?denominator:.25f);
         }
         float rate(float t)const{return multiply(t,k,theta2);}
+        Offset travel(int base,View::Model::Interval t)const{
+            float den=1-k*t.along;
+            float r=16*t.along/(den>.25f?den:.25f);
+            return {base,nearest(r*(u+t.across*du)),nearest(r*(v+t.across*dv))};
+        }
         Offset tap(int base,float t)const{
             if(model.shape==View::Model::Panini || model.shape==View::Model::Equidistant){
                 float a,b;
                 model.at(x+t*u/W,y+t*v/W,a,b);
                 return {base,nearest(t*16*a),nearest(t*16*b)};
             }
+            if(model.rotation.bend)return travel(base,model.rotation.at(t));
             float r=rate(t);
             return {base,nearest(r*(u+t*du)),nearest(r*(v+t*dv))};
         }
@@ -655,16 +661,20 @@ struct Project {
             }
         }
     }
+    struct Times { View::Model::Interval a,b; };
     void strip_pair(const Job& window,const Job* source,int count,int x,int y,
-                    int end,int height,bool narrow,bool full,bool quarter=false) const{
+                    int end,int height,bool narrow,bool full,bool quarter=false,
+                    const Times* angles=nullptr) const{
         float cy=coord(y+height/2-H/2);
         Step left{coord(x+(narrow?8:16)-W/2),cy,view.model};
         Step right=narrow?Step{coord(x+24-W/2),cy,view.model}:left;
         for(int slot=0;slot<count;slot++){
             float t=window.schedule.time(count,slot);
             int part=phase(window,count,slot);
-            auto a=left.tap(x,-t),b=left.tap(x,1-t);
-            auto c=narrow?right.tap(x,-t):a,d=narrow?right.tap(x,1-t):b;
+            auto a=angles?left.travel(x,angles[slot].a):left.tap(x,-t);
+            auto b=angles?left.travel(x,angles[slot].b):left.tap(x,1-t);
+            auto c=!narrow?a:angles?right.travel(x,angles[slot].a):right.tap(x,-t);
+            auto d=!narrow?b:angles?right.travel(x,angles[slot].b):right.tap(x,1-t);
             if(quarter){
                 four(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
                 continue;
@@ -741,6 +751,14 @@ struct Project {
         int row=k/(nx/group),i0=k%(nx/group)*group;
         unsigned done=0;
         PitchSteps steps;
+        Times times[outputs];
+        const auto& turn=view.model.rotation;
+        if(turn.bend){
+            for(int slot=0;slot<count;slot++){
+                float t=window.schedule.time(count,slot);
+                times[slot]={turn.at(-t),turn.at(1-t)};
+            }
+        }
         for(int i=i0;i<i0+group;i++){
             int x=i*32,y=row*32;
             if(plans && !use(window,plans->p[row][i],x,y))continue;
@@ -772,7 +790,7 @@ struct Project {
                 }
                 for(int v=y;v<end;v+=grid.height){
                     int h=low(grid.height,end-v);
-                    strip_pair(window,source,count,x,v,v+h,h,grid.width<32,true,grid.width==8);
+                    strip_pair(window,source,count,x,v,v+h,h,grid.width<32,true,grid.width==8,turn.bend?times:nullptr);
                 }
                 continue;
             }
@@ -780,7 +798,7 @@ struct Project {
             float rate=32.f/W*(absf(p[2]+2*p[4]*cx+p[5]*cy)+absf(p[3]+p[4]*cy));
             int height=rate>=1?8:16;
             for(int v=y;v<end;v+=height)
-                strip_pair(window,source,count,x,v,low(v+height,end),height,rate>.70f,!plans);
+                strip_pair(window,source,count,x,v,low(v+height,end),height,rate>.70f,!plans,false,turn.bend?times:nullptr);
         }
         return done;
     }

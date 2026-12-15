@@ -91,6 +91,29 @@ static void translate(int dx,int dy,int factor,bool hud,bool reuse,int mode=53,u
     }));
     assert(expected==seen && !j.first_row && j.dest==plane(seen));
 }
+static void neighboring_shift(){
+    Pixels32 a(size),b(size);
+    auto st=std::make_unique<State>();
+    Job j{st.get(),plane(a),plane(b),nullptr,0,61,2,false};
+    for(int sign:{-1,1})for(int mismatches:{0,1}){
+        int dx=sign*46,near=sign*45;
+        make(a,0,0);make(b,dx,0);
+        Scroll::Search scan{j,4};
+        // The shorter neighbor ties or comes within the allowance on
+        // the ten narrow strips. Only dx matches on the rest of the map.
+        for(int k=0;k<10;k++){
+            int p=scan.probe(k)/4;
+            for(int i=-1;i<=32;i++)a[p+i]=b[p+dx+i]=0xff116655;
+            if(k<mismatches)b[p+dx+(sign>0?-1:32)]=0xffe1eeff;
+        }
+        assert(scan.score(4*dx)==0);
+        assert(scan.score(4*near)>0 || !mismatches);
+        assert(scan.score(4*near)<2200 && !scan.verify(near,0));
+        scan.hits[0].n=1;
+        scan.hits[0].group[0]={low(dx,near),0,3u};
+        assert(scan.rigid() && scan.best.x==dx && !scan.best.y);
+    }
+}
 static void decisions(){
     Pixels32 a(size),b(size),out(3*size);
     make(a,0,0);make(b,-24,0);
@@ -139,6 +162,7 @@ static void decisions(){
 }
 int main(){
     decisions();
+    neighboring_shift();
     translate(-22,0,2,true,true);
     translate(0,-39,3,false,false);
     translate(36,12,4,false,true);

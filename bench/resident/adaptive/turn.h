@@ -3,13 +3,14 @@
 // and perspective from a sparse ring, then check against the original
 // quarter resolution data before offering this model to the renderer.
 #pragma once
-#include "view.h"
+#include "orbit.h"
 
 namespace zr::adaptive {
 struct Turn : View {
+    const Eighth* levels;
     const Eighth& a;
     const Eighth& b;
-    Turn(const Eighth* levels,int parity):a(levels[parity]),b(levels[1-parity]){}
+    Turn(const Eighth* levels,int parity):levels(levels),a(levels[parity]),b(levels[1-parity]){}
 
     static constexpr int radius=H==720?20:26;
     static constexpr int half=6;
@@ -17,40 +18,64 @@ struct Turn : View {
     static_assert(half*half*4*32<32768);
     // The same two horizontal vectors can cover a wider scan. Extend
     // the vertical limits only when a normal camera fit has failed.
-    static constexpr int extra=H==720?34:46;
-    static_assert(extra%2==0 && extra<64 && half+extra/2<eh/2);
-    bool beyond=false;
+    static constexpr int normal=H==720?34:46;
+    static constexpr int extra=H==720?58:84;
+    static_assert(extra%2==0 && half+extra/2<eh/2);
+    bool beyond=false,off_axis=false;
+    bool wide_turn=false;
+    int extent()const{return !beyond?radius:wide_turn?extra:normal;}
     Move row[2*extra+1]{};
     Move local[jobs]{};
     int still=0,extended=0;
+    Move second{};
+    // Preserve the ordinary search in the same vector loads. A rejected
+    // wider proposal must leave the winning standard seed unchanged.
+    Move usual[jobs]{};
 
     // In every row, lane l compares the first source at x-l to
     // the second at x+l (even displacement) and x+l+1 (odd).
     // The eightfold reduction already pads each side by >=128 bytes.
-    template<int First,int Last,class Sink>
+    template<int First,int Last,bool Alt=false,class Sink>
     void scan(int v,int y0,Sink report)const{
-        static_assert(!(First&1) && Last-First<128);
+        static_assert(!(First&1) && Last-First<256);
+        constexpr int displacement=Last>-First?Last:-First;
+        static_assert(ew/2>=half+(displacement+1)/2+(Alt?reach():0));
         int x0=ew/2-half;
+        auto offset=[&](int i){
+            if(!Alt)return i;
+            int spread=reach();
+            return i+(i<half?-spread:spread);
+        };
 #ifdef __hexagon__
-        V even{},odd{};
+        // Unpack into both halves for turns spanning more than 64
+        // displacements of each parity. Read each source vector once.
+        static constexpr bool wide=Last-First>=128;
+        V even{},odd{},even_hi{},odd_hi{};
         V reverse=Q6_V_vsplat_R(0x7f7f7f7f),cap=Q6_V_vsplat_R(0x20202020);
-        auto add_abs=[&](V cost,V p,V q){
+        auto add_abs=[&](V& lo,V& hi,V p,V q){
             V d=Q6_Vub_vmin_VubVub(Q6_Vub_vabsdiff_VubVub(p,q),cap);
-            return Q6_Vh_vadd_VhVh(cost,Q6_V_lo_W(Q6_Wuh_vunpack_Vub(d)));
+            auto w=Q6_Wuh_vunpack_Vub(d);
+            lo=Q6_Vh_vadd_VhVh(lo,Q6_V_lo_W(w));
+            if(wide)hi=Q6_Vh_vadd_VhVh(hi,Q6_V_hi_W(w));
         };
         for(int y=y0;y<y0+2*half;y++){
             auto p=a.row(y)+(x0-First/2-127);
             auto q=b.row(y+v)+(x0+First/2);
 #pragma clang loop unroll_count(4)
             for(int i=0;i<2*half;i++){
-                V l=Q6_V_vdelta_VV(load(p+i),reverse);
-                even=add_abs(even,l,load(q+i));
-                odd=add_abs(odd,l,load(q+i+1));
+                int k=offset(i);
+                V l=Q6_V_vdelta_VV(load(p+k),reverse);
+                add_abs(even,even_hi,l,load(q+k));
+                add_abs(odd,odd_hi,l,load(q+k+1));
             }
         }
-        alignas(128) short e[64],o[64];
+        alignas(128) short e[wide?128:64],o[wide?128:64];
         *reinterpret_cast<V*>(e)=even;
         *reinterpret_cast<V*>(o)=odd;
+        if(wide){
+            *reinterpret_cast<V*>(e+64)=even_hi;
+            *reinterpret_cast<V*>(o+64)=odd_hi;
+        }
 #endif
         for(int x=First;x<=Last;x++){
 #ifdef __hexagon__
@@ -59,35 +84,48 @@ struct Turn : View {
             int sum=0,left=x0-(x>>1);
             for(int y=y0;y<y0+2*half;y++){
                 auto p=a.row(y)+left,q=b.row(y+v)+left+x;
-                for(int i=0;i<2*half;i++)sum+=low(32,diff(p[i],q[i]));
+                for(int i=0;i<2*half;i++)sum+=low(32,diff(p[offset(i)],q[offset(i)]));
             }
 #endif
             report(x,sum);
         }
     }
-    void center(int v,Move& near){
+    void center(int v,Move& near,Move& original){
         Move best{0,v,1<<28};
         auto consider=[&](int x,int sum){
             if(sum<best.cost)best={x,v,sum};
             if(!x && !v)still=sum;
+            if(wide_turn && !off_axis && diff(v,0)<=normal && diff(x,0)<=60 && sum<original.cost)original={x,v,sum};
             if(beyond && sum<near.cost && diff(x,0)<=radius && diff(v,0)<=radius)
                 near={x,v,sum};
         };
-        if(beyond)scan<-60,60>(v,eh/2-half-(v>>1),consider);
+        if(off_axis)scan<-60,60,true>(v,eh/2-half-(v>>1),consider);
+        else if(beyond && wide_turn && H>720)scan<-96,96>(v,eh/2-half-(v>>1),consider);
+        else if(beyond)scan<-60,60>(v,eh/2-half-(v>>1),consider);
         else scan<-radius,radius>(v,eh/2-half-(v>>1),consider);
         row[extra+v]=best;
     }
     static void match(void* ptr,int slot,int){
         auto& t=*static_cast<Turn*>(ptr);
-        int n=t.beyond?extra:radius;
+        int n=t.extent();
         Move best{0,0,1<<28};
-        for(int y=slot-n;y<=n;y+=jobs)t.center(y,best);
+        Move original{0,0,1<<28};
+        for(int y=slot-n;y<=n;y+=jobs)t.center(y,best,original);
+        t.usual[slot]=original;
         t.local[slot]=best;
     }
     bool seed(){
         Move best{0,0,still};
-        int n=beyond?extra:radius;
+        int n=extent();
         for(int i=extra-n;i<=extra+n;i++)if(row[i].cost<best.cost)best=row[i];
+        if(wide_turn && beyond && !off_axis && best.cost>950){
+            second.cost=1<<28;
+            for(int i=extra-n;i<=extra+n;i++){
+                auto v=row[i];
+                if(distance(best,v)>4 && v.cost<second.cost)second=v;
+            }
+            if(second.cost>best.cost+best.cost/5)second={};
+        }
         return valid_seed(best);
     }
     bool valid_seed(Move best){
@@ -96,7 +134,40 @@ struct Turn : View {
         return true;
     }
 
-    struct Pick { float r=0,t=0; int cost=1<<28; };
+    // A displacement measured through the screen center is the
+    // separation of projections at opposite half angles. It is
+    // shorter than the image of the rotated forward ray.
+    float half2(float t)const{
+        float x=model.p[0],y=model.p[1];
+        return (x*x+y*y)*(t/(W*W));
+    }
+    static constexpr int reach(){return ew/5;}
+    float chord(float t)const{
+        if(!off_axis)return model.p[0];
+        float x=(reach()+half*.5f)*(2.f/ew);
+        return model.p[0]/(1+x*x*t);
+    }
+    int centered(float t)const{
+        int cx=ew/2,cy=eh/2,dx=ew/20,dy=eh/12;
+        int sum=0;
+        float sx=chord(t);
+        float k=(sx*sx+model.p[1]*model.p[1])*(t/(W*W)),inv=1/(1+k);
+        for(int j=-4;j<=4;j++)for(int i=-5;i<=5;i++){
+            int x=cx+i*dx,y=cy+j*dy;
+            float u=coord(x*8+4-W/2),v=coord(y*8+4-H/2);
+            float tx=sx,ty=model.p[1];
+            float q=t*(u*tx+v*ty);
+            float h=q*q*(1.f/(W*W))*inv*inv;
+            float s=q*inv*(1-h*(1-2*h));
+            int mx=nearest(.125f*(tx+u*s)),my=nearest(.125f*(ty+v*s));
+            int aa=x-(mx>>1),bb=y-(my>>1);
+            if(unsigned(aa)>=ew || unsigned(bb)>=eh ||
+               unsigned(aa+mx)>=ew || unsigned(bb+my)>=eh)sum+=24;
+            else sum+=low(32,diff(a.row(bb)[aa],b.row(bb+my)[aa+mx]));
+        }
+        return sum;
+    }
+    struct Pick { float r=0,t=0; int cost=1<<28; bool centered=false; };
     Pick options[11]{};
     int grade(float r,float t)const{
         int sum=0;
@@ -125,6 +196,16 @@ struct Turn : View {
         for(float t=0;t<=5.f;t+=.5f){
             int cost=turn.grade(r,t);
             if(cost<best.cost)best={r,t,cost};
+        }
+    }
+    static void curves(void* ptr,int k,int){
+        auto& turn=*static_cast<Turn*>(ptr);
+        auto& best=turn.options[k];
+        for(int i=k+1;i<=22;i+=11){
+            float t=i*.125f;
+            if(turn.half2(t)>.14f)continue;
+            int cost=turn.centered(t);
+            if(cost<best.cost)best={0,t,cost,true};
         }
     }
     void curvature(){
@@ -273,28 +354,106 @@ struct Turn : View {
         }
         return 0;
     }
-    static bool needed(const Job& j,const View& target){
+    static bool needed(const Job& j,const View& target,bool allow=true){
         if(target.valid && target.ratio<(j.mode>=60?.24f:.32f))return false;
-        int moving=0,large=0;
+        int moving=0,large=0,loss=0;
         constexpr int n=(nx/2)*((ny+1)/2);
         for(int y=0;y<ny;y+=2)for(int x=y/2%2;x<nx;x+=2){
             auto v=j.s->coarse[y][x];
             moving+=v.x||v.y;
+            loss+=v.cost;
             large+=diff(v.x,0)+diff(v.y,0)>=32;
         }
+        if(allow && j.mode>=61 && moving*5>4*n && 5*large>=2*n && loss>n*64*12)return true;
         return 3*moving>2*n && 2*large>=n;
+    }
+    // A narrow lens can move the center by hundreds of pixels. Recover
+    // a finer four-pixel seed here, before trying curvature. Never change
+    // the ordinary candidate in response to a rejected physical model.
+    template<class Run>
+    int physical(const Job& j,View& target,Run run,bool recenter,bool& solved){
+        if(recenter){
+            float sx=model.p[0],sy=model.p[1];
+            if(absf(sx)+absf(sy)>W/12){
+                auto& a=j.s->g[j.src&1];auto& b=j.s->g[1-(j.src&1)];
+                float ux=0,uy=0;
+                int best=1<<29;
+                for(int r=-1;r<=1;r++)for(int i=-1;i<=1;i++){
+                    int x0=qw/2-int(sx*.125f)-12, y0=qh/2-int(sy*.125f)-12;
+                    int cost=0;
+                    if(x0<1 || y0<1 || x0+23>=qw-1 || y0+23>=qh-1)continue;
+                    for(int y=y0;y<y0+24;y+=2)for(int x=x0;x<x0+24;x+=2){
+                        int dx=x+int(sx*.25f)+i,dy=y+int(sy*.25f)+r;
+                        if(unsigned(dx)>=qw || unsigned(dy)>=qh)cost+=32;
+                        else cost+=low(32,diff(a.row(y)[x],b.row(dy)[dx]));
+                    }
+                    if(cost<best){best=cost;ux=4*i;uy=4*r;}
+                }
+                model.p[0]+=ux;model.p[1]+=uy;
+            }
+        }
+
+        if(absf(model.p[0])+absf(model.p[1])<=W/12)return 0;
+        for(auto& o:options)o=Pick{};
+        int rc=run(curves,this,11);
+        if(rc)return rc;
+        Pick best;
+        for(auto u:options)if(u.cost<best.cost)best=u;
+        if(!best.centered)return 0;
+        Orbit orbit{chord(best.t),model.p[1],best.t};
+        View v;
+        if((rc=orbit.fit(j,run,v)))return rc;
+        if(v.valid && (!target.valid || v.ratio+.03f<target.ratio)){
+            solved=true;target=v;
+        }
+        return 0;
     }
     template<class Run>
     int find(const Job& j,View& target,Run run){
-        beyond=j.mode>=60 && !target.valid;
+        bool ordinary=needed(j,target,false);
+        wide_turn=j.mode>=61 && (!target.valid || (!target.continuity && target.ratio>.50f));
+        if(!wide_turn && !ordinary)return 0;
+        beyond=j.mode>=60 && (!target.valid || wide_turn);
         int rc=run(match,this,jobs);
-        if(!rc && j.mode>=58 && !target.valid){
+        if(rc)return rc;
+        bool ready=false;
+        if(wide_turn){
+            bool solved=false;
+            const Move* old=target.valid?local:usual;
+            Move winner{0,0,still};
+            for(int i=0;i<jobs;i++)if(old[i].cost<winner.cost ||
+                (old[i].cost==winner.cost && old[i].y<winner.y))winner=old[i];
+            if(seed()){
+                rc=physical(j,target,run,true,solved);
+                if(rc || solved)return rc;
+            }
+            if(second.cost>0 && valid_seed(second)){
+                rc=physical(j,target,run,false,solved);
+                if(rc || solved)return rc;
+            }
+            if(!target.valid){
+                // A reticle can dominate the center. Probe two patches
+                // either side of it without disturbing the ordinary seed.
+                Turn edge(levels,j.src&1);
+                edge.beyond=true;edge.wide_turn=true;edge.off_axis=true;
+                if((rc=run(match,&edge,jobs)))return rc;
+                if(edge.seed()){
+                    rc=edge.physical(j,target,run,false,solved);
+                    if(rc || solved)return rc;
+                }
+            }
+            if(!ordinary)return 0;
+            static_cast<View&>(*this)=View{};
+            for(auto& o:options)o=Pick{};
+            wide_turn=false;
+            beyond=!target.valid;
+            ready=valid_seed(winner);
+        }else ready=seed();
+        if(j.mode>=58 && !target.valid){
             bool solved=false;
             rc=longer(j,target,run,solved);
             if(rc || solved)return rc;
         }
-        if(rc)return rc;
-        bool ready=seed();
         if(j.mode>=60 && (!target.valid || target.ratio>.29f)){
             bool improved=false;
             if(extended){

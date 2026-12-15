@@ -220,7 +220,20 @@ struct Scroll {
                 int len=diff(choices[i].x,0)+diff(choices[i].y,0);
                 if(len<shortest){best=choices[i];shortest=len;}
             }
-            if(best.cost<30000 && verify(best.x,best.y))return true;
+            if(best.cost<30000){
+                if(verify(best.x,best.y))return true;
+                // A shorter neighbor can look plausible on a few flat
+                // samples. Give the strongest other match one check on
+                // the independent grid, including exact ties.
+                Move other{0,0,1<<28};
+                for(int i=0;i<n;i++){
+                    auto v=choices[i];
+                    if(v.cost>least+2200 || (v.x==best.x && v.y==best.y))continue;
+                    if(v.cost<other.cost || (v.cost==other.cost &&
+                       diff(v.x,0)+diff(v.y,0)<diff(other.x,0)+diff(other.y,0)))other=v;
+                }
+                if(other.cost<30000 && verify(other.x,other.y)){best=other;return true;}
+            }
             best={0,0,1<<28};
             return false;
         }

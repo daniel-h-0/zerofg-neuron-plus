@@ -231,7 +231,7 @@ void check_decoy(){
     Job j{state.get(),a.data(),b.data(),out.data(),0,60,2,false};
     Work w{j,grid.get(),1,false,plan.get()};
     prepare(w);
-    constexpr int dx=-50,dy=Turn::extra,half=Turn::half;
+    constexpr int dx=-50,dy=Turn::normal,half=Turn::half;
     for(int y=-half;y<half;y++){
         const auto* l=grid[0].row(eh/2+y-dy/2)+ew/2-dx/2-half;
         auto* r=grid[1].y[eh/2+y+dy/2]+128+ew/2+dx/2-half;
@@ -259,6 +259,92 @@ void check_decoy(){
         float expect=focal*std::tan(2*angle);
         assert(!rc && count==2 && decoy.cost==0 && decoy.x==dx);
         assert(q.valid && std::abs(q.model.p[0]-.8f*expect)<4 && std::abs(q.model.p[1]-.6f*expect)<4);
+    }
+}
+void check_orbit(){
+    // Pinhole projection through a known turn. The production kernel
+    // caches two time coefficients for each output. Check both against
+    // the direct projection at the center and near the image edges.
+    for(float factor:{.35f,.72f,1.4f}){
+        float f=factor*W;
+        float bend=.25f/(factor*factor);
+        for(float angle:{-.48f,.21f,.57f}){
+            Model m;
+            m.oblique=true;
+            float h=f*std::tan(angle);
+            m.p[0]=.8f*h;m.p[1]=.6f*h;
+            m.p[4]=m.p[0]*bend;m.p[5]=m.p[1]*bend;
+            m.rotation.prepare(m.p);
+            assert(m.rotation.bend>0);
+            float peak=0;
+            for(float t:{-1.f,-.75f,-1.f/3,.1f,.5f,.97f,1.f})
+                for(int r=-2;r<=2;r++)for(int c=-3;c<=3;c++){
+                    int x=c*(W/8),y=r*(H/5);
+                    float a=.8f*x+.6f*y,b=.8f*y-.6f*x;
+                    float s=std::sin(angle*t),z=std::cos(angle*t);
+                    float den=z-a*s/f;
+                    if(den<.4f)continue;
+                    float du=(a*z+f*s)/den-a,dv=b/den-b;
+                    Project::Step p(View::coord(x),View::coord(y),m);
+                    auto d=p.tap(0,t);
+                    auto cache=p.travel(0,m.rotation.at(t));
+                    assert(d.x==cache.x && d.y==cache.y && d.fx==cache.fx && d.fy==cache.fy);
+                    peak=std::max(peak,std::abs(d.x+d.fx/16.f-(.8f*du-.6f*dv)));
+                    peak=std::max(peak,std::abs(d.y+d.fy/16.f-(.6f*du+.8f*dv)));
+                }
+            // Rounding to a sixteenth accounts for up to 0.03125 px.
+            assert(peak<.041f);
+            m.p[0]=m.p[1]=0;
+            m.rotation.prepare(m.p);
+            assert(!m.rotation.bend);
+        }
+    }
+    // A rapid diagonal turn at a narrow field of view. The output
+    // positions are uneven and the same shift fits both endpoints.
+    Bytes a(bytes),b(bytes),ref(bytes),out(3*bytes,1),again(3*bytes,1);
+    auto state=std::make_unique<State>();
+    auto grid=std::make_unique<Eighth[]>(2);
+    auto plan=std::make_unique<Plans>();
+    Job j{state.get(),a.data(),b.data(),out.data(),0,61,2,false};
+    Work w{j,grid.get(),3,false,plan.get()};
+    assert(j.schedule.set(0x06040207u,3));
+    for(float sign:{-1.f,1.f}){
+        float f=.9f,angle=sign*std::atan(.5f*.31f/f);
+        diagonal(a,angle,W*f);diagonal(b,-angle,W*f);
+        j.dest=out.data();
+        w.run();
+        auto& m=w.camera.model;
+        auto target=f*W*std::tan(2*angle);
+        assert(!j.cut && w.projected && w.camera.valid && w.camera.continuity && m.rotation.bend);
+        assert(std::abs(m.p[0]-.8f*target)<2 && std::abs(m.p[1]-.6f*target)<2);
+        for(int n=0;n<3;n++){
+            diagonal(ref,angle*(1-(4.f+4*n)/7),W*f);
+            assert(score(out,ref,n*bytes,false)<10LL*3*W*H);
+        }
+        j.dest=again.data();
+        Bytes cache(Bands::storage,0xba);
+        Bands bands{w,cache.data(),j,sign>0};
+        assert(!bands.execute([](auto,auto fn,void* ctx,int n){
+            return reverse_tasks(fn,ctx,n);
+        }));
+        assert(again==out && !j.first_row && j.a==a.data() && j.b==b.data());
+        // Failure after a partial update must not license a camera
+        // projection or carry a stale turn into the next pair.
+        prepare(w);
+        Turn turn(grid.get(),0);
+        View v;
+        bool hit=false;
+        int rc=turn.find(j,v,[&](auto fn,void* p,int n){
+            if(fn==Orbit::update){
+                hit=true;
+                fn(p,0,0);
+                return 32;
+            }
+            return reverse_tasks(fn,p,n);
+        });
+        assert(hit && rc==32 && !v.valid && !v.continuity);
+        Turn retry(grid.get(),0);
+        assert(!retry.find(j,v,reverse_tasks) && v.valid && v.model.rotation.bend);
     }
 }
 void check_diagonal(){
@@ -662,6 +748,7 @@ int main(){
     check_turn();
     check_diagonal();
     check_decoy();
+    check_orbit();
     check_meter();
     for(int n=1;n<=3;n++)for(int sign:{1,-1})check_window(n,sign,n!=2,true);
     check_window(3,1,true,false);

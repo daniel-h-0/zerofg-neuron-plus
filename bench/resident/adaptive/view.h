@@ -22,6 +22,35 @@ struct View {
         Shape shape=General;
         float radius=0; // square of the angular scale for an equidistant view
         bool oblique=false;
+        // For a fixed-axis turn, travel along the axis scales with
+        // tan(t * angle). The perpendicular component scales with the
+        // tangent of the half angle. Keep both terms for large turns.
+        struct Interval { float along,across; };
+        struct Rotation {
+            float angle2=0,slope=0,bend=0;
+            void prepare(const float* p){
+                *this={};
+                float v=(p[4]*p[0]+p[5]*p[1]+p[3]*p[3])*(1.f/(W*W));
+                if(!(v>.0025f && v<.27f))return;
+                // v = tan(angle)^2 / 4. Compute sec(angle) once by
+                // Newton iteration, then q = tan(angle/2)^2.
+                float sec=1+2*v;
+                for(int i=0;i<3;i++)sec=.5f*(sec+(1+4*v)/sec);
+                float q=(sec-1)/(sec+1);
+                // [2/2] rational approximations of atan(z)/z and
+                // tan(z)/z in z². The half angle keeps q below 0.19.
+                float a=(945+q*(735+q*64))/(945+q*(1050+q*225));
+                angle2=q*a*a;
+                slope=(1-q)*a;
+                bend=v;
+            }
+            Interval at(float t)const{
+                float u=angle2*t*t;
+                float b=t*slope*(945-u*(105-u))/(945-u*(420-15*u));
+                return {b/(1-bend*b*b),b};
+            }
+        } rotation{};
+
         static float angular(float a){
             // Series for 3*(1-sqrt(a)*cot(sqrt(a)))/a, finite at center.
             return 1+a*(1.f/15+a*(2.f/315+a*(1.f/1575+a*(2.f/31185+a*(.0000065f+a*.000001f)))));

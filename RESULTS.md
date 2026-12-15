@@ -542,6 +542,46 @@ RGB changed at 283 of 276,480,000 pixel positions at 720p and 5,172 of
 The largest mean absolute RGB difference on any image was 0.00628.
 Alpha stayed identical.
 
+### Mode 61 on large turns
+
+Run the [large rotation sweep](examples/README.md#turn-diagonally-past-a-meter)
+with `--stress`. This test generates a separate reference at each
+output time. Both modes see only the endpoints. At each resolution
+there are 180 continuous pairs, of which 45 have a fixed translucent
+meter. The gap cycles through 2, 3 and 4 for 360 images per mode.
+The field of view spans 28° to 107°. There are no moving objects.
+
+| Height | Mode | Pairs mistaken for edits | Mean RGB error | Meter error |
+| --- | ---: | ---: | ---: | ---: |
+| 720 | 60 | 47 | 14.377 | 10.881 |
+| 720 | 61 | 0 | 1.931 | 10.522 |
+| 1080 | 60 | 70 | 20.065 | 11.230 |
+| 1080 | 61 | 0 | 1.414 | 10.711 |
+
+These are absolute errors on a 0–255 scale with GCC and floating-point
+contraction disabled. The meter column covers its rectangle on the
+90 images per height that contain it. Most of the gain comes from
+recovering the camera turn. The meter itself remains difficult. Across
+both heights, 687 images improved and 18 got slightly worse. The largest
+increase in image mean error was 0.0029. A second build with Clang 18
+gave 684 improvements and 21 regressions, with the same cut counts.
+
+The separate integer search also checks the best remaining scroll proposal once
+if a shorter, nearly equal one fails validation. A repeating map can
+still be ambiguous. [The two-color test](bench/resident/adaptive/check_scroll.cpp)
+forces 45 and 46 pixels to agree on the sampled strips. Only the
+46-pixel move agrees with the rest of the image.
+
+On a separate sweep with 60 lens and scrolling sequences per height,
+both modes still misclassified four continuous pairs at 720p and nine
+at 1080p as edits. Across 3,680 generated images from 40 recorded
+sources the reported scores and decisions matched in both modes.
+These comparisons used a separate host lab. The recordings are
+outside this repository.
+
+The desktop tests and the v73 simulator exercise specific inputs.
+They do not establish frame pacing or visual quality on a handheld.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

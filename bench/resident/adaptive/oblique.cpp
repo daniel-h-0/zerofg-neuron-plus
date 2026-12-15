@@ -35,7 +35,7 @@ void rotate(Bytes& a,float angle,float f,float nx,float ny,int seed){
         d[3]=255;
     }
 }
-bool check(int pos,int deg,int point,int seed,bool hud,int count){
+bool check(int pos,int deg,int point,int seed,bool hud,int count,int baseline=59){
     Bytes a(bytes),b(bytes),got(3*bytes),truth[3];
     float toRad=3.14159265f/180,axis=toRad*deg;
     float focal=.5f/std::tan(toRad*pos*.5f);
@@ -49,7 +49,7 @@ bool check(int pos,int deg,int point,int seed,bool hud,int count){
         truth[s].resize(bytes);
         frame(truth[s],float(s+1)/float(count+1));
     }
-    for(int mode:{59,60}){
+    for(int mode=baseline;mode<=baseline+1;mode++){
         auto grid=std::make_unique<Eighth[]>(2);
         auto plan=std::make_unique<Plans>();
         auto state=std::make_unique<State>();
@@ -68,11 +68,23 @@ bool check(int pos,int deg,int point,int seed,bool hud,int count){
 int main(int argc,char** argv){
     bool quick=argc==2 && std::strcmp(argv[1],"--quick")==0;
     bool all=argc==2 && std::strcmp(argv[1],"--all-gaps")==0;
-    if(argc>1 && !(quick || all)){
-        std::fprintf(stderr,"usage: oblique [--quick|--all-gaps]\n");
+    bool stress=argc==2 && std::strcmp(argv[1],"--stress")==0;
+    if(argc>1 && !(quick || all || stress)){
+        std::fprintf(stderr,"usage: oblique [--quick|--all-gaps|--stress]\n");
         return 2;
     }
     if(std::puts("seed,fov,axis,mrad,meter,gap,phase,mode,cut,paired,projected,mask,ratio,rgb_sum,region_sum")<0)return 4;
+    if(stress){
+        // Larger rotations with independent sweep angles and varied
+        // reticle visibility. Compare the wide search to mode 60.
+        for(int i=0;i<180;i++){
+            int fov=28+(i*19+i/13*11)%80;
+            int axis=(i*53+i/17*7)%360-180;
+            int travel=94+(i*31+i/7*17)%184;
+            if(!check(fov,axis,travel,821+i,i%4==0,1+i%3,60))return 4;
+        }
+        return std::fflush(stdout)==0?0:4;
+    }
     int i=0;
     for(int pos:{36,76,94,114,131,145,155,164})
         for(int angle:{25,64,96})

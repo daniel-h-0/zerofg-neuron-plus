@@ -115,11 +115,19 @@ A matching pixel at the same coordinate can be a coincidence on a repeating wall
 
 The fitted coefficients describe an image motion field. They do not identify a unique physical field of view or recover a depth buffer. A moving foreground, a zoom or a highly textured transparent panel can lead to the wrong interpretation. The exact layer and scrolling exits still precede this fit. Check side-scrollers separately when changing the camera tests.
 
+### Large diagonal turns
+
+A crosshair can cover the most useful part of the frame when a player looks up quickly. In mode 61, when the first fit fails or gives weak support, the [turn search](../bench/resident/adaptive/turn.h) can try a larger vertical range and a second pair of patches to either side of the crosshair. Keep the ordinary winner from the same scan in case the new hypothesis fails. At 1080p the wider horizontal search uses both halves of the unpacked vector.
+
+The [fixed-axis fit](../bench/resident/adaptive/orbit.h) asks a more specific question. Could the camera have turned about a single axis at constant zoom? Fit the two components of central travel and one shared curvature on the quarter-resolution luma grids. Downweight large residuals. Validate the fit at other sample positions and require evidence of continuity before allowing it to override a cut. The fallback still handles other kinds of motion.
+
+A point moving towards a screen edge usually speeds up. [Projection](../bench/resident/adaptive/project.h) evaluates the angles for each requested time separately and shares them across a group of tiles. The renderer samples the original images directly. The [stress test](../RESULTS.md#mode-61-on-large-turns) includes turns behind stationary overlays.
+
 ### Scrolling and large turns
 
 [Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. In modes 53 through 60, if the displacement does not divide evenly in both directions, the exact scroll path cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
 
-Mode 61 adds an integer search that depends only on the two real frames. It admits shifts of up to ±200 pixels horizontally and ±72 vertically. Six color samples in each of four neighborhoods distinguish small-palette patterns. Three neighborhoods must agree before the wider check above. The coarse fallback and two-layer alias ranking keep their ×4 preference for every schedule. Strictly periodic images can admit several solutions. Shorter motion wins close scores.
+Mode 61 adds an integer search that depends only on the two real frames. It admits shifts of up to ±200 pixels horizontally and ±72 vertically. Six color samples in each of four neighborhoods distinguish small-palette patterns. Three neighborhoods must agree before the wider check above. The coarse fallback and two-layer alias ranking keep their ×4 preference for every schedule. Strictly periodic images can admit several solutions. Shorter motion wins close scores. If the shortest match fails the independent check, try the best remaining match within the same allowance once. This recovers a 46-pixel pan when flat regions also suggest 45 pixels.
 
 For a verified displacement the renderer rounds the offset at each requested time, with ties away from zero. At ×3, an eight-pixel move gives offsets of three and five. A 23-pixel move at ×4 gives six, twelve and seventeen. Matching endpoint colors alone cannot hold a pixel in place on repeating scenery. Check the moving references as well. At a diagonal corner both references can fall off screen, so look for stationary marks in that half of the image. [check_scroll.cpp](../bench/resident/adaptive/check_scroll.cpp) exercises small palettes, a fixed panel, nonuniform timestamps and reuse of overlapping source bands.
 
@@ -188,7 +196,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 58 | Fits rapid horizontal or vertical turns and varies strip size with the projection. | Compare fast turns, overlays and scrolling layers with mode 57. |
 | 59 | Lets overlapping patches recover a small object missed by both scrolling layers. | Inspect the crossing scene, jumps, stops and repeated scenery against mode 58. |
 | 60 | Fits combined rotations and checks for a fixed overlay and local motion. | Compare diagonal turns, repeating walls and meters with mode 59. Keep flat scrolling as a control. |
-| 61 | Separates integer scrolling and alias selection from the display schedule. | Compare odd motion, repeated palette colors, diagonal corners and fixed UI at ×2, ×3 and ×4. |
+| 61 | Separates integer scrolling and alias selection from the display schedule. Fits larger diagonal turns. | Check odd shifts and flat backgrounds at ×2 through ×4. Try `oblique --stress` for rapid turns behind a reticle. |
 
 ## Why 1080p uses a different schedule
 
