@@ -6,6 +6,10 @@ On the AYN Thor, a competing GPU job ran faster in every matched comparison with
 
 The tables cover device measurements and separate host tests. Each section identifies the renderer, workload and metric it covers. They are separate experiments. The full recordings and run logs are outside this repository. The [desktop skyline example](examples/README.md#midpoint-error-map) is reproducible from this checkout.
 
+## Mode 65 shared motion
+
+The [rotation scorer](bench/resident/adaptive/stack/README.md#mode-65-rotation-results) covers 408 fixed and 144 changing pairs. It measures the motion that ZeroSR receives. On rolling case 2 the guide improved, but the reconstructed frame lost 0.044 dB on the software Vulkan replay. Compare the [OpenMW frame generation scores](docs/progress/README.md#mode-65-on-openmw) for Neuron+’s own interpolated output.
+
 ## Square artifacts
 
 Modes 44 and 45 differ in how they handle two equally exact predictions. The [desktop city](examples/README.md#tile-boundary-errors) illustrates a cost of spreading the vote. The 32-pixel grid weakens in the error map, but more pixels have a large error. A second scene with a stationary overlay shows a different outcome.

@@ -2,7 +2,13 @@
 
 [Neuron+](../../../../README.md) · [ZeroSR adapter](https://github.com/daniel-h-0/ZeroSR/blob/main/neuron_pair.h) · [Consumer tests](https://github.com/daniel-h-0/ZeroSR/tree/main/tools/diagnostics)
 
-Neuron+ can export motion once per real frame pair, before it draws any intermediate frames. ZeroSR uses the record to initialize its own search. The test below measures when the record becomes available inside the estimator. Live transfer to a second processor remains untested.
+Neuron+ can export motion once per real frame pair, before it draws any intermediate frames. ZeroSR uses the record to initialize its own search. The timing tests measure when the record becomes available inside the estimator. Live transfer to a second processor remains untested.
+
+## Mode 65 in ZeroSR
+
+[ZeroSR Arena 0.7.0](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/tools/diagnostics/HISTORY.md#mode-65-and-arena-070) replayed the same real endpoints as the [Heel and Dive ×4 tests](../../../../docs/progress/README.md#mode-65-on-openmw). On Heel, two of five records changed from mode 64. ZeroSR gained 0.052 dB against the reduced 4K reference. On Dive, the interpolated images changed while all five records and every upscaled frame stayed identical. On a controlled roll (`--rolling --case 2`), switching to mode 65 cost 0.0021 dB over the final three views. These desktop replays exclude the cost of exchanging motion on a device.
+
+The [92-route rotation test](#mode-65-rotation-results) separates errors in the exported motion from errors in the final image. The [Gale crops](https://github.com/daniel-h-0/ZeroSR/blob/main/docs/progress/gale/README.md) show a one-frame difference at a leaf edge. The [occlusion test](https://github.com/daniel-h-0/ZeroSR/blob/main/tools/diagnostics/OCCLUSION.md) isolates the background when a moving object disappears.
 
 ## Mode 62 timing
 
@@ -16,10 +22,6 @@ The v73 simulator ran one 720p camera roll with four workers. At ×3, 50.6% of t
 The [eight passes](timing-62.csv) use the whole-frame mode 62 implementation before the [two-layer sampling change](../../../../RESULTS.md). Each sequence runs with export off, on, on and off. The table averages the two enabled runs. The last column compares their mean with the two disabled runs. At ×4 the paired differences were 177,222 and 1,944 cycles. The sample is too small to estimate a general overhead.
 
 The host precomputed the input checksums. Timing excludes the consumer, notification, visibility to another processor and presentation. A live implementation needs a completion signal after memory is visible, an identifier for each pair and a fence before slot reuse. A cache flush request alone does not establish any of those. Earlier [mode 60 timings](timing.csv) used other scenes and projector revisions.
-
-## Mode 65 in ZeroSR
-
-[ZeroSR Arena 0.7.0](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/tools/diagnostics/HISTORY.md#mode-65-and-arena-070) replayed the same real endpoints as the [Heel and Dive ×4 tests](../../../../docs/progress/README.md#mode-65-on-openmw). On Heel, two of five records changed from mode 64. ZeroSR gained 0.052 dB against the reduced 4K reference. On Dive, the interpolated images changed while all five records and every upscaled frame stayed identical. On a controlled roll (`--rolling --case 2`), switching to mode 65 cost 0.0021 dB over the final three views. These desktop replays exclude the cost of exchanging motion on a device.
 
 ## Mode 63 timing
 
@@ -151,6 +153,57 @@ tests sensitivity. It establishes neither an overall profile ranking
 nor device timing.
 
 See [the paired D3D11 check](https://github.com/daniel-h-0/ZeroSR/blob/main/tools/diagnostics/HISTORY.md) for an independent replay and a check of three successive history samples.
+
+## Mode 65 rotation results
+
+[92 route summaries](rotations-65.csv) · [Per-frame software Vulkan scores](replay-65.csv) · [ZeroSR D3D11 scores](https://github.com/daniel-h-0/ZeroSR/blob/main/tools/diagnostics/HISTORY.md#mode-65-turns-and-openmw)
+
+The default run still tests 68 fixed turns. Add `--changing` for another 24 paths with acceleration, braking, reversals and varying roll. Using the [host profiler built above](#rotation-tests), run these from the stack directory. Each output must be new.
+
+```bash
+python3 -B turns.py ./profile compare.csv --changing --modes 64 65
+python3 -B turns.py ./profile reverse.csv --case changing 7 --modes 64 65 --save reverse
+```
+
+Selecting a changing case also enables the new set. Each row gives the relative rotation for that pair. If shift is zero, `curve` holds the focal length. The scorer projects a separate set of visible rays for each step. Render the entire sequence to get the texture that the estimator saw.
+
+### Camera motion
+
+These desktop measurements use the mode 65 producer from `50207fba`, the changing-turn fixture from ZeroSR `e0f4852e` and the Clang 18 options above. Every pair with a valid camera guide contributes one 95th percentile error in 720p pixels. A reset leaves the error empty.
+
+| Paths | Mode | Guides / pairs | Visible samples | Mean pair P95 | Worst pair P95 |
+|---|---:|---:|---:|---:|---:|
+| 68 fixed | 64 | 408 / 408 | 271,356 | 0.12832 | 1.09605 |
+| 68 fixed | 65 | 408 / 408 | 271,356 | 0.12743 | 1.09605 |
+| 24 changing | 64 and 65, each | 143 / 144 | 113,967 | 0.14349 | 1.95402 |
+
+Nine records changed on eight fixed paths. Eight pair P95 values improved. Wide case 8, pair 4 worsened by 0.0053 pixels. No visible site exceeded four pixels. All 144 changing records matched across modes. **Both modes reset on the final pair of changing case 7**, even though the turn was continuous. Its first five pairs supplied a guide. Check the reset count before comparing motion errors.
+
+### Upscaled frames
+
+The [replay file](replay-65.csv) contains only the eight fixed paths with changed records. It uses the Linux software Vulkan engine and model identified in [Rotation tests](#rotation-tests), with full precision. Mode 0 means independent ZeroSR motion. Average the seven full-frame RGB PSNR scores per sequence, including the shared first frame, then give each sequence equal weight. Higher is better.
+
+| Profile | Independent dB | Mode 64 dB | Mode 65 dB | Change from mode 64 |
+|---|---:|---:|---:|---:|
+| Lines 2 | 33.97012 | 34.00936 | 34.00830 | −0.00106 |
+| Lines 3 | 34.00006 | 34.07590 | 34.07457 | −0.00133 |
+| Lines 4 | 33.92612 | 33.97154 | 33.97018 | −0.00135 |
+
+The largest drop in all three profiles occurred on rolling case 2, pair 3. Swapping only this record lowered Lines 4 from 37.5818 to 37.5378 dB. The 32-pixel grid improved from 0.1705 to 0.0893 pixels at P95, but the consumer’s refined four-pixel field worsened from 0.2482 to 0.3221. Keep both measurements when evaluating changes to motion refinement.
+
+The producer used for the replay preceded the final overlay changes. All 96 motion records across the eight paths and both modes were checked against the final survey. Input and reference hashes also match the [D3D11 study](https://github.com/daniel-h-0/ZeroSR/blob/main/tools/diagnostics/motion-65.json). That study used a later upscaler. These results do not establish live transfer or device timing.
+
+### Reproduction hashes
+
+SHA-256 with the native Clang 18 build. The two exported streams in the reversal case match byte for byte.
+
+```text
+9f725e71e6d39a32b6c8de9a38e20ea0597279c40c24de77e9fce5dd0c643f88  compare.csv
+b752e99588c067ba1b43f08842a9a1418cdb0277662fd9f9a0050ca470df2988  reverse/input.rgba
+b61cf1c116be3d635347cbaf9631f323b79ab42abfb48304d316490b96e85eee  reverse/ref.y
+fd8e829fd33125a622b637d66c1bd892b698ef7adb16cf19f8b56a574b5beb68  reverse/m64.bin
+fd8e829fd33125a622b637d66c1bd892b698ef7adb16cf19f8b56a574b5beb68  reverse/m65.bin
+```
 
 ## Record format
 

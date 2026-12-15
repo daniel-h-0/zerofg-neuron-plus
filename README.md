@@ -16,6 +16,8 @@ Mode 64 · 84.1090 | Mode 65 · 46.0384 | Reference
 
 The scalar desktop replay improved 18 of 86 generated frames, matched 65 exactly and regressed on three. Mode 65 is opt-in. The timing results for earlier builds do not establish its cost on Hexagon.
 
+On [92 controlled camera paths](bench/resident/adaptive/stack/README.md#mode-65-rotation-results), mode 65 reduced motion error on eight pairs. The upscaled result still regressed slightly on average across the eight affected paths. Both modes reset once during a continuous reversal.
+
 ## Mode 64 projection and HUD tests
 
 [**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-64-gallery/Neuron-Mode-64.html) · [OpenMW crops and scores](docs/progress/README.md#mode-64-on-openmw) · [OpenArena grid measurements](docs/progress/mode-64-study.md) · [Clip verification](examples/clip_quality.md)
