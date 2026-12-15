@@ -675,6 +675,27 @@ reference throughout. The profiling library's text grew by 6,240
 bytes. Two pairs give a narrow view of the tradeoff. Hardware timing
 and the frequency of integer alternate motion in play remain open.
 
+## Mode 63 on wide turns
+
+The [mode 63 gallery build](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/mode-63-gallery) used GCC 13.3 on x86-64 Linux. These scalar checks compare modes 62 and 63 on the same 72 controlled rotations at 720p. They span fields of view from 34° to 169° and gaps of two, three and four. The scene stays continuous, so every declared cut is a mistake.
+
+| Measurement | Mode 62 | Mode 63 |
+|---|---:|---:|
+| Pairs using projection | 49 / 72 | 69 / 72 |
+| False cuts | 15 / 72 | 2 / 72 |
+| Whole-frame RGB MAE, 144 outputs | 16.805 | 3.390 |
+| 320 × 80 meter region MAE, 48 outputs with meter | 12.701 | 12.665 |
+
+Of the 144 frames, 114 improved, 21 regressed and nine tied. The largest regression was 2.0241 to 2.0305 at seed 1122, phase 1. The largest improvement was 69.63 to 3.24 at seed 1168, phase 1. The meter changed much less than the full frame. The [OpenMW replays](docs/progress/README.md#mode-63-on-the-same-routes) show a smaller improvement on Dive and no change to Wheel ×4. The controlled rotations do not estimate average gameplay quality or hardware cost.
+
+From the repository root, reproduce the [per-frame rows](docs/progress/wide-720.csv) with the [rotation test](bench/resident/adaptive/oblique.cpp). Divide `rgb_sum` by 2,764,800. For `meter=1`, divide `region_sum` by 76,800. Count `projected` and `cut` only on phase 1.
+
+```sh
+mkdir -p build
+g++ -O3 -std=c++17 -pthread -DRESIDENT_HEIGHT=720 bench/resident/adaptive/oblique.cpp -o build/oblique
+build/oblique --wide > build/wide-720.csv
+```
+
 ## Integration tests
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

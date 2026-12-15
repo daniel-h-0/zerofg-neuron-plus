@@ -4,17 +4,17 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
-## Mode 62 camera roll tests
+## Mode 63 camera rotation tests
 
-[**OpenMW comparisons**](docs/progress/README.md) · [Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-62-gallery/Neuron-Camera-Roll.html) · [False cuts](docs/progress/README.md#false-cuts-on-continuous-turns) · [Compare six recordings](examples/gameplay.md#compare-modes-61-and-62)
+[**OpenMW comparisons**](docs/progress/README.md) · [Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-63-gallery/Neuron-Mode-63.html) · [False cuts](docs/progress/README.md#false-cuts-on-continuous-turns) · [Compare six recordings](examples/gameplay.md#compare-modes-61-and-62)
 
-Khuul, 720p ×2. Both modes used frames 8 and 10 to estimate frame 9. Mode 61 duplicates the roofline. Mode 62 keeps the cable continuous.
+Mode 63 adds two searches for wide turns with camera roll. It stays opt-in. On the 720p Balmora turn at ×4 it used the camera fit on three of five intervals, up from one in mode 62. Mean RGB error across all 15 generated frames fell from **5.28 to 4.32**.
 
-Mode 61 | Mode 62 | Game render
+Mode 62 | Mode 63 | Withheld frame 2
 :---:|:---:|:---:
-<img src="docs/progress/wheel-61.png" width="304" alt="Repeated patches on a rolling view of Khuul"> | <img src="docs/progress/wheel-62.png" width="304" alt="A continuous cable against a single roof"> | <img src="docs/progress/wheel-truth.png" width="304" alt="The withheld game frame">
+<img src="docs/progress/dive-east-2-62.png" width="304" alt="Two diagonal seams in the upper wall"> | <img src="docs/progress/dive-east-2-63.png" width="304" alt="A single seam and more surface detail"> | <img src="docs/progress/dive-east-2-truth.png" width="304" alt="The original game render">
 
-Across this 720p turn the mean RGB error fell from **13.69 to 2.85** at ×2. At ×4 it rose from **25.33 to 26.67**. The [decision trace](docs/progress/decisions.json) shows which pairs used camera projection and which were marked as cuts. These are scalar desktop replays.
+The crop shows the largest local improvement on the first pair. [Another part of the same frame](docs/progress/README.md#mode-63-on-the-same-routes) got slightly worse. At Khuul, mode 63 still missed three continuous turns at ×4. The [decision trace](docs/progress/decisions.json) records each pair. These are scalar desktop results. Device timing and image quality remain open.
 
 ## Motion export for ZeroSR
 
@@ -35,8 +35,9 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 58–60 | [Steep turns](docs/algorithm.md#steep-turns-and-narrow-lenses) with finer projection strips, [falling objects](examples/README.md#falling-foreground-object) and [diagonal turns behind overlays](docs/algorithm.md#diagonal-turns-and-overlays) |
 | 61 | [Integer scrolling independent of display timing](docs/algorithm.md#scrolling-and-large-turns) and [larger diagonal turns](docs/algorithm.md#large-diagonal-turns) behind fixed reticles |
 | 62 | [Camera roll and tile boundary checks](docs/algorithm.md#camera-roll-and-layer-boundaries), fixed overlays during fast turns and revised cut detection. [Turn and roll test](examples/README.md#diagonal-turns-with-a-fixed-meter) |
+| 63 | [Wide turns with fixed overlays](docs/algorithm.md#wide-turns-with-fixed-overlays) and a second camera search. [Controlled rotations](RESULTS.md#mode-63-on-wide-turns) |
 
-Modes 56–62 are opt-in experiments with desktop and simulator checks only. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+Modes 56–63 are opt-in experiments. The results above for mode 63 come from the desktop only. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |

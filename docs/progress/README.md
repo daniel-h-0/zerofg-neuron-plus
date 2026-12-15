@@ -1,6 +1,6 @@
-# Mode 62 camera roll tests
+# Mode 63 camera rotation tests
 
-[ZeroFG Neuron+](../../README.md) · **[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-62-gallery/Neuron-Camera-Roll.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
+[ZeroFG Neuron+](../../README.md) · **[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-63-gallery/Neuron-Mode-63.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
 
 At Khuul, mode 62 used camera projection for all 11 pairs at ×2. At ×4 the camera rotated twice as far between inputs. The estimator used local motion or repeated an input frame on all five pairs. It marked three as cuts.
 
@@ -8,7 +8,33 @@ These desktop tests use OpenMW renders of *Morrowind* with a moving camera and a
 
 Each comparison shows the same 192 × 96 crop. Scores report mean absolute RGB error on a 0–255 scale. Lower is better. Frame numbers and pixel coordinates start at zero. The arrow connects the two input frames. The offline viewer includes three generated frames per crop.
 
+## Mode 63 on the same routes
+
+The [mode 63 build](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/mode-63-gallery) reproduced all six mode 62 output hashes. We changed only the estimator selection. The table covers all 86 withheld frames across the six runs. The last two columns count intervals, once per pair.
+
+| Route | Mode 62 MAE | Mode 63 MAE | Projected pairs, 62 → 63 | False cuts, 62 → 63 |
+|---|---:|---:|---:|---:|
+| Wheel ×2 | 2.84623 | 2.84786 | 11 → 11 | 0 → 0 |
+| Heel ×4 | 13.95763 | 13.95170 | 1 → 1 | 0 → 0 |
+| Dive ×4 | 5.27595 | 4.31961 | 1 → 3 | 0 → 0 |
+| Drum ×4 | 1.54614 | 1.54043 | 5 → 5 | 0 → 0 |
+| Skiff ×4 | 0.94242 | 0.94242 | 5 → 5 | 0 → 0 |
+| Wheel ×4 | 26.67386 | 26.67386 | 0 → 0 | 3 → 3 |
+
+**Dive ×4, Balmora.** The new search accepted the camera fit for intervals 0–4 and 8–12, in addition to 4–8. In the first interval, the diagonal seam across the upper wall appears twice in mode 62. Mode 63 keeps one seam and restores more of the texture. The narrow trim farther down the same frame has slightly higher error.
+
+Mode 62 | Mode 63 | Withheld frame 2
+:---:|:---:|:---:
+<img width="288" src="dive-east-2-62.png" alt="Two diagonal seams on the upper wall"> | <img width="288" src="dive-east-2-63.png" alt="One seam with some remaining blur"> | <img width="288" src="dive-east-2-truth.png" alt="Original wall surface in Balmora">
+17.5335 | 5.1805 | Upper wall at (0, 0)
+<img width="288" src="dive-west-2-62.png" alt="Curved trim with a blurred edge"> | <img width="288" src="dive-west-2-63.png" alt="Trim under the camera fit"> | <img width="288" src="dive-west-2-truth.png" alt="Sharp trim in the original render">
+5.4649 | 5.6094 | Trim at (384, 448)
+
+We picked the largest decrease and increase in mean absolute RGB error across frames 1–3 on a 32-pixel grid of complete crops. Both selections come from the first pair. For the other six comparisons we kept the earlier coordinates. The viewer switches pairs without moving the selected frame. Skiff and Wheel ×4 match byte for byte between modes 62 and 63, including [the false cut at Khuul](#false-cuts-on-continuous-turns).
+
 ## OpenMW crops
+
+The following six comparisons show the earlier modes. The [original viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-62-gallery/Neuron-Camera-Roll.html) remains available.
 
 ### Cable and roof alignment
 
@@ -119,20 +145,20 @@ On Skiff, modes 61 and 62 both scored 0.942, down from 1.940 in mode 46. On Heel
 * **Tile boundaries.** Different parts of a moving object can end up with conflicting predictions. Within eight pixels of a join, the [border check](../../bench/resident/adaptive/stagger.h) can borrow a neighboring prediction when its samples agree. The bow example changes both the border check and the camera fit, so it cannot isolate their individual effects.
 * **Cuts.** The [scene check](../../bench/resident/adaptive/change.h) looks for surviving structure before declaring a new scene. Repeating an endpoint can avoid drawing a blend across an edit. A false cut leaves an object several frames behind.
 
-The [algorithm guide](../algorithm.md) covers the other motion paths. These desktop tests measure reconstruction error. [Thor results](../../RESULTS.md) apply to the builds and drivers listed there. Mode 62 still needs on-device quality, timing and power measurements.
+The [algorithm guide](../algorithm.md) covers the other motion paths. These desktop tests measure reconstruction error. [Thor results](../../RESULTS.md) apply to the builds and drivers listed there. Modes 62 and 63 still need on-device quality, timing and power measurements.
 
 ## Replay procedure
 
-Each route supplies 24 top-down RGBA8 frames. At ×2 we provide 0, 2, …, 22 and score 11 intervening frames. At ×4 we provide 0, 4, …, 20 and score 15 intervening frames. We leave out trailing frames without a closing endpoint. We used [the mode 62 source](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/f3f5e9c661698f411dcc7cc82e28d8d4a7f4f941) and GCC 13.3 on x86-64 Linux. From the repository root, use a fresh output path and a clip of your own.
+Each route supplies 24 top-down RGBA8 frames. At ×2 we provide 0, 2, …, 22 and score 11 intervening frames. At ×4 we provide 0, 4, …, 20 and score 15 intervening frames. We leave out trailing frames without a closing endpoint. The original six crops used [the mode 62 source](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/f3f5e9c661698f411dcc7cc82e28d8d4a7f4f941) and GCC 13.3 on x86-64 Linux. From the repository root, use a fresh output path and a clip of your own.
 
 ```sh
 mkdir -p build
 g++ -O3 -std=c++17 -pthread -DRESIDENT_HEIGHT=720 examples/footage.cpp -o build/footage
-build/footage score 1 1 4 61 62 < input.rgba > build/turns.csv
+build/footage score 1 1 4 62 63 < input.rgba > build/turns.csv
 ```
 
-For ×2 replace the 4 with 2. Add the phase to the first input index to get the missing frame number. Divide `abs` by 2,764,800 for its RGB error. The `valid` column means the camera passed a check. The `projected` column records whether the renderer used that fit for the entire image.
+For ×2 replace the 4 with 2. Add the phase to the first input index to get the missing frame number. Divide `abs` by 2,764,800 for its RGB error. When comparing 62 first and 63 second, the scorer also checks pairs where neither camera fit is valid. Every changed pixel in those pairs must be inside the fixed display mask. The `valid` column means the camera passed a check. The `projected` column records whether the renderer used that fit for the entire image.
 
-The [renderer](../../examples/footage.cpp) received only the endpoints via `generate 4 62` or `generate 2 62`. A second run with `score` reproduced the route errors. We searched 192 × 96 windows on a four-pixel grid inside a four-pixel margin for the largest decrease or increase in squared RGB error. The labels use absolute error. The viewer shows the chosen patch plus adjacent generated frames. At ×4 the three frames lie between the same endpoints. At ×2 they span three pairs.
+The [renderer](../../examples/footage.cpp) received only the endpoints via `generate 4 63` or `generate 2 63` for mode 63, with the last number changed for the controls. A second run with `score` reproduced the route errors. For the original six crops we searched 192 × 96 windows on a four-pixel grid inside a four-pixel margin for the largest decrease or increase in squared RGB error. The labels use absolute error. The viewer shows the chosen patch plus adjacent generated frames. At ×4 the three frames lie between the same endpoints. At ×2 they span three pairs.
 
-Open [index.html](index.html) with its adjacent images or run `python3 docs/progress/pack.py Neuron-Camera-Roll.html` for a single file. The [recording player](../../examples/gameplay.md#compare-modes-61-and-62) covers six gameplay recordings.
+Open [index.html](index.html) with its adjacent images or run `python3 docs/progress/pack.py Neuron-Mode-63.html` for a single file. The [recording player](../../examples/gameplay.md#compare-modes-61-and-62) covers six gameplay recordings.

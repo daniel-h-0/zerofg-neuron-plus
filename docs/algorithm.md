@@ -167,6 +167,14 @@ stationary menu remains a hard case.
 See [measurements and limitations](../RESULTS.md#mode-62-on-camera-roll-and-layer-boundaries)
 and [the camera sweep](../examples/README.md#diagonal-turns-with-a-fixed-meter).
 
+### Wide turns with fixed overlays
+
+Mode 63 adds two ways to propose a camera fit when a turn also has substantial roll. The [spoke search](../bench/resident/adaptive/meridian.h) compares shifts along and across twelve directions. The [center search](../bench/resident/adaptive/compass.h) tests nine roll offsets on three rings. Both use the existing luma pyramid. The estimator checks each proposal against the original frames. A reliable short translation can skip this work. When a camera fit fails, local motion and cut detection remain available.
+
+The [fixed overlay check](../bench/resident/adaptive/fixed.h) uses stable edges to extend the area where the worker tests for stationary pixels. Only the original mask can reject a projected source. Changing graphics and extreme perspective can still defeat these tests. The worker needs no game camera parameters, extra frame of history or new motion record fields.
+
+See [both outcomes on a single Balmora frame](progress/README.md#mode-63-on-the-same-routes).
+
 ### Scrolling and large turns
 
 [Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. In modes 53 through 60, if the displacement does not divide evenly in both directions, the exact scroll path cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
@@ -242,6 +250,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 60 | Fits combined rotations and checks for a fixed overlay and local motion. | Compare diagonal turns, repeating walls and meters with mode 59. Keep flat scrolling as a control. |
 | 61 | Separates integer scrolling and alias selection from the display schedule. Fits larger diagonal turns. | Check odd shifts and flat backgrounds at ×2 through ×4. Try `oblique --stress` for rapid turns behind a reticle. |
 | 62 | Fits camera roll, checks neighboring layers and revisits weak scene changes. | Compare `oblique --bank`, a side scroller and a cut behind a menu. Check the result at every phase. |
+| 63 | Searches wider rolling turns and checks stationary edges near fixed graphics. | Run `oblique --wide`. Include continuous turns where earlier modes reported a cut. |
 
 ## 1080p memory schedule
 

@@ -203,6 +203,107 @@
           "camera_valid": true,
           "projected": true
         }
+      ],
+      "63": [
+        {
+          "pair": [
+            0,
+            2
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            2,
+            4
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            4,
+            6
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            6,
+            8
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            8,
+            10
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            10,
+            12
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            12,
+            14
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            14,
+            16
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            16,
+            18
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            18,
+            20
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            20,
+            22
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        }
       ]
     },
     "heel4": {
@@ -254,6 +355,53 @@
         }
       ],
       "62": [
+        {
+          "pair": [
+            0,
+            4
+          ],
+          "cut": false,
+          "camera_valid": false,
+          "projected": false
+        },
+        {
+          "pair": [
+            4,
+            8
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": false
+        },
+        {
+          "pair": [
+            8,
+            12
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": false
+        },
+        {
+          "pair": [
+            12,
+            16
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            16,
+            20
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": false
+        }
+      ],
+      "63": [
         {
           "pair": [
             0,
@@ -395,6 +543,53 @@
           "camera_valid": true,
           "projected": false
         }
+      ],
+      "63": [
+        {
+          "pair": [
+            0,
+            4
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            4,
+            8
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            8,
+            12
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            12,
+            16
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": false
+        },
+        {
+          "pair": [
+            16,
+            20
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": false
+        }
       ]
     },
     "drum4": {
@@ -446,6 +641,53 @@
         }
       ],
       "62": [
+        {
+          "pair": [
+            0,
+            4
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            4,
+            8
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            8,
+            12
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            12,
+            16
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            16,
+            20
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        }
+      ],
+      "63": [
         {
           "pair": [
             0,
@@ -587,6 +829,53 @@
           "camera_valid": true,
           "projected": true
         }
+      ],
+      "63": [
+        {
+          "pair": [
+            0,
+            4
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            4,
+            8
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            8,
+            12
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            12,
+            16
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        },
+        {
+          "pair": [
+            16,
+            20
+          ],
+          "cut": false,
+          "camera_valid": true,
+          "projected": true
+        }
       ]
     },
     "wheel4": {
@@ -638,6 +927,53 @@
         }
       ],
       "62": [
+        {
+          "pair": [
+            0,
+            4
+          ],
+          "cut": false,
+          "camera_valid": false,
+          "projected": false
+        },
+        {
+          "pair": [
+            4,
+            8
+          ],
+          "cut": true,
+          "camera_valid": false,
+          "projected": false
+        },
+        {
+          "pair": [
+            8,
+            12
+          ],
+          "cut": true,
+          "camera_valid": false,
+          "projected": false
+        },
+        {
+          "pair": [
+            12,
+            16
+          ],
+          "cut": true,
+          "camera_valid": false,
+          "projected": false
+        },
+        {
+          "pair": [
+            16,
+            20
+          ],
+          "cut": false,
+          "camera_valid": false,
+          "projected": false
+        }
+      ],
+      "63": [
         {
           "pair": [
             0,
