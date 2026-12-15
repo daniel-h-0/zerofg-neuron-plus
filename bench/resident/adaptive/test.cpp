@@ -247,8 +247,11 @@ static bool primary_check(State& s,uint8_t* a,unsigned schedule){
         int sign=(trial&1)?-1:1;
         Plan p{{},{sign*(68+trial),sign*(12+trial%5),0},true,true,false};
         Checks q[Count]{};
-        for(int k=0;k<Count;k++)
-            if(!q[k].bind(x,phase(j,Count,k),y,y+1,p))return false;
+        for(int k=0;k<Count;k++){
+            int t=phase(j,Count,k);
+            Sample alt=alternate_tap(j,x,t,p.second);
+            if(!q[k].bind(x,t,y,y+1,p,&alt))return false;
+        }
         auto pixel=[](uint8_t* ptr,int v){
             ptr[0]=uint8_t(v);ptr[1]=43;ptr[2]=113;ptr[3]=255;
         };
@@ -377,6 +380,24 @@ static bool strip_check(Job j,FILE* out){
     fprintf(out,"strips %08x\n",digest);
     return true;
 }
+// All four combinations of primary half taps cross all four
+// alternate tap patterns at the midpoint. The other schedules
+// exercise runs that switch between integer and fractional reads.
+template<int Count>
+static bool layer_check(Job j,FILE* out,unsigned schedule=0){
+    j.mode=62;
+    if(!j.schedule.set(schedule,Count))return false;
+    unsigned digest=1;
+    constexpr int col=8,y=67;
+    for(int a=0;a<4;a++)for(int b=0;b<4;b++){
+        Plan p{{10+(a&1),-6-(a>>1),0},{-22-(b&1),14+(b>>1),0},true,true,false};
+        render_tile<Count,true,true>(j,col,y,y+5,p);
+        for(int k=0;k<Count;k++)for(int row=y;row<y+5;row++)
+            digest=digest*16777619u^hash(j.output(k)+row*pitch+col*128,128);
+    }
+    return fprintf(out,"layers %d %08x %08x\n",Count,schedule,digest)>0;
+}
+
 // Vary the slot count and use a nonuniform schedule. Compare a pair
 // of outvoted horizontal layers against the explicitly local plan.
 // Only the selected tile is writable by this invocation.
@@ -470,9 +491,21 @@ extern "C" int main(int argc,char** argv) {
     if(!ok){printf("projection match or overlay mismatch\n");return 14;}
     FILE* f=fopen(argv[1],"rb");
     FILE* out=fopen(argv[2],"wb");
-    if(!s || !e || !a || !f || !out || fread(a,1,5*bytes,f)!=5*bytes)return 3;
-    memset(s,0,sizeof(State));
+    if(!e || !f || !out)return 3;
     Job job{s,a,a+4*bytes,a+bytes,0,10,2,false};
+    // An arbitrary recording can be flat at the test tile. Exercise
+    // both inputs on distinct textures before loading the real pair.
+    unsigned seed=0x195d8b69;
+    for(int i=0;i<=4;i+=4)for(int y=32;y<104;y++)for(int x=192;x<352;x++){
+        uint8_t* p=a+i*bytes+y*pitch+4*x;
+        seed=seed*1664525u+1013904223u;
+        for(int c=0;c<3;c++)p[c]=uint8_t(seed>>(8+8*c));
+        p[3]=255;
+    }
+    if(!layer_check<1>(job,out) || !layer_check<2>(job,out) ||
+       !layer_check<3>(job,out) || !layer_check<3>(job,out,0xfe7f01ffu))return 17;
+    if(fread(a,1,5*bytes,f)!=5*bytes)return 3;
+    memset(s,0,sizeof(State));
 #ifdef __hexagon__
     if(!choice_check<5>(job) || !choice_check<6>(job) || !choice_check<8>(job)){
         printf("distinct choice mismatch\n");return 10;

@@ -47,7 +47,14 @@ RESIDENT_HEIGHT=720 bash bench/resident/adaptive/simulate.sh \
 
 Use an empty scratch directory and a matching height. [`test.cpp`](../bench/resident/adaptive/test.cpp) varies the output count by mode. It does not run every factor for every mode. If hashes differ, compare `reference.txt` and `sim.txt` from the first disagreement onward. A mismatch on the first luma or coarse line is upstream of the warp. The simulator exercises arithmetic without testing Android imports, FastRPC scheduling or physical hardware timing.
 
-An earlier 720p check used the skyline endpoints in slots 0 and 4. The simulator reported `Grid, motion and output hashes match`. Expect this run to take several minutes. The last output line identifies the highest mode included in that build. A match on this input says nothing about other motion patterns.
+The `layers` rows compare a textured interior tile across 16 combinations
+of primary and alternate motion. The four rows cover one, two and three
+evenly spaced outputs and three unevenly spaced outputs. The first
+number is the output count. The next two fields are the packed schedule
+and a hash of the rendered pixels. The test then loads your five
+images and compares the regular mode sweep. Both heights passed on the
+tested SuperTux clips. An earlier 720p check also passed with the
+skyline endpoints. Expect either full simulation to take several minutes.
 
 ### Worker pool profiling
 

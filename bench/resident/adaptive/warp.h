@@ -382,7 +382,7 @@ struct Checks {
         return true;
     }
 };
-template<bool X,bool Y,bool Dual>
+template<bool X,bool Y,bool Dual,bool Direct=false>
 __attribute__((noinline)) inline void layer_rows(const Job& j,int x,int y0,int y1,
                                                  Sample s,Checks q,int k,int t,bool prefer_main) {
     const int a=s.ay*pitch+s.ax*4,b=s.by*pitch+s.bx*4;
@@ -407,7 +407,12 @@ __attribute__((noinline)) inline void layer_rows(const Job& j,int x,int y0,int y
         V d=sad(left,right),still=lerp(left,right,t);
         V first=sad(l,r),cost=first,m=lerp(l,r,t),second=d;
         if constexpr(Dual){
-            V alt=q.other.predict(j,y,t,second);
+            V alt;
+            if constexpr(Direct){
+                V aa=load(j.a+(base+q.other.a)),bb=load(j.b+(base+q.other.b));
+                second=sad(aa,bb);
+                alt=lerp(aa,bb,t);
+            }else alt=q.other.predict(j,y,t,second);
             m=pick(m,alt,cost,second,exact,prefer_main);
         }
         auto changed=Q6_Q_vcmp_gt_VwVw(d,Q6_V_vzero());
@@ -459,6 +464,19 @@ __attribute__((noinline)) inline void fixed_primary(const Job& j,int x,int y0,in
         }
     }
 }
+// Stepping the alternate sample is invariant over this run. Dispatch
+// once so that an integer offset needs only two loads per row.
+template<bool Dual,bool Direct>
+inline void layer_phase(const Job& j,int x,int y0,int y1,Sample s,const Checks& q,
+                        int k,int t,bool prefer){
+    if(s.fy){
+        if(s.fx)layer_rows<true,true,Dual,Direct>(j,x,y0,y1,s,q,k,t,prefer);
+        else layer_rows<false,true,Dual,Direct>(j,x,y0,y1,s,q,k,t,prefer);
+    }else{
+        if(s.fx)layer_rows<true,false,Dual,Direct>(j,x,y0,y1,s,q,k,t,prefer);
+        else layer_rows<false,false,Dual,Direct>(j,x,y0,y1,s,q,k,t,prefer);
+    }
+}
 template<int Count,bool Dual>
 inline bool layers(const Job& j,int x,int y0,int y1,const Sample* primary,const Sample* alt,const Plan& p){
     Checks q[Count]{};
@@ -476,13 +494,13 @@ inline bool layers(const Job& j,int x,int y0,int y1,const Sample* primary,const 
         auto s=primary[k];
         bool prefer=Dual && prefer_layer(p,s,alt[k]);
         int t=phase(j,Count,k);
-        if(s.fy){
-            if(s.fx)layer_rows<true,true,Dual>(j,x,y0,y1,s,q[k],k,t,prefer);
-            else layer_rows<false,true,Dual>(j,x,y0,y1,s,q[k],k,t,prefer);
-        }else{
-            if(s.fx)layer_rows<true,false,Dual>(j,x,y0,y1,s,q[k],k,t,prefer);
-            else layer_rows<false,false,Dual>(j,x,y0,y1,s,q[k],k,t,prefer);
+        if constexpr(Dual){
+            if(!q[k].other.step){
+                layer_phase<true,true>(j,x,y0,y1,s,q[k],k,t,prefer);
+                continue;
+            }
         }
+        layer_phase<Dual,false>(j,x,y0,y1,s,q[k],k,t,prefer);
     }
     return true;
 }

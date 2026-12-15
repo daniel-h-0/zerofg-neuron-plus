@@ -650,6 +650,31 @@ desktop checks exercise the estimator, the split output schedule and
 the banded renderer. Mode 62 still needs hardware timing, a visual
 review in games and a check of actual presentation intervals.
 
+## Whole-pixel alternate motion
+
+For a two-layer tile, the HVX renderer can tell once per run of rows
+whether its second motion needs fractional taps. When both endpoints
+land on whole pixels, two vector loads suffice. Each pixel still
+chooses between the two trajectories, separately for each timestamp.
+The [simulator check](bench/resident/adaptive/test.cpp) covers the
+16 combinations of horizontal and vertical half steps on both layers
+and adds thirds, quarters and a nonuniform schedule.
+
+The table gives mean v73 simulator cycles in millions over two runs per
+build. Both 720p pairs used mode 62, four workers and the sliding
+window. The modified build ran second on Valley and first on Stars.
+
+| SuperTux input | Drawing before | Drawing after | Whole pair before | Whole pair after |
+| --- | ---: | ---: | ---: | ---: |
+| Valley 260–263, ×3 | 4.012 | 3.918 | 8.625 | 8.546 |
+| Stars 208–212, ×4 | 5.500 | 5.501 | 9.247 | 9.223 |
+
+Valley spent 2.35% fewer cycles drawing. Stars was effectively flat.
+The hashes of the motion and generated images matched the scalar
+reference throughout. The profiling library's text grew by 6,240
+bytes. Two pairs give a narrow view of the tradeoff. Hardware timing
+and the frequency of integer alternate motion in play remain open.
+
 ## Integration tests
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.
