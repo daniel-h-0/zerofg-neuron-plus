@@ -83,6 +83,40 @@ python3 -B reel.py "$tmp/player" --seconds 1 --clip 4 0 'Test clip' "$tmp/test.m
 test -s "$tmp/player/index.html"
 test -s "$tmp/player/clip-1.mp4"
 grep -q '"predicted": 45' "$tmp/player/clips.js"
+python3 -B reel.py "$tmp/copy" --local-copy --seconds 1 --clip 4 0 'Test clip' "$tmp/test.mp4"
+cmp "$tmp/player/clip-1.csv" "$tmp/copy/clip-1.csv"
+cmp "$tmp/player/clips.js" "$tmp/copy/clips.js"
+for name in player copy; do
+    ffmpeg -v error -xerror -i "$tmp/$name/clip-1.mp4" -f framemd5 "$tmp/$name.md5"
+done
+cmp "$tmp/player.md5" "$tmp/copy.md5"
+python3 -B - "$tmp/test.mp4" <<'PY'
+from pathlib import Path
+import sys
+from unittest.mock import patch
+import reel
+
+source = Path(sys.argv[1])
+expected = reel.digest(source)
+with reel.recording(source, None) as direct:
+    assert direct == source
+with reel.recording(source, expected) as local:
+    assert local != source and reel.digest(local) == expected
+assert not local.exists()
+def corrupt(src, dest):
+    global target
+    target = dest
+    data = bytearray(src.read_bytes())
+    data[-1] ^= 1
+    dest.write_bytes(data)
+with patch.object(reel.shutil, 'copyfile', corrupt):
+    try:
+        with reel.recording(source, expected):
+            raise AssertionError("accepted a same-size corrupt copy")
+    except ValueError as err:
+        assert "differs from recording" in str(err)
+    assert not target.exists() and reel.digest(source) == expected
+PY
 python3 -B reel.py "$tmp/dual" --seconds 1 --engine .. --compare 37 --clip 4 0 'Comparison' "$tmp/test.mp4"
 grep -q '"compare": 37' "$tmp/dual/clips.js"
 test -s "$tmp/dual/clip-1-gain.png"

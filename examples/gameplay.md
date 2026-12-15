@@ -77,6 +77,22 @@ To rebuild all six, add the five `--clip` arguments from [the recording list](#m
 
 ## Offline player setup
 
+### Reading a recording from a network share
+
+Add `--local-copy` to `reel.py` if a second read from the source might return different data. For example, use this command with a local or mounted 60 fps recording that contains at least 61 frames.
+
+```sh
+python3 -B examples/reel.py build/checked --local-copy --seconds 1 --clip 4 0 'Turn' input.mp4
+```
+
+The builder hashes each source with SHA-256, then stages one compressed file at a time in the system temporary directory. It compares the copy with the original digest before checking timestamps and decoding that same copy. Allow room for the largest recording, even for a one-second excerpt. The temporary copy is removed on success or error. A failed build can leave a partial output directory. Choose a fresh output name on retry.
+
+The hash checks that both reads agree. It cannot detect a source that was already damaged. FFmpeg stops on decoding errors in both modes. For a saved run of raw frames, [clip verification](clip_quality.md) checks the RGBA bytes directly.
+
+The [offline test](check-reel.sh) checks that direct and staged reads give identical scores and decoded player frames. It also changes one byte in a copy and checks rejection and cleanup.
+
+### Building the player
+
 The player runs offline in a browser with H.264 support. The commands use [Sunain Gameplay](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/tree/5143e0151144cb4eaba4f58b2bcc594408983292) by Aazar Jan. For a single mode, run this example from the repository root with the same build tools.
 
 ```sh

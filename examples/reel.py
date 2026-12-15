@@ -1,8 +1,10 @@
 """Build an offline Neuron+ player from local 60 fps video excerpts (Linux/WSL)."""
 
 import argparse
+from contextlib import contextmanager
 import csv
 from fractions import Fraction
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,6 +16,28 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 FPS = 60
 CHANNELS = 1280 * 720 * 3
+
+
+def digest(path):
+    result = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            result.update(chunk)
+    return result.hexdigest()
+
+
+@contextmanager
+def recording(source, expected):
+    """Keep the same verified file for the timestamp check and the decoder."""
+    if expected is None:
+        yield source
+        return
+    with tempfile.TemporaryDirectory(prefix="zerofg-reel-") as folder:
+        local = Path(folder) / ("input" + source.suffix)
+        shutil.copyfile(source, local)
+        if digest(local) != expected:
+            raise ValueError("temporary input differs from recording")
+        yield local
 
 
 def timeline(source, start, count):
@@ -105,6 +129,8 @@ def main():
     parser.add_argument("--engine", type=Path, default=HERE.parent,
                         help="Neuron+ source tree containing bench/resident (default: this checkout)")
     parser.add_argument("--seconds", type=int, default=4)
+    parser.add_argument("--local-copy", action="store_true",
+                        help="check and decode one temporary copy of each compressed recording")
     parser.add_argument("--clip", nargs=4, action="append", required=True,
                         metavar=("FACTOR", "FIRST_FRAME", "TITLE", "VIDEO"))
     args = parser.parse_args()
@@ -121,19 +147,23 @@ def main():
         factor, start, src = int(factor), int(start), Path(path).resolve(strict=True)
         if factor not in (2, 3, 4) or start < 0:
             parser.error("use factor 2, 3 or 4 and a zero-based starting frame")
-        timeline(src, start, count)
-        jobs.append((factor, start, title, src))
+        if not args.local_copy:
+            timeline(src, start, count)
+        jobs.append((factor, start, title, src, digest(src) if args.local_copy else None))
     args.output.mkdir(parents=True, exist_ok=False)
     clips = []
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "reel"
         sp.run([os.environ.get("CXX", "g++"), "-std=c++17", "-O3", "-I", str(include),
                 str(HERE / "reel.cpp"), "-o", str(exe)], check=True)
-        for i, (factor, start, title, src) in enumerate(jobs, 1):
+        for i, (factor, start, title, src, expected) in enumerate(jobs, 1):
             dest = args.output / f"clip-{i}.mp4"
             scores = dest.with_suffix(".csv")
             print(f"{i}/{len(jobs)}  {title}  x{factor}", flush=True)
-            encode(src, start, count, exe, args.mode, factor, scores, dest, args.compare)
+            with recording(src, expected) as video:
+                if expected is not None:
+                    timeline(video, start, count)
+                encode(video, start, count, exe, args.mode, factor, scores, dest, args.compare)
             stats = report(scores, factor, count)
             if args.compare is not None:
                 stats.update(compare=args.compare, details=inspect_details(exe, dest))
