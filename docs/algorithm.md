@@ -185,6 +185,14 @@ When a wide turn bends a straight edge, the ideal source coordinate can move con
 
 The [worker](../bench/resident/adaptive/pipeline.h) temporarily uses midpoint scratch space for a bit map of fixed edges during the search. The camera work finishes before the same memory is reused. The [shared motion record](../bench/resident/adaptive/stack/README.md#record-format) retains the same layout. A different fit can change the vectors. The sampling and restoration steps only change the generated pixels.
 
+### Mode 65 camera and overlay checks
+
+* **Limited overlap.** During a steep turn the two inputs may share only a narrow strip. The [camera search](../bench/resident/adaptive/bank.h) can test support on a second, shifted sampling grid. Where too little of the frame overlaps, one good match is weak evidence. The fit has to explain visible samples on both grids.
+* **Camera model.** A small roll can resemble a general perspective change. When an existing continuous fit qualifies, the worker tries a constrained rotation and checks the residual before replacing it. This can change a local motion guide even without full camera projection. [Pipeline order](../bench/resident/adaptive/pipeline.h) · [Rotation search](../bench/resident/adaptive/compass.h)
+* **Fixed overlays.** A screen icon can reappear where a camera transform places its projected sample. On susceptible turns the [projection pass](../bench/resident/adaptive/project.h) checks nearby mask entries and compares the suspected source position with that same position in the other real frame. It favors a visible, clean alternative. Where neither sample works, it blends the two original screen positions.
+
+A more accurate camera fit can still choose the wrong surface. [Heel frame 10](progress/README.md#mast-and-rigging) shows a better mast and a worse patch of sky on one turn. The [motion record](../bench/resident/adaptive/stack/README.md#record-format) still contains only endpoint information. The renderer's final sample choice is absent from the record.
+
 ### Scrolling and large turns
 
 [Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. In modes 53 through 60, if the displacement does not divide evenly in both directions, the exact scroll path cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
@@ -262,6 +270,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 62 | Fits camera roll, checks neighboring layers and revisits weak scene changes. | Compare `oblique --bank`, a side scroller and a cut behind a menu. Check the result at every phase. |
 | 63 | Searches wider rolling turns and checks stationary edges near fixed graphics. | Run `oblique --wide`. Include continuous turns where earlier modes reported a cut. |
 | 64 | Varies fractional weights inside projected strips and checks short overlay edges. | Compare [OpenMW frames](progress/README.md#mode-64-on-openmw) and [all 32 grid offsets](progress/mode-64-study.md#tile-and-strip-boundaries). |
+| 65 | Checks a second grid on limited overlap and rejects duplicate fixed samples. | [Camera and overlay checks](#mode-65-camera-and-overlay-checks) |
 
 ## 1080p memory schedule
 

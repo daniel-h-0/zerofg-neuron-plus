@@ -3,7 +3,7 @@
 #ifdef NDEBUG
 #error Run this check with assertions enabled
 #endif
-#include "pipeline.h"
+#include "check_project.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -133,7 +133,7 @@ void proposals(Turn& t,const Job& j){
     votes(m);
     for(auto& f:m.field)for(auto& row:f.cost)for(auto& u:row)u=Meridian::ceiling;
     votes(m);
-    for(int stop=1;stop<=2;stop++)for(bool wide:{false,true}){
+    for(int stop=1;stop<=2;stop++)for(int wide:{0,1,2}){
         View v;
         int calls=0;
         auto run=[&](auto task,void* data,int count){
@@ -141,7 +141,8 @@ void proposals(Turn& t,const Job& j){
             for(int i=count;i-->0;)task(data,i,0);
             return 0;
         };
-        int rc=wide?Meridian::recover(t,j,v,run):Compass::attempt(t,j,v,run);
+        int rc=wide==2?Compass::attempt<true>(t,j,v,run):
+               wide?Meridian::recover(t,j,v,run):Compass::attempt(t,j,v,run);
         assert(rc==73 && calls==stop && !v.valid);
     }
 }
@@ -313,13 +314,118 @@ void relaxed(double scale){
     v.continuity=false;
     assert(!Project::relax(j,v,[](auto,void*,int){return 65;}));
 }
+// A fast turn can leave just the middle two columns of sectors in
+// common. Two independent grids have to support the same trajectory.
+void narrow(){
+    auto state=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    Bytes a(bytes),b(bytes);
+    LensTest scene{1.16*W,2*std::atan(.30/1.16),0,.96,.28};
+    paint(scene,a,-.5);paint(scene,b,.5);
+    Job j{state.get(),a.data(),b.data(),nullptr,0,65,2,false};
+    Work w{j,levels.get(),1};
+    for(int i=0;i<eh;i++)w.prepare_row(i);
+    auto m=scene.known();
+    View::Batch batch{j,m};
+    auto& p=batch.t[1];
+    for(int i=0;i<8;i++){
+        auto& q=batch.t[i%4].sectors[i];
+        q[0]=i<6?16:80;q[2]=96;
+    }
+    p.support=112;p.wins=90;p.strong=56;
+    assert(Bank::supported(batch));
+    --p.wins;assert(!Bank::supported(batch));++p.wins;
+    --p.strong;assert(!Bank::supported(batch));++p.strong;
+    --p.support;assert(!Bank::supported(batch));++p.support;
+    batch.t[0].sectors[8][2]=96;batch.t[0].sectors[8][0]=64;
+    assert(!Bank::supported(batch));
+    batch.t[0].sectors[8][2]=64;
+    assert(Bank::supported(batch));
+    batch.t[0].sectors[0][2]=64;
+    assert(!Bank::supported(batch));
+    for(int mode:{64,65})for(int stop:{0,1,13,14}){
+        j.mode=mode;
+        Bank z{m.p[0],m.p[1],m.p[3],float(W*W/(4*scene.f*scene.f))};
+        View v;
+        int calls=0;
+        auto run=[&](auto f,void* data,int n){
+            if(++calls==stop)return 49;
+            for(int i=n;i-->0;)f(data,i,0);
+            return 0;
+        };
+        int rc=z.fit(j,run,v,w.levels,10,false,true);
+        assert(rc==(stop && calls==stop?49:0));
+        if(stop || mode==64){
+            assert(!v.valid && !v.partial);
+            if(mode==64)assert(calls<13);
+            else assert(calls==stop);
+        }else{
+            assert(calls==14 && v.valid && v.partial && v.continuity && Project{v}.strong());
+            assert(v.ratio<.06f && v.relative<.08f);
+            assert(!Project::relax(j,v,[](auto,void*,int){return 77;}));
+        }
+    }
+}
+
+// Test a small roll starting from a general estimate. Neither a
+// failed update nor a discontinuous input can promote a new fit.
+void constrain(){
+    LensTest scene{.38*W,.12,.36,-.48,.8};
+    auto state=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    Bytes a(bytes),b(bytes);
+    paint(scene,a,-.5);paint(scene,b,.5);
+    Job j{state.get(),a.data(),b.data(),nullptr,0,65,2,false};
+    Work w{j,levels.get(),1};
+    for(int i=0;i<eh;i++)w.prepare_row(i);
+    View v;
+    v.model=scene.known();
+    v.model.twist=false;v.model.rotation={};
+    v.valid=v.continuity=true;
+    for(int stop:{0,1,8,13}){
+        View trial;
+        int calls=0;
+        auto run=[&](auto f,void* data,int n){
+            if(++calls==stop)return 61;
+            for(int i=n;i-->0;)f(data,i,0);
+            return 0;
+        };
+        assert(Bank::constrain(j,v,trial,w.levels,run,nullptr)==(stop?61:0));
+        assert(calls==(stop?stop:13) && trial.valid==!stop);
+        if(!stop)assert(trial.continuity && trial.model.twist && trial.ratio<.05f);
+    }
+    View trial;
+    auto trap=[](auto,void*,int){return 61;};
+    v.translation=true;
+    assert(!Bank::constrain(j,v,trial,w.levels,trap,nullptr));
+    v.translation=v.continuity=false;
+    assert(!Bank::constrain(j,v,trial,w.levels,trap,nullptr) && !trial.valid);
+    v.continuity=true;v.ratio=v.relative=.1f;
+    for(int axis:{0,1}){
+        v.model={};
+        v.model.p[axis]=.15f*W;
+        v.model.p[4+axis]=.10f*W;
+        v.model.p[1-axis]=.08f;
+        v.model.p[5-axis]=.25f;
+        v.model.p[3]=.125f;
+        assert(!Bank::constrain(j,v,trial,w.levels,trap,nullptr) && !trial.valid);
+    }
+}
 } // namespace
 int main(){
+    {
+        auto state=std::make_unique<State>();
+        auto mask=std::make_unique<fixed::Overlay>();
+        Bytes mem(3*bytes);
+        assert(fixture::check_rescue(*state,mem.data(),*mask));
+    }
     math();
     repeated();
     shallow();
+    narrow();
+    constrain();
     for(double scale:{1.,1.010,1.020})relaxed(scale);
-    for(int mode:{62,63,64}){
+    for(int mode:{62,63,64,65}){
         solve(LensTest{.38*W,.22,.36,-.48,.8},mode);
         solve(LensTest{.052*W,.11,.36,-.48,.8},mode);
     }

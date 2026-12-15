@@ -163,8 +163,19 @@ struct Work {
                     rc=Compass::attempt(retry,job,camera,run,edges);
             }
         }
+        if(!rc && job.mode>=65 && attempted && !camera.valid && !Bank::repeated(*job.s)){
+            Turn extra(levels,job.src&1);
+            if(!Bank::local(job,extra.a,extra.b))
+                rc=Compass::attempt<true>(extra,job,camera,run,edges);
+        }
         if(!rc && !resolved && job.mode>=63)rc=Bank::settle(job,camera,levels,run,edges);
-        if(!rc && job.mode>=64)rc=Project::relax(job,camera,run);
+        if(!rc && job.mode>=65 && camera.valid && !camera.model.twist){
+            View trial;
+            rc=Bank::constrain(job,camera,trial,levels,run,edges);
+            if(!rc && trial.valid && trial.ratio<camera.ratio*.90f && trial.relative<camera.relative*.99f &&
+               (!Project{camera}.strong() || Project{trial}.strong()))
+                camera=trial;
+        }else if(!rc && job.mode>=64)rc=Project::relax(job,camera,run);
         if(!rc && camera.valid){
             // If the original cut check may need the unmodified fine
             // field, defer camera suggestions to the later voting pass.
@@ -192,7 +203,10 @@ struct Work {
                 fixed::Overlay::Build build{plans->overlay,*job.s,6,job.mode>=63,projected && job.mode>=64};
                 bool visible;
                 if((rc=build.prepare(run,visible)))return rc;
-                if(visible)overlay=&plans->overlay;
+                if(visible){
+                    if(job.mode>=65 && Project::widen(camera))plans->overlay.spread();
+                    overlay=&plans->overlay;
+                }
             }
         }
         if(!rc && sheets.active){

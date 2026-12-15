@@ -4,6 +4,18 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+## Mode 65 camera and HUD checks
+
+[**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html) · [All six replays](docs/progress/README.md#mode-65-on-openmw) · [How the fit changes](docs/algorithm.md#mode-65-camera-and-overlay-checks)
+
+The first two comparisons show Heel ×4 at frame 10. Mode 65 recovers more of the mast here, but the [sky at the left edge](docs/progress/README.md#sky-at-the-left-edge) gets worse. Lower mean absolute RGB error is better.
+
+Mode 64 · 84.1090 | Mode 65 · 46.0384 | Reference
+:---:|:---:|:---:
+<img src="docs/progress/heel4-gain-10-64.png" width="300" alt="Heel frame 10, mode 64"> | <img src="docs/progress/heel4-gain-10-65.png" width="300" alt="Heel frame 10, mode 65"> | <img src="docs/progress/heel4-gain-10-truth.png" width="300" alt="Heel frame 10, withheld render">
+
+The scalar desktop replay improved 18 of 86 generated frames, matched 65 exactly and regressed on three. Mode 65 is opt-in. The timing results for earlier builds do not establish its cost on Hexagon.
+
 ## Mode 64 projection and HUD tests
 
 [**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-64-gallery/Neuron-Mode-64.html) · [OpenMW crops and scores](docs/progress/README.md#mode-64-on-openmw) · [OpenArena grid measurements](docs/progress/mode-64-study.md) · [Clip verification](examples/clip_quality.md)
@@ -51,8 +63,9 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 62 | [Camera roll and tile boundary checks](docs/algorithm.md#camera-roll-and-layer-boundaries), fixed overlays during fast turns and revised cut detection. [Turn and roll test](examples/README.md#diagonal-turns-with-a-fixed-meter) |
 | 63 | [Wide turns with fixed overlays](docs/algorithm.md#wide-turns-with-fixed-overlays) and a second camera search. [Controlled rotations](RESULTS.md#mode-63-on-wide-turns) |
 | 64 | [Fractional strip sampling](docs/algorithm.md#projection-within-strips), repeated HUD edges and camera refinement. [Tests](RESULTS.md#mode-64-projection-and-fixed-details) |
+| 65 | [Low overlap and fixed overlays](docs/algorithm.md#mode-65-camera-and-overlay-checks). [OpenMW comparisons](docs/progress/README.md#mode-65-on-openmw) |
 
-Modes 56–64 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+Modes 56–65 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |

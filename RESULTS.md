@@ -713,3 +713,9 @@ The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single
 Two six-second ×4 presenter replays with packed 10-bit sources, integrated Post and the optional startup and depth changes each delivered 180 real and 495 generated images. All 1,998,000 sampled RGB positions agreed with the replay reference across the two runs. This checks delivery and identity. A matching reference can still have motion errors.
 
 For a new result, include the [comparison details](docs/validation.md#reporting-results) and identify the actual question being tested. A throughput gain, a shorter queue and a better image each need their own evidence.
+
+## Mode 65 desktop replay
+
+At 720p the mode 65 scalar worker reduced Heel ×4 mean absolute RGB error from 13.95170 to 13.52826. Dive ×4 moved from 4.31783 to 4.31465 with three regressions. Four other runs matched mode 64 exactly. The [comparison on the same withheld frame](docs/progress/README.md#mode-65-on-openmw) shows why a full-frame score can obscure regional errors.
+
+These runs use the 720p [gallery build](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/mode-65-gallery) and no device or simulator. Mode 65 device latency, frame pacing and power remain open.

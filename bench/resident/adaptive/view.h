@@ -177,7 +177,7 @@ struct View {
     };
     Periods periods{};
     Model model{};
-    bool valid=false,guide=false,continuity=false,translation=false,paired=false;
+    bool valid=false,guide=false,continuity=false,translation=false,paired=false,partial=false;
     float ratio=1,relative=1;
     static float absf(float v){return __builtin_fabsf(v);}
     static int nearest(float u){return int(u+(u>=0?.5f:-.5f));}
@@ -286,6 +286,7 @@ struct View {
         bool sparse=false,coupled=false;
         Chunk t[jobs]{};
         const uint8_t* fixed=nullptr;
+        bool shifted=false;
         Equations& sum(){
             for(int i=1;i<jobs;i++)for(int y=0;y<8;y++)
                 for(int x=y;x<9;x++)t[0].e.h[y][x]+=t[i].e.h[y][x];
@@ -425,7 +426,8 @@ struct View {
             auto& j=batch.j;
             auto& a=j.s->g[j.src&1];
             auto& b=j.s->g[(j.src+1)&1];
-            for(int i=6+slot*step;i<qh-1;i+=jobs*step)for(int x=7;x<qw-1;x+=step){
+            int sy=batch.shifted?1:6,sx=batch.shifted?2:7;
+            for(int i=sy+slot*step;i<qh-1;i+=jobs*step)for(int x=sx;x<qw-1;x+=step){
                 float px=coord(x*4+2-W/2),py=coord(i*4+2-H/2);
                 float u,v;symmetric(batch.q,px,py,u,v);
                 if(!inside(x,i,u*.125f,v*.125f))continue;
@@ -799,7 +801,7 @@ struct View {
     }
     template<class Run>
     int find(const Job& j,Run run){
-        valid=guide=continuity=translation=paired=false;
+        valid=guide=continuity=translation=paired=partial=false;
         model={};
         ratio=relative=1;
         bool sparse=false;

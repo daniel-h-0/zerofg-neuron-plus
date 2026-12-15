@@ -160,6 +160,8 @@ int main(){
         compare(63,2,0x00040105u,k);
         compare(64,3,0xfe7f01ffu,k);
         compare(64,2,0x00040105u,k);
+        compare(65,3,0xfe7f01ffu,k);
+        compare(65,2,0x00040105u,k);
     }
     compare(62,3,0xfe7f01ffu,8);
     compare(62,2,0x00040105u,7);

@@ -113,6 +113,25 @@ struct Bank {
             return true;
         }
     };
+    // When the common strip is narrow it can contain fewer than
+    // eight sectors. Compare the two real images on a second, shifted
+    // lattice. Require wins throughout the visible part of both grids.
+    static bool supported(const View::Batch& b){
+        int n=0,wins=0,changed=0;
+        float moving[12]{},fixed[12]{};
+        for(const auto& part:b.t){
+            wins+=part.wins;n+=part.support;changed+=part.strong;
+            for(int i=0;i<12;i++){
+                moving[i]+=part.sectors[i][0];fixed[i]+=part.sectors[i][2];
+            }
+        }
+        if(n<112 || 5*wins<4*n || 2*changed<n)return false;
+        int seen=0,good=0;
+        for(int i=0;i<12;i++)if(fixed[i]>64){
+            ++seen;good+=1.5f*moving[i]<fixed[i];
+        }
+        return good>=6 && 4*good>=3*seen;
+    }
     // A fit can visit the same screen edge dozens of times. Its
     // neighborhood depends only on the two real images. Pack one
     // bit per grid cell for the lifetime of the camera search.
@@ -199,7 +218,7 @@ struct Bank {
         constexpr float unit=.5f/block;
         float scale=coarse?1.f/400:it<early+2?1.f/100:1.f/25;
         if(t.ring)scale=coarse?1.f/1600:it<early+4?1.f/900:it<early+9?1.f/225:1.f/25;
-        if(t.final)scale=1.f/100;
+        if(t.final && it<22)scale=1.f/100;
         for(int j=2+it*3%step+slot*step;j<sh-2;j+=step*jobs)for(int i=2+it*5%step;i<sw-2;i+=step){
             int ox=it<2?0:(block/2)*((i/step+j/step)&1),oy=it<2?0:(block/2)*(i/step&1);
             float x=View::coord(block*i+block/2+ox-W/2),y=View::coord(block*j+block/2+oy-H/2);
@@ -240,13 +259,15 @@ struct Bank {
             else e.add(fx-h*k*xx,fy-h*k*yy,fy*xx-fx*yy,-4*h*(a.x*xx+a.y*yy),z,w);
         }
     }
+    enum class Refine { Normal, Existing, Extreme };
     template<class Run>
-    int fit(const Job& j,Run run,View& result,const Eighth* levels,int start=0,bool ring=false,bool dense=false,Stencil* edges=nullptr){
+    int fit(const Job& j,Run run,View& result,const Eighth* levels,int start=0,bool ring=false,
+            bool dense=false,Stencil* edges=nullptr,Refine refine=Refine::Normal){
         Fit t{j,*this,levels};t.ring=ring;t.final=dense;
         float residual=0,short_loss=0;
         int reference=0,count=0,short_base=0;
         // Keep the original dynamic bound through mode 62.
-        int limit=dense?22:ring?28:k>4?36:25;
+        int limit=refine==Refine::Extreme?30:dense?22:ring?28:k>4?36:25;
         for(int i=start;i<(j.mode>=63?limit:k>4?36:25);i++){
             // Wait until the weak proposals have failed their early
             // checks. A later fit of this pair can reuse the same table.
@@ -284,6 +305,12 @@ struct Bank {
             if(!e.solve(d))return 0;
             float norm=mag(d[0])+mag(d[1])+mag(d[2])+mag(d[3]);
             float rate=norm>70?70/norm:i>=early+2?.85f:1.f;
+            // Finish a difficult short-focal-length fit on a few
+            // more sampling phases with progressively smaller steps.
+            if(refine==Refine::Extreme && i>=25){
+                float cap=2.f/(i-22);
+                if(rate>cap)rate=cap;
+            }
             if(ring){
                 float scaled=norm;
                 if(k>6){
@@ -305,7 +332,9 @@ struct Bank {
                 x+=rate*d[0];y+=rate*d[1];r+=rate*d[2];k+=rate*(4.f/W)*d[3];
             }
             if(k<0)k=0;
-            if(k>145 || momentum()>.18f || mag(x)>.45f*W || mag(y)>.69f*H)return 0;
+            bool shallow=j.mode>=65 && k<.55f;
+            if(k>145 || momentum()>.18f || mag(x)>(shallow?.67f:.45f)*W ||
+               mag(y)>(shallow?.73f:.69f)*H)return 0;
             // A short focal estimate may still be moving toward a
             // narrow lens at the last regular iteration.
             if(ring && i==27 && k<2 && norm>4)limit=36;
@@ -314,7 +343,7 @@ struct Bank {
         // With a short focal length the center can move only a few
         // pixels while the outer image still moves by tens of pixels.
         const float bend=j.mode>=63 && k>=6?.085f:.3f;
-        if(momentum()<.0001f || (mag(r)<W*.005f && k*(mag(x)+mag(y))<W*bend))return 0;
+        if(momentum()<.0001f || (refine!=Refine::Existing && mag(r)<W*.005f && k*(mag(x)+mag(y))<W*bend))return 0;
         auto& m=result.model;
         m.twist=true;
         m.p[0]=x;m.p[1]=y;m.p[3]=r;m.p[4]=x*k;m.p[5]=y*k;
@@ -323,8 +352,45 @@ struct Bank {
         View::Batch b{j,m};b.u=m.p[0];b.v=m.p[1];b.fixed=t.fixed;
         int rc=run(View::Batch::validate,&b,jobs);if(rc)return rc;
         bool accept=result.accept(b);
+        if(refine==Refine::Existing){
+            result.valid=accept&&result.continuity;
+            return 0;
+        }
         result.valid=accept&&result.continuity&&result.ratio<.30f&&result.relative<.50f;
+        if(j.mode>=65 && accept && k<.55f && !result.valid && mag(x)+mag(y)>W*.08f &&
+           result.ratio<.36f && result.relative<.58f && supported(b)){
+            View::Batch extra{j,m};
+            extra.shifted=true;extra.u=m.p[0];extra.v=m.p[1];extra.fixed=t.fixed;
+            if((rc=run(View::Batch::validate,&extra,jobs)))return rc;
+            View check;
+            if(check.accept(extra) && check.ratio<.38f && check.relative<.62f && supported(extra)){
+                result.partial=true;result.continuity=true;result.valid=true;
+            }
+        }
         return 0;
+    }
+    // A small roll may first look like a general perspective change.
+    // Use that estimate to seed the four rotation parameters. The
+    // trial can only replace an already continuous camera.
+    template<class Run>
+    static int constrain(const Job& j,const View& v,View& trial,const Eighth* levels,Run run,Stencil* edges){
+        const auto& m=v.model;
+        if(!v.valid || m.twist || v.translation || !v.continuity || m.shape==View::Model::Depth ||
+           m.shape==View::Model::Equidistant || m.shape==View::Model::Panini || mag(m.p[2])>W*.02f)return 0;
+        // A strong one-axis fit already models a level yaw or pitch.
+        // When the other axis and roll are subpixel, the coarser
+        // residual can favor a worse guide after adding a free axis.
+        if(Project{v}.strong() && mag(m.p[2])+mag(m.p[3])<.5f &&
+           (mag(m.p[0])+mag(m.p[4])<.5f || mag(m.p[1])+mag(m.p[5])<.5f))return 0;
+        float x,y;
+        View::symmetric(m,0,0,x,y);
+        float span=m.p[0]*m.p[0]+m.p[1]*m.p[1];
+        float k=span>=2?(m.p[4]*m.p[0]+m.p[5]*m.p[1])/span:0;
+        if(k<.02f || k>145)return 0;
+        float r=m.p[3]/(1.f+k*(x*x+y*y)*(1.f/(W*W)));
+        Bank z{x,y,r,k};
+        if(!(z.momentum()>=.0001f && z.momentum()<.18f))return 0;
+        return z.fit(j,run,trial,levels,10,false,true,edges,Refine::Existing);
     }
     template<class Run>
     static int settle(const Job& j,View& v,const Eighth* levels,Run run,Stencil* edges=nullptr){
@@ -333,8 +399,23 @@ struct Bank {
         float k=(p[0]*p[4]+p[1]*p[5])/(p[0]*p[0]+p[1]*p[1]+1.e-9f);
         if(k<0 || k>145)return 0;
         Bank z{p[0],p[1],p[3],k};
+        // Extreme turns amplify a small center error at the rim.
+        // Give the sparse fit time to converge before dense sampling.
+        bool steep=j.mode>=65 && k>=45 && v.ratio>.2f;
+        if(steep){
+            Bank warm=z;
+            View coarse;
+            int rc=warm.fit(j,run,coarse,levels,13,false,false,edges);
+            if(rc)return rc;
+            if(coarse.valid && coarse.ratio<v.ratio*.98f && coarse.relative<v.relative){
+                v=coarse;
+                z=warm;
+            }
+        }
         View next;
-        int rc=z.fit(j,run,next,levels,10,false,true,edges);if(rc)return rc;
+        auto finish=steep && z.k>40?Refine::Extreme:Refine::Normal;
+        int rc=z.fit(j,run,next,levels,10,false,true,edges,finish);
+        if(rc)return rc;
         if(next.valid && next.ratio<v.ratio*1.04f && next.relative<v.relative*1.04f)v=next;
         return 0;
     }

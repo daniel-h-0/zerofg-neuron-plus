@@ -148,7 +148,7 @@ def window(path, height, count, gap):
 
 def run(action, exe, path, receipt, height, gap, count, candidate, evaluate=None):
     """Produce a local receipt, or replay an existing receipt and return two scores."""
-    require(44 <= candidate <= 64, "unsupported adjacent modes")
+    require(44 <= candidate <= 65, "unsupported adjacent modes")
     src = window(path, height, count, gap)
     details = dict(schema=1, height=height, frames=count, gap=gap, candidate=candidate,
                    renderer=digest(exe), input_sha256=hashlib.sha256(src).hexdigest())

@@ -17,6 +17,10 @@ The [eight passes](timing-62.csv) use the whole-frame mode 62 implementation bef
 
 The host precomputed the input checksums. Timing excludes the consumer, notification, visibility to another processor and presentation. A live implementation needs a completion signal after memory is visible, an identifier for each pair and a fence before slot reuse. A cache flush request alone does not establish any of those. Earlier [mode 60 timings](timing.csv) used other scenes and projector revisions.
 
+## Mode 65 in ZeroSR
+
+[ZeroSR Arena 0.7.0](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/tools/diagnostics/HISTORY.md#mode-65-and-arena-070) replayed the same real endpoints as the [Heel and Dive ×4 tests](../../../../docs/progress/README.md#mode-65-on-openmw). On Heel, two of five records changed from mode 64. ZeroSR gained 0.052 dB against the reduced 4K reference. On Dive, the interpolated images changed while all five records and every upscaled frame stayed identical. On a controlled roll (`--rolling --case 2`), switching to mode 65 cost 0.0021 dB over the final three views. These desktop replays exclude the cost of exchanging motion on a device.
+
 ## Mode 63 timing
 
 On the same simulated roll, mode 63 made the record available about 1.3 million cycles earlier than the older mode 62 build. Most of the difference precedes packing, during camera search. The builds also differ in how they draw frames. The change in total cycles in the last column measures the cost of enabling export **within mode 63**.
@@ -34,9 +38,10 @@ At ×4 the producer still had 9.47 million cycles of work after the cache clean.
 
 ## Host verification
 
-Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. For mode 64 use the headers from this tree and the [mode 64 adapter](https://github.com/daniel-h-0/ZeroSR/blob/main/neuron_motion.cpp). Older adapters accept fewer modes.
+Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. For mode 65 use the headers from this tree and the [Arena 0.7.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/neuron_motion.cpp). Older adapters accept fewer modes.
 
 ```sh
+python3 -B check.py --mode 65
 python3 -B check.py --mode 64
 python3 -B check.py --mode 63
 python3 -B check.py --mode 62
@@ -48,6 +53,7 @@ python3 -B check.py --mode 60
 
 | Estimator | Inputs | Expected outcomes |
 |---|---:|---|
+| [Mode 65](fixtures-63.csv) | 8 | 48 accepted, same eight hashes as mode 64 with GCC and Clang |
 | [Mode 64](fixtures-63.csv) | 8 | 48 accepted, same eight hashes as mode 63 with GCC and Clang |
 | [Mode 63](fixtures-63.csv) | 8 | 48 accepted, including both roll directions |
 | [Mode 62](fixtures-62.csv) | 8 | 48 accepted, including a camera roll in both directions |

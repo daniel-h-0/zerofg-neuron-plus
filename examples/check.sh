@@ -114,13 +114,13 @@ awk -F, '
 ' "$tmp/score"
 # Keep the 62/63 mask check active on the local path. An exact pan
 # should use the same shift and introduce no changed pixels at any phase,
-# including when mode 64 changes the projected renderer.
-"$tmp/footage" score 2 1 234 62 63 64 < "$tmp/five" > "$tmp/local"
+# including when modes 64 and 65 change the projected renderer.
+"$tmp/footage" score 2 1 234 62 63 64 65 < "$tmp/five" > "$tmp/local"
 awk -F, '
     NR==1 {next}
-    ($4!=62 && $4!=63 && $4!=64) || $5 || $8 || $23 || $28 || !$29 || $30!=-9*$2 || $31 {bad=1}
+    ($4!=62 && $4!=63 && $4!=64 && $4!=65) || $5 || $8 || $23 || $28 || !$29 || $30!=-9*$2 || $31 {bad=1}
     {count[$4]++}
-    END {exit bad || count[62]!=7 || count[63]!=7 || count[64]!=7}
+    END {exit bad || count[62]!=7 || count[63]!=7 || count[64]!=7 || count[65]!=7}
 ' "$tmp/local"
 { head -c 3686400 "$tmp/five"; tail -c 3686400 "$tmp/five"; } > "$tmp/ends"
 "$tmp/footage" generate 4 59 < "$tmp/ends" > "$tmp/frames"

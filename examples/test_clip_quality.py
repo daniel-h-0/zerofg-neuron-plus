@@ -119,6 +119,34 @@ class QualityTests(TestCase):
         with self.assertRaises(ValueError):
             quality.sequence(self.src[:24], np.zeros((6, 3, 2, 4, 4), "u1"), 4, 24)
 
+    def test_mode_65_gallery(self):
+        directory = Path(__file__).resolve().parents[1] / "docs" / "progress"
+        scores = json.loads((directory / "frame-scores-65.json").read_text(encoding="utf-8"))
+        table = json.loads((directory / "measurements.json").read_text(encoding="utf-8"))
+        self.assertEqual(scores.keys(), table["scores"].keys())
+        for name, rows in scores.items():
+            gap = int(name[-1])
+            with self.subTest(route=name):
+                pair = table["scores"][name]
+                count = 1 + (23 // gap) * gap
+                schedule = quality.schedule(count, gap)
+                errors, severe = [], []
+                for mode in (64, 65):
+                    mode_rows = [r for r in rows if r["mode"] == mode]
+                    self.assertEqual([(r["frame"], r["phase"]) for r in mode_rows], schedule)
+                    errors.append(np.array([r["abs"] for r in mode_rows]))
+                    severe.append(sum(r["large"] for r in mode_rows))
+                    mae = errors[-1].mean() / (1280 * 720 * 3)
+                    self.assertEqual(round(float(mae), 5), pair["mae"][str(mode)])
+                summary = pair["mode65_vs_64"]
+                self.assertEqual(summary["images"], len(schedule))
+                self.assertEqual(summary["lower"], int((errors[1] < errors[0]).sum()))
+                self.assertEqual(summary["higher"], int((errors[1] > errors[0]).sum()))
+                self.assertEqual(summary["fewer_severe"], severe[0] - severe[1])
+                same = sum(r["changed"] == 0 for r in mode_rows)
+                self.assertEqual(summary["identical_frames"], same)
+                self.assertEqual(same == len(schedule), pair["sha256"]["64"] == pair["sha256"]["65"])
+
     def test_openmw_windows(self):
         # Recompute the window summaries without the recordings or the model.
         path = Path(__file__).with_name("clip-quality.json")

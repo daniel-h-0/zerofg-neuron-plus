@@ -1,6 +1,6 @@
 # OpenMW frame comparisons
 
-[ZeroFG Neuron+](../../README.md) · **[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-64-gallery/Neuron-Mode-64.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
+[ZeroFG Neuron+](../../README.md) · **[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
 
 For [square boundaries, changing HUD elements and 38 recordings](mode-63-study.md), see the separate replay study. The examples below use OpenMW.
 
@@ -8,7 +8,58 @@ At Khuul, mode 62 used camera projection for all 11 pairs at ×2. At ×4 the cam
 
 These desktop tests use OpenMW renders of *Morrowind* with a moving camera and a frozen world. The renderer receives only the two endpoints of each interval. The reference is the withheld game frame.
 
-Each comparison shows the same 192 × 96 crop. Scores report mean absolute RGB error on a 0–255 scale. Lower is better. Frame numbers and pixel coordinates start at zero. The arrow connects the two input frames. The offline viewer includes three generated frames per crop.
+Each comparison shows the same 192 × 96 crop. Scores report mean absolute RGB error on a 0–255 scale. Lower is better. Frame numbers and pixel coordinates start at zero. The arrow connects the two input frames. The offline viewer includes three generated frames per location.
+
+## Mode 65 on OpenMW
+
+[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html) · [Per-frame scores](frame-scores-65.json) · [Camera and HUD logic](../algorithm.md#mode-65-camera-and-overlay-checks)
+
+The first two locations in the viewer are from **the same frame**. The renderer receives frames 8 and 12 and interpolates frame 10. On Heel, the camera turns rapidly past rigging. Mode 65 restores part of the central mast but puts dark structure where the left edge should show open sky.
+
+### Mast and rigging
+
+Heel ×4 · frame 10 · (256, 192). Mean absolute RGB error fell by 38.07 levels. The broad gray shape at the left is still missing.
+
+Mode 64 · 84.1090 | Mode 65 · 46.0384 | Reference
+:---:|:---:|:---:
+<img src="heel4-gain-10-64.png" width="300" alt="Mast, mode 64"> | <img src="heel4-gain-10-65.png" width="300" alt="Mast, mode 65"> | <img src="heel4-gain-10-truth.png" width="300" alt="Mast, withheld render">
+
+### Sky at the left edge
+
+Heel ×4 · frame 10 · (32, 320). Error rose by 31.25 levels. The reference shows a small part of the railing in the lower left. Both renders put a much larger silhouette in this area.
+
+Mode 64 · 67.6900 | Mode 65 · 98.9447 | Reference
+:---:|:---:|:---:
+<img src="heel4-loss-10-64.png" width="300" alt="Sky, mode 64"> | <img src="heel4-loss-10-65.png" width="300" alt="Sky, mode 65"> | <img src="heel4-loss-10-truth.png" width="300" alt="Sky, withheld render">
+
+### HUD sampling
+
+Dive ×4 · frame 3 · (96, 600). Compare the dark square to the right of the HUD in mode 64. Mode 65 removes the square here. The fourth location in the viewer shows a small loss along the slot border in frame 9.
+
+Mode 64 · 3.2607 | Mode 65 · 2.9652 | Reference
+:---:|:---:|:---:
+<img src="dive4-gain-3-64.png" width="300" alt="HUD, mode 64"> | <img src="dive4-gain-3-65.png" width="300" alt="HUD, mode 65"> | <img src="dive4-gain-3-truth.png" width="300" alt="HUD, withheld render">
+
+### Measured frames
+
+The [mode 65 gallery build](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/mode-65-gallery) uses the 720p scalar renderer, GCC 13.3 on x86-64 Linux and research headers through `1958bf55`. It reproduced all six saved mode 64 stream hashes. The [measurement file](measurements.json) identifies the renderer binary, inputs and outputs. Each route used 24 real frames. The ×2 and ×4 schedules used 11 and five complete pairs respectively.
+
+| Route | Frames | Mode 64 MAE | Mode 65 MAE | Lower / identical / higher | Fewer severe pixels |
+|---|---:|---:|---:|---:|---:|
+| Wheel ×2 | 11 | 2.62290 | 2.62290 | 0 / 11 / 0 | 0 |
+| Heel ×4 | 15 | 13.95170 | 13.52826 | 6 / 9 / 0 | 39,933 |
+| Dive ×4 | 15 | 4.31783 | 4.31465 | 12 / 0 / 3 | 115 |
+| Drum ×4 | 15 | 1.31691 | 1.31691 | 0 / 15 / 0 | 0 |
+| Skiff ×4 | 15 | 0.94242 | 0.94242 | 0 / 15 / 0 | 0 |
+| Wheel ×4 | 15 | 26.67386 | 26.67386 | 0 / 15 / 0 | 0 |
+
+Of 86 withheld frames, **18 improved, 65 matched byte for byte and three regressed**. All three regressions occurred on Dive. The number of pixels off by at least 64 in any RGB channel fell by 40,048. Wheel ×4 still had three false cuts. Each row uses the full generated frames, including edges.
+
+On Heel, the camera residual dropped from 0.493 to 0.326 for the 8 → 12 pair. Both runs used local synthesis for that interval. The camera estimate can influence local search even when the renderer skips full projection. On Dive, projection and cut decisions stayed the same.
+
+The four new locations come from an eight-pixel grid of 192 × 96 windows. For each of Heel and Dive we selected the largest fall and rise in crop MAE among generated frames with a generated neighbor on either side. These locations deliberately emphasize differences. The remaining eleven locations retain their earlier coordinates. In the viewer, **Δ ×8** displays absolute differences between the two selected outputs. Compare with **Reference** to judge whether an edge got better.
+
+The frame scores list each pair start (`frame`), offset (`phase`), mode and camera decisions. `abs` sums absolute channel errors, `large` counts severe pixels and `changed` counts positions whose RGB differs from the first mode. Divide `abs` by 2,764,800 to obtain the frame MAE. The [short-window checker](../../examples/clip_quality.md) accepts `--candidate 65` for this comparison.
 
 ## Mode 64 on OpenMW
 

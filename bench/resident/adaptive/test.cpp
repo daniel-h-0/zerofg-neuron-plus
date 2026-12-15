@@ -432,18 +432,23 @@ static bool crossing_check(Job j,Plans& plans,FILE* out){
 // Exercise both 64-lane halves of the HVX comparison, including
 // lanes reading the row padding. Compare all row winners on real
 // input and on an asymmetric pattern with differing padding.
-static bool compass_check(Eighth* levels,FILE* out){
+template<bool spread>
+static bool peaks(Eighth* levels,FILE* out){
     Compass c{levels[0],levels[1]};
-    for(int k=Compass::groups;k-->0;)Compass::measure(&c,k,0);
+    for(int k=Compass::groups;k-->0;)Compass::measure<spread>(&c,k,0);
     unsigned digest=1;
     for(int y=0;y<Compass::rows;y++)for(int r=0;r<Compass::spin;r++){
         auto s=c.slot[y][r];
         if(s.y!=y-Compass::dy || s.r!=r-Compass::range ||
-           diff(s.x,0)>Compass::dx || s.value<0 || s.value>36*Compass::points)return false;
+           diff(s.x,0)>Compass::dx || s.value<0 || s.value>(spread?17749:36*Compass::points))return false;
         digest=digest*16777619u^unsigned(s.x+Compass::dx);
         digest=digest*16777619u^unsigned(s.value);
     }
-    return fprintf(out,"compass %08x\n",digest)>0;
+    return fprintf(out,spread?"detail %08x\n":"compass %08x\n",digest)>0;
+}
+
+static bool compass_check(Eighth* levels,FILE* out){
+    return peaks<false>(levels,out) && peaks<true>(levels,out);
 }
 
 static uint32_t ramp_hash(Job& j,int mode,int n,bool arbitrary){
@@ -547,6 +552,7 @@ extern "C" int main(int argc,char** argv) {
     auto mask=new fixed::Overlay;
     bool ok=fixture::check_pins(*s,a) && fixture::check_overlay(*s,*mask);
     ok=ok && fixture::check_fringe(*s,*mask) && fixture::check_margin(*s,a);
+    ok=ok && fixture::check_rescue(*s,a,*mask);
     delete mask;
     if(!ok){printf("projection match or overlay mismatch\n");return 14;}
     FILE* f=fopen(argv[1],"rb");

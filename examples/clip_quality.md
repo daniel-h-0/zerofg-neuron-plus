@@ -16,7 +16,7 @@ python3 -B examples/clip_quality.py record build/footage input.rgba build/test.j
 python3 -B examples/clip_quality.py verify build/footage input.rgba build/test.json --gap 4 --frames 20
 ```
 
-The default compares 63 with 64. `--candidate N` selects N−1 and N for N from 44 through 64. For 1080p, compile a separate binary with `-DRESIDENT_HEIGHT=1080` and add `--height 1080` to both commands. The script never modifies the source file. It holds both comparison windows in memory, so use short windows at 1080p.
+The default compares 63 with 64. `--candidate N` selects N−1 and N for N from 44 through 65. For 1080p, compile a separate binary with `-DRESIDENT_HEIGHT=1080` and add `--height 1080` to both commands. The script never modifies the source file. It holds both comparison windows in memory, so use short windows at 1080p.
 
 ### Frame order
 

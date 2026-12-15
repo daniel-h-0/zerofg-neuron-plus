@@ -8,8 +8,26 @@
 namespace zr::adaptive {
 struct Project {
     static constexpr int window_rows=520;
+    enum Visibility { Replaced=1, CheckA=2, CheckB=4, Extended=8 };
+    // Use absolute agreement across RGBA by default. On long turns,
+    // the only visible donor can carry a graphic across much
+    // of the screen. Then allow a wider neighborhood
+    // and scale both cutoffs with the disagreement between choices.
+    static constexpr int fixed_limit=3,near_limit=9;
     const View& view;
     const fixed::Overlay* overlay=nullptr;
+    // A large turn can project a fixed display far from its screen
+    // position. A long focal length also makes narrow strips of overlap
+    // common. Check adjacent mask words in these two cases.
+    static bool widen(const View& v){
+        if(v.partial)return true;
+        if(!v.model.twist)return false;
+        const auto& p=v.model.p;
+        float span=p[0]*p[0]+p[1]*p[1];
+        return 6*(absf(p[0])+absf(p[1]))>=W ||
+               (span>=1 && p[0]*p[4]+p[1]*p[5]<.55f*span);
+    }
+    const bool extra=overlay && widen(view);
     static int nearest(float v){return View::nearest(v);}
     static float coord(int x){return View::coord(x);}
     static float absf(float v){return View::absf(v);}
@@ -157,7 +175,7 @@ struct Project {
     // At a repeating texture two stationary samples can be identical
     // while the two projected samples agree on a different color. Keep
     // an isolated match only if the projected sources disagree.
-    static V compose(bool check,V l,V r,V p,V q,int t){
+    static HVX_VectorPred stationary(bool check,V l,V r,V p,V q){
         auto still=Q6_Q_vcmp_eq_VwVw(l,r);
         if(check){
             V spread=Q6_Vub_vabsdiff_VubVub(p,q);
@@ -167,7 +185,10 @@ struct Project {
                                    Q6_Q_not_Q(Q6_Q_vcmp_eq_VwVw(other,Q6_V_vzero())));
             still=Q6_Q_and_QQ(still,Q6_Q_not_Q(lone));
         }
-        return Q6_V_vmux_QVV(still,l,lerp(p,q,t));
+        return still;
+    }
+    static V compose(bool check,V l,V r,V p,V q,int t){
+        return Q6_V_vmux_QVV(stationary(check,l,r,p,q),l,lerp(p,q,t));
     }
     static void interior(const Job& j,int x,int row,int end,int slot,int t,Offset a,Offset b,int lane,bool check){
         V top=a.horizontal(j.a,row),other=b.horizontal(j.b,row);
@@ -325,14 +346,57 @@ struct Project {
     static void quarters(const Job& j,int x,int row,int end,int slot,int t,const Quarters& a,const Quarters& b){
         resample(j,x,row,end,slot,t,QuarterRows(j.a,row,a),QuarterRows(j.b,row,b));
     }
+    // A fixed graphic can otherwise reappear far from its screen
+    // position. Read each suspect tap at the same coordinates in the
+    // other real image. Prefer the clean donor if it is visible. If
+    // neither is usable, interpolate the undistorted screen pixels.
+    __attribute__((noinline)) static void recover(const Job& j,int x,int row,int end,int slot,int t,
+                                                 Offset a,Offset b,int lane,int risk){
+        const int last=H-1-j.first_row;
+        V absent=Q6_V_vsplat_R(1024);
+        for(int y=row;y<end;y++){
+            int at=pitch*y+x*4;
+            auto dst=reinterpret_cast<V*>(j.output(slot)+at);
+            V l=load(j.a+at),r=load(j.b+at);
+            V p=a.read(j.a,y,last),q=b.read(j.b,y,last);
+            V va=a.visible(y,last),vb=b.visible(y,last);
+            auto fixed=stationary(true,l,r,p,q);
+            V pair=Q6_V_vmux_QVV(fixed,l,lerp(p,q,t));
+            auto see_a=Q6_Q_vcmp_eq_VwVw(va,Q6_V_vsplat_R(-1));
+            auto see_b=Q6_Q_vcmp_eq_VwVw(vb,Q6_V_vsplat_R(-1));
+            V value=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(va,vb),pair,Q6_V_vmux_QVV(see_a,p,q));
+            value=anchored(l,r,value);
+            V u=(risk&CheckA)?Q6_V_vmux_QVV(see_a,sad(p,a.read(j.b,y,last)),absent):absent;
+            V v=(risk&CheckB)?Q6_V_vmux_QVV(see_b,sad(q,b.read(j.a,y,last)),absent):absent;
+            V gap=Q6_Vw_vmin_VwVw(u,v);
+            // The sum of four absolute byte differences fits in
+            // ten bits. Never let a hidden donor pass the test.
+            V screen=lerp(l,r,t);
+            V full=Q6_V_vsplat_R(fixed_limit),limit=Q6_V_vsplat_R(near_limit);
+            if(risk&Extended){
+                V contrast=Q6_V_vmux_QVV(Q6_Q_and_QQ(see_a,see_b),sad(p,q),sad(screen,value));
+                full=Q6_Vw_vmax_VwVw(full,Q6_Vuw_vlsr_VuwR(contrast,3));
+                limit=Q6_Vw_vmax_VwVw(limit,Q6_Vuw_vlsr_VuwR(contrast,2));
+            }
+            auto use_a=Q6_Q_and_QQ(see_a,Q6_Q_vcmp_gt_VwVw(u,limit));
+            auto use_b=Q6_Q_and_QQ(see_b,Q6_Q_vcmp_gt_VwVw(v,limit));
+            V choice=Q6_V_vmux_QVV(use_a,p,Q6_V_vmux_QVV(use_b,q,screen));
+            choice=Q6_V_vmux_QVV(fixed,screen,choice);
+            V soft=Q6_V_vmux_QVV(Q6_Q_vcmp_gt_VwVw(gap,limit),value,mean(value,choice));
+            value=Q6_V_vmux_QVV(Q6_Q_vcmp_gt_VwVw(gap,full),soft,choice);
+            if(lane)value=Q6_V_vmux_QVV(Q6_Q_vsetq_R(lane*4),*dst,value);
+            *dst=value;
+        }
+    }
 #endif
-    static void write(const Job& j,int x,int y,int end,int slot,int t,Offset a,Offset b,int lane,int width,bool pan=false){
+    static void write(const Job& j,int x,int y,int end,int slot,int t,Offset a,Offset b,int lane,int width,bool pan=false,int risk=0){
         const bool check=j.mode>=60 && !pan;
         const int last=H-1-j.first_row;
         y-=j.first_row;
         end-=j.first_row;
 #ifdef __hexagon__
         (void)width;
+        if(risk&(CheckA|CheckB))return recover(j,x,y,end,slot,t,a,b,lane,risk);
         // A strip that is visible in only one input is a single
         // resample. Do not read the other source or mix in its border.
         if(a.outside(y,end,last) && b.interior(y,end,last))return edge(j,j.b,x,y,end,slot,b,lane,check);
@@ -374,6 +438,30 @@ struct Project {
                     int v=lerp(p[c],q[c],t),f=lerp(j.a[at+4*i+c],j.b[at+4*i+c],t);
                     int z=s?v:f;
                     out[4*i+c]=uint8_t(left!=right && !keep?(left?p[c]:q[c]):z);
+                }
+                if((risk&CheckA && left) || (risk&CheckB && right)){
+                    auto compare=[&](Offset h,const int* val,const uint8_t* other){
+                        int gap=0;
+                        for(int c=0;c<4;c++)gap+=diff(val[c],h.read(other,y,last,i,c));
+                        return gap;
+                    };
+                    int u=(risk&CheckA) && left?compare(a,p,j.b):1024;
+                    int v=(risk&CheckB) && right?compare(b,q,j.a):1024;
+                    int gap=low(u,v),contrast=0,screen[4];
+                    for(int c=0;c<4;c++){
+                        int k=4*i+c;
+                        screen[c]=lerp(j.a[at+k],j.b[at+k],t);
+                        if(risk&Extended)contrast+=left && right?diff(p[c],q[c]):diff(out[k],screen[c]);
+                    }
+                    int full=high(fixed_limit,contrast/8),limit=high(near_limit,contrast/4);
+                    if(gap<=limit){
+                        const int* donor=left && u>limit?p:right && v>limit?q:nullptr;
+                        for(int c=0;c<4;c++){
+                            int k=4*i+c;
+                            int choice=s && donor?donor[c]:screen[c];
+                            out[k]=uint8_t(gap<=full?choice:(out[k]+choice+1)/2);
+                        }
+                    }
                 }
             }
 #endif
@@ -448,7 +536,7 @@ struct Project {
     // cannot create a guide, rescue a cut or displace a weak fit.
     template<class Run>
     static int relax(const Job& j,View& v,Run run){
-        if(!v.valid || !v.continuity || !v.model.twist || !Project{v}.strong())return 0;
+        if(v.partial || !v.valid || !v.continuity || !v.model.twist || !Project{v}.strong())return 0;
         const auto& p=v.model.p;
         float shift=p[0]*p[0]+p[1]*p[1],radial=p[0]*p[4]+p[1]*p[5];
         if(!(shift>=1 && radial>0 && radial<5*shift))return 0;
@@ -490,6 +578,7 @@ struct Project {
     bool strong()const{
         // With independently moving objects a plausible fit can
         // still be a poor replacement for the entire local field.
+        if(view.partial)return true;
         if(view.paired)return view.continuity && view.ratio<.45f && view.relative<.67f;
         if(view.ratio<.27f && view.relative<.46f)return true;
         if(view.ratio<.20f && view.relative<.52f)return true;
@@ -549,18 +638,22 @@ struct Project {
     // The four sub-strips share a destination vector. Use the full
     // resident frames for the whole vector if any sample escapes a
     // cached band. Apply the visibility rules independently at borders.
-    // Use a single decision per strip. A projected source landing
-    // inside a fixed graphic cannot supply the underlying background.
-    // An off-screen tap already selects the other real image.
-    static bool visible_pair(const fixed::Overlay& mask,int row,int end,int ox,Offset& a,Offset& b){
+    // The original strip decision still takes priority. On an
+    // ambiguous strip a near or exact hit enables per-pixel checks
+    // only for the flagged inputs. The band bounds stay unchanged.
+    int visible_pair(const fixed::Overlay& mask,int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
         const int y=(row+end)/2;
-        auto held=[&](Offset v){return mask.includes(v.x+ox+(v.fx>=8),y+v.y+(v.fy>=8));};
-        bool left=held(a),right=held(b);
-        if(left==right)return false;
-        if(left && b.interior(row,end,H-1))a=Offset(-32,0,0);
-        else if(right && a.interior(row,end,H-1))b=Offset(-32,0,0);
-        else return false;
-        return true;
+        auto test=[&](Offset v){
+            int x=v.x+ox+(v.fx>=8),z=y+v.y+(v.fy>=8);
+            return mask.region(x,z,repair && extra);
+        };
+        auto left=test(a),right=test(b);
+        if(!left && !right)return 0;
+        bool l=left==fixed::Overlay::Held,r=right==fixed::Overlay::Held;
+        if(l && !r && b.interior(row,end,H-1)){a=Offset(-32,0,0);return Replaced;}
+        if(r && !l && a.interior(row,end,H-1)){b=Offset(-32,0,0);return Replaced;}
+        if(!repair)return 0;
+        return (left?CheckA:0)|(right?CheckB:0)|(extra?Extended:0);
     }
     void four(const Job& window,const Job* source,int x,int y,int end,
               int slot,int part,const Quarters& left,const Quarters& right)const{
@@ -569,14 +662,16 @@ struct Project {
         // invalidates the monotonic bound used by quarter_strip. Check
         // every pair independently if any of the four sources is hidden.
         auto a=left,b=right;
-        bool masked=false;
-        for(int i=0;i<4;i++)
-            masked|=visible_pair(*overlay,y,end,8*i+4,a.tap[i],b.tap[i]);
+        int masked=0,risk[4];
+        for(int i=0;i<4;i++){
+            risk[i]=visible_pair(*overlay,y,end,8*i+4,a.tap[i],b.tap[i],window.mode>=65);
+            masked|=risk[i];
+        }
         if(masked){
             for(int i=0;i<4;i++){
                 auto& l=a.tap[i];auto& r=b.tap[i];
                 bool here=l.local(y,end,window.first_row) && r.local(y,end,window.first_row);
-                write(source && !here?*source:window,x,y,end,slot,part,l,r,8*i,8);
+                write(source && !here?*source:window,x,y,end,slot,part,l,r,8*i,8,false,risk[i]);
             }
             return;
         }
@@ -638,9 +733,10 @@ struct Project {
     }
     void pair_lines(const Job& window,const Job* source,int x,int y,int end,int slot,int part,bool narrow,
                     Offset a,Offset b,Offset c,Offset d)const{
+        int risk=0,other=0;
         if(overlay){
-            visible_pair(*overlay,y,end,narrow?8:16,a,b);
-            if(narrow)visible_pair(*overlay,y,end,24,c,d);
+            risk=visible_pair(*overlay,y,end,narrow?8:16,a,b,window.mode>=65);
+            if(narrow)other=visible_pair(*overlay,y,end,24,c,d,window.mode>=65);
         }
         // The camera can reach far outside the usual motion limits.
         // Use the resident originals if any tap escapes this window.
@@ -648,7 +744,7 @@ struct Project {
         bool external=source && !(fits(a) && fits(b) && (!narrow || (fits(c) && fits(d))));
         const Job& j=external?*source:window;
 #ifdef __hexagon__
-        if(narrow && a.interior(y,end,H-1) && b.interior(y,end,H-1) &&
+        if(narrow && !risk && !other && a.interior(y,end,H-1) && b.interior(y,end,H-1) &&
            c.interior(y,end,H-1) && d.interior(y,end,H-1)){
             paired(j,x,y-j.first_row,end-j.first_row,slot,part,a,b,c,d);
             return;
@@ -656,8 +752,8 @@ struct Project {
 #endif
         // On HVX the first call writes a full vector. An optional
         // second call replaces its upper half within this same task.
-        write(j,x,y,end,slot,part,a,b,0,narrow?16:32);
-        if(narrow)write(j,x,y,end,slot,part,c,d,16,16);
+        write(j,x,y,end,slot,part,a,b,0,narrow?16:32,false,risk);
+        if(narrow)write(j,x,y,end,slot,part,c,d,16,16,false,other);
     }
     // During pitch a row has one vertical shift and a horizontal
     // shift proportional to x. All columns in it share the rate.
@@ -790,7 +886,7 @@ struct Project {
         if(fast && overlay){
             for(int i=0;i<4;i++){
                 auto u=l.tap[i],v=r.tap[i];u.sharpen();v.sharpen();
-                if(visible_pair(*overlay,y,end,8*i+4,u,v)){fast=false;break;}
+                if(visible_pair(*overlay,y,end,8*i+4,u,v,window.mode>=65)){fast=false;break;}
             }
         }
         if(!fast)

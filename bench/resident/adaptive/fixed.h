@@ -384,11 +384,49 @@ struct Overlay {
         }
         return true;
     }
-    bool includes(int x,int y)const{
-        if(unsigned(x)>=W || unsigned(y)>=H)return false;
-        int i=x/(32*width),word=(x/16)%(2*width);
-        return (part[y/32][i].value[word]>>((y&28)+((x>>2)&3)))&1;
+    // A 16x32 word with any activity is a cheap reason to check
+    // the individual pixels. Only the exact bit can hide a whole tap.
+    enum Coverage { Empty, Nearby, Held };
+    // The last two lanes of a group hold one bit per word for its
+    // top and bottom halves. They never participate in restoration.
+    // Build the cross of +/-16 pixel neighbors once per pair, after
+    // revoking any unsupported edges and before the draw workers run.
+    void spread(){
+        constexpr int words=2*width;
+        static_assert(words<=30);
+        uint32_t occupied[ny][groups]{};
+        for(int r=0;r<ny;r++)for(int c=0;c<groups;c++){
+            uint32_t bits=0;
+            if(used[r][c])for(int i=0;i<words;i++)
+                bits|=uint32_t(part[r][c].value[i]!=0)<<i;
+            occupied[r][c]=bits;
+        }
+        for(int r=0;r<ny;r++)for(int c=0;c<groups;c++){
+            auto bits=occupied[r][c],both=(bits<<1)|(bits>>1);
+            if(c)both|=occupied[r][c-1]>>(words-1);
+            if(c+1<groups)both|=occupied[r][c+1]<<(words-1);
+            auto& dst=part[r][c].value;
+            dst[30]=both|(r?occupied[r-1][c]:0);
+            dst[31]=both|(r+1<ny?occupied[r+1][c]:0);
+        }
     }
+    Coverage region(int x,int y,bool extended=false)const{
+        bool outside=unsigned(x)>=W || unsigned(y)>=H;
+        if(outside){
+            if(!extended)return Empty;
+            // Only one neighbor can reach the picture from outside.
+            if(x<0)x+=16;else if(x>=W)x-=16;
+            else if(y<0)y+=16;else y-=16;
+            if(unsigned(x)>=W || unsigned(y)>=H)return Empty;
+        }
+        int i=x/(32*width),word=(x/16)%(2*width);
+        const auto& block=part[y/32][i].value;
+        uint32_t q=block[word];
+        if(outside)return q?Nearby:Empty;
+        if(!q)return extended && ((block[30+((y>>4)&1)]>>word)&1)?Nearby:Empty;
+        return (q>>((y&28)+((x>>2)&3)))&1?Held:Nearby;
+    }
+    bool includes(int x,int y)const{return region(x,y)==Held;}
     // Allow up to four more cells around recurring screen edges for
     // the stricter opaque-pixel test only. The original mask still
     // owns the translucent test and the visibility of warped sources.

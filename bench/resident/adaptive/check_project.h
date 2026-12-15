@@ -242,6 +242,89 @@ inline bool check_fringe(State& s,fixed::Overlay& mask){
     return !mask.recheck();
 }
 
+// A stationary symbol is the only source on a turn. Change just
+// red in its co-located sample to exercise both agreement cutoffs.
+// The real destination colors differ from both warped colors.
+inline bool check_spread(fixed::Overlay& mask){
+    using O=fixed::Overlay;
+    mask={};
+    for(int r=0;r<ny;r++)for(int i=0;i<2*nx;i++){
+        if((17*r+i*13)%11>1 && !(i==2*nx-1 && r==ny-1))continue;
+        int c=i/(2*O::width),word=i%(2*O::width);
+        mask.part[r][c].value[word]=0x12041008;
+        mask.used[r][c]=1;
+    }
+    mask.spread();
+    // Include both sides of each group boundary, both row halves,
+    // the partial last row and sites just outside each corner.
+    for(int y=-32;y<H+32;y+=8)for(int x=-32;x<W+32;x+=8){
+        auto hit=mask.region(x,y);
+        if(!hit && (mask.region(x-16,y) || mask.region(x+16,y) ||
+                   mask.region(x,y-16) || mask.region(x,y+16)))hit=O::Nearby;
+        if(mask.region(x,y,true)!=hit)return false;
+    }
+    View v;
+    v.model.p[0]=W/5.f;
+    if(Project::widen(v))return false;
+    v.model.twist=true;v.model.p[4]=v.model.p[0];
+    if(!Project::widen(v))return false;
+    v.model.p[0]=W/9.f;
+    if(Project::widen(v))return false;
+    v.model.p[4]=v.model.p[0]*.5f;
+    return Project::widen(v);
+}
+inline bool check_rescue(State& s,uint8_t* mem,fixed::Overlay& mask){
+    using O=Project::Offset;
+    if(!check_spread(mask))return false;
+    constexpr int gap[3][4]={{3,4,9,10},{31,32,63,64},{55,56,111,112}};
+    constexpr int x=32,src=96,alt=192,row=4;
+    auto a=mem,b=a+bytes,out=b+bytes;
+    for(int reverse=0;reverse<2;reverse++)for(int kind=0;kind<3;kind++){
+        bool partial=kind!=0;
+        for(int k=0;k<3;k++){
+            memset(a+(row+k)*pitch,20,pitch);
+            memset(b+(row+k)*pitch,40,pitch);
+            memset(a+(row+k)*pitch+4*alt,204,128);
+            memset(b+(row+k)*pitch+4*alt,204,128);
+            for(int i=0;i<32;i++){
+                auto at=(row+k)*pitch+4*(src+i);
+                memset(a+at,141,4);
+                memset(b+at,141,4);
+                (reverse?a:b)[at]+=gap[kind][i&3];
+            }
+        }
+        for(int mode=64;mode<=65;mode++)for(int bits=0;bits<16;bits++){
+            Job j{&s,a,b,out,0,mode,2,false};
+            if(bits&4)j.first_row=32;
+            int y=row+j.first_row;
+            bool other=bits&1,exact=bits&2,shift=bits&8;
+            mask={};
+            mask.part[y/32][0].value[(src+16)/16+shift]=exact?16:1;
+            mask.used[y/32][0]=1;
+            if(partial)mask.spread();
+            View v;
+            v.partial=partial;
+            Project p{v,&mask};
+            O one(src,0,0),two(other?alt:W,0,0);
+            auto l=reverse?two:one,r=reverse?one:two;
+            memset(out+row*pitch,1,pitch);
+            p.pair_lines(j,nullptr,x,y,y+1,0,phase(1,0),false,l,r,l,r);
+            for(int i=0;i<32;i++){
+                int raw=other?173:141,replace=other?204:30;
+                // 4x(204-141) between donors, or 4x(141-30)
+                // between the only donor and the unwarped midpoint.
+                int full=partial?(other?31:55):3,limit=partial?(other?63:111):9;
+                int d=gap[kind][i&3];
+                int want=exact && !shift && other?replace:
+                         mode<65 || (shift && !partial) || d>limit?raw:
+                         d>full?(replace+raw+1)/2:replace;
+                for(int c=0;c<4;c++)if(out[row*pitch+4*(x+i)+c]!=want)return false;
+            }
+            if(out[row*pitch+4*x-1]!=1 || out[row*pitch+4*(x+32)]!=1)return false;
+        }
+    }
+    return true;
+}
 inline bool check_margin(State& state,uint8_t* mem){
     Job j{&state,mem,mem+bytes,mem+2*bytes,0,64,2,false};
     fixed::Map<group> map{};
