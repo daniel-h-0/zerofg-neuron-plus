@@ -677,6 +677,8 @@ and the frequency of integer alternate motion in play remain open.
 
 ## Mode 63 on wide turns
 
+[OpenArena and recorded gameplay](docs/progress/mode-63-study.md) cover 1,620 controlled images and 7,360 predictions from recordings. Mean RGB error fell from 5.7183 to 5.7157 on the recordings. In the widest fixed-origin views, [jumps in brightness error](docs/progress/mode-63-study.md#square-boundaries) increased every eight pixels even as whole-frame RGB error fell.
+
 The [mode 63 gallery build](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/mode-63-gallery) used GCC 13.3 on x86-64 Linux. These scalar checks compare modes 62 and 63 on the same 72 controlled rotations at 720p. They span fields of view from 34° to 169° and gaps of two, three and four. The scene stays continuous, so every declared cut is a mistake.
 
 | Measurement | Mode 62 | Mode 63 |

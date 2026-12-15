@@ -16,6 +16,8 @@ Mode 62 | Mode 63 | Withheld frame 2
 
 The crop shows the largest local improvement on the first pair. [Another part of the same frame](docs/progress/README.md#mode-63-on-the-same-routes) got slightly worse. At Khuul, mode 63 still missed three continuous turns at ×4. The [decision trace](docs/progress/decisions.json) records each pair. These are scalar desktop results. Device timing and image quality remain open.
 
+Across [7,360 predictions from recordings](docs/progress/mode-63-study.md#recorded-gameplay), mean error changed from 5.7183 to 5.7157. The [wide-angle tests](docs/progress/mode-63-study.md#square-boundaries) show why square patches can remain visible when average error falls.
+
 ## Motion export for ZeroSR
 
 The [720p handoff test](bench/resident/adaptive/stack/README.md) checks whether ZeroSR can reuse the same motion at ×2, ×3 and ×4. On one simulated camera roll, mode 62 finished packing the record with **50.6%** of pair cycles left at ×3 and **58.1%** at ×4. The simulator ran the producer alone. Concurrent execution on the handheld remains unmeasured.

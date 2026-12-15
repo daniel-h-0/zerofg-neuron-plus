@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="516" viewBox="0 0 800 516" role="img" aria-labelledby="title desc">
+  <title id="title">Luma error across adjacent pixels by position in a 32-pixel tile</title>
+  <desc id="desc">Across 422 fixed-origin OpenArena images at horizontal fields of view of 155 degrees or more, mode 63 has larger peaks than mode 62 at offsets 0, 8, 16 and 24. The two largest are at 16 and 0.</desc>
+  <rect width="800" height="516" fill="#0d1927" rx="18"/>
+  <g font-family="Segoe UI, Arial, sans-serif" fill="#eff5fd">
+    <text x="36" y="46" font-size="28" font-weight="650">Luma error across neighboring pixels</text>
+    <text x="36" y="80" fill="#b2c4d8" font-size="21">OpenArena · 422 images · horizontal field of view ≥155°</text>
+    <g font-size="19">
+      <text x="36" y="122" fill="#b2c4d8">Mean squared change</text>
+      <path d="M 466 115 h 34" stroke="#64d6d4" stroke-width="4" stroke-dasharray="7 4"/>
+      <text x="510" y="122">Mode 62</text>
+      <path d="M 622 115 h 34" stroke="#ffb375" stroke-width="4"/>
+      <text x="666" y="122">Mode 63</text>
+    </g>
+    <g stroke="#314456" stroke-width="1">
+      <path d="M 72 428 H 754"/>
+      <path d="M 72 363 H 754"/>
+      <path d="M 72 298 H 754"/>
+      <path d="M 72 233 H 754"/>
+      <path d="M 72 168 H 754"/>
+      <path d="M 72 149 V 428" stroke="#536678" stroke-dasharray="3 5"/>
+      <path d="M 248 149 V 428" stroke="#536678" stroke-dasharray="3 5"/>
+      <path d="M 424 149 V 428" stroke="#536678" stroke-dasharray="3 5"/>
+      <path d="M 600 149 V 428" stroke="#536678" stroke-dasharray="3 5"/>
+    </g>
+    <g font-size="19" fill="#b2c4d8" text-anchor="end">
+      <text x="56" y="434">0</text>
+      <text x="56" y="369">20</text>
+      <text x="56" y="304">40</text>
+      <text x="56" y="239">60</text>
+      <text x="56" y="174">80</text>
+    </g>
+    <g font-size="19" fill="#b2c4d8" text-anchor="middle">
+      <text x="72" y="458">0</text>
+      <text x="160" y="458">4</text>
+      <text x="248" y="458">8</text>
+      <text x="336" y="458">12</text>
+      <text x="424" y="458">16</text>
+      <text x="512" y="458">20</text>
+      <text x="600" y="458">24</text>
+      <text x="688" y="458">28</text>
+      <text x="754" y="458">31</text>
+      <text x="412" y="493" font-size="21">Pixel offset within each 32-pixel interval</text>
+    </g>
+    <polyline id="mode62" fill="none" stroke="#64d6d4" stroke-linejoin="round" stroke-width="3.4" stroke-dasharray="7 4" points="72,242.596 94,293.603 116,308.697 138,309.439 160,294.655 182,312.812 204,314.272 226,310.360 248,275.611 270,309.021 292,313.399 314,311.384 336,293.955 358,308.513 380,310.734 402,299.774 424,254.343 446,297.959 468,311.769 490,311.280 512,296.677 534,311.681 556,312.000 578,309.364 600,277.606 622,309.538 644,313.091 666,310.856 688,296.206 710,311.979 732,310.417 754,296.034"/>
+    <circle fill="#64d6d4" cx="72" cy="242.596" r="5"/>
+    <circle fill="#64d6d4" cx="248" cy="275.611" r="5"/>
+    <circle fill="#64d6d4" cx="424" cy="254.343" r="5"/>
+    <circle fill="#64d6d4" cx="600" cy="277.606" r="5"/>
+    <polyline id="mode63" fill="none" stroke="#ffb375" stroke-linejoin="round" stroke-width="3.4" points="72,166.417 94,300.201 116,313.291 138,311.415 160,274.644 182,315.456 204,317.556 226,310.201 248,190.021 270,308.539 292,317.661 314,315.929 336,277.082 358,310.513 380,316.271 402,308.333 424,166.210 446,306.564 468,316.604 490,315.880 512,278.280 534,316.954 556,318.983 578,311.718 600,193.411 622,311.836 644,319.546 666,316.444 688,281.959 710,316.035 732,317.148 754,303.750"/>
+    <circle fill="#ffb375" cx="72" cy="166.417" r="5"/>
+    <circle fill="#ffb375" cx="248" cy="190.021" r="5"/>
+    <circle fill="#ffb375" cx="424" cy="166.210" r="5"/>
+    <circle fill="#ffb375" cx="600" cy="193.411" r="5"/>
+  </g>
+</svg>

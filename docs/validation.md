@@ -38,6 +38,8 @@ The last two run at both heights. To inspect a visible difference, run the [pair
 
 ### Controlled camera replay
 
+The [mode 63 measurements](progress/mode-63-study.md) separate camera reprojection, HUD changes and jumps in brightness error at all 32 pixel offsets.
+
 The OpenArena research harness supplies the worker with only the two endpoints. The scorer keeps the intermediate renders, lens and pose separate. A fixed viewpoint lets us measure the 95th-percentile reprojection error of overlapping rays on a 32-pixel grid. Count each accepted guide once per pair and report missing guides. For moving origins and zooms, compare images directly.
 
 To distinguish tile seams from general blur, compare the squared changes in signed luma error across 32-pixel boundaries with those inside tiles. Keep both values. Smoother interiors can raise the ratio even when the seams stay unchanged. The capture harness depends on a separate game installation. The [portable rotation test](../RESULTS.md#mode-63-on-wide-turns) runs without it.

@@ -2,6 +2,8 @@
 
 [ZeroFG Neuron+](../../README.md) · **[Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-63-gallery/Neuron-Mode-63.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
 
+For [square boundaries, changing HUD elements and 38 recordings](mode-63-study.md), see the separate replay study. The examples below use OpenMW.
+
 At Khuul, mode 62 used camera projection for all 11 pairs at ×2. At ×4 the camera rotated twice as far between inputs. The estimator used local motion or repeated an input frame on all five pairs. It marked three as cuts.
 
 These desktop tests use OpenMW renders of *Morrowind* with a moving camera and a frozen world. The renderer receives only the two endpoints of each interval. The reference is the withheld game frame.
