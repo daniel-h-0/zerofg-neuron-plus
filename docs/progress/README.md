@@ -25,6 +25,8 @@ The [gallery build](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/mode-6
 
 Of 86 withheld frames, 22 improved, 58 tied and six regressed. All six increases came from Dive. A severe pixel has at least one RGB channel off by 64 or more. The total fell by 13,462. Heel, Skiff and Wheel ×4 were byte-identical. Wheel ×4 still has three false cuts. The [OpenArena study](mode-64-study.md) measures the remaining grid errors separately.
 
+[Short clip verification](../../examples/clip_quality.md#openmw-windows) repeats the comparison on frames 0–19. The shorter window lets a sequence metric see the original and generated frames together. The gallery table above includes all available generated frames.
+
 ### Ebonheart rigging
 
 Drum ×4 · frame 6 · 4 → 8 · (576, 224). The dark lines cross the sky with fewer gaps. Two of the lines still merge near the right edge.

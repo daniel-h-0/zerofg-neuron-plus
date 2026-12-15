@@ -4,6 +4,8 @@
 
 The desktop example runs the scalar C++ renderer on a 48-pixel skyline pan behind a stationary overlay. Only the endpoints enter the estimator. The built-in scene requires no game recording.
 
+[Short clip verification](clip_quality.md) checks the frame order, real endpoints and per-frame scores of two adjacent modes. The [OpenMW results](clip_quality.md#openmw-windows) cover six 20-frame windows.
+
 ## Build and run
 
 From the repository root on Linux or WSL, use a C++17 compiler.

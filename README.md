@@ -6,7 +6,7 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 ## Mode 64 projection and HUD tests
 
-[**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-64-gallery/Neuron-Mode-64.html) · [OpenMW crops and scores](docs/progress/README.md#mode-64-on-openmw) · [OpenArena grid measurements](docs/progress/mode-64-study.md)
+[**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-64-gallery/Neuron-Mode-64.html) · [OpenMW crops and scores](docs/progress/README.md#mode-64-on-openmw) · [OpenArena grid measurements](docs/progress/mode-64-study.md) · [Clip verification](examples/clip_quality.md)
 
 Mode 64 varies the sampling weights within each eight-pixel strip. On this Ebonheart turn at ×4, the diagonal rigging has fewer gaps. The [Balmora HUD edge](docs/progress/README.md#balmora-hud-edge) shows a regression.
 
