@@ -20,7 +20,7 @@ Across [7,360 predictions from recordings](docs/progress/mode-63-study.md#record
 
 ## Motion export for ZeroSR
 
-The [720p handoff test](bench/resident/adaptive/stack/README.md) checks whether ZeroSR can reuse the same motion at ×2, ×3 and ×4. On one simulated camera roll, mode 62 finished packing the record with **50.6%** of pair cycles left at ×3 and **58.1%** at ×4. The simulator ran the producer alone. Concurrent execution on the handheld remains unmeasured.
+The [720p handoff test](bench/resident/adaptive/stack/README.md) checks whether ZeroSR can reuse the same motion at ×2, ×3 and ×4. On one simulated camera roll, [mode 63](bench/resident/adaptive/stack/README.md#mode-63-timing) exported motion with **55.7%** of pair cycles left at ×3 and **63.1%** at ×4. The simulator ran the producer alone. Concurrent execution on the handheld remains unmeasured.
 
 ## Motion estimator
 

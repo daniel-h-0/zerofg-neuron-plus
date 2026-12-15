@@ -42,6 +42,8 @@ The [mode 63 measurements](progress/mode-63-study.md) separate camera reprojecti
 
 The OpenArena research harness supplies the worker with only the two endpoints. The scorer keeps the intermediate renders, lens and pose separate. A fixed viewpoint lets us measure the 95th-percentile reprojection error of overlapping rays on a 32-pixel grid. Count each accepted guide once per pair and report missing guides. For moving origins and zooms, compare images directly.
 
+A separate OpenArena test pairs HUD-off and HUD-on captures at the same fixed-origin poses. Each 72-pair sequence covers ×2, ×3 and ×4 at nine horizontal fields of view from 35° to 170°. Compare `arc` with `label` at 720p and `archd` with `labelhd` at 1080p. The 1080p sequence uses a different seed and 4× MSAA. Compare HUD effects within each resolution. These sequences fall outside the published mode 63 scores.
+
 To distinguish tile seams from general blur, compare the squared changes in signed luma error across 32-pixel boundaries with those inside tiles. Keep both values. Smoother interiors can raise the ratio even when the seams stay unchanged. The capture harness depends on a separate game installation. The [portable rotation test](../RESULTS.md#mode-63-on-wide-turns) runs without it.
 
 ## Optional HVX simulator

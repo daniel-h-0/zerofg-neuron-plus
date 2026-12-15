@@ -17,6 +17,21 @@ The [eight passes](timing-62.csv) use the whole-frame mode 62 implementation bef
 
 The host precomputed the input checksums. Timing excludes the consumer, notification, visibility to another processor and presentation. A live implementation needs a completion signal after memory is visible, an identifier for each pair and a fence before slot reuse. A cache flush request alone does not establish any of those. Earlier [mode 60 timings](timing.csv) used other scenes and projector revisions.
 
+## Mode 63 timing
+
+On the same simulated roll, mode 63 made the record available about 1.3 million cycles earlier than the older mode 62 build. Most of the difference precedes packing, during camera search. The builds also differ in how they draw frames. The change in total cycles in the last column measures the cost of enabling export **within mode 63**.
+
+| Factor | Pack and cache clean, cycles | Record ready, M cycles | Pair complete, M cycles | Remaining | Change in total cycles |
+|---|---:|---:|---:|---:|---:|
+| ×3 | 85,587 | 5.533 | 12.500 | 55.7% | +0.74% |
+| ×4 | 85,585 | 5.534 | 15.008 | 63.1% | +0.55% |
+
+The [eight simulator runs](timing-63.csv) use four workers, estimator headers `4c2371bc` and profiling harness `533dfc9f` from the research tree. Each factor used the same off, on, on, off order as mode 62. Export left the rendered frames unchanged. The motion record stayed the same across both factors and both enabled passes in each build.
+
+The host matched the [roll fixture](fixtures-63.csv). The simulator differed from the host by one sixteenth of an input pixel in one signed component. Camera flags and endpoint checksums matched. The CSV repeats the record hashes on control rows for identification.
+
+At ×4 the producer still had 9.47 million cycles of work after the cache clean. ZeroSR could use part of this interval if it can start before the last frame is drawn. The simulator did not run ZeroSR, measure its wake-up cost or account for contention. A consumer that waits for the full batch loses that opportunity.
+
 ## Host verification
 
 Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. Use the mode 63 headers and the ZeroSR adapter from Arena 0.4.0 or newer for the full set.
@@ -39,7 +54,7 @@ python3 -B check.py --mode 60
 
 Mode 60 produces a schedule-dependent result on the split fixture at ×3. Both implementations must refuse that export. The roll checks also reject a reversed motion field even when the pair checksums are correct.
 
-Only the two roll records changed from mode 62 to 63. On those analytical fixtures, 95th-percentile error fell from 0.355 to 0.272 input pixels in both directions. Mode 63 peak errors were 0.420 and 0.367 pixels. Both records retained camera guidance. The 48 host submissions per mode matched the separate ZeroSR adapter. The mode 62 timing table above does not establish mode 63 latency.
+Only the two roll records changed from mode 62 to 63. On those analytical fixtures, 95th-percentile error fell from 0.355 to 0.272 input pixels in both directions. Mode 63 peak errors were 0.420 and 0.367 pixels. Both records retained camera guidance. The 48 host submissions per mode matched the separate ZeroSR adapter.
 
 ## Record format
 
