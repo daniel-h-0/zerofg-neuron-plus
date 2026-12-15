@@ -4,6 +4,45 @@
 
 Start with **Forza Horizon 5**. Follow the painted arrows as they pass under the car. At ×4 the renderer receives one frame out of four. Watch it fill the other three, then switch the comparison to the original recording and pause on a tree or a road sign.
 
+## Compare modes 61 and 62
+
+**Try Fortnite at the end of the clip.** Mode 62 looks better by the four-second average, but nearly the entire change comes from one instant. The largest improvement takes place on frame **232 / 241** in the player (index 231, source frame 304). Whole-frame error drops from 42.38 to 24.45. Excluding just that frame gives 61 a small advantage of 0.0014 levels over the remaining 119. The camera-focused [OpenMW examples](../docs/progress/README.md) show why one missed motion decision can matter.
+
+Each strip below shows **mode 61 · mode 62 · original**, left to right. The player saved these 128 × 72 areas from RGB before video encoding. They illustrate extreme changes within a single region.
+
+**Fortnite** · largest local improvement · player frame 232 / 241 · region at (128, 576) · 142.59 → 49.11
+
+<img src="../docs/progress/fortnite-detail.png" width="768" alt="A dark foreground patch on the left gives way to the brighter scene in the other two pictures.">
+
+**Valorant** · largest local regression · player frame 39 / 241 · region at (384, 72) · 10.20 → 11.47
+
+<img src="../docs/progress/valorant-detail.png" width="768" alt="The two cable lines high in the sky are still broken in both predictions.">
+
+The six excerpts use the same source files and starting frames as the earlier gallery. These are four-second windows from [Sunain Gameplay](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/tree/5143e0151144cb4eaba4f58b2bcc594408983292) by Aazar Jan. The scores cover 1,000 intervening frames. Lower mean absolute RGB error is better. The last column counts generated frames where mode 62 had lower, equal or higher total absolute error. Equal totals can come from different images.
+
+| Recording | Factor | Scored | Mode 61 | Mode 62 | Lower / equal / higher |
+|---|---:|---:|---:|---:|---:|
+| Forza Horizon 5 | ×4 | 180 | 6.36478 | 6.36263 | 157 / 0 / 23 |
+| Valorant | ×4 | 180 | 5.09054 | 5.08585 | 155 / 2 / 23 |
+| Fortnite | ×2 | 120 | 7.25543 | 7.10735 | 43 / 15 / 62 |
+| Ghost Recon Breakpoint | ×3 | 160 | 5.81655 | 5.81602 | 151 / 4 / 5 |
+| Asphalt Legends | ×4 | 180 | 7.97331 | 7.97181 | 139 / 10 / 31 |
+| Destiny 2 | ×4 | 180 | 8.81777 | 8.81501 | 127 / 6 / 47 |
+
+Use the [Valorant command](#compare-modes-43-and-46) and the [other five recording links](#five-excerpts) below for the pinned sources. Place the MP4s in `build/clips`. From the repository root with the same Linux tools, run
+
+```sh
+python3 examples/reel.py build/compare62 --mode 62 --compare 61 \
+  --clip 4 43 'Forza Horizon 5' build/clips/clip_10_1767410019423.mp4 \
+  --clip 4 343 'Valorant' build/clips/clip_10_1767845234741.mp4 \
+  --clip 2 73 'Fortnite' build/clips/clip_9_1767314874816.mp4 \
+  --clip 3 1953 'Ghost Recon Breakpoint' build/clips/clip_10_1767496181610.mp4 \
+  --clip 4 163 'Asphalt Legends' build/clips/clip_9_1767817128527.mp4 \
+  --clip 4 598 'Destiny 2' build/clips/clip_10_1767753151264.mp4
+```
+
+Open `build/compare62/index.html`. Pick the earlier mode on the left, then switch it to the original. Pause and use the arrow keys for single frames. The **largest local** buttons compare a small region. For a whole-frame comparison, read `baseline` and `output` in the matching CSV.
+
 ## Compare modes 43 and 46
 
 **Try Valorant first.** Select **Largest local gain**. The keyboard overlay in the recording should keep its white key outlines as the scene moves behind it. Compare the S and D keys across the three panels. Then try **Largest local regression** to see where the same update loses detail.

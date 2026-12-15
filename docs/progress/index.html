@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark"><link rel="icon" href="data:,"><title>ZeroFG Neuron+ · Field notes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101415;color:#edf0eb;font:16px/1.48 system-ui,sans-serif;--a:#ffbc85;--m:#a3b1b3}
+main{max-width:880px;margin:auto;padding:20px clamp(14px,4vw,40px) 32px}
+header,nav,.ends,.mode{display:flex;align-items:center;gap:8px}header,.ends{justify-content:space-between}
+header{font-weight:750;padding-bottom:14px;border-bottom:1px solid #334144}b{color:var(--a)}small,footer,.ends,.meta{color:var(--m);font-size:13px}small,.meta{font:12px/1.6 ui-monospace,monospace;letter-spacing:.04em}
+h1{font-size:clamp(24px,5vw,36px);line-height:1.1;margin:18px 0 6px;letter-spacing:-.035em}
+button,select{min-height:44px;padding:7px 12px;border:1px solid #405052;background:#1b2325;color:inherit;border-radius:8px;font:600 14px system-ui;cursor:pointer}
+button:hover,select:hover{border-color:var(--a)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--a);outline-offset:2px}
+nav{margin:14px 0}nav button{font-size:20px;min-width:44px}select{flex:1;min-width:0;font-size:16px}
+#stage{position:relative;aspect-ratio:2;touch-action:pan-y;cursor:ew-resize;overflow:hidden;background:#000;--at:50%}
+img{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
+#a{clip-path:inset(0 calc(100% - var(--at)) 0 0)}
+#line{position:absolute;left:var(--at);top:0;bottom:0;border-left:1px solid white;box-shadow:0 0 2px #111}
+#stage.single #line{display:none}#stage.single{cursor:auto}
+input{display:block;width:100%;margin:0;accent-color:var(--a);height:34px;cursor:ew-resize}
+.mode{gap:6px;margin:10px 0}.mode button{flex:1;padding:6px 2px;font-size:clamp(12px,3vw,15px)}
+[aria-pressed=true]{background:var(--a);border-color:var(--a);color:#101415}
+.ends{font-variant-numeric:tabular-nums}.ends span:last-child{text-align:right;color:var(--a)}
+p{margin:12px 0}footer{border-top:1px solid #334144;margin-top:18px;padding-top:14px}
+</style></head><body><main>
+<header><b>ZeroFG Neuron+</b><small>OPENMW / INTERPOLATION</small></header>
+<nav><button id="prev" aria-label="Previous scene">←</button><select aria-label="Scene" id="list"></select><button id="next" aria-label="Next scene">→</button></nav>
+<h1 id="title"></h1><div class="meta" id="meta"></div>
+<div class="mode" role="group" aria-label="View"><button>Wipe</button><button id="left"></button><button id="right"></button><button>Reference</button></div>
+<div id="stage"><img id="b" alt=""><img id="a" alt=""><img hidden id="gt" alt=""><div id="line"></div></div>
+<input id="split" aria-label="Left image share" type="range" max="100" value="50">
+<div class="ends" id="scores"></div>
+<div class="mode" id="frames" role="group" aria-label="Frame"></div>
+<p id="caption" aria-live="polite"></p>
+<footer>Drag across the picture to compare. Tap a version to see the whole crop. Reference shows the actual 720p game frame kept out of the input. Scores are mean absolute RGB errors in these 192 × 96 pixels, in levels out of 255. Lower is closer. The stills are enlarged without smoothing. Scalar host replay. Frame numbers start at zero.</footer>
+</main><script>
+const rows=[
+  {
+    "name": "Khuul · cable",
+    "head": "The cable finds its place",
+    "desc": "At ×2 the line crosses a single roof silhouette. The older result repeats parts of the roof. The new frame still rounds off the fine branches against the sky.",
+    "left": "Mode 61",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 7,
+        "files": [
+          "wheel-7-61.png",
+          "wheel-7-62.png",
+          "wheel-7-truth.png"
+        ],
+        "errors": [
+          8.7474,
+          1.4288
+        ],
+        "meta": "Wheel · 720p ×2 · frame 7 · 6 → 8"
+      },
+      {
+        "frame": 9,
+        "files": [
+          "wheel-61.png",
+          "wheel-62.png",
+          "wheel-truth.png"
+        ],
+        "errors": [
+          69.6268,
+          3.409
+        ],
+        "meta": "Wheel · 720p ×2 · frame 9 · 8 → 10"
+      },
+      {
+        "frame": 11,
+        "files": [
+          "wheel-11-61.png",
+          "wheel-11-62.png",
+          "wheel-11-truth.png"
+        ],
+        "errors": [
+          12.0091,
+          1.2814
+        ],
+        "meta": "Wheel · 720p ×2 · frame 11 · 10 → 12"
+      }
+    ]
+  },
+  {
+    "name": "Dagon Fel · bow",
+    "head": "One bow in place of blocks",
+    "desc": "The bow breaks into rectangular patches in the earlier frame. The newer silhouette follows the curve. Look at the extra width and jagged edge along the left side.",
+    "left": "Mode 61",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 13,
+        "files": [
+          "heel-13-61.png",
+          "heel-13-62.png",
+          "heel-13-truth.png"
+        ],
+        "errors": [
+          63.4417,
+          29.412
+        ],
+        "meta": "Heel · 720p ×4 · frame 13 · 12 → 16"
+      },
+      {
+        "frame": 14,
+        "files": [
+          "heel-61.png",
+          "heel-62.png",
+          "heel-truth.png"
+        ],
+        "errors": [
+          101.701,
+          23.1292
+        ],
+        "meta": "Heel · 720p ×4 · frame 14 · 12 → 16"
+      },
+      {
+        "frame": 15,
+        "files": [
+          "heel-15-61.png",
+          "heel-15-62.png",
+          "heel-15-truth.png"
+        ],
+        "errors": [
+          60.062,
+          16.4295
+        ],
+        "meta": "Heel · 720p ×4 · frame 15 · 12 → 16"
+      }
+    ]
+  },
+  {
+    "name": "Balmora · turn",
+    "head": "A wall through a turn",
+    "desc": "A second roofline used to show through the wall. Mode 62 keeps the wall intact here, although it loses some texture at the join.",
+    "left": "Mode 61",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 5,
+        "files": [
+          "dive-5-61.png",
+          "dive-5-62.png",
+          "dive-5-truth.png"
+        ],
+        "errors": [
+          18.3787,
+          9.0709
+        ],
+        "meta": "Dive · 720p ×4 · frame 5 · 4 → 8"
+      },
+      {
+        "frame": 6,
+        "files": [
+          "dive-61.png",
+          "dive-62.png",
+          "dive-truth.png"
+        ],
+        "errors": [
+          20.3894,
+          7.266
+        ],
+        "meta": "Dive · 720p ×4 · frame 6 · 4 → 8"
+      },
+      {
+        "frame": 7,
+        "files": [
+          "dive-7-61.png",
+          "dive-7-62.png",
+          "dive-7-truth.png"
+        ],
+        "errors": [
+          9.6719,
+          4.3152
+        ],
+        "meta": "Dive · 720p ×4 · frame 7 · 4 → 8"
+      }
+    ]
+  },
+  {
+    "name": "Ebonheart · horizon",
+    "head": "A boat in the wrong place",
+    "desc": "The held-out picture shows open sky here. The dark hull in the earlier result belongs elsewhere in the turn. Mode 62 clears it, with a softer horizon.",
+    "left": "Mode 61",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 9,
+        "files": [
+          "drum-9-61.png",
+          "drum-9-62.png",
+          "drum-9-truth.png"
+        ],
+        "errors": [
+          67.095,
+          1.1955
+        ],
+        "meta": "Drum · 720p ×4 · frame 9 · 8 → 12"
+      },
+      {
+        "frame": 10,
+        "files": [
+          "drum-61.png",
+          "drum-62.png",
+          "drum-truth.png"
+        ],
+        "errors": [
+          131.7896,
+          0.4019
+        ],
+        "meta": "Drum · 720p ×4 · frame 10 · 8 → 12"
+      },
+      {
+        "frame": 11,
+        "files": [
+          "drum-11-61.png",
+          "drum-11-62.png",
+          "drum-11-truth.png"
+        ],
+        "errors": [
+          11.0441,
+          0.1554
+        ],
+        "meta": "Drum · 720p ×4 · frame 11 · 8 → 12"
+      }
+    ]
+  },
+  {
+    "name": "Dagon Fel · rails",
+    "head": "Back to the earlier player",
+    "desc": "Mode 46 was in the earlier gameplay comparison. The new result reconnects the horizontal beams near the edge. This spans several revisions, so the gain cannot be credited to 62 alone.",
+    "left": "Mode 46",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 9,
+        "files": [
+          "skiff-9-46.png",
+          "skiff-9-62.png",
+          "skiff-9-truth.png"
+        ],
+        "errors": [
+          15.4939,
+          4.5834
+        ],
+        "meta": "Skiff · 720p ×4 · frame 9 · 8 → 12"
+      },
+      {
+        "frame": 10,
+        "files": [
+          "skiff-46.png",
+          "skiff-62.png",
+          "skiff-truth.png"
+        ],
+        "errors": [
+          17.3514,
+          4.7467
+        ],
+        "meta": "Skiff · 720p ×4 · frame 10 · 8 → 12"
+      },
+      {
+        "frame": 11,
+        "files": [
+          "skiff-11-46.png",
+          "skiff-11-62.png",
+          "skiff-11-truth.png"
+        ],
+        "errors": [
+          16.3377,
+          4.6159
+        ],
+        "meta": "Skiff · 720p ×4 · frame 11 · 8 → 12"
+      }
+    ]
+  },
+  {
+    "name": "Khuul · longer gap",
+    "head": "When the turn outruns the fit",
+    "desc": "The same route as the cable, now with four ticks between the supplied pictures. Both predictions miss. In this patch mode 62 puts sky where the real frame shows timber.",
+    "left": "Mode 61",
+    "right": "Mode 62",
+    "sequence": [
+      {
+        "frame": 5,
+        "files": [
+          "over-5-61.png",
+          "over-5-62.png",
+          "over-5-truth.png"
+        ],
+        "errors": [
+          38.1803,
+          73.4744
+        ],
+        "meta": "Wheel · 720p ×4 · frame 5 · 4 → 8"
+      },
+      {
+        "frame": 6,
+        "files": [
+          "over-61.png",
+          "over-62.png",
+          "over-truth.png"
+        ],
+        "errors": [
+          29.9983,
+          119.7006
+        ],
+        "meta": "Wheel · 720p ×4 · frame 6 · 4 → 8"
+      },
+      {
+        "frame": 7,
+        "files": [
+          "over-7-61.png",
+          "over-7-62.png",
+          "over-7-truth.png"
+        ],
+        "errors": [
+          15.5978,
+          16.6568
+        ],
+        "meta": "Wheel · 720p ×4 · frame 7 · 4 → 8"
+      }
+    ]
+  }
+];
+const $=id=>document.getElementById(id), buttons=[...document.querySelectorAll('#meta + .mode button')],list=$('list'),slider=$('split'),stage=$('stage');
+let view=0,grab=false;
+rows.forEach((r,i)=>list.add(new Option((i+1)+' / '+rows.length+'   '+r.name,i)));
+function show(k){
+ view=k;buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===k)));
+ stage.classList.toggle('single',k!==0);
+ $('gt').hidden=k!==3;$('a').hidden=k===2||k===3;
+ stage.style.setProperty('--at',(k===1?100:slider.value)+'%');
+}
+function frame(r,j){
+ const f=r.sequence[j];$('meta').textContent=f.meta;
+ [...$('frames').children].forEach((button,k)=>button.setAttribute('aria-pressed',String(k===j)));
+ ['a','b','gt'].forEach((id,k)=>{$(id).src=f.files[k];$(id).alt=r.name+' · '+[r.left,r.right,'Reference'][k]+', frame '+f.frame});
+ $('scores').replaceChildren(...[r.left,r.right].map((x,k)=>{let s=document.createElement('span');s.textContent=x+'  ·  '+f.errors[k].toFixed(2);return s}));
+ $('caption').textContent=j===1?r.desc:'Same screen area, '+(j===0?'one step earlier. ':'one step later. ')+'Compare the edge against the reference, then return to frame '+r.sequence[1].frame+' for the annotated example.';
+}
+function load(i){
+ list.selectedIndex=(i+rows.length)%rows.length;const r=rows[list.selectedIndex];
+ $('title').textContent=r.head;
+ $('left').textContent=r.left;$('right').textContent=r.right;
+ $('frames').replaceChildren(...r.sequence.map((f,j)=>{let b=document.createElement('button');b.textContent='Frame '+f.frame;b.onclick=()=>frame(r,j);return b}));
+ frame(r,1);
+ slider.value=r.name.includes('ropes')?21:50;show(0);
+}
+buttons.forEach((b,i)=>b.onclick=()=>show(i));slider.oninput=()=>show(0);
+list.onchange=()=>load(list.selectedIndex);$('prev').onclick=()=>load(list.selectedIndex-1);$('next').onclick=()=>load(list.selectedIndex+1);
+function drag(e){let box=stage.getBoundingClientRect();slider.value=100*(e.clientX-box.left)/box.width;show(0)}
+stage.onpointerdown=e=>{if(view===0){grab=true;stage.setPointerCapture(e.pointerId);drag(e)}};
+stage.onpointermove=e=>{if(grab)drag(e)};stage.onlostpointercapture=()=>{grab=false};load(0)
+</script></body></html>

@@ -4,6 +4,20 @@
 
 [Gameplay demos](examples/gameplay.md) · [Try the example](#try-it-on-a-desktop) · [How it works](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+## Mode 62 • a rolling camera
+
+[**Inspect six OpenMW comparisons**](docs/progress/README.md) · [Download the offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-62-gallery/Neuron-Compare.html) · [See a false cut](docs/progress/README.md#why-the-last-example-fails) · [Compare six recordings](examples/gameplay.md#compare-modes-61-and-62)
+
+Follow the cable over the roof. The renderer received frames 8 and 10. The picture on the right is the actual frame 9 held out of the input.
+
+Mode 61 | Mode 62 | Game render
+:---:|:---:|:---:
+<img src="docs/progress/wheel-61.png" width="304" alt="Repeated patches on a rolling view of Khuul"> | <img src="docs/progress/wheel-62.png" width="304" alt="A continuous cable against a single roof"> | <img src="docs/progress/wheel-truth.png" width="304" alt="The withheld game frame">
+
+Across this 720p turn the mean RGB error fell from **13.69 to 2.85** at ×2. At ×4 it rose from **25.33 to 26.67**. The [decision trace](docs/progress/decisions.json) shows which pairs used camera projection and which were marked as cuts. These are scalar desktop replays.
+
+## What runs on Hexagon
+
 ![An exploded view of three sources of motion. A train passes in front of a city while a heads-up display stays fixed.](docs/figures/layers.svg)
 
 **Which way should a pixel move?** The train can cross the skyline while the heads-up display (HUD) stays still. Neuron+ receives two flat images. It has to infer which motion to follow where the layers meet. The illustration separates them so you can see the problem.
