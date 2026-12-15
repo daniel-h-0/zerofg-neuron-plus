@@ -8,10 +8,10 @@
 namespace zr::adaptive {
 struct Scroll {
     int dx=0,dy=0;
-    bool active=false;
+    bool active=false,hold_edge[2]{};
 
-    // Refine the strongest coarse cluster, keeping an alternate for
-    // periodic tile maps. Every output must land on an integer pixel.
+    // Refine up to two coarse clusters. In mode 61 first try every
+    // integer displacement, even if the coarse field is ambiguous.
     struct Search {
         const Job& j;
         int factor;
@@ -69,14 +69,15 @@ struct Scroll {
         }
         // Disjoint sampling pattern, including the edges of the common
         // field. Compare against staying still at alternating endpoints.
-        bool verify(int dx,int dy)const{
+        bool edge[2]{};
+        bool verify(int dx,int dy){
             constexpr int samples=192,n=32*samples;
             int e=dx*4+dy*pitch;
 #ifdef __hexagon__
-            V sum{},still{},wins{},hard{},exact{};
+            V sum{},still{},wins{},hard{},exact{},fixed{},marks[2]{};
             V one=Q6_V_vsplat_R(1),cap=Q6_V_vsplat_R(96);
 #else
-            int sum=0,still=0,wins=0,hard=0,exact=0;
+            int sum=0,still=0,wins=0,hard=0,exact=0,fixed=0,marks[2]{};
 #endif
             for(int k=0;k<samples;k++){
                 int x=k%16,y=k/16;
@@ -93,6 +94,10 @@ struct Scroll {
                 still=add(still,Q6_Vw_vmin_VwVw(z,cap));
                 wins=Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_gt_VwVw(z,add(t,Q6_V_vsplat_R(8))),wins,one);
                 exact=Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_eq_VwVw(a,b),exact,one);
+                auto same=Q6_Q_vcmp_eq_VwVw(z,Q6_V_vzero());
+                fixed=Q6_Vw_condacc_QVwVw(same,fixed,one);
+                auto mismatch=Q6_Q_vcmp_gt_VwVw(t,Q6_V_vsplat_R(20));
+                marks[y/6]=Q6_Vw_condacc_QVwVw(Q6_Q_and_QQ(same,mismatch),marks[y/6],one);
                 hard=Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_gt_VwVw(t,Q6_V_vsplat_R(63)),hard,one);
 #else
                 for(int i=p;i<p+128;i+=4){
@@ -100,6 +105,7 @@ struct Scroll {
                     int z=Sheets::error(j.a+c,j.b+c),t=Sheets::error(j.a+i,j.b+(i+e));
                     sum+=low(t,96);still+=low(z,96);
                     wins+=t+8<z;hard+=t>=64;exact+=!t;
+                    fixed+=!z;marks[y/6]+=!z && t>20;
                 }
 #endif
             }
@@ -110,12 +116,120 @@ struct Scroll {
                 return q;
 #endif
             };
+            // A diagonal pan can put both witnesses outside the
+            // picture at a corner. An exact stationary match there is
+            // compelling if the palette rarely repeats or other fixed
+            // pixels on that side contradicted the displacement.
+            // A fixed panel must not freeze the opposite corner.
+            for(int i=0;i<2;i++)edge[i]=j.mode>=61 && (total(fixed)*32<n || total(marks[i])>=8);
             return total(wins)>n/30 && total(still)>4*n && total(exact)*100>=n*95 &&
                    total(hard)*25<n && total(sum)*8<total(still);
         }
+        // Endpoint motion belongs to the real pair. The display phases
+        // do not narrow this search. First locate exact color matches.
+        // On small palettes this often returns hundreds of ties, so
+        // check the surrounding texture before storing a candidate.
+        // One of four neighborhoods may be hidden by a moving object.
+        static constexpr int offsets[]={0,11*4+7*pitch,-15*4+13*pitch,
+                                         27*4-11*pitch,4*4-14*pitch,17*4+15*pitch};
+        static constexpr int parts=8,rows=vertical*2+1;
+        struct Found { int n; struct { int x,y; uint32_t bits; } group[8]; };
+        int at[4]{};
+        Found hits[parts]{};
+        bool anchors(){
+            // probe() leaves 216 pixels on the left, 248 on the right
+            // and 88 rows at either end. Include the last full vector
+            // starting at x=184 plus a 27 pixel texture probe.
+            static_assert(limit+15<=216 && limit+31+17<=248 && vertical+15<=88);
+            int n=0;
+            for(int k=0;k<10;k++){
+                int p=probe(k);
+                if(!memcmp(j.a+p,j.b+p,128))continue;
+                at[n++]=p;
+                if(n==4)return true;
+            }
+            return false;
+        }
+        template<bool texture>
+        uint32_t vote(int d)const{
+            auto test=[&](int p){
+                auto equal=[&](int loc){
+                    auto color=Coats::word(j.a+loc);
+#ifdef __hexagon__
+                    return Coats::eq(load(j.b+(loc+d)),color);
+#else
+                    return Coats::mask(j.b+(loc+d),color);
+#endif
+                };
+                auto ok=equal(p);
+                if constexpr(texture){
+                    for(int k=1;k<6;k++){
+#ifdef __hexagon__
+                        ok=Q6_Q_and_QQ(ok,equal(p+offsets[k]));
+#else
+                        ok&=equal(p+offsets[k]);
+                        if(!ok)break;
+#endif
+                    }
+                }
+                return ok;
+            };
+            auto a=test(at[0]),b=test(at[1]),c=test(at[2]),e=test(at[3]);
+#ifdef __hexagon__
+            auto first=Q6_Q_and_QQ(Q6_Q_and_QQ(a,b),Q6_Q_or_QQ(c,e));
+            auto second=Q6_Q_and_QQ(Q6_Q_and_QQ(c,e),Q6_Q_or_QQ(a,b));
+            return Coats::pack(Q6_Q_or_QQ(first,second));
+#else
+            return (a&b&(c|e))|(c&e&(a|b));
+#endif
+        }
+        static void locate(void* context,int part,int){
+            auto& s=*static_cast<Search*>(context);
+            auto& out=s.hits[part];
+            for(int i=rows*part/parts;i<rows*(part+1)/parts;i++){
+                int y=i%2?-(i+1)/2:i/2;
+                for(int x=-limit;x<=limit;x+=32){
+                    int at=4*x+pitch*y;
+                    uint32_t bits=s.vote<false>(at);
+                    if(!bits)continue;
+                    bits=s.vote<true>(at);
+                    if(!bits)continue;
+                    out.group[out.n++]={x,y,bits};
+                    if(out.n==8)return;
+                }
+            }
+        }
+        bool precise=false;
+        bool rigid(){
+            Move choices[48];
+            int n=0,least=1<<28;
+            for(auto& part:hits)for(int g=0;g<part.n && n<48;g++){
+                auto group=part.group[g];
+                for(auto bits=group.bits;bits && n<48;bits&=bits-1){
+                    int x=group.x+__builtin_ctz(bits),y=group.y;
+                    if(x>limit || (!x && !y))continue;
+                    int cost=score(x*4+y*pitch);
+                    least=low(least,cost);
+                    choices[n++]={x,y,cost};
+                }
+            }
+            int shortest=1<<28;
+            // A repeating tile map can have several exact explanations.
+            // Prefer the shorter one within the cost of a small occluder.
+            for(int i=0;i<n;i++)if(choices[i].cost<=least+2200){
+                int len=diff(choices[i].x,0)+diff(choices[i].y,0);
+                if(len<shortest){best=choices[i];shortest=len;}
+            }
+            if(best.cost<30000 && verify(best.x,best.y))return true;
+            best={0,0,1<<28};
+            return false;
+        }
+        bool clustered=false;
         Move best{0,0,1<<28};
         static void task(void* context,int,int){
             auto& s=*static_cast<Search*>(context);
+            if(s.precise && s.rigid())return;
+            if(!s.clustered){s.best={};return;}
             auto& b=s.best;
             for(auto v:s.seed){
                 if(!v.cost || b.cost<7000)break;
@@ -131,11 +245,25 @@ struct Scroll {
     template<class Run>
     int find(const Job& j,int count,Run run){
         *this={};
-        Search scan{j,j.schedule.span(count)};
-        if(!scan.candidates())return 0;
+        // Keep the original fallback in agreement with the reference
+        // endpoint producer, which historically requests x4.
+        Search scan{j,j.mode>=61?4:j.schedule.span(count)};
+        scan.clustered=scan.candidates();
+        scan.precise=j.mode>=61 && scan.anchors();
+        if(!scan.clustered && !scan.precise)return 0;
+        if(scan.precise){
+            int rc=run(Search::locate,&scan,Search::parts);
+            if(rc)return rc;
+            if(!scan.clustered){
+                bool any=false;
+                for(auto& part:scan.hits)any|=part.n!=0;
+                if(!any)return 0;
+            }
+        }
         int rc=run(Search::task,&scan,1);
         if(rc)return rc;
         dx=scan.best.x;dy=scan.best.y;active=dx||dy;
+        for(int i=0;i<2;i++)hold_edge[i]=scan.edge[i];
         return 0;
     }
     void draw(const Job& window,const Job* source,int count,int k)const{
@@ -149,11 +277,18 @@ struct Scroll {
                      (window.first_row+Project::window_rows<H &&
                       end+reach>window.first_row+Project::window_rows);
         const Job& j=source && outside?*source:window;
-        int last=H-1-j.first_row,span=j.schedule.span(count),ux=dx/span,uy=dy/span;
+        int last=H-1-j.first_row,span=j.schedule.span(count);
+        int tx[outputs],ty[outputs];
+        for(int slot=0;slot<count;slot++){
+            int step=j.schedule.step(slot);
+            tx[slot]=phase_math::nearest(step*dx,span);
+            ty[slot]=phase_math::nearest(step*dy,span);
+        }
         for(int x=x0;x<x0+32*group;x+=32){
             Tap back{x,-dx*16,-dy*16},ahead{x,dx*16,dy*16};
             for(int y=first-j.first_row;y<end-j.first_row;y++){
                 int loc=y*pitch+x*4;
+                bool anchored=hold_edge[(y+j.first_row)>=H/2];
 #ifdef __hexagon__
                 V a=load(j.a+loc),b=load(j.b+loc),z=sad(a,b),zero=Q6_V_vzero();
                 V miss=Q6_V_vsplat_R(2048);
@@ -162,10 +297,18 @@ struct Scroll {
                 V d2=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(back.visible(y,last),zero),
                                    miss,sad(b,back.read(j.a,y,last)));
                 V gap=Q6_Vw_vmin_VwVw(d1,d2);
-                // At a diagonal corner both witnesses may be outside.
-                // Missing evidence alone must not freeze a visible tap.
-                gap=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(gap,miss),zero,gap);
+                auto absent=Q6_Q_vcmp_eq_VwVw(gap,miss);
+                gap=Q6_V_vmux_QVV(absent,zero,gap);
                 auto unsupported=Q6_Q_vcmp_gt_VwVw(gap,zero);
+                // A single coincident color is weak evidence on a
+                // small palette. Either available witness can disprove
+                // the shift at an exactly stationary pixel.
+                if(j.mode>=61){
+                    V l=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(d1,miss),zero,d1);
+                    V r=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(d2,miss),zero,d2);
+                    unsupported=Q6_Q_vcmp_gt_VwVw(Q6_Vw_vmax_VwVw(l,r),zero);
+                    if(anchored)unsupported=Q6_Q_or_QQ(unsupported,absent);
+                }
                 auto fixed=Q6_Q_vcmp_eq_VwVw(a,b);
                 auto close=Q6_Q_and_QQ(Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(21),z),
                      Q6_Q_vcmp_gt_VwVw(gap,add(add(z,Q6_Vw_vasl_VwR(z,2)),Q6_V_vsplat_R(24))));
@@ -174,9 +317,8 @@ struct Scroll {
 #endif
                 for(int slot=0;slot<count;slot++){
                     int t=phase(j,count,slot);
-                    int step=j.schedule.step(slot);
-                    Tap left{x,-ux*16*step,-uy*16*step};
-                    Tap right{x,ux*16*(span-step),uy*16*(span-step)};
+                    Tap left{x,-tx[slot]*16,-ty[slot]*16};
+                    Tap right{x,(dx-tx[slot])*16,(dy-ty[slot])*16};
                     auto out=j.output(slot)+loc;
 #ifdef __hexagon__
                     V p=left.read(j.a,y,last),q=right.read(j.b,y,last);
@@ -190,16 +332,19 @@ struct Scroll {
 #else
                     for(int i=0;i<32;i++){
                         auto a=j.a+(loc+4*i),b=j.b+(loc+4*i);
-                        int gap=low(ahead.visible(y,last,i)?Sheets::error(a,b+e):2048,
-                                    back.visible(y,last,i)?Sheets::error(b,a-e):2048);
-                        if(gap==2048)gap=0;
+                        int d1=ahead.visible(y,last,i)?Sheets::error(a,b+e):2048;
+                        int d2=back.visible(y,last,i)?Sheets::error(b,a-e):2048;
+                        int gap=low(d1,d2);
+                        bool absent=gap==2048;
+                        if(absent)gap=0;
+                        bool off=gap!=0;
+                        if(j.mode>=61)
+                            off=(d1!=2048 && d1) || (d2!=2048 && d2) || (absent && anchored);
                         int z=Sheets::error(a,b);
-                        int d=step*(4*ux+pitch*uy);
+                        int d=4*tx[slot]+pitch*ty[slot];
                         bool p=left.visible(y,last,i),q=right.visible(y,last,i);
                         auto l=p?a-d:a,r=q?b+(e-d):b;
-                        // One matching endpoint trajectory is sufficient
-                        // to break a perfect tie in favor of scrolling.
-                        bool hold=(!p&&!q) || (!z && (gap || (p&&q&&Sheets::error(l,r)))) ||
+                        bool hold=(!p&&!q) || (!z && (off || (p&&q&&Sheets::error(l,r)))) ||
                                   (z<=20 && gap>5*z+24);
                         for(int c=0;c<4;c++)out[4*i+c]=hold?lerp(a[c],b[c],t):
                                                   p&&q?lerp(l[c],r[c],t):p?l[c]:r[c];

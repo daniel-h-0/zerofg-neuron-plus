@@ -117,7 +117,11 @@ The fitted coefficients describe an image motion field. They do not identify a u
 
 ### Scrolling and large turns
 
-[Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. If the displacement does not divide evenly in both directions, this shortcut cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
+[Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. In modes 53 through 60, if the displacement does not divide evenly in both directions, the exact scroll path cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
+
+Mode 61 adds an integer search that depends only on the two real frames. It admits shifts of up to ±200 pixels horizontally and ±72 vertically. Six color samples in each of four neighborhoods distinguish small-palette patterns. Three neighborhoods must agree before the wider check above. The coarse fallback and two-layer alias ranking keep their ×4 preference for every schedule. Strictly periodic images can admit several solutions. Shorter motion wins close scores.
+
+For a verified displacement the renderer rounds the offset at each requested time, with ties away from zero. At ×3, an eight-pixel move gives offsets of three and five. A 23-pixel move at ×4 gives six, twelve and seventeen. Matching endpoint colors alone cannot hold a pixel in place on repeating scenery. Check the moving references as well. At a diagonal corner both references can fall off screen, so look for stationary marks in that half of the image. [check_scroll.cpp](../bench/resident/adaptive/check_scroll.cpp) exercises small palettes, a fixed panel, nonuniform timestamps and reuse of overlapping source bands.
 
 The renderer reads both original images directly. A repeated color may match equally well at rest and in motion. Check where the *unshifted* endpoint pixels would land under the proposed translation. Agreement on a moving path can break this tie. Disagreement can protect a fixed label. At a diagonal corner both checks can land off screen, so a missing check alone cannot force a stationary pixel.
 
@@ -184,6 +188,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 58 | Fits rapid horizontal or vertical turns and varies strip size with the projection. | Compare fast turns, overlays and scrolling layers with mode 57. |
 | 59 | Lets overlapping patches recover a small object missed by both scrolling layers. | Inspect the crossing scene, jumps, stops and repeated scenery against mode 58. |
 | 60 | Fits combined rotations and checks for a fixed overlay and local motion. | Compare diagonal turns, repeating walls and meters with mode 59. Keep flat scrolling as a control. |
+| 61 | Separates integer scrolling and alias selection from the display schedule. | Compare odd motion, repeated palette colors, diagonal corners and fixed UI at ×2, ×3 and ×4. |
 
 ## Why 1080p uses a different schedule
 

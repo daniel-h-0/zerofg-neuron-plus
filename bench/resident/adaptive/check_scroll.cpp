@@ -32,13 +32,14 @@ static int reverse_tasks(void(*fn)(void*,int,int),void* ctx,int n){
 static void panel(Pixels32& p){
     for(int y=13;y<21;y++)for(int i=1;i<117;i++)p[y*W+i]=0xff2f9071;
 }
-static void translate(int dx,int dy,int factor,bool hud,bool reuse){
+static void translate(int dx,int dy,int factor,bool hud,bool reuse,int mode=53,uint32_t phases=0){
     Pixels32 a(size),b(size),expected(3*size,17),seen(3*size,17);
     make(a,0,0);
     make(b,dx,dy);
     if(hud){panel(a);panel(b);}
     auto st=std::make_unique<State>();
-    Job j{st.get(),plane(a),plane(b),plane(expected),0,53,2,false};
+    Job j{st.get(),plane(a),plane(b),plane(expected),0,mode,2,false};
+    assert(j.schedule.set(phases,factor-1));
     j.later[0]=j.dest+2*bytes;j.later[1]=j.dest+bytes;
     Work w{j,nullptr,factor-1};
     // Force the seed here to include displacements outside the ordinary
@@ -54,9 +55,16 @@ static void translate(int dx,int dy,int factor,bool hud,bool reuse){
     assert(!w.separate(reverse_tasks));
     assert(w.scroll.active && w.scroll.dx==dx && w.scroll.dy==dy);
     assert(!w.needs_plans() && !j.cut && !w.camera.valid);
+    for(const auto& row:st->fine)for(auto m:row)assert(m.x==dx && m.y==dy);
     for(int k=0;k<draw_tasks;k++)w.render(k);
     for(int n=1;n<factor;n++){
-        int u=dx*n/factor,v=dy*n/factor;
+        auto rounded=[&](int d){
+            int step=phases?int((phases>>(8*n))&255u):n;
+            int span=phases?int(phases&255u):factor;
+            int magnitude=(diff(d,0)*step+span/2)/span;
+            return d<0?-magnitude:magnitude;
+        };
+        int u=rounded(dx),v=rounded(dy);
         auto* p=reinterpret_cast<uint32_t*>(j.output(n-1));
         int ties=0;
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){
@@ -72,7 +80,7 @@ static void translate(int dx,int dy,int factor,bool hud,bool reuse){
             ties+=a[loc]==b[loc] && a[loc]!=target;
             assert(p[loc]==target);
         }
-        assert(ties>size/20);
+        if(!phases)assert(ties>size/20);
     }
     std::vector<uint8_t> local(Bands::storage,0x5b);
     j.dest=plane(seen);j.later[0]=j.dest+2*bytes;j.later[1]=j.dest+bytes;
@@ -105,7 +113,26 @@ static void decisions(){
     make(b,-24,0);
     for(int y=0;y<H;y++)for(int x=0;x<W/3;x++)b[y*W+x]=texel(x-24,y);
     assert(!test.find(j,2,reverse_tasks) && !test.active);
+    make(b,-23,0);
+    // Without any coarse hints, recover odd shifts even on a map
+    // using just two colors. Both worker dispatches must finish.
+    j.mode=61;
+    for(auto& row:s->coarse)for(auto& m:row)m={};
+    assert(!test.find(j,2,reverse_tasks) && test.active && test.dx==-23 && !test.dy);
+    assert(test.find(j,2,[](auto,void*,int){return 15;})==15 && !test.active);
+    int calls=0;
+    assert(test.find(j,2,[&](auto fn,void* p,int n){
+        if(++calls==2)return 16;
+        return reverse_tasks(fn,p,n);
+    })==16 && !test.active);
+    // Opposing velocities across a vertical split.
+    make(b,-24,0);
+    for(int y=0;y<H;y++)for(int x=0;x<W/3;x++)b[y*W+x]=texel(x-24,y);
+    assert(!test.find(j,2,reverse_tasks) && !test.active);
     b=a;j.b=plane(b);
+    w.run();
+    assert(!w.scroll.active && w.kind==Pair::Same);
+    j.mode=53;
     w.run();
     assert(!w.scroll.active && w.kind==Pair::Same);
 }
@@ -117,5 +144,12 @@ int main(){
     translate(36,12,4,false,true);
     translate(-200,72,4,false,false);
     translate(200,-72,4,false,true);
+    for(int factor:{2,3,4}){
+        translate(8,0,factor,false,false,61);
+        translate(-23,7,factor,true,true,61);
+    }
+    translate(200,-72,4,false,true,61,0xfe7f01ffu);
+    translate(-200,72,3,false,false,61,0x00060207u);
+    translate(37,-19,2,true,true,61,0x0000030bu);
     std::printf("%dx%d integer translation and overlay checks passed\n",W,H);
 }

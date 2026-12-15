@@ -103,17 +103,20 @@ struct Coats {
     HVX_VectorPred hidden(V v,int side)const{
         return side?Q6_Q_or_QQ(eq(v,t[0].b),eq(v,t[1].b)):Q6_Q_or_QQ(eq(v,t[0].a),eq(v,t[1].a));
     }
-#endif
-    // Pack the 32 equality tests in a strip into one occupancy word.
-    static uint32_t mask(const uint8_t* p,uint32_t c){
-#ifdef __hexagon__
+    static uint32_t pack(HVX_VectorPred match){
         alignas(128) static constexpr uint32_t bits[32]={
             1u<<0,1u<<1,1u<<2,1u<<3,1u<<4,1u<<5,1u<<6,1u<<7,
             1u<<8,1u<<9,1u<<10,1u<<11,1u<<12,1u<<13,1u<<14,1u<<15,
             1u<<16,1u<<17,1u<<18,1u<<19,1u<<20,1u<<21,1u<<22,1u<<23,
             1u<<24,1u<<25,1u<<26,1u<<27,1u<<28,1u<<29,1u<<30,1u<<31
         };
-        return total(Q6_V_vmux_QVV(eq(load(p),c),load(reinterpret_cast<const uint8_t*>(bits)),Q6_V_vzero()));
+        return total(Q6_V_vmux_QVV(match,load(reinterpret_cast<const uint8_t*>(bits)),Q6_V_vzero()));
+    }
+#endif
+    // Pack the 32 equality tests in a strip into one occupancy word.
+    static uint32_t mask(const uint8_t* p,uint32_t c){
+#ifdef __hexagon__
+        return pack(eq(load(p),c));
 #else
         uint32_t bits=0;
         for(int i=0;i<32;i++)bits|=uint32_t(word(p+4*i)==c)<<i;

@@ -379,7 +379,9 @@ struct Sheets {
             if(j.mode>=48)palette=detail.detect(j);
             return 0;
         }
-        Fit fit{*this,j,j.schedule.span(count),{}};
+        // Rank aliases identically for all display schedules. Preserve
+        // the x4 preference of the independent real-pair estimate.
+        Fit fit{*this,j,j.mode>=61?4:j.schedule.span(count),{}};
         int rc=run(Fit::gate,&fit,1);
         if(rc || fit.partial[0].cost<=60*32*check)return rc;
         if(palette){
