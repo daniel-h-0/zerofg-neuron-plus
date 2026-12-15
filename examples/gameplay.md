@@ -1,12 +1,12 @@
-# Watch real gameplay
+# Gameplay comparisons
 
 [Overview](../README.md) · [Player](reel.html) · [Renderer](reel.cpp) · [Build script](reel.py) · [Controlled pair](README.md)
 
-Start with **Forza Horizon 5**. Follow the painted arrows as they pass under the car. At ×4 the renderer receives one frame out of four. Watch it fill the other three, then switch the comparison to the original recording and pause on a tree or a road sign.
+The desktop player compares interpolated frames against 60 fps gameplay recordings. At ×4, the renderer receives every fourth frame. The other three frames serve as references.
 
 ## Compare modes 61 and 62
 
-**Try Fortnite at the end of the clip.** Mode 62 looks better by the four-second average, but nearly the entire change comes from one instant. The largest improvement takes place on frame **232 / 241** in the player (index 231, source frame 304). Whole-frame error drops from 42.38 to 24.45. Excluding just that frame gives 61 a small advantage of 0.0014 levels over the remaining 119. The camera-focused [OpenMW examples](../docs/progress/README.md) show why one missed motion decision can matter.
+**Fortnite, frame 232 of 241** (index 231, source frame 304) accounts for almost the entire average improvement in this four-second excerpt. Full-frame RGB error fell from 42.38 to 24.45. Across the other 119 generated frames, mode 61 had lower mean error by 0.0014 levels. [Camera tests and false cuts](../docs/progress/README.md)
 
 Each strip below shows **mode 61 · mode 62 · original**, left to right. The player saved these 128 × 72 areas from RGB before video encoding. They illustrate extreme changes within a single region.
 
@@ -29,7 +29,7 @@ The six excerpts use the same source files and starting frames as the earlier ga
 | Asphalt Legends | ×4 | 180 | 7.97331 | 7.97181 | 139 / 10 / 31 |
 | Destiny 2 | ×4 | 180 | 8.81777 | 8.81501 | 127 / 6 / 47 |
 
-Use the [Valorant command](#compare-modes-43-and-46) and the [other five recording links](#five-excerpts) below for the pinned sources. Place the MP4s in `build/clips`. From the repository root with the same Linux tools, run
+Use the [Valorant command](#compare-modes-43-and-46) and the [other five recording links](#mode-43-source-recordings) below for the pinned sources. Place the MP4s in `build/clips`. From the repository root with the same Linux tools, run
 
 ```sh
 python3 examples/reel.py build/compare62 --mode 62 --compare 61 \
@@ -41,11 +41,11 @@ python3 examples/reel.py build/compare62 --mode 62 --compare 61 \
   --clip 4 598 'Destiny 2' build/clips/clip_10_1767753151264.mp4
 ```
 
-Open `build/compare62/index.html`. Pick the earlier mode on the left, then switch it to the original. Pause and use the arrow keys for single frames. The **largest local** buttons compare a small region. For a whole-frame comparison, read `baseline` and `output` in the matching CSV.
+Open `build/compare62/index.html`. The left panel switches between the previous mode and the original recording. Pause and use the arrow keys to step one frame at a time. The local gain and regression controls select individual regions. The CSV columns `baseline` and `output` report full-frame error totals.
 
 ## Compare modes 43 and 46
 
-**Try Valorant first.** Select **Largest local gain**. The keyboard overlay in the recording should keep its white key outlines as the scene moves behind it. Compare the S and D keys across the three panels. Then try **Largest local regression** to see where the same update loses detail.
+In **Valorant**, mode 46 reduces breaks in the keyboard overlay around S and D. Select **Largest local gain** for that region or **Largest local regression** for the largest increase in error.
 
 Mode 46 protects stationary edges. The command below uses the player from this checkout with the [tested renderer revision](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/b2cb6ca91cbe476dc06259701445c8731a3ce730) from the development branch. It extracts the renderer into `build/` without changing your checkout. Use Linux or WSL with Git, curl, tar, Python 3.8+, a C++17 compiler and FFmpeg with `ffprobe` and `libx264`.
 
@@ -71,11 +71,11 @@ Each lossless close-up shows **mode 43, mode 46 and the original**, in that orde
 | Destiny 2 | ×4 | 8.82839 | 8.81777 |
 | Valorant | ×4 | 5.09794 | 5.09054 |
 
-These are desktop mean absolute RGB errors out of 255, before encoding. Most changes are small across a whole frame. In the selected Valorant region on source frame 360, error dropped from 30.342 to 23.943. Look at the remaining broken edges against the original. The complete six-clip comparison covers 1,000 intermediate frames.
+These are desktop mean absolute RGB errors out of 255, before encoding. Most changes are small across a whole frame. In the selected Valorant region on source frame 360, error dropped from 30.342 to 23.943. Some edges remain broken in both predictions. The complete six-clip comparison covers 1,000 intermediate frames.
 
-To rebuild all six, add the five `--clip` arguments from [the recording list](#five-excerpts) to the command above. To compare modes available in your current checkout, omit `--engine` and choose two supported mode numbers. The CSV adds `baseline` for the `--compare` mode.
+To rebuild all six, add the five `--clip` arguments from [the recording list](#mode-43-source-recordings) to the command above. To compare modes available in your current checkout, omit `--engine` and choose two supported mode numbers. The CSV adds `baseline` for the `--compare` mode.
 
-## Make a player
+## Offline player setup
 
 The player runs offline in a browser with H.264 support. The commands use [Sunain Gameplay](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/tree/5143e0151144cb4eaba4f58b2bcc594408983292) by Aazar Jan. For a single mode, run this example from the repository root with the same build tools.
 
@@ -87,15 +87,15 @@ python3 examples/reel.py build/drive --clip 4 43 'Forza Horizon 5' build/forza.m
 
 Open `build/drive/index.html` locally. Keep `clips.js` and the MP4 files beside it. The MP4 stores three views across one video frame so they stay together during seeking and playback. Use the HTML player to choose the views.
 
-* **Held input** repeats the previous real frame until the next one arrives. Look for the difference in motion at 1× playback speed.
+* **Held input** repeats each real frame until the next one arrives.
 * **Original 60 fps** uses the recording at the target time. Pause and step with the arrow keys. On a real input the views should agree apart from compression. On a phase such as 1/4, the original is a frame the renderer never saw.
 * **Wipe** puts both views at the same coordinates. Drag the divider across a moving edge or use the bracket keys. **Output only** shows the complete sequence.
 
-## Five excerpts
+## Mode 43 source recordings
 
 Each title links to its exact source video. Save the files under their original names in `build/clips/` for the command below. The table gives mean absolute RGB error on a 0–255 scale over intervening frames only, measured before H.264 compression. A lower score means closer agreement with the recording.
 
-| Recording | First frame | Factor | Hold | Mode 43 | Where to look |
+| Recording | First frame | Factor | Hold | Mode 43 | Feature to compare |
 | --- | ---: | ---: | ---: | ---: | --- |
 | [Forza Horizon 5](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/resolve/5143e0151144cb4eaba4f58b2bcc594408983292/Dataset/Forza%20Horizon%205/Visual/clip_10_1767410019423.mp4) | 43 | ×4 | 9.877 | 6.365 | The roof against the trees and the arrows on the road. |
 | [Fortnite](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/resolve/5143e0151144cb4eaba4f58b2bcc594408983292/Dataset/Fortnite/Visual/clip_9_1767314874816.mp4) | 73 | ×2 | 10.013 | 7.365 | The transition to a fixed sight with a moving fence behind it. |
@@ -114,7 +114,7 @@ python3 examples/reel.py build/gallery \
 
 Each `--clip` takes the factor, zero-based first frame, display title and video file. Substitute any evenly timed 60 fps recording. Choose a fresh output directory. `--mode` defaults to 43 and `--seconds` defaults to 4. Each four-second span includes 241 frames with the closing endpoint. Across these five excerpts the player compares 820 intermediate frames.
 
-## Reading the results
+## Scoring and playback
 
 The [desktop renderer](../bench/resident/adaptive/pipeline.h) gets only the two endpoints of each interval. At ×2, ×3 and ×4 this corresponds to 30, 20 and 15 real inputs per second. A correct timestamp can still contain a repeated picture. The player preserves repeats, including the ones that favor holding an endpoint.
 

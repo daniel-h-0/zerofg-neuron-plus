@@ -7,7 +7,7 @@
   </defs>
   <rect width="1080" height="652" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="33" font-weight="bold">Does more GPU capacity mean earlier frames?</text>
+    <text x="42" y="57" font-size="33" font-weight="bold">GPU throughput and real frame age</text>
     <text x="42" y="99" font-size="22" fill="#bdd0e5">AYN Thor · driving replay at a 120 Hz target · six matched comparisons per setting</text>
     <g font-size="24" font-weight="bold">
       <text x="42" y="157">Competing GPU job</text>

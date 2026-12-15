@@ -1,15 +1,15 @@
-# Interpolate at the times chosen by a host
+# Host-scheduled interpolation
 
-Use [inline.h](inline.h) when the application already schedules the real
-and generated frames. The separate [presenter adapter](APP.md) lets the
-portable presenter own that job. Choose one scheduler per stream.
+Use [inline.h](inline.h) for application-defined frame times. Use the
+[presenter adapter](APP.md) for scheduling by the portable presenter.
+Select one scheduler per stream.
 
-For example, suppose the real images are five display intervals apart,
-and only ticks 1, 3 and 4 can still be shown. Send phases 0.2, 0.6 and
-0.8 in that order. Splitting the same gap into equal quarters puts moving
-objects at the wrong positions even if the motion estimate is perfect.
+If the inputs are five display intervals apart and ticks 1, 3 and 4
+are still available, submit phases 0.2, 0.6 and 0.8 in that order.
+Equal quarters would place moving objects at the wrong positions
+even with an accurate motion estimate.
 
-## Build and connect
+## Build and connection
 
 In this directory, with `ANDROID_NDK_HOME` set for Linux, run
 
@@ -40,7 +40,7 @@ the worker separately for the required height.
   [linear.hpp](../../linear.hpp) for one tested import path using
   DMA-BUF, explicit modifiers and foreign queue ownership.
 
-## Submit a pair
+## Pair submission
 
 1. Capture the new real frame B. Keep the preceding real frame A
    available. Assign each a nonzero content ID, distinct from the other

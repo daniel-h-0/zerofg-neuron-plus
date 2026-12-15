@@ -1,10 +1,10 @@
-# Frame pair example
+# Desktop frame generation tests
 
 [Overview](../README.md) · [Pair source](pair.cpp) · [Mode guide](../docs/algorithm.md#mode-guide) · [Device testing](../docs/validation.md) · [Gameplay demos](gameplay.md)
 
-This runs the scalar C++ reference on a desktop. The built-in scene makes a local failure reproducible without exchanging a game recording. A high-contrast skyline scrolls 48 pixels behind a stationary overlay. Only the endpoints go to the estimator.
+The desktop example runs the scalar C++ renderer on a 48-pixel skyline pan behind a stationary overlay. Only the endpoints enter the estimator. The built-in scene requires no game recording.
 
-## Run it
+## Build and run
 
 From the repository root on Linux or WSL, use a C++17 compiler.
 
@@ -18,15 +18,15 @@ build/pair 43 4 build/surfaces
 
 Open each output directory’s `index.html` locally. Each row shows the generated frame, the true intermediate view and absolute per-channel error amplified four times. Click a picture to inspect the native resolution. Each run needs a **new** directory with an existing parent.
 
-The console prints the resolution, mode, multiplier and two flags, followed by the mean absolute error (MAE) for each generated phase. `cut=1` means the colors come from the nearest endpoint. See [motion through an edit](#motion-through-an-edit) for the moving mask case. `separated=1` means the two-surface model was accepted. Mode 43 introduced that test and later modes can still report `separated=0`.
+The console prints the resolution, mode, multiplier and two flags, followed by the mean absolute error (MAE) for each generated phase. `cut=1` means the colors come from the nearest endpoint. See [motion through an edit](#motion-across-a-scene-cut) for the moving mask case. `separated=1` means the two-surface model was accepted. Mode 43 introduced that test and later modes can still report `separated=0`.
 
-## Reading the error map
+## Midpoint error map
 
-Look at the top of the ring, the building edges crossing it and the short ticks below. Black in the difference view means agreement with the reference. Bright marks show where the prediction missed. A rectangular edge can reflect a shared motion decision. Its shape alone cannot identify a hardware fault.
+Black indicates agreement with the reference. Bright pixels mark differences along the ring, the building edges and the ticks below. Rectangular errors can result from a shared motion estimate. Their shape alone cannot identify a hardware fault.
 
 ![Large misses in 32 by 32 tiles around the overlay, comparing modes 38 and 40. Six tiles have different counts.](../docs/skyline.svg)
 
-In the sixth row, follow **120 → 18**. [Zoom in on this tile](../docs/figures/pixels.svg) to see the shape of those errors. Its upper-left pixel is `(608, 352)`. The [motion map](../docs/figures/field.svg) shows the estimator’s earlier choice at column 19, row 11, counting from zero across the full frame.
+In the sixth row, large errors in the [crosshair tile](../docs/figures/pixels.svg) fall from 120 to 18. Its upper-left pixel is `(608, 352)`. The [motion map](../docs/figures/field.svg) shows the initial displacement at column 19, row 11, using zero-based coordinates.
 
 To inspect that choice in [`pair.cpp`](pair.cpp), stop just after `work.run()` in mode 38 and read `state->fine[11][19]`. This tile picked `(-48, 0)`, the background motion. The map groups the `(x, y)` components of each entry into `(-48, 0)`, `(0, 0)` and everything else. Later votes and pixel checks can change which source samples reach the output.
 
@@ -43,7 +43,7 @@ These numbers come from the built-in **720p ×4** example. The three MAE columns
 
 The crosshair tile already improves in **mode 39**. Mode 40 saves 54 more large misses across the region compared with 39. Modes 41 through 44 have identical metrics here. Mode 43 reports `separated=0`, so this scene cannot establish whether its two-surface fit helps. [`check_sheets.cpp`](../bench/resident/adaptive/check_sheets.cpp) includes positive and negative cases for that branch.
 
-### Reproduce the counts
+### Tile counts
 
 1. Compare `frame-2.bmp` with `reference-2.bmp` in the same output directory. Use the two unscaled images. The displayed `error-2.bmp` multiplies each difference by four and clips it at 255.
 2. For MAE, sum the absolute channel differences and divide by `1280 × 720 × 3`. For a large miss, count the pixel once if its largest absolute channel difference is at least 32.
@@ -75,7 +75,7 @@ PY
 
 No full tile reaches the [dense-tile threshold](../RESULTS.md) of 256 misses on this midpoint. That metric alone would hide the change. The skyline is one controlled example. Its ordering of modes need not carry over to game footage.
 
-## Motion through an edit
+## Motion across a scene cut
 
 A perforated screen moves 12 pixels right and 12 down. The background changes at 60% of the interval. The renderer receives only the two endpoints. Open the three local pages to see the error maps.
 
@@ -89,18 +89,18 @@ On the 720p midpoint the first two runs both report `cut=1 separated=1`. Mode 43
 
 The last run increases the color change behind the screen. Both modes report `cut=1 separated=0` and repeat the nearest endpoint. Midpoint error stays at **48.15**. This example demonstrates a limit of the detector. Both scenes are synthetic.
 
-## Follow a falling object
+## Falling foreground object
 
 ```sh
 build/pair 58 2 build/layers --crossing
 build/pair 59 2 build/crossing --crossing
 ```
 
-Open the two local review pages. Two textured surfaces scroll left by 24 and 12 pixels. A square drops by 48 pixels. The source pair is identical in both runs and only the scorer sees the true midpoint. Look at the enlarged area below each output. The outline marks a 32 × 32 patch where the two background motions can outvote the moving square.
+Two textured surfaces scroll left by 24 and 12 pixels while a square drops by 48 pixels. Both runs use the same input pair. Only the scorer sees the true midpoint. The outline below each output marks a 32 × 32 region where both background motions can outvote the square.
 
 The `tile` line counts pixels with any RGB mismatch and the subset off by at least 64 in one or more channels. The `phase` line averages RGB error over the **whole** image. Local damage to a small object can be hard to see in a global average. This example puts the object deliberately across a patch boundary. See the [measured results](../RESULTS.md#mode-59-on-a-falling-object) for the limits of this test.
 
-### Vary the grid origin
+### Grid origin sweep
 
 ```sh
 g++ -std=c++17 -O3 bench/resident/adaptive/crossing.cpp -o build/check-crossing
@@ -112,7 +112,7 @@ Add `-DRESIDENT_HEIGHT=1080` for the larger image. The quick check uses four pla
 
 The first two columns give the origin in scene coordinates. The `severe` counts and RGB MAE follow an 80 × 80 crop centered on the square’s halfway position. The last five columns cover the whole frame. They count severe errors removed and introduced, all changed RGB pixels, the largest net increase on one tile (zero if none), and the number of tiles with a net increase.
 
-## Try your own pair
+## Custom frame pairs
 
 ```sh
 build/pair 38 3 build/my-pair earlier.rgba later.rgba
@@ -125,9 +125,9 @@ build/pair 38 3 build/my-pair earlier.rgba later.rgba
 
 Run `bash examples/check.sh` to check the demo and raw-input handling. The example initializes a new pair each time. It cannot measure streaming history, Hexagon speed or Vulkan synchronization.
 
-## Check for a square grid
+## Tile boundary errors
 
-The [phase tool](phase.cpp) asks whether an error follows a building or stays on the same 32-pixel grid as the renderer. The built-in city has distant lights, nearer windows and a railing scrolling past a fixed window frame. It needs no assets.
+The [phase tool](phase.cpp) measures whether errors stay aligned with the renderer’s 32-pixel grid as the image shifts. The built-in scene has distant lights, nearer windows and a railing scrolling behind a fixed window frame. It requires no external assets.
 
 ```sh
 mkdir -p build
@@ -138,7 +138,7 @@ build/phase earlier.rgba later.rgba midpoint.rgba 0 44 45 46 > build/own.csv
 
 Use the same RGBA8 format and height option as for the pair example. The last input is the true midpoint. Only the first two frames go to the estimator. Mode 0 here is the rounded midpoint blend. Real modes begin at 24.
 
-Read the summary on stderr. Each input moves right by 0–31 pixels, then down by 0–31 pixels in a separate sweep. A 64-pixel inset follows the content, so every grid position sees the same material. The zero shift occurs once in each sweep. Each run starts with fresh motion estimates.
+The tool writes its summary to stderr. Each input moves right by 0–31 pixels, then down by 0–31 pixels in a separate sweep. A 64-pixel inset follows the content, so every grid position sees the same material. The zero shift occurs once in each sweep. Each run starts with fresh motion estimates.
 
 * **Phase 0** covers jumps into columns or rows 32, 64, 96 and so on. **Phase 16** covers the offset grid. A ratio of 2 means the average squared jump in signed brightness error is twice as large there as at all other positions combined. The temporal blend on the city reads 1.000×. With no off-phase jump energy the ratio is undefined.
 * **Mean squared jump** averages across all positions. A lower ratio alone might only mean greater error elsewhere.
@@ -146,7 +146,7 @@ Read the summary on stderr. Each input moves right by 0–31 pixels, then down b
 
 The CSV contains one row per mode, direction, input offset and grid position. Sum `squared` or `absolute` and divide by the matching sum of `n` before comparing positions. The remaining metrics repeat for each position of a given image. `full_rgb_sum` is the full-frame sum of absolute channel errors, including the border. `spk` is the mean squared difference of the signed luma error from its four-neighbor average, divided by mean squared luma error, with 0 for a perfect image. The luma weights are 0.2126, 0.7152 and 0.0722 on the stored RGB levels.
 
-## Compare camera turns and flat scrolling
+## Camera rotation and flat scrolling
 
 The [rotation generator](rotate.cpp) puts the same procedural texture on a sphere or on a flat plane. A perspective turn stretches the view near the left and right edges. A flat scroll moves each row by a fixed shift. The estimator only receives two RGBA8 buffers. Use the camera settings to label tests, never to guide the fit.
 
@@ -178,7 +178,7 @@ Each file holds 33 consecutive frames. Allow 117 MiB per 720p clip or 262 MiB pe
 
 Case 16 advances by nine texels per frame. Case 17 samples at three different rates of 7, 14 and 21 texels per frame in the opposite direction. The angular rates also vary across cases. Compare algorithms on the same clip. The table does not isolate the effect of FOV alone.
 
-## Turn diagonally past a meter
+## Diagonal turns with a fixed meter
 
 The [procedural test](../bench/resident/adaptive/oblique.cpp) rotates the camera across a textured surface. Some pairs have a semi-transparent checkerboard fixed to the display. The worker sees only the two endpoint frames. Each reference is rendered directly at the requested intermediate time.
 
@@ -226,11 +226,11 @@ The two extra columns are `axis_z`, the component of the unit rotation
 axis along the viewing direction, and `twist`, which marks a fitted
 three-axis rotation. The first is dimensionless. Compare [the measured scores](../RESULTS.md#mode-62-on-camera-roll-and-layer-boundaries).
 
-Read `rgb_sum` as a sum of absolute RGB errors. Divide by three times the number of pixels in the frame for mean error on the 0–255 scale. On rows with `meter=1`, divide `region_sum` by `3 * 320 * 80` for the rectangle alone. It includes the background seen through the meter. Compare the `cut` and `projected` flags before interpreting a change in error. A cut on this continuous scene is always a false alarm. `mask` indicates that the worker used its screen-space overlay map.
+`rgb_sum` is the sum of absolute RGB errors. Divide by three times the number of pixels in the frame for mean error on the 0–255 scale. On rows with `meter=1`, divide `region_sum` by `3 * 320 * 80` for the rectangle alone. It includes the background seen through the meter. Compare the `cut` and `projected` flags before interpreting a change in error. A cut on this continuous scene is always a false alarm. `mask` indicates that the worker used its screen-space overlay map.
 
 See [the results and limitations](../RESULTS.md#mode-60-on-diagonal-turns). The turns are a development test. Flat scrolling, camera translation and moving objects need their own controls.
 
-## Score a sequence
+## Sequence scoring
 
 With the example clips above, use [footage.cpp](footage.cpp) to compare the camera experiments against mode 48.
 
@@ -268,6 +268,6 @@ Mode 55 adds `translation` at the end of the score rows. It identifies a verifie
 
 To compare the local check, pass `55 56` as the two modes to `footage score`. The `changed` column counts RGB pixels different from the first mode. Changes are confined to uncut pairs with both `translation` and `guide`. A value of one in both columns makes a pair eligible. Its predictions may still be identical.
 
-Pass `56 57` to compare the repeat check. Look at `tx` together with `translation` and `guide` in both rows. A new or changed shift is possible in mode 57. The two columns alone cannot tell you whether a repeating layer determined the outcome. Both modes use the same cuts and exact-scroll path.
+For the repeat check, pass `56 57` and compare `tx` with `translation` and `guide` in both rows. A new or changed shift is possible in mode 57. The two columns alone cannot tell you whether a repeating layer determined the outcome. Both modes use the same cuts and exact-scroll path.
 
 Pass `57 58` for the [steep turn check](../docs/algorithm.md#steep-turns-and-narrow-lenses). Compare the edges as well as the center. A successful fit can turn a false cut into interpolated motion. A change is also possible when both modes project the frame, because the sampling density can differ. Check fast scrolling with two different speeds, an overlay and a moving object as controls.

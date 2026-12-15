@@ -1,4 +1,4 @@
-# Building ZeroFG Neuron+
+# ZeroFG Neuron+ build instructions
 
 [Overview](README.md) · [Client contract](bench/resident/present/link/APP.md) · [Test and replay guide](docs/validation.md)
 
@@ -7,8 +7,8 @@ Run these commands from the repository root on Linux x86-64 or WSL. Keep separat
 | Goal | Required inputs | Result |
 | --- | --- | --- |
 | [Inspect an image pair](examples/README.md) | C++17 compiler | Local HTML report with full-size previews |
-| [Run the host tests](docs/validation.md#start-on-the-desktop) | Bash, Linux headers and a C++17 compiler | Invariant, windowing and socket checks |
-| [Profile one pair in QuRT](docs/validation.md#profile-a-worker-pool) | Linux Hexagon SDK with v73 simulator, G++ and raw RGBA8 frames | Worker counters and a scalar comparison |
+| [Run the host tests](docs/validation.md#desktop-tests) | Bash, Linux headers and a C++17 compiler | Invariant, windowing and socket checks |
+| [Profile one pair in QuRT](docs/validation.md#worker-pool-profiling) | Linux Hexagon SDK with v73 simulator, G++ and raw RGBA8 frames | Worker counters and a scalar comparison |
 | [Build the Android client](#android-client) | NDK and pinned ZeroFG checkout | App-side static library and header |
 | [Use an existing scheduler](#inline-android-client) | NDK | C header and static library for caller-selected phases |
 | [Build the worker](#hexagon-worker) | NDK and Hexagon SDK | Android owner and matching DSP shared object |
@@ -60,9 +60,9 @@ sed 's/\r$//' "$kit/$file" > "build/patched/$file"
 patch -d build/patched -p1 --batch --fuzz=0 < bench/resident/present/host-poll.patch
 ```
 
-Use the smallest patch set that answers the question. The full harness applies the selected patches to its own fresh copy. You can skip the manual copy step when using that harness.
+Apply only the patches needed for the test. The full harness applies the selected patches to its own fresh copy. You can skip the manual copy step when using that harness.
 
-| Patch | When it applies | Effect |
+| Patch | Conditions | Effect |
 | --- | --- | --- |
 | [`host-poll.patch`](bench/resident/present/host-poll.patch) | Required for Neuron+. Automatic with `RESIDENT_SURFACE=1`. | Keeps the presenter polling jobs without a GPU signal and gates Post until ready. |
 | [`host-ramp.patch`](bench/resident/present/host-ramp.patch) | Optional, `RESIDENT_RAMP=1` | Budgets one more slot per source as the real-only qualification period ends. |
@@ -90,7 +90,7 @@ Keep each `owner` executable paired with its matching `libresident_skel.so`. The
 
 ## Optional replay harness
 
-This is for comparing the portable presenter with a GPU control. In addition to the SDKs, supply these external build inputs.
+The replay harness compares the portable presenter with a GPU control. In addition to the SDKs, supply these external build inputs.
 
 * `FMT_INCLUDE` points to the parent of the `fmt` headers.
 * `GPU_ARCHIVE` is an Android arm64 `libzerofg.a`. The comparison build used the [direct RGBA8 variant](https://github.com/hy300leosquizz-ctrl/ZeroFG/pull/6) at `40eee73942ec8f8e3ab3e6401cb4a1e2a1391873`.

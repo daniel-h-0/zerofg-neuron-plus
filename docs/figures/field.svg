@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="812" viewBox="0 0 1080 812" role="img" aria-labelledby="title desc">
-  <title id="title">The estimator finds the skyline before the vote</title>
+  <title id="title">Initial tile displacements in mode 38</title>
   <desc id="desc">All 920 refined displacements from the 720p skyline in mode 38. Most building and ground tiles match the 48-pixel pan. Much of the smooth upper sky matches at zero. Other moves cluster around roofs and the stationary ring, outlined in white.</desc>
   <defs>
     <path id="fiveRows" d="M0 1H40M0 2H40M0 3H40M0 4H40M0 5H40"/>
@@ -8,7 +8,7 @@
   </defs>
   <rect width="1080" height="812" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="33" font-weight="bold">What each tile picked before the vote</text>
+    <text x="42" y="57" font-size="33" font-weight="bold">Tile displacements before voting</text>
     <text x="42" y="99" font-size="22" fill="#bdd0e5">Mode 38 · 40 columns by 23 rows · white outline marks the fixed ring</text>
     <!-- Each local unit covers one 32-pixel tile. The bottom row has 16 image lines. -->
     <g transform="translate(60 130) scale(24)">
@@ -53,11 +53,11 @@
     </g>
     <g font-size="23">
       <rect x="60" y="718" width="23" height="23" rx="3" fill="#83efd1"/>
-      <text x="99" y="738">619 moved 48 px left</text>
+      <text x="99" y="738">619 at 48 px left</text>
       <rect x="407" y="718" width="23" height="23" rx="3" fill="#3c6590"/>
-      <text x="446" y="738">258 chose zero</text>
+      <text x="446" y="738">258 at zero</text>
       <rect x="721" y="718" width="23" height="23" rx="3" fill="#ffb36f"/>
-      <text x="760" y="738">43 chose other shifts</text>
+      <text x="760" y="738">43 at other offsets</text>
     </g>
     <text x="60" y="782" font-size="21" fill="#bdd0e5">In the smooth sky, a horizontal shift and no motion can give the same match.</text>
   </g>

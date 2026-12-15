@@ -1,16 +1,16 @@
-# How Neuron+ generates a frame
+# Neuron+ frame generation
 
 [Overview](../README.md) · [Mode guide](#mode-guide) · [Android integration](../bench/resident/present/link/APP.md) · [Tests and diagnostics](validation.md)
 
-Start with the [desktop example](../examples/pair.cpp). Two frames, A and B, show a skyline moving left behind a stationary ring. At the midpoint the skyline should have moved 24 pixels. The ring should have moved zero. What should the interpolator do when a single patch contains **both**?
+In the [desktop example](../examples/pair.cpp), the skyline moves 48 pixels left between input frames A and B. The ring stays fixed. At the midpoint, the correct displacement is 24 pixels left for the skyline and zero for the ring, even when both occupy the same tile.
 
-Neuron+ estimates a small set of plausible motions for the patch. At each output time it checks the source pixels along each trajectory and decides which evidence to trust. A wrong motion can still leave a sharp square, a doubled edge or a missing stroke. The [worked example](../examples/README.md#reading-the-error-map) shows how to tell these apart.
+Neuron+ tests several candidate motions per tile. At each output time it compares samples from both inputs along each trajectory. A wrong choice can produce a rectangular patch, a doubled edge or a missing stroke. [Midpoint error maps](../examples/README.md#midpoint-error-map)
 
-## Follow a pair
+## Source pair processing
 
-The scalar path in [`Work::run`](../bench/resident/adaptive/pipeline.h) is the easiest place to read the algorithm. The [Hexagon worker](../bench/resident/worker.cpp) schedules the same stages across HVX vector threads, with a different memory schedule at 1080p. The current backend uses integer arithmetic and explicit matching rules. It needs no learned weights or inference runtime.
+The scalar renderer implements the sequence below in [`Work::run`](../bench/resident/adaptive/pipeline.h). The [Hexagon worker](../bench/resident/worker.cpp) distributes these stages across HVX vector threads and changes the memory schedule at 1080p. The backend uses explicit matching rules and requires no learned weights or inference runtime.
 
-| Stage | What happens once for the pair | What to inspect |
+| Stage | Per-pair operation | Diagnostic |
 | --- | --- | --- |
 | Prepare | Reduce each incoming image to quarter- and eighth-resolution luma. Keep full-resolution color for later checks. | [`engine.h`](../bench/resident/engine.h), [`pyramid.h`](../bench/resident/adaptive/pyramid.h) |
 | Classify | Test for a duplicate or a global exposure change. For a moving pair, classify a possible cut after matching. | [`transition.h`](../bench/resident/adaptive/transition.h) |
@@ -18,13 +18,13 @@ The scalar path in [`Work::run`](../bench/resident/adaptive/pipeline.h) is the e
 | Choose | Collect neighboring votes and, in recent modes, compare the original field with one centered on the motion midpoint. | [`consensus.h`](../bench/resident/adaptive/consensus.h), [`midpoint.h`](../bench/resident/adaptive/midpoint.h), [`overlap.h`](../bench/resident/adaptive/overlap.h) |
 | Render | Reuse these decisions across the batch. Compute sample positions, visibility and color separately at each requested time. | [`warp.h`](../bench/resident/adaptive/warp.h), [`stagger.h`](../bench/resident/adaptive/stagger.h) |
 
-### 1. Find moves worth testing
+### 1. Displacement search
 
 A 32×32 patch occupies just 4×4 samples on the eighth-resolution grid. The wide search tests 421 displacements. It searches densely near zero and skips alternating positions farther out. The maximum horizontal reach is 192 full-resolution pixels and the maximum vertical reach is 64. At the largest vertical displacements the horizontal range narrows.
 
 ![All 421 displacement candidates. The central 15 by 9 grid is dense. The outer positions alternate, and the search narrows at the upper and lower edges.](figures/search.svg)
 
-Read the axes in full-resolution pixels, with positive y pointing down. For the skyline, start at the orange dot and count six steps left. The correct displacement is already in the dense part of the search.
+The axes use full-resolution pixels, with positive y pointing down. The skyline displacement of −48 pixels is six grid steps left of the origin, inside the dense search region.
 
 The cost checks the patch at its original location in A against a shifted patch in B, and also checks the original B location against a reverse shift in A. This helps avoid a cheap match between two unrelated flat areas. A small penalty favors shorter moves. The order of candidates resolves ties consistently.
 
@@ -32,9 +32,9 @@ Full-resolution refinement starts from the center tile and its left, right, uppe
 
 ![The 920 refined tile choices in the skyline. 619 match the 48-pixel pan, 258 choose zero and 43 choose a different shift.](figures/field.svg)
 
-This is the [desktop example](../examples/pair.cpp) at 720p ×4 in mode 38. Each square shows one entry in `State::fine` before votes or midpoint correction. The last row covers only 16 image lines. The smooth upper sky has no horizontal detail to track, so zero can win there. Around the white ring, adjacent tiles can disagree even when they contain parts of the same stroke.
+This is the [desktop example](../examples/pair.cpp) at 720p ×4 in mode 38. Each square shows one entry in `State::fine` before votes or midpoint correction. The last row covers only 16 image lines. The smooth upper sky has no horizontal detail to track, so zero displacement can have the lowest cost there. Around the white ring, adjacent tiles can disagree even when they contain parts of the same stroke.
 
-### 2. Decide whether the patch contains two motions
+### 2. Two-layer motion detection
 
 A vote counts repeated **displacements**, not similar colors. The initial vote uses a 5×5 neighborhood clipped at the frame edges. If it has no clear winner, the component-wise median of the center and four neighbors suppresses isolated bad vectors. A larger vote can supply a second layer when both motions recur. A stationary layer can still hide a moving one.
 
@@ -42,7 +42,7 @@ The distinction matters on the ring. The skyline may win most of the votes and s
 
 A single 32×32 grid can leave a visible seam. The staggered path evaluates a second grid offset by 16 pixels on each axis. Near a seam, the other grid has a better-centered view. Both predictions read the real inputs, so the result does not depend on the order in which adjacent output tiles finish.
 
-### 3. Place the samples at the requested time
+### 3. Sampling at the requested phase
 
 For a point `p` in the output, displacement `v` from A to B and time `t` between 0 and 1, the basic trajectory reads A at `p − t·v` and B at `p + (1 − t)·v`. Edge clamping, visibility and the stationary checks can change what survives in the output. The skyline moves left, so its horizontal displacement is −48.
 
@@ -60,7 +60,7 @@ At a foreground edge, one endpoint can reveal a background pixel while the other
 
 With the main and offset grids, two samples can each match their own trajectory perfectly while predicting different colors. This happens on repeating patterns. Previously a perfect main-grid match always won. From mode 45, [the spatial weights](../bench/resident/adaptive/stagger.h) break that tie. A perfect main match still wins outright against an imperfect neighbor. Where one motion is correct and the other lands on a nearby copy, averaging them can create a ghost.
 
-### 4. Keep stationary edges visible under motion
+### 4. Stationary edge protection
 
 In mode 46 the [overlay check](../bench/resident/adaptive/fixed.h) looks at four neighboring 4×4 luma cells. A high-contrast straight edge has to stay quiet in both real frames. A weaker edge needs contrast in both directions. One pass builds flags for the whole pair. The final decision is per pixel and per output time, including for thirds.
 
@@ -75,9 +75,9 @@ An eligible pixel keeps its screen position only when its real colors are close 
 * **Two flat colors over a moving surface.** Mode 47 first checks for two frequent colors on high-change pairs. [`Coats`](../bench/resident/adaptive/coats.h) tries translations up to 24 pixels on each axis. It verifies the top mask on separate strips, then tests the lower mask only where both frames expose it. The background search ignores both colors. A weak fit gets a finer search before the edit test. Each output moves the two masks in order, filters only visible background taps and takes the background from one side of an edit. A rejected fit still gets the usual two-surface and local checks.
 * **Repeated stripes with a moving outline.** Mode 48 also checks the palette on lower-change pairs. When the earlier surface fits fail, [`Envelope`](../bench/resident/adaptive/envelope.h) looks for the same dense pattern and a visible boundary in both inputs. A shift by one stripe or by five stripes can match the interior equally well. The boundary chooses the neighborhood to search. Agreeing rows support a horizontal search in 64-pixel steps, with a fractional estimate from three costs around each minimum. Both the alignment check and the per-pixel color check must pass before that motion contributes. A full-screen periodic signal with no outline remains ambiguous. A tile can skip the ordinary renderer only after every pixel passes at all requested times.
 * **Filtered edges.** Mode 49 estimates how much of a pixel a moving bar covers. A pixel halfway between the two stripe colors may reach one of them after shifting by just half a pixel. This option keeps the transition sharper. It can also exaggerate individual errors.
-* **Moving foreground across a cut.** From mode 44, low background agreement can trigger a second sample before the cut decision. With both `cut=1` and `separated=1`, the renderer keeps the foreground moving but takes every color from the single endpoint in the table. It holds visible background pixels in place. If the moving mask uncovers a pixel, the renderer borrows a nearby sample along that motion in the same endpoint. This cannot recover background detail hidden in that input. The [cut example](../examples/README.md#motion-through-an-edit) includes both an accepted and a rejected match.
+* **Moving foreground across a cut.** From mode 44, low background agreement can trigger a second sample before the cut decision. With both `cut=1` and `separated=1`, the renderer keeps the foreground moving but takes every color from the single endpoint in the table. It holds visible background pixels in place. If the moving mask uncovers a pixel, the renderer borrows a nearby sample along that motion in the same endpoint. This cannot recover background detail hidden in that input. The [cut example](../examples/README.md#motion-across-a-scene-cut) includes both an accepted and a rejected match.
 
-## Recognizing a turn
+## Camera rotation estimation
 
 Consider a horizontal turn in an ordinary 120° perspective view. For a small turn the scenery at the left and right edges sweeps across the screen about four times as fast as at the center. Scrolling a flat map moves every column by the same amount. Both can look like a pan over a single small patch.
 
@@ -98,17 +98,17 @@ There is a separate problem at the other end of the range. A narrow lens can mov
 
 Once a camera explains the whole pair, the renderer estimates how fast displacement changes along each axis. It can use strips as small as 8 by 4 pixels near a steep bend while leaving a flat region at 32 by 16. The HVX path combines four neighboring 8-pixel groups into one 128-byte row. The fine strips can cost more even on a frame where the camera fit is better. A strong camera can still carry an independently moving object the wrong way.
 
-[Compare a controlled turn with a scroll](../examples/README.md#compare-camera-turns-and-flat-scrolling) or [inspect a recorded sequence](../examples/README.md#score-a-sequence).
+[Compare a controlled turn with a scroll](../examples/README.md#camera-rotation-and-flat-scrolling) or [inspect a recorded sequence](../examples/README.md#sequence-scoring).
 
 ### Diagonal turns and overlays
 
-Consider a player looking up while turning right. A single yaw estimate can fit the middle and miss two corners. Mode 60 fits the **change in displacement across the screen**. Use [the two-input example](../examples/README.md#turn-diagonally-past-a-meter) to see when this helps.
+Consider a player looking up while turning right. A single yaw estimate can fit the middle and miss two corners. Mode 60 fits the **change in displacement across the screen**. Use [the two-input example](../examples/README.md#diagonal-turns-with-a-fixed-meter) to see when this helps.
 
 * First try the established single-axis fit. On a miss or a weak fit, the [camera solver](../bench/resident/adaptive/view.h) can estimate the two curvature components together. Neighboring coarse matches with similar displacements get more weight. A rectilinear rotation should have nearly the same ratio of curvature to central velocity along both axes. The solver prefers that relationship early in the fit. It relaxes the preference as more image evidence comes in.
 * For a large miss, test a range of bends against the two luma grids. A different sample lattice checks agreement against staying still and against flat motion. The ordinary fit gets another chance if the coupled fit leaves a large residual. Its independent cross terms can handle roll or an unusual lens. Whole-frame projection also requires broad support. A weaker prediction can still guide local motion.
 * With widespread fast motion, the [wider search](../bench/resident/adaptive/turn.h) can find a distant patch that matches the center perfectly by accident. Save the best nearby patch during the same scan. If the distant match fails to explain the rest of the image, try the nearby one. Each worker tracks its own candidate. Ties follow scanline order, independent of completion order.
 * At draw time the [projector](../bench/resident/adaptive/project.h) evaluates each output time separately. On a whole-frame projection, a patch can still follow its own translation if neighbors support the motion and it explains both inputs better on a second set of samples. This can help a moving object. Its boundary still has 32-pixel granularity.
-* For pitch, the vertical shift and horizontal scale depend only on the row and output time. Each task caches the two endpoint transforms separately for each strip and phase. It rebuilds that table if the vertical sampling interval changes. The cache is private to the tile group. Visibility, overlay checks and the choice of input window still happen at each location. See the [cycle and rounding comparison](../RESULTS.md#sharing-projection-work-across-a-row).
+* For pitch, the vertical shift and horizontal scale depend only on the row and output time. Each task caches the two endpoint transforms separately for each strip and phase. It rebuilds that table if the vertical sampling interval changes. The cache is private to the tile group. Visibility, overlay checks and the choice of input window still happen at each location. See the [cycle and rounding comparison](../RESULTS.md#projection-reuse-across-a-row).
 * A high-contrast fixed graphic can hide the background in one of the two inputs. [Overlay detection](../bench/resident/adaptive/fixed.h) looks for clusters of persistent edges on the quarter-size grids. If a projected tap lands in the graphic, prefer the other input when it is available. Restore screen-aligned detail where the mask has support. The worker builds the mask once per pair and retains it for later phases, including a split first output.
 
 A matching pixel at the same coordinate can be a coincidence on a repeating wall. With the new projection path, a second matching pixel four columns away supports the fixed interpretation. A large disagreement between two visible projected colors can also justify keeping that match. These checks and the overlay pass stay out of translation rendering.
@@ -119,7 +119,7 @@ The fitted coefficients describe an image motion field. They do not identify a u
 
 A crosshair can cover the most useful part of the frame when a player looks up quickly. In mode 61, when the first fit fails or gives weak support, the [turn search](../bench/resident/adaptive/turn.h) can try a larger vertical range and a second pair of patches to either side of the crosshair. Keep the ordinary winner from the same scan in case the new hypothesis fails. At 1080p the wider horizontal search uses both halves of the unpacked vector.
 
-The [fixed-axis fit](../bench/resident/adaptive/orbit.h) asks a more specific question. Could the camera have turned about a single axis at constant zoom? Fit the two components of central travel and one shared curvature on the quarter-resolution luma grids. Downweight large residuals. Validate the fit at other sample positions and require evidence of continuity before allowing it to override a cut. The fallback still handles other kinds of motion.
+The [fixed-axis fit](../bench/resident/adaptive/orbit.h) models rotation around one axis at constant zoom. It fits two components of center displacement and one shared curvature on the quarter-resolution luma grids, giving less weight to large residuals. The fit must pass validation at other sample positions and show continuity before it can override a cut. Other motion uses the fallback path.
 
 A point moving towards a screen edge usually speeds up. [Projection](../bench/resident/adaptive/project.h) evaluates the angles for each requested time separately and shares them across a group of tiles. The renderer samples the original images directly. The [stress test](../RESULTS.md#mode-61-on-large-turns) includes turns behind stationary overlays.
 
@@ -165,7 +165,7 @@ and consistent regional motion in both directions. A cut behind a
 stationary menu remains a hard case.
 
 See [measurements and limitations](../RESULTS.md#mode-62-on-camera-roll-and-layer-boundaries)
-and [the camera sweep](../examples/README.md#turn-diagonally-past-a-meter).
+and [the camera sweep](../examples/README.md#diagonal-turns-with-a-fixed-meter).
 
 ### Scrolling and large turns
 
@@ -199,19 +199,19 @@ The Hexagon worker shares the comparisons for the nested 5×5 and 7×7 votes. It
 
 Constant velocity is still an assumption. A sudden stop near the end of a turn can make a geometrically accurate prediction arrive late. A periodic texture can also make two different shifts look equally plausible. Neither case can always be resolved from two endpoints.
 
-### A small object crossing two layers
+### Small foreground objects
 
 Two horizontal speeds can fill the two available layer slots. A falling character then inherits a background speed even when several overlapping windows tracked the character. In the error view the mistake can end abruptly at a 32-pixel boundary. Black regions of an absolute error view simply mean agreement with the reference.
 
 Mode 59 adds a check at the last choice of motion in [stagger.h](../bench/resident/adaptive/stagger.h). It runs on a layered patch with a verified horizontal translation, after the earlier paths have claimed their patches. Both layer estimates must be horizontal. The center must be unmasked and differ from both choices. At least two of the four shifted windows must agree with it. A vertical component needs support from the original local search. A horizontal correction has to match the verified pan.
 
-The center then goes through the ordinary shifted-grid renderer. No new image is allocated and the estimator sees no extra frame. This can still pick a repeated copy. Reversal or acceleration inside the interval can defeat even a correct endpoint match. [Try the crossing scene](../examples/README.md#follow-a-falling-object) to inspect one case.
+The center then goes through the ordinary shifted-grid renderer. No new image is allocated and the estimator sees no extra frame. This can still pick a repeated copy. Reversal or acceleration inside the interval can defeat even a correct endpoint match. [Try the crossing scene](../examples/README.md#falling-foreground-object) to inspect one case.
 
 ## Mode guide
 
 Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). The branches below describe this revision. For a useful comparison, hold input frames, factor, device and driver fixed.
 
-| Modes | What changes | Useful comparison |
+| Modes | Change | Test case |
 | --- | --- | --- |
 | 24–26 | Early overlap variants with different sampling choices. | Baselines for edge blending. |
 | 27–32 | Duplicate and fade shortcuts. Odd modes draw from the local plan, even modes use neighboring overlap. Vote radius rises at 29 and again at 31. | **29** is the light two-layer option in the loaded replay. |
@@ -224,10 +224,10 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 42 | Checks for camera motion before accepting a proposed cut. | Fast pans versus genuine changes of scene. |
 | 43 | Adds the optional global two-surface fit. | Compare with 42 and record `separated` and `cut`. |
 | 44 | Preserves a verified moving mask through a background cut. | Compare with 43 on the same edit, including newly uncovered areas. |
-| 45 | Uses both grids when the two trajectories match exactly. | Run the [grid sweep](../examples/README.md#check-for-a-square-grid) and compare severe errors alongside seam strength. |
+| 45 | Uses both grids when the two trajectories match exactly. | Run the [grid sweep](../examples/README.md#tile-boundary-errors) and compare severe errors alongside seam strength. |
 | 46 | Restores persistent edges and corners on the local-motion path. | Compare stable text, small moving wires and translucent overlays against 45. |
 | 47 | Separates two independently moving solid colors from a background. | Include overlaps, changing tints, identical velocities, translucent controls and cuts. |
-| 48 | Uses a visible boundary to pick between stripe matches. | Try partial clipping, unrelated motion, changing brightness, and a full-screen grating with identical endpoints. |
+| 48 | Uses a visible boundary to pick between stripe matches. | Test partial clipping, unrelated motion, changing brightness, and a full-screen grating with identical endpoints. |
 | 49 | Adjusts the coverage of two-color edges in the stripe path. | Compare average error, large misses and time separately. |
 | 50 | Tries a camera prediction during local matching and voting on top of 48. | Test rapid changes of view and foreground motion. |
 | 51 | Also renders directly from a strong fit. | Check peripheral detail and stationary overlays. |
@@ -243,7 +243,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 61 | Separates integer scrolling and alias selection from the display schedule. Fits larger diagonal turns. | Check odd shifts and flat backgrounds at ×2 through ×4. Try `oblique --stress` for rapid turns behind a reticle. |
 | 62 | Fits camera roll, checks neighboring layers and revisits weak scene changes. | Compare `oblique --bank`, a side scroller and a cut behind a menu. Check the result at every phase. |
 
-## Why 1080p uses a different schedule
+## 1080p memory schedule
 
 The supported resolutions share the estimator. Their full-resolution working sets differ. Each RGBA8 row costs four bytes per pixel. VTCM is fast local memory on the DSP. Its working storage is separate from the shared Android image buffers.
 
@@ -258,6 +258,6 @@ At 1080p, [`Bands`](../bench/resident/adaptive/bands.h) keeps overlapping source
 
 ![For ordinary mode 38 motion, the four input windows start at rows 0, 256, 512 and 768. The output stripes meet at rows 320, 576 and 832.](figures/bands.svg)
 
-Follow row **300**. The first window draws it. The second keeps it as input so the next stripe can look back across the boundary. The two sources advance together. The figure omits bottom padding and shows the ordinary motion path, before any scene-cut replacement.
+The first window draws row 300. The second retains it as input for the next stripe. Both sources advance together. The figure omits bottom padding and shows ordinary motion before scene-cut replacement.
 
 If an artifact appears only at 1080p, compare the whole-frame scalar result with [`check_bands.cpp`](../bench/resident/adaptive/check_bands.cpp) before changing the estimator. A 32-pixel edge in both outputs and a discontinuity at a moving window boundary point to different code paths.

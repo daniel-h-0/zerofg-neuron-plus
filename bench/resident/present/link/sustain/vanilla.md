@@ -1,9 +1,9 @@
-# Three small experiments for ZeroFG
+# ZeroFG presenter timing and motion sharing
 
-**Start with the clock.** It helped the GPU presenter in the five-minute runs.
-The second patch fixes one ordering problem in replay. The motion example is a
-way to test a future GPU producer. Each experiment stands alone. None changes
-the inline pacer, requires a Hexagon service or selects a different algorithm.
+The clock adjustment improved GPU presentation in five-minute runs.
+The ordering patch corrects a replay failure. The motion example tests
+the interface for a future GPU producer. The three tests run independently
+without changing the inline pacer, starting a Hexagon service or switching algorithms.
 
 ## Independent presenter
 
@@ -25,7 +25,7 @@ git -C "$ZEROFG" apply --check "$PWD/trim.patch"
 git -C "$ZEROFG" apply "$PWD/trim.patch"
 ```
 
-### 1. Slow drift at one output per refresh
+### 1. Clock drift at one output per refresh
 
 [trim.patch](trim.patch) asks the existing clock recovery path to reanchor
 after 16 precise, consecutive estimates in the same direction. It requires a
@@ -52,7 +52,7 @@ and 24.40 ms. Test variable source rates and long stalls before changing a
 default. [The estimator checks](check_clock.cpp) exercise both drift signs,
 noisy sources, changes of epoch, ordinary recovery and the disabled path.
 
-### 2. A late first synthetic can overtake the next requested time
+### 2. Out-of-order delivery of late frames
 
 [sibling.patch](sibling.patch) applies to Android egress after slot selection.
 Logical timestamps already have an order check. A completion floor can move
@@ -74,7 +74,7 @@ on hardware before claiming a pacing gain. [The source test](check_siblings.cpp)
 includes sequence gaps, already increasing times, assigned slots, large
 discontinuities, failure and teardown.
 
-## 3. Share one real-pair estimate with a recurrent upscaler
+## 3. Shared motion estimates for recurrent upscaling
 
 The [existing ZeroSR header](https://github.com/daniel-h-0/ZeroSR/blob/76642c35ac02e80a0890a8c15b6cd63078f3c181/motion_pair.h)
 defines a 7,392-byte little-endian **ZSM1** lab record at 1280×720.

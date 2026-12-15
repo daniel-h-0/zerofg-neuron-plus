@@ -70,7 +70,7 @@
   </defs>
   <rect width="1080" height="790" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="33" font-weight="bold">Where the stationary overlay changes the result</text>
+    <text x="42" y="57" font-size="33" font-weight="bold">Large errors near the stationary overlay</text>
     <text x="42" y="99" font-size="22" fill="#bdd0e5">Skyline · 720p ×4 midpoint · large misses per 32 × 32 tile · six changed tiles outlined</text>
     <g font-size="24" font-weight="bold">
       <text x="60" y="157">Mode 38</text><text x="580" y="157">Mode 40</text>

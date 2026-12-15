@@ -117,11 +117,11 @@ function labels(){
     $('base').value==='3' ? 'Mode '+current.compare+' · 60 fps' : 'Original · 60 fps';
   $('left').textContent = view==='solo' ? 'Neuron+ · 60 fps' : left;
   $('right').textContent = view==='solo' ? 'Mode '+current.mode : 'Mode '+current.mode+' · 60 fps';
-  $('hint').textContent = detail ? 'The three crops show RGB before video compression. Compare each reconstruction with the rightmost image.' :
-    view==='solo' ? 'Pause and step through a source pair. The phase counter marks each inserted frame.' :
-    $('base').value==='0' ? 'Watch the scenery pass the foreground. The input repeats each source frame while Neuron+ fills the gaps.' :
-    $('base').value==='3' ? 'Both modes use the same inputs. For small differences, inspect the lossless close-ups above.' :
-    'The original shows the withheld frames. Pause between inputs to compare edges, fine detail and motion.';
+  $('hint').textContent = detail ? 'The rightmost crop is the reference. All three crops use RGB values from before video compression.' :
+    view==='solo' ? 'The phase counter identifies each inserted frame.' :
+    $('base').value==='0' ? 'The input repeats the previous real frame at each intermediate time. Neuron+ interpolates those frames.' :
+    $('base').value==='3' ? 'Both modes use the same input frames. The close-ups show uncompressed RGB differences.' :
+    'The original recording supplies the reference at each intermediate time.';
 }
 function draw(){
   if(video.readyState<2 || video.seeking) return;

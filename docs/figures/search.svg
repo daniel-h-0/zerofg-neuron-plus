@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="600" viewBox="0 0 1080 600" role="img" aria-labelledby="title desc">
-  <title id="title">The wide search tests 421 possible moves</title>
+  <title id="title">Wide search grid, 421 displacements</title>
   <desc id="desc">Each dot marks a candidate displacement. The inner 15 by 9 rectangle is dense. Samples outside it alternate in a checkerboard. The outer two rows on each side have a shorter reach.</desc>
   <defs>
     <!-- Eight-pixel units. Sparse rows have a two-unit pitch. -->
@@ -27,7 +27,7 @@
   </defs>
   <rect width="1080" height="600" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="33" font-weight="bold">The wide search tests 421 possible moves</text>
+    <text x="42" y="57" font-size="33" font-weight="bold">Wide search grid, 421 displacements</text>
     <text x="42" y="99" font-size="22" fill="#bdd0e5">Each dot is a shift from A to B. One grid step equals 8 full-resolution pixels.</text>
     <g transform="translate(576 293) scale(18)">
       <path d="M-24 0H24M0-8V8M-16-6V6M16-6V6M-8-8V8M8-8V8" fill="none" stroke="#405773" stroke-width=".075"/>

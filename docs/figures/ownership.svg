@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="528" viewBox="0 0 1080 528" role="img" aria-labelledby="title desc">
-  <title id="title">The meaning of a ready poll depends on the publication path</title>
+  <title id="title">Readiness and buffer ownership</title>
   <desc id="desc">In the default path the acquire fence signals before the presenter sees ready. With integrated Post the poll can report ready when the DSP is done. Post must record the acquire before sampling and confirm the token on successful submission.</desc>
   <defs>
     <g id="arrow" fill="none" stroke="#a5bad1" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
@@ -16,8 +16,8 @@
   </defs>
   <rect width="1080" height="528" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="33" font-weight="bold">When can Post sample a generated image?</text>
-    <text x="42" y="99" font-size="22" fill="#bdd0e5">One successful request, two ways to transfer ownership to Vulkan.</text>
+    <text x="42" y="57" font-size="33" font-weight="bold">Image acquisition before Post</text>
+    <text x="42" y="99" font-size="22" fill="#bdd0e5">Vulkan ownership transfer for a completed request.</text>
     <text x="42" y="155" font-size="24" font-weight="bold">Default</text>
     <text x="149" y="155" font-size="22" fill="#bdd0e5">The poll reports ready after the acquire completes.</text>
     <g transform="translate(42 178)" text-anchor="middle" font-size="22">

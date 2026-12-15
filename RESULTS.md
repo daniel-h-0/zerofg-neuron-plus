@@ -1,14 +1,14 @@
-# Where the offload helps
+# Neuron+ performance and image quality
 
 [Overview](README.md) · [Mode guide](docs/algorithm.md#mode-guide) · [Reproduction guide](docs/validation.md)
 
-**The strongest result so far is the GPU capacity left for other work.** On the AYN Thor, moving generation to Hexagon let a competing GPU job run faster in every matched comparison with mode 37 and again in a separate study of mode 46. When measured in isolation, ReallyZero completed a frame pair faster at every tested setting. Both results can hold because the two jobs compete for the same GPU when ReallyZero handles generation.
+On the AYN Thor, a competing GPU job ran faster in every matched comparison with Neuron+ modes 37 and 46. When frame generation ran alone, ReallyZero finished each pair faster at every tested setting. The contention tests measure how much GPU capacity remains available to another process.
 
-The tables summarize earlier experiments on an AYN Thor. Each section identifies the renderer, workload and metric it covers. They are separate experiments. The full recordings and run logs are outside this repository. The [desktop skyline example](examples/README.md#reading-the-error-map) is reproducible from this checkout.
+The tables cover device measurements and separate host tests. Each section identifies the renderer, workload and metric it covers. They are separate experiments. The full recordings and run logs are outside this repository. The [desktop skyline example](examples/README.md#midpoint-error-map) is reproducible from this checkout.
 
 ## Square artifacts
 
-Modes 44 and 45 differ in how they handle two equally exact predictions. The [desktop city](examples/README.md#check-for-a-square-grid) illustrates a cost of spreading the vote. The 32-pixel grid weakens in the error map, but more pixels have a large error. A second scene with a stationary overlay shows a different outcome.
+Modes 44 and 45 differ in how they handle two equally exact predictions. The [desktop city](examples/README.md#tile-boundary-errors) illustrates a cost of spreading the vote. The 32-pixel grid weakens in the error map, but more pixels have a large error. A second scene with a stationary overlay shows a different outcome.
 
 | Midpoint, mode 44 → 45 | Squared jump ratio at 32 px | At the 16 px offset | Raw mean squared jump | RGB MAE | Severe pixels |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -36,7 +36,7 @@ Whole-frame MAE increased in 24 of 300 case and resolution combinations, by at m
 
 On a separate 32-position sweep of a stationary overlay over a 20-pixel pan, the percentage of severe midpoint errors fell from 3.69% to 3.51% at 720p and from 4.02% to 3.07% at 1080p. On the procedural city the error slightly increased. All 256 mode 46 outputs including spacer pairs matched the scalar check on the device. The 128 measured outputs also agreed with the desktop renderer's absolute RGB error sums.
 
-## Under GPU load
+## GPU contention
 
 ### Mode 46 in the presenter
 
@@ -63,7 +63,7 @@ A second process continuously ran 720p ReallyZero while the presenter played a d
 
 ![Mode 37 raised throughput for the competing GPU job at all six settings. Real frames reached the reader earlier at five settings and later at 720p ×4.](docs/figures/load.svg)
 
-Read across each row. On the left, a longer bar means more work done by the second process. On the right, a point farther left means a newer real frame at the [reader](#what-reached-the-reader). The first three numeric columns in the table give the second process’s jobs per second.
+The left panel shows throughput for the second process. Longer bars indicate more completed jobs per second. The right panel shows the age of the latest real frame at the [reader](#frame-delivery-at-the-reader). Points farther left indicate newer frames.
 
 | Presenter | GPU generation | Neuron+ 29 | Neuron+ 37 | Paired gain with 37 | Range for 37 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -74,9 +74,9 @@ Read across each row. On the left, a longer bar means more work done by the seco
 | 1080p ×3 | 297 | 400 | 401 | 34.9% | 34.1–35.9% |
 | 1080p ×4 | 277 | 399 | 398 | 43.7% | 43.5–44.1% |
 
-Each setting ran on DD-Turnip 1.2.0, 1.4.2 and 1.5.0 in both orders. Each nine-second run contributed its middle six seconds. The paired gain is the median of ratios for comparable runs, so dividing the displayed medians can give a slightly different answer. The clip played forward and backward at 60, 40 or 30 real inputs/s. The 1080p input was enlarged from the same recording. The Hexagon paths used a separate owner and [acquisition in Post](bench/resident/present/link/APP.md#what-a-poll-means).
+Each setting ran on DD-Turnip 1.2.0, 1.4.2 and 1.5.0 in both orders. Each nine-second run contributed its middle six seconds. The paired gain is the median of ratios for comparable runs, so dividing the displayed medians can give a slightly different answer. The clip played forward and backward at 60, 40 or 30 real inputs/s. The 1080p input was enlarged from the same recording. The Hexagon paths used a separate owner and [acquisition in Post](bench/resident/present/link/APP.md#polling-and-image-readiness).
 
-### What reached the reader
+### Frame delivery at the reader
 
 A real frame's age spans publication of the source image to arrival at a private Android image reader. Arrival gap is the interval between successive delivered images. Values below summarize the runs' steady-state medians and 99th percentiles. Lower is better.
 
@@ -112,7 +112,7 @@ These trials used DD-Turnip 1.2.0 and four Hexagon workers. The 720p set compris
 
 ## Quality against withheld images
 
-For a visual comparison, try the [gameplay player](examples/gameplay.md). It uses five separate mode 43 excerpts and lets you reveal the original at the same instant.
+The [gameplay player](examples/gameplay.md) compares generated frames with the corresponding withheld images. The mode 43 test uses five separate excerpts.
 
 We held out real frames in 45 short clips from two game recordings and tested each at ×2, ×3 and ×4. Each case uses a 33-frame clip. The table averages the 135 cases equally, with 2,700 withheld images per algorithm. Smaller values are better.
 
@@ -122,7 +122,7 @@ We held out real frames in 45 short clips from two game recordings and tested ea
 | Pixels off by ≥32 in at least one channel | 1.349% | 1.259% | 1.258% |
 | Full 32×32 tiles with ≥256 such pixels | 1.605% | 1.401% | 1.400% |
 
-The average errors are close. Mode 38 won 69 of 135 cases against ReallyZero. Breaking the result down by multiplier shows a small advantage for the GPU at ×2 and for mode 38 at ×3 and ×4.
+Mode 38 had lower error than ReallyZero in 69 of 135 cases. ReallyZero had slightly lower average error at ×2 and mode 38 at ×3 and ×4.
 
 | Factor | ReallyZero RGB error | Mode 38 RGB error |
 | --- | ---: | ---: |
@@ -130,13 +130,13 @@ The average errors are close. Mode 38 won 69 of 135 cases against ReallyZero. Br
 | ×3 | 2.630 | 2.613 |
 | ×4 | 3.061 | 3.046 |
 
-### What the average hides
+### Thin lines and tile boundaries
 
 * **Thin lines.** On a separate synthetic one-pixel rail test at ×3, switching from mode 37 to 38 raised mean error from 4.091 to 4.484 and the large-miss rate from 2.537% to 3.379%.
 * **Grid boundaries.** Mode 38 had fewer dense tiles than the GPU but a stronger error change across the original grid and slightly larger frame-to-frame error changes. These metrics describe different defects. A tile can contain a sharp edge while staying well below 256 misses.
 * **Source timing.** Compression and uneven timestamps limit the comparison. In six additional stretches of the recordings only 742 of 1,440 held-out images were within 3 ms of the ideal time. Those recordings also informed development. A broader test needs unseen, evenly timed inputs.
 
-The game tables cover modes through 38. The [controlled overlay comparison](examples/README.md#reading-the-error-map) tests a local improvement, and its mode 43 run does not activate the global two-surface path.
+The game tables cover modes through 38. The [controlled overlay comparison](examples/README.md#midpoint-error-map) tests a local improvement, and its mode 43 run does not activate the global two-surface path.
 
 ## Motion through a background cut
 
@@ -147,7 +147,7 @@ In two synthetic replays on the Thor, mode 44 preserved the moving foreground th
 | Moving slats, 720p | 33.60 | 14.06 |
 | Moving brickwork, 1080p | 38.46 | 18.55 |
 
-Two additional continuous-motion controls produced no new cuts. All 240 generated frames in these four mode 44 replays matched the scalar implementation. This narrow replay checks a specific failure. The [desktop demonstration](examples/README.md#motion-through-an-edit) uses a separate scene and includes an example that still fails.
+Two additional continuous-motion controls produced no new cuts. All 240 generated frames in these four mode 44 replays matched the scalar implementation. This narrow replay checks a specific failure. The [desktop demonstration](examples/README.md#motion-across-a-scene-cut) uses a separate scene and includes an example that still fails.
 
 ## Two moving colors over a third surface
 
@@ -164,7 +164,7 @@ In a separate development sequence the new path detected two background cuts at 
 
 ## Repeated patterns
 
-A moving gate can look identical one stripe over. Mode 48 checks the outer boundary before trying to follow the bars. The first implementation improved mean RGB error over mode 47 on 47 of 66 pattern and factor comparisons, with 19 ties. Another 30 comparisons on unrelated scenes tied. One full-screen grating had identical endpoints but a different midpoint. Both methods failed on it. Both also missed one background edit at all three multipliers at 720p.
+Repeated bars on a moving gate can match at offsets one stripe apart. Mode 48 checks the outer boundary to distinguish those offsets. The first implementation improved mean RGB error over mode 47 on 47 of 66 pattern and factor comparisons, with 19 ties. Another 30 comparisons on unrelated scenes tied. One full-screen grating had identical endpoints but a different midpoint. Both methods failed on it. Both also missed one background edit at all three multipliers at 720p.
 
 The revised mode 48 skips the ordinary warp on tiles whose every pixel has a stripe result at every required time. The scores on all ten development clips were unchanged. Mode 49 then tested a different treatment of antialiasing. It estimates the fraction of each edge pixel covered by a bar. The improvement in average error came with a small increase in large errors.
 
@@ -177,7 +177,7 @@ Across all 22 pattern clips at ×2, ×3 and ×4, mode 49 beat the optimized mode
 
 ## Camera turns and scrolling
 
-[Modes 50–52](docs/algorithm.md#recognizing-a-turn) are optional. The largest changes came from camera turns where the edges move quickly. The estimator sees only the two source images. These are short diagnostic examples selected to show how the fit behaves.
+[Modes 50–52](docs/algorithm.md#camera-rotation-estimation) are optional. The largest changes came from camera turns where the edges move quickly. The estimator sees only the two source images. These are short diagnostic examples selected to show how the fit behaves.
 
 | Sequence | Turnip | Scalar 48 | Hexagon 52 |
 | --- | ---: | ---: | ---: |
@@ -187,9 +187,9 @@ Across all 22 pattern clips at ×2, ×3 and ×4, mode 49 beat the optimized mode
 | Red Eclipse Institute, frame 300, 720p ×2 | 81.48 | 84.22 | 83.25 |
 | SuperTux Frosted Fields, frame 720, 720p ×3 | 73.13 | 64.91 | 64.91 |
 
-These are raw [CGVQM-5](https://github.com/IntelLabs/cgvqm) mean scores. Higher is better. Each comparison covers a single second with real frames interleaved at their original times, 16 spatial regions, no end padding and the same RGB reference. The [procedural chart](examples/README.md#compare-camera-turns-and-flat-scrolling) uses case 5 at 30 fps. [LOCI](https://huggingface.co/datasets/sum0214/LOCI-revisit-data/tree/9c3dbf3781d6e7acd92849b0db569be3b30213c0) supplied the 24 fps Solarium v3 03 and Institute v1 00 sequences. The [Frosted Fields recording by Dexxor](https://commons.wikimedia.org/wiki/File:SuperTux_Frosted_Fields_speedrun.webm) runs at 30 fps and was scaled to 720p with bicubic filtering. Indices are zero-based.
+These are raw [CGVQM-5](https://github.com/IntelLabs/cgvqm) mean scores. Higher is better. Each comparison covers a single second with real frames interleaved at their original times, 16 spatial regions, no end padding and the same RGB reference. The [procedural chart](examples/README.md#camera-rotation-and-flat-scrolling) uses case 5 at 30 fps. [LOCI](https://huggingface.co/datasets/sum0214/LOCI-revisit-data/tree/9c3dbf3781d6e7acd92849b0db569be3b30213c0) supplied the 24 fps Solarium v3 03 and Institute v1 00 sequences. The [Frosted Fields recording by Dexxor](https://commons.wikimedia.org/wiki/File:SuperTux_Frosted_Fields_speedrun.webm) runs at 30 fps and was scaled to 720p with bicubic filtering. Indices are zero-based.
 
-The outer columns compare untimed [paired sequence captures](docs/validation.md#capture-every-generated-image) on the same AYN Thor using Turnip 1.2.0. The middle column runs the earlier algorithm on the host. For the first Solarium pair sequence the **weakest region** scored 80.07 on Turnip and 75.61 on Hexagon. The mean alone misses that difference. The 166° chart is an extreme synthetic case. On that sequence the desktop and device implementations of 52 differed at 43 RGB positions out of 49,766,400 generated pixels, by at most three levels. Use [the sequence scorer](examples/README.md#score-a-sequence) to check your own gaps and regions.
+The outer columns compare untimed [paired sequence captures](docs/validation.md#capture-every-generated-image) on the same AYN Thor using Turnip 1.2.0. The middle column runs the earlier algorithm on the host. For the first Solarium pair sequence the **weakest region** scored 80.07 on Turnip and 75.61 on Hexagon. The mean alone misses that difference. The 166° chart is an extreme synthetic case. On that sequence the desktop and device implementations of 52 differed at 43 RGB positions out of 49,766,400 generated pixels, by at most three levels. Use [the sequence scorer](examples/README.md#sequence-scoring) to check your own gaps and regions.
 
 For the scrolling check, modes 48 and 52 produced identical RGB in all 13,920 intermediate images across both SuperTux recordings ([second recording](https://commons.wikimedia.org/wiki/File:SuperTux_level_1_all_coins_run.webm)), ×2 through ×4 and both resolutions. These clips helped refine the scroll test. On [Guacamelee! by DrinkBox Studios](https://commons.wikimedia.org/wiki/File:Guacamelee!_STCE_B-roll_gameplay.webm), a separate check at 720p, one of 6,894 generated images changed. Mean absolute RGB error increased by 0.035 on that image. Matching an older version leaves its existing errors intact.
 
@@ -265,8 +265,8 @@ Grid boundaries remain visible in the error signal. On the 3,528
 changed native frames the mean squared step in signed luma error fell
 from 62.73 to 60.86 at 32-pixel boundaries. The average of the other
 30 offsets excluding the half-tile dropped faster, from 53.56 to 50.11.
-The ratio rose from 1.17 to 1.21. This improves local accuracy and
-leaves room to reduce the grid pattern. Device cost is unmeasured.
+The grid ratio rose from 1.17 to 1.21. Local errors decreased, but the
+grid pattern became more pronounced. Device cost remains unmeasured.
 
 ### Mode 57 on repeating scenery
 
@@ -298,7 +298,7 @@ The handset cost and the appearance during live play remain unmeasured.
 
 ### Mode 58 on steep turns
 
-The [turn example](examples/README.md#compare-camera-turns-and-flat-scrolling)
+The [turn example](examples/README.md#camera-rotation-and-flat-scrolling)
 includes a 166° perspective sweep. The corners move much faster than the
 center. A good fit lets the worker skip both local voting passes. A less
 obvious cost is the extra sampling along the curved edges of the picture.
@@ -329,7 +329,7 @@ simulator matched both scalar outputs. These are two individual trials.
 Hardware time and the frequency of each path in play are still open.
 
 To repeat both pairs, generate the 720p inputs in the turn example and
-follow the [worker pool instructions](docs/validation.md#profile-a-worker-pool)
+follow the [worker pool instructions](docs/validation.md#worker-pool-profiling)
 with the following arguments.
 
 ```sh
@@ -370,7 +370,7 @@ itself says little about the visible size of an error.
 ### Mode 59 on a falling object
 
 A small object can cross two larger moving surfaces and lose both votes
-for motion in its patch. [The falling object](examples/README.md#follow-a-falling-object)
+for motion in its patch. [The falling object](examples/README.md#falling-foreground-object)
 tests whether nearby overlapping estimates can recover the movement.
 The renderer sees only the two inputs.
 
@@ -417,7 +417,7 @@ simulation results. Device cost and presentation timing remain open.
 
 ### Mode 60 on diagonal turns
 
-The [diagonal camera example](examples/README.md#turn-diagonally-past-a-meter)
+The [diagonal camera example](examples/README.md#diagonal-turns-with-a-fixed-meter)
 rotates through a textured scene. A checkerboard covers a fixed
 320 × 80 rectangle in 42 of the 144 input pairs. Its opacity is 75%.
 This is a development test. It deliberately stresses the geometry and
@@ -442,7 +442,7 @@ on the 42 marked pairs and none of the others at both resolutions.
 That only tests one kind of high-contrast graphic. The remaining
 meter error includes background visible through the graphic.
 
-**Where this breaks down.** A weak diagonal estimate can obscure a
+**Failure case.** A weak diagonal estimate can obscure a
 better single-axis fit. In a separate 168° Pannini test at 1080p,
 the middle image of an ×4 pair went from 1.437 to 4.680 in an early
 version. Rechecking weak near-horizontal cases against the ordinary
@@ -463,7 +463,7 @@ paths now use the same stored mask, including with uneven times.
 These are offline results. Cost on a device, pacing and gameplay
 quality still need separate tests.
 
-### A false match on a fast turn
+### False camera match during a fast turn
 
 In a 720p Xonotic recording the strongest center match was 184 pixels
 right and 272 down. It belonged to a different part of the scene.
@@ -510,7 +510,7 @@ The worker kept a gray pixel where the reference was nearly black.
 The peak difference between implementations was 46. Alpha, the
 source checksums and the output guards all passed.
 
-### Sharing projection work across a row
+### Projection reuse across a row
 
 In a pure pitch turn, each column at a given height shares a vertical
 displacement. Its horizontal displacement is proportional to the
@@ -544,7 +544,7 @@ Alpha stayed identical.
 
 ### Mode 61 on large turns
 
-Run the [large rotation sweep](examples/README.md#turn-diagonally-past-a-meter)
+Run the [large rotation sweep](examples/README.md#diagonal-turns-with-a-fixed-meter)
 with `--stress`. This test generates a separate reference at each
 output time. Both modes see only the endpoints. At each resolution
 there are 180 continuous pairs, of which 45 have a fixed translucent
@@ -584,7 +584,7 @@ They do not establish frame pacing or visual quality on a handheld.
 
 ### Mode 62 on camera roll and layer boundaries
 
-Run [the rotation example](examples/README.md#turn-diagonally-past-a-meter)
+Run [the rotation example](examples/README.md#diagonal-turns-with-a-fixed-meter)
 with `--bank`. Each height has 72 continuous pairs, with 144 withheld
 images per mode and a translucent meter on 48 of them. The table gives
 mean absolute error per RGB channel on a 0–255 scale. The meter column
@@ -650,10 +650,10 @@ desktop checks exercise the estimator, the split output schedule and
 the banded renderer. Mode 62 still needs hardware timing, a visual
 review in games and a check of actual presentation intervals.
 
-## Integration evidence
+## Integration tests
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.
 
 Two six-second ×4 presenter replays with packed 10-bit sources, integrated Post and the optional startup and depth changes each delivered 180 real and 495 generated images. All 1,998,000 sampled RGB positions agreed with the replay reference across the two runs. This checks delivery and identity. A matching reference can still have motion errors.
 
-For a new result, include the [comparison details](docs/validation.md#sharing-a-useful-comparison) and identify the actual question being tested. A throughput gain, a shorter queue and a better image each need their own evidence.
+For a new result, include the [comparison details](docs/validation.md#reporting-results) and identify the actual question being tested. A throughput gain, a shorter queue and a better image each need their own evidence.

@@ -1,8 +1,8 @@
-# Compare Neuron+ with a stock testbed profile
+# ZeroFG testbed comparison
 
 This optional desktop adapter adds `neuron24` through the [latest mode](../modes.h) to a separate checkout of the ZeroFG testbed. It builds a new `ztb` executable without editing the testbed. Use a different build directory for a stock binary. The rest of Neuron+ builds independently of this adapter.
 
-The example below compares two scalar Neuron+ modes with the testbed's `rc3`. It measures picture errors at the **midpoint**. The testbed profile and a shipping game presenter can use different shaders. For Hexagon timing, streaming behavior, other generation times and GPU contention, use the device harness.
+The midpoint test compares two scalar Neuron+ modes with the testbed's `rc3`. It measures image error halfway between source frames. The testbed profile and a shipping game presenter can use different shaders. For Hexagon timing, streaming behavior, other generation times and GPU contention, use the device harness.
 
 ## Build
 
@@ -40,7 +40,7 @@ done
 * [Variations](variations.json) covers 100 more cases and 121 pairs. It changes grille width, camera pan and source spacing. Read the overlay and whole-image rows together. A change can help static lettering while freezing moving lines elsewhere.
 * Compare matching rows of `metrics.csv` by case, mask and profile. For RGB error in 8-bit levels, multiply the normalized MAE by 255. To weight cases equally, average one row per case per mask. An absent mask has no score. The testbed retains a higher precision reference, so rounding can cause small differences from a comparison of exported PNGs.
 
-## Generate clips for ×2, ×3 and ×4
+## Clip generation for ×2, ×3 and ×4
 
 The optional Linux [sequence exporter](clip.cpp) turns a lab scene into a file of consecutive frames. Build the target once for either resolution. It uses the lab renderer independently of the estimator and its input size.
 
@@ -57,7 +57,7 @@ For a multiplier F, feed frames 0 and F to the estimator and score the generated
 
 The renderer must have unit `span`. Use `cut_at` for a transition at a specific source time. A forced cut in every pair is incompatible with a shared endpoint. The exporter writes colors only, with the [same rounding](rgba.h) as the runner. It does not include labels, depth, alternative surfaces or motion. An export is suitable for an accuracy replay and carries no presentation timestamps.
 
-### Varying the field of view
+### Field of view sweep
 
 Pass `--hfov=120` to change the rectilinear horizontal field of view in degrees. The accepted range is 1 to 179. With this option the tool changes the focal length **after** the lab has built the scene. This preserves the camera's trajectory, including the angular speed derived from `pan_px` at the original focal length. The same turn covers fewer pixels at the center of a wider view. For a pure turn, set `strafe_px=0` and `dolly=0` on a scene that supports those controls.
 
@@ -68,7 +68,7 @@ Pass `--hfov=120` to change the rectilinear horizontal field of view in degrees.
 
 Each export contains only pixels. Keep focal lengths and poses outside the estimator when evaluating inference from color alone. This option models a perspective camera. It does not add barrel distortion or simulate orthographic scrolling. The lab's independent noise samples can change between adjacent triplets. For a continuous noisy sequence, export without noise and perturb each shared frame once after conversion.
 
-## Where the boundary is
+## Adapter inputs and timing scope
 
 [The runner](endpoint.cpp) copies only A and B color words from slots 0 and 2, rounds 10-bit channels to opaque RGBA8 and runs a fresh scalar pair. It converts the output to the testbed format. All 256 input levels round-trip exactly. The lab keeps the true middle, visibility classes, alternative colors, depth and motion. None are inputs to generation. A timing rerun reuses the copied endpoints. `separated` and `cuts` count pairs once regardless of repeats.
 

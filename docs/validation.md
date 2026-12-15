@@ -1,19 +1,19 @@
-# Testing a change
+# Validation and troubleshooting
 
 [Overview](../README.md) · [Build requirements](../BUILD.md) · [Presenter contract](../bench/resident/present/link/APP.md) · [Prior measurements](../RESULTS.md)
 
-First decide what the result should prove. The scalar renderer can faithfully reproduce a visual defect. A device can match that renderer perfectly and still show the wrong motion. A faster DSP call can also leave presentation unchanged if the host waits too long to observe it.
+Image quality, implementation agreement and frame delivery require separate tests. The scalar and HVX renderers can agree on an incorrect motion estimate. A faster DSP call may leave presentation timing unchanged if the host polls too late.
 
-| Question | Comparison | What it establishes |
+| Test | Comparison | Scope |
 | --- | --- | --- |
-| Does the estimator predict the right picture? | Generated frame vs withheld real frame | Image quality for those inputs and times |
-| Did the optimized path implement the same decisions? | HVX vs scalar at the same mode and phase | Agreement, including any shared mistakes |
-| Did the host deliver the right images? | Slots, tokens, samples, timestamps and releases | Buffer and presentation behavior |
-| Did the game gain GPU headroom? | Matched runs with an independent competing workload, then the actual game | Competing throughput first. Measure game FPS and latency separately. |
+| Reconstruction quality | Generated frame vs withheld real frame | Image quality for those inputs and times |
+| Implementation agreement | HVX vs scalar at the same mode and phase | Agreement, including any shared mistakes |
+| Frame delivery | Slots, tokens, samples, timestamps and releases | Buffer and presentation behavior |
+| GPU capacity | Matched runs with an independent competing workload, then the actual game | Competing throughput first. Measure game FPS and latency separately. |
 
-## Start on the desktop
+## Desktop tests
 
-If you have the external ZeroFG testbed, the optional [testbed bridge](../bench/resident/adaptive/lab/README.md) compares Neuron+ and stock profiles on the same hidden midpoints. Its two suites exercise overlays, motion boundaries, periodic textures and cuts. Run the tests below independently for scalar, device and timing checks.
+With the external ZeroFG testbed, the optional [testbed bridge](../bench/resident/adaptive/lab/README.md) compares Neuron+ and stock profiles on the same hidden midpoints. Its two suites exercise overlays, motion boundaries, periodic textures and cuts. Run the tests below independently for scalar, device and timing checks.
 
 Run these from the repository root on Linux or WSL.
 
@@ -24,7 +24,7 @@ bash check.sh
 
 The [example checks](../examples/check.sh) cover raw input size, invalid options, duplicate images, output filenames and refusal to overwrite an existing directory. The [host suite](../check.sh) builds in a temporary directory, with assertions enabled.
 
-| Check | What a failure narrows down |
+| Check | Failure scope |
 | --- | --- |
 | [`present/link/test.cpp`](../bench/resident/present/link/test.cpp) | Packet lengths, serial numbers, descriptor lifetime, idle handling and disconnects |
 | [`adaptive/check.cpp`](../bench/resident/adaptive/check.cpp) | Phase math, votes, scene decisions, rolling history and restart |
@@ -49,7 +49,7 @@ Use an empty scratch directory and a matching height. [`test.cpp`](../bench/resi
 
 An earlier 720p check used the skyline endpoints in slots 0 and 4. The simulator reported `Grid, motion and output hashes match`. Expect this run to take several minutes. The last output line identifies the highest mode included in that build. A match on this input says nothing about other motion patterns.
 
-### Profile a worker pool
+### Worker pool profiling
 
 For a narrower test, [profile.sh](../bench/resident/adaptive/profile.sh) runs just the requested modes on one pair. It uses the v73 QuRT worker pool and compares each result against the scalar implementation working directly on both full frames. Use a tightly packed RGBA8 clip, the zero-based index of the first endpoint, the gap (2, 3 or 4) and at least one mode from 55 through the latest supported mode. This example uses frames 12 and 14. It needs at least 15 frames.
 
@@ -62,7 +62,7 @@ RESIDENT_HEIGHT=720 SIM_WORKERS=4 SIM_LAYOUT=2 \
 
 The script makes a temporary subdirectory in the selected parent and removes it on exit. Use one to four workers. Layout 0 reads the full images, 1 copies bands, and 2 retains their overlap. A direct path reports layout 0 even if the test requested a window. Each `profile` line identifies the height, gap, mode, worker count and actual layout, followed by counters for preparation, coarse search, model fitting, copying, planning, synthesis and total time. The total includes coordination between stages.
 
-Start with the default functional simulator for correctness. Set `SIM_TIMING=1` to enable the slower cycle model for comparisons on identical inputs. Neither setting measures a handset deadline. Look for a successful exit and `Worker and scalar hashes match`. The runner checks the input checksum, buffer guards, worker task counts and output hashes. The simulator can also print a semaphore teardown diagnostic after a run. We reproduced that diagnostic in a minimal QuRT program without any frame generation. A nonzero status or a failed comparison still requires investigation.
+Use the default functional simulator for correctness checks. Set `SIM_TIMING=1` to enable the slower cycle model for comparisons on identical inputs. Neither setting measures a handset deadline. Look for a successful exit and `Worker and scalar hashes match`. The runner checks the input checksum, buffer guards, worker task counts and output hashes. The simulator can also print a semaphore teardown diagnostic after a run. We reproduced that diagnostic in a minimal QuRT program without any frame generation. A nonzero status or a failed comparison still requires investigation.
 
 For a pixel comparison, set `SIM_PIXELS=1` on the same command. Both paths write RGBA8 outputs to the temporary directory after timing each mode. Allow about 48 MiB per 1080p ×4 mode for the two sets of generated frames. The script removes the directory on exit. The report compares the state signatures and adds the camera shape and coefficients in units of 1/128 when a fit is valid. For each phase it counts changed RGB pixels and alpha values separately. It also prints the mean absolute RGB difference, the largest channel difference and its first pixel, and the number of pixels with a channel difference of at least 16. These are differences between the two implementations. Measuring interpolation quality requires a withheld reference frame.
 
@@ -98,9 +98,9 @@ On a prepared Android target, run from the directory containing `linked` and `ow
 
 [`linked`](../bench/resident/present/link/main.cpp) takes the clip, factor, mode, seconds, source Hz, worker count, power corner, a reserved zero and a directory argument. The example requests 30 real inputs/s and three generated images per pair. It uses default publication. To test integrated Post, set `RESIDENT_POST_ACQUIRE=1` after the `unset`. Presence flags in this harness stay enabled even when set to `0`. For 1080p, use all matching binaries, the larger clip and `RESIDENT_VTCM=18`.
 
-## Read the evidence
+## Interpreting results
 
-1. **Check the run first.** Look for the selected `loader=`, `renderer=hexagon`, expected geometry, `link ready handles=9`, a successful owner exit and the closing `resident done` line. Verify the command exit status. A CSV alone cannot prove teardown completed.
+1. **Run configuration.** Verify the selected `loader=`, `renderer=hexagon`, expected geometry, `link ready handles=9`, a successful owner exit and the closing `resident done` line. Verify the command exit status. A CSV alone cannot prove teardown completed.
 2. **Count batches and leases separately.** `batches` counts accepted pairs. `cold` counts pairs requiring a fresh sequence. `completed` counts published batches. `submitted`, `ready` and `released` in the surface summary count individual synthetic claims. Inspect `yields`, `stalls` and `repeats` before interpreting timing.
 3. **Read the timing totals.** The [adapter](../bench/resident/present/adapter.hpp) accumulates nanoseconds across completed batches. Divide by `completed` and 1,000,000 for mean milliseconds per batch, only when `completed` is positive. A batch can contain several images.
 4. **Check the pixels.** The [reader](../bench/resident/present/surface/window.hpp) samples one RGB position per motion cell, with offsets varying by cell. This is a sparse integrity check. Use the viewer or full-frame comparisons for narrow lines and local artifacts.
@@ -126,7 +126,7 @@ For an untimed **resident** quality run, use the linear planes, an adaptive mode
 * `detail.csv` describes the generated images in the same order. `models.csv` describes the independent scalar verification. For modes 50–52, `camera.csv` also describes its fit per source pair. Tiles on a fully projected pair have no ordinary fine motion plan. Use the projection trace for those pairs.
 * Retain the input and driver identities locally. Check the frame count, alpha and color statistics against the traces before comparing metrics. A score over generated images alone measures a different sequence from one that interleaves real frames.
 
-## When a session fails
+## Session failures
 
 | Symptom | First check |
 | --- | --- |
@@ -139,8 +139,8 @@ For an untimed **resident** quality run, use the linear planes, an adaptive mode
 | `kAdapter`, failed generation or owner disconnect | Keep the failed output out of Post, retire readers safely and create a fresh session after determining the cause. |
 | `finish()` returns false | Look for an unobserved or unreleased slot, a failed release or an unsuccessful closing exchange. |
 
-## Sharing a useful comparison
+## Reporting results
 
 Record the Neuron+ and ZeroFG revisions, patches, driver build, resolution, mode, actual factor, source cadence, clip identifier, publication path, workers, corner and duration. Include the first failing pair and phase, observed symptom and whether the scalar path reproduces it. Share only inputs you can redistribute.
 
-For performance work, change one variable per comparison, reverse the trial order and keep the competing load and measurement window fixed. Report delivered frames, gaps and failures alongside throughput. For quality work, include the local crop coordinates and a full-frame metric. The [skyline case](../examples/README.md#reading-the-error-map) is a small example of why both help.
+For performance work, change one variable per comparison, reverse the trial order and keep the competing load and measurement window fixed. Report delivered frames, gaps and failures alongside throughput. For quality work, include the local crop coordinates and a full-frame metric. The [skyline case](../examples/README.md#midpoint-error-map) is a small example of why both help.

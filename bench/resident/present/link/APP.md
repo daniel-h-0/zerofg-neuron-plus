@@ -1,12 +1,12 @@
-# Integrating Neuron+ with the ZeroFG presenter
+# ZeroFG presenter integration
 
 [Overview](../../../../README.md) · [Build](../../../../BUILD.md) · [Public header](consumer.hpp) · [Working integration](../surface/session.hpp) · [Diagnostics](../../../../docs/validation.md)
 
-The app lends Neuron+ its existing Vulkan Device B and one connected file descriptor. A separate Android process, `owner`, talks to the compute DSP through FastRPC. It allocates and maps the shared buffers. The app receives their handles once. Frame requests then carry slot numbers and control data, so no frame payload travels through the socket.
+The app provides access to Vulkan Device B and one connected file descriptor. A separate Android process, `owner`, talks to the compute DSP through FastRPC. It allocates and maps the shared buffers. The app receives their handles once. Frame requests then carry slot numbers and control data, so no frame payload travels through the socket.
 
 **The central rule is to poll before Post.** An accepted request reserves an image. The worker may still be writing it. There is no GPU completion semaphore for this generator. Apply [`host-poll.patch`](../host-poll.patch) to the [pinned presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/presenter) before compiling it. The patch keeps observation active during drain, brings the first check forward and gates both targeted and ordinary Post submissions. The startup and depth patches are independent experiments.
 
-## Before opening a session
+## Session requirements
 
 | Check | Requirement in this build |
 | --- | --- |
@@ -20,7 +20,7 @@ The app lends Neuron+ its existing Vulkan Device B and one connected file descri
 
 [Build the client](../../../../BUILD.md#android-client) with the NDK. The archive needs the portable kit’s device implementation, its `xenia/ui/vulkan` include layout, the matching C++ runtime and Android libraries `android` and `log`. The client contains no worker, Vulkan loader or background service.
 
-## Connect the callbacks
+## Callback setup
 
 The following excerpt assumes the caller already owns `device_b` and `owned_fd`. It chooses mode 38 for a first quality comparison. The defaults are mode 37, four workers and power corner 1. [`supports`](consumer.cpp) checks shape, format, mode, worker count (1–4) and corner (1–3). Only `open` attempts the handshake and imports.
 
@@ -41,9 +41,9 @@ auto stop = generator->stopping();
 
 `open` consumes the descriptor even if construction throws. Pass these four callbacks in order to the presenter's generation arguments. They capture the generator by pointer. Keep it alive, serialize callbacks on the presenter owner and retire every callback before calling `finish()`.
 
-## One ×4 batch
+## ×4 batch sequence
 
-Suppose A and B are the first real inputs. The presenter wants images at ¼, ½ and ¾ of the interval. The first accepted request reserves all three outputs, even if the first phase requested is the midpoint. The remaining calls for this same pair claim the corresponding slots. A [batch](../lease.hpp) has a single worker operation.
+For input frames A and B at ×4, the presenter requests images at ¼, ½ and ¾ of the interval. The first accepted request reserves all three outputs, even if the first phase requested is the midpoint. The remaining calls for this same pair claim the corresponding slots. A [batch](../lease.hpp) has a single worker operation.
 
 ```mermaid
 sequenceDiagram
@@ -76,13 +76,13 @@ This diagram shows **default publication**. The adapter thread waits for the cap
 
 See [lease planning](../lease.hpp), [capture commands](../commands.hpp), [the state machine](../adapter.hpp) and [buffer import](../../linear.hpp).
 
-## What a poll means
+## Polling and image readiness
 
 | Return | `ready` | Presenter action |
 | --- | --- | --- |
 | `true` | `false` | Keep the slot and schedule another poll. No image may be sampled yet. |
 | `true` | `true` | The slot was observed. Follow the selected ownership path below. Release only after the last consumer retires. |
-| `false` | `false` | The request or session failed. Do not sample the image. Inspect `failure_stage` and follow the [failure guide](../../../../docs/validation.md#when-a-session-fails). |
+| `false` | `false` | The request or session failed. Do not sample the image. Inspect `failure_stage` and follow the [failure guide](../../../../docs/validation.md#session-failures). |
 
 ![Default publication acquires ownership before the ready poll. With integrated Post, readiness comes first and the acquire must precede sampling in Post.](../../../../docs/figures/ownership.svg)
 

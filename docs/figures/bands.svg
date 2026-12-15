@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="624" viewBox="0 0 1080 624" role="img" aria-labelledby="title desc">
-  <title id="title">Four passes through a 1080p source</title>
+  <title id="title">1080p input windows and output stripes</title>
   <desc id="desc">Mode 38 advances two 520-row input windows in 256-row steps. Input spans overlap. The four output stripes cover rows 0 through 319, 320 through 575, 576 through 831, and 832 through 1079. The last window ends at the image edge in this drawing.</desc>
   <rect width="1080" height="624" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="33" font-weight="bold">The inputs overlap. Each output row is drawn once.</text>
+    <text x="42" y="57" font-size="33" font-weight="bold">Overlapping inputs and distinct output rows</text>
     <text x="42" y="99" font-size="22" fill="#bdd0e5">1080p · mode 38 · ordinary motion · A and B use the same window positions</text>
     <rect x="44" y="137" width="26" height="16" fill="#83b8fc" rx="3"/>
     <text x="83" y="153" font-size="22">Input rows in local memory</text>

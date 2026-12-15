@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="578" viewBox="0 0 1080 578" role="img" aria-labelledby="title desc">
-  <title id="title">A second crosshair shows up in the error map</title>
+  <title id="title">Crosshair error maps, modes 38 and 40</title>
   <desc id="desc">A 32 by 32 tile starting at pixel 608, 352 in the skyline midpoint. The reference has a mint crosshair edge at the right. Mode 38 has a cross-shaped group of errors 24 pixels to its left. Most disappear in mode 40. Both maps retain six misses near a lit window.</desc>
   <defs>
     <!-- Local coordinates are pixels relative to the upper left of the tile. -->
@@ -32,7 +32,7 @@
   </defs>
   <rect width="1080" height="578" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="33" font-weight="bold">Where the crosshair leaves a ghost</text>
+    <text x="42" y="57" font-size="33" font-weight="bold">Crosshair ghosting at the midpoint</text>
     <text x="42" y="99" font-size="22" fill="#bdd0e5">One 32 × 32 tile at the midpoint. The skyline has moved 24 pixels to the left.</text>
     <g text-anchor="middle" font-size="24" font-weight="bold">
       <text x="200" y="157">True midpoint</text>

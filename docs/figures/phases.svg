@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="568" viewBox="0 0 1080 568" role="img" aria-labelledby="title desc">
-  <title id="title">One source interval, three output cadences</title>
-  <desc id="desc">Between real images A and B, ×2 adds the midpoint, ×3 adds the two thirds and ×4 adds the three quarters. In the example the skyline travels 48 pixels left. The HUD stays still.</desc>
+  <title id="title">Sampling times at ×2, ×3 and ×4</title>
+  <desc id="desc">Between A and B, ×2 inserts a frame halfway through the interval. At ×3 the positions are ⅓ and ⅔. At ×4 they are ¼, ½ and ¾. In the example the skyline travels 48 pixels left. The HUD stays still.</desc>
   <defs>
     <g id="source">
       <rect x="-18" y="-18" width="36" height="36" rx="6" fill="#ffb36f"/>
@@ -16,7 +16,7 @@
   </defs>
   <rect width="1080" height="568" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="33" font-weight="bold">One source interval, three output cadences</text>
+    <text x="42" y="57" font-size="33" font-weight="bold">Sampling times at ×2, ×3 and ×4</text>
     <text x="42" y="98" font-size="22" fill="#bdd0e5">The skyline moves 48 pixels left between A and B. The HUD stays still.</text>
     <g transform="translate(166 0)" text-anchor="middle">
       <g font-size="24" font-weight="bold" fill="#ffb36f">

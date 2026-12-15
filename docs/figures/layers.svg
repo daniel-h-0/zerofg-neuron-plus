@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1240 662" width="1240" height="662" role="img" aria-labelledby="title desc">
-  <title id="title">Three kinds of motion in a single picture</title>
+  <title id="title">Background, foreground and fixed HUD</title>
   <desc id="desc">An exploded side view of a city at sunset, a moving orange train, and a stationary mint display. Corner guides show how the three illustrated planes line up.</desc>
   <defs>
     <radialGradient id="night" cx="44%" cy="52%" r="68%">
