@@ -1,0 +1,79 @@
+diff --git a/host/presenter/zerofg_independent_presenter.cc b/host/presenter/zerofg_independent_presenter.cc
+--- a/host/presenter/zerofg_independent_presenter.cc
++++ b/host/presenter/zerofg_independent_presenter.cc
+@@ -11192,4 +11192,5 @@
+         !epoch_pair_period_ns) {
+       phase_recovery_frequency_streak = 0;
++      phase_recovery_trim_streak = 0;
+       phase_recovery_drain_ns = 0;
+       phase_recovery_drain_issues_left = 0;
+@@ -11198,4 +11199,5 @@
+     if (source_phase_reanchor_pending) {
+       phase_recovery_frequency_streak = 0;
++      phase_recovery_trim_streak = 0;
+       return false;
+     }
+@@ -11354,6 +11356,42 @@
+     }
+
++    // ZeroFG Neuron+ change. On steady sources a sub-deadband error
++    // can cost several extra refreshes over a few minutes. At one output
++    // per refresh that lead otherwise costs generated frames to retire.
++    // Use only complete, consecutive, single-epoch windows. Require the
++    // same direction for sixteen estimates (64 issues), a spread under
++    // 15 ppm and an error over both 25 ppm and four times the spread.
++    const uint32_t oldest = phase_recovery_sample_next;
++    const uint32_t newest =
++        (oldest + kPhaseRecoveryWindow - 1) % kPhaseRecoveryWindow;
++    const bool precise =
++        !phase_recovery_drain_ns && !frequency_off &&
++        cvars::zerofg_mfg_tick_retire && MfgOneRefreshPerOutput() &&
++        phase_recovery_trusted_period_ns &&
++        phase_recovery_sample_count == kPhaseRecoveryWindow &&
++        pairs == kPhaseRecoveryWindow / 2 &&
++        phase_recovery_sample_epoch[oldest] == semantic_epoch_origin_ns &&
++        phase_recovery_sample_epoch[newest] == semantic_epoch_origin_ns &&
++        phase_recovery_sample_id[newest] - phase_recovery_sample_id[oldest] ==
++            kPhaseRecoveryWindow - 1 &&
++        uint64_t(phase_recovery_last_spread_ns) * 1000000 <=
++            epoch_pair_period_ns * 15 &&
++        SignedMagnitudeNs(frequency_error_ns) >
++            std::max<uint64_t>(epoch_pair_period_ns / 40000,
++                               4 * phase_recovery_last_spread_ns);
++    const int direction = frequency_error_ns < 0 ? -1 : 1;
++    if (!precise) {
++      phase_recovery_trim_streak = 0;
++    } else if (phase_recovery_estimate_countdown ==
++               kPhaseRecoveryEstimateIssues - 1) {
++      if (phase_recovery_trim_streak * direction < 0) {
++        phase_recovery_trim_streak = 0;
++      }
++      phase_recovery_trim_streak = std::clamp(
++          phase_recovery_trim_streak + direction, -16, 16);
++    }
++    const bool trim_due = std::abs(phase_recovery_trim_streak) == 16;
+     const bool frequency_due =
+-        phase_recovery_frequency_streak >= kPhaseRecoveryFrequencyIssues;
++        trim_due || phase_recovery_frequency_streak >= kPhaseRecoveryFrequencyIssues;
+     const uint64_t now_ns = PresenterMonotonicTimeNs();
+     // A lead drains through the rate, as the rate lock's did: a reanchor
+@@ -11393,5 +11431,6 @@
+                    kPhaseRecoveryCooldownNs) {
+       if (frequency_due || lag_due) {
+-        cause = frequency_due ? (lag_due ? "FL" : "F") : "L";
++        cause = trim_due ? (lag_due ? "TL" : "T")
++                         : frequency_due ? (lag_due ? "FL" : "F") : "L";
+         period_ns = source_period_estimate_ns ? source_period_estimate_ns
+                                               : lattice_period_ns;
+@@ -11427,4 +11466,5 @@
+     }
+     phase_recovery_frequency_streak = 0;
++    phase_recovery_trim_streak = 0;
+     phase_recovery_last_request_ns = now_ns;
+     phase_recovery_last_slope_ns = frequency_error_ns;
+@@ -20112,4 +20152,5 @@
+   uint32_t phase_recovery_sample_next = 0;
+   uint32_t phase_recovery_frequency_streak = 0;
++  int phase_recovery_trim_streak = 0;
+   uint64_t phase_recovery_last_request_ns = 0;
+   uint32_t phase_recovery_last_pairs = 0;

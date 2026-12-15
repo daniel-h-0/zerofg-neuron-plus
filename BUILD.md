@@ -68,6 +68,11 @@ Use the smallest patch set that answers the question. The full harness applies t
 | [`host-ramp.patch`](bench/resident/present/host-ramp.patch) | Optional, `RESIDENT_RAMP=1` | Budgets one more slot per source as the real-only qualification period ends. |
 | [`host-depth.patch`](bench/resident/present/host-depth.patch) | Optional, `RESIDENT_DEPTH=1` | Adjusts target placement when queue depth increases and a source is already waiting. |
 
+[Independent presenter experiments](bench/resident/present/link/sustain/vanilla.md) are separate
+from this build. They cover slow clock drift, the order of adjacent
+synthetic requests, and a standalone fixture for checking ZeroSR motion
+records. Neither experimental patch is required for Neuron+.
+
 If a patch fails, check the exact kit commit and line endings first. Regenerate the temporary translation unit from the clean source before retrying. For a newer kit, review its polling and ownership behavior before porting any hunk.
 
 ## Hexagon worker

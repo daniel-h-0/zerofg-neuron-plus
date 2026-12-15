@@ -1,0 +1,81 @@
+diff --git a/host/presenter/zerofg_main_surface_egress.h b/host/presenter/zerofg_main_surface_egress.h
+--- a/host/presenter/zerofg_main_surface_egress.h
++++ b/host/presenter/zerofg_main_surface_egress.h
+@@ -1,2 +1,4 @@
++// SPDX-License-Identifier: Apache-2.0 OR GPL-2.0-or-later
++// From ZeroFG 1.3.0 (https://github.com/ZeroFGLabs/ZeroFG), modified for ZeroFG Neuron+.
+ /**
+  ******************************************************************************
+@@ -18,4 +20,5 @@
+ #include <vector>
+
++#include "xenia/base/platform.h"
+ #include "xenia/ui/vulkan/vulkan_device.h"
+
+@@ -627,4 +630,24 @@
+   // Egress-thread state, touched by the owner only after the join.
+   VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
++#if XE_PLATFORM_ANDROID
++  // Order adjacent generated requests on the same unquantized cadence.
++  // A late completion can push the first sibling past the next one's
++  // floor. Do not reserve a refresh or feed this into the logical clock.
++  struct SiblingTarget {
++    uint64_t sequence = 0;
++    uint64_t quantum_ns = 0;
++    uint64_t floor_ns = 0;
++
++    void Follow(const SiblingTarget& prior) {
++      if (sequence > 1 && sequence - 1 == prior.sequence &&
++          quantum_ns && quantum_ns == prior.quantum_ns && floor_ns &&
++          prior.floor_ns >= floor_ns && prior.floor_ns != UINT64_MAX &&
++          prior.floor_ns - floor_ns < quantum_ns / 2) {
++        floor_ns = prior.floor_ns + 1;
++      }
++    }
++  };
++  SiblingTarget sibling_target_;
++#endif  // XE_PLATFORM_ANDROID
+   // Free output: the release fence of the held image, and that image
+   // (UINT32_MAX: none held).
+diff --git a/host/presenter/zerofg_main_surface_egress.cc b/host/presenter/zerofg_main_surface_egress.cc
+--- a/host/presenter/zerofg_main_surface_egress.cc
++++ b/host/presenter/zerofg_main_surface_egress.cc
+@@ -1,2 +1,4 @@
++// SPDX-License-Identifier: Apache-2.0 OR GPL-2.0-or-later
++// From ZeroFG 1.3.0 (https://github.com/ZeroFGLabs/ZeroFG), modified for ZeroFG Neuron+.
+ /**
+  ******************************************************************************
+@@ -698,4 +700,7 @@
+   if (swapchain_ != VK_NULL_HANDLE) {
+     dfn.vkDestroySwapchainKHR(device, swapchain_, nullptr);
++#if XE_PLATFORM_ANDROID
++    sibling_target_ = {};
++#endif  // XE_PLATFORM_ANDROID
+     swapchain_ = VK_NULL_HANDLE;
+   }
+@@ -1118,4 +1123,14 @@
+     present_times.swapchainCount = 1;
+     present_times.pTimes = &present_time;
++#if XE_PLATFORM_ANDROID
++    SiblingTarget sibling;
++    if (timing_available_ && !apocalypse_guard_ && request.synthetic &&
++        !context.assigned_vsync_ns) {
++      sibling = {request.sequence_id, request.output_quantum_ns,
++                 present_time.desiredPresentTime};
++      sibling.Follow(sibling_target_);
++      present_time.desiredPresentTime = sibling.floor_ns;
++    }
++#endif  // XE_PLATFORM_ANDROID
+     VkPresentInfoKHR present_info = {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+     present_info.pNext = timing_available_ ? &present_times : nullptr;
+@@ -1129,4 +1144,10 @@
+         dfn.vkQueuePresentKHR(queue.queue(), &present_info);
+     present_ns = EgressMonotonicTimeNs();
++#if XE_PLATFORM_ANDROID
++    sibling_target_ = (present_result == VK_SUCCESS ||
++                       present_result == VK_SUBOPTIMAL_KHR)
++                          ? sibling
++                          : SiblingTarget{};
++#endif  // XE_PLATFORM_ANDROID
+     if (present_result == VK_SUCCESS ||
+         present_result == VK_SUBOPTIMAL_KHR) {

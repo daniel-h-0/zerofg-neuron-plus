@@ -10,6 +10,6 @@ Version 1.3.0, commit `2d15f6e935aae056fabb57a8fde196475fb92a77`
 
 Used under [Apache-2.0](third_party/ZeroFG/LICENSE).
 
-The [presenter patches](bench/resident/present) adapt completion polling and optionally change startup buffering and queue depth. They include context from the ZeroFG presenter. This repository does not vendor the complete host or engine.
+The [presenter patches](bench/resident/present) adapt completion polling and optionally change startup buffering and queue depth. The [separate timing experiments](bench/resident/present/link/sustain/vanilla.md) adjust clock recovery and adjacent synthetic display requests. They include context from the ZeroFG presenter. This repository does not vendor the complete host or engine.
 
 See ZeroFG’s [attribution guidance](third_party/ZeroFG/ATTRIBUTION.md), [alternative license](third_party/ZeroFG/LICENSE-GPL-2.0) and [Xenia notice](third_party/ZeroFG/host/xendroid/LICENSE-Xenia) for the portable host dependencies. These notices cover the respective upstream materials. The collaborators have yet to select a release license for the original Neuron+ code.
