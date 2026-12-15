@@ -182,6 +182,101 @@ class QualityTests(TestCase):
                         self.assertEqual(item["qmean"], "")
 
 
+class GridTests(TestCase):
+    def test_jump_bins_and_patch_windows(self):
+        h, w = 40, 80
+        ref = np.zeros((5, h, w, 3), dtype=np.uint8)
+        out = ref.copy()
+        ref[1:4, 8:, :48] = 255
+        out[1:4, 8:, 48:] = 255
+        out[1, :, 16, 1] = 255
+        out[3, 1, 32, 2] = 201
+        q = quality.grid_metrics(ref, out, 4)
+        d = out.astype(np.int64)-ref
+        y = d[..., 0]+d[..., 2]+2*d[..., 1]
+        self.assertEqual(q["temporal"], int(np.square(y[1:]-y[:-1]).sum()))
+        expected = [0]*32
+        for i in range(1, h):
+            expected[i % 32] += int(np.square(y[:, i]-y[:, i-1]).sum())
+        for j in range(1, w):
+            expected[j % 32] += int(np.square(y[:, :, j]-y[:, :, j-1]).sum())
+        self.assertEqual([q[f"grid{i}"] for i in range(32)], expected)
+        self.assertGreater(expected[16], expected[0])
+        self.assertEqual(q["patch_abs"], 255*3*32*32)
+        self.assertEqual((q["patch_t"], q["patch_x"], q["patch_y"]), (1, 32, 8))
+
+    def test_reset_at_real_and_partial_last_group(self):
+        ref = np.zeros((6, 32, 32, 3), dtype=np.uint8)
+        out = ref.copy()
+        out[[2, 4, 5]] = 255
+        q = quality.grid_metrics(ref, out, 3)
+        self.assertEqual(q["temporal"], 3*32*32*(4*255)**2)
+        self.assertEqual(q["patch_t"], 2)
+        self.assertTrue(all(q[f"grid{i}"] == 0 for i in range(32)))
+        out[3, 0, 0, 0] = 1
+        with self.assertRaisesRegex(ValueError, "real frames"):
+            quality.grid_metrics(ref, out, 3)
+
+    def test_aligned_last_column_and_large_energy(self):
+        ref = np.zeros((3, 720, 1280, 3), dtype=np.uint8)
+        out = ref.copy()
+        out[1, :, 1::2] = 255
+        ref[1, :, ::2] = 255
+        q = quality.grid_metrics(ref, out, 2)
+        self.assertEqual(q["grid0"], 39*720*(8*255)**2)
+        self.assertEqual(q["grid31"], 40*720*(8*255)**2)
+        self.assertEqual(q["temporal"], 2*720*1280*(4*255)**2)
+
+    def test_far_edge_maximum(self):
+        ref = np.zeros((3, 56, 72, 3), dtype=np.uint8)
+        out = ref.copy()
+        out[1, -32:, -32:, 0] = 33
+        q = quality.grid_metrics(ref, out, 2)
+        self.assertEqual(q["patch_abs"], 33*32*32)
+        self.assertEqual((q["patch_x"], q["patch_y"]), (40, 24))
+
+    def test_grid_is_optional(self):
+        src = np.zeros((3, 32, 32, 4), dtype=np.uint8)
+        rows = [dict(frame=0, gap=2, phase=1, abs65=0, abs66=0, large65=0, large66=0, changed=0)]
+        with patch.object(quality, "render", return_value=src[1:2, None]):
+            args = (src, None, 66, 2, 3, rows)
+            before = list(quality.replay(*args))
+            after = list(quality.replay(*args, grid=True))
+        for a, b in zip(before, after):
+            self.assertNotIn("patch_t", a)
+            self.assertEqual(a, {k: b[k] for k in a})
+            self.assertEqual((b["patch_t"], b["patch_mae"], b["temporal_rms"]), (1, 0, 0))
+
+    def test_published_grid_sums(self):
+        root = Path(__file__).resolve().parents[1] / "docs/progress/grid"
+        data = json.loads((root/"measurements.json").read_text(encoding="utf-8"))
+        count = 0
+        for run in data["scores"].values():
+            rows = run["frames_scored"]
+            count += len(rows)
+            self.assertEqual(len(rows), run["comparisons"][-1]["images"])
+            for side, result in enumerate(run["results"]):
+                raw = quality.grid_summary(result, 720, 1280, run["frames"], run["gap"])
+                # The square root can differ by a final bit between math libraries.
+                np.testing.assert_allclose(raw["grid_rms"], result["grid_rms"], rtol=1e-14)
+                self.assertAlmostEqual(raw["temporal_rms"], result["temporal_rms"], places=12)
+                self.assertEqual(raw["patch_mae"], result["patch_mae"])
+                self.assertEqual(result["rgb"], sum(r["abs"][side] for r in rows)/(len(rows)*720*1280*3))
+                self.assertEqual(result["pixels"], sum(r["changed"] for r in rows))
+                self.assertIn(result["patch_t"], [r["frame"] for r in rows])
+        self.assertEqual(count, 86)
+
+    def test_normalization(self):
+        ref = np.zeros((3, 32, 32, 3), dtype=np.uint8)
+        rgb = ref.copy()
+        rgb[1, :, 1::2] = 10
+        res = quality.grid_summary(quality.grid_metrics(ref, rgb, 2), 32, 32, 3, 2)
+        self.assertIsNone(res["grid_rms"][0])
+        self.assertTrue(np.allclose(res["grid_rms"][1:], np.sqrt(50)))
+        self.assertAlmostEqual(res["temporal_rms"], np.sqrt(50))
+        self.assertEqual(res["patch_mae"], 5)
+
+
 if __name__ == "__main__":
     import unittest
     unittest.main()

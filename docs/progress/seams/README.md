@@ -4,6 +4,8 @@
 
 Mode 66 changed the generated frames on Wheel ×4 and Heel ×4. All nine changed frames improved on average. Parts of those same frames regressed. The other 77 frames matched mode 65 exactly.
 
+For measurements inside a 32 × 32 square, see the [patch study](../grid/README.md) and [offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html). The larger crops on this page use different coordinates and can give a different result.
+
 ## Wheel, frame 18
 
 The input frames were 16 and 20. At their midpoint, mode 66 reduced the error in this 192 × 96 region. The reference is the original game frame.

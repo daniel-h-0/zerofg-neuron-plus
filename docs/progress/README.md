@@ -1,5 +1,7 @@
 # OpenMW frame comparisons
 
+[**32 × 32 patch errors**](grid/README.md) · [Offline patch viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) · [Replay commands](../../examples/clip_quality.md#grid-measurements)
+
 [**Modes 65 and 66**](seams/README.md) · [Download the mode 66 comparison](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-66-gallery/Neuron-Mode-66.html)
 
 [ZeroFG Neuron+](../../README.md) · **[Download the earlier viewer through mode 65](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)

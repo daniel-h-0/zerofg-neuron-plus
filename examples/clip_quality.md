@@ -39,6 +39,46 @@ The receipt identifies the input prefix including the closing endpoint, the exec
 * `changed` counts generated frames with any RGB difference between modes. `pixels` counts differing pixel positions across those frames.
 * `sha256` and `reference` cover all displayed RGB frames in order, including real frames. `input_sha256` covers the required RGBA source prefix. These hashes have different inputs from the [gallery stream hashes](../docs/progress/measurements.json).
 
+## Grid measurements
+
+Add `--grid` to `verify` with either a compact or traced receipt. The flag works with the existing renderer. It needs no model or GPU. For an example, run the following after the two commands above.
+
+```sh
+python3 -B examples/clip_quality.py verify build/footage input.rgba build/test.json --gap 4 --frames 20 --grid
+```
+
+[Measured examples](../docs/progress/grid/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html)
+
+Each mode gets its own measurements. Coordinates start at the top left of the full image and frame numbers start at zero.
+
+- `patch_t`, `patch_x` and `patch_y` locate the worst sampled 32 × 32 square. The search advances 16 pixels at a time and includes a final square flush with each far edge. Ties go to the earliest frame, then the first row and column. `patch_abs` is the sum of absolute RGB errors and `patch_mae` divides it by 3,072. This raw measure is independent of the optional model's `worst32` score.
+- `grid_rms` has 32 entries. For each generated frame compute the signed error in (R + 2G + B) / 4. Measure the difference in that error between adjacent columns and between adjacent rows. Assign each difference to the later coordinate modulo 32, using x for horizontal differences and y for vertical ones. Each entry gives the root mean square over its own edges. Positions 0 and 16 line up with the two motion grids. Compare with neighboring positions and check the image for a scene edge.
+- `temporal_rms` uses every consecutive pair of displayed images. Real frames have zero error. This score includes transitions into and out of them. A partial final interval stops at the last displayed image. The calculation uses fixed coordinates with no motion compensation.
+- `grid0` through `grid31` and `temporal` are integer sums of squared jumps before dividing the brightness weights by four. To recover a mean square, divide by 16 times the relevant edge count. `grid_summary` performs this conversion and takes the square root.
+
+## Compare adjacent runs
+
+Record two comparisons with `--trace`. Each file includes the full CSV from `footage score` and a checksum covering it, the renderer, the input prefix and the window settings. Keep the same resolution, input, gap and displayed length. In this example the two comparisons share mode 65.
+
+```sh
+for mode in 65 66; do
+    python3 -B examples/clip_quality.py record build/footage input.rgba "pair-$mode.json" --gap 4 --frames 21 --candidate "$mode" --trace
+done
+python3 -B examples/clip_chain.py pair-65.json pair-66.json
+python3 -B examples/clip_quality.py verify build/footage input.rgba pair-66.json --gap 4 --frames 21 --candidate 66 --grid
+```
+
+To try the chain check with the included [Wheel receipts](../docs/progress/grid/README.md#replay-checks), run the following without a renderer or source clip.
+
+```sh
+python3 -B examples/clip_chain.py docs/progress/grid/wheel4-65-trace.json docs/progress/grid/wheel4-66-trace.json
+python3 -B examples/test_clip_chain.py
+```
+
+[clip_chain.py](clip_chain.py) accepts two or more receipts in consecutive candidate order. It validates the full schedule, including any slots beyond a partial window, and compares every shared score and decision field except `changed`. That field counts differences from a different baseline in each comparison. Renderer hashes can differ between receipts. The input hash must match. This checks the saved reports. Use `verify` with the original renderer and source to regenerate images.
+
+Output totals cover only displayed generated frames. `better` and `worse` count strictly lower and higher absolute RGB error. A tied total can hide changed pixels. `best` and `worst` give the most negative and most positive change in mean error, respectively. Add `phase` to the pair's starting `frame` to locate the displayed frame. `path_changes` counts changes to the first active flag in the order cut, sheets, stripes, scroll, translation, projected, guide, valid, then other. `cut_changes` counts changed cut decisions separately.
+
 ## OpenMW windows
 
 The [mode 64 gallery](../docs/progress/README.md#mode-64-on-openmw) uses the scalar desktop build from `7ba9e61e` (GCC 13.3 on x86-64 Linux). We used that same executable and the first 21 frames of each 720p input. We checked the hash of each full 24-frame recording before extracting the window. The replay matched the saved integer scores for all 85 generated slots. The [measurements](clip-quality.json) include the renderer and input hashes, the displayed RGB hashes and the individual frame totals.

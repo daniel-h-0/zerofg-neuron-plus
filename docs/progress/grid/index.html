@@ -1,0 +1,933 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><link rel="icon" href="data:,">
+<title>ZeroFG Neuron+ · 32-pixel error measurements</title>
+<style>
+*{box-sizing:border-box}
+:root{--sea:#79e1c1;--sand:#ffb783;--muted:#b3c5ca;--line:#384649;--ink:#eff4f3}
+body{margin:0;background:#0e1416;color:var(--ink);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:970px;margin:auto;padding:16px clamp(12px,3vw,28px) 42px}
+header,nav,.group,.heading{display:flex;gap:8px;align-items:center;justify-content:space-between}
+header{color:var(--sea);font-weight:700;border-bottom:1px solid var(--line);padding-bottom:12px}
+small,.note,footer,caption{color:var(--muted);font-size:13px;font-weight:400}
+small{font:12px ui-monospace,monospace}
+h1{font-size:clamp(21px,3.4vw,30px);letter-spacing:-.035em;margin:14px 0 10px;line-height:1.25}
+h2{font-size:17px;letter-spacing:-.02em;margin:0}
+button,select{font:600 14px system-ui;min-height:43px;cursor:pointer;border:1px solid #47585c;color:inherit;background:#1d282b;border-radius:7px;padding:5px 10px}
+button[aria-pressed=true]{color:#0d201b;background:var(--sea);border-color:var(--sea)}
+button:hover,select:hover{border-color:var(--sea)}
+:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
+nav button{font-size:18px;width:44px}
+select{flex:1;min-width:0}
+#where{margin:10px 0}
+.controls{display:flex;gap:6px;margin:9px 0}
+.controls button{flex:1}
+.panel{position:relative;isolation:isolate;aspect-ratio:5/3;overflow:hidden;background:#06090a}
+.panel img{width:100%;height:100%;position:absolute;inset:0;image-rendering:pixelated}
+#box{position:absolute;top:var(--y);left:var(--x);width:20%;height:33.33333%;outline:1.5px solid white;box-shadow:0 0 0 3px #000b}
+#base{display:none}
+.error #base,.delta #base{display:block}
+.error #picture,.delta #picture{mix-blend-mode:difference}
+.delta{filter:brightness(5)}
+#thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+#thumbs button{padding:0;overflow:hidden;line-height:2}
+#thumbs img{width:100%;aspect-ratio:5/3;display:block;image-rendering:pixelated}
+#thumbs span{display:block;font-size:13px}
+.inspect{display:grid;gap:22px;grid-template-columns:1.35fr 1fr;margin-top:6px}
+aside{min-width:0}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:right}
+td,th{padding:8px 0;border-bottom:1px solid var(--line)}
+tr>:first-child{text-align:left;font-weight:500}
+th:nth-child(2),td:nth-child(2){color:var(--sand)}
+th:last-child,td:last-child{color:var(--sea)}
+#change{margin:10px 0 19px;min-height:2.7em}
+#chart{height:98px;display:flex;gap:2px;align-items:end;border-bottom:1px solid #72858a;margin:11px 0 0}
+#chart div{flex:1;display:flex;align-items:end;height:100%}
+#chart i{background:var(--sand);flex:1}
+#chart i+i{background:var(--sea)}
+#chart div.selected{outline:1px solid white;background:#ffffff19}
+#bin{width:100%;margin:8px 0;accent-color:var(--sea)}
+#readout{font:13px/1.5 ui-monospace,monospace}
+#readout b:first-child{color:var(--sand)}
+#readout b:last-child{color:var(--sea)}
+footer{margin-top:17px;border-top:1px solid var(--line);padding-top:13px}
+@media(max-width:710px){.inspect{grid-template-columns:1fr;gap:10px}.note{font-size:12px}#change{min-height:auto}select{font-size:13px;padding:4px}#thumbs span{font-size:12px}}
+</style></head>
+<body><main>
+<header>ZeroFG Neuron+ <small>OPENMW · 720p</small></header>
+<h1>32 × 32 patch errors</h1>
+<nav aria-label="Patch"><button id="prev" aria-label="Previous patch">←</button><select id="list" aria-label="Choose a patch"></select><button id="next" aria-label="Next patch">→</button></nav>
+<div id="where" class="note"></div>
+<div class="inspect">
+<section aria-label="Measured image crops">
+<div class="panel" id="stage"><img id="base" alt=""><img id="picture" alt=""><span id="box"></span></div>
+<div id="thumbs" aria-label="Select output">
+<button><img alt=""><span>Mode 65</span></button>
+<button><img alt=""><span>Mode 66</span></button>
+<button><img alt=""><span>Reference</span></button>
+</div>
+<div class="controls">
+<button id="err" aria-pressed="false">Show error</button>
+<button id="delta" aria-pressed="false">Δ ×5</button>
+<button id="mark" aria-pressed="true">Outline</button>
+</div>
+<div class="note" id="explain"></div>
+</section>
+<aside>
+<table aria-label="Mean absolute RGB error and error jumps">
+<thead><tr><th>Measurement</th><th>Mode 65</th><th>Mode 66</th></tr></thead>
+<tbody id="scores"></tbody>
+</table>
+<p id="change" aria-live="polite"></p>
+<h2>Error jumps at pixel boundaries</h2>
+<div class="note">Across the whole clip, grouped by position in a 32-pixel grid. Select a position to see its values.</div>
+<div id="chart" aria-hidden="true"></div>
+<div class="group note"><span>0</span><span>16</span><span>31</span></div>
+<input type="range" min="0" max="31" step="1" id="bin" value="0" aria-label="Grid position">
+<div id="readout"></div>
+</aside>
+</div>
+<footer>
+The white outline marks the measured square. The reference is the original withheld frame. “Show error” displays the absolute channel difference from that frame at 1× intensity. Δ ×5 compares the two modes directly. Black indicates agreement.
+The first three rows use mean absolute RGB error out of 255. The clip row covers generated frames only.
+The jump scores measure how much signed brightness error changes between neighboring pixels or successive frames, using the root mean square. The time score includes the original endpoints. Lower values mean smaller errors or jumps.
+Positions 0 and 16 coincide with boundaries of the two motion grids. Scene edges can also produce peaks. Each plot starts at zero and scales to the larger peak for that clip.
+<br><br>Desktop replay · mode-66-gallery · measurements ba8ce314 · frame numbers start at zero
+</footer>
+</main>
+<script>
+const crops=[
+  {
+    "key": "wheel4",
+    "kind": "gain",
+    "frame": 18,
+    "x": 704,
+    "y": 336,
+    "left": 640,
+    "top": 304,
+    "files": [
+      "wheel4-gain-65.png",
+      "wheel4-gain-66.png",
+      "wheel4-gain-ref.png"
+    ],
+    "sums": [
+      91846,
+      85824
+    ],
+    "route": "Local blend",
+    "frame_abs": [
+      55099351,
+      55061851
+    ],
+    "changed_pixels": 407,
+    "scene": "Wheel ×4",
+    "selection": "Largest gain"
+  },
+  {
+    "key": "wheel4",
+    "kind": "loss",
+    "frame": 2,
+    "x": 560,
+    "y": 368,
+    "left": 496,
+    "top": 336,
+    "files": [
+      "wheel4-loss-65.png",
+      "wheel4-loss-66.png",
+      "wheel4-loss-ref.png"
+    ],
+    "sums": [
+      355909,
+      367850
+    ],
+    "route": "Local blend",
+    "frame_abs": [
+      56831258,
+      56806326
+    ],
+    "changed_pixels": 658,
+    "scene": "Wheel ×4",
+    "selection": "Largest loss"
+  },
+  {
+    "key": "wheel4",
+    "kind": "worst65",
+    "frame": 10,
+    "x": 256,
+    "y": 208,
+    "left": 192,
+    "top": 176,
+    "files": [
+      "wheel4-worst65-65.png",
+      "wheel4-worst65-66.png",
+      "wheel4-worst65-ref.png"
+    ],
+    "sums": [
+      636528,
+      636528
+    ],
+    "route": "Scene cut",
+    "frame_abs": [
+      128669919,
+      128669919
+    ],
+    "changed_pixels": 0,
+    "scene": "Wheel ×4",
+    "selection": "Worst in both"
+  },
+  {
+    "key": "heel4",
+    "kind": "gain",
+    "frame": 2,
+    "x": 464,
+    "y": 416,
+    "left": 400,
+    "top": 384,
+    "files": [
+      "heel4-gain-65.png",
+      "heel4-gain-66.png",
+      "heel4-gain-ref.png"
+    ],
+    "sums": [
+      215189,
+      211686
+    ],
+    "route": "Local blend",
+    "frame_abs": [
+      47766957,
+      47730687
+    ],
+    "changed_pixels": 274,
+    "scene": "Heel ×4",
+    "selection": "Largest gain"
+  },
+  {
+    "key": "heel4",
+    "kind": "loss",
+    "frame": 1,
+    "x": 64,
+    "y": 576,
+    "left": 0,
+    "top": 544,
+    "files": [
+      "heel4-loss-65.png",
+      "heel4-loss-66.png",
+      "heel4-loss-ref.png"
+    ],
+    "sums": [
+      203647,
+      206841
+    ],
+    "route": "Local blend",
+    "frame_abs": [
+      41876412,
+      41844165
+    ],
+    "changed_pixels": 384,
+    "scene": "Heel ×4",
+    "selection": "Largest loss"
+  },
+  {
+    "key": "heel4",
+    "kind": "worst65",
+    "frame": 17,
+    "x": 320,
+    "y": 256,
+    "left": 256,
+    "top": 224,
+    "files": [
+      "heel4-worst65-65.png",
+      "heel4-worst65-66.png",
+      "heel4-worst65-ref.png"
+    ],
+    "sums": [
+      598598,
+      598598
+    ],
+    "route": "Camera guide",
+    "frame_abs": [
+      41985629,
+      41985629
+    ],
+    "changed_pixels": 0,
+    "scene": "Heel ×4",
+    "selection": "Worst in both"
+  },
+  {
+    "key": "drum4",
+    "kind": "worst65",
+    "frame": 11,
+    "x": 16,
+    "y": 32,
+    "left": 0,
+    "top": 0,
+    "files": [
+      "drum4-worst65-65.png",
+      "drum4-worst65-66.png",
+      "drum4-worst65-ref.png"
+    ],
+    "sums": [
+      336005,
+      336005
+    ],
+    "route": "Camera projection",
+    "frame_abs": [
+      4533214,
+      4533214
+    ],
+    "changed_pixels": 0,
+    "scene": "Drum ×4",
+    "selection": "Worst in both"
+  },
+  {
+    "key": "dive4",
+    "kind": "worst65",
+    "frame": 17,
+    "x": 1248,
+    "y": 128,
+    "left": 1120,
+    "top": 96,
+    "files": [
+      "dive4-worst65-65.png",
+      "dive4-worst65-66.png",
+      "dive4-worst65-ref.png"
+    ],
+    "sums": [
+      199159,
+      199159
+    ],
+    "route": "Camera guide",
+    "frame_abs": [
+      17063671,
+      17063671
+    ],
+    "changed_pixels": 0,
+    "scene": "Dive ×4",
+    "selection": "Worst in both"
+  },
+  {
+    "key": "skiff4",
+    "kind": "worst65",
+    "frame": 19,
+    "x": 208,
+    "y": 288,
+    "left": 144,
+    "top": 256,
+    "files": [
+      "skiff4-worst65-65.png",
+      "skiff4-worst65-66.png",
+      "skiff4-worst65-ref.png"
+    ],
+    "sums": [
+      41647,
+      41647
+    ],
+    "route": "Camera projection",
+    "frame_abs": [
+      2559788,
+      2559788
+    ],
+    "changed_pixels": 0,
+    "scene": "Skiff ×4",
+    "selection": "Worst in both"
+  },
+  {
+    "key": "wheel2",
+    "kind": "worst65",
+    "frame": 13,
+    "x": 1248,
+    "y": 64,
+    "left": 1120,
+    "top": 32,
+    "files": [
+      "wheel2-worst65-65.png",
+      "wheel2-worst65-66.png",
+      "wheel2-worst65-ref.png"
+    ],
+    "sums": [
+      322139,
+      322139
+    ],
+    "route": "Camera projection",
+    "frame_abs": [
+      13026499,
+      13026499
+    ],
+    "changed_pixels": 0,
+    "scene": "Wheel ×2",
+    "selection": "Worst in both"
+  }
+];
+const scores={
+  "wheel4": [
+    {
+      "mode": 65,
+      "temporal_rms": 50.04247200570734,
+      "grid_rms": [
+        13.635150768856573,
+        13.558002548050679,
+        13.186392936536508,
+        13.184543797762034,
+        13.170191919081496,
+        13.038175447578219,
+        13.07676106859857,
+        13.103434595991388,
+        13.02010082188644,
+        13.048815020762811,
+        13.033352272098053,
+        13.080098068731647,
+        13.268162017083762,
+        13.360722045865705,
+        13.480603914711471,
+        13.629251175117318,
+        13.47276140927397,
+        13.530469907385958,
+        13.361077224984834,
+        13.511821966898784,
+        13.612034277688485,
+        13.70599079372376,
+        13.537103232087672,
+        13.635952173728933,
+        13.613796615545676,
+        13.405858869345625,
+        13.264430322269577,
+        13.33717614186521,
+        13.405810027003328,
+        13.410239100883343,
+        13.3707770392797,
+        13.77077875147835
+      ],
+      "rgb": 26.673859133873457,
+      "patch_mae": 207.203125
+    },
+    {
+      "mode": 66,
+      "temporal_rms": 50.042050684031125,
+      "grid_rms": [
+        13.64269010939751,
+        13.529588024155258,
+        13.178275085823538,
+        13.184577730966975,
+        13.15785820828564,
+        13.032833120779038,
+        13.073445639845994,
+        13.1013764157853,
+        13.0168579499155,
+        13.046627995786482,
+        13.029455257158906,
+        13.07681245765841,
+        13.264335938406594,
+        13.352833387852385,
+        13.47457417812184,
+        13.60991732059542,
+        13.472090110014488,
+        13.512059583358225,
+        13.358469219627557,
+        13.504880321052648,
+        13.608088186077286,
+        13.700997470262024,
+        13.53521881749608,
+        13.63369958205242,
+        13.610324289262733,
+        13.404256779354908,
+        13.258902147057581,
+        13.334030733421764,
+        13.396280917428403,
+        13.411036787946156,
+        13.363972275819831,
+        13.748012007291154
+      ],
+      "rgb": 26.667620852623457,
+      "patch_mae": 207.203125
+    }
+  ],
+  "heel4": [
+    {
+      "mode": 65,
+      "temporal_rms": 29.97882755257227,
+      "grid_rms": [
+        14.320639916247965,
+        10.213371516417672,
+        9.74901169104015,
+        9.61989077561687,
+        9.53243517071492,
+        9.661267133881122,
+        9.548231906667231,
+        9.51948490984244,
+        9.861883379459732,
+        9.76546541811004,
+        9.670049041852923,
+        9.750369635703693,
+        9.871176669932291,
+        9.710484604842053,
+        9.577605437315174,
+        10.083133699076512,
+        10.292516722634993,
+        9.973326368460317,
+        9.704393272415208,
+        9.601691595383622,
+        9.795263288523836,
+        9.621700894415278,
+        9.809989719219816,
+        9.77901851018746,
+        9.931710920966731,
+        9.779718330555333,
+        9.701667196076507,
+        9.845688642998462,
+        9.807144652993202,
+        9.807777298542433,
+        9.717994411359449,
+        10.176058308691832
+      ],
+      "rgb": 13.528255111882716,
+      "patch_mae": 194.85611979166666
+    },
+    {
+      "mode": 66,
+      "temporal_rms": 29.976194136201176,
+      "grid_rms": [
+        14.324311450471505,
+        10.204303650950479,
+        9.745904926273377,
+        9.619544555148597,
+        9.529678956121957,
+        9.660335326037739,
+        9.547765194658892,
+        9.518642640677552,
+        9.860765676855925,
+        9.76390454625219,
+        9.66925245124401,
+        9.749051861860346,
+        9.869941665647652,
+        9.706880612296763,
+        9.574684518014445,
+        10.076215256559387,
+        10.292356408324503,
+        9.967331689988972,
+        9.703418851886438,
+        9.599160947100673,
+        9.794506989034195,
+        9.620889524603019,
+        9.809564704461215,
+        9.778901800642808,
+        9.93124936654856,
+        9.77911015560175,
+        9.700802004477753,
+        9.84433930523057,
+        9.803611126791552,
+        9.807505747786259,
+        9.714124209997104,
+        10.167808663201232
+      ],
+      "rgb": 13.526150125385803,
+      "patch_mae": 194.85611979166666
+    }
+  ],
+  "drum4": [
+    {
+      "mode": 65,
+      "temporal_rms": 7.004022867669527,
+      "grid_rms": [
+        7.19625641697952,
+        6.885537924666397,
+        6.736283456729634,
+        6.704803124960687,
+        6.675804084623968,
+        6.59317082721027,
+        6.684696428228337,
+        6.840690012672218,
+        7.117054442837127,
+        6.949370871439666,
+        6.754370961547423,
+        6.6711192830832715,
+        6.642069221858686,
+        6.672888170898959,
+        6.787581598101997,
+        6.9475071993011035,
+        7.291086881711578,
+        7.03449702907963,
+        6.882251947477855,
+        6.752179507939923,
+        6.821354591820125,
+        6.773879426804192,
+        6.762055315361963,
+        6.8767712914404795,
+        7.289353898534207,
+        6.90724326940554,
+        6.725120607915611,
+        6.771756923467081,
+        6.637213959254109,
+        6.616362144330506,
+        6.804945171868384,
+        6.887501332910072
+      ],
+      "rgb": 1.316910373263889,
+      "patch_mae": 109.37662760416667
+    },
+    {
+      "mode": 66,
+      "temporal_rms": 7.004022867669527,
+      "grid_rms": [
+        7.19625641697952,
+        6.885537924666397,
+        6.736283456729634,
+        6.704803124960687,
+        6.675804084623968,
+        6.59317082721027,
+        6.684696428228337,
+        6.840690012672218,
+        7.117054442837127,
+        6.949370871439666,
+        6.754370961547423,
+        6.6711192830832715,
+        6.642069221858686,
+        6.672888170898959,
+        6.787581598101997,
+        6.9475071993011035,
+        7.291086881711578,
+        7.03449702907963,
+        6.882251947477855,
+        6.752179507939923,
+        6.821354591820125,
+        6.773879426804192,
+        6.762055315361963,
+        6.8767712914404795,
+        7.289353898534207,
+        6.90724326940554,
+        6.725120607915611,
+        6.771756923467081,
+        6.637213959254109,
+        6.616362144330506,
+        6.804945171868384,
+        6.887501332910072
+      ],
+      "rgb": 1.316910373263889,
+      "patch_mae": 109.37662760416667
+    }
+  ],
+  "dive4": [
+    {
+      "mode": 65,
+      "temporal_rms": 8.81421543595097,
+      "grid_rms": [
+        5.04303364940657,
+        3.267234851500981,
+        3.120491906301626,
+        3.1753184463258046,
+        3.117432653117977,
+        3.0875971927317556,
+        3.4198439234135,
+        3.4306445543294313,
+        3.854065660492127,
+        3.3118030812765618,
+        3.200480286043848,
+        3.252290958266295,
+        3.1346475735512724,
+        3.2013704711846294,
+        3.284993275165116,
+        3.313779568760458,
+        3.420487791303182,
+        3.3526698119175777,
+        3.201925685542952,
+        3.1544364528717317,
+        3.1581525396530847,
+        3.218472952696329,
+        3.294432355017129,
+        3.187395889006219,
+        3.238424301468792,
+        3.184335321752777,
+        3.120187317033301,
+        3.129766963420496,
+        3.081338005177874,
+        3.1591986750031067,
+        3.4189737403592204,
+        3.412431092906386
+      ],
+      "rgb": 4.314653428819445,
+      "patch_mae": 64.83040364583333
+    },
+    {
+      "mode": 66,
+      "temporal_rms": 8.81421543595097,
+      "grid_rms": [
+        5.04303364940657,
+        3.267234851500981,
+        3.120491906301626,
+        3.1753184463258046,
+        3.117432653117977,
+        3.0875971927317556,
+        3.4198439234135,
+        3.4306445543294313,
+        3.854065660492127,
+        3.3118030812765618,
+        3.200480286043848,
+        3.252290958266295,
+        3.1346475735512724,
+        3.2013704711846294,
+        3.284993275165116,
+        3.313779568760458,
+        3.420487791303182,
+        3.3526698119175777,
+        3.201925685542952,
+        3.1544364528717317,
+        3.1581525396530847,
+        3.218472952696329,
+        3.294432355017129,
+        3.187395889006219,
+        3.238424301468792,
+        3.184335321752777,
+        3.120187317033301,
+        3.129766963420496,
+        3.081338005177874,
+        3.1591986750031067,
+        3.4189737403592204,
+        3.412431092906386
+      ],
+      "rgb": 4.314653428819445,
+      "patch_mae": 64.83040364583333
+    }
+  ],
+  "skiff4": [
+    {
+      "mode": 65,
+      "temporal_rms": 5.263700103317938,
+      "grid_rms": [
+        5.866774106921565,
+        5.656191867226007,
+        5.599757629930531,
+        5.715727160514507,
+        5.821508027552488,
+        5.841688174444921,
+        5.79436575914135,
+        5.7881681703355925,
+        5.6836314166221,
+        5.572867179524211,
+        5.585753923345561,
+        5.6299256071999135,
+        5.70270049288191,
+        5.781598698770246,
+        5.666558873425983,
+        5.7664874630403125,
+        5.7958400394283185,
+        5.734100412222756,
+        5.6000742867054765,
+        5.769702887730638,
+        5.842595465423646,
+        5.881325068825217,
+        5.872306787662491,
+        5.857901528214316,
+        5.663975760507216,
+        5.576276245921944,
+        5.526431212596927,
+        5.663218265734698,
+        5.613894135519249,
+        5.686615254063951,
+        5.798261223530045,
+        5.896910437884382
+      ],
+      "rgb": 0.9424198254243827,
+      "patch_mae": 13.556966145833334
+    },
+    {
+      "mode": 66,
+      "temporal_rms": 5.263700103317938,
+      "grid_rms": [
+        5.866774106921565,
+        5.656191867226007,
+        5.599757629930531,
+        5.715727160514507,
+        5.821508027552488,
+        5.841688174444921,
+        5.79436575914135,
+        5.7881681703355925,
+        5.6836314166221,
+        5.572867179524211,
+        5.585753923345561,
+        5.6299256071999135,
+        5.70270049288191,
+        5.781598698770246,
+        5.666558873425983,
+        5.7664874630403125,
+        5.7958400394283185,
+        5.734100412222756,
+        5.6000742867054765,
+        5.769702887730638,
+        5.842595465423646,
+        5.881325068825217,
+        5.872306787662491,
+        5.857901528214316,
+        5.663975760507216,
+        5.576276245921944,
+        5.526431212596927,
+        5.663218265734698,
+        5.613894135519249,
+        5.686615254063951,
+        5.798261223530045,
+        5.896910437884382
+      ],
+      "rgb": 0.9424198254243827,
+      "patch_mae": 13.556966145833334
+    }
+  ],
+  "wheel2": [
+    {
+      "mode": 65,
+      "temporal_rms": 8.108299582868925,
+      "grid_rms": [
+        7.2644872606419,
+        6.924533889036834,
+        6.767353856179977,
+        6.647394706341677,
+        6.578193254579798,
+        6.622072555658941,
+        6.618344037268073,
+        6.7453648838195095,
+        7.133743418014464,
+        6.897095353405467,
+        6.612450437786023,
+        6.563361678420556,
+        6.522796802130059,
+        6.518536384309187,
+        6.587915091563688,
+        6.844213412149727,
+        7.248579729670421,
+        6.9356648417289595,
+        6.740572871403719,
+        6.738727759175062,
+        6.770289403029421,
+        6.775260130946588,
+        6.861766553503114,
+        7.0818011859652135,
+        7.400719752192026,
+        6.980169201805481,
+        6.74424875811139,
+        6.636047470702766,
+        6.749156903436726,
+        6.756081776897287,
+        6.7574710444343555,
+        7.074834204105218
+      ],
+      "rgb": 2.6228950310395622,
+      "patch_mae": 104.86295572916667
+    },
+    {
+      "mode": 66,
+      "temporal_rms": 8.108299582868925,
+      "grid_rms": [
+        7.2644872606419,
+        6.924533889036834,
+        6.767353856179977,
+        6.647394706341677,
+        6.578193254579798,
+        6.622072555658941,
+        6.618344037268073,
+        6.7453648838195095,
+        7.133743418014464,
+        6.897095353405467,
+        6.612450437786023,
+        6.563361678420556,
+        6.522796802130059,
+        6.518536384309187,
+        6.587915091563688,
+        6.844213412149727,
+        7.248579729670421,
+        6.9356648417289595,
+        6.740572871403719,
+        6.738727759175062,
+        6.770289403029421,
+        6.775260130946588,
+        6.861766553503114,
+        7.0818011859652135,
+        7.400719752192026,
+        6.980169201805481,
+        6.74424875811139,
+        6.636047470702766,
+        6.749156903436726,
+        6.756081776897287,
+        6.7574710444343555,
+        7.074834204105218
+      ],
+      "rgb": 2.6228950310395622,
+      "patch_mae": 104.86295572916667
+    }
+  ]
+};
+const $=id=>document.getElementById(id), choices=[...document.querySelectorAll('#thumbs button')];
+const list=$('list'),slider=$('bin'),stage=$('stage');
+let selected=1,error=false,deltaView=false;
+const active=(el,on)=>el.setAttribute('aria-pressed',String(on));
+function image(){
+ const r=crops[list.selectedIndex];
+ $('picture').src=r.files[deltaView?1:selected];
+ $('picture').alt=r.scene+', frame '+r.frame+', '+(deltaView?'mode difference':choices[selected].textContent);
+ $('base').src=r.files[deltaView?0:2];
+ choices.forEach((b,i)=>active(b,!deltaView&&i===selected));
+ stage.classList.toggle('error',error);
+ stage.classList.toggle('delta',deltaView);
+ active($('delta'),deltaView);
+ active($('err'),error);
+ $('explain').textContent=deltaView?'Mode 65 vs 66, amplified 5×. '+r.changed_pixels+' of 1,024 pixels changed inside the square.':error?'Absolute difference between '+choices[selected].textContent+' and the reference.':'Select a thumbnail to view that crop at full width.';
+}
+function read(){
+ const pos=Number(slider.value),pair=scores[crops[list.selectedIndex].key];
+ [...$('chart').children].forEach((d,i)=>d.classList.toggle('selected',i===pos));
+ const label='Position '+pos+' · ';
+ $('readout').replaceChildren(label);
+ pair.forEach((r,i)=>{
+   const el=document.createElement('b');
+   el.textContent=r.mode+' / '+r.grid_rms[pos].toFixed(4);
+   if(i)$('readout').append('  ');
+   $('readout').append(el);
+ });
+}
+function load(index){
+ list.selectedIndex=(index+crops.length)%crops.length;
+ const r=crops[list.selectedIndex], pair=scores[r.key],delta=(r.sums[1]-r.sums[0])/3072;
+ $('where').textContent=r.route+' · Frame '+r.frame+' · Top left ('+r.x+', '+r.y+')';
+ stage.style.setProperty('--x',(r.x-r.left)*100/160+'%');
+ stage.style.setProperty('--y',(r.y-r.top)*100/96+'%');
+ choices.forEach((b,i)=>b.firstElementChild.src=r.files[i]);
+ image();
+ $('scores').replaceChildren();
+ for(const [name,values] of [
+  ['Outlined patch',r.sums.map(x=>x/3072)],
+  ['Full frame',r.frame_abs.map(x=>x/(1280*720*3))],
+  ['Full clip',pair.map(v=>v.rgb)],
+  ['Time jump',pair.map(v=>v.temporal_rms)],
+  ['Grid position 0',pair.map(v=>v.grid_rms[0])],
+  ['Grid position 16',pair.map(v=>v.grid_rms[16])]]){
+  const row=$('scores').insertRow();
+  row.insertCell().textContent=name;
+  values.forEach(v=>row.insertCell().textContent=v.toFixed(4));
+ }
+ $('change').textContent=delta===0?'Both modes have the same mean error in this patch.':'Patch error '+(delta<0?'fell':'rose')+' by '+Math.abs(delta).toFixed(4)+' levels in mode 66.';
+ const max=Math.max(1,...pair.flatMap(r=>r.grid_rms));
+ $('chart').replaceChildren();
+ for(let k=0;k<32;k++){
+   const col=document.createElement('div');
+   for(const v of pair){
+     const bar=document.createElement('i');
+     bar.style.height=(100*v.grid_rms[k]/max)+'%';
+     col.append(bar);
+   }
+   $('chart').append(col);
+ }
+ read();
+}
+choices.forEach((b,i)=>b.onclick=()=>{selected=i;deltaView=false;if(i===2)error=false;image()});
+$('err').onclick=()=>{if(selected===2)selected=1;deltaView=false;error=!error;image()};
+$('delta').onclick=()=>{deltaView=!deltaView;error=false;image()};
+$('mark').onclick=()=>{$('box').hidden=!$('box').hidden;active($('mark'),!$('box').hidden)};
+crops.forEach((r,i)=>list.add(new Option((i+1)+' / '+crops.length+'  '+r.scene+' · '+r.selection,i)));
+list.onchange=()=>load(list.selectedIndex);
+$('prev').onclick=()=>load(list.selectedIndex-1);
+$('next').onclick=()=>load(list.selectedIndex+1);
+$('chart').onclick=event=>{
+ const rect=$('chart').getBoundingClientRect();
+ slider.value=Math.floor((event.clientX-rect.left)*32/rect.width);
+ read();
+};
+slider.oninput=read;
+load(0);
+</script></body></html>

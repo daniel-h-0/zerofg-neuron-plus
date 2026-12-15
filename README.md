@@ -4,6 +4,12 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+## 32 × 32 patch errors
+
+[**Download the patch viewer**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) · [Six OpenMW replays](docs/progress/grid/README.md) · [Check a recording](examples/clip_quality.md#grid-measurements)
+
+On Wheel ×4, mode 66 improved frame 2 overall but increased the error in one square from 115.86 to 119.74. The viewer marks that square, shows the withheld frame and reports which rendering path ran. Across these six replays the worst sampled square in each clip stayed unchanged.
+
 ## Mode 66 local motion
 
 [**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-66-gallery/Neuron-Mode-66.html) · [Results and regressions](docs/progress/seams/README.md) · [Blend weights](docs/algorithm.md#mode-66-local-motion)

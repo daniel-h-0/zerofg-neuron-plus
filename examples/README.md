@@ -6,6 +6,8 @@ The desktop example runs the scalar C++ renderer on a 48-pixel skyline pan behin
 
 [Short clip verification](clip_quality.md) checks the frame order, real endpoints and per-frame scores of two adjacent modes. The [OpenMW results](clip_quality.md#openmw-windows) cover six 20-frame windows.
 
+[Grid measurements](clip_quality.md#grid-measurements) locate the worst sampled 32 × 32 region and measure changes in brightness error over space and time. [Compare adjacent runs](clip_quality.md#compare-adjacent-runs) checks whether the shared mode produced the same scores in both. Try the [offline patch viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) without a recording.
+
 ## Build and run
 
 From the repository root on Linux or WSL, use a C++17 compiler.
