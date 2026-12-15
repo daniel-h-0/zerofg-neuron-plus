@@ -107,7 +107,8 @@ struct Project {
             k=2.f/W*q;
             du=(u*s+x*a-v*r-y*b)/W-k*u;
             dv=(v*s+y*a+u*r+x*b)/W-k*v;
-            theta2=4.f/(W*W)*(h[4]*h[0]+h[5]*h[1]+h[3]*h[3]);
+            theta2=model.twist? 2.f/(W*W)*r*(r+h[4]*y-h[5]*x):
+                               4.f/(W*W)*(h[4]*h[0]+h[5]*h[1]+h[3]*h[3]);
         }
         static float multiply(float t,float k,float theta2){
             // tan(t*theta) / (t*tan(theta)) to second order.
@@ -118,7 +119,12 @@ struct Project {
         float rate(float t)const{return multiply(t,k,theta2);}
         Offset travel(int base,View::Model::Interval t)const{
             float den=1-k*t.along;
-            float r=16*t.along/(den>.25f?den:.25f);
+            if(model.twist)den+=theta2*t.along*t.across;
+            // With k <= 144, a visible ray keeps at least
+            // 1/sqrt(1+144*(1+(H/W)^2)) > 1/16 of its original
+            // depth. The ordinary .25 floor can clip these rays.
+            float floor=model.twist?.0625f:.25f;
+            float r=16*t.along/(den>floor?den:floor);
             return {base,nearest(r*(u+t.across*du)),nearest(r*(v+t.across*dv))};
         }
         Offset tap(int base,float t)const{
@@ -127,7 +133,18 @@ struct Project {
                 model.at(x+t*u/W,y+t*v/W,a,b);
                 return {base,nearest(t*16*a),nearest(t*16*b)};
             }
-            if(model.rotation.bend)return travel(base,model.rotation.at(t));
+            if(model.rotation.bend){
+                auto p=travel(base,model.rotation.at(t));
+                // A guide can look behind the edge of a very wide lens.
+                // These displacements already miss the entire image.
+                // Keep their direction in the signed Q4 pair record.
+                if(model.twist && t==-1){
+                    static_assert(W+32<2048 && H+32<2048);
+                    auto clip=[](int n){return low(32767,high(-32768,n));};
+                    return {base,clip(16*(p.x-base)+p.fx),clip(16*p.y+p.fy)};
+                }
+                return p;
+            }
             float r=rate(t);
             return {base,nearest(r*(u+t*du)),nearest(r*(v+t*dv))};
         }

@@ -23,6 +23,9 @@ run 720 adaptive/check_capture "$out/capture"
 for height in 720 1080; do
     run "$height" adaptive/check_sheets
     run "$height" adaptive/check_view
+    run "$height" adaptive/check_bank
+    run "$height" adaptive/check_change
+    run "$height" adaptive/check_junction
     run "$height" adaptive/check_scroll
     run "$height" adaptive/check_translation
     run "$height" adaptive/check_bands

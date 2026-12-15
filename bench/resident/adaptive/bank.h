@@ -1,0 +1,490 @@
+#pragma once
+#include "turn.h"
+
+namespace zr::adaptive {
+// Fallback for a turn with a rolled camera. The three components of
+// the Cayley vector are encoded in x, y and r. k is the squared ratio
+// of half-width to focal length. It is fitted from this pair alone.
+// A plausible seed is only a proposal. The full-image checks still
+// decide whether it can guide synthesis.
+struct Bank {
+    static constexpr int jobs=View::jobs;
+    static float mag(float v){return View::absf(v);}
+    // A reliable short-range field explains much of a pair.
+    // Measure reliability relative to local contrast, never raw
+    // SAD alone. Count pairs on a coarse grid and remove the known
+    // regularization penalty from the bidirectional matching cost.
+    static bool local(const Job& j,const Eighth& a,const Eighth& b){
+        constexpr int extent=3*W/80;
+        int n=0,sx=0,sy=0,su=0,sv=0,cross=0,radius=0,energy=0;
+        for(int y=1;y<ny-1;y+=2)for(int x=1;x<nx-1;x+=2){
+            auto m=j.s->coarse[y][x];
+            int u=diff(m.x,0),v=diff(m.y,0);
+            if(high(u,v)>extent)continue;
+            int cost=m.cost-(u||v?32+(u+v)/2:0);
+            // An unchanged HUD can be high contrast even when the
+            // background is turning. It casts no vote either way.
+            if(!u && !v && !cost)continue;
+            int i=128+4*x,r=4*y;
+            int contrast=diff(a.y[r][i],a.y[r+4][i+4])+diff(b.y[r][i],b.y[r+4][i+4]);
+            if(5*cost>=64*contrast)continue;
+            // A shallow roll can also give many short matches. Retain
+            // their cross moment so a turn never counts as translation.
+            int dx=2*x-nx,dy=2*y-ny;
+            ++n;sx+=dx;sy+=dy;su+=m.x;sv+=m.y;
+            cross+=dx*m.y-dy*m.x;
+            radius+=dx*dx+dy*dy;energy+=u*u+v*v;
+        }
+        if(3*n<((ny-1)/2)*((nx-1)/2))return false;
+        // Subtract the mean position and displacement. In these units
+        // (16 pixels per position step), slope 1/5 is about 0.72 degrees.
+        // Ignore a weak fit to unrelated moving objects.
+        float spin=mag(float(n)*cross-float(sx)*sv+float(sy)*su);
+        float area=float(n)*radius-float(sx)*sx-float(sy)*sy;
+        float power=float(n)*energy-float(su)*su-float(sv)*sv;
+        return 5*spin<area || 25*spin*spin<area*power;
+    }
+    // A gross change of luminance distribution is a poor bet for
+    // the additional photometric solve. This only limits the retry.
+    // It never forces an edit or changes an accepted fit.
+    static bool comparable(const Eighth& a,const Eighth& b){
+        int counts[16]{};
+        constexpr int dy=H/180,dx=H/120;
+        int n=0;
+        for(int y=dy/2;y<eh;y+=dy)for(int x=dx/2;x<ew;x+=dx){
+            counts[a.y[y][128+x]>>4]++;
+            counts[b.y[y][128+x]>>4]--;
+            n++;
+        }
+        int mass=0;
+        for(int z:counts)if(z>0)mass+=z;
+        return 5*mass<=2*n;
+    }
+    float x=0,y=0,r=0,k=0;
+    float momentum()const{return (k*(x*x+y*y)+r*r)*(1.f/(W*W));}
+    View::Twist axes()const{return {x/W,y/W,r/W,x*(k/W),y*(k/W)};}
+    struct Eq {
+        float h[4][5]{};
+        float residual=0;
+        int reference=0,count=0;
+        void add(float a,float b,float c,float d,float z,float weight){
+            float j[]={a,b,c,d,z};
+            for(int i=0;i<4;i++){
+                float w=weight*j[i];
+                for(int t=i;t<5;t++)h[i][t]+=w*j[t];
+            }
+        }
+        void merge(const Eq& m){
+            residual+=m.residual;reference+=m.reference;count+=m.count;
+            for(int i=0;i<4;i++)for(int t=i;t<5;t++)h[i][t]+=m.h[i][t];
+        }
+        bool solve(float* delta){
+            for(int i=0;i<4;i++){
+                h[i][i]+=.05f;
+                if(!(h[i][i]>.001f))return false;
+                float s=1.f/h[i][i];
+                for(int j=i+1;j<4;j++){
+                    float gain=h[i][j]*s;
+                    for(int t=j;t<5;t++)h[j][t]-=gain*h[i][t];
+                }
+            }
+            for(int i=3;i>=0;i--){
+                float z=h[i][4];
+                for(int t=i+1;t<4;t++)z-=h[i][t]*delta[t];
+                delta[i]=z/h[i][i];
+                if(!(mag(delta[i])<W/3))return false;
+            }
+            return true;
+        }
+    };
+    struct Fit {
+        const Job& j;
+        Bank& model;
+        const Eighth* levels;
+        int iteration=0;
+        Eq part[jobs]{};
+    };
+    static constexpr int early=6;
+    template<class Plane>
+    static View::Tap fetch(const Plane& g,float x,float y){
+        int u=int(x),v=int(y);
+        auto a=g.row(v)+u,b=g.row(v+1)+u;
+        float fx=x-u,fy=y-v;
+        float du=float(a[1]-a[0]),dv=float(b[0]-a[0]),d=float(b[1]-b[0])-du;
+        return {a[0]+fx*du+fy*(dv+fx*d),du+fy*d,dv+fx*d};
+    }
+    template<bool coarse>
+    static void update(void* ptr,int slot,int){
+        auto& t=*static_cast<Fit*>(ptr);
+        const auto& planes=[&](){
+            if constexpr(coarse)return t.levels;
+            else return t.j.s->g;
+        }();
+        auto a=t.model.axes();
+        float k=t.model.k;
+        auto& p=planes[t.j.src&1];
+        auto& q=planes[1-(t.j.src&1)];
+        auto& e=t.part[slot];e={};
+        int it=t.iteration;
+        constexpr int step=(coarse?7:13)*(H/360)/2;
+        constexpr int block=coarse?8:4,sw=W/block,sh=H/block;
+        constexpr float unit=.5f/block;
+        float scale=coarse?1.f/400:it<early+2?1.f/100:1.f/25;
+        for(int j=2+it*3%step+slot*step;j<sh-2;j+=step*jobs)for(int i=2+it*5%step;i<sw-2;i+=step){
+            int ox=it<2?0:(block/2)*((i/step+j/step)&1),oy=it<2?0:(block/2)*(i/step&1);
+            float x=View::coord(block*i+block/2+ox-W/2),y=View::coord(block*j+block/2+oy-H/2);
+            if(it<7 && x*x+y*y>(0.28f+it*0.086f)*(0.28f+it*0.086f))continue;
+            auto d=a.at(x,y);
+            float dx=d.u*(W*unit),dy=d.v*(W*unit);
+            float u=i+(1.f/block)*ox,v=j+(1.f/block)*oy;
+            if(!(mag(dx)<u && mag(dy)<v && mag(dx)<(sw-1)-u && mag(dy)<(sh-1)-v))continue;
+            auto l=fetch(p,u-dx,v-dy),m=fetch(q,u+dx,v+dy);
+            float z=l.value-m.value,w=1/(1+scale*z*z);
+            if(it>=4 && it<=6){
+                e.residual+=mag(z);
+                e.reference+=diff(p.row(j)[i],q.row(j)[i]);++e.count;
+            }
+            float gx=unit*(l.dx+m.dx),gy=unit*(l.dy+m.dy);
+            // Implicit differentiation of the symmetric endpoints.
+            float b=a.r*d.h;
+            float sx=(gx+b*gy)*d.inv,sy=(gy-b*gx)*d.inv;
+            float tx=(a.tx+b*a.ty)*d.inv,ty=(a.ty-b*a.tx)*d.inv;
+            float cx=-a.r*d.v-x,cy=a.r*d.u-y;
+            float h=(sx*cx+sy*cy)/(1+a.tx*d.u+a.ty*d.v+d.h*(tx*cx+ty*cy));
+            float fx=sx-h*d.h*tx,fy=sy-h*d.h*ty;
+            float xx=x+d.h*d.u,yy=y+d.h*d.v;
+            if(k>2) e.add(fx/k-h*xx,fy/k-h*yy,fy*xx-fx*yy,4*(fx*a.tx+fy*a.ty),z,w);
+            else e.add(fx-h*k*xx,fy-h*k*yy,fy*xx-fx*yy,-4*h*(a.x*xx+a.y*yy),z,w);
+        }
+    }
+    template<class Run>
+    int fit(const Job& j,Run run,View& result,const Eighth* levels,int start=0){
+        Fit t{j,*this,levels};
+        float residual=0;
+        int reference=0,count=0;
+        for(int i=start;i<(k>4?36:25);i++){
+            t.iteration=i;
+            int rc=run(i<early?update<true>:update<false>,&t,jobs);
+            if(rc)return rc;
+            Eq e=t.part[0];
+            for(int k=1;k<jobs;k++)e.merge(t.part[k]);
+            // A fresh proposal must reduce error within the first
+            // seven updates. Measure over three different grids.
+            if(!start && i>=4 && i<=6){
+                residual+=e.residual;reference+=e.reference;count+=e.count;
+                if(i==6 && residual>0.72f*reference+count)return 0;
+            }
+            float d[4];
+            if(!e.solve(d))return 0;
+            float norm=mag(d[0])+mag(d[1])+mag(d[2])+mag(d[3]);
+            float rate=norm>70?70/norm:i>=early+2?.85f:1.f;
+            // Use curvature times translation and inverse curvature
+            // as the unknowns when the field of view is wide.
+            if(k>2){
+                float u=x*k+rate*d[0],v=y*k+rate*d[1];
+                float level=1/k+rate*(4.f/W)*d[3];
+                if(level<1.f/144)level=1.f/144;
+                k=1/level;
+                x=u*level;y=v*level;r+=rate*d[2];
+            }else{
+                x+=rate*d[0];y+=rate*d[1];r+=rate*d[2];k+=rate*(4.f/W)*d[3];
+            }
+            if(k<0)k=0;
+            if(k>145 || momentum()>.18f || mag(x)>.45f*W || mag(y)>.69f*H)return 0;
+            if(i>=early+3 && norm<(k>45?.025f:.16f))break;
+        }
+        if(momentum()<.0001f || (mag(r)<W*.005f && k*(mag(x)+mag(y))<W*.3f))return 0;
+        auto& m=result.model;
+        m.twist=true;
+        m.p[0]=x;m.p[1]=y;m.p[3]=r;m.p[4]=x*k;m.p[5]=y*k;
+        for(auto& c:m.p)c=View::nearest(128*c)*(1.f/128);
+        m.rotation.chord((m.p[0]*m.p[4]+m.p[1]*m.p[5]+m.p[3]*m.p[3])*(1.f/(W*W)));
+        View::Batch b{j,m};b.u=m.p[0];b.v=m.p[1];
+        int rc=run(View::Batch::validate,&b,jobs);if(rc)return rc;
+        bool accept=result.accept(b);
+        result.valid=accept&&result.continuity&&result.ratio<.30f&&result.relative<.50f;
+        return 0;
+    }
+    struct Initial {
+        static constexpr int count=12;
+        struct Proposal {
+            Move m{};
+            int cost=1<<28;
+            int spin=0;
+        };
+        const Eighth& a;
+        const Eighth& b;
+        Proposal patch[count]{};
+        int size=0;
+        void collect(const Move* rows,int n,int still){
+            patch[0].m={0,0,still};
+            for(size=1;size<count;size++){
+                Move best{0,0,1<<28};
+                for(int i=0;i<n;i++){
+                    auto p=rows[i];
+                    if(p.cost>=best.cost)continue;
+                    bool separate=true;
+                    for(int j=0;j<size;j++){
+                        if(distance(patch[j].m,p)<=(j?2:0)){separate=false;break;}
+                    }
+                    if(separate)best=p;
+                }
+                if(best.cost==1<<28)break;
+                patch[size].m=best;
+            }
+        }
+        // Find the tangential component before estimating curvature.
+        // Four rings of 16 probes. Sample both ends symmetrically so
+        // the center proposal remains valid as the camera rolls.
+        struct Rings {
+            struct Probe {int8_t x,y,u,v;};
+            Probe probes[17][64]{};
+            // Each displacement in a row has the same two centers. The
+            // widest ring remains inside both images horizontally. For
+            // taller vertical displacements only the y limits can clip.
+            constexpr Rings(){
+                constexpr int X[]={16,15,11,6,0,-6,-11,-15,-16,-15,-11,-6,0,6,11,15};
+                constexpr int Y[]={0,6,11,15,16,15,11,6,0,-6,-11,-15,-16,-15,-11,-6};
+                for(int r=-8;r<=8;r++)for(int j=0;j<4;j++)for(int i=0;i<16;i++){
+                    int radius=(8+6*j)*(H/360)/2;
+                    int u=(X[i]*radius+8)>>4,v=(Y[i]*radius+8)>>4;
+                    int dx=(r*v+16)>>5,dy=(r*u+16)>>5;
+                    probes[r+8][j*16+i]={int8_t(u+dx),int8_t(v-dy),int8_t(u-dx),int8_t(v+dy)};
+                }
+            }
+            static constexpr int extent=(H/360)*16+(H/360+1)/2;
+            static_assert(ew/2-(H==720?30:48)>extent);
+        };
+        template<bool clip>
+        static void compare(const Initial& z,Proposal& p,int ax,int ay,int bx,int by){
+            static constexpr Rings rings{};
+            int r=-8;
+            for(const auto& ring:rings.probes){
+                int error=0;
+                for(auto d:ring){
+                    if(clip && (unsigned(ay+d.y)>=eh || unsigned(by+d.v)>=eh))error+=24;
+                    else error+=low(32,diff(z.a.y[ay+d.y][128+ax+d.x],z.b.y[by+d.v][128+bx+d.u]));
+                }
+                int score=9*error+2*p.m.cost;
+                if(score<p.cost){p.spin=r;p.cost=score;}
+                r++;
+            }
+        }
+        static void inspect(void* ptr,int task,int){
+            auto& z=*static_cast<Initial*>(ptr);
+            auto& p=z.patch[task];
+            auto m=p.m;
+            int ax=ew/2-(m.x>>1),ay=eh/2-(m.y>>1);
+            int bx=ax+m.x,by=ay+m.y;
+            constexpr int reach=Rings::extent;
+            if(ay>=reach && by>=reach && ay+reach<eh && by+reach<eh)compare<false>(z,p,ax,ay,bx,by);
+            else compare<true>(z,p,ax,ay,bx,by);
+        }
+    };
+    struct Lens {
+        const Turn& turn;
+        int spin;
+        struct Result {int cost=1<<28;float r=0,k=0;};
+        Result result[5]{};
+        static void grade(void* ptr,int task,int){
+            auto& g=*static_cast<Lens*>(ptr);
+            const auto& t=g.turn;
+            auto& best=g.result[task];
+            float v=(g.spin*2+task-2)*(W/64.f);
+            static constexpr float test[]={0,.125f,.25f,.5f,.75f,1,1.5f,2,3};
+            for(float k:test){
+                int cost=t.grade(v,k);
+                if(cost<best.cost)best={cost,v,k};
+                if(!t.model.p[0]&&!t.model.p[1])break;
+            }
+        }
+    };
+    template<class Run>
+    static int polish(const Job& j,View& v,const Eighth* levels,Run run){
+        auto& p=v.model.p;
+        if(!v.valid || v.model.twist || v.model.shape!=View::Model::General ||
+           (mag(p[3])<W*.0125f && mag(p[4])+mag(p[5])<W*.3f) || mag(p[2])>W*.02f)return 0;
+        float span=p[0]*p[0]+p[1]*p[1];
+        float k=span>=2?(p[0]*p[4]+p[1]*p[5])/span:0;
+        if(k<0)k=0;
+        if(k>144)return 0;
+        float x,y;
+        View::symmetric(v.model,0,0,x,y);
+        float r=p[3]/(1+k*(x*x+y*y)*(1.f/(W*W)));
+        Bank z{x,y,r,k};
+        if(z.momentum()>.18f)return 0;
+        int start=v.ratio<.14f?9:4;
+        // Near the horizon an unconstrained field can recover roll
+        // accurately but underestimate radial motion. Keep the center
+        // and roll, then test a few larger curvatures before fitting.
+        if(v.ratio>.28f && k>4){
+            const auto& prev=levels[j.src&1];
+            const auto& next=levels[1-(j.src&1)];
+            int best=score<4,20>(prev,next,z.axes());
+            constexpr float scales[]={1.5f,2.f,3.f,4.f,6.f};
+            for(float scale:scales){
+                Bank trial{x,y,r,k*scale};
+                if(trial.k>144)trial.k=144;
+                if(trial.momentum()>.18f)break;
+                int cost=score<4,20>(prev,next,trial.axes());
+                if(cost<best){best=cost;z=trial;}
+                if(trial.k==144)break;
+            }
+            start=0;
+        }
+        View checked;
+        int rc=z.fit(j,run,checked,levels,start);if(rc)return rc;
+        if(checked.valid && checked.ratio<=v.ratio*1.03f && checked.relative<v.relative*1.1f)v=checked;
+        return 0;
+    }
+    static void another(void* ctx,int slot,int){
+        auto& t=*static_cast<Turn*>(ctx);
+        constexpr int limit=H==720?60:96;
+        for(int v=slot-t.extra;v<=t.extra;v+=jobs){
+            auto& best=t.row[t.extra+v];
+            auto record=[&](int x,int cost){if(cost<best.cost)best={x,v,cost};};
+            int y=eh/2-t.half-(v>>1);
+            t.scan<-limit,limit,false,1>(v,y,record);
+            t.scan<-limit,limit,false,-1>(v,y,record);
+        }
+    }
+    // Cheap first estimate of the two symmetric displacements. Use
+    // one rational approximation on the sparse grids and reserve
+    // the implicit solve for fitting the best-scoring hypothesis.
+    template<int radius,int radius2>
+    static int score(const Eighth& prev,const Eighth& next,View::Twist a){
+        int sum=0;
+        for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++){
+            if(i*i+j*j>radius2)continue;
+            int u=ew/2+i*(ew/25),v=eh/2+j*(ew/25);
+            float x=View::coord(u*8+4-W/2),y=View::coord(v*8+4-H/2);
+            float s=a.tx*x+a.ty*y;
+            float div=1+a.tx*a.x+a.ty*a.y+a.r*(a.ty*x-a.tx*y)+s*s;
+            float gain=1/div,dot=gain*s,q=dot*a.r;
+            float dx=a.x-a.r*y+x*dot,dy=a.y+a.r*x+y*dot;
+            int n=View::nearest((dx+q*dy)*ew),m=View::nearest((dy-q*dx)*ew);
+            int x0=u-(n>>1),y0=v-(m>>1);
+            if(unsigned(x0)>=ew || unsigned(x0+n)>=ew || unsigned(y0)>=eh || unsigned(y0+m)>=eh)sum+=24;
+            else sum+=low(32,diff(prev.row(y0)[x0],next.row(y0+m)[x0+n]));
+        }
+        return sum;
+    }
+    struct Wide {
+        const Turn& t;
+        float x,y;
+        int spin;
+        struct Trial {float x=0,y=0,r=0,k=0;int cost=1<<28;};
+        Trial tests[5]{};
+        static void grade(void* ctx,int id,int){
+            auto& a=*static_cast<Wide*>(ctx);
+            auto& pick=a.tests[id];
+            float x=a.x,y=a.y,r=(a.spin*2+id-2)*(W/64.f);
+            auto test=[&](float u,float v,float k){
+                Bank trial{u,v,r,k};
+                if(trial.momentum()>.2f)return;
+                int cost=score<4,20>(a.t.a,a.t.b,trial.axes());
+                if(cost<pick.cost)pick={u,v,r,k,cost};
+            };
+            if(!x&&!y){
+                test(0,0,0);
+                for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)if(i||j){
+                    static constexpr float qs[]={12,32,56,79,105,135};
+                    for(float q:qs)test(i*5.f,j*5.f,q);
+                }
+            }else{
+                float len=x*x+y*y;
+                float n=4.5f/__builtin_sqrtf(len);
+                static constexpr float ks[]={0,.25f,.5f,1,2,3,4,5.5f,7.5f,10,14,18,24,32,44,58,76,100,128};
+                for(float q:ks){
+                    test(x,y,q);
+                    if(q<5 || len>W*W*.025f)continue;
+                    test(x-n*y,y+n*x,q);test(x+n*y,y-n*x,q);
+                }
+            }
+        }
+    };
+    // One last search with free roll around the best center match.
+    struct Wheel {
+        const Turn& t;
+        Move center;
+        static constexpr int groups=4;
+        struct Trial {float r=0,k=0;int cost=1<<28;};
+        Trial best[groups]{};
+        static void grade(void* ctx,int id,int){
+            auto& w=*static_cast<Wheel*>(ctx);
+            auto& best=w.best[id];
+            float x=w.center.x,y=w.center.y;
+            constexpr float ks[]={0,.5f,1,2,4,8,15,25,41,64};
+            for(int l=0;l<4;l++){
+                float r=(id*4+l-8)*(ew/32.f);
+                for(float k:ks){
+                    if((k*(x*x+y*y)+r*r)>.19f*ew*ew)continue;
+                    int cost=score<3,13>(w.t.a,w.t.b,{x/ew,y/ew,r/ew,x*(k/ew),y*(k/ew)});
+                    if(cost<best.cost)best={8*r,k,cost};
+                    if(x==0 && y==0)break;
+                }
+            }
+        }
+    };
+    static void consider(View& target,const View& out){
+        if(out.valid && (!target.valid || (out.ratio+.07f<target.ratio && out.relative<target.relative)))target=out;
+    }
+    template<class Run>
+    static int third(Turn& turn,const Job& j,View& target,Run run){
+        Move best{0,0,1<<28};
+        for(auto m:turn.row)if(m.cost<best.cost)best=m;
+        if(best.cost>3050)return 0;
+        Wheel w{turn,best};
+        int rc=run(Wheel::grade,&w,Wheel::groups);if(rc)return rc;
+        Wheel::Trial choice;
+        for(auto p:w.best)if(p.cost<choice.cost)choice=p;
+        Bank model{8.f*best.x,8.f*best.y,choice.r,choice.k};
+        View out;
+        if((rc=model.fit(j,run,out,turn.levels)))return rc;
+        consider(target,out);
+        return 0;
+    }
+    template<class Run>
+    static int second(Turn& turn,const Job& j,View& target,Run run){
+        int rc=run(another,&turn,jobs);
+        if(rc)return rc;
+        Initial z{turn.a,turn.b};
+        z.collect(turn.row,2*Turn::extra+1,turn.still);
+        if((rc=run(Initial::inspect,&z,z.size)))return rc;
+        Initial::Proposal best;
+        for(auto& p:z.patch)if(p.cost<best.cost)best=p;
+        if(best.cost>864*20)return third(turn,j,target,run);
+        Wide w{turn,8.f*best.m.x,8.f*best.m.y,best.spin};
+        if((rc=run(Wide::grade,&w,5)))return rc;
+        Wide::Trial trial;
+        for(auto p:w.tests)if(p.cost<trial.cost)trial=p;
+        Bank model{trial.x,trial.y,trial.r,trial.k};
+        View out;
+        if((rc=model.fit(j,run,out,turn.levels)))return rc;
+        if(out.valid)consider(target,out);
+        else return third(turn,j,target,run);
+        return 0;
+    }
+    template<class Run>
+    static int find(Turn& turn,const Job& j,View& target,Run run){
+        if(local(j,turn.a,turn.b) || !comparable(turn.a,turn.b))return 0;
+        Initial z{turn.a,turn.b};
+        z.collect(turn.row,2*Turn::extra+1,turn.still);
+        int rc=run(Initial::inspect,&z,z.size);if(rc)return rc;
+        Initial::Proposal best;
+        for(auto& p:z.patch)if(p.cost<best.cost)best=p;
+        if(best.cost>864*20)return second(turn,j,target,run);
+        turn.model.p[0]=8.f*best.m.x;turn.model.p[1]=8.f*best.m.y;
+        Lens g{turn,best.spin};
+        if((rc=run(Lens::grade,&g,5)))return rc;
+        Lens::Result p;
+        for(auto v:g.result)if(v.cost<p.cost)p=v;
+        Bank model{turn.model.p[0],turn.model.p[1],p.r,p.k};
+        View out;
+        if((rc=model.fit(j,run,out,turn.levels)))return rc;
+        if(out.valid)consider(target,out);
+        else return second(turn,j,target,run);
+        return 0;
+    }
+};
+} // namespace zr::adaptive

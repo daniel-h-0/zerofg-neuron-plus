@@ -17,6 +17,18 @@ using Bytes=std::vector<uint8_t>;
 using Task=void(*)(void*,int,int);
 
 static void pair_image(Bytes& a,Bytes& b,int pattern){
+    if(pattern==8){
+        // Four screen regions move independently behind a fixed
+        // translucent meter. No global camera should be required.
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            auto color=[](int x,int y){return fixture::hash((x+96)/3,(y+96)/3);};
+            int dx=x<W/3?-39:51,dy=y<H/2?-27:45;
+            fixture::put(a,x,y,color(x,y));
+            fixture::put(b,x,y,color(x-dx,y-dy));
+        }
+        fixture::meter(a);fixture::meter(b);
+        return;
+    }
     if(pattern==7){
         fixture::diagonal(a,.067f,.21f*W);
         fixture::diagonal(b,-.067f,.21f*W);
@@ -104,6 +116,10 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
         assert(w.camera.periods.has(32) && !w.fitted());
     }
     if(pattern==7)assert(w.overlay==&plans->overlay && w.projected);
+    if(pattern==8){
+        assert(!w.camera.valid && w.moving());
+        assert(w.overlay==&plans->overlay && w.overlay->includes(W/2,fixture::label_y+32));
+    }
     Remaining saved;
     saved.take(w,a.data(),b.data());
     assert(w.count==1 && saved.count==count-1 && saved.job.dest==next.data());
@@ -117,6 +133,7 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
         for(int i=0;i<draw_tasks;i++)w.render(i);
     }
     saved.job.cut=j.cut;
+    if(pattern==8)assert(!j.cut);
     assert(j.cut==base.cut && !memcmp(first.data(),ref.data(),bytes));
     auto blank=[](uint8_t v){return v==0x73;};
     assert(std::all_of(next.begin(),next.end(),blank) && std::all_of(last.begin(),last.end(),blank));
@@ -136,6 +153,9 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
 }
 
 int main(){
+    compare(62,3,0xfe7f01ffu,8);
+    compare(62,2,0x00040105u,7);
+    compare(62,2,0,4);
     compare(60,3,0,7);
     compare(60,3,0xfe7f01ffu,7);
     compare(60,2,0x00040105u,7);

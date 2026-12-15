@@ -582,6 +582,74 @@ outside this repository.
 The desktop tests and the v73 simulator exercise specific inputs.
 They do not establish frame pacing or visual quality on a handheld.
 
+### Mode 62 on camera roll and layer boundaries
+
+Run [the rotation example](examples/README.md#turn-diagonally-past-a-meter)
+with `--bank`. Each height has 72 continuous pairs, with 144 withheld
+images per mode and a translucent meter on 48 of them. The table gives
+mean absolute error per RGB channel on a 0–255 scale. The meter column
+includes the background visible through it. These are host measurements
+with GCC and floating-point contraction disabled.
+
+| Height | Mode | Pairs mistaken for edits | Mean RGB error | Meter error |
+| --- | ---: | ---: | ---: | ---: |
+| 720 | 61 | 28 | 23.401 | 14.754 |
+| 720 | 62 | 15 | 16.805 | 12.701 |
+| 1080 | 61 | 27 | 24.102 | 13.620 |
+| 1080 | 62 | 12 | 20.040 | 12.625 |
+
+The improvement depends on the lens. At 720p, between 34° and 119°
+horizontal field of view, mean RGB error fell from 9.04 to 4.71.
+On the same turns the meter error rose from 12.33 to 12.72. At 1080p
+and 160° to 169°, mean error fell from 46.70 to 42.02 and meter error
+rose from 13.47 to 13.62. At each height mode 62 still mistook nine of the 18
+widest pairs for edits. The sphere has no independent foreground
+motion or camera translation.
+
+A separate host replay compared the predictions with withheld frames
+from 21 side-scrolling routes. It includes 720p and 1080p at ×2 through
+×4. A severe error means that at least one RGB channel differs by 64 or
+more. Each image gets equal weight for the mean. The last column counts
+pixel positions across all images.
+
+| Sample | Images | Mode 61 | Mode 62 | Fewer severe errors |
+| --- | ---: | ---: | ---: | ---: |
+| Development | 1,139 | 1.6251 | 1.5408 | 1,056,964 |
+| Other times on those routes | 1,134 | 1.5762 | 1.5497 | 377,439 |
+
+On the second sample, 674 images improved and 131 got worse. The worst
+increase in mean error was 0.154. To check for visible squares, measure
+the jump in signed luma error between adjacent pixels. Divide its mean
+square on the 32-pixel grid by its mean square away from both that grid
+and the half-tile grid. That ratio fell from 1.188 to 1.142. A ratio
+above one means tile edges still stand out on average.
+
+On 3,680 withheld images from 40 recordings, mean error fell from
+5.628 to 5.574. Of these, 2,224 improved and 639 got worse. Most
+of the reduction in severe errors came from 20 images where the
+scene decision changed. The worst regression was +4.15 in mean RGB
+error on a fast turn. On the 3,660 images with the same scene
+decision, mean error fell from 5.494 to 5.477.
+
+For a separate check on missed edits, splice all ordered combinations
+of 38 different 720p clips. Of 1,406 constructed cuts, mode 61 detected
+975 and mode 62 detected 1,397. With the same overlay on both images
+they detected 967 and 1,367. Both left all 304 continuous controls
+alone. These artificial edits have a different distribution from cuts
+in play.
+
+Time jumps within the same recording are harder. On fixed motion fields
+from mode 61, replacing only the scene decision detected 1,398 of
+2,240 jumps compared with 1,323 before. It marked none of 2,560
+continuous pairs as cuts, down from nine. This isolates the decision
+rule. It does not run the new camera search, and a time jump between
+similar views may look like continuous movement.
+
+The recordings and replay harness are outside this repository. The
+desktop checks exercise the estimator, the split output schedule and
+the banded renderer. Mode 62 still needs hardware timing, a visual
+review in games and a check of actual presentation intervals.
+
 ## Integration evidence
 
 The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single borrowed device on DD-Turnip 1.5.0. It held an output through a 23-second pause, drained the 720p session, switched to 1080p, deliberately broke the next connection and recovered in a new 720p session. The pinned images survived and the broken session produced no finished image.

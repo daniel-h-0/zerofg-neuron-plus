@@ -389,6 +389,164 @@ inline bool supported_center(const Job& j,const Plans& plans,int x,int y,int pan
         agree+=distance(m.corner[y+q/2][x+q%2],v)<=2;
     return agree>=2;
 }
+// Fade the border of a two-layer prediction toward the neighboring
+// trajectory evaluated here, using only the real pair. The original
+// center owns every store, including at task and band boundaries.
+struct Junction {
+    static constexpr int reach=8,limit=24;
+    static constexpr uint8_t fade[reach]={31,29,25,19,13,7,3,1};
+#ifdef __hexagon__
+    struct alignas(128) Strips {
+        int a[2][32]{};
+        constexpr Strips(){
+            for(int k=0;k<reach;k++)a[0][k]=a[1][31-k]=fade[k]*0x01010101;
+        }
+        V at(int dir)const{return *reinterpret_cast<const V*>(a[dir]);}
+    };
+#endif
+    static void run(const Job& j,int x,int y0,int y1,const Plan& side,int d,int count){
+        int top=y0+(d==3?32-reach:0);
+        int bottom=d==2?low(y0+reach,y1):y1;
+        if(top>=bottom)return;
+        for(int k=0;k<count;k++){
+            int t=phase(j,count,k);
+            auto u=location<true>(x,t,side.main);
+            auto v=alternate_tap(j,x,t,side.second);
+            for(int y=top;y<bottom;y++){
+                int at=y*pitch+4*x;
+                auto dest=j.output(k)+at;
+#ifdef __hexagon__
+                static constexpr Strips weights{};
+                V a=load(j.a+at),b=load(j.b+at);
+                V cost=sad(a,b),e;
+                V result=predict<true>(j,u,y,t,e);
+                if(side.dual){
+                    V z;
+                    V alt=predict<true>(j,v,y,t,z);
+                    result=Q6_V_vmux_QVV(Q6_Q_vcmp_gt_VwVw(e,z),alt,result);
+                    e=Q6_Vw_vmin_VwVw(e,z);
+                }
+                // Only borrow when the two real taps agree closely.
+                auto reject=Q6_Q_vcmp_gt_VwVw(e,Q6_V_vsplat_R(limit));
+                reject=Q6_Q_or_QQ(reject,Q6_Q_vcmp_gt_VwVw(e,cost));
+                V q=d<2?weights.at(d):Q6_V_vsplat_R(fade[d==2?y-y0:31-y+y0]*0x01010101);
+                auto dst=reinterpret_cast<V*>(dest);
+                *dst=mix_corner(*dst,result,q,Q6_V_vmux_QVV(reject,Q6_V_vzero(),cost));
+#else
+                Pixels a,b;
+                predict(j,u,y,t,a);
+                if(side.dual)predict(j,v,y,t,b);
+                for(int l=(d==1?32-reach:0);l<(d==0?reach:32);l++){
+                    int off=at+4*l;
+                    bool other=side.dual && b.cost[l]<a.cost[l];
+                    const auto& s=other?b:a;
+                    int e=s.cost[l];
+                    int cost=0;
+                    for(int c=0;c<4;c++)cost+=diff(j.a[off+c],j.b[off+c]);
+                    if(e>limit || !cost || e>cost)continue;
+                    int w=fade[d==0?l:d==1?31-l:d==2?y-y0:31-y+y0];
+                    for(int c=0;c<4;c++){
+                        int alt=s.rgba[l][c];
+                        uint8_t& p=dest[4*l+c];
+                        p=uint8_t(((64-w)*p+w*alt+32)>>6);
+                    }
+                }
+#endif
+            }
+        }
+    }
+#ifdef __hexagon__
+    template<bool X,bool Y,bool Dual>
+    static inline void interior(const Job& j,int x,int y0,int top,int bottom,int k,int t,
+                                Sample s,Alternate other,int d){
+        static constexpr Strips weights{};
+        V w=d<2?weights.at(d):Q6_V_vzero();
+        const int aa=s.ay*pitch+s.ax*4,bb=s.by*pitch+s.bx*4;
+        V u{},v{};
+        if constexpr(Y){
+            u=horizontal<X>(j.a+(top*pitch+aa),s.fx);
+            v=horizontal<X>(j.b+(top*pitch+bb),s.fx);
+        }
+        for(int y=top;y<bottom;y++){
+            V l=horizontal<X>(j.a+((y+Y)*pitch+aa),s.fx);
+            V r=horizontal<X>(j.b+((y+Y)*pitch+bb),s.fx);
+            if constexpr(Y){
+                V q=l,f=r;l=lerp(u,q,s.fy);r=lerp(v,f,s.fy);u=q;v=f;
+            }
+            V e=sad(l,r);
+            if constexpr(Dual){
+                V ll=other.read(j.a+(y*pitch+other.a)),rr=other.read(j.b+(y*pitch+other.b));
+                V z=sad(ll,rr);
+                auto take=Q6_Q_vcmp_gt_VwVw(e,z);
+                l=Q6_V_vmux_QVV(take,ll,l);
+                r=Q6_V_vmux_QVV(take,rr,r);
+                e=Q6_Vw_vmin_VwVw(e,z);
+            }
+            V result=lerp(l,r,t);
+            int at=y*pitch+4*x;
+            V a=*reinterpret_cast<const V*>(j.a+at),b=*reinterpret_cast<const V*>(j.b+at);
+            V cost=sad(a,b);
+            auto reject=Q6_Q_or_QQ(Q6_Q_vcmp_gt_VwVw(e,Q6_V_vsplat_R(limit)),Q6_Q_vcmp_gt_VwVw(e,cost));
+            V wt=d<2?w:Q6_V_vsplat_R(fade[d==2?y-y0:31-y+y0]*0x01010101);
+            auto dst=reinterpret_cast<V*>(j.output(k)+at);
+            *dst=mix_corner(*dst,result,wt,Q6_V_vmux_QVV(reject,Q6_V_vzero(),cost));
+        }
+    }
+    template<bool Dual>
+    static bool inside_all(const Job& j,int x,int y0,int y1,const Plan& p,int d,int count){
+        int top=y0+(d==3?32-reach:0);
+        int bottom=d==2?low(y0+reach,y1):y1;
+        if(top>=bottom)return true;
+        Sample s[outputs];Alternate q[outputs]{};
+        for(int k=0;k<count;k++){
+            int t=phase(j,count,k);
+            s[k]=location<true>(x,t,p.main);
+            if(!inside(s[k],top,bottom))return false;
+            if constexpr(Dual)if(!q[k].bind(alternate_tap(j,x,t,p.second),top,bottom))return false;
+        }
+        for(int k=0;k<count;k++){
+            int t=phase(j,count,k);
+            auto a=s[k];auto b=q[k];
+            if(a.fy){
+                if(a.fx)interior<true,true,Dual>(j,x,y0,top,bottom,k,t,a,b,d);
+                else interior<false,true,Dual>(j,x,y0,top,bottom,k,t,a,b,d);
+            }else{
+                if(a.fx)interior<true,false,Dual>(j,x,y0,top,bottom,k,t,a,b,d);
+                else interior<false,false,Dual>(j,x,y0,top,bottom,k,t,a,b,d);
+            }
+        }
+        return true;
+    }
+#endif
+    static void apply(const Job& j,const Plan& p,const Plans& plans,int x,int y,int y0,int y1,int count){
+        for(int d=0;d<4;d++){
+            int xx=x+(d==1)-(d==0),yy=y+(d==3)-(d==2);
+            if(unsigned(xx)>=nx || unsigned(yy)>=ny)continue;
+            const auto& q=plans.p[yy][xx];
+            if(distance(p.main,q.main)<=2)continue;
+#ifdef __hexagon__
+            if(q.dual?inside_all<true>(j,x*32,y0,y1,q,d,count):inside_all<false>(j,x*32,y0,y1,q,d,count))continue;
+#endif
+            run(j,x*32,y0,y1,q,d,count);
+        }
+    }
+};
+
+// Two real motions can also match different copies of a repeated
+// pattern. Compare 128 native pixel pairs on each trajectory once per
+// tile, across all output phases. This only settles a double match.
+inline bool supported_layer(const Job& j,int i,int row,const Plan& p){
+    auto a=middle_taps(j,32*i,32*row,p.main);
+    auto b=middle_taps(j,32*i,32*row,p.second);
+#ifdef __hexagon__
+    V delta=Q6_Vw_vsub_VwVw(b,a);
+    for(int d=64;d>=4;d/=2)delta=add(delta,Q6_V_vror_VR(delta,d));
+    return int(Q6_R_vextract_VR(delta,0))>128*4;
+#else
+    return b-a>128*4;
+#endif
+}
+
 template<int Count>
 inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0,int pan=0){
     int row=task/(nx/group),i0=(task%(nx/group))*group;
@@ -408,7 +566,14 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned 
         }
         const auto& p=*pick;
         if(p.layers){
-            render_tile<Count,true,true>(j,i,y0,y1,p);
+            if(j.mode>=62 && p.dual && !p.prefer_main && (p.main.x || p.main.y) &&
+               supported_layer(j,i,row,p)){
+                center=p;
+                center.prefer_main=true;
+                pick=&center;
+            }
+            render_tile<Count,true,true>(j,i,y0,y1,*pick);
+            if(j.mode>=62)Junction::apply(j,p,plans,i,row,y0,y1,Count);
             continue;
         }
         Move other[4];

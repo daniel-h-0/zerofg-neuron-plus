@@ -12,7 +12,9 @@ The estimator uses integer patch matching and explicit motion and visibility dec
 
 Mode 61 [separates exact scrolling from display timing](docs/algorithm.md#scrolling-and-large-turns). A change in the requested output times can no longer exclude an integer shift from the search. It also [tracks larger diagonal turns](docs/algorithm.md#large-diagonal-turns), including turns behind a fixed reticle.
 
-Modes 56 through 61 are opt-in experiments with desktop and simulator checks only. Use matching client and worker builds. No trained weights are required. ReallyZero is the GPU reference for comparisons. The current code is an experimental backend and test harness for collaborators.
+Mode 62 [estimates camera roll](docs/algorithm.md#camera-roll-and-layer-boundaries), protects fixed overlays during fast turns and checks the motion on both sides of a tile border. [Try the turn and roll example](examples/README.md#turn-diagonally-past-a-meter).
+
+Modes 56 through 62 are opt-in experiments with desktop and simulator checks only. Use matching client and worker builds. No trained weights are required. ReallyZero is the GPU reference for comparisons. The current code is an experimental backend and test harness for collaborators.
 
 | Supported in this snapshot | Details |
 | --- | --- |

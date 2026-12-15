@@ -35,12 +35,15 @@ struct Turn : View {
     // In every row, lane l compares the first source at x-l to
     // the second at x+l (even displacement) and x+l+1 (odd).
     // The eightfold reduction already pads each side by >=128 bytes.
-    template<int First,int Last,bool Alt=false,class Sink>
+    template<int First,int Last,bool Alt=false,int Sign=0,class Sink>
     void scan(int v,int y0,Sink report)const{
         static_assert(!(First&1) && Last-First<256);
         constexpr int displacement=Last>-First?Last:-First;
         static_assert(ew/2>=half+(displacement+1)/2+(Alt?reach():0));
         int x0=ew/2-half;
+        // A coarse tangential shift on opposite sides of each patch
+        // recovers center matches that a strong roll can otherwise hide.
+        auto tilt=[](int i){return Sign*((i>=half+3)-(i<half-3));};
         auto offset=[&](int i){
             if(!Alt)return i;
             int spread=reach();
@@ -59,11 +62,12 @@ struct Turn : View {
             if(wide)hi=Q6_Vh_vadd_VhVh(hi,Q6_V_hi_W(w));
         };
         for(int y=y0;y<y0+2*half;y++){
-            auto p=a.row(y)+(x0-First/2-127);
-            auto q=b.row(y+v)+(x0+First/2);
+            int sx=tilt(y-y0);
 #pragma clang loop unroll_count(4)
             for(int i=0;i<2*half;i++){
-                int k=offset(i);
+                int k=offset(i),sy=tilt(i);
+                auto p=a.row(y-sy)+(x0-First/2-127+sx);
+                auto q=b.row(y+v+sy)+(x0+First/2-sx);
                 V l=Q6_V_vdelta_VV(load(p+k),reverse);
                 add_abs(even,even_hi,l,load(q+k));
                 add_abs(odd,odd_hi,l,load(q+k+1));
@@ -83,8 +87,11 @@ struct Turn : View {
 #else
             int sum=0,left=x0-(x>>1);
             for(int y=y0;y<y0+2*half;y++){
-                auto p=a.row(y)+left,q=b.row(y+v)+left+x;
-                for(int i=0;i<2*half;i++)sum+=low(32,diff(p[offset(i)],q[offset(i)]));
+                int sx=tilt(y-y0);
+                for(int i=0;i<2*half;i++){
+                    int k=left+offset(i),sy=tilt(i);
+                    sum+=low(32,diff(a.row(y-sy)[k+sx],b.row(y+v+sy)[k+x-sx]));
+                }
             }
 #endif
             report(x,sum);

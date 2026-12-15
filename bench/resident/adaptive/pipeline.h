@@ -1,6 +1,6 @@
 #pragma once
 #include "warp.h"
-#include "transition.h"
+#include "change.h"
 #include "overlap.h"
 #include "stagger.h"
 #include "sheets.h"
@@ -8,7 +8,7 @@
 #include "view.h"
 #include "project.h"
 #include "scroll.h"
-#include "turn.h"
+#include "bank.h"
 #include "translation.h"
 
 namespace zr::adaptive {
@@ -115,10 +115,19 @@ struct Work {
         if(!rc && job.mode>=48 && !sheets.active && sheets.palette)
             rc=line.find(job,sheets.detail,run);
         if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
+        bool attempted=false;
         // A second center measurement can resolve a weak coupled fit.
         if(!rc && job.mode>=54 &&
-           !sheets.active && !line.valid && Turn::needed(job,camera))
-            rc=Turn(levels,job.src&1).find(job,camera,run);
+           !sheets.active && !line.valid && Turn::needed(job,camera)){
+            attempted=true;
+            bool bank=job.mode>=62 && !camera.valid;
+            Turn turn(levels,job.src&1);
+            rc=turn.find(job,camera,run);
+            if(!rc && bank && (!camera.valid || !Project{camera}.strong()))
+                rc=Bank::find(turn,job,camera,run);
+        }
+        if(!rc && job.mode>=62 && camera.valid)
+            rc=Bank::polish(job,camera,levels,run);
         if(!rc && job.mode>=55 && !sheets.active && !line.valid && !camera.valid)
             rc=Translation::find(job,camera,run);
         if(!rc && camera.valid){
@@ -130,7 +139,18 @@ struct Work {
                          camera_move(levels[job.src&1],levels[(job.src+1)&1]);
             projected=!camera.translation && camera.guide && job.mode>=51 && Project{camera}.strong();
             if(projected)memset(job.s->fine,0,sizeof(job.s->fine));
-            if(job.mode>=60 && plans && camera.guide && !camera.translation){
+        }
+        // Even if no global model survives a fast turn, a fixed
+        // display may be visible through the moving background.
+        // Cover the local path before any band starts drawing.
+        if(!rc && plans && job.mode>=60 && !sheets.active && !line.valid){
+            bool protect=camera.valid && camera.guide && !camera.translation;
+            if(job.mode>=62 && !camera.valid && attempted){
+                int cost=0;
+                for(auto& row:job.s->coarse)for(auto& m:row)cost+=m.cost;
+                protect=cost>=6*64*nx*ny;
+            }
+            if(protect){
                 // Six cells in a word before it can claim a patch.
                 // Require four words with at least half their cells set
                 // before projecting around a translucent graphic.
@@ -150,23 +170,34 @@ struct Work {
             return 0;
         });
     }
+    template<class Run>
+    int refined(Run run){
+        if(job.mode<23 || !moving() || (camera.valid && camera.continuity))return 0;
+        const auto& a=levels[job.src&1];
+        const auto& b=levels[(job.src+1)&1];
+        if(job.mode>=62)return Scene{*job.s,a,b}.evaluate(job.cut,run);
+        job.cut=changed_scene(*job.s,a,b,job.mode>=42);
+        return 0;
+    }
     void refined(){
-        if(job.mode>=23 && moving() && !(camera.valid && camera.continuity))
-            job.cut=changed_scene(*job.s,levels[job.src&1],levels[(job.src+1)&1],job.mode>=42);
+        refined([](auto fn,void* ctx,int n){
+            for(int i=n;i-->0;)fn(ctx,i,0);
+            return 0;
+        });
     }
-    void strokes(int row,int x0,int x1){
-        if(job.mode<40)return;
-        int y0=row*32-job.first_row;
-        int y1=low(y0+32,H-job.first_row);
+    void strokes(Job& input,int row,int x0,int x1){
+        if(input.mode<40)return;
+        int y0=row*32-input.first_row;
+        int y1=low(y0+32,H-input.first_row);
         for(int x=x0;x<x1;x++)
-            job.s->stroke[row][x]=stationary_cross(job,x*32,y0,y1);
+            input.s->stroke[row][x]=stationary_cross(input,x*32,y0,y1);
     }
-    void guided(int row,int x0,int x1){
-        if(job.mode>=55 && camera.translation && camera.guide)
-            refine_row<4,true,0,true,true>(job,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
+    void guided(Job& input,int row,int x0,int x1){
+        if(input.mode>=55 && camera.translation && camera.guide)
+            refine_row<4,true,0,true,true>(input,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
         else if(camera.valid && camera.guide)
-            refine_row<4,true,0,true>(job,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
-        else refine_row<4,true>(job,row,x0,x1);
+            refine_row<4,true,0,true>(input,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
+        else refine_row<4,true>(input,row,x0,x1);
     }
     void refine(int j){
         switch(job.mode){
@@ -174,10 +205,10 @@ struct Work {
             case 11: case 13: refine_row<4>(job,j);break;
             case 20: refine_row<4,true,1>(job,j);break;
             case 21: case 22: refine_row<4,true,2>(job,j);break;
-            default: guided(j,0,nx);break;
+            default: guided(job,j,0,nx);break;
         }
         camera.propose(job,j,0,nx);
-        strokes(j,0,nx);
+        strokes(job,j,0,nx);
     }
     bool needs_plans() const {return job.mode>=24 && !job.cut && moving();}
     void polish(int k){plans->middle.polish(job,k,camera);}

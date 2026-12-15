@@ -87,7 +87,7 @@ struct Bands {
     // stays read-only until all fine motion and voting is complete.
     static constexpr int pieces=4,span=nx/pieces;
     static_assert(nx%span==0);
-    enum Stage { Copy,Shift,Refine,Polish,PlanRow,Connect,Primary,Secondary,Draw };
+    enum Stage { Copy,Shift,Refine,Polish,PlanRow,Connect,Primary,Secondary,Draw,Confirm };
     template<Stage S>
     static void dispatch(void* cookie,int i,int){
         auto& b=*static_cast<Bands*>(cookie);
@@ -96,9 +96,15 @@ struct Bands {
         if constexpr(S==Refine){
             // Windowing is restricted to modes sharing this refinement.
             int x=(i%pieces)*span;
-            b.w.guided(b.base+i/pieces,x,x+span);
-            b.w.camera.propose(b.w.job,b.base+i/pieces,x,x+span);
-            b.w.strokes(b.base+i/pieces,x,x+span);
+            int row=b.base+i/pieces;
+            // The last look-ahead row for a two-layer border can
+            // extend beyond the copy. Use the intact source for
+            // that row without shortening every band.
+            Job& j=(b.source.mode>=62 && (row+1)*32+reach>b.first+rows)?
+                   b.source:b.w.job;
+            b.w.guided(j,row,x,x+span);
+            b.w.camera.propose(j,row,x,x+span);
+            b.w.strokes(j,row,x,x+span);
         }
         if constexpr(S==Polish)b.w.polish(b.base+i);
         if constexpr(S==PlanRow)b.w.plan(b.base+i);
@@ -155,7 +161,9 @@ struct Bands {
         int refined=0,polished=0,planned=0,connected=0,drawn=0;
         for(first=0;drawn<ny;first+=step*32){
             int end=low(ny,first/32+margin+step);
-            int need_plans=low(ny,end+adjacent);
+            // A layer can sample the next row's motion at its bottom
+            // border. This needs a complete vote but no extra corners.
+            int need_plans=low(ny,end+adjacent+int(mode>=62 && !flat));
             int need_polish=low(ny,need_plans+radius);
             int need_refine=low(ny,need_polish+support);
             auto& job=w.job;
@@ -208,7 +216,7 @@ struct Bands {
         // flushed or published yet. Overwrite speculation on a scene cut.
         w.job=source;
         if(prepared)return 0;
-        w.refined();
+        if(int rc=w.refined([&](auto fn,void* ctx,int n){return run(Confirm,fn,ctx,n);}))return rc;
         base=0;
         if(w.job.cut)return run(Draw,dispatch<Draw>,this,draw_tasks);
         return 0;

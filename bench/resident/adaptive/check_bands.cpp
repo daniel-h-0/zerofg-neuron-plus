@@ -94,6 +94,16 @@ static void check_window(int mode,int count,int seed,bool scroll,uint32_t word=0
             assert(dst.dest==parts[0].data() && dst.later[0]==parts[2].data());
         }
     }
+    if(mode>=62 && seed==2){
+        // Failure at confirmation invalidates the speculative output.
+        int rc=bands.execute([&](Bands::Stage s,Task task,void* context,int n){
+            if(s==Bands::Confirm)return 19;
+            for(int i=n;i-->0;)task(context,i,0);
+            return 0;
+        });
+        assert(rc==19 && dst.a==a.data() && dst.b==b.data() && !dst.first_row && !dst.history);
+        assert(dst.dest==parts[0].data() && dst.later[0]==parts[2].data());
+    }
     int nr=0,np=0,nd=0,nm=0,nc=0;
     int rc=bands.execute([&](Bands::Stage s,Task task,void* context,int n){
         assert(n>0);
@@ -236,6 +246,9 @@ int main(){
         check_window(56,3,0,scroll,0xfe7f01ffu);
         check_window(57,3,0,scroll,0xfe7f01ffu);
         check_window(57,2,1,scroll,0x00040105u);
+        check_window(62,3,0,scroll,0xfe7f01ffu);
+        check_window(62,2,1,scroll,0x00040105u);
+        check_window(62,1,2,scroll,0x0000010bu);
     }
     for(bool scroll:{false,true}){
         for(int mode:{24,27,28,29,30,31,32})check_window(mode,mode%3+1,mode%2,scroll);

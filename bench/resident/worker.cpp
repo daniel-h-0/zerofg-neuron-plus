@@ -200,10 +200,8 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
         mark(1);
         if(work.moving() && (rc=tf_pool_run(&s->pool,dispatch<&Work::search_row>,&work,ny))) return rc;
         work.searched();
-        if(mode>=43){
-            rc=work.separate([&](tf_task_fn fn,void* ctx,int n){return tf_pool_run(&s->pool,fn,ctx,n);});
-            if(rc)return rc;
-        }
+        auto run=[&](tf_task_fn fn,void* ctx,int n){return tf_pool_run(&s->pool,fn,ctx,n);};
+        if(mode>=43 && (rc=work.separate(run)))return rc;
         if(leading){
             s->rest.take(work,a,b);
             count=1;
@@ -225,7 +223,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
             stamps[3]=stamps[2]+prep;
         }else{
             if(work.moving() && !job.cut && (rc=tf_pool_run(&s->pool,dispatch<&Work::refine>,&work,ny)))return rc;
-            work.refined();
+            if((rc=work.refined(run)))return rc;
             if(work.needs_plans() && retained_mode(mode)){
                 VoteBatch votes{work,0,ny,0};
                 if((rc=tf_pool_run(&s->pool,VoteBatch::task<true>,&votes,ny+ny*split)))return rc;

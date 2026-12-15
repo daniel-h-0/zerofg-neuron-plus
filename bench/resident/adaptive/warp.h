@@ -47,6 +47,36 @@ inline Sample location(int x,int t,Move v) {
             x+rnd((4-t)*v.x,4),rnd((4-t)*v.y,4),0,0};
 }
 
+// Nearest sampling is cheap for a secondary layer. At an exact half
+// step the two independent roundings point away from each other. For
+// example, a one-pixel move at halfway gives (-1,+1). Average the
+// tied texels on each end instead, keeping the displacement intact.
+// The rule is symmetric on swapping endpoints and reversing motion.
+inline Sample alternate_tap(const Job& j,int x,int t,Move v){
+    auto s=location<false>(x,t,v);
+    if(j.mode<62)return s;
+    if(s.bx-s.ax!=v.x){
+        s.ax=low(s.ax,s.bx-v.x);
+        s.bx=s.ax+v.x;
+        s.fx=2;
+    }
+    if(s.by-s.ay!=v.y){
+        s.ay=low(s.ay,s.by-v.y);
+        s.by=s.ay+v.y;
+        s.fy=2;
+    }
+    return s;
+}
+
+// Repeated patterns can give two equally exact moving trajectories.
+// When both are sampled at the same half-pixel position within a texel,
+// keep the local majority. A stationary primary still permits an exact
+// moving layer, and strictly better matches keep their normal priority.
+inline bool prefer_layer(const Plan& p,Sample a,Sample b){
+    return p.prefer_main || ((p.main.x || p.main.y) && (b.fx || b.fy) &&
+                             a.fx==b.fx && a.fy==b.fy);
+}
+
 #ifdef __hexagon__
 inline V lerp(V a,V b,int part) {
     if(part>5){
@@ -293,23 +323,57 @@ inline V visible(V a,V b,V da,V db,V out,V d,V first,V second,V chosen){
     V candidate=Q6_V_vmux_QVV(useA,a,Q6_V_vmux_QVV(useB,b,out));
     return Q6_V_vmux_QVV(Q6_Q_and_QQ(separated,unsure),candidate,out);
 }
-inline V resolve_layer(const Job& j,Sample s,int y,Move v,V out,V d,V first,V second,V chosen){
+inline V resolve_layer(const Job& j,Sample s,Sample target,int y,Move v,V out,V d,V first,V second,V chosen){
     V a=strip(j.a,s.ax,y+s.ay),b=strip(j.b,s.bx,y+s.by);
     V da=sad(a,strip(j.b,s.ax+v.x,y+s.ay+v.y));
     V db=sad(b,strip(j.a,s.bx-v.x,y+s.by-v.y));
+    // The integer taps test whether a surface is visible. They need not
+    // be the requested subpixel position of that surface. Use the same
+    // spatial filter as the main warp, even when only one real survives.
+    if(j.mode>=62 && (target.fx || target.fy)){
+        a=sample<true>(j.a,target.ax,y+target.ay,target.fx,target.fy);
+        b=sample<true>(j.b,target.bx,y+target.by,target.fx,target.fy);
+    }
     return visible(a,b,da,db,out,d,first,second,chosen);
 }
 // All interior samples for a two-layer tile, including both cross-checks,
 // can be addressed as constant offsets. Keep the original clamped path for
 // tiles reaching the border. Horizontal filter rows are reused exactly once.
+// Unclamped alternate inside both images. Only ties need a filter,
+// with the same horizontal-then-vertical rounding as sample<true>.
+struct Alternate {
+    int a,b,step;
+    bool both;
+    bool bind(Sample s,int y0,int y1){
+        if(!inside(s,y0,y1))return false;
+        a=s.ay*pitch+s.ax*4;
+        b=s.by*pitch+s.bx*4;
+        step=s.fx?4:s.fy?pitch:0;
+        both=s.fx && s.fy;
+        return true;
+    }
+    V read(const uint8_t* src)const{
+        V v=load(src);
+        if(!step)return v;
+        v=mean(v,load(src+step));
+        if(both)v=mean(v,mean(load(src+pitch),load(src+pitch+4)));
+        return v;
+    }
+    V predict(const Job& j,int y,int t,V& cost)const{
+        V u=read(j.a+(y*pitch+a)),v=read(j.b+(y*pitch+b));
+        cost=sad(u,v);
+        return lerp(u,v,t);
+    }
+};
 struct Checks {
-    Interior own,other;
+    Interior own;
+    Alternate other;
     int to,from;
-    bool bind(int x,int t,int y0,int y1,const Plan& p){
+    bool bind(int x,int t,int y0,int y1,const Plan& p,const Sample* alt){
         auto s=location<false>(x,t,p.main);
         if(!own.bind(s,y0,y1))return false;
         auto v=p.second;
-        if(p.dual && !other.bind(location<false>(x,t,v),y0,y1))return false;
+        if(alt && !other.bind(*alt,y0,y1))return false;
         Sample c{s.bx-v.x,s.by-v.y,s.ax+v.x,s.ay+v.y,0,0};
         Interior both;
         if(!both.bind(c,y0,y1))return false;
@@ -352,6 +416,9 @@ __attribute__((noinline)) inline void layer_rows(const Job& j,int x,int y0,int y
         V ob=(X||Y)?load(j.b+(base+q.own.b)):r;
         V da=sad(oa,load(j.b+(base+q.to)));
         V db=sad(ob,load(j.a+(base+q.from)));
+        if constexpr(X||Y){
+            if(j.mode>=62){oa=l;ob=r;}
+        }
         *reinterpret_cast<V*>(j.output(k)+at)=visible(oa,ob,da,db,rgb,d,first,second,cost);
     }
 }
@@ -393,10 +460,10 @@ __attribute__((noinline)) inline void fixed_primary(const Job& j,int x,int y0,in
     }
 }
 template<int Count,bool Dual>
-inline bool layers(const Job& j,int x,int y0,int y1,const Sample* primary,const Plan& p){
+inline bool layers(const Job& j,int x,int y0,int y1,const Sample* primary,const Sample* alt,const Plan& p){
     Checks q[Count]{};
     for(int k=0;k<Count;++k){
-        if(!inside(primary[k],y0,y1) || !q[k].bind(x,phase(j,Count,k),y0,y1,p))return false;
+        if(!inside(primary[k],y0,y1) || !q[k].bind(x,phase(j,Count,k),y0,y1,p,Dual?alt+k:nullptr))return false;
     }
     if constexpr(Dual && Count>1){
         if(j.mode>=29 && !p.main.x && !p.main.y && !p.prefer_main){
@@ -407,13 +474,14 @@ inline bool layers(const Job& j,int x,int y0,int y1,const Sample* primary,const 
 #pragma clang loop unroll(disable)
     for(int k=0;k<Count;++k){
         auto s=primary[k];
+        bool prefer=Dual && prefer_layer(p,s,alt[k]);
         int t=phase(j,Count,k);
         if(s.fy){
-            if(s.fx)layer_rows<true,true,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
-            else layer_rows<false,true,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
+            if(s.fx)layer_rows<true,true,Dual>(j,x,y0,y1,s,q[k],k,t,prefer);
+            else layer_rows<false,true,Dual>(j,x,y0,y1,s,q[k],k,t,prefer);
         }else{
-            if(s.fx)layer_rows<true,false,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
-            else layer_rows<false,false,Dual>(j,x,y0,y1,s,q[k],k,t,p.prefer_main);
+            if(s.fx)layer_rows<true,false,Dual>(j,x,y0,y1,s,q[k],k,t,prefer);
+            else layer_rows<false,false,Dual>(j,x,y0,y1,s,q[k],k,t,prefer);
         }
     }
     return true;
@@ -441,11 +509,14 @@ inline void synth(const Job& j,int x,int y0,int y1,const Plan& p) {
     for(int k=0;k<Count;k++){
         int t=phase(j,Count,k);
         a[k]=location<Fractional>(x,t,p.main);
-        if constexpr(Dual)b[k]=location<Fractional && !PrimaryOnly>(x,t,p.second);
+        if constexpr(Dual){
+            if constexpr(Visibility)b[k]=alternate_tap(j,x,t,p.second);
+            else b[k]=location<Fractional && !PrimaryOnly>(x,t,p.second);
+        }
     }
 #ifdef __hexagon__
     if constexpr(Visibility){
-        if(layers<Count,Dual>(j,x,y0,y1,a,p))return;
+        if(layers<Count,Dual>(j,x,y0,y1,a,b,p))return;
     }else{
         if(interior<Count,Dual>(j,x,y0,y1,a,b))return;
         if constexpr(Fractional && (!Dual || PrimaryOnly))
@@ -469,12 +540,12 @@ inline void synth(const Job& j,int x,int y0,int y1,const Plan& p) {
             V m=predict<Fractional>(j,a[k],y,t,r);
             V first=r;
             if constexpr(Dual){
-                V f=predict<Fractional && !PrimaryOnly>(j,b[k],y,t,q);
-                m=pick(m,f,r,q,Visibility && j.mode>=29,p.prefer_main);
+                V f=predict<Visibility || (Fractional && !PrimaryOnly)>(j,b[k],y,t,q);
+                m=pick(m,f,r,q,Visibility && j.mode>=29,Visibility && prefer_layer(p,a[k],b[k]));
             }
             V out=Q6_V_vmux_QVV(changed,protect(m,s,d,r),s);
             if constexpr(Visibility)
-                out=resolve_layer(j,location<false>(x,t,p.main),y,p.second,out,d,first,q,r);
+                out=resolve_layer(j,location<false>(x,t,p.main),a[k],y,p.second,out,d,first,q,r);
             *reinterpret_cast<V*>(dest)=out;
 #else
             Pixels one,two;
@@ -489,14 +560,24 @@ inline void synth(const Job& j,int x,int y0,int y1,const Plan& p) {
                 if constexpr(Dual && Visibility)
                     if(j.mode>=29){
                         bool hit=!two.cost[l],miss=one.cost[l]!=0;
-                        alt=p.prefer_main?miss && (hit || alt):hit || (miss && alt);
+                        alt=prefer_layer(p,a[k],b[k])?miss && (hit || alt):hit || (miss && alt);
                     }
                 const auto& v=alt?two:one;
                 int r=v.cost[l];
                 if constexpr(Visibility){
-                    auto keep=resolve_layer(j,location<false>(x,t,p.main),l,y,p.second,
-                                            d,one.cost[l],Dual?two.cost[l]:d,r);
-                    if(keep){memcpy(dest+l*4,keep,4);continue;}
+                    auto probe=location<false>(x,t,p.main);
+                    auto keep=resolve_layer(j,probe,l,y,p.second,d,one.cost[l],Dual?two.cost[l]:d,r);
+                    if(keep){
+                        const auto& target=a[k];
+                        if(j.mode>=62 && (target.fx || target.fy)){
+                            auto left=j.a+bound(y+probe.ay,H-1)*pitch+bound(probe.ax+l,W-1)*4;
+                            bool first=keep==left;
+                            int px=(first?target.ax:target.bx)+l,py=y+(first?target.ay:target.by);
+                            for(int h=0;h<4;h++)
+                                dest[4*l+h]=sample(first?j.a:j.b,px,py,target.fx,target.fy,h);
+                        }else memcpy(dest+4*l,keep,4);
+                        continue;
+                    }
                 }
                 for(int h=0;h<4;h++){
                     int s=lerp(j.a[z+h],j.b[z+h],t),m=v.rgba[l][h];

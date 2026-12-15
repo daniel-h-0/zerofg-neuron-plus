@@ -207,6 +207,25 @@ done
 
 See [large turns](../RESULTS.md#mode-61-on-large-turns) for scores and limitations.
 
+For a camera that turns and rolls together, pass `--bank` to those same
+binaries. It compares modes 61 and 62. For example, run
+
+```sh
+for h in 720 1080
+do
+    "build/oblique$h" --bank > "build/bank$h.csv"
+done
+```
+
+Each run generates 72 real pairs and 144 withheld images per mode at
+×2, ×3 and ×4. The horizontal field of view ranges from 34° to 169°.
+A fixed translucent meter covers part of 24 pairs. The renderer rotates
+each screen ray in 3D and samples a textured sphere. It generates the
+withheld image at each requested time independently of the estimator.
+The two extra columns are `axis_z`, the component of the unit rotation
+axis along the viewing direction, and `twist`, which marks a fitted
+three-axis rotation. The first is dimensionless. Compare [the measured scores](../RESULTS.md#mode-62-on-camera-roll-and-layer-boundaries).
+
 Read `rgb_sum` as a sum of absolute RGB errors. Divide by three times the number of pixels in the frame for mean error on the 0–255 scale. On rows with `meter=1`, divide `region_sum` by `3 * 320 * 80` for the rectangle alone. It includes the background seen through the meter. Compare the `cut` and `projected` flags before interpreting a change in error. A cut on this continuous scene is always a false alarm. `mask` indicates that the worker used its screen-space overlay map.
 
 See [the results and limitations](../RESULTS.md#mode-60-on-diagonal-turns). The turns are a development test. Flat scrolling, camera translation and moving objects need their own controls.

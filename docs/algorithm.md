@@ -123,6 +123,50 @@ The [fixed-axis fit](../bench/resident/adaptive/orbit.h) asks a more specific qu
 
 A point moving towards a screen edge usually speeds up. [Projection](../bench/resident/adaptive/project.h) evaluates the angles for each requested time separately and shares them across a group of tiles. The renderer samples the original images directly. The [stress test](../RESULTS.md#mode-61-on-large-turns) includes turns behind stationary overlays.
 
+### Camera roll and layer boundaries
+
+A camera can turn and roll at the same time. A reticle usually stays fixed.
+On a wide lens a feature at the edge of the image can travel much farther
+than one near the center. Mode 62 handles these cases with two separate
+estimates.
+
+* [Bank](../bench/resident/adaptive/bank.h) looks for a rotation that
+  explains patches of the two real images. It uses the quarter and eighth
+  resolution luminance levels already in memory. It estimates rotation
+  about three axes and the square of half the image width divided by focal
+  length. A good match on the search patches still has to predict the
+  movement of other patches.
+* The screen overlay map looks for texture that stays in place during
+  large movement. It can protect a fixed meter even if the rotating
+  background defeats the camera fit. A changing digit can still smear.
+
+For each output time [projection](../bench/resident/adaptive/project.h)
+follows the rotation back to the original images. It never writes an
+intermediate straightened image. A flat pan can take the integer scroll
+path before this search starts. Independent motion can still use the
+ordinary tile predictions. This model assumes a rectilinear projection.
+It cannot identify a unique field of view from every pair or correct
+arbitrary lens effects.
+
+At a layer boundary two adjacent tiles may pick different objects.
+[The border check](../bench/resident/adaptive/stagger.h) tries the
+neighbor's motion within eight pixels of the join. Both of its real
+samples must agree closely, at least as well as the stationary samples.
+The weight falls toward the interior. Each worker reads motion plans
+and the original images and writes only its own tile. On a half-pixel
+tie the [second layer](../bench/resident/adaptive/warp.h) uses the same
+fraction at both ends. This preserves a one-pixel displacement.
+
+[Scene detection](../bench/resident/adaptive/change.h) checks weak pairs
+before resetting. A large brightness change can preserve the ordering of
+nearby features. Several moving regions may have no single common shift.
+When few fine tiles match, the search needs close matches away from zero
+and consistent regional motion in both directions. A cut behind a
+stationary menu remains a hard case.
+
+See [measurements and limitations](../RESULTS.md#mode-62-on-camera-roll-and-layer-boundaries)
+and [the camera sweep](../examples/README.md#turn-diagonally-past-a-meter).
+
 ### Scrolling and large turns
 
 [Scroll](../bench/resident/adaptive/scroll.h) checks for a single integer displacement before attempting any camera fit in mode 53 or later. A move of −36 pixels over four intervals gives three integer offsets of −9, −18 and −27. In modes 53 through 60, if the displacement does not divide evenly in both directions, the exact scroll path cannot use it. The strongest two clusters of coarse matches suggest where to search. The winner must align at least 95% of the RGBA pixels on a separate grid, improve the error eightfold and pass tests for large misses and meaningful movement.
@@ -197,6 +241,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 59 | Lets overlapping patches recover a small object missed by both scrolling layers. | Inspect the crossing scene, jumps, stops and repeated scenery against mode 58. |
 | 60 | Fits combined rotations and checks for a fixed overlay and local motion. | Compare diagonal turns, repeating walls and meters with mode 59. Keep flat scrolling as a control. |
 | 61 | Separates integer scrolling and alias selection from the display schedule. Fits larger diagonal turns. | Check odd shifts and flat backgrounds at ×2 through ×4. Try `oblique --stress` for rapid turns behind a reticle. |
+| 62 | Fits camera roll, checks neighboring layers and revisits weak scene changes. | Compare `oblique --bank`, a side scroller and a cut behind a menu. Check the result at every phase. |
 
 ## Why 1080p uses a different schedule
 

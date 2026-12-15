@@ -94,7 +94,7 @@ static int probe(Pool& pool,Work& w,uint8_t* cache,int layout,int workers,FILE* 
         if(rc)return rc;
     }else{
         if(w.moving()&&!j.cut&&(rc=run(task<&Work::refine>,&w,ny)))return rc;
-        w.refined();
+        if((rc=w.refined(run)))return rc;
         if(w.needs_plans()){
 #ifdef __hexagon__
             VoteBatch votes{w,0,ny,0};

@@ -6,6 +6,34 @@
 #include "warp.h"
 namespace zr::adaptive {
 struct View {
+    // Half of a rotation in homogeneous image coordinates. In units
+    // of a half-width the endpoint rays have coordinates p-d and p+d.
+    // Their depths are proportional to 1-h and 1+h. The Cayley
+    // transform of the rotation constrains d and h simultaneously.
+    struct Twist {
+        float x,y,r,tx,ty;
+        struct Point {float u,v,h,inv;};
+        Point at(float a,float b)const{
+            float s=a*tx+b*ty;
+            float w=r*(a*ty-b*tx);
+            float z=1+x*tx+y*ty+w,t=r*r-w;
+            // s + z*h - s*h*h + t*h*h*h = 0. Start near the
+            // small root. Out-of-view rays need no extrapolation.
+            float start=z+.90f*absf(s);
+            float h=-s/(start>.10f?start:.10f);
+            // A ray near the horizon can have a small derivative.
+            for(int i=0;i<(z<.30f?5:2);i++){
+                float h2=h*h;
+                float den=z-2*s*h+3*t*h2;
+                if(!(den>.01f))return {4,4,0,0};
+                h-=((s+z*h)+h2*(t*h-s))/den;
+            }
+            if(!(absf(h)<1.f))return {4,4,0,0};
+            float d=r*h,inv=1.f/(1+d*d);
+            float u=x-b*r-a*h,v=y+a*r-b*h;
+            return {(u-d*v)*inv,(v+d*u)*inv,h,inv};
+        }
+    };
     // At a point (x,y) in units of a half-width from screen center,
     // write the apparent displacement in pixels from A to B as
     //
@@ -22,6 +50,8 @@ struct View {
         Shape shape=General;
         float radius=0; // square of the angular scale for an equidistant view
         bool oblique=false;
+        bool twist=false;
+        Twist axes()const{return {p[0]/W,p[1]/W,p[3]/W,p[4]/W,p[5]/W};}
         // For a fixed-axis turn, travel along the axis scales with
         // tan(t * angle). The perpendicular component scales with the
         // tangent of the half angle. Keep both terms for large turns.
@@ -43,6 +73,12 @@ struct View {
                 angle2=q*a*a;
                 slope=(1-q)*a;
                 bend=v;
+            }
+            void chord(float q){
+                float a=(945+q*(735+q*64))/(945+q*(1050+q*225));
+                angle2=q*a*a;
+                slope=a;
+                bend=q;
             }
             Interval at(float t)const{
                 float u=angle2*t*t;
@@ -657,6 +693,11 @@ struct View {
     // dx + q*dx^2/W^2 = tx + q*x^2. Two fixed-point updates suffice
     // over most of the frame.
     static void symmetric(const Model& m,float x,float y,float& u,float& v){
+        if(m.twist){
+            auto q=m.axes().at(x,y);
+            u=q.u*W;v=q.v*W;
+            return;
+        }
         m.at(x,y,u,v);
         if(m.shape==Model::Equidistant)return;
         float tx=m.p[4],ty=m.p[5],w=1.f/(W*W);
