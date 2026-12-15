@@ -14,12 +14,17 @@ struct Orbit {
     // focal length from explaining a foreground object as a shear.
     struct Eq {
         float a=0,b=0,c=0,d=0,e=0,f=0,p=0,q=0,r=0;
+        float support=0;
+        int count=0;
         void add(float i,float j,float k,float z,float w){
+            support+=w;
+            ++count;
             float l=i*w,m=j*w,n=k*w;
             a+=l*i;b+=l*j;c+=l*k;d+=m*j;e+=m*k;f+=n*k;
             p+=l*z;q+=m*z;r+=n*z;
         }
         void merge(const Eq& t){
+            support+=t.support;count+=t.count;
             a+=t.a;b+=t.b;c+=t.c;d+=t.d;e+=t.e;f+=t.f;
             p+=t.p;q+=t.q;r+=t.r;
         }
@@ -81,10 +86,20 @@ struct Orbit {
     int fit(const Job& j,Run run,View& result){
         Fit t{j,*this};
         constexpr float unit=4.f/W;
+        bool weak=false;
         for(int r=0;r<8;r++){
             t.iteration=r;
             int rc=run(update,&t,View::jobs);if(rc)return rc;
             Eq a=t.part[0];for(int i=1;i<View::jobs;i++)a.merge(t.part[i]);
+            // Even a good seed can initially miss sharp texture. The
+            // first two passes use different sites and the same generous
+            // brightness tolerance. Stop this proposal only when neither
+            // pass supports it. Other motion models remain available.
+            if(j.mode>=63 && r<2){
+                bool poor=5*a.support<2*a.count;
+                if(poor && weak)return 0;
+                weak=poor;
+            }
             float dx,dy,dk;if(!a.solve(dx,dy,dk))return 0;
             float mag=View::absf(dx)+View::absf(dy)+View::absf(dk);
             float rate=mag>42?42/mag:r>=4?.9f:1.f;

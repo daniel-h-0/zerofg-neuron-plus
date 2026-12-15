@@ -177,10 +177,15 @@ struct Overlay {
     static_assert(8*width+7<=128 && edge+qw-8*width-3+128<=stride);
     static constexpr int contrast=38,slack=36,threshold=19;
     Map<width> part[ny][groups];
+    // Zero means empty. Otherwise store one plus the number of
+    // well-supported words, and flag recurring edges in the high bit.
+    static constexpr unsigned anchored=128;
+    static_assert(2*width+1<anchored);
     uint8_t used[ny][groups];
 
 #ifdef __hexagon__
     static V plus(V a,V b){return Q6_Vub_vadd_VubVub_sat(a,b);}
+    template<bool Marked>
     static V strong(V a,V b,V p,V q){
         V left=delta(a,p),right=delta(b,q);
         V small=Q6_Vub_vmin_VubVub(left,right);
@@ -188,19 +193,28 @@ struct Overlay {
         auto steep=Q6_Q_vcmp_gt_VubVub(small,Q6_V_vsplat_R((contrast-1)*0x01010101));
         auto stable=Q6_Q_vcmp_gt_VubVub(Q6_V_vsplat_R(contrast*0x01010101),change);
         auto similar=Q6_Q_vcmp_gt_VubVub(Q6_V_vsplat_R((slack+1)*0x01010101),delta(left,right));
-        return Q6_V_vmux_QVV(Q6_Q_and_QQ(Q6_Q_and_QQ(steep,stable),similar),
+        V value=Q6_V_vmux_QVV(Q6_Q_and_QQ(Q6_Q_and_QQ(steep,stable),similar),
                               Q6_V_vsplat_R(0x01010101),Q6_V_vzero());
+        if constexpr(Marked){
+            auto edge=Q6_Q_vcmp_gt_VubVub(small,Q6_V_vsplat_R(0x0b0b0b0b));
+            auto fixed=Q6_Q_vcmp_gt_VubVub(Q6_V_vsplat_R(0x05050505),change);
+            auto extra=Q6_V_vmux_QVV(Q6_Q_and_QQ(edge,fixed),Q6_V_vsplat_R(0x04040404),Q6_V_vzero());
+            value=plus(value,extra);
+        }
+        return value;
     }
+    template<bool Marked>
     static V evidence(const State& s,int x,int y){
         if(y<0 || y>=qh-1)return Q6_V_vzero();
         V a=load(s.g[0].row(y)+x),b=load(s.g[1].row(y)+x);
-        V down=strong(a,b,load(s.g[0].row(y+1)+x),load(s.g[1].row(y+1)+x));
-        V scores=plus(strong(a,b,shift(a),shift(b)),down);
+        V down=strong<Marked>(a,b,load(s.g[0].row(y+1)+x),load(s.g[1].row(y+1)+x));
+        V scores=plus(strong<Marked>(a,b,shift(a),shift(b)),down);
         if(x<0)scores=Q6_V_vmux_QVV(Q6_Q_vsetq_R(-x),Q6_V_vzero(),scores);
         if(qw-1-x<128)scores=Q6_V_vmux_QVV(Q6_Q_vsetq_R(qw-1-x),scores,Q6_V_vzero());
         return scores;
     }
 #else
+    template<bool Marked>
     static int evidence(const State& s,int x,int y){
         if(x<0 || x>=qw-1 || y<0 || y>=qh-1)return 0;
         auto& a=s.g[0];auto& b=s.g[1];
@@ -210,12 +224,52 @@ struct Overlay {
             int l=diff(f,p),r=diff(g,q);
             // Similar gradients cannot have opposite signs when both
             // endpoints change by less than the minimum contrast.
-            return low(l,r)>=contrast && diff(p,q)<contrast && diff(l,r)<=slack;
+            int value=low(l,r)>=contrast && diff(p,q)<contrast && diff(l,r)<=slack;
+            if constexpr(Marked){
+                if(low(l,r)>=12 && diff(f,g)<5 && diff(p,q)<5)value+=4;
+            }
+            return value;
         };
         return strong(a.row(y)[x+1],b.row(y)[x+1])+strong(a.row(y+1)[x],b.row(y+1)[x]);
     }
 #endif
-    void fill(const State& s,int index,int threshold_cells){
+    // A recurring bright or dark edge is a better cue for opaque
+    // lettering than contrast alone. Count unchanged horizontal edges
+    // on alternate grid rows, including two cells of overlap. Ignore
+    // padding even when the image ends in the middle of a group.
+    static bool anchored_edges(const State& s,int x,int y){
+        constexpr int amount=width*8+4;
+        static_assert(amount<128);
+        x-=2;
+        int limit=low(amount,qw-1-x);
+#ifdef __hexagon__
+        V sum=Q6_V_vzero();
+        for(int k=y-2;k<y+10;k+=2){
+            if(unsigned(k)>=qh)continue;
+            V a=load(s.g[0].row(k)+x),b=load(s.g[1].row(k)+x);
+            V d=delta(a,b);
+            auto same=Q6_Q_vcmp_eq_VbVb(Q6_V_vor_VV(d,shift(d)),Q6_V_vzero());
+            auto steep=Q6_Q_vcmp_gt_VubVub(delta(a,shift(a)),Q6_V_vsplat_R(0x09090909));
+            sum=plus(sum,Q6_V_vmux_QVV(Q6_Q_and_QQ(same,steep),Q6_V_vsplat_R(0x01010101),Q6_V_vzero()));
+        }
+        if(x<0)sum=Q6_V_vmux_QVV(Q6_Q_vsetq_R(-x),Q6_V_vzero(),sum);
+        sum=Q6_V_vmux_QVV(Q6_Q_vsetq_R(limit),sum,Q6_V_vzero());
+        V v=Q6_Vuw_vrmpy_VubRub(sum,0x01010101);
+        for(int d=64;d>=4;d/=2)v=add(v,Q6_V_vror_VR(v,d));
+        return Q6_R_vextract_VR(v,0)>=7;
+#else
+        int n=0;
+        for(int k=y-2;k<y+10;k+=2){
+            if(unsigned(k)>=qh)continue;
+            auto a=s.g[0].row(k),b=s.g[1].row(k);
+            for(int i=high(0,x);i<x+limit;i++)
+                if(a[i]==b[i] && a[i+1]==b[i+1] && diff(a[i],a[i+1])>=10 && ++n>=7)return true;
+        }
+        return false;
+#endif
+    }
+    template<bool Marked>
+    void build(const State& s,int index,int threshold_cells){
         int r=index/groups,col=index%groups;
         int rows=low(8,qh-r*8),x=col*width*8-3,y=r*8-3;
         auto& dst=part[r][col];
@@ -223,9 +277,10 @@ struct Overlay {
         V ring[7],sum=Q6_V_vzero(),packed=sum;
         for(int k=0;k<rows+6;k++){
             // Subtract only a line still present in this column sum.
-            // No byte can borrow, and the largest window sum is 98.
+            // Each column is at most 70 so no byte can borrow. The
+            // saturated horizontal sums are compared only against 19.
             if(k>=7)sum=Q6_Vw_vsub_VwVw(sum,ring[k%7]);
-            ring[k%7]=evidence(s,x,y+k);
+            ring[k%7]=evidence<Marked>(s,x,y+k);
             sum=plus(sum,ring[k%7]);
             if(k<6)continue;
             V pair=plus(sum,shift(sum));
@@ -245,8 +300,8 @@ struct Overlay {
         for(int k=0;k<rows+6;k++){
             int energy=0;
             for(int u=0;u<span+6;u++){
-                if(k>=7)columns[u]-=evidence(s,x+u,y+k-7);
-                columns[u]+=evidence(s,x+u,y+k);
+                if(k>=7)columns[u]-=evidence<Marked>(s,x+u,y+k-7);
+                columns[u]+=evidence<Marked>(s,x+u,y+k);
                 energy+=columns[u];
                 if(u>=7)energy-=columns[u-7];
                 if(k>=6 && u>=6 && energy>=threshold)
@@ -262,22 +317,28 @@ struct Overlay {
             if(n<threshold_cells){cells=0;continue;}
             any=1;supported+=n>=16;
         }
-        used[r][col]=any+supported;
+        used[r][col]=uint8_t((any+supported)|(Marked && any?anchored:0));
+    }
+    void fill(const State& s,int index,int threshold_cells,bool extra=false){
+        if(extra && anchored_edges(s,index%groups*width*8,index/groups*8))
+            build<true>(s,index,threshold_cells);
+        else build<false>(s,index,threshold_cells);
     }
     struct Build {
         Overlay& mask;
         const State& state;
         int threshold_cells;
+        bool extra=false;
         static void task(void* ctx,int k,int){
             auto& w=*static_cast<Build*>(ctx);
-            w.mask.fill(w.state,k,w.threshold_cells);
+            w.mask.fill(w.state,k,w.threshold_cells,w.extra);
         }
     };
     bool empty(int minimum)const{
         int total=0;
         for(auto& row:used)for(int value:row){
             if(!value)continue;
-            total+=value-1;
+            total+=(value&127)-1;
             if(total>=minimum)return false;
         }
         return true;
@@ -287,16 +348,59 @@ struct Overlay {
         int i=x/(32*width),word=(x/16)%(2*width);
         return (part[y/32][i].value[word]>>((y&28)+((x>>2)&3)))&1;
     }
+    // Allow up to four more cells around recurring screen edges for
+    // the stricter opaque-pixel test only. The original mask still
+    // owns the translucent test and the visibility of warped sources.
+    // Each word contains eight rows of four flags, low row first.
+    uint32_t vertical(int row,int word)const{
+        if(unsigned(word)>=2*nx)return 0;
+        int c=word/(2*width),i=word%(2*width);
+        auto read=[&](int r){return (used[r][c]&anchored)?part[r][c].value[i]:0u;};
+        uint64_t v=uint64_t(read(row))<<16;
+        if(row)v|=read(row-1)>>16;
+        if(row+1<ny)v|=uint64_t(read(row+1))<<48;
+        v|=v>>4;v|=v>>8;v|=v>>16;v|=v>>4;
+        return uint32_t(v);
+    }
+    bool expand(Map<group>& dst,int i0,int row)const{
+        int slot=2*(i0%width),col=i0/width;
+        unsigned near=0;
+        for(int r=high(0,row-1);r<=low(ny-1,row+1);r++){
+            near|=used[r][col];
+            if(!slot && col)near|=used[r][col-1];
+            if(slot==2*(width-group) && col+1<groups)near|=used[r][col+1];
+        }
+        if(!(near&anchored))return false;
+        uint32_t a=vertical(row,2*i0-1),b=vertical(row,2*i0),any=0;
+        // Clear the nonexistent scanlines of the partial last row.
+        uint32_t valid=~uint32_t(0)>>(4*high(0,8*(row+1)-qh));
+        for(int k=0;k<2*group;k++){
+            uint32_t c=vertical(row,2*i0+k+1);
+            uint32_t left=a|((a>>1)&0x77777777u);
+            left|=(left>>2)&0x33333333u;
+            uint32_t right=c|((c<<1)&0xeeeeeeeeu);
+            right|=(right<<2)&0xccccccccu;
+            uint32_t middle=((b|(b>>1)|(b>>2)|(b>>3))&0x11111111u)*15u;
+            dst.value[k]=(left|middle|right)&valid&~part[row][col].value[slot+k];
+            any|=dst.value[k];
+            a=b;b=c;
+        }
+        return any!=0;
+    }
     template<int Count>
-    void paint(const Job& j,int i0,int row)const{
+    void paint(const Job& j,int i0,int row,bool extend)const{
         int c=i0/width;
         if(used[row][c])restore<Count,width,true>(j,part[row][c],i0,row*32-j.first_row);
+        if(extend){
+            Map<group> halo;
+            if(expand(halo,i0,row))restore<Count>(j,halo,i0,row*32-j.first_row);
+        }
     }
-    void paint(const Job& j,int count,int k)const{
+    void paint(const Job& j,int count,int k,bool extend=false)const{
         int i0=k%(nx/group)*group,row=k/(nx/group);
-        if(count==1)paint<1>(j,i0,row);
-        else if(count==2)paint<2>(j,i0,row);
-        else paint<3>(j,i0,row);
+        if(count==1)paint<1>(j,i0,row,extend);
+        else if(count==2)paint<2>(j,i0,row,extend);
+        else paint<3>(j,i0,row,extend);
     }
 };
 } // namespace fixed

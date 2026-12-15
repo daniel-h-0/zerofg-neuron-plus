@@ -44,6 +44,22 @@ struct Bank {
         float power=float(n)*energy-float(su)*su-float(sv)*sv;
         return 5*spin<area || 25*spin*spin<area*power;
     }
+    // Adjacent tiles moving by exactly the same nonzero displacement
+    // suggest a layer of flat artwork. Require many such pairs, some
+    // shorter than one tile, and the independent low-spin check. The
+    // original camera and turn solvers still run on this path.
+    static bool repeated(const State& s){
+        int same=0,shorter=0;
+        constexpr int n=(nx/2)*((ny+1)/2);
+        for(int y=0;y<ny;y+=2)for(int x=0;x<nx;x+=2){
+            auto a=s.coarse[y][x],b=s.coarse[y][x+1];
+            if(a.x!=b.x || a.y!=b.y || (!a.x && !a.y))continue;
+            ++same;
+            shorter+=diff(a.x,0)+diff(a.y,0)<32;
+        }
+        return 6*same>=n && 16*shorter>=n;
+    }
+
     // A gross change of luminance distribution is a poor bet for
     // the additional photometric solve. This only limits the retry.
     // It never forces an edit or changes an accepted fit.
@@ -102,6 +118,7 @@ struct Bank {
         Bank& model;
         const Eighth* levels;
         int iteration=0;
+        bool ring=false,final=false;
         Eq part[jobs]{};
     };
     static constexpr int early=6;
@@ -113,7 +130,7 @@ struct Bank {
         float du=float(a[1]-a[0]),dv=float(b[0]-a[0]),d=float(b[1]-b[0])-du;
         return {a[0]+fx*du+fy*(dv+fx*d),du+fy*d,dv+fx*d};
     }
-    template<bool coarse>
+    template<bool coarse,bool robust>
     static void update(void* ptr,int slot,int){
         auto& t=*static_cast<Fit*>(ptr);
         const auto& planes=[&](){
@@ -126,10 +143,13 @@ struct Bank {
         auto& q=planes[1-(t.j.src&1)];
         auto& e=t.part[slot];e={};
         int it=t.iteration;
-        constexpr int step=(coarse?7:13)*(H/360)/2;
+        int step=(coarse?7:13)*(H/360)/2;
+        if(t.final)step=(step+1)/2;
         constexpr int block=coarse?8:4,sw=W/block,sh=H/block;
         constexpr float unit=.5f/block;
         float scale=coarse?1.f/400:it<early+2?1.f/100:1.f/25;
+        if(t.ring)scale=coarse?1.f/1600:it<early+4?1.f/900:it<early+9?1.f/225:1.f/25;
+        if(t.final)scale=1.f/100;
         for(int j=2+it*3%step+slot*step;j<sh-2;j+=step*jobs)for(int i=2+it*5%step;i<sw-2;i+=step){
             int ox=it<2?0:(block/2)*((i/step+j/step)&1),oy=it<2?0:(block/2)*(i/step&1);
             float x=View::coord(block*i+block/2+ox-W/2),y=View::coord(block*j+block/2+oy-H/2);
@@ -139,10 +159,17 @@ struct Bank {
             float u=i+(1.f/block)*ox,v=j+(1.f/block)*oy;
             if(!(mag(dx)<u && mag(dy)<v && mag(dx)<(sw-1)-u && mag(dy)<(sh-1)-v))continue;
             auto l=fetch(p,u-dx,v-dy),m=fetch(q,u+dx,v+dy);
-            float z=l.value-m.value,w=1/(1+scale*z*z);
-            if(it>=4 && it<=6){
-                e.residual+=mag(z);
-                e.reference+=diff(p.row(j)[i],q.row(j)[i]);++e.count;
+            float z=l.value-m.value;
+            float w;
+            if constexpr(robust){
+                float gradient=l.dx*l.dx+l.dy*l.dy+m.dx*m.dx+m.dy*m.dy;
+                w=1/(1+scale*z*z+gradient*(1.f/1024));
+                float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
+                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy) ||
+                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy))continue;
+            }else w=1/(1+scale*z*z);
+            if(it>=(t.ring?2:4) && it<=6){
+                e.residual+=mag(z);e.reference+=diff(p.row(j)[i],q.row(j)[i]);++e.count;
             }
             float gx=unit*(l.dx+m.dx),gy=unit*(l.dy+m.dy);
             // Implicit differentiation of the symmetric endpoints.
@@ -158,18 +185,27 @@ struct Bank {
         }
     }
     template<class Run>
-    int fit(const Job& j,Run run,View& result,const Eighth* levels,int start=0){
-        Fit t{j,*this,levels};
-        float residual=0;
-        int reference=0,count=0;
-        for(int i=start;i<(k>4?36:25);i++){
+    int fit(const Job& j,Run run,View& result,const Eighth* levels,int start=0,bool ring=false,bool dense=false){
+        Fit t{j,*this,levels};t.ring=ring;t.final=dense;
+        float residual=0,short_loss=0;
+        int reference=0,count=0,short_base=0;
+        // Keep the original dynamic bound through mode 62.
+        int limit=dense?22:ring?28:k>4?36:25;
+        for(int i=start;i<(j.mode>=63?limit:k>4?36:25);i++){
             t.iteration=i;
-            int rc=run(i<early?update<true>:update<false>,&t,jobs);
+            auto fn=j.mode>=63?(i<early?update<true,true>:update<false,true>):
+                                (i<early?update<true,false>:update<false,false>);
+            int rc=run(fn,&t,jobs);
             if(rc)return rc;
             Eq e=t.part[0];
             for(int k=1;k<jobs;k++)e.merge(t.part[k]);
             // A fresh proposal must reduce error within the first
-            // seven updates. Measure over three different grids.
+            // seven updates. Direct proposals also have to show
+            // progress on three separate grids by the fifth update.
+            if(ring && i>=2 && i<=4){
+                short_loss+=e.residual;short_base+=e.reference+e.count;
+                if(i==4 && short_loss>.82f*short_base)return 0;
+            }
             if(!start && i>=4 && i<=6){
                 residual+=e.residual;reference+=e.reference;count+=e.count;
                 if(i==6 && residual>0.72f*reference+count)return 0;
@@ -178,6 +214,15 @@ struct Bank {
             if(!e.solve(d))return 0;
             float norm=mag(d[0])+mag(d[1])+mag(d[2])+mag(d[3]);
             float rate=norm>70?70/norm:i>=early+2?.85f:1.f;
+            if(ring){
+                float scaled=norm;
+                if(k>6){
+                    float delta=4.f/W*d[3];
+                    scaled=(mag(d[0])+mag(d[1]))*.19f+mag(d[2])*.6f+
+                        mag(d[0]/k+delta*x*k)+mag(d[1]/k+delta*y*k);
+                }
+                rate=scaled>70?70/scaled:i>=23?.4f:i>=early+2?.92f:1.f;
+            }
             // Use curvature times translation and inverse curvature
             // as the unknowns when the field of view is wide.
             if(k>2){
@@ -191,9 +236,15 @@ struct Bank {
             }
             if(k<0)k=0;
             if(k>145 || momentum()>.18f || mag(x)>.45f*W || mag(y)>.69f*H)return 0;
-            if(i>=early+3 && norm<(k>45?.025f:.16f))break;
+            // A short focal estimate may still be moving toward a
+            // narrow lens at the last regular iteration.
+            if(ring && i==27 && k<2 && norm>4)limit=36;
+            if(!dense && i>=early+3 && norm<(k>45?.025f:.16f))break;
         }
-        if(momentum()<.0001f || (mag(r)<W*.005f && k*(mag(x)+mag(y))<W*.3f))return 0;
+        // With a short focal length the center can move only a few
+        // pixels while the outer image still moves by tens of pixels.
+        const float bend=j.mode>=63 && k>=6?.085f:.3f;
+        if(momentum()<.0001f || (mag(r)<W*.005f && k*(mag(x)+mag(y))<W*bend))return 0;
         auto& m=result.model;
         m.twist=true;
         m.p[0]=x;m.p[1]=y;m.p[3]=r;m.p[4]=x*k;m.p[5]=y*k;
@@ -203,6 +254,18 @@ struct Bank {
         int rc=run(View::Batch::validate,&b,jobs);if(rc)return rc;
         bool accept=result.accept(b);
         result.valid=accept&&result.continuity&&result.ratio<.30f&&result.relative<.50f;
+        return 0;
+    }
+    template<class Run>
+    static int settle(const Job& j,View& v,const Eighth* levels,Run run){
+        if(!v.valid || !v.model.twist || v.ratio<.145f)return 0;
+        const auto& p=v.model.p;
+        float k=(p[0]*p[4]+p[1]*p[5])/(p[0]*p[0]+p[1]*p[1]+1.e-9f);
+        if(k<0 || k>145)return 0;
+        Bank z{p[0],p[1],p[3],k};
+        View next;
+        int rc=z.fit(j,run,next,levels,10,false,true);if(rc)return rc;
+        if(next.valid && next.ratio<v.ratio*1.04f && next.relative<v.relative*1.04f)v=next;
         return 0;
     }
     struct Initial {
@@ -303,11 +366,14 @@ struct Bank {
     static int polish(const Job& j,View& v,const Eighth* levels,Run run){
         auto& p=v.model.p;
         if(!v.valid || v.model.twist || v.model.shape!=View::Model::General ||
-           (mag(p[3])<W*.0125f && mag(p[4])+mag(p[5])<W*.3f) || mag(p[2])>W*.02f)return 0;
+           mag(p[2])>W*.02f)return 0;
         float span=p[0]*p[0]+p[1]*p[1];
         float k=span>=2?(p[0]*p[4]+p[1]*p[5])/span:0;
         if(k<0)k=0;
         if(k>144)return 0;
+        float curve=mag(p[4])+mag(p[5]);
+        bool wide=j.mode>=63 && k>6 && v.ratio>.24f && curve>W*.08f;
+        if(!wide && mag(p[3])<W*.0125f && curve<W*.3f)return 0;
         float x,y;
         View::symmetric(v.model,0,0,x,y);
         float r=p[3]/(1+k*(x*x+y*y)*(1.f/(W*W)));

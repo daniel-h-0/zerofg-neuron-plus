@@ -92,16 +92,73 @@ void paint(const LensTest& scene,Bytes& a,double t){
         dst[3]=255;
     }
 }
-void solve(LensTest scene){
+
+void votes(Meridian& m){
+    using M=Meridian;
+    // Sum each roll on its own, clamping to the last measured column.
+    // Check the winning cost and the full tie break in every row.
+    for(int j=M::rows;j-->0;){
+        int y=j-M::radius;
+        M::Pick want;
+        for(int x=-M::radius;x<=M::radius;x++){
+            if(x*x+y*y>M::radius*M::radius)continue;
+            for(int k=0;k<4;k++){
+                float norm=M::Pick{x,y,k,0}.proposal().momentum();
+                for(int w=-M::roll;w<=M::roll;w++){
+                    if(norm+w*w*M::sweep*M::sweep>=.098f)continue;
+                    int score=0;
+                    for(int dir=0;dir<M::directions;dir++){
+                        float a=M::east[dir],b=M::north(dir);
+                        int row=View::nearest(a*x+b*y)+M::radius;
+                        float shift=(a*y-b*x)*(M::arc/M::sweep);
+                        int i=View::nearest(shift*M::lenses[k])+w;
+                        int col=std::clamp(i,-M::yaw,M::yaw)+M::pad+M::yaw;
+                        score+=m.field[dir].cost[row][col];
+                    }
+                    if(score<want.cost)want={x,y,k,w,score};
+                }
+            }
+        }
+        m.best[j]=M::Pick{};
+        M::vote(&m,j,0);
+        auto p=m.best[j];
+        assert(p.x==want.x && p.y==want.y && p.lens==want.lens &&
+               p.spin==want.spin && p.cost==want.cost);
+    }
+}
+
+void proposals(Turn& t,const Job& j){
+    Meridian m{t.a,t.b,{}};
+    for(int i=0;i<Meridian::directions;i++)Meridian::measure(&m,i,0);
+    votes(m);
+    for(auto& f:m.field)for(auto& row:f.cost)for(auto& u:row)u=Meridian::ceiling;
+    votes(m);
+    for(int stop=1;stop<=2;stop++)for(bool wide:{false,true}){
+        View v;
+        int calls=0;
+        auto run=[&](auto task,void* data,int count){
+            if(++calls==stop)return 73;
+            for(int i=count;i-->0;)task(data,i,0);
+            return 0;
+        };
+        int rc=wide?Meridian::recover(t,j,v,run):Compass::attempt(t,j,v,run);
+        assert(rc==73 && calls==stop && !v.valid);
+    }
+}
+void solve(LensTest scene,int mode){
     auto state=std::make_unique<State>();
     auto levels=std::make_unique<Eighth[]>(2);
     auto plans=std::make_unique<Plans>();
     Bytes a(bytes),b(bytes),out(bytes),truth(bytes);
     paint(scene,a,-.5);paint(scene,b,.5);paint(scene,truth,0);
-    Job j{state.get(),a.data(),b.data(),out.data(),0,62,2,false};
+    Job j{state.get(),a.data(),b.data(),out.data(),0,mode,2,false};
     Work w{j,levels.get(),1,false,plans.get()};
     for(int order:{1,-1}){
         w.run();
+        if(mode>=63){
+            Turn t(w.levels,j.src&1);
+            proposals(t,j);
+        }
         long long error=0,hold=0;
         for(int y=H/6;y<5*H/6;y++)for(int x=W/5;x<4*W/5;x++){
             int p=y*pitch+4*x;
@@ -154,10 +211,68 @@ void solve(LensTest scene){
     }
     assert(false);
 }
+// A short turn at a wide angle. The initial non-rotational fit has
+// little center motion and roll. Only its outer curvature requests a
+// retry. No extra fit is allowed on the mode 62 control.
+void repeated(){
+    auto s=std::make_unique<State>();
+    constexpr int n=(nx/2)*((ny+1)/2);
+    auto pattern=[&](int total,int small){
+        int i=0;
+        for(int y=0;y<ny;y+=2)for(int x=0;x<nx;x+=2,i++){
+            auto& a=s->coarse[y][x];
+            auto& b=s->coarse[y][x+1];
+            a=b={0,0,0};
+            if(i<total){
+                a=b={-24,8,0};
+                if(i<small)a.y=b.y=0;
+                a.cost=14;
+            }else if(i&1)b.y=8;
+        }
+        return Bank::repeated(*s);
+    };
+    int total=(n+5)/6,small=(n+15)/16;
+    assert(!pattern(0,0));
+    assert(!pattern(total-1,small));
+    assert(!pattern(total,small-1));
+    assert(pattern(total,small));
+}
+void shallow(){
+    LensTest scene{W*.074,.044,.8,.48,.36};
+    auto state=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    Bytes a(bytes),b(bytes);
+    paint(scene,a,-.5);paint(scene,b,.5);
+    Job j{state.get(),a.data(),b.data(),nullptr,0,62,2,false};
+    Work w{j,levels.get(),3};
+    for(int i=0;i<eh;i++)w.prepare_row(i);
+    auto m=scene.known();
+    View v;
+    v.model=m;
+    v.valid=true;
+    v.ratio=v.relative=.58f;
+    v.model.twist=false;
+    v.model.rotation={};
+    v.model.p[4]*=.9f;v.model.p[5]*=.9f;
+    int calls=0;
+    auto run=[&](auto f,void* data,int n){
+        ++calls;
+        for(int i=n;i-->0;)f(data,i,0);
+        return 0;
+    };
+    assert(!Bank::polish(j,v,w.levels,run) && !calls && !v.model.twist);
+    j.mode=63;
+    assert(!Bank::polish(j,v,w.levels,run) && calls && v.valid && v.model.twist);
+    for(int i:{0,1,3,4,5})assert(std::abs(v.model.p[i]-m.p[i])<2.);
+}
 } // namespace
 int main(){
     math();
-    solve(LensTest{.38*W,.22,.36,-.48,.8});
-    solve(LensTest{.052*W,.11,.36,-.48,.8});
+    repeated();
+    shallow();
+    for(int mode:{62,63}){
+        solve(LensTest{.38*W,.22,.36,-.48,.8},mode);
+        solve(LensTest{.052*W,.11,.36,-.48,.8},mode);
+    }
     std::printf("%dp combined turn checks passed\n",H);
 }

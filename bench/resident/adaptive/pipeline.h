@@ -8,7 +8,8 @@
 #include "view.h"
 #include "project.h"
 #include "scroll.h"
-#include "bank.h"
+#include "meridian.h"
+#include "compass.h"
 #include "translation.h"
 
 namespace zr::adaptive {
@@ -115,21 +116,50 @@ struct Work {
         if(!rc && job.mode>=48 && !sheets.active && sheets.palette)
             rc=line.find(job,sheets.detail,run);
         if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
-        bool attempted=false;
+        bool attempted=false,early=false,tried=false,resolved=false;
+        View alternative;
         // A second center measurement can resolve a weak coupled fit.
         if(!rc && job.mode>=54 &&
            !sheets.active && !line.valid && Turn::needed(job,camera)){
             attempted=true;
             bool bank=job.mode>=62 && !camera.valid;
             Turn turn(levels,job.src&1);
-            rc=turn.find(job,camera,run);
+            early=job.mode>=63 && bank && Bank::comparable(turn.a,turn.b) &&
+                  !(Bank::repeated(*job.s) && Bank::local(job,turn.a,turn.b));
+            if(bank && !early)tried=true;
+            // Try the two direct rotation proposals first on a failed
+            // camera fit. A weak result must not narrow the older search.
+            if(early){
+                rc=Meridian::recover(turn,job,camera,run);
+                if(!rc && !camera.valid){
+                    tried=true;
+                    rc=Compass::attempt(turn,job,camera,run);
+                }
+                if(!rc && camera.valid){
+                    rc=Bank::settle(job,camera,levels,run);
+                    resolved=camera.valid && Project{camera}.strong();
+                    if(!resolved){alternative=camera;camera=View{};}
+                }
+            }
+            if(!rc && !resolved)rc=turn.find(job,camera,run);
             if(!rc && bank && (!camera.valid || !Project{camera}.strong()))
                 rc=Bank::find(turn,job,camera,run);
         }
         if(!rc && job.mode>=62 && camera.valid)
             rc=Bank::polish(job,camera,levels,run);
+        if(!rc && !camera.valid && alternative.valid)camera=alternative;
         if(!rc && job.mode>=55 && !sheets.active && !line.valid && !camera.valid)
             rc=Translation::find(job,camera,run);
+        if(!rc && job.mode>=63 && attempted && !tried && !camera.translation &&
+           (!camera.valid || !Project{camera}.strong())){
+            Turn retry(levels,job.src&1);
+            if(early || Bank::comparable(retry.a,retry.b)){
+                if(!early)rc=Meridian::recover(retry,job,camera,run);
+                if(!rc && (!camera.valid || !Project{camera}.strong()))
+                    rc=Compass::attempt(retry,job,camera,run);
+            }
+        }
+        if(!rc && !resolved && job.mode>=63)rc=Bank::settle(job,camera,levels,run);
         if(!rc && camera.valid){
             // If the original cut check may need the unmodified fine
             // field, defer camera suggestions to the later voting pass.
@@ -154,7 +184,7 @@ struct Work {
                 // Six cells in a word before it can claim a patch.
                 // Require four words with at least half their cells set
                 // before projecting around a translucent graphic.
-                fixed::Overlay::Build build{plans->overlay,*job.s,6};
+                fixed::Overlay::Build build{plans->overlay,*job.s,6,job.mode>=63};
                 if((rc=run(fixed::Overlay::Build::task,&build,ny*fixed::Overlay::groups)))return rc;
                 if(!plans->overlay.empty(4))overlay=&plans->overlay;
             }
@@ -229,7 +259,7 @@ struct Work {
         if(scroll.active){scroll.draw(job,source,count,k);return;}
         if(projected){
             Project{camera,overlay}.render(job,source,count,k);
-            if(overlay)overlay->paint(job,count,k);
+            if(overlay)overlay->paint(job,count,k,job.mode>=63);
             return;
         }
         if(sheets.active){sheets.draw_rows(job,count,k);return;}

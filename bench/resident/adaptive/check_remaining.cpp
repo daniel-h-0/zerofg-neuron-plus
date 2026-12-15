@@ -153,6 +153,12 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
 }
 
 int main(){
+    // Exercise the wider camera search and its anchored HUD mask after
+    // releasing the early slot and changing the exposed schedule.
+    for(int k:{6,7,8}){
+        compare(63,3,0xfe7f01ffu,k);
+        compare(63,2,0x00040105u,k);
+    }
     compare(62,3,0xfe7f01ffu,8);
     compare(62,2,0x00040105u,7);
     compare(62,2,0,4);

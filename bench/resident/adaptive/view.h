@@ -397,6 +397,26 @@ struct View {
                 else e.add(ux,uy,px,py,diff,w);
             }
         }
+        // At a truly screen-fixed edge, two nearby samples remain on
+        // opposite sides of the same contrast interval in both images.
+        // The two views can agree at a stationary HUD edge while the
+        // scenery moves by hundreds of pixels. Such an edge should
+        // neither drive a camera update nor veto the resulting warp.
+        static bool fixed_edge(const Grid& a,const Grid& b,float x,float y){
+            int i=nearest(x),j=nearest(y);
+            if(i<1 || j<1 || i>=qw-1 || j>=qh-1)return false;
+            auto l=a.row(j)+i,r=b.row(j)+i;
+            int p=diff(*l,*r);
+            int ceiling=low(*l,*r),floor=high(*l,*r);
+            auto touch=[&](int col,int row){
+                int s=a.row(row)[col],t=b.row(row)[col];
+                ceiling=high(ceiling,low(s,t));
+                floor=low(floor,high(s,t));
+            };
+            touch(i-1,j-1);touch(i+1,j-1);
+            touch(i-1,j+1);touch(i+1,j+1);
+            return ceiling-floor>high(p,16);
+        }
         static void validate(void* ptr,int slot,int){
             auto& batch=*static_cast<Batch*>(ptr);
             auto& piece=batch.t[slot];
@@ -407,6 +427,10 @@ struct View {
                 float px=coord(x*4+2-W/2),py=coord(i*4+2-H/2);
                 float u,v;symmetric(batch.q,px,py,u,v);
                 if(!inside(x,i,u*.125f,v*.125f))continue;
+                if(j.mode>=63 && batch.q.twist){
+                    float du=u*.125f,dv=v*.125f;
+                    if(fixed_edge(a,b,x-du,i-dv) || fixed_edge(a,b,x+du,i+dv))continue;
+                }
                 float c=error(a,b,x,i,u*.125f,v*.125f);
                 float f=error(a,b,x,i,batch.u*.125f,batch.v*.125f);
                 float z=float(diff(a.row(i)[x],b.row(i)[x]));

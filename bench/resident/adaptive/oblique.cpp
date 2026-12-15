@@ -100,9 +100,10 @@ int main(int argc,char** argv){
     bool quick=argc==2 && std::strcmp(argv[1],"--quick")==0;
     bool all=argc==2 && std::strcmp(argv[1],"--all-gaps")==0;
     bool stress=argc==2 && std::strcmp(argv[1],"--stress")==0;
-    bool bank=argc==2 && std::strcmp(argv[1],"--bank")==0;
+    bool wide=argc==2 && std::strcmp(argv[1],"--wide")==0;
+    bool bank=wide || (argc==2 && std::strcmp(argv[1],"--bank")==0);
     if(argc>1 && !(quick || all || stress || bank)){
-        std::fprintf(stderr,"usage: oblique [--quick|--all-gaps|--stress|--bank]\n");
+        std::fprintf(stderr,"usage: oblique [--quick|--all-gaps|--stress|--bank|--wide]\n");
         return 2;
     }
     if(bank && std::printf("axis_z,twist,")<0)return 4;
@@ -117,7 +118,7 @@ int main(int argc,char** argv){
                 int axis=(i*137+j*26)%360-180;
                 int travel=27+j*33+(i*11)%23;
                 float roll=(i%2?1.f:-1.f)*(.18f+((i*7+j*3)%17)*.045f);
-                if(!check(fov,axis,travel,1103+i,(j+i/6)%3==1,1+(j+2*(i/6))%3,61,roll))return 4;
+                if(!check(fov,axis,travel,1103+i,(j+i/6)%3==1,1+(j+2*(i/6))%3,wide?62:61,roll))return 4;
             }
         }
         return std::fflush(stdout)==0?0:4;

@@ -429,6 +429,23 @@ static bool crossing_check(Job j,Plans& plans,FILE* out){
     fprintf(out,"cross %d %08x\n",Count,actual);
     return paint()==actual;
 }
+// Exercise both 64-lane halves of the HVX comparison, including
+// lanes reading the row padding. Compare all row winners on real
+// input and on an asymmetric pattern with differing padding.
+static bool compass_check(Eighth* levels,FILE* out){
+    Compass c{levels[0],levels[1]};
+    for(int k=Compass::groups;k-->0;)Compass::measure(&c,k,0);
+    unsigned digest=1;
+    for(int y=0;y<Compass::rows;y++)for(int r=0;r<Compass::spin;r++){
+        auto s=c.slot[y][r];
+        if(s.y!=y-Compass::dy || s.r!=r-Compass::range ||
+           diff(s.x,0)>Compass::dx || s.value<0 || s.value>36*Compass::points)return false;
+        digest=digest*16777619u^unsigned(s.x+Compass::dx);
+        digest=digest*16777619u^unsigned(s.value);
+    }
+    return fprintf(out,"compass %08x\n",digest)>0;
+}
+
 extern "C" int main(int argc,char** argv) {
     if(argc!=3)return 1;
 #ifdef __hexagon__
@@ -476,7 +493,7 @@ extern "C" int main(int argc,char** argv) {
     auto s=static_cast<State*>(allocate(sizeof(State)));
     auto e=static_cast<Eighth*>(allocate(2*sizeof(Eighth)));
     auto a=static_cast<uint8_t*>(allocate(5*bytes));
-    if(!a || !s || !rule_check(a,a+4*bytes))return 7;
+    if(!a || !s || !e || !rule_check(a,a+4*bytes))return 7;
     if(!panel_check(*s,a)){printf("panel mismatch\n");return 11;}
 #ifdef __hexagon__
     if(!primary_check<2>(*s,a,0) || !primary_check<3>(*s,a,0) ||
@@ -520,7 +537,17 @@ extern "C" int main(int argc,char** argv) {
        !crossing_check<3>(job,*plans,out)){printf("crossing mismatch\n");return 16;}
     if(!agreement(*s,*plans)){printf("motion vote mismatch\n");return 5;}
     w.plans=plans;
+    unsigned random=596021u;
+    for(int k=0;k<2;k++){
+        memset(e+k,k?255:0,sizeof(Eighth));
+        for(int y=0;y<eh;y++)for(int x=0;x<ew;x++){
+            random=random*1664525u+1013904223u;
+            e[k].y[y][128+x]=uint8_t(random>>24);
+        }
+    }
+    if(!compass_check(e,out))return 18;
     for(int j=0;j<eh;j++)w.prepare_row(j);
+    if(!compass_check(e,out))return 18;
     for(int j=0;j<ny;j++)w.search_row(j);
     fprintf(out,"%08x %08x %08x\n",hash(s->g,sizeof(s->g)),hash(e,sizeof(Eighth)*2),
             hash(s->coarse,sizeof(Field)));
