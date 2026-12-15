@@ -14,7 +14,7 @@ ROOT = HERE.parents[3]
 SR = Path(os.environ.get("ZEROSR", ROOT.parent / "ZeroSR")).resolve()
 ADAPTER = SR / "neuron_motion.cpp"
 if not ADAPTER.is_file():
-    raise SystemExit("Set ZEROSR to a ZeroSR checkout with the mode 62 pair adapter.")
+    raise SystemExit("Set ZEROSR to a ZeroSR checkout with the mode 63 pair adapter.")
 
 
 def build(src, exe, *flags):
@@ -78,6 +78,9 @@ def exercise(d, mode):
                 errors = pair.roll_errors(struct.iter_unpack("<4h", ref[32:]), case == "roll-reverse")
                 require(len(errors) == 698 and errors[len(errors)//2] < .35 and errors[-1] < .8,
                         f"inaccurate guide on {case}")
+                if mode >= 63:
+                    require(errors[len(errors)*95//100] < .35 and errors[-1] < .5,
+                            f"roll guidance regressed on {case}")
                 # Preserve the pair checksums, but replace motion with
                 # the guide from the same images in the opposite order.
                 if case == "roll":
@@ -113,13 +116,13 @@ def exercise(d, mode):
                     accepted += 1
         finally:
             src.unlink(missing_ok=True)
-    expected = {60: (34, 2), 61: (36, 0), 62: (48, 0)}[mode]
+    expected = {60: (34, 2), 61: (36, 0), 62: (48, 0), 63: (48, 0)}[mode]
     require((accepted, refused) == expected, "incomplete schedule matrix")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", type=int, choices=(60, 61, 62), default=60)
+    parser.add_argument("--mode", type=int, choices=(60, 61, 62, 63), default=60)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="pair-check-") as scratch:
         exercise(Path(scratch), args.mode)

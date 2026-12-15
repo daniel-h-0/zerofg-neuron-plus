@@ -19,9 +19,10 @@ The host precomputed the input checksums. Timing excludes the consumer, notifica
 
 ## Host verification
 
-Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. Both trees must include the mode 62 headers.
+Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. Use the mode 63 headers and the ZeroSR adapter from Arena 0.4.0 or newer for the full set.
 
 ```sh
+python3 -B check.py --mode 63
 python3 -B check.py --mode 62
 python3 -B check.py --mode 61
 python3 -B check.py --mode 60
@@ -31,11 +32,14 @@ python3 -B check.py --mode 60
 
 | Estimator | Inputs | Expected outcomes |
 |---|---:|---|
+| [Mode 63](fixtures-63.csv) | 8 | 48 accepted, including both roll directions |
 | [Mode 62](fixtures-62.csv) | 8 | 48 accepted, including a camera roll in both directions |
 | [Mode 61](fixtures-61.csv) | 6 | 36 accepted |
 | [Mode 60](fixtures.csv) | 6 | 34 accepted, 2 rejected |
 
 Mode 60 produces a schedule-dependent result on the split fixture at ×3. Both implementations must refuse that export. The roll checks also reject a reversed motion field even when the pair checksums are correct.
+
+Only the two roll records changed from mode 62 to 63. On those analytical fixtures, 95th-percentile error fell from 0.355 to 0.272 input pixels in both directions. Mode 63 peak errors were 0.420 and 0.367 pixels. Both records retained camera guidance. The 48 host submissions per mode matched the separate ZeroSR adapter. The mode 62 timing table above does not establish mode 63 latency.
 
 ## Record format
 

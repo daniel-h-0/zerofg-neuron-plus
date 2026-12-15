@@ -57,7 +57,8 @@ struct PairWork {int frame,gap;};
 struct Numbers {
     long long absolute=0,squared=0,edge=0,center=0;
     int large=0,different=0;
-    void compare(const uint8_t* v,const uint8_t* ref,const uint8_t* base){
+    void compare(const uint8_t* v,const uint8_t* ref,const uint8_t* base,
+                 bool local,const fixed::Overlay* overlay){
         for(int y=0;y<H;y++)for(int x=0;x<W;x++){
             int i=(y*W+x)*4,d=0,peak=0,changed=0;
             for(int c=0;c<3;c++){
@@ -71,6 +72,13 @@ struct Numbers {
             if(x>=3*W/8 && x<5*W/8)center+=d;
             large+=peak>=64;
             different+=changed!=0;
+            // With no global fit in either mode, the only new source
+            // of changed pixels in 63 is the fixed display mask. The
+            // extended halo is reserved for a full camera projection.
+            if(local && changed && !(overlay && overlay->includes(x,y))){
+                std::fprintf(stderr,"local 62/63 difference outside HUD at %d,%d\n",x,y);
+                std::abort();
+            }
         }
     }
 };
@@ -82,7 +90,7 @@ struct Renderer {
     Renderer():out(3*bytes),base(3*bytes){}
     std::string emit(const uint8_t* first,PairWork p,const std::vector<int>& modes,bool scan){
         std::string result;
-        bool analyze=scan;
+        bool analyze=scan,base_valid=false;
         for(int mode:modes){
             Job j{s.get(),first,first+p.gap*bytes,out.data(),0,mode,2,false};
             Work w{j,levels.get(),std::max(1,p.gap-1),false,plans.get()};
@@ -95,6 +103,8 @@ struct Renderer {
                 w.searched();
                 w.separate_serial();
             }else w.run();
+            if(mode==modes[0])base_valid=w.camera.valid;
+            bool local=modes[0]==62 && mode==63 && !base_valid && !w.camera.valid;
             int count=analyze?1:p.gap-1;
             for(int i=0;i<count;i++){
                 Numbers z;
@@ -102,7 +112,7 @@ struct Renderer {
                     auto v=j.output(i);
                     auto r=base.data()+i*bytes;
                     if(mode==modes[0])std::memcpy(r,v,bytes);
-                    z.compare(v,first+(i+1)*bytes,r);
+                    z.compare(v,first+(i+1)*bytes,r,local,w.overlay);
                 }
                 char line[768];
                 auto& cam=w.camera;
