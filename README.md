@@ -16,6 +16,10 @@ Mode 61 | Mode 62 | Game render
 
 Across this 720p turn the mean RGB error fell from **13.69 to 2.85** at ×2. At ×4 it rose from **25.33 to 26.67**. The [decision trace](docs/progress/decisions.json) shows which pairs used camera projection and which were marked as cuts. These are scalar desktop replays.
 
+## Motion export for ZeroSR
+
+The [720p handoff test](bench/resident/adaptive/stack/README.md) checks whether ZeroSR can reuse the same motion at ×2, ×3 and ×4. On one simulated camera roll, mode 62 finished packing the record with **50.6%** of pair cycles left at ×3 and **58.1%** at ×4. The simulator ran the producer alone. Concurrent execution on the handheld remains unmeasured.
+
 ## Motion estimator
 
 ![An exploded view of three sources of motion. A train passes in front of a city while a heads-up display stays fixed.](docs/figures/layers.svg)
