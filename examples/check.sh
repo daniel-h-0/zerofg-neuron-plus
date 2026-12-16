@@ -126,6 +126,20 @@ awk -F, '
 "$tmp/footage" generate 4 59 < "$tmp/ends" > "$tmp/frames"
 "$tmp/footage" generate 4 60 < "$tmp/ends" > "$tmp/turn"
 cmp "$tmp/frames" "$tmp/turn"
+# One interval cannot establish acceleration. The clocked worker and
+# ordinary worker must agree, including for the maximum valid duration.
+"$tmp/footage" generate 4 68 < "$tmp/ends" > "$tmp/old"
+"$tmp/footage" generate 4 69 < "$tmp/ends" > "$tmp/base"
+cmp "$tmp/old" "$tmp/base"
+printf '4294967295\n' > "$tmp/ns"
+"$tmp/footage" clocked 4 69 "$tmp/ns" < "$tmp/ends" > "$tmp/clock" 2> "$tmp/log"
+cmp "$tmp/base" "$tmp/clock"
+grep -Eq '^0,4294967295,[01],[01],0$' "$tmp/log"
+if "$tmp/footage" clocked 4 68 "$tmp/ns" < "$tmp/ends" > /dev/null 2>&1; then exit 1; fi
+for bad in '' 0 -1 1x 4294967296 '1 2'; do
+    printf '%s\n' "$bad" > "$tmp/ns"
+    if "$tmp/footage" clocked 4 69 "$tmp/ns" < "$tmp/ends" > /dev/null 2>&1; then exit 1; fi
+done
 test "$(wc -c < "$tmp/frames")" -eq "$((3*1280*720*4))"
 if "$tmp/footage" score 1 1 1 52 < "$tmp/ends" > /dev/null 2>&1; then exit 1; fi
 printf 'x' >> "$tmp/s1416"

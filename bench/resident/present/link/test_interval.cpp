@@ -104,6 +104,19 @@ static void records(){
     b=a;b.batch.mode=51;assert(!valid(b,serial));
     b=a;b.batch.n=4;assert(!valid(b,serial));
     b=a;b.batch.order[3]=4;b.batch.order[4]=4;assert(!valid(b,serial));
+    ClockedRequest real{a,16666667},copy{};
+    assert(valid(real,serial) && !valid(real,serial+1));
+    assert(c.send(real) && d.receive(copy) && valid(copy,serial) && copy.elapsed_ns==16666667);
+    assert(c.send(real) && !d.receive(b));
+    assert(c.send(real) && !d.receive(small));
+    assert(c.send(a) && !d.receive(copy));
+    copy=real;copy.timed.batch.mode=Schedule::clock_mode-1;assert(!valid(copy,serial));
+    copy=real;copy.elapsed_ns=0;assert(!valid(copy,serial));
+    copy=real;copy.elapsed_ns=UINT32_MAX;assert(valid(copy,serial));
+    copy=real;copy.timed.schedule=0;assert(!valid(copy,serial));
+    copy=real;copy.timed.batch.magic=0;assert(c.send(copy) && !d.receive(real));
+    copy={};copy.timed.batch.serial=serial;assert(valid(copy,serial));
+    copy.elapsed_ns=1;assert(!valid(copy,serial));
     b=a;b.batch.magic=0;assert(c.send(b) && !d.receive(a));
 }
 

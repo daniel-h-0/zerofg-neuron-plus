@@ -1,0 +1,207 @@
+{
+  "target": "Hexagon v73 simulator, HVX 128 bytes, -O3, 720p, mode 69, 40 ms intervals, three generated phases per pair",
+  "binary_sha256": "bde1379a10554b2f6155650506409e7d7d0ac0d2a63d38b9e40eb53acebdc8c1",
+  "columns": [
+    "absolute RGB difference sum",
+    "largest channel difference",
+    "different pixel positions",
+    "positions with channel difference >= 64"
+  ],
+  "units": "HVX versus desktop, frame-major, RGB8. Input is six RGBA endpoints. Outputs are 15 RGBA frames in phase order.",
+  "runs": {
+    "orbit": {
+      "host": "a6cd9fbd4e7139d30796b064d6952ba6bbd6a68eb03c41a58669c369c54231a5",
+      "hvx": "fdaaadf092375e6e3402ed6a8cdd80348ee87c8c3f96a3be1316589b1d26ff73",
+      "input": "da21ec5ddf6667c71326a04c22c5ebdb9c9182f2ffde672a4d821417b8b0cb67",
+      "frames": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          398,
+          6,
+          97,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    },
+    "gust": {
+      "host": "be3c8e7794f5fc4777f3544ebbf2c796e373a54f8eb27fb5290a3d712a307490",
+      "hvx": "28f1501d6d0b3f3f62d84405a6fcdbe471f8852d65d14a0dc4ff23a306ed289f",
+      "input": "3c134aad85dc9c855e1710f3e535f37d38a8224f8e3814dd7118b46063a4f255",
+      "frames": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          48,
+          1,
+          35,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    }
+  }
+}

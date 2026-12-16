@@ -197,6 +197,17 @@ On a roll the center can barely move while the edges cover hundreds of pixels. T
 
 The [controlled turns](../bench/resident/adaptive/stack/README.md#camera-rolls-at-720p) and [OpenMW tests](progress/turns/README.md) compare outputs. Matching images on these inputs do not establish a speedup or rule out differences on other inputs.
 
+### Mode 69 source timing
+
+Suppose the last two pairs moved the camera 24 and 48 pixels. At intervals of 20 and 40 ms that is constant speed. At equal intervals it could indicate acceleration. A single pair cannot distinguish these cases. Mode 69 keeps a short [camera history](../bench/resident/adaptive/acceleration.h) per stream and scales earlier motion to the duration of the current pair.
+
+* The renderer needs at least three consecutive qualifying whole-frame fits. It checks continuity, the fit residuals and agreement between successive changes in velocity. It limits the change relative to camera speed and checks the corners as well as the center.
+* A cut, broken sequence, missing duration or unsuitable fit breaks the history. A duration below half or above twice the previous interval also starts a new history. Translation-only fits, scrolling and local motion follow their existing paths.
+* For a supported turn, [projection](../bench/resident/adaptive/project.h) adds the same displacement to both sampling positions. The correction scales with `t(1−t)` for the requested phase `t`. It is largest at the midpoint and zero at each real frame. The difference between the two positions stays fixed. A progressive submission saves the correction for the remaining phases and advances the history once.
+* The estimator and the [ZeroSR motion record](../bench/resident/adaptive/stack/README.md) still describe the real pair. Neither receives generated samples. The host still chooses the presentation time.
+
+The [inline interface](../bench/resident/present/link/INLINE.md#optional-source-timestamps) accepts a pair of real source timestamps. Packet arrivals and display deadlines can create false acceleration. If capture times are unavailable, keep ordinary submission. The [OpenMW tests](progress/clock/README.md) include a mixed schedule and a comparison without timestamps.
+
 ### Mode 66 local motion
 
 Two overlapping grids estimate motion on 32-pixel tiles. A boundary in one grid often passes through the interior of a tile in the other grid. [Mode 66](../bench/resident/adaptive/stagger.h) favors the prediction that crosses that boundary. Its nominal weight is 52/64 on the first pixel, 36/64 on the second and 32/64 farther in. Both predictions have equal spatial weight at a crossing.
@@ -294,6 +305,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 66 | Blends local motion at tile boundaries. | [Seam weights](#mode-66-local-motion) |
 | 67 | Compares shared visible sites and recovers difficult rotations. | [Camera recovery](#mode-67-camera-recovery) |
 | 68 | Stops unproductive refinements after two checks. | [Refinement](#mode-68-refinement) |
+| 69 | Adjusts projected sampling positions for acceleration when source intervals are supplied. | [Camera timing](#mode-69-source-timing) |
 
 ## 1080p memory schedule
 

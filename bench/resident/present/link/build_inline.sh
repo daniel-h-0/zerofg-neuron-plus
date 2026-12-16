@@ -16,6 +16,9 @@ int submit(zfn_session *session,const zfn_pair *pair){return zfn_generate(sessio
 int early(zfn_session *session,const zfn_pair *pair,zfn_ready ready,void *ctx){
     return zfn_generate_progressive(session,pair,ready,ctx);
 }
+int source(zfn_session *s,const zfn_pair *pair,uint64_t a,uint64_t b){
+    return zfn_generate_clocked(s,pair,a,b,0,0);
+}
 EOF
 "$bin/aarch64-linux-android33-clang++" -std=c++20 -O3 -fPIC -DRESIDENT_HOST_ONLY \
     -Wall -Wextra -Werror -I"$src/../../.." -c "$src/inline.cpp" -o "$tmp/inline.o"
@@ -26,7 +29,7 @@ if grep -E 'libcdsprpc|fastrpc_|remote_(session|handle)|rpcmem_|resident_|adreno
     exit 1
 fi
 "$bin/llvm-nm" --defined-only "$tmp/libzfn.a" > "$tmp/exports"
-for entry in open image generate reset close open_progressive generate_progressive;do
+for entry in open image generate reset close open_progressive generate_progressive open_clocked generate_clocked;do
     grep -q " T zfn_${entry}$" "$tmp/exports"
 done
 # Publish only complete, checked artifacts. Reusing a build directory

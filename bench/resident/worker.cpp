@@ -32,6 +32,7 @@ struct Session {
     bool reuse;
     bool pending;
     adaptive::Remaining rest;
+    adaptive::CameraSequence sequence;
 };
 Session* get(remote_handle64 h) { return reinterpret_cast<Session*>(uintptr_t(h)); }
 template<void (*fn)(Job&,int)> void stage(void* p,int t,int) {
@@ -74,7 +75,7 @@ int resident_close(remote_handle64 h) {
 }
 int resident_shape(remote_handle64 h,int* geometry,int n){
     if(!get(h) || !geometry || (n!=3 && n!=4))return AEE_EBADPARM;
-    if(n==4)geometry[3]=Schedule::capability | Schedule::progressive;
+    if(n==4)geometry[3]=Schedule::capability | Schedule::progressive | Schedule::clocked;
     geometry[0]=W;geometry[1]=H;geometry[2]=pitch;
     return 0;
 }
@@ -149,7 +150,8 @@ int resident_stats(remote_handle64 h,int* counts,int n){
     counts[0]=s->calls;counts[1]=s->reloads;counts[2]=s->losses;
     return 0;
 }
-static int generate(Session* s,int slot,int mode,int count,const int* indices,int* stamps,int n,uint32_t schedule=0,bool leading=false) {
+static int generate(Session* s,int slot,int mode,int count,const int* indices,int* stamps,int n,
+                    uint32_t schedule=0,bool leading=false,unsigned elapsed=0) {
     if(!s || !s->ready || s->pending || slot<0 || slot>=0x7fffffff || (slot && slot!=s->next) ||
        (s->frames==samples && slot>=samples-1) || (slot && mode>=10 && !s->has_eighth) ||
        !stamps || n!=11 || count<1 || count>3 || (count==2 && mode<10) ||
@@ -202,6 +204,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
         work.searched();
         auto run=[&](tf_task_fn fn,void* ctx,int n){return tf_pool_run(&s->pool,fn,ctx,n);};
         if(mode>=43 && (rc=work.separate(run)))return rc;
+        work.follow(s->sequence,elapsed);
         if(leading){
             s->rest.take(work,a,b);
             count=1;
@@ -297,6 +300,17 @@ int resident_leading(remote_handle64 h,int slot,int mode,unsigned int schedule,c
        mode<52 || !schedule || !indices || ni<4 || ni>5 || !Schedule::valid(schedule,ni-2))
         return AEE_EBADPARM;
     return generate(s,slot,mode,ni-2,indices,stamps,n,schedule,true);
+}
+// Keep the original RPC ordinals intact. Take one source duration per
+// real pair, including when its first image is released separately.
+int resident_clocked(remote_handle64 h,int slot,int mode,unsigned int schedule,unsigned int elapsed_ns,
+                     int leading,const int* indices,int ni,int* stamps,int n){
+    Session* s=get(h);
+    if(!s || mode<Schedule::clock_mode || !elapsed_ns || !schedule || !indices ||
+       ni<3 || ni>5 || !Schedule::valid(schedule,ni-2) || unsigned(leading)>1 ||
+       (leading && (ni<4 || !s->local || (H==720?!s->history:!s->band) || s->reuse)))
+        return AEE_EBADPARM;
+    return generate(s,slot,mode,ni-2,indices,stamps,n,schedule,leading!=0,elapsed_ns);
 }
 // Refill both local frames from the original planes, even when the
 // preceding call returned moments ago. The power domain can idle.

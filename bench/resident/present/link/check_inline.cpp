@@ -26,9 +26,18 @@ void access(zfn_session* session,int slot,uint8_t* data,bool write){
     }
     check(!AHardwareBuffer_unlock(handle,nullptr) && dst,"unlock");
 }
-void invalid(zfn_session* s){
+void invalid(zfn_session* s,bool clocked){
     zfn_pair p={1,2,0,1,2,{3,4,0},{.25f,.75f,0}};
-    auto bad=[&](zfn_pair t){check(zfn_generate(s,&t)==ZFN_INVALID,"invalid request");};
+    auto bad=[&](zfn_pair t){
+        int rc=clocked?zfn_generate_clocked(s,&t,0,1,nullptr,nullptr):zfn_generate(s,&t);
+        check(rc==ZFN_INVALID,"invalid request");
+    };
+    if(clocked){
+        check(zfn_generate(s,&p)==ZFN_INVALID,"missing time");
+        check(zfn_generate_clocked(s,&p,1,1,nullptr,nullptr)==ZFN_INVALID,"same time");
+        check(zfn_generate_clocked(s,&p,2,1,nullptr,nullptr)==ZFN_INVALID,"past time");
+        check(zfn_generate_clocked(s,&p,0,1ull<<32,nullptr,nullptr)==ZFN_INVALID,"long time");
+    }else check(zfn_generate_clocked(s,&p,0,1,nullptr,nullptr)==ZFN_INVALID,"unnegotiated time");
     auto t=p;t.a=t.b;bad(t);
     t=p;t.b=4;bad(t);
     t=p;t.a_id=t.b_id;bad(t);
@@ -41,11 +50,11 @@ void invalid(zfn_session* s){
     t=p;t.phase[1]=1;bad(t);
     check(!zfn_image(s,-1) && !zfn_image(s,9),"buffer index");
 }
-void run(const char* path,const char* source,bool reject,bool split){
+void run(const char* path,const char* source,bool reject,bool split,bool clocked){
     link::Child child;
     zfn_session* s=nullptr;
     auto open=split?zfn_open_progressive:zfn_open;
-    int rc=open(&s,child.start(path),&options);
+    int rc=clocked?zfn_open_clocked(&s,child.start(path),&options,split):open(&s,child.start(path),&options);
     Session session(s,zfn_close);
     if(reject){
         check(rc==ZFN_FAILED && !s && !child.reap(),"incompatible peer");
@@ -53,7 +62,10 @@ void run(const char* path,const char* source,bool reject,bool split){
         return;
     }
     check(!rc && s,"open");
-    invalid(s);
+    invalid(s,clocked);
+    adaptive::CameraSequence sequence;
+    int slot=0;
+    uint64_t ns=0;
     auto state=std::make_unique<State>();
     auto levels=std::make_unique<adaptive::Eighth[]>(2);
     std::vector<uint8_t> a(bytes),b(bytes),expected(bytes*outputs),read(bytes),empty(bytes),guard(bytes,0x57);
@@ -110,18 +122,28 @@ void run(const char* path,const char* source,bool reject,bool split){
             if(src)std::memcpy(a.bytes_out,src,bytes);
             a.ok=!AHardwareBuffer_unlock(a.p,nullptr) && src;
         };
-        if(split){
+        unsigned elapsed=i%2?25000000:16666667;
+        if(clocked){
+            if(i==5)++ns; // same slot and identity, different sample time
+            if(i==3 || i==5 || i==6 || i==8)slot=0;
+            zfn_ready callback=split?+early:nullptr;
+            check(zfn_generate_clocked(s,&pair,ns,ns+elapsed,callback,&audit)==ZFN_OK,"clocked");
+            ns+=elapsed;
+        }else if(split){
             check(zfn_generate_progressive(s,&pair,early,&audit)==ZFN_OK,"progressive generation");
+        }
+        if(split){
             check(audit.calls==(t.count>1) && (!audit.calls || audit.ok),"notification");
             released+=audit.calls;
         }else{
             check(zfn_generate_progressive(s,&pair,early,&audit)==ZFN_INVALID && !audit.calls,"no negotiation");
-            check(zfn_generate(s,&pair)==ZFN_OK,"generate");
+            if(!clocked)check(zfn_generate(s,&pair)==ZFN_OK,"generate");
         }
-        Job job{state.get(),a.data(),b.data(),expected.data(),0,zr::latest_mode,2,false};
+        Job job{state.get(),a.data(),b.data(),expected.data(),slot,zr::latest_mode,2,false};
         check(job.schedule.set(word,t.count),"reference schedule");
         adaptive::Work reference{job,levels.get(),t.count};
-        reference.run();
+        if(clocked){reference.run(&sequence,elapsed);++slot;}
+        else reference.run();
         for(int k=0;k<t.count;k++){
             access(s,pair.output[k],read.data(),false);
             check(read!=empty,"unwritten slot");
@@ -150,8 +172,12 @@ void run(const char* path,const char* source,bool reject,bool split){
 }
 int main(int argc,char** argv){
     try{
-        if(argc!=3 && !(argc==4 && !std::strcmp(argv[3],"first")))return 2;
-        run(argv[1],argv[2],!std::strcmp(argv[2],"reject"),argc==4);
+        if(argc<3 || argc>4)return 2;
+        bool first=argc==4 && !std::strcmp(argv[3],"first");
+        bool clocked=argc==4 && !std::strcmp(argv[3],"clocked");
+        bool both=argc==4 && !std::strcmp(argv[3],"clocked-first");
+        if(argc==4 && !first && !clocked && !both)return 2;
+        run(argv[1],argv[2],!std::strcmp(argv[2],"reject"),first||both,clocked||both);
         return 0;
     }catch(const std::exception& e){
         std::fprintf(stderr,"probe error: %s\n",e.what());

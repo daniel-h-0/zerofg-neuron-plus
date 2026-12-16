@@ -29,7 +29,8 @@ the worker separately for the required height.
   matching [owner](owner.cpp). Process launch, authentication, sandbox
   setup, lifecycle and recovery belong to the host.
 * Open one serialized session per stream. Select 1280×720 or 1920×1080,
-  mode 52–55, one to four workers and a supported corner (1–3).
+  mode 52 through the worker's [latest mode](../../adaptive/modes.h),
+  one to four workers and a supported corner (1–3).
   Setup verifies the geometry and timed-call capability before handing
   any buffers to the caller. A legacy client can still use the original
   request format with a new worker. A timed client declines an old peer.
@@ -76,6 +77,49 @@ Call `zfn_reset` on a seek, discontinuity or invalidated history. It does
 not wait for readers or clear the application's own pacing state.
 Before `zfn_close`, drain consumers and release all imports. The call
 consumes the session, including on failure. Always reap a child you own.
+
+## Optional source timestamps
+
+A phase tells us where to draw between A and B. It says nothing about
+how long the camera moved before A. For example, a camera moving at
+constant speed travels twice as far in a 32 ms frame as in a 16 ms
+frame. Treating those displacements as two equal time steps looks like
+acceleration. Mode 69 can use the actual source intervals to
+avoid this mistake.
+
+Use this experiment only when the application has **both real sampling
+times** on the same monotonic timeline in nanoseconds. Use ordinary
+`zfn_open` if you have only packet arrivals, completion times, display
+deadlines or an estimate of FPS. A game that updates its camera in
+discrete steps may look better with the ordinary path even with perfect
+times. Both paths take the original presentation phases.
+
+```c
+// Open once. Set options.mode to 69 for this example.
+int rc = zfn_open_clocked(&session, owned_fd, &options, 0);
+// Later, in the same serialized submission loop as above
+if (rc == ZFN_OK)
+    rc = zfn_generate_clocked(session, &request, a_ns, b_ns, NULL, NULL);
+```
+
+* The last argument to `zfn_open_clocked` is 0 for one completion
+  or 1 for the progressive option below. Pass a callback only on a
+  progressive session. A null callback waits for all images.
+* A clocked session accepts only `zfn_generate_clocked`. The first time
+  can be zero. Require `0 < b_ns - a_ns <= UINT32_MAX`. The client
+  sends only that difference to the worker in an extended packet.
+  Original packet sizes and RPC entry points are unchanged. Rebuild
+  both peers and the DSP module to use the extension.
+* The previous B and the new A must agree in slot, ID **and timestamp**
+  to reuse history. Otherwise the sequence starts over. Still call
+  `zfn_reset` on a source reset or seek. The worker updates history
+  once per submitted pair, including when the later images are released
+  separately.
+* It takes at least three qualifying pairs to bend a trajectory.
+  Only a continuous whole-frame camera fit can use the correction.
+  Local block motion, side scrolling, scene cuts and motion records
+  for real frames keep their regular timing. This switch leaves the
+  presentation scheduler and buffer ownership with the host.
 
 ## Optional early completion
 

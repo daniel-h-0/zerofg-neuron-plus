@@ -1,0 +1,8159 @@
+{
+  "build": {
+    "revision": "bbe39f255271e41cd051a23289ee2e7973b34513",
+    "renderer": "b86aac0d6c78ba3ae5cf53751bd67cb70efea7735c07aa15b133ca8118e6b98b",
+    "platform": "Linux x86-64, GCC 13.3.0, -O3 -std=c++17 -pthread -DRESIDENT_HEIGHT=720"
+  },
+  "timeline": "Controlled 10 ms steps in a scripted camera sequence. No physical timing measurement. Indices start at zero.",
+  "units": "before and after are [sum of absolute RGB errors, pixels with any error >=64]. SHA-256 over 24 input RGBA8 frames, supplied RGBA8 endpoints, and generated RGBA8 frames in display order. Traces are indexed by pair.",
+  "scores": {
+    "brake-2": {
+      "scene": "brake",
+      "schedule": "2",
+      "input": "157b52992f889ad4c186916ab75fe85c60cb4d92c4cbba9b7f81e0637da3f203",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "3d2562399e7e0b788a55ef8ad4f104c5f9fe94a61fb28f39a2967c566ac7a227",
+      "mode68": "fcabc0c39d146822a80d0489f0adf4119e5e26058a3d159da254a1d4271959c1",
+      "unclocked69": "fcabc0c39d146822a80d0489f0adf4119e5e26058a3d159da254a1d4271959c1",
+      "clocked69": "27d9a20b6c56dcc2cd5a970a65debb97e5a52e04b96e96bcf74d9ef6ada7aa59",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            27685761,
+            22445
+          ],
+          "after": [
+            27685761,
+            22445
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            28175740,
+            24890
+          ],
+          "after": [
+            28175740,
+            24890
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 883219,
+          "before": [
+            27187443,
+            24094
+          ],
+          "after": [
+            7588376,
+            2006
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            26204169,
+            23981
+          ],
+          "after": [
+            26204169,
+            23981
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            25668809,
+            23958
+          ],
+          "after": [
+            25668809,
+            23958
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            25756289,
+            24594
+          ],
+          "after": [
+            25756289,
+            24594
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            25742179,
+            23834
+          ],
+          "after": [
+            25742179,
+            23834
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            26035637,
+            23714
+          ],
+          "after": [
+            26035637,
+            23714
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            26764780,
+            23507
+          ],
+          "after": [
+            26764780,
+            23507
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 883887,
+          "before": [
+            26973397,
+            22913
+          ],
+          "after": [
+            7980781,
+            1930
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 884662,
+          "before": [
+            26488457,
+            21654
+          ],
+          "after": [
+            7661658,
+            2121
+          ]
+        }
+      ]
+    },
+    "brake-4": {
+      "scene": "brake",
+      "schedule": "4",
+      "input": "157b52992f889ad4c186916ab75fe85c60cb4d92c4cbba9b7f81e0637da3f203",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "3d96735a94e4d7a10d0ab85986857534d9d60dd41effc17df0ffc602207d414e",
+      "mode68": "df5d65407d042a78637b67a7cd41dead4b55cce06fb4fadad313cb7a6600c6f4",
+      "unclocked69": "df5d65407d042a78637b67a7cd41dead4b55cce06fb4fadad313cb7a6600c6f4",
+      "clocked69": "df5d65407d042a78637b67a7cd41dead4b55cce06fb4fadad313cb7a6600c6f4",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            45009960,
+            54122
+          ],
+          "after": [
+            45009960,
+            54122
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            52267159,
+            72626
+          ],
+          "after": [
+            52267159,
+            72626
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            45870144,
+            57835
+          ],
+          "after": [
+            45870144,
+            57835
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            43416028,
+            55181
+          ],
+          "after": [
+            43416028,
+            55181
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            47763872,
+            65333
+          ],
+          "after": [
+            47763872,
+            65333
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            42800729,
+            55712
+          ],
+          "after": [
+            42800729,
+            55712
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            41183592,
+            54279
+          ],
+          "after": [
+            41183592,
+            54279
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            46146129,
+            64504
+          ],
+          "after": [
+            46146129,
+            64504
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            41852242,
+            55864
+          ],
+          "after": [
+            41852242,
+            55864
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            41744700,
+            54513
+          ],
+          "after": [
+            41744700,
+            54513
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 0,
+          "before": [
+            45710547,
+            61760
+          ],
+          "after": [
+            45710547,
+            61760
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            41417850,
+            52442
+          ],
+          "after": [
+            41417850,
+            52442
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            42923189,
+            53433
+          ],
+          "after": [
+            42923189,
+            53433
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 0,
+          "before": [
+            46790909,
+            59527
+          ],
+          "after": [
+            46790909,
+            59527
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            42009798,
+            49064
+          ],
+          "after": [
+            42009798,
+            49064
+          ]
+        }
+      ]
+    },
+    "brake-mixed": {
+      "scene": "brake",
+      "schedule": "mixed",
+      "input": "157b52992f889ad4c186916ab75fe85c60cb4d92c4cbba9b7f81e0637da3f203",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "1b3ece5ab5561e82aa6a4c2faabe6e893503cc5a88a6bdf8ba62eb3c7860492a",
+      "mode68": "54529223136fcfacb0055c60c3e4b01b3d0dbc78d9a27fcb3a41498b4a642c35",
+      "unclocked69": "54529223136fcfacb0055c60c3e4b01b3d0dbc78d9a27fcb3a41498b4a642c35",
+      "clocked69": "a82dccf6ea962a27a0f4f413dab9d9be9b8105d5f3523402006117052f3f3f03",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            27685761,
+            22445
+          ],
+          "after": [
+            27685761,
+            22445
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            49381894,
+            66835
+          ],
+          "after": [
+            49381894,
+            66835
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            26204169,
+            23981
+          ],
+          "after": [
+            26204169,
+            23981
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            46146129,
+            64504
+          ],
+          "after": [
+            46146129,
+            64504
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            25742179,
+            23834
+          ],
+          "after": [
+            25742179,
+            23834
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            46364115,
+            61370
+          ],
+          "after": [
+            46364115,
+            61370
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            26973397,
+            22913
+          ],
+          "after": [
+            26973397,
+            22913
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 884662,
+          "before": [
+            26488457,
+            21654
+          ],
+          "after": [
+            7661658,
+            2121
+          ]
+        }
+      ]
+    },
+    "dive-2": {
+      "scene": "dive",
+      "schedule": "2",
+      "input": "d20c932fb511d8e6c5757b0e48c7acdc18e4e350ffc659584466546e9925cb3f",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "5fb9a33356b55d2d22436bbf575bcb18a43aa0717332d1ddb40906242f81cd0d",
+      "mode68": "9264a8de5e408936b60d152dc75e0079b1cc3040c5db664d45695e531c19d416",
+      "unclocked69": "9264a8de5e408936b60d152dc75e0079b1cc3040c5db664d45695e531c19d416",
+      "clocked69": "0d4684b0fad6851290abb09e6434e723b502a4433318a049d4ac53cd6f63f8fb",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            5507985,
+            671
+          ],
+          "after": [
+            5507985,
+            671
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            4867342,
+            272
+          ],
+          "after": [
+            4867342,
+            272
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 718242,
+          "before": [
+            4525348,
+            165
+          ],
+          "after": [
+            2991019,
+            137
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 699523,
+          "before": [
+            4569778,
+            58
+          ],
+          "after": [
+            3215201,
+            27
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 691373,
+          "before": [
+            4402646,
+            63
+          ],
+          "after": [
+            3172151,
+            6
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 705839,
+          "before": [
+            4736881,
+            348
+          ],
+          "after": [
+            3277849,
+            191
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 732891,
+          "before": [
+            4953699,
+            425
+          ],
+          "after": [
+            3076819,
+            180
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 749979,
+          "before": [
+            4897067,
+            314
+          ],
+          "after": [
+            2832616,
+            39
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 755075,
+          "before": [
+            4666431,
+            497
+          ],
+          "after": [
+            3021836,
+            296
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 752363,
+          "before": [
+            5147087,
+            664
+          ],
+          "after": [
+            3141939,
+            409
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 738919,
+          "before": [
+            4992482,
+            362
+          ],
+          "after": [
+            3205740,
+            143
+          ]
+        }
+      ]
+    },
+    "dive-4": {
+      "scene": "dive",
+      "schedule": "4",
+      "input": "d20c932fb511d8e6c5757b0e48c7acdc18e4e350ffc659584466546e9925cb3f",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "31bd3080bee858117f72a806b092f1a8c99973d6ae8c2bf61dc7b574917c5a3c",
+      "mode68": "4a312048b15283682f64a94596413378aa29cb6ae2fdfa9223df6244b8d89fbd",
+      "unclocked69": "4a312048b15283682f64a94596413378aa29cb6ae2fdfa9223df6244b8d89fbd",
+      "clocked69": "4a312048b15283682f64a94596413378aa29cb6ae2fdfa9223df6244b8d89fbd",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            9358523,
+            1191
+          ],
+          "after": [
+            9358523,
+            1191
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            10337713,
+            1095
+          ],
+          "after": [
+            10337713,
+            1095
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            8485674,
+            305
+          ],
+          "after": [
+            8485674,
+            305
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            8135265,
+            537
+          ],
+          "after": [
+            8135265,
+            537
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            9212286,
+            473
+          ],
+          "after": [
+            9212286,
+            473
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            7986206,
+            279
+          ],
+          "after": [
+            7986206,
+            279
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            7890111,
+            243
+          ],
+          "after": [
+            7890111,
+            243
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            9618774,
+            833
+          ],
+          "after": [
+            9618774,
+            833
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            8317881,
+            885
+          ],
+          "after": [
+            8317881,
+            885
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            14963171,
+            1863
+          ],
+          "after": [
+            14963171,
+            1863
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 0,
+          "before": [
+            16379310,
+            4099
+          ],
+          "after": [
+            16379310,
+            4099
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            13378578,
+            2213
+          ],
+          "after": [
+            13378578,
+            2213
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            17063671,
+            21703
+          ],
+          "after": [
+            17063671,
+            21703
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 0,
+          "before": [
+            21308649,
+            35035
+          ],
+          "after": [
+            21308649,
+            35035
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            16501495,
+            13708
+          ],
+          "after": [
+            16501495,
+            13708
+          ]
+        }
+      ]
+    },
+    "dive-mixed": {
+      "scene": "dive",
+      "schedule": "mixed",
+      "input": "d20c932fb511d8e6c5757b0e48c7acdc18e4e350ffc659584466546e9925cb3f",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "146b38b406a127dcb94a191f0f7be348199e84af6f6418c354e324ef653d7f00",
+      "mode68": "04cfe03fde56609bcc822aa1a046a3e6fbe7e89bd5ab95c61a44299307f562bb",
+      "unclocked69": "04cfe03fde56609bcc822aa1a046a3e6fbe7e89bd5ab95c61a44299307f562bb",
+      "clocked69": "04cfe03fde56609bcc822aa1a046a3e6fbe7e89bd5ab95c61a44299307f562bb",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            5507985,
+            671
+          ],
+          "after": [
+            5507985,
+            671
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            9375891,
+            362
+          ],
+          "after": [
+            9375891,
+            362
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            4569778,
+            58
+          ],
+          "after": [
+            4569778,
+            58
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            9618774,
+            833
+          ],
+          "after": [
+            9618774,
+            833
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            4953699,
+            425
+          ],
+          "after": [
+            4953699,
+            425
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            16324112,
+            2252
+          ],
+          "after": [
+            16324112,
+            2252
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            5147087,
+            664
+          ],
+          "after": [
+            5147087,
+            664
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            4992482,
+            362
+          ],
+          "after": [
+            4992482,
+            362
+          ]
+        }
+      ]
+    },
+    "drum-2": {
+      "scene": "drum",
+      "schedule": "2",
+      "input": "a60bb5a801c28b617fda32b1da9a57a0d765d12215a8bbec0af3b261c433661f",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "7ce6fafc87ae7695fce07b4f91892cf6a69b2d9d9db63851f42a7465a800ed96",
+      "mode68": "cd634ba0a6b689c9bbec5411e2d10910054f142df0516928bfaf2915f49a5ffc",
+      "unclocked69": "cd634ba0a6b689c9bbec5411e2d10910054f142df0516928bfaf2915f49a5ffc",
+      "clocked69": "cd634ba0a6b689c9bbec5411e2d10910054f142df0516928bfaf2915f49a5ffc",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            2577065,
+            2162
+          ],
+          "after": [
+            2577065,
+            2162
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            2894357,
+            2567
+          ],
+          "after": [
+            2894357,
+            2567
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            3089168,
+            2336
+          ],
+          "after": [
+            3089168,
+            2336
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            3329957,
+            2790
+          ],
+          "after": [
+            3329957,
+            2790
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            3202197,
+            2104
+          ],
+          "after": [
+            3202197,
+            2104
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            3701718,
+            4490
+          ],
+          "after": [
+            3701718,
+            4490
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            3372727,
+            2136
+          ],
+          "after": [
+            3372727,
+            2136
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            3333560,
+            2509
+          ],
+          "after": [
+            3333560,
+            2509
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            2820709,
+            2012
+          ],
+          "after": [
+            2820709,
+            2012
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            2733947,
+            2060
+          ],
+          "after": [
+            2733947,
+            2060
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            2543272,
+            2041
+          ],
+          "after": [
+            2543272,
+            2041
+          ]
+        }
+      ]
+    },
+    "drum-4": {
+      "scene": "drum",
+      "schedule": "4",
+      "input": "a60bb5a801c28b617fda32b1da9a57a0d765d12215a8bbec0af3b261c433661f",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "62656c9ef6751ddfd88e818360eb84d1ce9ed6f73b9e08f7c0fa9e4c09f87039",
+      "mode68": "2420789128cdc1a5e1f9236a2cf585acbe5821da06c80df6f22b671f73c1d0d8",
+      "unclocked69": "2420789128cdc1a5e1f9236a2cf585acbe5821da06c80df6f22b671f73c1d0d8",
+      "clocked69": "2420789128cdc1a5e1f9236a2cf585acbe5821da06c80df6f22b671f73c1d0d8",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            3265786,
+            2353
+          ],
+          "after": [
+            3265786,
+            2353
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            3785085,
+            3418
+          ],
+          "after": [
+            3785085,
+            3418
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            3549405,
+            2612
+          ],
+          "after": [
+            3549405,
+            2612
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            3423629,
+            1992
+          ],
+          "after": [
+            3423629,
+            1992
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            3735269,
+            2038
+          ],
+          "after": [
+            3735269,
+            2038
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            3489880,
+            1931
+          ],
+          "after": [
+            3489880,
+            1931
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            3400495,
+            1887
+          ],
+          "after": [
+            3400495,
+            1887
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            4053665,
+            3792
+          ],
+          "after": [
+            4053665,
+            3792
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            4533371,
+            5615
+          ],
+          "after": [
+            4533371,
+            5615
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            3770926,
+            1898
+          ],
+          "after": [
+            3770926,
+            1898
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 0,
+          "before": [
+            4578993,
+            3080
+          ],
+          "after": [
+            4578993,
+            3080
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            4229941,
+            4795
+          ],
+          "after": [
+            4229941,
+            4795
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            3537478,
+            2146
+          ],
+          "after": [
+            3537478,
+            2146
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 0,
+          "before": [
+            3755983,
+            2707
+          ],
+          "after": [
+            3755983,
+            2707
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            3405822,
+            2063
+          ],
+          "after": [
+            3405822,
+            2063
+          ]
+        }
+      ]
+    },
+    "drum-mixed": {
+      "scene": "drum",
+      "schedule": "mixed",
+      "input": "a60bb5a801c28b617fda32b1da9a57a0d765d12215a8bbec0af3b261c433661f",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "59f9850e88fae79d71fa160705528372304921a5a3eb63a8f61282be4f1adcfe",
+      "mode68": "82227c5955581a7dfa93e40ae631d557960571132444f42b225ad6b1f0cb7c5b",
+      "unclocked69": "82227c5955581a7dfa93e40ae631d557960571132444f42b225ad6b1f0cb7c5b",
+      "clocked69": "82227c5955581a7dfa93e40ae631d557960571132444f42b225ad6b1f0cb7c5b",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            2577065,
+            2162
+          ],
+          "after": [
+            2577065,
+            2162
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            4297361,
+            8369
+          ],
+          "after": [
+            4297361,
+            8369
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            3329957,
+            2790
+          ],
+          "after": [
+            3329957,
+            2790
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            4053665,
+            3792
+          ],
+          "after": [
+            4053665,
+            3792
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            3372727,
+            2136
+          ],
+          "after": [
+            3372727,
+            2136
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            3307608,
+            1849
+          ],
+          "after": [
+            3307608,
+            1849
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            2733947,
+            2060
+          ],
+          "after": [
+            2733947,
+            2060
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            2543272,
+            2041
+          ],
+          "after": [
+            2543272,
+            2041
+          ]
+        }
+      ]
+    },
+    "gale-2": {
+      "scene": "gale",
+      "schedule": "2",
+      "input": "4b66ee25e26aa105fde81ab3094c55e78ac54abb868f2f1b5fe564ad851499da",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "54e4dc7349525b406352c3687bc054221abd14f9e8e40e3a43d0f8f7e21e9ded",
+      "mode68": "03ed9183749655e29d238584a545f5d167c17118ea293f7b0eab8eeb666a047a",
+      "unclocked69": "03ed9183749655e29d238584a545f5d167c17118ea293f7b0eab8eeb666a047a",
+      "clocked69": "03ed9183749655e29d238584a545f5d167c17118ea293f7b0eab8eeb666a047a",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            18997576,
+            27267
+          ],
+          "after": [
+            18997576,
+            27267
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            17279230,
+            25045
+          ],
+          "after": [
+            17279230,
+            25045
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            15927023,
+            22927
+          ],
+          "after": [
+            15927023,
+            22927
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            16337422,
+            24382
+          ],
+          "after": [
+            16337422,
+            24382
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            13947487,
+            19212
+          ],
+          "after": [
+            13947487,
+            19212
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            13100831,
+            16374
+          ],
+          "after": [
+            13100831,
+            16374
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            12385995,
+            17405
+          ],
+          "after": [
+            12385995,
+            17405
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            10226838,
+            13830
+          ],
+          "after": [
+            10226838,
+            13830
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            11017961,
+            15941
+          ],
+          "after": [
+            11017961,
+            15941
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            9184681,
+            11053
+          ],
+          "after": [
+            9184681,
+            11053
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            6119149,
+            5860
+          ],
+          "after": [
+            6119149,
+            5860
+          ]
+        }
+      ]
+    },
+    "gale-4": {
+      "scene": "gale",
+      "schedule": "4",
+      "input": "4b66ee25e26aa105fde81ab3094c55e78ac54abb868f2f1b5fe564ad851499da",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "3fd14ac977169990d01271b1b22b03bdef2ba6e1821baa4b1e5125cad06749b3",
+      "mode68": "b61d7873002daa6456a135b896b817f02d12c4c6b54bc46ad48cd69d1e6da93d",
+      "unclocked69": "b61d7873002daa6456a135b896b817f02d12c4c6b54bc46ad48cd69d1e6da93d",
+      "clocked69": "e1d257852f63d6896e2534b0129a4aa3c6dadb1a5d622da755f5394e481d2116",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            23286067,
+            32134
+          ],
+          "after": [
+            23286067,
+            32134
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            24775244,
+            35672
+          ],
+          "after": [
+            24775244,
+            35672
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            20500082,
+            28043
+          ],
+          "after": [
+            20500082,
+            28043
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            19477029,
+            25548
+          ],
+          "after": [
+            19477029,
+            25548
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            23428787,
+            32341
+          ],
+          "after": [
+            23428787,
+            32341
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            21234846,
+            29450
+          ],
+          "after": [
+            21234846,
+            29450
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 676384,
+          "before": [
+            17871682,
+            24260
+          ],
+          "after": [
+            16268366,
+            22293
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 722983,
+          "before": [
+            20182111,
+            25071
+          ],
+          "after": [
+            18044354,
+            22423
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 682774,
+          "before": [
+            16812445,
+            19696
+          ],
+          "after": [
+            15078026,
+            17681
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 692509,
+          "before": [
+            15079061,
+            19445
+          ],
+          "after": [
+            13579215,
+            18342
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 733601,
+          "before": [
+            16951477,
+            22839
+          ],
+          "after": [
+            14903212,
+            21093
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 684040,
+          "before": [
+            14226324,
+            18075
+          ],
+          "after": [
+            12548589,
+            16213
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 687196,
+          "before": [
+            13229854,
+            17212
+          ],
+          "after": [
+            11813793,
+            15278
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 727124,
+          "before": [
+            15479398,
+            20769
+          ],
+          "after": [
+            13822523,
+            19009
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 663477,
+          "before": [
+            12703471,
+            15083
+          ],
+          "after": [
+            11509841,
+            13740
+          ]
+        }
+      ]
+    },
+    "gale-mixed": {
+      "scene": "gale",
+      "schedule": "mixed",
+      "input": "4b66ee25e26aa105fde81ab3094c55e78ac54abb868f2f1b5fe564ad851499da",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "81b71894197dd39d6dfd4a58aae1a587ce8815bed00e25d18a27b4c9e22b2712",
+      "mode68": "fd25f1843ea8bb2aa2136540087f2cb57972e2ffa233d58cf298e7acd9033cb1",
+      "unclocked69": "fd25f1843ea8bb2aa2136540087f2cb57972e2ffa233d58cf298e7acd9033cb1",
+      "clocked69": "fd25f1843ea8bb2aa2136540087f2cb57972e2ffa233d58cf298e7acd9033cb1",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            18997576,
+            27267
+          ],
+          "after": [
+            18997576,
+            27267
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            24132599,
+            34290
+          ],
+          "after": [
+            24132599,
+            34290
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            16337422,
+            24382
+          ],
+          "after": [
+            16337422,
+            24382
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            20182111,
+            25071
+          ],
+          "after": [
+            20182111,
+            25071
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            12385995,
+            17405
+          ],
+          "after": [
+            12385995,
+            17405
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            81835046,
+            172247
+          ],
+          "after": [
+            81835046,
+            172247
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            9184681,
+            11053
+          ],
+          "after": [
+            9184681,
+            11053
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            6119149,
+            5860
+          ],
+          "after": [
+            6119149,
+            5860
+          ]
+        }
+      ]
+    },
+    "gust-2": {
+      "scene": "gust",
+      "schedule": "2",
+      "input": "1be95b71011d83f675f8fe24d007907e6f04697cda7b4d73be54cbaecfb72143",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "95690a879504619c359a31d08144940dd506924c750a31b430d5c0bf57273d45",
+      "mode68": "31da1ec954fb99c75ddb905bf9284e6b0ea4413745a5c0ee8b8fe4206747125e",
+      "unclocked69": "31da1ec954fb99c75ddb905bf9284e6b0ea4413745a5c0ee8b8fe4206747125e",
+      "clocked69": "31da1ec954fb99c75ddb905bf9284e6b0ea4413745a5c0ee8b8fe4206747125e",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            3187332,
+            2145
+          ],
+          "after": [
+            3187332,
+            2145
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            3245144,
+            2581
+          ],
+          "after": [
+            3245144,
+            2581
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            3242520,
+            2536
+          ],
+          "after": [
+            3242520,
+            2536
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            3172502,
+            2040
+          ],
+          "after": [
+            3172502,
+            2040
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            3420809,
+            2821
+          ],
+          "after": [
+            3420809,
+            2821
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            3272604,
+            2024
+          ],
+          "after": [
+            3272604,
+            2024
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            3438668,
+            2704
+          ],
+          "after": [
+            3438668,
+            2704
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            3386679,
+            2175
+          ],
+          "after": [
+            3386679,
+            2175
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            3392147,
+            2342
+          ],
+          "after": [
+            3392147,
+            2342
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            3629090,
+            2506
+          ],
+          "after": [
+            3629090,
+            2506
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            3661616,
+            2641
+          ],
+          "after": [
+            3661616,
+            2641
+          ]
+        }
+      ]
+    },
+    "gust-4": {
+      "scene": "gust",
+      "schedule": "4",
+      "input": "1be95b71011d83f675f8fe24d007907e6f04697cda7b4d73be54cbaecfb72143",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "3c134aad85dc9c855e1710f3e535f37d38a8224f8e3814dd7118b46063a4f255",
+      "mode68": "06cd57010a849a733732a59db6461eccf0ab85c4aa532559e24e128bea7770c6",
+      "unclocked69": "06cd57010a849a733732a59db6461eccf0ab85c4aa532559e24e128bea7770c6",
+      "clocked69": "be3c8e7794f5fc4777f3544ebbf2c796e373a54f8eb27fb5290a3d712a307490",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            4574268,
+            3485
+          ],
+          "after": [
+            4574268,
+            3485
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            5615389,
+            4806
+          ],
+          "after": [
+            5615389,
+            4806
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            4805727,
+            3830
+          ],
+          "after": [
+            4805727,
+            3830
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            4741728,
+            3603
+          ],
+          "after": [
+            4741728,
+            3603
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            5631411,
+            4303
+          ],
+          "after": [
+            5631411,
+            4303
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            4865807,
+            3486
+          ],
+          "after": [
+            4865807,
+            3486
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 558905,
+          "before": [
+            4965771,
+            3299
+          ],
+          "after": [
+            3405456,
+            2565
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 605285,
+          "before": [
+            5885091,
+            4232
+          ],
+          "after": [
+            3562849,
+            2194
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 554768,
+          "before": [
+            5026237,
+            3158
+          ],
+          "after": [
+            3463170,
+            2036
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 571936,
+          "before": [
+            5055989,
+            3151
+          ],
+          "after": [
+            3457493,
+            2855
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 624397,
+          "before": [
+            6134677,
+            4168
+          ],
+          "after": [
+            3558854,
+            2469
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 575650,
+          "before": [
+            5169619,
+            3248
+          ],
+          "after": [
+            3436537,
+            2343
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 573877,
+          "before": [
+            5157198,
+            3155
+          ],
+          "after": [
+            3454130,
+            2547
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 633281,
+          "before": [
+            6282104,
+            4386
+          ],
+          "after": [
+            3564848,
+            2382
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 585512,
+          "before": [
+            5480226,
+            3634
+          ],
+          "after": [
+            3603863,
+            2324
+          ]
+        }
+      ]
+    },
+    "gust-mixed": {
+      "scene": "gust",
+      "schedule": "mixed",
+      "input": "1be95b71011d83f675f8fe24d007907e6f04697cda7b4d73be54cbaecfb72143",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "8a5453dbcf7929a935a1ccafb4c0b435d7f6d0234853dd0d05b2ed949d8f3c4a",
+      "mode68": "9ced17540392a8cd5dfb3397d96cea887f572da0aa9dc3dff898c924b348e38d",
+      "unclocked69": "9ced17540392a8cd5dfb3397d96cea887f572da0aa9dc3dff898c924b348e38d",
+      "clocked69": "4700b12816f6130d6ea3b923810915a9eefceb199b58782044ff2092121234e1",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            3187332,
+            2145
+          ],
+          "after": [
+            3187332,
+            2145
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            5699044,
+            4485
+          ],
+          "after": [
+            5699044,
+            4485
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            3172502,
+            2040
+          ],
+          "after": [
+            3172502,
+            2040
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 599280,
+          "before": [
+            5885091,
+            4232
+          ],
+          "after": [
+            3565118,
+            2143
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            3438668,
+            2704
+          ],
+          "after": [
+            3438668,
+            2704
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 622729,
+          "before": [
+            6145471,
+            4109
+          ],
+          "after": [
+            3614604,
+            2461
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            3629090,
+            2506
+          ],
+          "after": [
+            3629090,
+            2506
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            3661616,
+            2641
+          ],
+          "after": [
+            3661616,
+            2641
+          ]
+        }
+      ]
+    },
+    "heel-2": {
+      "scene": "heel",
+      "schedule": "2",
+      "input": "33580aa52c70153eded7245b994bdb7518e0d29e597a0da4bcc7902f12842dfb",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "661e2afc0edaa6a08f55556155d5ea3a6b6a5fdd10ebc1116c4b2e59d7da9109",
+      "mode68": "9dad03accd91405cdd536d3a41aa55a247cfce2f59c9a789dca3743604f9317b",
+      "unclocked69": "9dad03accd91405cdd536d3a41aa55a247cfce2f59c9a789dca3743604f9317b",
+      "clocked69": "5d7669aeb1954df4c7c1a99f6516b9b42829f9443c037ba497322aa168766767",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            8842483,
+            3899
+          ],
+          "after": [
+            8842483,
+            3899
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            20020669,
+            25131
+          ],
+          "after": [
+            20020669,
+            25131
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            16814863,
+            22651
+          ],
+          "after": [
+            16814863,
+            22651
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            23844394,
+            35270
+          ],
+          "after": [
+            23844394,
+            35270
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            19737098,
+            17478
+          ],
+          "after": [
+            19737098,
+            17478
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            7255490,
+            5585
+          ],
+          "after": [
+            7255490,
+            5585
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            7472029,
+            5895
+          ],
+          "after": [
+            7472029,
+            5895
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 777473,
+          "before": [
+            8098020,
+            5620
+          ],
+          "after": [
+            3891265,
+            1654
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            24680766,
+            35724
+          ],
+          "after": [
+            24680766,
+            35724
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            17304771,
+            20920
+          ],
+          "after": [
+            17304771,
+            20920
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            7996169,
+            6648
+          ],
+          "after": [
+            7996169,
+            6648
+          ]
+        }
+      ]
+    },
+    "heel-4": {
+      "scene": "heel",
+      "schedule": "4",
+      "input": "33580aa52c70153eded7245b994bdb7518e0d29e597a0da4bcc7902f12842dfb",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "048b3ccdad78a2070fa99e9ae70965ad962a5898baedd5bcc4f66b2cabbf799a",
+      "mode68": "9d82d4bd30e3320f496be37035e6b97ec2eefdf66e7caa3a29036ff57c036795",
+      "unclocked69": "9d82d4bd30e3320f496be37035e6b97ec2eefdf66e7caa3a29036ff57c036795",
+      "clocked69": "9d82d4bd30e3320f496be37035e6b97ec2eefdf66e7caa3a29036ff57c036795",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            41844165,
+            61333
+          ],
+          "after": [
+            41844165,
+            61333
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            47730687,
+            77311
+          ],
+          "after": [
+            47730687,
+            77311
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            38501668,
+            59818
+          ],
+          "after": [
+            38501668,
+            59818
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            38623056,
+            68172
+          ],
+          "after": [
+            38623056,
+            68172
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            50959918,
+            101187
+          ],
+          "after": [
+            50959918,
+            101187
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            40458819,
+            70721
+          ],
+          "after": [
+            40458819,
+            70721
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            41964167,
+            62753
+          ],
+          "after": [
+            41964167,
+            62753
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            44219386,
+            73548
+          ],
+          "after": [
+            44219386,
+            73548
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            30898407,
+            38506
+          ],
+          "after": [
+            30898407,
+            38506
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            15423782,
+            16733
+          ],
+          "after": [
+            15423782,
+            16733
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 0,
+          "before": [
+            18557590,
+            18965
+          ],
+          "after": [
+            18557590,
+            18965
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            15712793,
+            14381
+          ],
+          "after": [
+            15712793,
+            14381
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            41985629,
+            70423
+          ],
+          "after": [
+            41985629,
+            70423
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 0,
+          "before": [
+            53207737,
+            94877
+          ],
+          "after": [
+            53207737,
+            94877
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            40868694,
+            65207
+          ],
+          "after": [
+            40868694,
+            65207
+          ]
+        }
+      ]
+    },
+    "heel-mixed": {
+      "scene": "heel",
+      "schedule": "mixed",
+      "input": "33580aa52c70153eded7245b994bdb7518e0d29e597a0da4bcc7902f12842dfb",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "857c180166042859b5ef26119f667ced223ce715fd9d6c20be4d1f946574fb88",
+      "mode68": "35a8b63cebc072dd29353331babd4ec60eb4fd1a18271107a2c09056b82052c6",
+      "unclocked69": "35a8b63cebc072dd29353331babd4ec60eb4fd1a18271107a2c09056b82052c6",
+      "clocked69": "35a8b63cebc072dd29353331babd4ec60eb4fd1a18271107a2c09056b82052c6",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            8842483,
+            3899
+          ],
+          "after": [
+            8842483,
+            3899
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            47231661,
+            96384
+          ],
+          "after": [
+            47231661,
+            96384
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            23844394,
+            35270
+          ],
+          "after": [
+            23844394,
+            35270
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            44219386,
+            73548
+          ],
+          "after": [
+            44219386,
+            73548
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            7472029,
+            5895
+          ],
+          "after": [
+            7472029,
+            5895
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            51418115,
+            126487
+          ],
+          "after": [
+            51418115,
+            126487
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            17304771,
+            20920
+          ],
+          "after": [
+            17304771,
+            20920
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            7996169,
+            6648
+          ],
+          "after": [
+            7996169,
+            6648
+          ]
+        }
+      ]
+    },
+    "orbit-2": {
+      "scene": "orbit",
+      "schedule": "2",
+      "input": "874df9f86895030c5d0d2da3b44e758b801c64dde61fd8c753c0f1b7063a2803",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "9e8b03d5dff8b57c1fdbf4a74f6970b4e569fd3934532c0b59fc7a1e30dffd3a",
+      "mode68": "8814ec0d169b153f079f11245cb1a10e66500d392126fc44390f4c389cd72928",
+      "unclocked69": "8814ec0d169b153f079f11245cb1a10e66500d392126fc44390f4c389cd72928",
+      "clocked69": "8814ec0d169b153f079f11245cb1a10e66500d392126fc44390f4c389cd72928",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            7444811,
+            7633
+          ],
+          "after": [
+            7444811,
+            7633
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            7106914,
+            6923
+          ],
+          "after": [
+            7106914,
+            6923
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            6984704,
+            6533
+          ],
+          "after": [
+            6984704,
+            6533
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            7118193,
+            6689
+          ],
+          "after": [
+            7118193,
+            6689
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            7224665,
+            6654
+          ],
+          "after": [
+            7224665,
+            6654
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            7515893,
+            7448
+          ],
+          "after": [
+            7515893,
+            7448
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            7821025,
+            7983
+          ],
+          "after": [
+            7821025,
+            7983
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            7775911,
+            7838
+          ],
+          "after": [
+            7775911,
+            7838
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            8132841,
+            8429
+          ],
+          "after": [
+            8132841,
+            8429
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            8737817,
+            9323
+          ],
+          "after": [
+            8737817,
+            9323
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            7466129,
+            5852
+          ],
+          "after": [
+            7466129,
+            5852
+          ]
+        }
+      ]
+    },
+    "orbit-4": {
+      "scene": "orbit",
+      "schedule": "4",
+      "input": "874df9f86895030c5d0d2da3b44e758b801c64dde61fd8c753c0f1b7063a2803",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "da21ec5ddf6667c71326a04c22c5ebdb9c9182f2ffde672a4d821417b8b0cb67",
+      "mode68": "0ad1802e4e5a5022640b54078011a7f0c2e81461d28a9eddd19042ef8818caf3",
+      "unclocked69": "0ad1802e4e5a5022640b54078011a7f0c2e81461d28a9eddd19042ef8818caf3",
+      "clocked69": "a6cd9fbd4e7139d30796b064d6952ba6bbd6a68eb03c41a58669c369c54231a5",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            13026781,
+            15477
+          ],
+          "after": [
+            13026781,
+            15477
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            15820171,
+            21959
+          ],
+          "after": [
+            15820171,
+            21959
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            12591517,
+            15336
+          ],
+          "after": [
+            12591517,
+            15336
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            12641915,
+            15395
+          ],
+          "after": [
+            12641915,
+            15395
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            15475130,
+            21172
+          ],
+          "after": [
+            15475130,
+            21172
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            12941629,
+            15548
+          ],
+          "after": [
+            12941629,
+            15548
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 666881,
+          "before": [
+            13453040,
+            16545
+          ],
+          "after": [
+            7474902,
+            7572
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 702316,
+          "before": [
+            16807231,
+            24020
+          ],
+          "after": [
+            8395039,
+            9742
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 665814,
+          "before": [
+            14095725,
+            18024
+          ],
+          "after": [
+            8104092,
+            8578
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 672122,
+          "before": [
+            14312193,
+            19114
+          ],
+          "after": [
+            8294400,
+            9209
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 702994,
+          "before": [
+            17673107,
+            26049
+          ],
+          "after": [
+            9409153,
+            11003
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 661372,
+          "before": [
+            14583845,
+            19173
+          ],
+          "after": [
+            8925139,
+            10191
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 657875,
+          "before": [
+            13972492,
+            18033
+          ],
+          "after": [
+            8450252,
+            9431
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 695454,
+          "before": [
+            18269551,
+            26220
+          ],
+          "after": [
+            10630613,
+            13144
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 656075,
+          "before": [
+            15318402,
+            20276
+          ],
+          "after": [
+            9860408,
+            11692
+          ]
+        }
+      ]
+    },
+    "orbit-mixed": {
+      "scene": "orbit",
+      "schedule": "mixed",
+      "input": "874df9f86895030c5d0d2da3b44e758b801c64dde61fd8c753c0f1b7063a2803",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "023aa484450edbca15f140531573b1fd11e3a9b8ff4263c9ec298a6cb0c93a5b",
+      "mode68": "2d33450269d7248a22c3d3b4c50307f2f592d267202b467c85ec7b560f3017ef",
+      "unclocked69": "2d33450269d7248a22c3d3b4c50307f2f592d267202b467c85ec7b560f3017ef",
+      "clocked69": "4125faf1b71bac2967f7323fb9715777f5d5c7a1fef2ed7be7b05599efc20fc6",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            7444811,
+            7633
+          ],
+          "after": [
+            7444811,
+            7633
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            15463609,
+            21332
+          ],
+          "after": [
+            15463609,
+            21332
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            7118193,
+            6689
+          ],
+          "after": [
+            7118193,
+            6689
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            16807231,
+            24020
+          ],
+          "after": [
+            16807231,
+            24020
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            7821025,
+            7983
+          ],
+          "after": [
+            7821025,
+            7983
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 704644,
+          "before": [
+            17880613,
+            26305
+          ],
+          "after": [
+            9983731,
+            11919
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            8737817,
+            9323
+          ],
+          "after": [
+            8737817,
+            9323
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            7466129,
+            5852
+          ],
+          "after": [
+            7466129,
+            5852
+          ]
+        }
+      ]
+    },
+    "retrace-2": {
+      "scene": "retrace",
+      "schedule": "2",
+      "input": "7f16e277ebcd79c15cbc0543cccc80c9ad64b2d0949575e6b159e742d6649c9a",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "700d39ca4261152aa5766bc11dc5bd360a2798f3be80434c49b3a68348a4aa78",
+      "mode68": "a3bbc8ff4d010648dbf65e287c682bed73b23a37efcb1d32d7be269b7b238104",
+      "unclocked69": "a3bbc8ff4d010648dbf65e287c682bed73b23a37efcb1d32d7be269b7b238104",
+      "clocked69": "a3bbc8ff4d010648dbf65e287c682bed73b23a37efcb1d32d7be269b7b238104",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            4778926,
+            1259
+          ],
+          "after": [
+            4778926,
+            1259
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            4741644,
+            1356
+          ],
+          "after": [
+            4741644,
+            1356
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            4666158,
+            1350
+          ],
+          "after": [
+            4666158,
+            1350
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            4589788,
+            1282
+          ],
+          "after": [
+            4589788,
+            1282
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            4714241,
+            1218
+          ],
+          "after": [
+            4714241,
+            1218
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            4548677,
+            1237
+          ],
+          "after": [
+            4548677,
+            1237
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            4527447,
+            1134
+          ],
+          "after": [
+            4527447,
+            1134
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            4585791,
+            1368
+          ],
+          "after": [
+            4585791,
+            1368
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            4618647,
+            1409
+          ],
+          "after": [
+            4618647,
+            1409
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            4702103,
+            1368
+          ],
+          "after": [
+            4702103,
+            1368
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            4754572,
+            1323
+          ],
+          "after": [
+            4754572,
+            1323
+          ]
+        }
+      ]
+    },
+    "retrace-4": {
+      "scene": "retrace",
+      "schedule": "4",
+      "input": "7f16e277ebcd79c15cbc0543cccc80c9ad64b2d0949575e6b159e742d6649c9a",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "503e787dcd3e42720b3ff882643579a0d4b74c82cb37bc25e3d54ed8fb8da8c0",
+      "mode68": "44c0a777c9b543166611396adbecfd6e59e53d70eb34d377edae7500b9c1fd1a",
+      "unclocked69": "44c0a777c9b543166611396adbecfd6e59e53d70eb34d377edae7500b9c1fd1a",
+      "clocked69": "44c0a777c9b543166611396adbecfd6e59e53d70eb34d377edae7500b9c1fd1a",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            10127378,
+            3521
+          ],
+          "after": [
+            10127378,
+            3521
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            12073550,
+            4730
+          ],
+          "after": [
+            12073550,
+            4730
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            10100814,
+            3606
+          ],
+          "after": [
+            10100814,
+            3606
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            9954247,
+            3505
+          ],
+          "after": [
+            9954247,
+            3505
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            11904902,
+            4658
+          ],
+          "after": [
+            11904902,
+            4658
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            9924440,
+            3381
+          ],
+          "after": [
+            9924440,
+            3381
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            9931345,
+            3354
+          ],
+          "after": [
+            9931345,
+            3354
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            11913039,
+            4798
+          ],
+          "after": [
+            11913039,
+            4798
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            9920003,
+            3217
+          ],
+          "after": [
+            9920003,
+            3217
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            9998730,
+            3516
+          ],
+          "after": [
+            9998730,
+            3516
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 0,
+          "before": [
+            11950413,
+            4809
+          ],
+          "after": [
+            11950413,
+            4809
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            9894088,
+            3487
+          ],
+          "after": [
+            9894088,
+            3487
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            9987631,
+            3594
+          ],
+          "after": [
+            9987631,
+            3594
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 0,
+          "before": [
+            12016489,
+            4628
+          ],
+          "after": [
+            12016489,
+            4628
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            10067807,
+            3583
+          ],
+          "after": [
+            10067807,
+            3583
+          ]
+        }
+      ]
+    },
+    "retrace-mixed": {
+      "scene": "retrace",
+      "schedule": "mixed",
+      "input": "7f16e277ebcd79c15cbc0543cccc80c9ad64b2d0949575e6b159e742d6649c9a",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "0ce795680cf1090fafa9b9aeea6e55821a24c4b0b9cbf05f91a21045350c3aae",
+      "mode68": "72bb5af52d6b3c54a7699e09f93698a82db072d81e104756dba3d4b53a03d8e0",
+      "unclocked69": "72bb5af52d6b3c54a7699e09f93698a82db072d81e104756dba3d4b53a03d8e0",
+      "clocked69": "72bb5af52d6b3c54a7699e09f93698a82db072d81e104756dba3d4b53a03d8e0",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            4778926,
+            1259
+          ],
+          "after": [
+            4778926,
+            1259
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            11995331,
+            4672
+          ],
+          "after": [
+            11995331,
+            4672
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            4589788,
+            1282
+          ],
+          "after": [
+            4589788,
+            1282
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            11913039,
+            4798
+          ],
+          "after": [
+            11913039,
+            4798
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            4527447,
+            1134
+          ],
+          "after": [
+            4527447,
+            1134
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            11930731,
+            4678
+          ],
+          "after": [
+            11930731,
+            4678
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            4702103,
+            1368
+          ],
+          "after": [
+            4702103,
+            1368
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            4754572,
+            1323
+          ],
+          "after": [
+            4754572,
+            1323
+          ]
+        }
+      ]
+    },
+    "skiff-2": {
+      "scene": "skiff",
+      "schedule": "2",
+      "input": "5d506acb58dc24cf8b57295b9efa4b0797b6dc5c9deef9bfbda9552c3e6a9421",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "5096403077140066ee44bb61dc2dafb8c76a8ba4665a157c066f57223b17f15a",
+      "mode68": "9d535ced05fa6b6f0f648632a2bfd5074ec4daa6d90241c80ddc5741f4bab072",
+      "unclocked69": "9d535ced05fa6b6f0f648632a2bfd5074ec4daa6d90241c80ddc5741f4bab072",
+      "clocked69": "9d535ced05fa6b6f0f648632a2bfd5074ec4daa6d90241c80ddc5741f4bab072",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            2340927,
+            1223
+          ],
+          "after": [
+            2340927,
+            1223
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            2333229,
+            1317
+          ],
+          "after": [
+            2333229,
+            1317
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            2333904,
+            1464
+          ],
+          "after": [
+            2333904,
+            1464
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            2315860,
+            1566
+          ],
+          "after": [
+            2315860,
+            1566
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            2346181,
+            1749
+          ],
+          "after": [
+            2346181,
+            1749
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            2369424,
+            1732
+          ],
+          "after": [
+            2369424,
+            1732
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            2353810,
+            1653
+          ],
+          "after": [
+            2353810,
+            1653
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            2346170,
+            1701
+          ],
+          "after": [
+            2346170,
+            1701
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            2413155,
+            1939
+          ],
+          "after": [
+            2413155,
+            1939
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            2345140,
+            1894
+          ],
+          "after": [
+            2345140,
+            1894
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            2312852,
+            1811
+          ],
+          "after": [
+            2312852,
+            1811
+          ]
+        }
+      ]
+    },
+    "skiff-4": {
+      "scene": "skiff",
+      "schedule": "4",
+      "input": "5d506acb58dc24cf8b57295b9efa4b0797b6dc5c9deef9bfbda9552c3e6a9421",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "38d7dd773f6b15c0f09bc2138b21fb7276db2f14b2e57cf5af329c26e845dcd2",
+      "mode68": "fdc3b7088824532d51f6770cbc296b39b168c694998b4be3f9ff0b4194978bdd",
+      "unclocked69": "fdc3b7088824532d51f6770cbc296b39b168c694998b4be3f9ff0b4194978bdd",
+      "clocked69": "fdc3b7088824532d51f6770cbc296b39b168c694998b4be3f9ff0b4194978bdd",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            2677125,
+            1289
+          ],
+          "after": [
+            2677125,
+            1289
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            2821447,
+            1474
+          ],
+          "after": [
+            2821447,
+            1474
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            2714901,
+            1178
+          ],
+          "after": [
+            2714901,
+            1178
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            2577647,
+            1428
+          ],
+          "after": [
+            2577647,
+            1428
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            2582302,
+            1625
+          ],
+          "after": [
+            2582302,
+            1625
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            2607284,
+            1517
+          ],
+          "after": [
+            2607284,
+            1517
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            2576954,
+            1613
+          ],
+          "after": [
+            2576954,
+            1613
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            2568208,
+            1639
+          ],
+          "after": [
+            2568208,
+            1639
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            2620327,
+            1655
+          ],
+          "after": [
+            2620327,
+            1655
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            2515822,
+            1506
+          ],
+          "after": [
+            2515822,
+            1506
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 0,
+          "before": [
+            2506563,
+            1872
+          ],
+          "after": [
+            2506563,
+            1872
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            2615929,
+            1818
+          ],
+          "after": [
+            2615929,
+            1818
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            2526961,
+            1492
+          ],
+          "after": [
+            2526961,
+            1492
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 0,
+          "before": [
+            2612777,
+            2042
+          ],
+          "after": [
+            2612777,
+            2042
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            2559788,
+            1492
+          ],
+          "after": [
+            2559788,
+            1492
+          ]
+        }
+      ]
+    },
+    "skiff-mixed": {
+      "scene": "skiff",
+      "schedule": "mixed",
+      "input": "5d506acb58dc24cf8b57295b9efa4b0797b6dc5c9deef9bfbda9552c3e6a9421",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "bf27ca94188f468e7550e810d0fe5629c7ca738d7f87f8ebe7e626dcde74acd9",
+      "mode68": "00b1d011154a5bdb6d14a4a31e4ed94f79dfdabcf5d5a5212f0cb36453d5f148",
+      "unclocked69": "00b1d011154a5bdb6d14a4a31e4ed94f79dfdabcf5d5a5212f0cb36453d5f148",
+      "clocked69": "00b1d011154a5bdb6d14a4a31e4ed94f79dfdabcf5d5a5212f0cb36453d5f148",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            2340927,
+            1223
+          ],
+          "after": [
+            2340927,
+            1223
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            2716978,
+            1468
+          ],
+          "after": [
+            2716978,
+            1468
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            2315860,
+            1566
+          ],
+          "after": [
+            2315860,
+            1566
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            2568208,
+            1639
+          ],
+          "after": [
+            2568208,
+            1639
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            2353810,
+            1653
+          ],
+          "after": [
+            2353810,
+            1653
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            2583155,
+            1857
+          ],
+          "after": [
+            2583155,
+            1857
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            2345140,
+            1894
+          ],
+          "after": [
+            2345140,
+            1894
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            2312852,
+            1811
+          ],
+          "after": [
+            2312852,
+            1811
+          ]
+        }
+      ]
+    },
+    "vault-2": {
+      "scene": "vault",
+      "schedule": "2",
+      "input": "9246aeaa18b621221b275b22d7d67973841b16a23989926576aef221109c82cf",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "16032fd1b8dc28c59747b9c3d5523669fcc00f2d062d30f88b6e13258ce2fb00",
+      "mode68": "722593a8ef66122d713cf65ed21a43a9edc15dc27d75ee52cad69c8e3540684d",
+      "unclocked69": "722593a8ef66122d713cf65ed21a43a9edc15dc27d75ee52cad69c8e3540684d",
+      "clocked69": "06bf5bfd012e70c24100b30fbc4a79dc47fd7dda6bbe2fc75e45faf7195018ea",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            6269722,
+            928
+          ],
+          "after": [
+            6269722,
+            928
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            6944653,
+            1399
+          ],
+          "after": [
+            6944653,
+            1399
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 844602,
+          "before": [
+            7012239,
+            1505
+          ],
+          "after": [
+            1801621,
+            313
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            6908350,
+            1284
+          ],
+          "after": [
+            6908350,
+            1284
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            6636972,
+            600
+          ],
+          "after": [
+            6636972,
+            600
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            6632930,
+            612
+          ],
+          "after": [
+            6632930,
+            612
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            6761540,
+            835
+          ],
+          "after": [
+            6761540,
+            835
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            7073616,
+            1506
+          ],
+          "after": [
+            7073616,
+            1506
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            7142142,
+            1393
+          ],
+          "after": [
+            7142142,
+            1393
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 848864,
+          "before": [
+            6756274,
+            939
+          ],
+          "after": [
+            1822206,
+            156
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 840181,
+          "before": [
+            5971268,
+            869
+          ],
+          "after": [
+            1684660,
+            190
+          ]
+        }
+      ]
+    },
+    "vault-4": {
+      "scene": "vault",
+      "schedule": "4",
+      "input": "9246aeaa18b621221b275b22d7d67973841b16a23989926576aef221109c82cf",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "088d867ffcf9fc340a7a1ad005465d473d8ca3f5b1dd21f05833ea98a797f3e1",
+      "mode68": "079f150cedd15e981817f171363c12fc4cbfb8a2ff11de17272d6f41bb52eaa4",
+      "unclocked69": "079f150cedd15e981817f171363c12fc4cbfb8a2ff11de17272d6f41bb52eaa4",
+      "clocked69": "079f150cedd15e981817f171363c12fc4cbfb8a2ff11de17272d6f41bb52eaa4",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            8910566,
+            1874
+          ],
+          "after": [
+            8910566,
+            1874
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            10361554,
+            2667
+          ],
+          "after": [
+            10361554,
+            2667
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            9967519,
+            2765
+          ],
+          "after": [
+            9967519,
+            2765
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            9926140,
+            2767
+          ],
+          "after": [
+            9926140,
+            2767
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            10850588,
+            3589
+          ],
+          "after": [
+            10850588,
+            3589
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            9738163,
+            2484
+          ],
+          "after": [
+            9738163,
+            2484
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            9511090,
+            1359
+          ],
+          "after": [
+            9511090,
+            1359
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            10258360,
+            1508
+          ],
+          "after": [
+            10258360,
+            1508
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            9434401,
+            1199
+          ],
+          "after": [
+            9434401,
+            1199
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            9780524,
+            2061
+          ],
+          "after": [
+            9780524,
+            2061
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 0,
+          "before": [
+            11055787,
+            3400
+          ],
+          "after": [
+            11055787,
+            3400
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            10207897,
+            2884
+          ],
+          "after": [
+            10207897,
+            2884
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            10262124,
+            2745
+          ],
+          "after": [
+            10262124,
+            2745
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 0,
+          "before": [
+            10920652,
+            3260
+          ],
+          "after": [
+            10920652,
+            3260
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            9508730,
+            1842
+          ],
+          "after": [
+            9508730,
+            1842
+          ]
+        }
+      ]
+    },
+    "vault-mixed": {
+      "scene": "vault",
+      "schedule": "mixed",
+      "input": "9246aeaa18b621221b275b22d7d67973841b16a23989926576aef221109c82cf",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "ca3d2a8cea2178d30c579e156975256844aedae8529a25807b0fdd9ad04a00eb",
+      "mode68": "d733543240d2c8cee107c47ee2d5f8d1d7276c295a57f544f539da9524a93e9c",
+      "unclocked69": "d733543240d2c8cee107c47ee2d5f8d1d7276c295a57f544f539da9524a93e9c",
+      "clocked69": "ab9c6398927881c6867300cb49629c9af2c2e4260e37ca0d49fa47f5a69bab5e",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 1
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            6269722,
+            928
+          ],
+          "after": [
+            6269722,
+            928
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            11003577,
+            3459
+          ],
+          "after": [
+            11003577,
+            3459
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            6908350,
+            1284
+          ],
+          "after": [
+            6908350,
+            1284
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            10258360,
+            1508
+          ],
+          "after": [
+            10258360,
+            1508
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            6761540,
+            835
+          ],
+          "after": [
+            6761540,
+            835
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            11125670,
+            3451
+          ],
+          "after": [
+            11125670,
+            3451
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            6756274,
+            939
+          ],
+          "after": [
+            6756274,
+            939
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 840181,
+          "before": [
+            5971268,
+            869
+          ],
+          "after": [
+            1684660,
+            190
+          ]
+        }
+      ]
+    },
+    "wheel-2": {
+      "scene": "wheel",
+      "schedule": "2",
+      "input": "92d1e2d86a152d5eaf1c99b5d4065eb8ece185426ef5a52fde19806d720ad8fb",
+      "endpoints": [
+        0,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "69cf2de8e7244cefc60322b91e8d4a9c154c9e2b3e92b352f8f362950ecbb13f",
+      "mode68": "ba7394b4eeb18ab27159e1bcf184466e4cefaa3e8d8dc93d5a689fcd70639135",
+      "unclocked69": "ba7394b4eeb18ab27159e1bcf184466e4cefaa3e8d8dc93d5a689fcd70639135",
+      "clocked69": "ba7394b4eeb18ab27159e1bcf184466e4cefaa3e8d8dc93d5a689fcd70639135",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 8,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 9,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 10,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            3826603,
+            1891
+          ],
+          "after": [
+            3826603,
+            1891
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            10842708,
+            26285
+          ],
+          "after": [
+            10842708,
+            26285
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            5256925,
+            1794
+          ],
+          "after": [
+            5256925,
+            1794
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            3123022,
+            1956
+          ],
+          "after": [
+            3123022,
+            1956
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            4929808,
+            6220
+          ],
+          "after": [
+            4929808,
+            6220
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            4050959,
+            2022
+          ],
+          "after": [
+            4050959,
+            2022
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            13026499,
+            24947
+          ],
+          "after": [
+            13026499,
+            24947
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            10874468,
+            3927
+          ],
+          "after": [
+            10874468,
+            3927
+          ]
+        },
+        {
+          "pair": 8,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            12187946,
+            17070
+          ],
+          "after": [
+            12187946,
+            17070
+          ]
+        },
+        {
+          "pair": 9,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            7458207,
+            10951
+          ],
+          "after": [
+            7458207,
+            10951
+          ]
+        },
+        {
+          "pair": 10,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            4196049,
+            2551
+          ],
+          "after": [
+            4196049,
+            2551
+          ]
+        }
+      ]
+    },
+    "wheel-4": {
+      "scene": "wheel",
+      "schedule": "4",
+      "input": "92d1e2d86a152d5eaf1c99b5d4065eb8ece185426ef5a52fde19806d720ad8fb",
+      "endpoints": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        20
+      ],
+      "endpoint_sha256": "c70f1f3b1df15a26b3905a3bd304bc3183eb2702f0a325cdd95f5a7ff1b0d872",
+      "mode68": "9dd9ef89ff01440e4c26b7b35e22cba86c334fcd8c0d7baa0bffdbef81c340b6",
+      "unclocked69": "9dd9ef89ff01440e4c26b7b35e22cba86c334fcd8c0d7baa0bffdbef81c340b6",
+      "clocked69": "9dd9ef89ff01440e4c26b7b35e22cba86c334fcd8c0d7baa0bffdbef81c340b6",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 1,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 1,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 1,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            53102144,
+            62697
+          ],
+          "after": [
+            53102144,
+            62697
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 2,
+          "changed": 0,
+          "before": [
+            56806326,
+            72879
+          ],
+          "after": [
+            56806326,
+            72879
+          ]
+        },
+        {
+          "pair": 0,
+          "frame": 3,
+          "changed": 0,
+          "before": [
+            45570372,
+            47376
+          ],
+          "after": [
+            45570372,
+            47376
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 5,
+          "changed": 0,
+          "before": [
+            57927034,
+            72452
+          ],
+          "after": [
+            57927034,
+            72452
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 6,
+          "changed": 0,
+          "before": [
+            82817466,
+            119742
+          ],
+          "after": [
+            82817466,
+            119742
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            67958505,
+            89976
+          ],
+          "after": [
+            67958505,
+            89976
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 9,
+          "changed": 0,
+          "before": [
+            81781946,
+            128518
+          ],
+          "after": [
+            81781946,
+            128518
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            128669919,
+            239680
+          ],
+          "after": [
+            128669919,
+            239680
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 11,
+          "changed": 0,
+          "before": [
+            84264591,
+            129406
+          ],
+          "after": [
+            84264591,
+            129406
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            87909310,
+            140633
+          ],
+          "after": [
+            87909310,
+            140633
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 14,
+          "changed": 0,
+          "before": [
+            133182781,
+            270239
+          ],
+          "after": [
+            133182781,
+            270239
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 15,
+          "changed": 0,
+          "before": [
+            74120994,
+            127774
+          ],
+          "after": [
+            74120994,
+            127774
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 17,
+          "changed": 0,
+          "before": [
+            54040042,
+            92945
+          ],
+          "after": [
+            54040042,
+            92945
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 18,
+          "changed": 0,
+          "before": [
+            55061851,
+            90034
+          ],
+          "after": [
+            55061851,
+            90034
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            42746291,
+            40645
+          ],
+          "after": [
+            42746291,
+            40645
+          ]
+        }
+      ]
+    },
+    "wheel-mixed": {
+      "scene": "wheel",
+      "schedule": "mixed",
+      "input": "92d1e2d86a152d5eaf1c99b5d4065eb8ece185426ef5a52fde19806d720ad8fb",
+      "endpoints": [
+        0,
+        2,
+        6,
+        8,
+        12,
+        14,
+        18,
+        20,
+        22
+      ],
+      "endpoint_sha256": "205767419160ed5bfbf734d255f59667af1860a1eb6841801563741091d1f841",
+      "mode68": "5f773bb2e6979a844919e101ce145dd59c8f2ac037a7759aa540f9aaf49c50d2",
+      "unclocked69": "5f773bb2e6979a844919e101ce145dd59c8f2ac037a7759aa540f9aaf49c50d2",
+      "clocked69": "5f773bb2e6979a844919e101ce145dd59c8f2ac037a7759aa540f9aaf49c50d2",
+      "trace": [
+        {
+          "pair": 0,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 1,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 2,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 3,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 1,
+          "accelerated": 0
+        },
+        {
+          "pair": 4,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 5,
+          "elapsed_ns": 40000000,
+          "projected": 0,
+          "cut": 1,
+          "accelerated": 0
+        },
+        {
+          "pair": 6,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        },
+        {
+          "pair": 7,
+          "elapsed_ns": 20000000,
+          "projected": 1,
+          "cut": 0,
+          "accelerated": 0
+        }
+      ],
+      "slots": [
+        {
+          "pair": 0,
+          "frame": 1,
+          "changed": 0,
+          "before": [
+            3826603,
+            1891
+          ],
+          "after": [
+            3826603,
+            1891
+          ]
+        },
+        {
+          "pair": 1,
+          "frame": 4,
+          "changed": 0,
+          "before": [
+            53196209,
+            72972
+          ],
+          "after": [
+            53196209,
+            72972
+          ]
+        },
+        {
+          "pair": 2,
+          "frame": 7,
+          "changed": 0,
+          "before": [
+            3123022,
+            1956
+          ],
+          "after": [
+            3123022,
+            1956
+          ]
+        },
+        {
+          "pair": 3,
+          "frame": 10,
+          "changed": 0,
+          "before": [
+            128669919,
+            239680
+          ],
+          "after": [
+            128669919,
+            239680
+          ]
+        },
+        {
+          "pair": 4,
+          "frame": 13,
+          "changed": 0,
+          "before": [
+            13026499,
+            24947
+          ],
+          "after": [
+            13026499,
+            24947
+          ]
+        },
+        {
+          "pair": 5,
+          "frame": 16,
+          "changed": 0,
+          "before": [
+            112112112,
+            234136
+          ],
+          "after": [
+            112112112,
+            234136
+          ]
+        },
+        {
+          "pair": 6,
+          "frame": 19,
+          "changed": 0,
+          "before": [
+            7458207,
+            10951
+          ],
+          "after": [
+            7458207,
+            10951
+          ]
+        },
+        {
+          "pair": 7,
+          "frame": 21,
+          "changed": 0,
+          "before": [
+            4196049,
+            2551
+          ],
+          "after": [
+            4196049,
+            2551
+          ]
+        }
+      ]
+    }
+  },
+  "crops": [
+    {
+      "key": "orbit-4",
+      "frame": 14,
+      "x": 0,
+      "y": 424,
+      "files": [
+        "orbit-4-gain-68.png",
+        "orbit-4-gain-69.png",
+        "orbit-4-gain-ref.png"
+      ],
+      "sums": [
+        1326464,
+        621953,
+        0
+      ],
+      "frame_sums": [
+        17673107,
+        9409153
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Orbit ×4 · local gain",
+      "inputs": [
+        12,
+        16
+      ],
+      "pair": 3,
+      "intervals": [
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "active": [
+        0,
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "key": "brake-2",
+      "frame": 21,
+      "x": 472,
+      "y": 208,
+      "files": [
+        "brake-2-gain-68.png",
+        "brake-2-gain-69.png",
+        "brake-2-gain-ref.png"
+      ],
+      "sums": [
+        1866068,
+        334489,
+        0
+      ],
+      "frame_sums": [
+        26488457,
+        7661658
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Brake ×2 · local gain",
+      "inputs": [
+        20,
+        22
+      ],
+      "pair": 10,
+      "intervals": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "active": [
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "key": "gale-4",
+      "frame": 15,
+      "x": 0,
+      "y": 24,
+      "files": [
+        "gale-4-loss-68.png",
+        "gale-4-loss-69.png",
+        "gale-4-loss-ref.png"
+      ],
+      "sums": [
+        218228,
+        242989,
+        0
+      ],
+      "frame_sums": [
+        14226324,
+        12548589
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Gale ×4 · local loss",
+      "inputs": [
+        12,
+        16
+      ],
+      "pair": 3,
+      "intervals": [
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "active": [
+        0,
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "key": "dive-2",
+      "frame": 19,
+      "x": 768,
+      "y": 600,
+      "files": [
+        "dive-2-gain-68.png",
+        "dive-2-gain-69.png",
+        "dive-2-gain-ref.png"
+      ],
+      "sums": [
+        192181,
+        53608,
+        0
+      ],
+      "frame_sums": [
+        5147087,
+        3141939
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Dive ×2 · local gain",
+      "inputs": [
+        18,
+        20
+      ],
+      "pair": 9,
+      "intervals": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "active": [
+        0,
+        0,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "key": "dive-2",
+      "frame": 11,
+      "x": 0,
+      "y": 448,
+      "files": [
+        "dive-2-loss-68.png",
+        "dive-2-loss-69.png",
+        "dive-2-loss-ref.png"
+      ],
+      "sums": [
+        152621,
+        170775,
+        0
+      ],
+      "frame_sums": [
+        4736881,
+        3277849
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Dive ×2 · local loss",
+      "inputs": [
+        10,
+        12
+      ],
+      "pair": 5,
+      "intervals": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "active": [
+        0,
+        0,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "key": "gust-4",
+      "frame": 14,
+      "x": 0,
+      "y": 0,
+      "files": [
+        "gust-4-gain-68.png",
+        "gust-4-gain-69.png",
+        "gust-4-gain-ref.png"
+      ],
+      "sums": [
+        378583,
+        143328,
+        0
+      ],
+      "frame_sums": [
+        6134677,
+        3558854
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Gust ×4 · local gain",
+      "inputs": [
+        12,
+        16
+      ],
+      "pair": 3,
+      "intervals": [
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "active": [
+        0,
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "key": "gust-4",
+      "frame": 13,
+      "x": 800,
+      "y": 320,
+      "files": [
+        "gust-4-loss-68.png",
+        "gust-4-loss-69.png",
+        "gust-4-loss-ref.png"
+      ],
+      "sums": [
+        184571,
+        187145,
+        0
+      ],
+      "frame_sums": [
+        5055989,
+        3457493
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Gust ×4 · local loss",
+      "inputs": [
+        12,
+        16
+      ],
+      "pair": 3,
+      "intervals": [
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "active": [
+        0,
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "key": "heel-2",
+      "frame": 15,
+      "x": 312,
+      "y": 256,
+      "files": [
+        "heel-2-gain-68.png",
+        "heel-2-gain-69.png",
+        "heel-2-gain-ref.png"
+      ],
+      "sums": [
+        622710,
+        208650,
+        0
+      ],
+      "frame_sums": [
+        8098020,
+        3891265
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Heel ×2 · local gain",
+      "inputs": [
+        14,
+        16
+      ],
+      "pair": 7,
+      "intervals": [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20
+      ],
+      "active": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "key": "gale-4",
+      "frame": 9,
+      "x": 0,
+      "y": 440,
+      "files": [
+        "gale-4-gain-68.png",
+        "gale-4-gain-69.png",
+        "gale-4-gain-ref.png"
+      ],
+      "sums": [
+        599562,
+        436136,
+        0
+      ],
+      "frame_sums": [
+        17871682,
+        16268366
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Gale ×4 · local gain",
+      "inputs": [
+        8,
+        12
+      ],
+      "pair": 2,
+      "intervals": [
+        40,
+        40,
+        40,
+        40,
+        40
+      ],
+      "active": [
+        0,
+        0,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "key": "orbit-mixed",
+      "frame": 16,
+      "x": 0,
+      "y": 432,
+      "files": [
+        "orbit-mixed-gain-68.png",
+        "orbit-mixed-gain-69.png",
+        "orbit-mixed-gain-ref.png"
+      ],
+      "sums": [
+        1262797,
+        648326,
+        0
+      ],
+      "frame_sums": [
+        17880613,
+        9983731
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Orbit mixed ×2 · local gain",
+      "inputs": [
+        14,
+        18
+      ],
+      "pair": 5,
+      "intervals": [
+        20,
+        40,
+        20,
+        40,
+        20,
+        40,
+        20,
+        20
+      ],
+      "active": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "key": "gust-mixed",
+      "frame": 10,
+      "x": 528,
+      "y": 264,
+      "files": [
+        "gust-mixed-gain-68.png",
+        "gust-mixed-gain-69.png",
+        "gust-mixed-gain-ref.png"
+      ],
+      "sums": [
+        391309,
+        156798,
+        0
+      ],
+      "frame_sums": [
+        5885091,
+        3565118
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Gust mixed ×2 · local gain",
+      "inputs": [
+        8,
+        12
+      ],
+      "pair": 3,
+      "intervals": [
+        20,
+        40,
+        20,
+        40,
+        20,
+        40,
+        20,
+        20
+      ],
+      "active": [
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "key": "vault-mixed",
+      "frame": 21,
+      "x": 328,
+      "y": 384,
+      "files": [
+        "vault-mixed-gain-68.png",
+        "vault-mixed-gain-69.png",
+        "vault-mixed-gain-ref.png"
+      ],
+      "sums": [
+        444332,
+        98241,
+        0
+      ],
+      "frame_sums": [
+        5971268,
+        1684660
+      ],
+      "labels": [
+        "68",
+        "69",
+        "ref"
+      ],
+      "title": "Vault mixed ×2 · local gain",
+      "inputs": [
+        20,
+        22
+      ],
+      "pair": 7,
+      "intervals": [
+        20,
+        40,
+        20,
+        40,
+        20,
+        40,
+        20,
+        20
+      ],
+      "active": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "png_sha256": {
+    "orbit-4-gain-68.png": "5585ff9af3e4ab10783550edc80be7af3abda020967de6d2e4850a537f6e768d",
+    "orbit-4-gain-69.png": "52a6ca707f0928f3ac6b4647eb140888da392b187fa3c987c7671e2f48f9f6e0",
+    "orbit-4-gain-ref.png": "26a694e7c8c98cdf73ae37201b3c4f99a37445b5a111c7ba30f943ff72077160",
+    "brake-2-gain-68.png": "6128288688913429c9d2d1beea9070edb4ef17e1d41f059a19ab67b861265473",
+    "brake-2-gain-69.png": "465aeb76bea8e7a3b796c5c2757ea222fb89659c46d86dc7714a559cccce6479",
+    "brake-2-gain-ref.png": "391cd61370d2ee35791fc5913b7df59acacc5333f02e9af537136c8a7ba99c0a",
+    "gale-4-loss-68.png": "c4ff36549ec8a485bc2546e9233b238c7898f70ca7ef052f4a6b61ca56a130f7",
+    "gale-4-loss-69.png": "7535ac6a32a9487664910696831492ba020cdef8dbe35f017debcc7a8885cb3c",
+    "gale-4-loss-ref.png": "2b4b3a700d15f9d88cc5232c411006db52921b618d12c11d2ca6fe333e88635a",
+    "dive-2-gain-68.png": "95107cfa5344d515c35afe23f6c5177c5aa54924290c8807bc547edbceacee6f",
+    "dive-2-gain-69.png": "6e64393b53ea72c0fc6f33da57285aebc753e4f7ef02f9c271af679ebb82dc17",
+    "dive-2-gain-ref.png": "e6fbf8d2172fc9da3bde36cc842044388fa05c37f67eec6bed4d1beec17d87f2",
+    "dive-2-loss-68.png": "54026fc25ff1fc9a14c302de76418e5ad6a3225241f835d07a2751fbf4fbf57e",
+    "dive-2-loss-69.png": "0fe3dd427bb80befb94a09958770a47c4bc7c30003a1c2b9cdc588185f3d6446",
+    "dive-2-loss-ref.png": "1cac26d74c0c2faaf8e60e4122f3877ba02469d0a895c709cedd8e2cd179d1c4",
+    "gust-4-gain-68.png": "601e908925c41fd3e803df9d81c86d50fdeda78046275b1fa9dabb87d6e3fee6",
+    "gust-4-gain-69.png": "1ba93dfd4831a7e3655c61be2d09e1f5718155da2cce1d62a04455fb8d45b803",
+    "gust-4-gain-ref.png": "10011429a8abd1ad89ef24ce5f3f753b9534dc45225031bdeef1d7a6e85e8742",
+    "gust-4-loss-68.png": "61f865f0659b00638e5f1f7edd57b122b3c432891c9eda08c75cd7fcbff92f80",
+    "gust-4-loss-69.png": "55fc101d739829a89e251d89771431e864503aeb60e675b76acb7debb2f174fd",
+    "gust-4-loss-ref.png": "1d02e71c473678010e00b91f68b200174bc61483d2f7af219ef48bce3deee7e2",
+    "heel-2-gain-68.png": "f94c04e3335c70d1c8223cc6df15b12f2b36e0e8ff268b9edc9b23ce161c7216",
+    "heel-2-gain-69.png": "f5e30b3fecd2518fe7d77e77f229f90d9b3635bf968634b1fbbef7d1ec61bb60",
+    "heel-2-gain-ref.png": "c86803d2332566f5031ddba41d35911dbc9237744f06906fcbfe17e41ff83c9b",
+    "gale-4-gain-68.png": "50b9ece0c8e8f6d17a5de39d3dac1637aaa8fc615e2f778e255e0592b83c6545",
+    "gale-4-gain-69.png": "8113a0b53a9d94d20b16db42de403a4d5cdab55ede33126a3bfeb41e7d00e330",
+    "gale-4-gain-ref.png": "9a2dfd4cbc9fdd6121d6073e8d9dd3b72905c491c70fa06701a0dd5f7b97de1a",
+    "orbit-mixed-gain-68.png": "ca05fb201b43892e861d9d8dd45af06b24af8ab2c1b596ce7b27ac0c3a90b3ef",
+    "orbit-mixed-gain-69.png": "8506f60f6553d4a5c52c098a179ab044b94bbf0cf8defc635c7f9d93d274599f",
+    "orbit-mixed-gain-ref.png": "0c7a9f1448a9738935081888a5a30b66575140c9f6e1308f32c2fb6e72922098",
+    "gust-mixed-gain-68.png": "1d647c432858026826fc1f7c0e5d351924e4b2ccfddaf05454f0b977a4b3f0fe",
+    "gust-mixed-gain-69.png": "83c1dc283f196fb243ce88c74cdd22672b412123e5d067b6a8ceb4ec4fe3b682",
+    "gust-mixed-gain-ref.png": "03987527720212043b3e6c901335c7f963d23bf44ba662529a5de5e530a41222",
+    "vault-mixed-gain-68.png": "884a969e8dc24258c8204fa1fdb56d8e2f4ffe99816e4a15c99a862743e7e3cb",
+    "vault-mixed-gain-69.png": "76d7ae25dc0508934816fa0487520b02e84f5a1a275da6167d42823f0639a847",
+    "vault-mixed-gain-ref.png": "fc0f26896f6fb2e4e6d70deb5374768777560e9add810d82b6c70eb9efd6c51e"
+  }
+}

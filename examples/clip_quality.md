@@ -2,6 +2,31 @@
 
 [Examples](README.md) · [Replay tool](clip_quality.py) · [Tests](test_clip_quality.py) · [OpenMW measurements](clip-quality.json)
 
+## Camera timing
+
+The [timed scorer](clip_clock.py) keeps a continuous sequence of real pairs. It compares mode 68, ordinary mode 69 and mode 69 with known source intervals. The separate adjacent-mode tool below covers 44 through 68 because an isolated pair cannot build acceleration history.
+
+Build from the repository root on Linux or WSL. The scorer needs NumPy. Provide a tightly packed 1280 × 720 RGBA8 stream, top row first, with at least 24 consecutive frames. Use a 1080 build and `--height 1080` for 1920 × 1080.
+
+```sh
+g++ -std=c++17 -O3 -pthread -Wall -Wextra -Werror -DRESIDENT_HEIGHT=720 examples/footage.cpp -o footage
+python3 -B examples/clip_clock.py ./footage input.rgba --schedule 2
+python3 -B examples/clip_clock.py ./footage input.rgba --schedule 4
+python3 -B examples/clip_clock.py ./footage input.rgba --schedule mixed
+```
+
+The tool hashes the first 24 frames and sends only the selected endpoints to the renderer. It assumes uniform 10 ms steps. Use this test on regularly sampled sequences. It checks the plain render against mode 68 and validates the pair trace before scoring withheld frames. See [schedules and results](../docs/progress/clock/README.md).
+
+For a stream with measured sampling times, supply one positive decimal interval per pair in nanoseconds. For example, with six real frames use five lines. Each value must fit an unsigned 32-bit integer. The first number after `clocked` is the output factor.
+
+```sh
+./footage clocked 4 69 intervals.txt < endpoints.rgba > generated.rgba 2> decisions.csv
+```
+
+This writes three generated frames per pair in display order. The CSV lists the pair number, interval, camera projection, cut and acceleration decisions. Check the exit status before reading output. Missing, extra or invalid intervals fail the command. The [inline API](../bench/resident/present/link/INLINE.md#optional-source-timestamps) takes absolute timestamps and computes the difference itself.
+
+## Adjacent modes
+
 This tool checks whether the sequence used for a quality comparison reproduces a saved run. It first records scores with the scalar renderer’s `score` command. Then it uses `generate` with only the real endpoints, puts those endpoints back in the right slots and checks the result against the saved scores.
 
 ## Run a comparison

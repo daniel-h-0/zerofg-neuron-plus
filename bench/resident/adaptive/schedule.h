@@ -33,6 +33,8 @@ struct Schedule {
     // Peer capability. The ordinary 3-word shape query is unchanged.
     static constexpr int capability=1<<16;
     static constexpr int progressive=1<<17;
+    static constexpr int clocked=1<<18;
+    static constexpr int clock_mode=69;
     // Wire format is four bytes, least significant first. Zero means
     // the original evenly spaced batch. Require increasing timestamps
     // strictly between A and B, with zeroes for unused outputs.

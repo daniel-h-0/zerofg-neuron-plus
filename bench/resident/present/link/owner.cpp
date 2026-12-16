@@ -55,16 +55,20 @@ int serve(int fd){
     Owner s;
     const bool timed=(req.flags&Schedule::capability)!=0;
     const bool split=(req.flags&Schedule::progressive)!=0;
-    const uint32_t features=req.flags&(Schedule::capability|Schedule::progressive);
-    if(split && !timed)return 2;
+    const bool clocked=(req.flags&Schedule::clocked)!=0;
+    const uint32_t features=req.flags&(Schedule::capability|Schedule::progressive|Schedule::clocked);
+    if((split || clocked) && !timed)return 2;
     req.flags&=~features;
     s.offer(c,req,features);
     c.allow_idle();
     uint32_t expected=1;
     for(;;){
-        TimedRequest m{};
+        ClockedRequest packet{};
+        auto& m=packet.timed;
         auto& r=m.batch;
-        if(timed){
+        if(clocked){
+            if(!c.receive(packet) || !valid(packet,expected))return 3;
+        }else if(timed){
             if(!c.receive(m) || !valid(m,expected))return 3;
         }else if(!c.receive(r) || !valid(r,expected))return 3;
         ++expected;
@@ -76,8 +80,13 @@ int serve(int fd){
             return c.send(a) && !a.rc?0:4;
         }
         const auto start=mono();
-        if(split && r.n>3){
-            a.rc=resident_leading(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps);
+        bool leading=split && r.n>3;
+        if(clocked)a.rc=resident_clocked(s.h,r.sequence,r.mode,m.schedule,packet.elapsed_ns,leading,
+                                        r.order,r.n,a.marks,stamps);
+        else if(leading)a.rc=resident_leading(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps);
+        else if(timed)a.rc=resident_timed(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps);
+        else a.rc=resident_process(s.h,r.sequence,r.mode,r.order,r.n,a.marks,stamps);
+        if(leading){
             a.work_ns=mono()-start;
             // A first reply always precedes the final reply on this
             // negotiated path. Distinct serials identify the two fences.
@@ -85,8 +94,7 @@ int serve(int fd){
             if(!c.send(a) || a.rc)return 5;
             a.serial=r.serial;
             a.rc=resident_remaining(s.h,a.marks,stamps);
-        }else a.rc=timed?resident_timed(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps)
-                  :resident_process(s.h,r.sequence,r.mode,r.order,r.n,a.marks,stamps);
+        }
         a.work_ns=mono()-start;
         if(!c.send(a) || a.rc)return 5;
     }

@@ -53,6 +53,18 @@ int zfn_open_progressive(zfn_session** result,int owned_fd,const zfn_options* op
 typedef void (*zfn_ready)(void* context);
 int zfn_generate_progressive(zfn_session* session,const zfn_pair* pair,zfn_ready first,void* context);
 
+// Optional source-time extension, mode 69 or later. Set progressive to
+// 0 or 1. Use only zfn_generate_clocked with this session. Pass the two
+// real frames' sampling times on one monotonic timeline in nanoseconds.
+// The first time may be zero. Require 0 < b_ns - a_ns <= UINT32_MAX.
+// The previous slot, ID and sample time must all agree for reuse. A
+// mismatch starts a fresh sequence. Pass NULL for first unless using
+// progressive delivery. Its release rules are the same as above.
+// If only arrival or intended display times are available, use zfn_open.
+int zfn_open_clocked(zfn_session** result,int owned_fd,const zfn_options* options,int progressive);
+int zfn_generate_clocked(zfn_session* session,const zfn_pair* pair,uint64_t a_ns,uint64_t b_ns,
+                         zfn_ready first,void* context);
+
 // Discard continuity after a seek, source reset, or rewritten previous
 // image. Keeping both the ID and slot promises unchanged input bytes.
 void zfn_reset(zfn_session* session);

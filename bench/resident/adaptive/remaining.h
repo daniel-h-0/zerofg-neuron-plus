@@ -12,6 +12,7 @@ struct Remaining {
     Sheets sheets{};
     Envelope line{};
     View camera{};
+    Acceleration acceleration{};
     Scroll scroll{};
     bool projected=false,overlay=false;
     int count=0;
@@ -33,6 +34,7 @@ struct Remaining {
         sheets=full.sheets;
         line=full.line;
         camera=full.camera;
+        acceleration=full.acceleration;
         scroll=full.scroll;
         projected=full.projected;
         // Like the motion field, the completed map stays in the session.
@@ -56,6 +58,7 @@ struct Remaining {
         w.sheets=sheets;
         w.line=line;
         w.camera=camera;
+        w.acceleration=acceleration;
         w.scroll=scroll;
         w.projected=projected;
         if(overlay)w.overlay=&plans.overlay;

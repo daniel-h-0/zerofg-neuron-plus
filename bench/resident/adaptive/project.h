@@ -4,6 +4,7 @@
 #pragma once
 #include "stagger.h"
 #include "view.h"
+#include "acceleration.h"
 #include "envelope.h"
 namespace zr::adaptive {
 struct Project {
@@ -16,6 +17,7 @@ struct Project {
     static constexpr int fixed_limit=3,near_limit=9;
     const View& view;
     const fixed::Overlay* overlay=nullptr;
+    const Acceleration* acceleration=nullptr;
     // A large turn can project a fixed display far from its screen
     // position. A long focal length also makes narrow strips of overlap
     // common. Check adjacent mask words in these two cases.
@@ -955,6 +957,21 @@ struct Project {
             auto b=angles?left.travel(x,angles[slot].b):left.tap(x,1-t);
             auto c=!narrow?a:angles?right.travel(x,angles[slot].a):right.tap(x,-t);
             auto d=!narrow?b:angles?right.travel(x,angles[slot].b):right.tap(x,1-t);
+            if(acceleration){
+                // Shift the sampling origin along a quadratic path.
+                // Endpoints stay put. Both taps move together, retaining
+                // the displacement used to test agreement and visibility.
+                float gain=8*t*(1-t);
+                auto shift=[&](const Step& s,Offset& l,Offset& r){
+                    float u,v;
+                    acceleration->change.at(s.x,s.y,u,v);
+                    int dx=nearest(u*gain),dy=nearest(v*gain);
+                    l=Offset(0,16*l.x+l.fx+dx,16*l.y+l.fy+dy);
+                    r=Offset(0,16*r.x+r.fx+dx,16*r.y+r.fy+dy);
+                };
+                shift(left,a,b);
+                if(narrow)shift(right,c,d);
+            }
             if(quarter){
                 four(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
                 continue;

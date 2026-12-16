@@ -28,6 +28,7 @@ if __name__ == "__main__":
     views.add_argument("--grid", action="store_true", help="pack the 32-pixel patch comparison")
     views.add_argument("--seams", action="store_true", help="pack modes 65 and 66")
     views.add_argument("--turns", action="store_true", help="pack modes 66 to 68 and midpoint baselines")
+    views.add_argument("--clock", action="store_true", help="pack mode 69 with real-pair durations")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     if args.grid:
@@ -36,6 +37,8 @@ if __name__ == "__main__":
         root = root / "seams"
     elif args.turns:
         root = root / "turns"
+    elif args.clock:
+        root = root / "clock"
     result = pack(root)
     with args.output.open("x", encoding="utf-8", newline="\n") as output:
         output.write(result)

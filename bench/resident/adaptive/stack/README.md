@@ -4,6 +4,10 @@
 
 Neuron+ can export motion once per real frame pair, before it draws any intermediate frames. ZeroSR uses the record to initialize its own search. The timing tests measure when the record becomes available inside the estimator. Live transfer to a second processor remains untested.
 
+## Timing and real endpoints
+
+Mode 69 applies the clock when drawing intermediate images. It exports the same real motion records as mode 68 on all eight [fixtures](fixtures-63.csv). The [ZeroSR host check](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.10.0/check_neuron_pair.cpp) also compares fresh estimates with timed renders reusing an input across six consecutive turns. It confirms that the clock changes generated pixels while endpoint records still match. [Upscaler results](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.10.0/tools/diagnostics/HISTORY.md#mode-69-and-camera-rolls) include two cases where independent motion does better.
+
 ## Camera rolls at 720p
 
 [Per-phase CSV](rolls-68.csv) · [Scorer](rolls.py) · [ZeroSR results](https://github.com/daniel-h-0/ZeroSR/blob/70adffdccdafbe4a72a6a3db39e9bf0c3f5519b1/tools/diagnostics/HISTORY.md#modes-66-to-68) · [OpenMW comparisons](../../../../docs/progress/turns/README.md)
@@ -84,9 +88,10 @@ At ×4 the producer still had 9.47 million cycles of work after the cache clean.
 
 ## Host verification
 
-Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. For modes 67 and 68 use [the updated adapter](https://github.com/daniel-h-0/ZeroSR/blob/70adffdccdafbe4a72a6a3db39e9bf0c3f5519b1/neuron_motion.cpp). For mode 66 use the [Arena 0.9.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.9.0/neuron_motion.cpp). For mode 65 use the headers from this tree and the [Arena 0.7.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/neuron_motion.cpp). Older adapters accept fewer modes.
+Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. For mode 69 use the [Arena 0.10.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.10.0/neuron_motion.cpp). For modes 67 and 68 use [the updated adapter](https://github.com/daniel-h-0/ZeroSR/blob/70adffdccdafbe4a72a6a3db39e9bf0c3f5519b1/neuron_motion.cpp). For mode 66 use the [Arena 0.9.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.9.0/neuron_motion.cpp). For mode 65 use the headers from this tree and the [Arena 0.7.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/neuron_motion.cpp). Older adapters accept fewer modes.
 
 ```sh
+python3 -B check.py --mode 69
 python3 -B check.py --mode 68
 python3 -B check.py --mode 67
 python3 -B check.py --mode 66

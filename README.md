@@ -4,6 +4,20 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+## Camera acceleration in mode 69
+
+[**Compare the outputs offline**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-69-clock/Neuron-Clock-69.html) · [OpenMW results](docs/progress/clock/README.md) · [Source timestamps](bench/resident/present/link/INLINE.md#optional-source-timestamps) · [Run a replay](examples/clip_quality.md#camera-timing)
+
+A camera that speeds up during a turn can cover less than half the distance by the midpoint. Mode 69 uses the previous real frame intervals to estimate that difference. It needs three suitable pairs and sample times from the source. Without timing, the output matched mode 68 on all 374 desktop comparisons.
+
+On Orbit the two inputs are frames 12 and 16. The crop shows the midpoint at frame 14. Numbers are mean absolute RGB error out of 255. Lower is better.
+
+Mode 68 · 23.9884 | Mode 69 · 11.2477 | Withheld frame
+:---:|:---:|:---:
+<img src="docs/progress/clock/orbit-4-gain-68.png" width="300" alt="Orbit frame 14, mode 68"> | <img src="docs/progress/clock/orbit-4-gain-69.png" width="300" alt="Orbit frame 14, mode 69"> | <img src="docs/progress/clock/orbit-4-gain-ref.png" width="300" alt="Orbit frame 14, reference">
+
+With timing enabled, 48 generated frames improved on average and 326 stayed unchanged. [A region on Gale](docs/progress/clock/README.md#gale-at-frame-15) got worse. The replay uses scripted camera motion and controlled intervals. Device timing and presentation still need testing.
+
 ## Camera turns and midpoint error
 
 [**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-68-gallery/Neuron-Turns-68.html) · [OpenMW frames and scores](docs/progress/turns/README.md) · [Controlled rolls](bench/resident/adaptive/stack/README.md#camera-rolls-at-720p)
@@ -97,8 +111,9 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 66 | [Local motion near tile boundaries](docs/algorithm.md#mode-66-local-motion). [OpenMW comparisons](docs/progress/seams/README.md) |
 | 67 | [Wide camera turns and roll recovery](docs/algorithm.md#mode-67-camera-recovery). [Rendered phases and motion records](bench/resident/adaptive/stack/rolls-68.csv) |
 | 68 | [Early exit for stalled fits](docs/algorithm.md#mode-68-refinement). [Desktop results](docs/progress/turns/README.md) |
+| 69 | [Camera acceleration with source timestamps](docs/algorithm.md#mode-69-source-timing). [Replay results](docs/progress/clock/README.md) |
 
-Modes 56–68 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+Modes 56–69 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |

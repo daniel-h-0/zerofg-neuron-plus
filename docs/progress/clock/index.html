@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><link rel="icon" href="data:,">
+<title>ZeroFG Neuron+ · Camera acceleration</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#eff6f5;--muted:#afc0c4;--rule:#34494d;--green:#87e6c9;--amber:#ffbe8a}
+body{margin:0;background:#0c1417;color:var(--paper);font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1090px;margin:auto;padding:16px clamp(12px,3vw,28px) 30px}
+header,nav,.group{display:flex;gap:8px;align-items:center;justify-content:space-between}
+header{color:var(--green);font-weight:700;border-bottom:1px solid var(--rule);padding-bottom:12px}
+small,.detail,footer{color:var(--muted);font-size:13px;font-weight:400}
+small{font:12px ui-monospace,monospace}
+h1{font-size:clamp(22px,3.4vw,32px);letter-spacing:-.03em;margin:13px 0;line-height:1.22}
+h2{font-size:18px;letter-spacing:-.02em;margin:0 0 5px}
+button,select{font:600 14px system-ui;min-height:43px;cursor:pointer;border:1px solid #47585c;color:inherit;background:#1b282d;border-radius:7px;padding:5px 10px}
+button[aria-pressed=true]{color:#10211d;background:var(--green);border-color:var(--green)}
+button:hover,select:hover{border-color:var(--green)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+nav button{font-size:18px;width:44px}
+select{flex:1;min-width:0}
+#where{margin:10px 0}
+.controls{display:flex;gap:6px;margin:9px 0}
+.controls button{flex:1;font-size:13px;padding:5px}
+.panel{position:relative;isolation:isolate;aspect-ratio:2;overflow:hidden;background:#06090a}
+.panel img{width:100%;height:100%;position:absolute;inset:0;image-rendering:pixelated}
+.error #picture,.change #picture{mix-blend-mode:difference}
+.error{filter:brightness(3)}
+.change{filter:brightness(5)}
+.split #picture{clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+.split:after{content:"";position:absolute;inset:0 auto 0 var(--split);border-left:1px solid white;box-shadow:0 0 0 1px #0007}
+#bar{width:100%;height:24px;margin:0;accent-color:var(--green)}
+#thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+#thumbs button{padding:0;overflow:hidden;line-height:2}
+#thumbs img{width:100%;aspect-ratio:2;display:block;image-rendering:pixelated}
+#thumbs span{display:block;font-size:13px}
+.inspect{display:grid;gap:22px;grid-template-columns:minmax(0,1.5fr) minmax(294px,1fr);margin-top:6px}
+aside{min-width:0}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:right}
+td,th{padding:8px 0;border-bottom:1px solid var(--rule)}
+tr>:first-child{text-align:left;font-weight:500}
+tr.current{color:var(--green)}
+#effect{margin:14px 0 9px;color:var(--amber)}
+footer{margin-top:17px;border-top:1px solid var(--rule);padding-top:13px}
+@media(max-width:760px){.inspect{grid-template-columns:1fr;gap:17px}.detail{font-size:12px}select{font-size:13px;padding:4px}#thumbs span{font-size:12px}.controls button{font-size:12px}}
+#timeline{display:flex;gap:3px;min-height:26px;margin:10px 2px}
+#timeline i{background:#40535a;border-radius:3px}
+#timeline i.on{background:var(--green)}
+#timeline i.focus{outline:2px solid var(--amber);outline-offset:1px}
+#times{margin-top:15px}
+</style></head>
+<body><main>
+<header>ZeroFG Neuron+ <small>OPENMW · 720p</small></header>
+<h1>Mode 69 camera acceleration</h1>
+<nav aria-label="Examples"><button id="prev" aria-label="Previous example">←</button><select id="list" aria-label="Choose an example"></select><button id="next" aria-label="Next example">→</button></nav>
+<div id="where" class="detail"></div>
+<div class="inspect">
+<section aria-label="Image comparison">
+<div class="panel" id="stage"><img id="base" alt=""><img id="picture" alt=""></div>
+<input id="bar" type="range" min="0" max="100" value="50" aria-label="Width of selected image on the left" hidden>
+<div id="thumbs" aria-label="Select an image"></div>
+<div class="controls">
+<button id="split" aria-pressed="false">Split view</button>
+<button id="error" aria-pressed="false">Error ×3</button>
+<button id="change" aria-pressed="false">Difference ×5</button>
+</div>
+<div class="detail" id="display" aria-live="polite"></div>
+</section>
+<aside>
+<h2>Mean absolute RGB error</h2>
+<div class="detail">Levels out of 255. Lower is better.</div>
+<table><thead><tr><th>Output</th><th>Crop</th><th>Full frame</th></tr></thead><tbody id="scores"></tbody></table>
+<div id="effect"></div>
+<div class="detail" id="note"></div>
+<h2 id="times">Source intervals</h2>
+<div id="timeline" role="img"></div>
+<div class="detail">Each block is one pair. Width shows duration. Green marks a correction. The outline marks the selected pair.</div>
+</aside></div>
+<footer>Desktop C++ replay · mode-69-clock · GCC 13.3.0 · 720p · 192 × 96 crops<br>Eleven scripted OpenMW sequences use a controlled 10 ms step. The renderer receives the two input frames and their time interval. Each reference is a withheld game frame. Across 374 generated slots, 48 improved on average and 326 stayed unchanged. Local errors can still increase. These are selected extremes from an 8-pixel grid. No device timing was measured.</footer>
+</main>
+<script>
+const crops=[
+ {
+  "key": "orbit-4",
+  "frame": 14,
+  "x": 0,
+  "y": 424,
+  "files": [
+   "orbit-4-gain-68.png",
+   "orbit-4-gain-69.png",
+   "orbit-4-gain-ref.png"
+  ],
+  "sums": [
+   1326464,
+   621953,
+   0
+  ],
+  "frame_sums": [
+   17673107,
+   9409153
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Orbit ×4 · local gain",
+  "inputs": [
+   12,
+   16
+  ],
+  "pair": 3,
+  "intervals": [
+   40,
+   40,
+   40,
+   40,
+   40
+  ],
+  "active": [
+   0,
+   0,
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "key": "brake-2",
+  "frame": 21,
+  "x": 472,
+  "y": 208,
+  "files": [
+   "brake-2-gain-68.png",
+   "brake-2-gain-69.png",
+   "brake-2-gain-ref.png"
+  ],
+  "sums": [
+   1866068,
+   334489,
+   0
+  ],
+  "frame_sums": [
+   26488457,
+   7661658
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Brake ×2 · local gain",
+  "inputs": [
+   20,
+   22
+  ],
+  "pair": 10,
+  "intervals": [
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20
+  ],
+  "active": [
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   1
+  ]
+ },
+ {
+  "key": "gale-4",
+  "frame": 15,
+  "x": 0,
+  "y": 24,
+  "files": [
+   "gale-4-loss-68.png",
+   "gale-4-loss-69.png",
+   "gale-4-loss-ref.png"
+  ],
+  "sums": [
+   218228,
+   242989,
+   0
+  ],
+  "frame_sums": [
+   14226324,
+   12548589
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Gale ×4 · local loss",
+  "inputs": [
+   12,
+   16
+  ],
+  "pair": 3,
+  "intervals": [
+   40,
+   40,
+   40,
+   40,
+   40
+  ],
+  "active": [
+   0,
+   0,
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "key": "dive-2",
+  "frame": 19,
+  "x": 768,
+  "y": 600,
+  "files": [
+   "dive-2-gain-68.png",
+   "dive-2-gain-69.png",
+   "dive-2-gain-ref.png"
+  ],
+  "sums": [
+   192181,
+   53608,
+   0
+  ],
+  "frame_sums": [
+   5147087,
+   3141939
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Dive ×2 · local gain",
+  "inputs": [
+   18,
+   20
+  ],
+  "pair": 9,
+  "intervals": [
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20
+  ],
+  "active": [
+   0,
+   0,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "key": "dive-2",
+  "frame": 11,
+  "x": 0,
+  "y": 448,
+  "files": [
+   "dive-2-loss-68.png",
+   "dive-2-loss-69.png",
+   "dive-2-loss-ref.png"
+  ],
+  "sums": [
+   152621,
+   170775,
+   0
+  ],
+  "frame_sums": [
+   4736881,
+   3277849
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Dive ×2 · local loss",
+  "inputs": [
+   10,
+   12
+  ],
+  "pair": 5,
+  "intervals": [
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20
+  ],
+  "active": [
+   0,
+   0,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "key": "gust-4",
+  "frame": 14,
+  "x": 0,
+  "y": 0,
+  "files": [
+   "gust-4-gain-68.png",
+   "gust-4-gain-69.png",
+   "gust-4-gain-ref.png"
+  ],
+  "sums": [
+   378583,
+   143328,
+   0
+  ],
+  "frame_sums": [
+   6134677,
+   3558854
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Gust ×4 · local gain",
+  "inputs": [
+   12,
+   16
+  ],
+  "pair": 3,
+  "intervals": [
+   40,
+   40,
+   40,
+   40,
+   40
+  ],
+  "active": [
+   0,
+   0,
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "key": "gust-4",
+  "frame": 13,
+  "x": 800,
+  "y": 320,
+  "files": [
+   "gust-4-loss-68.png",
+   "gust-4-loss-69.png",
+   "gust-4-loss-ref.png"
+  ],
+  "sums": [
+   184571,
+   187145,
+   0
+  ],
+  "frame_sums": [
+   5055989,
+   3457493
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Gust ×4 · local loss",
+  "inputs": [
+   12,
+   16
+  ],
+  "pair": 3,
+  "intervals": [
+   40,
+   40,
+   40,
+   40,
+   40
+  ],
+  "active": [
+   0,
+   0,
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "key": "heel-2",
+  "frame": 15,
+  "x": 312,
+  "y": 256,
+  "files": [
+   "heel-2-gain-68.png",
+   "heel-2-gain-69.png",
+   "heel-2-gain-ref.png"
+  ],
+  "sums": [
+   622710,
+   208650,
+   0
+  ],
+  "frame_sums": [
+   8098020,
+   3891265
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Heel ×2 · local gain",
+  "inputs": [
+   14,
+   16
+  ],
+  "pair": 7,
+  "intervals": [
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20
+  ],
+  "active": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "key": "gale-4",
+  "frame": 9,
+  "x": 0,
+  "y": 440,
+  "files": [
+   "gale-4-gain-68.png",
+   "gale-4-gain-69.png",
+   "gale-4-gain-ref.png"
+  ],
+  "sums": [
+   599562,
+   436136,
+   0
+  ],
+  "frame_sums": [
+   17871682,
+   16268366
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Gale ×4 · local gain",
+  "inputs": [
+   8,
+   12
+  ],
+  "pair": 2,
+  "intervals": [
+   40,
+   40,
+   40,
+   40,
+   40
+  ],
+  "active": [
+   0,
+   0,
+   1,
+   1,
+   1
+  ]
+ },
+ {
+  "key": "orbit-mixed",
+  "frame": 16,
+  "x": 0,
+  "y": 432,
+  "files": [
+   "orbit-mixed-gain-68.png",
+   "orbit-mixed-gain-69.png",
+   "orbit-mixed-gain-ref.png"
+  ],
+  "sums": [
+   1262797,
+   648326,
+   0
+  ],
+  "frame_sums": [
+   17880613,
+   9983731
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Orbit mixed ×2 · local gain",
+  "inputs": [
+   14,
+   18
+  ],
+  "pair": 5,
+  "intervals": [
+   20,
+   40,
+   20,
+   40,
+   20,
+   40,
+   20,
+   20
+  ],
+  "active": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0
+  ]
+ },
+ {
+  "key": "gust-mixed",
+  "frame": 10,
+  "x": 528,
+  "y": 264,
+  "files": [
+   "gust-mixed-gain-68.png",
+   "gust-mixed-gain-69.png",
+   "gust-mixed-gain-ref.png"
+  ],
+  "sums": [
+   391309,
+   156798,
+   0
+  ],
+  "frame_sums": [
+   5885091,
+   3565118
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Gust mixed ×2 · local gain",
+  "inputs": [
+   8,
+   12
+  ],
+  "pair": 3,
+  "intervals": [
+   20,
+   40,
+   20,
+   40,
+   20,
+   40,
+   20,
+   20
+  ],
+  "active": [
+   0,
+   0,
+   0,
+   1,
+   0,
+   1,
+   0,
+   0
+  ]
+ },
+ {
+  "key": "vault-mixed",
+  "frame": 21,
+  "x": 328,
+  "y": 384,
+  "files": [
+   "vault-mixed-gain-68.png",
+   "vault-mixed-gain-69.png",
+   "vault-mixed-gain-ref.png"
+  ],
+  "sums": [
+   444332,
+   98241,
+   0
+  ],
+  "frame_sums": [
+   5971268,
+   1684660
+  ],
+  "labels": [
+   "68",
+   "69",
+   "ref"
+  ],
+  "title": "Vault mixed ×2 · local gain",
+  "inputs": [
+   20,
+   22
+  ],
+  "pair": 7,
+  "intervals": [
+   20,
+   40,
+   20,
+   40,
+   20,
+   40,
+   20,
+   20
+  ],
+  "active": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1
+  ]
+ }
+];
+const names={'68':'Mode 68','69':'Mode 69','ref':'Reference'};
+const $=id=>document.getElementById(id);
+const stage=$('stage'),bar=$('bar'),list=$('list'),views=['split','error','change'];
+let selected=1,view='';
+function display(){
+ const r=crops[list.selectedIndex],label=names[r.labels[selected]];
+ document.querySelectorAll('#thumbs button').forEach((b,j)=>b.setAttribute('aria-pressed',j===selected));
+ [...$('scores').rows].forEach((row,i)=>row.classList.toggle('current',Number(row.dataset.index)===selected));
+ const other=selected===0?1:0;
+ $('picture').src=r.files[selected];
+ $('picture').alt=label+' crop';
+ $('base').src=r.files[view==='change'?other:2];
+ stage.className='panel '+view;
+ bar.hidden=view!=='split';
+ stage.style.setProperty('--split',bar.value+'%');
+ for(const id of views)$(id).setAttribute('aria-pressed',view===id);
+ $('display').textContent=view==='split'?label+' on the left, reference on the right. Drag the slider.':
+   view==='error'?label+' compared with the reference. Absolute RGB difference ×3.':
+   view==='change'?label+' compared with '+names[r.labels[other]]+'. Absolute RGB difference ×5.':
+   label+'. Select an image above to compare it with the reference.';
+}
+function load(index){
+ list.selectedIndex=(index+crops.length)%crops.length;
+ const r=crops[list.selectedIndex],[start,end]=r.inputs;
+ selected=1;view='';bar.value='50';
+ $('where').textContent='Frame '+r.frame+' · Inputs '+start+' and '+end+' · Top left ('+r.x+', '+r.y+')';
+ $('thumbs').replaceChildren();$('scores').replaceChildren();
+ r.labels.forEach((label,i)=>{
+  const b=document.createElement('button'),img=document.createElement('img'),title=document.createElement('span');
+  title.textContent=names[label];img.src=r.files[i];img.alt='';b.append(img,title);
+  b.onclick=()=>{selected=i;if(i===2)view='';display()};
+  $('thumbs').append(b);
+  if(label==='ref')return;
+  const row=$('scores').insertRow();row.dataset.index=i;
+  for(const x of [names[label],(r.sums[i]/55296).toFixed(4),(r.frame_sums[i]/2764800).toFixed(4)])row.insertCell().textContent=x;
+ });
+ const diff=(r.sums[1]-r.sums[0])/55296;
+ $('effect').textContent='Mode 69 '+(diff<0?'lowered':'raised')+' crop error by '+Math.abs(diff).toFixed(3)+' levels. It lowered full-frame error by '+((r.frame_sums[0]-r.frame_sums[1])/2764800).toFixed(3)+'.';
+ $('note').textContent='Frame '+r.frame+' is '+((r.frame-start)*100/(end-start))+'% of the way between the inputs. The renderer used a '+r.intervals[r.pair]+' ms interval for this pair.';
+ const time=$('timeline');
+ time.replaceChildren();
+ time.setAttribute('aria-label',r.intervals.map((v,i)=>'Pair '+(i+1)+', '+v+' ms'+(r.active[i]?', corrected':'')+(i===r.pair?', selected':'')).join('. '));
+ r.intervals.forEach((v,i)=>{
+  const item=document.createElement('i');
+  item.style.flex=String(v);
+  item.classList.toggle('on',r.active[i]===1);
+  item.classList.toggle('focus',i===r.pair);
+  item.title='Pair '+(i+1)+' · '+v+' ms'+(r.active[i]?' · corrected':'');
+  time.append(item);
+ });
+ display();
+}
+for(const id of views)$(id).onclick=()=>{if(selected===2)selected=1;view=view===id?'':id;display()};
+bar.oninput=()=>stage.style.setProperty('--split',bar.value+'%');
+crops.forEach((r,i)=>list.add(new Option((i+1)+' / '+crops.length+'  '+r.title,i)));
+list.onchange=()=>load(list.selectedIndex);
+$('prev').onclick=()=>load(list.selectedIndex-1);
+$('next').onclick=()=>load(list.selectedIndex+1);
+load(0);
+</script></body></html>

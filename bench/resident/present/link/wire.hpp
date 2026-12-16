@@ -38,6 +38,13 @@ struct TimedRequest {
     uint32_t schedule{};
 };
 static_assert(sizeof(TimedRequest)==44 && std::is_standard_layout_v<TimedRequest>);
+// Duration is between the two real source samples. Display time,
+// completion time and interpolation phase cannot supply this value.
+struct ClockedRequest {
+    TimedRequest timed{};
+    uint32_t elapsed_ns{};
+};
+static_assert(sizeof(ClockedRequest)==48 && std::is_standard_layout_v<ClockedRequest>);
 struct Reply {
     uint32_t magic=version,serial;
     int32_t rc,marks[stamps];
@@ -67,6 +74,11 @@ inline bool valid(const TimedRequest& t,uint32_t serial){
     if(!valid(r,serial))return false;
     if(!r.n)return !t.schedule;
     return r.mode>=52 && t.schedule && Schedule::valid(t.schedule,r.n-2);
+}
+inline bool valid(const ClockedRequest& c,uint32_t serial){
+    const auto& r=c.timed.batch;
+    if(!valid(c.timed,serial))return false;
+    return r.n ? (r.mode>=Schedule::clock_mode && c.elapsed_ns) : !c.elapsed_ns;
 }
 struct Channel {
     int fd=-1;
@@ -106,7 +118,8 @@ struct Channel {
         ssize_t n;
         do n=recvmsg(fd,&header,0);while(n<0 && errno==EINTR);
         if(n!=ssize_t(sizeof(T)) || (header.msg_flags&(MSG_TRUNC|MSG_CTRUNC)))return false;
-        if constexpr(std::is_same_v<T,TimedRequest>)return m.batch.magic==version;
+        if constexpr(std::is_same_v<T,ClockedRequest>)return m.timed.batch.magic==version;
+        else if constexpr(std::is_same_v<T,TimedRequest>)return m.batch.magic==version;
         else return m.magic==version;
     }
     // A negotiated pair can send one irrevocable early release. The

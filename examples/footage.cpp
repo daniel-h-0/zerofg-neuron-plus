@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <thread>
@@ -32,26 +33,49 @@ int number(const char* p){
 }
 // Receive just the spaced real frames. Return only the generated
 // frames, in timestamp order, to a separate perceptual scorer.
-int generate(int gap,int mode){
+int generate(int gap,int mode,const char* durations=nullptr){
+    CameraSequence sequence{};
+    std::ifstream times;
+    if(durations){
+        if(mode<Schedule::clock_mode)return 2;
+        times.open(durations);
+        if(!times)return 3;
+        std::fprintf(stderr,"pair,elapsed_ns,projected,cut,accelerated\n");
+    }
     if(gap<2 || gap>halo || mode<43 || mode>latest_mode)return 2;
     auto s=std::make_unique<State>();
     auto grids=std::make_unique<Eighth[]>(2);
     auto plans=std::make_unique<Plans>();
     std::vector<uint8_t> a(bytes),b(bytes),out((gap-1)*bytes);
     if(std::fread(a.data(),1,bytes,stdin)!=bytes)return 3;
-    bool ready=false;
+    int pair=0;
     for(;;){
         size_t n=std::fread(b.data(),1,bytes,stdin);
         if(!n && std::feof(stdin) && !std::ferror(stdin))break;
         if(n!=bytes)return 3;
-        Job j{s.get(),a.data(),b.data(),out.data(),0,mode,2,false};
+        if(pair>=INT_MAX-1)return 3;
+        unsigned elapsed=0;
+        if(durations){
+            std::string value;
+            if(!(times>>value))return 3;
+            auto end=value.data()+value.size();
+            auto parsed=std::from_chars(value.data(),end,elapsed);
+            if(parsed.ec!=std::errc{} || parsed.ptr!=end || !elapsed)return 3;
+        }
+        Job j{s.get(),a.data(),b.data(),out.data(),durations?pair:0,mode,2,false};
         Work work{j,grids.get(),gap-1,false,plans.get()};
-        work.run();
+        work.run(durations?&sequence:nullptr,elapsed);
+        if(durations)std::fprintf(stderr,"%d,%u,%d,%d,%d\n",pair,elapsed,
+            int(work.projected),int(work.job.cut),int(work.acceleration.active));
         if(std::fwrite(out.data(),1,out.size(),stdout)!=out.size())return 4;
         a.swap(b);
-        ready=true;
+        ++pair;
     }
-    return !ready?5:std::fflush(stdout)?4:0;
+    if(durations){
+        std::string extra;
+        if((times>>extra) || !times.eof() || times.bad())return 3;
+    }
+    return !pair?5:std::fflush(stdout)?4:0;
 }
 struct PairWork {int frame,gap;};
 struct Numbers {
@@ -146,9 +170,12 @@ int main(int argc,char**argv){
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
     if(argc==4 && std::string(argv[1])=="generate")return generate(number(argv[2]),number(argv[3]));
+    if(argc==5 && std::string(argv[1])=="clocked")
+        return generate(number(argv[2]),number(argv[3]),argv[4]);
     if(argc<6){
         std::fprintf(stderr,"usage: footage scan|score workers hop gaps mode... < clip.rgba > metrics.csv\n"
-                            "       footage generate gap mode < endpoints.rgba > generated.rgba\n");
+                            "       footage generate gap mode < endpoints.rgba > generated.rgba\n"
+                            "       footage clocked gap mode durations.txt < endpoints.rgba > generated.rgba\n");
         return 2;
     }
     bool scan=std::string(argv[1])=="scan";

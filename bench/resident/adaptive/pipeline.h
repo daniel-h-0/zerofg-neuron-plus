@@ -60,6 +60,10 @@ struct Work {
     Scroll scroll{};
     bool projected=false;
     const fixed::Overlay* overlay=nullptr;
+    Acceleration acceleration{};
+    void follow(CameraSequence& seq,unsigned elapsed){
+        seq.advance(job.src,projected && !job.cut && job.mode>=Schedule::clock_mode,camera,acceleration,elapsed);
+    }
     void prepare_row(int j){ shrink8(job,levels,j,local_levels); }
     void prepared(){
         if(job.history){
@@ -73,7 +77,7 @@ struct Work {
         line.valid=false;
         camera={};
         scroll={};
-        projected=false;overlay=nullptr;
+        projected=false;overlay=nullptr;acceleration.active=false;
     }
     void compare(int j){
         int at=j*8*pitch;
@@ -292,7 +296,7 @@ struct Work {
     void render_at(int k,const Job* source){
         if(scroll.active){scroll.draw(job,source,count,k);return;}
         if(projected){
-            Project{camera,overlay}.render(job,source,count,k);
+            Project{camera,overlay,acceleration.active?&acceleration:nullptr}.render(job,source,count,k);
             if(overlay)overlay->paint(job,count,k,job.mode>=63);
             return;
         }
@@ -364,7 +368,7 @@ struct Work {
         }
     }
     // Also used as the independent host reference.
-    void run() {
+    void run(CameraSequence* seq=nullptr,unsigned elapsed=0) {
         for(int j=0;j<eh;j++)prepare_row(j);
         prepared();
         if(kind==Pair::Maybe)for(int j=0;j<eh;j++)compare(j);
@@ -375,6 +379,7 @@ struct Work {
         auto* saved=plans;
         if(!plans)plans=&local;
         separate_serial();
+        if(seq)follow(*seq,elapsed);
         if(moving() && !job.cut)for(int j=0;j<ny;j++)refine(j);
         refined();
         if(needs_plans())plan_all();

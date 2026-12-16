@@ -13,20 +13,25 @@ namespace zr::link {
 class Client {
     Channel channel;
     uint32_t sent=0,extra=0;
-    bool connected=false,fault=false,timed=false,progressive=false;
+    bool connected=false,fault=false,timed=false,progressive=false,clocked=false;
     uint64_t total_ns=0,owner_ns=0,worst_ns=0;
     int error() noexcept{
         fault=true;
         channel.close();
         return -1;
     }
-    bool send(const Request& q,uint32_t schedule) noexcept{
+    bool send(const Request& q,uint32_t schedule,uint32_t elapsed=0) noexcept{
+        if(clocked){
+            ClockedRequest stamp{{q,schedule},elapsed};
+            return valid(stamp,sent+1) && channel.send(stamp);
+        }
+        if(elapsed)return false;
         if(!timed)return !schedule && valid(q,sent+1) && channel.send(q);
         TimedRequest extended{q,schedule};
         return valid(extended,sent+1) && channel.send(extended);
     }
     int run(int slot,int mode,const int* ids,int n,int* marks,int count,uint32_t schedule=0,
-            void (*first)(void*)=nullptr,void* ctx=nullptr) noexcept{
+            void (*first)(void*)=nullptr,void* ctx=nullptr,uint32_t elapsed=0) noexcept{
         if(fault || !connected || !ids || !marks || count!=stamps || n<3 || n>capacity)return error();
         Request q{};
         q.serial=sent+1;q.sequence=slot;q.mode=mode;q.n=n;
@@ -34,7 +39,7 @@ class Client {
         Reply r{};
         auto t=mono();
         bool split=progressive && n>3;
-        if(!send(q,schedule) || !channel.completion(q.serial,split,t,r,first,ctx))return error();
+        if(!send(q,schedule,elapsed) || !channel.completion(q.serial,split,t,r,first,ctx))return error();
         if(split)++extra;
         auto dt=mono()-t;
         if(r.work_ns>dt)return error();
@@ -55,11 +60,11 @@ public:
         return reinterpret_cast<Client*>(uintptr_t(ctx))->run(seq,mode,ids,n,marks,count);
     }
     int process_at(int seq,int mode,const int* ids,int n,int* marks,uint32_t schedule,
-                   void (*first)(void*)=nullptr,void* ctx=nullptr) noexcept{
+                   void (*first)(void*)=nullptr,void* ctx=nullptr,uint32_t elapsed=0) noexcept{
         if(first && !progressive)return error();
-        return run(seq,mode,ids,n,marks,stamps,schedule,first,ctx);
+        return run(seq,mode,ids,n,marks,stamps,schedule,first,ctx,elapsed);
     }
-    void connect(int workers,int corner,int flags,bool use_phases=false,bool split=false){
+    void connect(int workers,int corner,int flags,bool use_phases=false,bool split=false,bool use_clock=false){
         if(connected || channel.fd<0)throw std::runtime_error("link already used");
         const auto& size=images.geometry;
         if(!size.supported())throw std::runtime_error("unsupported link geometry");
@@ -68,9 +73,11 @@ public:
         Hello h{};
         h.width=w;h.height=hgt;h.pitch=row;h.workers=workers;h.corner=corner;h.flags=flags;
         timed=use_phases;
-        if(split && !timed)throw std::runtime_error("progressive delivery needs timed mode");
+        if((split || use_clock) && !timed)throw std::runtime_error("extension needs timed mode");
+        clocked=use_clock;
         progressive=split;
-        uint32_t features=(timed?Schedule::capability:0)|(split?Schedule::progressive:0);
+        uint32_t features=(timed?Schedule::capability:0)|(split?Schedule::progressive:0)
+                           |(clocked?Schedule::clocked:0);
         h.flags|=features;
         Ready r{};
         static_assert(Planes::total==buffers && outputs+2==capacity);
