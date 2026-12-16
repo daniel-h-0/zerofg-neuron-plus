@@ -2,6 +2,8 @@
 
 [Overview](../README.md) · [Pair source](pair.cpp) · [Mode guide](../docs/algorithm.md#mode-guide) · [Device testing](../docs/validation.md) · [Gameplay demos](gameplay.md)
 
+[Midpoint comparisons](clip_quality.md#midpoint-errors-by-pixel) count the pixels each mode fixed and the ones it made worse. Use the [offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) to examine the same spot in both outputs and the withheld frame. [OpenMW measurements](../docs/progress/changes/README.md) cover the full frames.
+
 [Recording cadence and hidden frames](clip_quality.md#measuring-a-recording) covers source checks, ×2 and ×4 scoring, and [results from a 120 fps F1 recording](../docs/progress/reference/README.md).
 
 The desktop example runs the scalar C++ renderer on a 48-pixel skyline pan behind a stationary overlay. Only the endpoints enter the estimator. The built-in scene requires no game recording.

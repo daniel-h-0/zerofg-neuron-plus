@@ -91,6 +91,43 @@ The receipt identifies the input prefix including the closing endpoint, the exec
 * `changed` counts generated frames with any RGB difference between modes. `pixels` counts differing pixel positions across those frames.
 * `sha256` and `reference` cover all displayed RGB frames in order, including real frames. `input_sha256` covers the required RGBA source prefix. These hashes have different inputs from the [gallery stream hashes](../docs/progress/measurements.json).
 
+## Midpoint errors by pixel
+
+[CSV tool](midpoint_changes.py) · [Viewer builder](inspect_midpoints.py) · [Metric tests](test_midpoint_changes.py) · [Viewer tests](test_inspect_midpoints.py) · [OpenMW examples](../docs/progress/changes/README.md)
+
+Run these commands from the repository root on Linux or WSL with Python 3.11 or newer, NumPy and the [desktop executable](#run-a-comparison). Supply at least 23 consecutive 1280 × 720 RGBA8 frames. For 1080p use the matching executable and `--height 1080` when recording. Choose new output paths.
+
+```sh
+python3 -B examples/clip_quality.py record build/footage input.rgba build/turn.json \
+  --height 720 --gap 2 --frames 22 --candidate 65 --trace
+python3 -B examples/midpoint_changes.py build/footage input.rgba build/turn.json build/changes.csv
+python3 -B examples/inspect_midpoints.py build/footage input.rgba build/turn.json build/turn.html \
+  --pair 6 "Frame 7" --pair 20 "Frame 21"
+python3 -B -m unittest discover -s examples -p 'test_*midpoint*.py'
+```
+
+Each `--pair` gives the zero-based index of the **first input**, followed by a label. Pair 6 uses frames 6 and 8 to predict frame 7. Pair 20 needs real frame 22 to close the interval. Candidate 65 compares modes 64 and 65. Candidates 44 through 68 work with these adjacent ×2 traces. Use the [timing tools](#camera-timing) for mode 69.
+
+Both tools check the executable, the decoded input prefix and the score trace. They give the synthesis process only the two endpoints of each pair. They verify the absolute error, squared error, severe pixel count and changed pixel count against the saved run. Keep the generated HTML private when your source is private. It embeds both full input images, the real middle frame and both outputs for each selected pair.
+
+Open the HTML locally in a browser with `DecompressionStream` support. Choose **Change map** to see which areas moved closer to the reference. Click or drag to inspect a 96 × 96 area. The jump buttons look every eight pixels for the largest improvement, largest regression and highest remaining error in a square of that size. The table covers the whole image. The [downloadable examples](../docs/progress/changes/README.md) use smaller regions and label their scope.
+
+### CSV fields
+
+One row covers one hidden midpoint. `frame` identifies the earlier endpoint and `target` is the held-back frame. `rgba` and `renderer` are SHA-256 hashes. The published CSV adds `scene`. Counts cover all pixels, including cuts and unchanged output.
+
+| Fields | Meaning |
+|---|---|
+| `absolute`, `squared` | Sums over all RGB channels for each mode. Divide by three times the pixel count for MAE or MSE. |
+| `changed`, `better`, `worse` | Pixels where RGB differs between modes, then counts with lower or higher summed absolute RGB error. A changed pixel can tie. |
+| `saved`, `spent` | Separate sums of decreases and increases in absolute error. Their difference equals the drop in `absolute`. |
+| `severe`, `repaired`, `introduced` | A severe pixel misses by at least 64 in any channel. Repaired and introduced count crossings out of and into that set. |
+| `edge` | Sum of absolute jumps in signed brightness error where the reference brightness changes by at least 96. |
+| `grid0`, `grid16`, `interior` | Sums of squared jumps at 32-pixel boundaries, halfway between boundaries, and everywhere else. |
+| `temporal` | Sum of absolute differences between signed brightness errors at the same coordinates in successive midpoints. Empty on the first pair. |
+
+Brightness here is `R + 2G + B` without division. Error is output minus reference. Spatial sums use horizontal and vertical neighbors. The three grid groups contain different numbers of neighbors. Compare the same group across modes, or divide each by its own sample count. A rise at a boundary alone does not identify the cause. The temporal measure includes motion and has no motion compensation.
+
 ## Midpoint baselines
 
 [Gameplay results and sampling intervals](../docs/progress/midpoints/README.md) compare modes 65 and 66. Use `--candidate 66` and `--frames 37` in both commands below to score one 37-frame window at the same spacing.

@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Midpoint comparison · ZeroFG Neuron+</title>
+<style>
+:root{color-scheme:dark;--bg:#101417;--box:#192124;--line:#324045;--text:#edf3f4;--muted:#adc0c5;--cool:#72e0c5;--warm:#ffa579;--paper:#080b0d}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:16px clamp(12px,2.6vw,40px) 28px;max-width:1370px;background:var(--bg);color:var(--text);font:15px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,.row,.tools,.modes,figcaption,.jump,.picker{display:flex;align-items:center;gap:8px}
+header{justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--line);color:var(--muted);font-size:13px}
+header b{color:var(--cool);font-size:17px;letter-spacing:-.45px}
+h1,h2,p,figure{margin:0}
+h1{font-size:clamp(22px,2.65vw,32px);line-height:1.2;letter-spacing:-.8px}
+h2{font-size:18px;font-weight:600}
+.row{justify-content:space-between;flex-wrap:wrap;margin:16px 0 13px}
+.picker{flex:1 1 340px;max-width:650px;min-width:0}
+select,button{border:1px solid var(--line);border-radius:7px;font:inherit;color:inherit;background:var(--box);padding:6px 12px;cursor:pointer;min-height:35px}
+select{min-width:0;flex:auto;text-overflow:ellipsis}
+.picker button{font-size:20px;padding:3px 11px}
+button:hover,select:hover{border-color:var(--cool)}
+button[aria-pressed=true]{color:#0c2421;background:var(--cool);border-color:var(--cool);font-weight:600}
+button:disabled{cursor:default;opacity:.4;border-color:var(--line)}
+:focus-visible{outline:2px solid var(--cool);outline-offset:3px}
+small,.muted,footer{font-size:13px;color:var(--muted)}
+#note{margin-bottom:11px;color:var(--muted)}
+#loading{padding:24px 0;color:var(--muted)}
+.review{display:grid;grid-template-columns:1.71fr 1fr;gap:clamp(18px,2vw,32px);align-items:start}
+.modes{gap:4px;flex-wrap:wrap;font-size:14px;margin-bottom:9px}
+.modes button{padding:6px 11px}
+.photo{position:relative;background:var(--paper);isolation:isolate}
+canvas{display:block;width:100%}
+#overview{touch-action:none;cursor:crosshair}
+#outline{pointer-events:none;position:absolute;border:1.5px solid white;box-shadow:0 0 0 1.5px #070a0ce6,0 0 0 9999px #050a0d29}
+.mask{overflow:hidden;position:absolute;inset:0;pointer-events:none}
+#key{margin-top:6px;min-height:20px}
+aside{background:var(--box);border:1px solid var(--line);border-radius:10px;padding:16px 19px}
+table{font:inherit;border-collapse:collapse;width:100%;margin:8px 0 16px}
+thead{font-size:13px;color:var(--muted)}
+th,td{font-weight:400;text-align:right;border-bottom:1px solid var(--line);padding:8px 0 8px 8px}
+th:first-child{text-align:left;padding-left:0}
+td{font-size:16px}
+td b{font-weight:600}
+.cool{color:var(--cool)}
+.warm{color:var(--warm)}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:5px 12px;margin:9px 0}
+.compare div{display:flex;flex-direction:column}
+.compare b{font-size:clamp(16px,1.65vw,21px);font-weight:550}
+.track{height:7px;background:var(--line);border-radius:5px;overflow:hidden;display:flex}
+#better{background:var(--cool)}
+#worse{background:var(--warm)}
+#explanation{margin-top:13px}
+.tools{justify-content:space-between;flex-wrap:wrap;margin:15px 0 10px;border-top:1px solid var(--line);padding-top:14px}
+.jump{font-size:14px;gap:5px;flex-wrap:wrap}
+.jump button{padding:5px 10px}
+.jump label{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+input{accent-color:var(--cool)}
+.crops{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.crops figure{background:var(--box);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.crops canvas{image-rendering:pixelated}
+figcaption{padding:8px 12px;justify-content:space-between;font-size:14px}
+figcaption output{color:var(--muted)}
+footer{padding-top:12px}
+#position{margin:7px 0}
+@media(max-width:1030px){
+ .review{grid-template-columns:1.6fr 1fr;gap:16px}aside{padding:12px}
+ td,th{font-size:14px;padding-top:6px;padding-bottom:6px}.compare{font-size:14px}
+ .modes button{padding:5px 8px}figcaption{flex-wrap:wrap;gap:3px}
+}
+@media(max-width:820px){
+ .review{display:contents}main:not([hidden]){display:flex;flex-direction:column}
+ .picker{max-width:none}aside{order:2;margin-top:12px}footer{order:3}
+ .crops{gap:5px}.crops figcaption{padding:6px;font-size:13px}
+ .tools{gap:8px;margin-top:8px}.jump{gap:4px}.jump button,.modes button{font-size:13px;padding:5px 7px}
+}
+@media(max-width:590px){
+ .modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .modes button{padding:5px 2px}
+ #note{font-size:13px}
+ .crops figcaption{display:grid;gap:2px;line-height:1.3}
+ .crops figcaption output{font-size:12px}
+}
+</style>
+<header><b>ZeroFG Neuron+</b><span>×2 &nbsp; / &nbsp; <span id="sample">Local replay</span></span></header>
+<div class="row">
+ <h1>Midpoint comparison</h1>
+ <div class="picker">
+  <button id="back" aria-label="Previous example">←</button>
+  <select id="cases" aria-label="Example"></select>
+  <button id="next" aria-label="Next example">→</button>
+ </div>
+</div>
+<p id="loading" role="status">Preparing the first frame…</p>
+<main hidden>
+ <div id="note"></div>
+ <div class="review">
+  <div>
+   <div class="modes" aria-label="Overview image" role="group">
+    <button data-image="1">Before</button><button data-image="2">After</button>
+    <button data-image="0">Reference</button><button data-image="5">Change map</button>
+    <button data-image="3">Input A</button><button data-image="4">Input B</button>
+   </div>
+   <div class="photo">
+    <canvas id="overview" tabindex="0" aria-label="Overview. Drag to choose a crop or move it with the arrow keys."></canvas>
+    <div class="mask"><div id="outline"></div></div>
+   </div>
+   <div id="key" class="muted"></div>
+  </div>
+  <aside>
+   <h2 id="scope">Whole frame</h2>
+   <table>
+    <thead><tr><th></th><th id="oldName"></th><th id="newName"></th></tr></thead>
+    <tbody>
+     <tr><th>Mean RGB error</th><td id="oldError"></td><td id="newError"></td></tr>
+     <tr><th>Severe pixels</th><td id="oldSevere"></td><td id="newSevere"></td></tr>
+    </tbody>
+   </table>
+   <h2>Changed pixels</h2>
+   <div class="compare">
+    <div class="cool">Closer to reference<b id="gainCount"></b></div>
+    <div class="warm">Farther away<b id="lossCount"></b></div>
+   </div>
+   <div class="track" aria-hidden="true"><div id="better"></div><div id="worse"></div></div>
+   <div id="ties" class="muted"></div>
+   <div class="compare">
+    <div class="cool">Severe misses fixed<b id="fixed"></b></div>
+    <div class="warm">New severe misses<b id="new"></b></div>
+   </div>
+   <p id="explanation" class="muted">The reference is the real frame held back from the renderer. A pixel is severe if any color channel misses by at least 64 out of 255.</p>
+  </aside>
+ </div>
+ <div class="tools">
+  <div class="jump" id="spots">
+   <button data-point="gain">Largest gain</button>
+   <button data-point="loss">Largest loss</button>
+   <button data-point="error">Largest remaining error</button>
+  </div>
+  <div class="jump">
+   <label><input type="checkbox" id="grid">32 px grid</label>
+   <button id="err" aria-pressed="false">Show error ×4</button>
+  </div>
+ </div>
+ <div class="crops">
+  <figure><figcaption><b id="before"></b><output id="beforeValue"></output></figcaption><canvas id="left" aria-label="Original midpoint crop"></canvas></figure>
+  <figure><figcaption><b id="after"></b><output id="afterValue"></output></figcaption><canvas id="right" aria-label="Revised midpoint crop"></canvas></figure>
+  <figure><figcaption><b>Reference</b><output>Held back</output></figcaption><canvas id="reference" aria-label="Reference crop"></canvas></figure>
+ </div>
+ <div id="position" aria-live="polite" class="muted"></div>
+ <footer>Lower error is better. Values are mean absolute differences per RGB channel out of 255. The bar counts only changed pixels. Gray marks ties. The jump buttons scan 96 × 96 regions at eight-pixel intervals. Drag the box or focus the frame and use arrow keys to inspect another area.</footer>
+</main>
+<script>
+"use strict";
+const by=id=>document.getElementById(id), picker=by("cases"), main=document.querySelector("main");
+const shots=/*PAIRS*/[], modes=document.querySelectorAll("[data-image]"), spots=document.querySelectorAll("[data-point]");
+const edge=96, radius=edge/2, fmt=n=>n.toLocaleString("en-US"), mae=(e,p)=>(e/(3*p)).toFixed(4);
+let current, planes, shown=2, ticket=0, cx=0, cy=0, amplified=false;
+const name=side=>"Mode "+(current.mode-1+side);
+const limit=(x,lo,hi)=>Math.min(hi,Math.max(lo,x));
+const label=(id,text)=>by(id).textContent=text;
+async function decode(shot){
+  const packed=Uint8Array.from(atob(shot.rgb),c=>c.charCodeAt(0));
+  const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate"));
+  const raw=new Uint8Array(await new Response(stream).arrayBuffer()), n=shot.width*shot.height*3;
+  if(raw.length!==5*n)throw new Error("Unexpected image length");
+  const data=Array.from({length:5},(_,i)=>raw.subarray(n*i,n*(i+1)));
+  for(const [i,j] of [[1,0],[2,1],[3,0],[4,0]]){
+    for(let k=0;k<n;k++)data[i][k]+=data[j][k];
+  }
+  return data;
+}
+function difference(i,t){
+  const p=planes[i], r=planes[0];
+  return Math.abs(p[t]-r[t])+Math.abs(p[t+1]-r[t+1])+Math.abs(p[t+2]-r[t+2]);
+}
+function overview(){
+  const c=by("overview"), w=c.width=current.width, h=c.height=current.height;
+  const ctx=c.getContext("2d"), pixels=ctx.createImageData(w,h), out=pixels.data;
+  for(let p=0,t=0;p<out.length;p+=4,t+=3){
+    if(shown===5){
+      const gain=difference(1,t)-difference(2,t), ref=planes[0];
+      const gray=(ref[t]+2*ref[t+1]+ref[t+2])/12;
+      const a=Math.min(1,Math.sqrt(Math.abs(gain)/18));
+      out[p]=gray*(1-a)+a*(gain>0?114:255);
+      out[p+1]=gray*(1-a)+a*(gain>0?224:165);
+      out[p+2]=gray*(1-a)+a*(gain>0?197:121);
+    }else{
+      const rgb=planes[shown];
+      out[p]=rgb[t];out[p+1]=rgb[t+1];out[p+2]=rgb[t+2];
+    }
+    out[p+3]=255;
+  }
+  ctx.putImageData(pixels,0,0);
+  for(const button of modes)button.setAttribute("aria-pressed",String(Number(button.dataset.image)===shown));
+  label("key",shown===5?"Mint is closer, orange farther. Color peaks at a change of six levels per channel.":
+        "Choose a spot on this image to compare the same pixels below.");
+}
+function detail(id, index, x, y){
+  const canvas=by(id), zoom=3;
+  canvas.width=canvas.height=edge*zoom;
+  const ctx=canvas.getContext("2d"), image=ctx.createImageData(edge*zoom,edge*zoom);
+  const d=image.data;
+  let sum=0;
+  for(let j=0;j<edge;j++)for(let i=0;i<edge;i++){
+    const t=((y+j)*current.width+x+i)*3;
+    sum+=difference(index,t);
+    for(let c=0;c<3;c++){
+      const value=planes[index][t+c];
+      const rgb=amplified && index!==0?Math.abs(value-planes[0][t+c])*4:value;
+      for(let v=0;v<zoom;v++)for(let u=0;u<zoom;u++){
+        const p=((j*zoom+v)*edge*zoom+i*zoom+u)*4;
+        d[p+c]=rgb;d[p+3]=255;
+      }
+    }
+  }
+  ctx.putImageData(image,0,0);
+  if(by("grid").checked){
+    ctx.fillStyle="rgba(200,245,255,.7)";
+    for(let n=0;n<edge;n++){
+      if((x+n)%32===0)ctx.fillRect(zoom*n,0,1,canvas.height);
+      if((y+n)%32===0)ctx.fillRect(0,zoom*n,canvas.width,1);
+    }
+  }
+  return sum;
+}
+function crop(u,v,active=""){
+  const {width:w,height:h}=current;
+  cx=limit(Math.round(u),radius,w-radius);
+  cy=limit(Math.round(v),radius,h-radius);
+  const x=cx-radius,y=cy-radius;
+  Object.assign(by("outline").style,{left:x*100/w+"%",top:y*100/h+"%",width:edge*100/w+"%",height:edge*100/h+"%"});
+  const a=detail("left",1,x,y), b=detail("right",2,x,y);
+  detail("reference",0,x,y);
+  label("beforeValue",mae(a,edge*edge));
+  label("afterValue",mae(b,edge*edge));
+  const change=b===a?"Same mean error":mae(Math.abs(b-a),edge*edge)+(a>b?" less error":" more error");
+  const [ox,oy]=current.region||[0,0];
+  label("position","96 × 96 at ("+(ox+x)+", "+(oy+y)+")  ·  "+change+(amplified?"  ·  Absolute error ×4 on both generated crops":""));
+  for(const button of spots)button.setAttribute("aria-pressed",String(button.dataset.point===active));
+}
+function jump(point){
+  const pos=current.points[point];
+  if(pos)crop(pos[0],pos[1],point);
+  else crop(current.width/2,current.height/2);
+}
+function numbers(){
+  const s=current.stats, n=current.width*current.height;
+  label("scope",current.region?"Selected region":"Whole frame");
+  label("sample",current.region?"OpenMW regions":"Local replay");
+  label("explanation","The reference is the real frame held back from the renderer. A severe pixel misses by 64 or more in any channel."+
+        (current.region?" These scores cover this region only. Coordinates refer to the full 1280 × 720 frame.":""));
+  label("note",current.note+"  ·  "+current.width+"\u00a0×\u00a0"+current.height);
+  modes[0].textContent=name(0);
+  modes[1].textContent=name(1);
+  label("oldName",name(0));label("newName",name(1));
+  label("before",name(0));label("after",name(1));
+  label("oldError",mae(s.absolute_before,n));label("newError",mae(s.absolute_after,n));
+  label("oldSevere",fmt(s.severe_before));label("newSevere",fmt(s.severe_after));
+  label("gainCount",fmt(s.better));label("lossCount",fmt(s.worse));
+  label("fixed",fmt(s.repaired));label("new",fmt(s.introduced));
+  const changed=Math.max(1,s.changed);
+  by("better").style.width=s.better*100/changed+"%";
+  by("worse").style.width=s.worse*100/changed+"%";
+  label("ties",s.changed?fmt(s.changed)+" pixels changed  ·  "+fmt(s.changed-s.better-s.worse)+" tied":"The two generated images match.");
+  for(const button of spots)button.disabled=!current.points[button.dataset.point];
+}
+async function select(){
+  const id=++ticket, source=shots[picker.selectedIndex];
+  main.hidden=true;by("loading").hidden=false;label("loading","Loading "+source.title+"…");
+  try{
+    const data=await decode(source);
+    if(id!==ticket)return;
+    current=source;planes=data;
+    numbers();overview();
+    const s=source.stats, focal=s.absolute_before>=s.absolute_after?"gain":"loss";
+    jump(source.points[focal]?focal:"error");
+    by("loading").hidden=true;main.hidden=false;
+  }catch(e){
+    if(id===ticket)label("loading","This frame could not be decoded. "+e.message);
+  }
+}
+function move(step){
+  picker.selectedIndex=(picker.selectedIndex+step+shots.length)%shots.length;
+  select();
+}
+for(const [i,x] of shots.entries())picker.add(new Option((i+1)+" / "+shots.length+"   "+x.title,String(i)));
+by("back").onclick=()=>move(-1);
+by("next").onclick=()=>move(1);
+picker.onchange=select;
+for(const button of spots)button.onclick=()=>jump(button.dataset.point);
+for(const button of modes)button.onclick=()=>{shown=Number(button.dataset.image);overview();};
+function repaint(){
+  const active=Array.from(spots).find(b=>b.getAttribute("aria-pressed")==="true");
+  crop(cx,cy,active?active.dataset.point:"");
+}
+by("grid").onchange=repaint;
+by("err").onclick=()=>{
+  amplified=!amplified;
+  by("err").setAttribute("aria-pressed",String(amplified));
+  label("err",amplified?"Show colors":"Show error ×4");
+  repaint();
+};
+const frame=by("overview");
+function position(e){
+  const r=frame.getBoundingClientRect();
+  crop((e.clientX-r.left)*current.width/r.width,(e.clientY-r.top)*current.height/r.height);
+}
+frame.onpointerdown=e=>{
+  if(e.button!==0 || !e.isPrimary)return;
+  frame.setPointerCapture(e.pointerId);
+  position(e);
+};
+frame.onpointermove=e=>{if(frame.hasPointerCapture(e.pointerId))position(e);};
+frame.onkeydown=e=>{
+  const delta={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key];
+  if(delta){
+    e.preventDefault();
+    const step=e.shiftKey?1:8;
+    crop(cx+delta[0]*step,cy+delta[1]*step);
+  }
+};
+if(shots.length)select();
+else label("loading","Use inspect_midpoints.py to build a page from a verified replay.");
+</script>
+</html>

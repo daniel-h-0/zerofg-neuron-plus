@@ -16,6 +16,12 @@ The [rotation scorer](bench/resident/adaptive/stack/README.md#mode-65-rotation-r
 
 Only six of 25,599 generated images changed between modes 66 and 67 on the recording set. Large gains concentrated on difficult scripted rotations. In mode 69, using the correct relative intervals reduced error on uneven schedules. Camera shake remained a failure case, with 38 frames worse under the current correction.
 
+## Midpoint errors by pixel
+
+[Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [Per-frame results](docs/progress/changes/README.md)
+
+On 121 desktop OpenMW midpoints at 720p, mode 65 reduced the mean RGB error from 3.1167 to 3.1011 compared with 64. It fixed 18,825 severe misses and introduced 10,985. Most of the gain came from two Gale frames. Mode 66 changed one frame, 67 changed seven and 68 matched 67 on all 121. The viewer includes a regression on Wheel and a pair with identical outputs on Heel.
+
 ## F1 recording at 120 fps
 
 [Offline report](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/reference-v1/Neuron-F1.html) · [Method and scores](docs/progress/reference/README.md)

@@ -1,5 +1,9 @@
 # OpenMW frame comparisons
 
+[**Midpoint errors by pixel**](changes/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [Full-frame CSV](changes/pairs.csv)
+
+The viewer compares modes 64 through 68 against the same hidden frame. In Orbit 7, try **Largest loss** and **Show error ×4** to inspect a branch where mode 65 loses detail even as the frame average improves.
+
 [**120 fps F1 recording**](reference/README.md) · [Interactive results](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/reference-v1/Neuron-F1.html) · [Score your own recording](../../examples/clip_quality.md#measuring-a-recording)
 
 [**Modes 67–69 on recorded gameplay**](camera-study/README.md) · [Camera shake](camera-study/README.md#camera-shake) · [Simulator cycles](camera-study/README.md#mode-68-simulator-cycles)

@@ -4,6 +4,8 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+[**Inspect midpoint errors**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [Six OpenMW examples and full-frame scores](docs/progress/changes/README.md) · [Compare your own frames](examples/clip_quality.md#midpoint-errors-by-pixel)
+
 [**F1 cadence report**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/reference-v1/Neuron-F1.html) · [Measurements from 33 windows](docs/progress/reference/README.md) · [Score a recording](examples/clip_quality.md#measuring-a-recording)
 
 ## Camera acceleration in mode 69
