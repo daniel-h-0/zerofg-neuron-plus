@@ -10,6 +10,14 @@ The tables cover device measurements and separate host tests. Each section ident
 
 The [rotation scorer](bench/resident/adaptive/stack/README.md#mode-65-rotation-results) covers 408 fixed and 144 changing pairs. It measures the motion that ZeroSR receives. On rolling case 2 the guide improved, but the reconstructed frame lost 0.044 dB on the software Vulkan replay. Compare the [OpenMW frame generation scores](docs/progress/README.md#mode-65-on-openmw) for Neuron+’s own interpolated output.
 
+## Recorded gameplay at ×2
+
+[6,678 withheld frames and 288 controlled pans](docs/progress/midpoints/README.md) · [Eight motion experiments](docs/progress/midpoints/flow.md)
+
+At 720p, mode 66 beat both holding the previous frame and averaging the two inputs on 2,302 of 3,004 modest-motion targets. Its gain over mode 65 averaged 0.0036 RGB levels. Of the 702 targets that failed to beat both controls, 401 closely resembled one endpoint. The lab used the withheld frame to identify that pattern.
+
+Selective dense motion improved 108 of 133 pans using local synthesis. Error jumps at 32-pixel boundaries still increased. The experiment stayed in the lab.
+
 ## Square artifacts
 
 Modes 44 and 45 differ in how they handle two equally exact predictions. The [desktop city](examples/README.md#tile-boundary-errors) illustrates a cost of spreading the vote. The 32-pixel grid weakens in the error map, but more pixels have a large error. A second scene with a stationary overlay shows a different outcome.

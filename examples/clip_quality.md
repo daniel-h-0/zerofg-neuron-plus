@@ -66,6 +66,8 @@ The receipt identifies the input prefix including the closing endpoint, the exec
 
 ## Midpoint baselines
 
+[Gameplay results and sampling intervals](../docs/progress/midpoints/README.md) compare modes 65 and 66. Use `--candidate 66` and `--frames 37` in both commands below to score one 37-frame window at the same spacing.
+
 Use [clip_midpoints.py](clip_midpoints.py) for a gap of two. The renderer needs no computer vision library. The measurement step uses NumPy and OpenCV with `calcOpticalFlowPyrLK`. Run the [tests](test_clip_midpoints.py) in the same environment.
 
 ```sh
