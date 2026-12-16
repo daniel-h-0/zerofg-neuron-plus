@@ -33,7 +33,7 @@ int number(const char* p){
 }
 // Receive just the spaced real frames. Return only the generated
 // frames, in timestamp order, to a separate perceptual scorer.
-int generate(int gap,int mode,const char* durations=nullptr){
+int generate(int gap,int mode,const char* durations=nullptr,bool interleave=false){
     CameraSequence sequence{};
     std::ifstream times;
     if(durations){
@@ -67,13 +67,21 @@ int generate(int gap,int mode,const char* durations=nullptr){
         work.run(durations?&sequence:nullptr,elapsed);
         if(durations)std::fprintf(stderr,"%d,%u,%d,%d,%d\n",pair,elapsed,
             int(work.projected),int(work.job.cut),int(work.acceleration.active));
+        if(interleave && std::fwrite(a.data(),1,bytes,stdout)!=bytes)return 4;
         if(std::fwrite(out.data(),1,out.size(),stdout)!=out.size())return 4;
+        if(interleave && std::fflush(stdout))return 4;
         a.swap(b);
         ++pair;
     }
     if(durations){
         std::string extra;
         if((times>>extra) || !times.eof() || times.bad())return 3;
+    }
+    // Keep the original duration at the multiplied frame rate. The last
+    // real picture has no later endpoint, so hold it for one input period.
+    if(interleave){
+        for(int k=0;k<gap;k++)if(std::fwrite(a.data(),1,bytes,stdout)!=bytes)return 4;
+        return std::fflush(stdout)?4:0;
     }
     return !pair?5:std::fflush(stdout)?4:0;
 }
@@ -145,6 +153,10 @@ struct Renderer {
                     auto r=base.data()+i*bytes;
                     if(mode==modes[0])std::memcpy(r,v,bytes);
                     z.compare(v,first+(i+1)*bytes,r,local,w.overlay,modes[0]==65 && mode==66?&w:nullptr);
+                    if(modes[0]>=69 && mode==71 && z.different && p.gap!=2){
+                        std::fprintf(stderr,"unexpected mode 71 change in a multi-output pair at %d\n",p.frame);
+                        std::abort();
+                    }
                     if(modes[0]==69 && mode==70 && z.different &&
                        (p.gap!=2 || !w.moving() || w.job.cut || w.camera.translation || w.line.valid)){
                         std::fprintf(stderr,"69/70 change outside single local midpoint at %d\n",p.frame);
@@ -174,11 +186,14 @@ int main(int argc,char**argv){
     _setmode(_fileno(stdin),_O_BINARY);
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
+    if((argc==4 || argc==5) && std::string(argv[1])=="--stream")
+        return generate(number(argv[2]),number(argv[3]),argc==5?argv[4]:nullptr,true);
     if(argc==4 && std::string(argv[1])=="generate")return generate(number(argv[2]),number(argv[3]));
     if(argc==5 && std::string(argv[1])=="clocked")
         return generate(number(argv[2]),number(argv[3]),argv[4]);
     if(argc<6){
         std::fprintf(stderr,"usage: footage scan|score workers hop gaps mode... < clip.rgba > metrics.csv\n"
+                            "       footage --stream factor mode [durations.txt] < real.rgba > all.rgba\n"
                             "       footage generate gap mode < endpoints.rgba > generated.rgba\n"
                             "       footage clocked gap mode durations.txt < endpoints.rgba > generated.rgba\n");
         return 2;
