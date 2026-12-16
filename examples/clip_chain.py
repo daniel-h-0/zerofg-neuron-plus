@@ -16,7 +16,7 @@ else:
 
 
 # Maximum camera shape supported on each side of a camera comparison.
-CAMERAS = {58: (3, 4), 60: (4, 5), **{i: (5, 5) for i in range(63, 71)}}
+CAMERAS = {58: (3, 4), 60: (4, 5), **{i: (5, 5) for i in range(63, 72)}}
 FIELDS = ("frame gap phase mode cut sheets stripes valid guide projected shape ratio relative radius "
           "tx ty scale roll qx qy bx by abs sq edge center large changed scroll scroll_x scroll_y "
           "coats translation").split()
@@ -50,6 +50,14 @@ def check_camera(a, b, candidate):
     require(all(a[k] == b[k] for k in fixed) and
             0 <= a["shape"] <= previous and 0 <= b["shape"] <= current,
             "unexpected earlier exit or model")
+    if candidate == 71:
+        # A second layer is allowed only on the single midpoint. It may
+        # follow a scrolling or translated background. The estimator is fixed.
+        require(all(a[k] == b[k] for k in FIELDS[4:22]+FIELDS[28:]) and
+                (not b["changed"] or (b["gap"] == 2 and not any(
+                    b[k] for k in ("cut", "sheets", "stripes", "projected")))),
+                "change outside a mode 71 midpoint")
+        return
     if candidate in (69, 70):
         # These traces have no source clock. 69 must match 68 exactly.
         # Mode 70 may change only a single halfway picture, with the
@@ -76,7 +84,7 @@ def read(receipt):
     require(trace is not None, "use record --trace for every comparison")
     height, gap, count, candidate = (settings[k] for k in ("height", "gap", "frames", "candidate"))
     require(settings["schema"] == 1 and height in (720, 1080) and gap in (2, 3, 4)
-            and gap < count <= 37 and 44 <= candidate <= 70, "invalid clip settings")
+            and gap < count <= 37 and 44 <= candidate <= 71, "invalid clip settings")
     for key in ("renderer", "input_sha256"):
         value = settings[key]
         require(len(value) == 64 and set(value) <= set("0123456789abcdef"), key)

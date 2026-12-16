@@ -216,6 +216,49 @@ __attribute__((noinline)) inline void refine(const Job& j,Pair p,int x,int y0,in
     }
 }
 #endif
+// Compare the proposed tap pair against the center estimate on four
+// source strips. A near-perfect match can still land on the wrong copy
+// of a repeating texture. In a split vote with widely separated motions,
+// keep the layered output if such a shift would replace its detail.
+inline bool disputed(const Job& j,const Plan& plan,Move v,Sample s,int x,int y0,int y1){
+    Sample other=location<true>(x,2,plan.main);
+    bool compare=distance(v,plan.main) && fits(other,y0,y1,H-j.first_row);
+    bool split=(plan.layers || plan.dual) && distance(v,{})>16 && distance(v,plan.second)>=16;
+    if(!compare && !split)return false;
+    int n=0;
+#ifdef __hexagon__
+    V aligned{},primary{},change{};
+#else
+    int aligned=0,primary=0,change=0;
+#endif
+    for(int y=y0+4;y<y1;y+=8){
+        auto a=j.a+((y+s.ay)*pitch+s.ax*4),b=j.b+((y+s.by)*pitch+s.bx*4);
+        n+=96;
+#ifdef __hexagon__
+        V l=load(a),r=load(b);
+        aligned=add(aligned,sad(l,r));
+        if(compare)primary=add(primary,sad(load(j.a+((y+other.ay)*pitch+other.ax*4)),
+                                           load(j.b+((y+other.by)*pitch+other.bx*4))));
+        if(split)change=add(change,sad(mean(l,r),load(j.output(0)+(y*pitch+4*x))));
+#else
+        for(int i=0;i<128;i++){
+            aligned+=diff(a[i],b[i]);
+            if(compare)primary+=diff(j.a[(y+other.ay)*pitch+other.ax*4+i],
+                                     j.b[(y+other.by)*pitch+other.bx*4+i]);
+            if(split)change+=diff(avg(a[i],b[i]),j.output(0)[y*pitch+4*x+i]);
+        }
+#endif
+    }
+#ifdef __hexagon__
+    alignas(128) int sums[32];
+    V zero=Q6_V_vzero();
+    reduce(aligned,primary,change,zero,zero,zero,zero,zero,sums);
+    int cost=sums[0],base=sums[4],delta=sums[8];
+#else
+    int cost=aligned,base=primary,delta=change;
+#endif
+    return (compare && 2*cost>3*base+4*n) || (split && cost<4*n && delta>10*n);
+}
 __attribute__((noinline)) inline void apply(const Job& j,const Midpoints& m,const Plan& plan,int i,int row,int y0,int y1){
     Move v=m.adjusted[row][i];
     if((!v.x&&!v.y) || distance(v,{})>32 || distance(v,plan.main)>16)return;
@@ -225,6 +268,7 @@ __attribute__((noinline)) inline void apply(const Job& j,const Midpoints& m,cons
     int x=i*32;
     Sample s=location<true>(x,2,v);
     if(!fits(s,y0,y1,H-j.first_row))return;
+    if(j.mode>=71 && disputed(j,plan,v,s,x,y0,y1))return;
     Pair p(j,s,Normal::measure(j,s,y0,y1).solve(),y0);
     bool filtered=s.fx||s.fy,strong=score<=8;
 #ifdef __hexagon__

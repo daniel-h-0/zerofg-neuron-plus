@@ -235,7 +235,7 @@ def window(path, height, count, gap):
 
 def run(action, exe, path, receipt, height, gap, count, candidate, evaluate=None, grid=False, trace=False):
     """Produce a local receipt, or replay an existing receipt and return two scores."""
-    require(44 <= candidate <= 70, "unsupported adjacent modes")
+    require(44 <= candidate <= 71, "unsupported adjacent modes")
     require(not trace or action == "record", "--trace is only for record")
     require(not grid or action == "verify", "--grid is only for verify")
     src = window(path, height, count, gap)

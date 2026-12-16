@@ -58,6 +58,20 @@ class ChainTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             chain.check_camera(left, dict(right, shape=1), 70)
 
+    def test_second_motion_only_at_midpoint(self):
+        for path in ("scroll", "translation"):
+            base = dict.fromkeys(chain.FIELDS, 0)
+            base.update(gap=2, phase=1)
+            base[path] = 1
+            result = dict(base, changed=1)
+            chain.check_camera(base, result, 71)
+            for key in ("tx", "guide", "cut", "scroll"):
+                with self.assertRaises(ValueError):
+                    chain.check_camera(base, {**result, key: base[key] + 1}, 71)
+            for key, value in (("gap", 3), ("gap", 4), ("cut", 1), ("projected", 1)):
+                with self.assertRaises(ValueError):
+                    chain.check_camera({**base, key: value}, {**result, key: value}, 71)
+
     def test_partial_end_and_ties(self):
         a, b = chain.compare(self.paths)
         self.assertEqual((a["images"], a["pairs"], a["changed"]), (4, 2, 4))
