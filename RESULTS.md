@@ -10,6 +10,12 @@ The tables cover device measurements and separate host tests. Each section ident
 
 The [rotation scorer](bench/resident/adaptive/stack/README.md#mode-65-rotation-results) covers 408 fixed and 144 changing pairs. It measures the motion that ZeroSR receives. On rolling case 2 the guide improved, but the reconstructed frame lost 0.044 dB on the software Vulkan replay. Compare the [OpenMW frame generation scores](docs/progress/README.md#mode-65-on-openmw) for Neuron+’s own interpolated output.
 
+## Camera modes 67 to 69
+
+[Recording and rotation comparisons](docs/progress/camera-study/README.md) · [Simulator cycles](docs/progress/camera-study/README.md#mode-68-simulator-cycles) · [Interval errors and camera shake](docs/progress/camera-study/README.md#mode-69-interval-accuracy)
+
+Only six of 25,599 generated images changed between modes 66 and 67 on the recording set. Large gains concentrated on difficult scripted rotations. In mode 69, using the correct relative intervals reduced error on uneven schedules. Camera shake remained a failure case, with 38 frames worse under the current correction.
+
 ## Recorded gameplay at ×2
 
 [6,678 withheld frames and 288 controlled pans](docs/progress/midpoints/README.md) · [Eight motion experiments](docs/progress/midpoints/flow.md)

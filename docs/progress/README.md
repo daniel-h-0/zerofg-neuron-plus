@@ -1,5 +1,7 @@
 # OpenMW frame comparisons
 
+[**Modes 67–69 on recorded gameplay**](camera-study/README.md) · [Camera shake](camera-study/README.md#camera-shake) · [Simulator cycles](camera-study/README.md#mode-68-simulator-cycles)
+
 [**Mode 69 camera timing**](clock/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-69-clock/Neuron-Clock-69.html) · [Run the comparison](../../examples/clip_quality.md#camera-timing)
 
 [**Modes 66 to 68 on OpenMW**](turns/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-68-gallery/Neuron-Turns-68.html) · [Compare midpoint baselines](../../examples/clip_quality.md#midpoint-baselines)

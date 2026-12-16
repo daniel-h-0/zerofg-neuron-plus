@@ -22,6 +22,8 @@ Mode 68 · 3.9465 | Mode 69 · 4.3943 | Withheld frame
 
 The viewer includes twelve examples selected for local gains or losses on an eight-pixel grid. Use **Split view** to compare a result with the reference, **Error ×3** for amplified differences from the reference and **Difference ×5** for the change between modes.
 
+[Timing on recorded clips](../camera-study/README.md#mode-69-interval-accuracy) tests inaccurate intervals and includes a shake sequence where the correction increases error on 38 frames. These are separate tests from the OpenMW examples here.
+
 ## Desktop replay
 
 We replayed 11 scripted 720p OpenMW sequences under three schedules. Each run starts at frame zero with empty history. The input hash covers 24 RGBA8 frames. The renderer saw only the selected endpoints and the interval between them. The other frames supplied the references.
