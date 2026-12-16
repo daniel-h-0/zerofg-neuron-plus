@@ -16,6 +16,12 @@ The [rotation scorer](bench/resident/adaptive/stack/README.md#mode-65-rotation-r
 
 Only six of 25,599 generated images changed between modes 66 and 67 on the recording set. Large gains concentrated on difficult scripted rotations. In mode 69, using the correct relative intervals reduced error on uneven schedules. Camera shake remained a failure case, with 38 frames worse under the current correction.
 
+## F1 recording at 120 fps
+
+[Offline report](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/reference-v1/Neuron-F1.html) · [Method and scores](docs/progress/reference/README.md)
+
+On desktop at 720p, mode 69 beat both endpoint copies and a crossfade on 382 of 384 driving midpoints where the picture changed regularly every frame. On windows with a three-picture rhythm, it beat all three on 0 of 264. Sampling every third picture there gave 75 wins in 88 comparisons with different endpoints and targets. This test used no source timing input.
+
 ## Recorded gameplay at ×2
 
 [6,678 withheld frames and 288 controlled pans](docs/progress/midpoints/README.md) · [Eight motion experiments](docs/progress/midpoints/flow.md)

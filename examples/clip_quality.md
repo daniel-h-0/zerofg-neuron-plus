@@ -2,6 +2,33 @@
 
 [Examples](README.md) · [Replay tool](clip_quality.py) · [Tests](test_clip_quality.py) · [OpenMW measurements](clip-quality.json)
 
+## Measuring a recording
+
+[Scanner](clip_reference.py) · [Scorer](clip_reference_score.py) · [Scan tests](test_clip_reference.py) · [Target isolation tests](test_clip_reference_score.py) · [F1 results](../docs/progress/reference/README.md)
+
+Use Python 3.11 or newer with NumPy and OpenCV, plus `ffmpeg` and `ffprobe` on PATH. The scanner expects at least 20 seconds of 16:9, 8-bit limited-range BT.709 `yuv420p` video. It requires a reported frame count and an integral rate with zero-based, evenly spaced presentation timestamps. An independent frame count catches truncated input.
+
+Run from the repository root on Linux or WSL. Set `VIDEO` to your recording. The study used 80,203 pictures. Replace `COUNT` with the independently checked number for your source. Use a new output directory on a filesystem that supports hard links.
+
+```sh
+OUT=$(mktemp -d)
+COUNT=80203
+python -B -m unittest discover -s examples -p 'test_clip*.py'
+python -B examples/clip_reference.py "$VIDEO" "$COUNT" "$OUT/scan.npz"
+clang++-18 -std=c++17 -O3 -ffp-contract=on -march=native -pthread \
+  -DRESIDENT_HEIGHT=720 examples/footage.cpp -o "$OUT/f720"
+python -B examples/clip_reference_score.py "$VIDEO" "$OUT/scan.npz" \
+  "$OUT/f720" "$OUT/scores.csv" 69
+```
+
+For the exact F1 recording and the mode 69 command above, run `python -B examples/clip_reference_check.py "$OUT/scores.csv"` to verify the 176 published groups. The [checker](clip_reference_check.py) uses only the standard library. It expects this recording and this schedule.
+
+Use `-DRESIDENT_HEIGHT=1080` together with `--height 1080` on the scorer for a 1080p run. Additional mode numbers after `69` score the same samples. The scanner can run separately on Windows. Pass the same recording and scan file to the Linux scorer. Both commands require new output filenames.
+
+The scan retains source hashes, checksums and change statistics. The scorer verifies each 49-picture seek at original resolution before converting to RGBA. It sends only the real endpoints to the desktop renderer. Each CSV row gives the original source indices of one pair and one hidden target, the errors from the three controls and the generated picture, tracking statistics and hashes. No decoded images are saved by either command.
+
+The first three schedules always run. They cover ×2 and ×4 at the original rate and ×2 at half rate. For a regular three- or four-picture rhythm, a separate ×2 pass samples one picture per group. Keep those results separate. Hidden pictures can reveal repeated frames after scoring, but cannot be used to select a prediction at runtime.
+
 ## Camera timing
 
 The [timed scorer](clip_clock.py) keeps a continuous sequence of real pairs. It compares mode 68, ordinary mode 69 and mode 69 with known source intervals. The separate adjacent-mode tool below covers 44 through 68 because an isolated pair cannot build acceleration history.

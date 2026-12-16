@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Neuron+ · F1 frame cadence</title>
+<style>
+* {box-sizing:border-box}
+:root {--bg:#0d161d;--panel:#16242f;--border:#314453;--text:#eef6fa;--dim:#b4c6d2;--good:#71e4c0;--bad:#ffae85;--mark:#f2dc91}
+body {margin:auto;padding:24px 18px 52px;max-width:980px;background:var(--bg);color:var(--text);font:16px/1.48 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,p {margin:0 0 10px}
+h1 {font-size:clamp(27px,4.1vw,42px);line-height:1.18}
+h2 {font-size:19px}
+p,footer,small {color:var(--dim)}
+header>p:first-child {font-size:13px;color:var(--good);font-weight:700;letter-spacing:.09em}
+header>p {max-width:80ch}
+section {background:var(--panel);border:1px solid var(--border);border-radius:12px;margin:16px 0;padding:18px}
+label {display:block;font-weight:600;font-size:14px}
+button,select {font:inherit;color:inherit;background:#1c3140;border:1px solid #526e82;border-radius:7px;min-height:42px;cursor:pointer;padding:6px 12px}
+button:hover,select:hover {background:#254153}
+button:disabled {cursor:default;opacity:.5}
+button:focus-visible,select:focus-visible {outline:3px solid var(--mark);outline-offset:2px}
+select {display:block;width:100%;margin-top:6px;font-weight:400}
+.fields,.metrics,.split {display:grid;gap:14px;grid-template-columns:1fr 1fr}
+.fields {margin-top:22px}
+.metrics {grid-template-columns:1.2fr 1fr 1fr 1fr;padding:18px 0 12px}
+.metrics span {display:block;color:var(--dim);font-size:14px}
+strong {font-size:clamp(21px,3vw,29px);letter-spacing:-.02em}
+#win {color:var(--good)}
+#context {margin:0;max-width:85ch}
+.legend,.nav {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.legend {font-size:13px;margin:10px 0}
+.plus {color:var(--good)} .minus {color:var(--bad)}
+#chart {display:grid;grid-template-columns:repeat(11,1fr);gap:6px}
+#chart button {min-width:0;padding:4px 2px;font-size:12px;background:#0f1c25;border:1px solid #324652}
+#chart button[aria-pressed=true] {outline:2px solid var(--mark);outline-offset:0}
+#chart button:hover {border-color:var(--text)}
+.track {display:block;position:relative;height:70px;margin:4px 1px}
+.track:before {content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#526679}
+.track i {position:absolute;left:22%;width:56%;background:currentColor;border-radius:2px}
+#detail {margin-top:18px;border-top:1px solid var(--border);padding-top:16px}
+.nav h2 {margin:0}
+.nav button {min-width:44px}
+#active {color:var(--mark)}
+table {width:100%;font-size:14px;border-collapse:collapse}
+td,th {text-align:right;border-bottom:1px solid var(--border);padding:7px 3px}
+td:first-child,th:first-child {text-align:left}
+th {color:var(--dim);font-weight:500}
+.split {align-items:start;margin-top:12px;gap:24px}
+#description,footer {font-size:14px}
+footer p {max-width:92ch}
+@media(max-width:700px) {
+ .metrics {grid-template-columns:1fr 1fr}
+ .split,.fields {grid-template-columns:1fr;gap:10px}
+ #chart {grid-template-columns:repeat(6,1fr);gap:5px}
+ .track {height:41px}
+ .legend {font-size:12px}
+ body {padding:16px 10px 28px}
+ section {padding:13px}
+}
+@media(max-width:340px) {#chart {grid-template-columns:repeat(5,1fr)} #active {font-size:15px}}
+</style>
+<header>
+<p>ZEROFG NEURON+ &nbsp; / &nbsp; MODE 69</p>
+<h1>F1 frame cadence</h1>
+<p>The file stores 120 pictures a second. In 16 samples, the picture changed regularly every frame. In 11 others, it changed every third frame. Compare how well the renderer predicts a hidden picture in each group.</p>
+</header>
+<noscript>Open the offline report in a browser with JavaScript enabled.</noscript>
+<div class="fields">
+<label>Source pictures
+<select id="group">
+<option value="all">All 33 windows</option>
+<option value="1">Every picture · 16 driving views</option>
+<option value="3">Every third · 11 windows</option>
+<option value="0">Other · 6 windows</option>
+</select></label>
+<label>Prediction task
+<select id="task">
+<option value="1,2">×2 · hide 1 between 0 and 2</option>
+<option value="2,2">×2 · hide 2 between 0 and 4</option>
+<option value="1,4">×4 · hide 1, 2, 3 between 0 and 4</option>
+<option value="3,2">×2 · hide 3 between 0 and 6</option>
+</select></label>
+</div>
+<section aria-label="Group results" aria-live="polite">
+<div class="metrics" style="padding-top:0">
+<div><span>Beat all controls</span><strong id="win"></strong></div>
+<div><span>Mode 69 error</span><strong id="mae"></strong></div>
+<div><span>Crossfade error</span><strong id="blend"></strong></div>
+<div><span>Severe pixels</span><strong id="sev"></strong></div>
+</div>
+<p id="context"></p>
+</section>
+<section>
+<h2>Difference from crossfade</h2>
+<p>Each bar covers 49 pictures. Select a time to see its errors below. All groups use the same scale. Values within 0.005 levels of zero show as ≈0.</p>
+<div class="legend"><span class="plus">↑ Lower error with mode 69</span><span class="minus">↓ Higher error</span><span id="scale"></span></div>
+<div id="chart" role="group" aria-label="Window centers"></div>
+<div id="detail" aria-live="polite">
+<div class="nav">
+<button id="prev" aria-label="Previous window">←</button>
+<h2 id="active"></h2>
+<button id="next" aria-label="Next window">→</button>
+</div>
+<div class="split">
+<table aria-label="Errors for the selected window">
+<thead><tr><th>Prediction</th><th>RGB error</th><th>Severe</th></tr></thead>
+<tbody id="values"></tbody></table>
+<p id="description"></p>
+</div></div>
+</section>
+<footer>
+<h2>How to read the results</h2>
+<p>RGB error averages the absolute difference per channel out of 255. Lower is better. A severe pixel differs by at least 64 in any channel. A win means less error than each of three controls. Two copy an endpoint. The third blends the endpoints at the requested time.</p>
+<p>Comparison uses one sample per complete 20 seconds. Each task starts at the same frame within its window. At ×4 each prediction counts once, including the midpoint shared with ×2 at step 2. The tasks overlap. Only the two endpoints of each pair reach the renderer.</p>
+<p>One 4K recording, decoded at 1280 × 720. Desktop scalar mode 69 without timing input. Neuron+ 1273157, Clang 18, 720p. Results describe this recording. They do not establish the original game rate or device performance.</p>
+</footer>
+<script id="measurements" type="text/plain">__REFERENCE_CSV__</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const [header,...lines] = el('measurements').textContent.trim().split('\n');
+const names = header.split(',');
+const data = lines.map(line => Object.fromEntries(line.split(',').map((v,i) =>
+  [names[i], ['rgba','outputs','category'].includes(names[i]) ? v : Number(v)])));
+const tasks = [...el('task').options].map(o => o.value);
+const centers = [...new Set(data.map(r=>r.center_s))];
+const clock = s => Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const labels = {1:'Every picture',3:'Every third',quiet:'Quiet',jump:'Jump',uneven:'Uneven'};
+const controls = [['Copy A','abs_hold','severe_hold'],['Copy B','abs_next','severe_next'],
+                   ['Crossfade','abs_blend','severe_blend'],['Mode 69','absolute','severe']];
+function total(rows) {
+  const sum = key => rows.reduce((a,r)=>a+r[key],0);
+  const frames = sum('frames'), pixels = frames*1280*720;
+  const values = controls.map(([label,error,severe])=>
+     [label,sum(error)/(pixels*3),100*sum(severe)/pixels]);
+  return {values,frames,wins:sum('lower_all'),near:sum('near'),diff:values[2][1]-values[3][1]};
+}
+function windowsFor(task,group) {
+  const rows = data.filter(r => r.sample_stride+','+r.factor===task &&
+                               (group==='all'||String(r.stride)===group));
+  return centers.flatMap(time=>{
+    const subset=rows.filter(r=>r.center_s===time);
+    return subset.length ? [{time,rows:subset,...total(subset)}] : [];
+  });
+}
+const limit=Math.ceil(Math.max(...tasks.flatMap(t=>windowsFor(t,'all').map(w=>Math.abs(w.diff)))));
+el('scale').textContent='±'+limit+' levels';
+let selected=30, windows;
+function detail(idx) {
+  const w=windows[idx], sample=w.rows[0];
+  selected=w.time;
+  el('prev').disabled=idx===0;
+  el('next').disabled=idx===windows.length-1;
+  [...el('chart').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===idx));
+  el('active').textContent=clock(selected)+' · '+labels[sample.stride||sample.category];
+  el('values').replaceChildren(...w.values.map(([label,error,bad])=>{
+    const tr=document.createElement('tr');
+    for (const value of [label,error.toFixed(3),bad.toFixed(3)+'%']) {
+      const td=document.createElement('td');
+      td.textContent=value;
+      tr.append(td);
+    }
+    return tr;
+  }));
+  el('description').textContent='Frames '+sample.start+'–'+(sample.start+48)+'. Mode 69 beat all three controls on '+
+    w.wins+' of '+w.frames+' targets. '+
+    (w.near ? 'For '+w.near+', the error from copying one endpoint exceeded the other by a factor greater than ten. ' :
+              'No target had an endpoint error ratio above 10 to 1. ')+
+    sample.quiet+' of 48 transitions changed by less than 0.20 luma levels in the reduced image.';
+}
+function update(event) {
+  const group=el('group'),task=el('task');
+  if (task.value==='3,2' && group.value!=='3') {
+    if (event && event.target===group) task.value='1,2';
+    else group.value='3';
+  }
+  windows=windowsFor(task.value,group.value);
+  const stats=total(windows.flatMap(w=>w.rows));
+  el('win').textContent=stats.wins+' / '+stats.frames;
+  el('mae').textContent=stats.values[3][1].toFixed(3);
+  el('blend').textContent=stats.values[2][1].toFixed(3);
+  el('sev').textContent=stats.values[3][2].toFixed(3)+'%';
+  const notes={
+    '3,2':'Only the 11 windows with a three-picture rhythm have this diagnostic. Spacing the inputs farther apart also changes the targets. Choosing another group returns to the original ×2 task.',
+    '2,2':'These predictions use the same endpoints and targets as the middle phase at ×4. Across all 33 windows, all 396 shared outputs matched.',
+    '1,4':'Predictions at 25%, 50% and 75% share the same endpoints. The crossfade uses the corresponding fraction for each.',
+    '1,2':'This is the original midpoint test. All sampled pictures stay in sequence, including near-repeats.'
+  };
+  el('context').textContent=notes[task.value];
+  el('chart').replaceChildren(...windows.map((w,i)=>{
+    const btn=document.createElement('button'),track=document.createElement('span'),bar=document.createElement('i');
+    const delta=Math.abs(w.diff)<.005 ? '≈0' : (w.diff>0?'+':'')+w.diff.toFixed(2);
+    btn.textContent=clock(w.time);
+    btn.setAttribute('aria-label',clock(w.time)+', crossfade error minus mode 69 error '+delta);
+    track.className='track';
+    bar.style[w.diff>=0?'bottom':'top']='50%';
+    bar.style.height=(50*Math.abs(w.diff)/limit)+'%';
+    track.append(bar);
+    btn.append(track,delta);
+    btn.className=w.diff>=0?'plus':'minus';
+    btn.onclick=()=>detail(i);
+    return btn;
+  }));
+  detail(Math.max(0,windows.findIndex(w=>w.time===selected)));
+}
+el('group').onchange=el('task').onchange=update;
+el('prev').onclick=()=>detail(windows.findIndex(w=>w.time===selected)-1);
+el('next').onclick=()=>detail(windows.findIndex(w=>w.time===selected)+1);
+update();
+</script>
+</html>
