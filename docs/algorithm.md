@@ -197,6 +197,18 @@ On a roll the center can barely move while the edges cover hundreds of pixels. T
 
 The [controlled turns](../bench/resident/adaptive/stack/README.md#camera-rolls-at-720p) and [OpenMW tests](progress/turns/README.md) compare outputs. Matching images on these inputs do not establish a speedup or rule out differences on other inputs.
 
+### Mode 70 midpoint sampling
+
+A feature that moves three pixels between two real frames should be 1.5 pixels from its starting position at halfway. An integer motion estimate can describe the endpoints correctly and still need a better filter at the midpoint. [Mode 70](../bench/resident/adaptive/substep.h) changes that filter and allows a small correction to the displacement.
+
+1. The [pipeline](../bench/resident/adaptive/pipeline.h) requests the extra pass only when there is one output and its phase is halfway. The pass skips a detected scrolling layer and camera translation. Tiles already assigned to other rendering paths stay with those paths.
+2. The [tile renderer](../bench/resident/adaptive/stagger.h) checks the local displacement against the main match and four neighboring estimates. It requires usable source pixels on all sides. For a supported tile, the solver samples rows 4, 12, 20 and 28 where available. RGB channels that differ by more than 32 levels contribute no vote.
+3. It estimates how a small offset would change the disagreement between the two inputs. A regularized two-variable fit yields a correction rounded to quarter pixels. An unstable fit or one requiring more than a pixel on either axis returns zero correction. The cubic filter can still help a half-pixel sample.
+4. Split the correction equally in opposite directions. The eight cubic phases cover one-eighth-pixel offsets. Both endpoints contribute to a revised color. The existing two-grid prediction limits how far that color can move. An exactly stationary pixel stays fixed. Where local estimates disagree, sampling must also improve agreement between the endpoints.
+5. The existing overlay pass still runs. The correction never changes the motion records shared with ZeroSR. A quarter frame, a three-quarter frame, and a midpoint requested as part of a larger group use the existing reconstruction.
+
+The [controlled test](../bench/resident/adaptive/check_substep.cpp) exercises the cubic coefficients, 3 and 3.25 pixel shifts and the edges of rolling windows. The [measured comparisons](progress/substep/README.md) include moving edges that regress. The [source timing behavior](#mode-69-source-timing) remains available in mode 70.
+
 ### Mode 69 source timing
 
 Suppose the last two pairs moved the camera 24 and 48 pixels. At intervals of 20 and 40 ms that is constant speed. At equal intervals it could indicate acceleration. A single pair cannot distinguish these cases. Mode 69 keeps a short [camera history](../bench/resident/adaptive/acceleration.h) per stream and scales earlier motion to the duration of the current pair.

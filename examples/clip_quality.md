@@ -29,9 +29,37 @@ The scan retains source hashes, checksums and change statistics. The scorer veri
 
 The first three schedules always run. They cover ×2 and ×4 at the original rate and ×2 at half rate. For a regular three- or four-picture rhythm, a separate ×2 pass samples one picture per group. Keep those results separate. Hidden pictures can reveal repeated frames after scoring, but cannot be used to select a prediction at runtime.
 
+## Comparing modes 69 and 70
+
+[Results](../docs/progress/substep/README.md) · [Recording comparison](clip_substep.py) · [Paired score tests](test_clip_substep.py)
+
+For a 60 fps source, keep consecutive pictures in the decoded RGBA8 input. `--gap 2` selects just ×2. `--frames 30` displays the first 30 pictures in order, using frame 30 as the closing real endpoint. This takes 31 pictures in total. The [build and input instructions](#run-a-comparison) apply to both sizes.
+
+```sh
+python3 -B examples/clip_quality.py record build/footage input.rgba build/pair.json \
+  --height 720 --gap 2 --frames 30 --candidate 70 --trace
+python3 -B examples/clip_quality.py verify build/footage input.rgba build/pair.json \
+  --height 720 --gap 2 --frames 30 --candidate 70 --grid
+python3 -B examples/midpoint_changes.py build/footage input.rgba build/pair.json build/pair.csv
+python3 -B examples/inspect_midpoints.py build/footage input.rgba build/pair.json build/pair.html \
+  --pair 10 "Frame 11"
+```
+
+Use fresh filenames for each run. A candidate of 69 checks that modes 68 and 69 agree without timing input. For 70 the checks require unchanged camera and layer decisions and reject any difference on ×3 and ×4. A local HTML file embeds real input images. Share it only when you have permission to share those images.
+
+To reproduce the F1 comparison, use the same variables and scan as in [Measuring a recording](#measuring-a-recording) with the current executable. The second command is specific to the published F1 schedule. It checks the 69 baseline against the earlier study, pairs each generated image with the same endpoints, and rejects any changed ×4 output.
+
+```sh
+python -B examples/clip_reference_score.py "$VIDEO" "$OUT/scan.npz" \
+  "$OUT/f720" "$OUT/both.csv" 69 70
+python -B examples/clip_substep.py "$OUT/both.csv" "$OUT/paired.csv"
+```
+
+For other recordings use the first command on its own. The scorer takes 49 pictures centered in each complete 20-second interval by default. Adding `--seconds 10` places centers at 5, 15, 25 seconds and so on. The two sets have no overlapping frames on the 120 fps recording. This option changes the window positions. It preserves the spacing of pictures inside each window. Keep the two runs separate.
+
 ## Camera timing
 
-The [timed scorer](clip_clock.py) keeps a continuous sequence of real pairs. It compares mode 68, ordinary mode 69 and mode 69 with known source intervals. The separate adjacent-mode tool below covers 44 through 68 because an isolated pair cannot build acceleration history.
+The [timed scorer](clip_clock.py) keeps a continuous sequence of real pairs. It compares mode 68, ordinary mode 69 and mode 69 with known source intervals. The separate adjacent-mode tool below covers 44 through 70 because an isolated pair cannot build acceleration history.
 
 Build from the repository root on Linux or WSL. The scorer needs NumPy. Provide a tightly packed 1280 × 720 RGBA8 stream, top row first, with at least 24 consecutive frames. Use a 1080 build and `--height 1080` for 1920 × 1080.
 
@@ -68,7 +96,7 @@ python3 -B examples/clip_quality.py record build/footage input.rgba build/test.j
 python3 -B examples/clip_quality.py verify build/footage input.rgba build/test.json --gap 4 --frames 20
 ```
 
-The default compares 63 with 64. `--candidate N` selects N−1 and N for N from 44 through 68. For 1080p, compile a separate binary with `-DRESIDENT_HEIGHT=1080` and add `--height 1080` to both commands. The script never modifies the source file. It holds both comparison windows in memory, so use short windows at 1080p.
+The default compares 63 with 64. `--candidate N` selects N−1 and N for N from 44 through 70. For 1080p, compile a separate binary with `-DRESIDENT_HEIGHT=1080` and add `--height 1080` to both commands. The script never modifies the source file. It holds both comparison windows in memory, so use short windows at 1080p.
 
 ### Frame order
 
@@ -106,7 +134,7 @@ python3 -B examples/inspect_midpoints.py build/footage input.rgba build/turn.jso
 python3 -B -m unittest discover -s examples -p 'test_*midpoint*.py'
 ```
 
-Each `--pair` gives the zero-based index of the **first input**, followed by a label. Pair 6 uses frames 6 and 8 to predict frame 7. Pair 20 needs real frame 22 to close the interval. Candidate 65 compares modes 64 and 65. Candidates 44 through 68 work with these adjacent ×2 traces. Use the [timing tools](#camera-timing) for mode 69.
+Each `--pair` gives the zero-based index of the **first input**, followed by a label. Pair 6 uses frames 6 and 8 to predict frame 7. Pair 20 needs real frame 22 to close the interval. Candidate 65 compares modes 64 and 65. Candidates 44 through 70 work with these adjacent ×2 traces. These traces have no timing input. Use the [timing tools](#camera-timing) to measure the source clock correction in mode 69.
 
 Both tools check the executable, the decoded input prefix and the score trace. They give the synthesis process only the two endpoints of each pair. They verify the absolute error, squared error, severe pixel count and changed pixel count against the saved run. Keep the generated HTML private when your source is private. It embeds both full input images, the real middle frame and both outputs for each selected pair.
 

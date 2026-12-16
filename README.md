@@ -4,6 +4,12 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+## Mode 70 at ×2
+
+[**Compare mode 69 with 70**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-70-substep/Neuron-Substep-70.html) · [OpenMW and F1 scores](docs/progress/substep/README.md) · [Sampling algorithm](docs/algorithm.md#mode-70-midpoint-sampling)
+
+Mode 70 can correct a small displacement between the two real frames before drawing the halfway image. On the desktop it changed seven of 121 OpenMW midpoints. Retrace improved. Four Heel frames got worse. The ZeroSR motion record stayed the same. Mode 70 is optional and its cost on the handheld is unmeasured.
+
 [**Inspect midpoint errors**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [Six OpenMW examples and full-frame scores](docs/progress/changes/README.md) · [Compare your own frames](examples/clip_quality.md#midpoint-errors-by-pixel)
 
 [**F1 cadence report**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/reference-v1/Neuron-F1.html) · [Measurements from 33 windows](docs/progress/reference/README.md) · [Score a recording](examples/clip_quality.md#measuring-a-recording)
@@ -116,8 +122,9 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 67 | [Wide camera turns and roll recovery](docs/algorithm.md#mode-67-camera-recovery). [Rendered phases and motion records](bench/resident/adaptive/stack/rolls-68.csv) |
 | 68 | [Early exit for stalled fits](docs/algorithm.md#mode-68-refinement). [Desktop results](docs/progress/turns/README.md) |
 | 69 | [Camera acceleration with source timestamps](docs/algorithm.md#mode-69-source-timing). [Replay results](docs/progress/clock/README.md) |
+| 70 | [Subpixel correction for a single midpoint](docs/algorithm.md#mode-70-midpoint-sampling). [Desktop comparisons](docs/progress/substep/README.md) |
 
-Modes 56–69 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+Modes 56–70 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |

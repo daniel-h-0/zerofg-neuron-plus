@@ -10,6 +10,12 @@ The tables cover device measurements and separate host tests. Each section ident
 
 The [rotation scorer](bench/resident/adaptive/stack/README.md#mode-65-rotation-results) covers 408 fixed and 144 changing pairs. It measures the motion that ZeroSR receives. On rolling case 2 the guide improved, but the reconstructed frame lost 0.044 dB on the software Vulkan replay. Compare the [OpenMW frame generation scores](docs/progress/README.md#mode-65-on-openmw) for Neuron+’s own interpolated output.
 
+## Mode 70 at ×2
+
+[Five interactive regions](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-70-substep/Neuron-Substep-70.html) · [OpenMW and F1 results](docs/progress/substep/README.md)
+
+At 720p on the desktop, the mode 70 midpoint had lower error than 69 on 367 of 384 targets in the F1 windows with regular changes every picture. It had higher error on 17. In the three-picture sections sampled at the original rate, 35 improved and 141 regressed. On 121 OpenMW targets, three got better, four got worse and 114 stayed identical. The 1,188 F1 outputs at ×4 matched. Both Hexagon v73 builds compiled. Handheld timing remains open.
+
 ## Camera modes 67 to 69
 
 [Recording and rotation comparisons](docs/progress/camera-study/README.md) · [Simulator cycles](docs/progress/camera-study/README.md#mode-68-simulator-cycles) · [Interval errors and camera shake](docs/progress/camera-study/README.md#mode-69-interval-accuracy)

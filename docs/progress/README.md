@@ -1,5 +1,9 @@
 # OpenMW frame comparisons
 
+[**Mode 70 midpoint sampling**](substep/README.md) · [Five interactive regions](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-70-substep/Neuron-Substep-70.html) · [Reproduce the paired comparison](../../examples/clip_quality.md#comparing-modes-69-and-70)
+
+In Retrace 11 the mean error falls while a few edges get worse. On Heel 17 a small patch accounts for the largest loss in this set. The results include all 121 images and a separate test on a 120 fps F1 recording.
+
 [**Midpoint errors by pixel**](changes/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [Full-frame CSV](changes/pairs.csv)
 
 The viewer compares modes 64 through 68 against the same hidden frame. In Orbit 7, try **Largest loss** and **Show error ×4** to inspect a branch where mode 65 loses detail even as the frame average improves.
