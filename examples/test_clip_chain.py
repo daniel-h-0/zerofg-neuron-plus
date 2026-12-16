@@ -43,6 +43,21 @@ class ChainTests(unittest.TestCase):
         receipt = dict(settings, scores=scores, trace=trace, trace_sha256=quality.trace_digest(settings, trace))
         self.paths[candidate-65].write_text(json.dumps(receipt), encoding="utf-8")
 
+    def test_untimed_clock_and_midpoint_scope(self):
+        left = dict.fromkeys(chain.FIELDS, 0)
+        left.update(gap=2, phase=1)
+        right = dict(left, changed=1)
+        chain.check_camera(left, left, 69)
+        chain.check_camera(left, right, 70)
+        with self.assertRaises(ValueError):
+            chain.check_camera(left, right, 69)
+        for field, value in (("gap", 3), ("gap", 4), ("cut", 1), ("scroll", 1), ("translation", 1),
+                             ("projected", 1), ("sheets", 1), ("stripes", 1)):
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                chain.check_camera({**left, field: value}, {**right, field: value}, 70)
+        with self.assertRaises(ValueError):
+            chain.check_camera(left, dict(right, shape=1), 70)
+
     def test_partial_end_and_ties(self):
         a, b = chain.compare(self.paths)
         self.assertEqual((a["images"], a["pairs"], a["changed"]), (4, 2, 4))

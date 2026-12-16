@@ -334,8 +334,13 @@ struct Work {
                 int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
                     int(camera.model.p[0]):0;
                 bool local=job.mode>=66 && !camera.valid && !line.valid;
-                if(count==1)stagger<1>(job,*plans,k,complete,changed,pan,local);
-                else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan,local);
+                if(count==1){
+                    // Refine the single half-step only. Keep all multiframe and
+                    // other inline phases on the established reconstruction.
+                    bool refine=job.mode>=70 && !line.valid && !camera.translation &&
+                                phase(job,1,0)==2;
+                    stagger<1>(job,*plans,k,complete,changed,pan,local,refine);
+                }else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan,local);
                 else stagger<3>(job,*plans,k,complete,changed,pan,local);
                 if(overlay)overlay->paint(job,count,k);
             }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){

@@ -127,6 +127,14 @@ class Reference(unittest.TestCase):
         self.assertEqual([w["stride"] for w in windows], [0, 3])
         self.assertEqual([w["quiet"] for w in windows], [48, 32])
         self.assertEqual([w["same"] for w in windows], [48, 48])
+        other = list(ref.survey(table, seconds=10))
+        self.assertEqual([w["start"] for w in other], [576, 1776, 2976, 4176])
+        for x in windows:
+            for y in other:
+                self.assertGreaterEqual(abs(x["start"]-y["start"]), 49)
+        for seconds in (-1, 0, 42):
+            with self.assertRaises(ValueError):
+                list(ref.survey(table, seconds=seconds))
         for n in (11, 24, 51):
             with self.assertRaises(ValueError):
                 list(ref.survey(table, length=n))

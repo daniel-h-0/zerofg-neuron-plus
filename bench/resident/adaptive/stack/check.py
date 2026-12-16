@@ -66,7 +66,10 @@ def exercise(d, mode):
         src = d / f"{case}.rgba"
         try:
             src.write_bytes(raw)
-            ref = subprocess.run([adapter, str(mode)], input=raw, capture_output=True, check=True).stdout
+            # Mode 70 changes the halfway image only. Check its records
+            # against the independent mode 69 estimator on the same input.
+            reference_mode = 69 if mode == 70 else mode
+            ref = subprocess.run([adapter, str(reference_mode)], input=raw, capture_output=True, check=True).stdout
             flags = pair.check(raw, ref, case)
             if case == "pitch" and mode >= 61:
                 # Tight host regression against the analytic inverse.
@@ -116,13 +119,13 @@ def exercise(d, mode):
                     accepted += 1
         finally:
             src.unlink(missing_ok=True)
-    expected = {60: (34, 2), 61: (36, 0), **{i: (48, 0) for i in range(62, 70)}}[mode]
+    expected = {60: (34, 2), 61: (36, 0), **{i: (48, 0) for i in range(62, 71)}}[mode]
     require((accepted, refused) == expected, "incomplete schedule matrix")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", type=int, choices=range(60, 70), default=60)
+    parser.add_argument("--mode", type=int, choices=range(60, 71), default=60)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="pair-check-") as scratch:
         exercise(Path(scratch), args.mode)

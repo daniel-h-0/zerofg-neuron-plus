@@ -2,7 +2,8 @@
 
 Run python examples/clip_reference_score.py source receipt.npz
 footage output.csv 69 --height 720. The fixed survey is identical for all
-modes. Extra rows for repeated material never replace the original rows.
+modes. Use --seconds 10 for centers at 5, 15, 25 seconds and so on.
+Extra rows for repeated material never replace the original rows.
 """
 import argparse
 import csv
@@ -107,7 +108,7 @@ def evaluate(exe, modes, frames, window):
             del output, group, image
 
 
-def compare(video, receipt, exe, modes, height):
+def compare(video, receipt, exe, modes, height, seconds=20):
     import cv2
 
     cv2.setNumThreads(1)
@@ -115,7 +116,7 @@ def compare(video, receipt, exe, modes, height):
     table = reference.load(video, receipt)
     renderer = digest(exe)
     survey_hash = digest(receipt)
-    for window in reference.survey(table):
+    for window in reference.survey(table, seconds=seconds):
         start = window["start"]
         frames = reference.excerpt(video, table, start, window["count"], height)
         rgba = hashlib.sha256(frames).hexdigest()
@@ -136,12 +137,14 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("modes", nargs="+", type=int)
     parser.add_argument("--height", type=int, choices=[720, 1080], default=720)
+    parser.add_argument("--seconds", type=int, default=20,
+                        help="one 49-frame window centered in each complete interval (default 20 s)")
     args = parser.parse_args()
     require(not args.output.exists(), args.output)
     with TemporaryDirectory(dir=args.output.parent) as tmp:
         path = Path(tmp)/"scores.csv"
         rows = list(compare(args.source, args.receipt, args.renderer.resolve(strict=True),
-                            args.modes, args.height))
+                            args.modes, args.height, args.seconds))
         require(rows, "no scores")
         with path.open("x", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")

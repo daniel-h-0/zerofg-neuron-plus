@@ -5,6 +5,7 @@
 #include "overlap.h"
 #include "midpoint.h"
 #include "occlusion.h"
+#include "substep.h"
 
 namespace zr::adaptive {
 // Reserve four levels for small texture changes. Only constrain an
@@ -629,7 +630,8 @@ inline bool supported_layer(const Job& j,int i,int row,const Plan& p){
 }
 
 template<int Count>
-inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0,int pan=0,bool local=false){
+inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0,int pan=0,
+                    bool local=false,bool refine_midpoint=false){
     int row=task/(nx/group),i0=(task%(nx/group))*group;
     int y0=row*32-j.first_row,y1=low(H-j.first_row,y0+32);
     // Private to this task. There is no dependency between workers.
@@ -655,6 +657,9 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned 
             }
             render_tile<Count,true,true>(j,i,y0,y1,*pick);
             if(j.mode>=62)Junction::apply(j,p,plans,i,row,y0,y1,Count);
+            if constexpr(Count==1){
+                if(refine_midpoint)substep::apply(j,plans.middle,old,i,row,y0,y1);
+            }
             continue;
         }
         Move other[4];
@@ -674,6 +679,9 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned 
             if(repair)seam<true,true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k],local);
             else if(j.mode==33)seam<false>(j,i*32,y0,y1,p,other,mask,k,t,cache[k],local);
             else seam<true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k],local);
+        }
+        if constexpr(Count==1){
+            if(refine_midpoint && pick==&old)substep::apply(j,plans.middle,old,i,row,y0,y1);
         }
     }
     if(j.mode>=46)fixed::restore<Count>(j,plans.middle.panels[row][i0/Midpoints::width],i0,y0,skip);

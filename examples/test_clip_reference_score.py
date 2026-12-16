@@ -14,6 +14,19 @@ else:
 
 
 class Survey(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("cv2"), "requires OpenCV")
+    def test_scoring_interval(self):
+        table = dict(sha256="hash")
+        with patch.object(study.reference, "load", return_value=table), \
+             patch.object(study, "digest", return_value="hash"), \
+             patch.object(study.reference, "survey", return_value=[]) as sample:
+            args = ("movie", "receipt", "exe", [69, 70], 720)
+            self.assertEqual(list(study.compare(*args)), [])
+            sample.assert_called_once_with(table, seconds=20)
+            sample.reset_mock()
+            self.assertEqual(list(study.compare(*args, seconds=10)), [])
+            sample.assert_called_once_with(table, seconds=10)
+
     def test_fixed_and_extra_schedules(self):
         base = [(1, 2), (1, 4), (2, 2)]
         for i in range(3):

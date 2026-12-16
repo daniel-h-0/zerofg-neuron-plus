@@ -30,5 +30,6 @@ for height in 720 1080; do
     run "$height" adaptive/check_translation
     run "$height" adaptive/check_bands
     run "$height" adaptive/check_clock
+    run "$height" adaptive/check_substep
     run "$height" adaptive/check_remaining
 done
