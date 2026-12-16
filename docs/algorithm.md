@@ -197,6 +197,16 @@ On a roll the center can barely move while the edges cover hundreds of pixels. T
 
 The [controlled turns](../bench/resident/adaptive/stack/README.md#camera-rolls-at-720p) and [OpenMW tests](progress/turns/README.md) compare outputs. Matching images on these inputs do not establish a speedup or rule out differences on other inputs.
 
+### Mode 71 scrolling foregrounds
+
+Mode 71 extends [mode 70](#mode-70-midpoint-sampling). It changes only a single halfway request. A batch of three quarters still uses the established multi-output path, including its middle picture.
+
+The [scroll layer](../bench/resident/adaptive/scroll_layer.h) looks for a small coherent motion among places where the best scroll fails. On an exact background it tests integer shifts within eight pixels of zero on each axis, using at most 384 mismatched samples. A candidate needs at least eight votes, a quarter of the samples and a lead of two over the runner-up. The search marks neighboring tiles for reconstruction. A pixel can be restored from matching foreground samples, or from a background endpoint when only one side is covered.
+
+A separate horizontal search handles a slower layer on a pan of 6–16 pixels. It checks both correspondences at an odd displacement and leaves matching stationary pixels and matching background samples alone. On the local path, [the subpixel filter](../bench/resident/adaptive/substep.h) compares a proposed shift to the central estimate. A competing copy of a repeating texture can agree at the endpoints while moving the midpoint to the wrong stripe. In that case the filter can retain the layered result.
+
+These checks change the generated pixels without changing real-frame motion records. Weak evidence, transparency and repeated frames can still defeat them. See the [measured regressions](progress/scroll/README.md).
+
 ### Mode 70 midpoint sampling
 
 A feature that moves three pixels between two real frames should be 1.5 pixels from its starting position at halfway. An integer motion estimate can describe the endpoints correctly and still need a better filter at the midpoint. [Mode 70](../bench/resident/adaptive/substep.h) changes that filter and allows a small correction to the displacement.
@@ -318,6 +328,8 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 67 | Compares shared visible sites and recovers difficult rotations. | [Camera recovery](#mode-67-camera-recovery) |
 | 68 | Stops unproductive refinements after two checks. | [Refinement](#mode-68-refinement) |
 | 69 | Adjusts projected sampling positions for acceleration when source intervals are supplied. | [Camera timing](#mode-69-source-timing) |
+| 70 | Refines a local half-step. | [Subpixel correction](#mode-70-midpoint-sampling) |
+| 71 | Tests for competing shifts and an independently moving layer. | [Scrolling foregrounds](#mode-71-scrolling-foregrounds) |
 
 ## 1080p memory schedule
 

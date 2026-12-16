@@ -1,5 +1,7 @@
 # ZeroFG Neuron+ build instructions
 
+For an allowlisted Windows replay or Android integration archive, see [RC1 builds and checks](distribution/README.md).
+
 [Overview](README.md) · [Client contract](bench/resident/present/link/APP.md) · [Test and replay guide](docs/validation.md)
 
 Run these commands from the repository root on Linux x86-64 or WSL. Keep separate build directories for each height. All outputs below go under the ignored `build/` directory. The Android client and Hexagon worker can be built independently.

@@ -1,5 +1,9 @@
 # ZeroFG Neuron+
 
+[**RC1 packages and test instructions**](distribution/README.md) · [Windows CLI](distribution/windows.md) · [Android integration kit](distribution/android.md) · [Mode 71 results](docs/progress/scroll/README.md)
+
+The Windows reference can stream a complete sequence at ×2, ×3 or ×4. The Android kit includes a C client and matching v73 workers for 720p and 1080p. Start with mode 69 for general footage. Mode 71 reduced severe misses on seven scrolling levels but increased them in a broader recording sweep. Both Android builds still need hardware acceptance.
+
 ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v73 HVX vector units. The [ZeroFG portable presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable) uses Vulkan for input capture, buffer synchronization, postprocessing and presentation.
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
@@ -123,8 +127,9 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 68 | [Early exit for stalled fits](docs/algorithm.md#mode-68-refinement). [Desktop results](docs/progress/turns/README.md) |
 | 69 | [Camera acceleration with source timestamps](docs/algorithm.md#mode-69-source-timing). [Replay results](docs/progress/clock/README.md) |
 | 70 | [Subpixel correction for a single midpoint](docs/algorithm.md#mode-70-midpoint-sampling). [Desktop comparisons](docs/progress/substep/README.md) |
+| 71 | [Second motion on scrolling layers and repeated textures](docs/algorithm.md#mode-71-scrolling-foregrounds). [Held-out results](docs/progress/scroll/README.md) |
 
-Modes 56–70 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+Modes 56–71 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |
