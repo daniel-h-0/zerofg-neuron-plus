@@ -4,6 +4,16 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
+## Camera turns and midpoint error
+
+[**Download the offline comparison**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-68-gallery/Neuron-Turns-68.html) · [OpenMW frames and scores](docs/progress/turns/README.md) · [Controlled rolls](bench/resident/adaptive/stack/README.md#camera-rolls-at-720p)
+
+On 92 controlled turns, mode 67 recovered four missed camera rotations that mode 66 classified as cuts. In five OpenMW sequences, the effect was smaller and mixed. The largest loss was on [Drum, frame 18](docs/progress/turns/README.md#drum-at-4). Mode 68 stops some camera fits early. Its output matched mode 67 on these tests. Device performance is unmeasured.
+
+Half blend | Modes 67 and 68 | Original Heel frame 13
+:---:|:---:|:---:
+![Two railing positions](docs/progress/turns/heel2-blendwin-blend.png) | ![Interpolated railing](docs/progress/turns/heel2-blendwin-68.png) | ![Withheld reference](docs/progress/turns/heel2-blendwin-ref.png)
+
 ## 32 × 32 patch errors
 
 [**Download the patch viewer**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) · [Six OpenMW replays](docs/progress/grid/README.md) · [Check a recording](examples/clip_quality.md#grid-measurements)
@@ -85,8 +95,10 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 64 | [Fractional strip sampling](docs/algorithm.md#projection-within-strips), repeated HUD edges and camera refinement. [Tests](RESULTS.md#mode-64-projection-and-fixed-details) |
 | 65 | [Low overlap and fixed overlays](docs/algorithm.md#mode-65-camera-and-overlay-checks). [OpenMW comparisons](docs/progress/README.md#mode-65-on-openmw) |
 | 66 | [Local motion near tile boundaries](docs/algorithm.md#mode-66-local-motion). [OpenMW comparisons](docs/progress/seams/README.md) |
+| 67 | [Wide camera turns and roll recovery](docs/algorithm.md#mode-67-camera-recovery). [Rendered phases and motion records](bench/resident/adaptive/stack/rolls-68.csv) |
+| 68 | [Early exit for stalled fits](docs/algorithm.md#mode-68-refinement). [Desktop results](docs/progress/turns/README.md) |
 
-Modes 56–66 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+Modes 56–68 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |

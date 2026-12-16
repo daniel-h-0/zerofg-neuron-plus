@@ -144,7 +144,8 @@ struct Project {
             // With k <= 144, a visible ray keeps at least
             // 1/sqrt(1+144*(1+(H/W)^2)) > 1/16 of its original
             // depth. The ordinary .25 floor can clip these rays.
-            float floor=model.twist?.0625f:.25f;
+            // At k <= 256 the corresponding bound is 1/20.
+            float floor=model.twist?(model.rim?.05f:.0625f):.25f;
             float r=16*t.along/(den>floor?den:floor);
             return {base,nearest(r*(u+t.across*du)),nearest(r*(v+t.across*dv))};
         }
@@ -575,11 +576,14 @@ struct Project {
         v=trial;
         return 0;
     }
+    bool consistent()const{
+        return view.continuity && view.ratio<.45f && view.relative<.67f;
+    }
     bool strong()const{
         // With independently moving objects a plausible fit can
         // still be a poor replacement for the entire local field.
         if(view.partial)return true;
-        if(view.paired)return view.continuity && view.ratio<.45f && view.relative<.67f;
+        if(view.paired)return consistent();
         if(view.ratio<.27f && view.relative<.46f)return true;
         if(view.ratio<.20f && view.relative<.52f)return true;
         if(view.model.shape && view.ratio<.245f && view.relative<.56f)return true;

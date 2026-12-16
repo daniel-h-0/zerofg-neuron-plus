@@ -122,6 +122,7 @@ struct Work {
         auto edges=job.mode>=64 && plans?&stencil:nullptr;
         bool attempted=false,early=false,tried=false,resolved=false;
         View alternative;
+        Compass::Reserve spare;
         // A second center measurement can resolve a weak coupled fit.
         if(!rc && job.mode>=54 &&
            !sheets.active && !line.valid && Turn::needed(job,camera)){
@@ -137,7 +138,7 @@ struct Work {
                 rc=Meridian::recover(turn,job,camera,run,edges);
                 if(!rc && !camera.valid){
                     tried=true;
-                    rc=Compass::attempt(turn,job,camera,run,edges);
+                    rc=Compass::attempt(turn,job,camera,run,edges,&spare);
                 }
                 if(!rc && camera.valid){
                     rc=Bank::settle(job,camera,levels,run,edges);
@@ -160,22 +161,35 @@ struct Work {
             if(early || Bank::comparable(retry.a,retry.b)){
                 if(!early)rc=Meridian::recover(retry,job,camera,run,edges);
                 if(!rc && (!camera.valid || !Project{camera}.strong()))
-                    rc=Compass::attempt(retry,job,camera,run,edges);
+                    rc=Compass::attempt(retry,job,camera,run,edges,&spare);
             }
         }
         if(!rc && job.mode>=65 && attempted && !camera.valid && !Bank::repeated(*job.s)){
             Turn extra(levels,job.src&1);
-            if(!Bank::local(job,extra.a,extra.b))
+            if(!Bank::local(job,extra.a,extra.b)){
                 rc=Compass::attempt<true>(extra,job,camera,run,edges);
+                if(!rc && !camera.valid && job.mode>=67)rc=spare.recover(extra,job,camera,run,edges);
+                if(!rc && !camera.valid && job.mode>=67 && (early || Bank::comparable(extra.a,extra.b)))
+                    rc=Compass::Horizon{extra}.recover(job,camera,run,edges);
+            }
         }
         if(!rc && !resolved && job.mode>=63)rc=Bank::settle(job,camera,levels,run,edges);
         if(!rc && job.mode>=65 && camera.valid && !camera.model.twist){
             View trial;
             rc=Bank::constrain(job,camera,trial,levels,run,edges);
             if(!rc && trial.valid && trial.ratio<camera.ratio*.90f && trial.relative<camera.relative*.99f &&
-               (!Project{camera}.strong() || Project{trial}.strong()))
-                camera=trial;
+               (!Project{camera}.strong() || Project{trial}.strong())){
+                bool take=true;
+                if(job.mode>=67 && !Project{camera}.strong() && !Project{camera}.consistent() &&
+                   Project{trial}.strong()){
+                    Bank::Overlap check{job,camera.model,trial.model,edges && edges->ready?edges->dst:nullptr};
+                    rc=run(Bank::Overlap::compare,&check,Bank::jobs);
+                    take=!rc && check.better();
+                }
+                if(take)camera=trial;
+            }
         }else if(!rc && job.mode>=64)rc=Project::relax(job,camera,run);
+        if(!rc && job.mode>=67)rc=Bank::pivot(job,camera,levels,run,edges);
         if(!rc && camera.valid){
             // If the original cut check may need the unmodified fine
             // field, defer camera suggestions to the later voting pass.

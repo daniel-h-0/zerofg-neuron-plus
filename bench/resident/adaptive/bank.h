@@ -78,7 +78,7 @@ struct Bank {
     }
     float x=0,y=0,r=0,k=0;
     float momentum()const{return (k*(x*x+y*y)+r*r)*(1.f/(W*W));}
-    View::Twist axes()const{return {x/W,y/W,r/W,x*(k/W),y*(k/W)};}
+    constexpr View::Twist axes()const{return {x/W,y/W,r/W,x*(k/W),y*(k/W)};}
     struct Eq {
         float h[4][5]{};
         float residual=0;
@@ -219,11 +219,17 @@ struct Bank {
         float scale=coarse?1.f/400:it<early+2?1.f/100:1.f/25;
         if(t.ring)scale=coarse?1.f/1600:it<early+4?1.f/900:it<early+9?1.f/225:1.f/25;
         if(t.final && it<22)scale=1.f/100;
-        for(int j=2+it*3%step+slot*step;j<sh-2;j+=step*jobs)for(int i=2+it*5%step;i<sw-2;i+=step){
-            int ox=it<2?0:(block/2)*((i/step+j/step)&1),oy=it<2?0:(block/2)*(i/step&1);
+        // One step flips the sample parity. All rows of a worker
+        // have the same parity and the first offsets are below 2*step.
+        static_assert(jobs%2==0);
+        int col=2+it*5%step,row=2+it*3%step;
+        int parity=(slot+(row>=step))&1;
+        int half=it<2?0:block/2;
+        for(int j=row+slot*step;j<sh-2;j+=step*jobs)for(int i=col,odd=col>=step;i<sw-2;i+=step,odd^=1){
+            int ox=(odd^parity)*half,oy=odd*half;
             float x=View::coord(block*i+block/2+ox-W/2),y=View::coord(block*j+block/2+oy-H/2);
             if(it<7 && x*x+y*y>(0.28f+it*0.086f)*(0.28f+it*0.086f))continue;
-            auto d=a.at(x,y);
+            auto d=a.at(x,y,t.j.mode>=67 && k>145);
             float dx=d.u*(W*unit),dy=d.v*(W*unit);
             float u=i+(1.f/block)*ox,v=j+(1.f/block)*oy;
             if(!(mag(dx)<u && mag(dy)<v && mag(dx)<(sw-1)-u && mag(dy)<(sh-1)-v))continue;
@@ -325,7 +331,8 @@ struct Bank {
             if(k>2){
                 float u=x*k+rate*d[0],v=y*k+rate*d[1];
                 float level=1/k+rate*(4.f/W)*d[3];
-                if(level<1.f/144)level=1.f/144;
+                float limit=j.mode>=67?1.f/256:1.f/144;
+                if(level<limit)level=limit;
                 k=1/level;
                 x=u*level;y=v*level;r+=rate*d[2];
             }else{
@@ -333,7 +340,7 @@ struct Bank {
             }
             if(k<0)k=0;
             bool shallow=j.mode>=65 && k<.55f;
-            if(k>145 || momentum()>.18f || mag(x)>(shallow?.67f:.45f)*W ||
+            if(k>(j.mode>=67?257:145) || momentum()>.18f || mag(x)>(shallow?.67f:.45f)*W ||
                mag(y)>(shallow?.73f:.69f)*H)return 0;
             // A short focal estimate may still be moving toward a
             // narrow lens at the last regular iteration.
@@ -345,7 +352,7 @@ struct Bank {
         const float bend=j.mode>=63 && k>=6?.085f:.3f;
         if(momentum()<.0001f || (refine!=Refine::Existing && mag(r)<W*.005f && k*(mag(x)+mag(y))<W*bend))return 0;
         auto& m=result.model;
-        m.twist=true;
+        m.twist=true;m.rim=j.mode>=67 && k>145;
         m.p[0]=x;m.p[1]=y;m.p[3]=r;m.p[4]=x*k;m.p[5]=y*k;
         for(auto& c:m.p)c=View::nearest(128*c)*(1.f/128);
         m.rotation.chord((m.p[0]*m.p[4]+m.p[1]*m.p[5]+m.p[3]*m.p[3])*(1.f/(W*W)));
@@ -367,7 +374,109 @@ struct Bank {
                 result.partial=true;result.continuity=true;result.valid=true;
             }
         }
+        // A steep vertical turn leaves a thin horizontal strip.
+        // Demand evidence twice on a denser grid before accepting it.
+        if(j.mode>=67 && accept && !result.valid && k<.55f && mag(y)>.40f*H &&
+           result.ratio<.26f && result.relative<.40f){
+            for(int shift=0;shift<2;shift++){
+                View::Batch extra{j,m};
+                extra.tight=true;extra.shifted=shift;
+                extra.u=m.p[0];extra.v=m.p[1];extra.fixed=t.fixed;
+                if((rc=run(View::Batch::validate,&extra,jobs)))return rc;
+                View check;
+                if(!check.accept(extra) || check.ratio>=.26f || check.relative>=.40f || !supported(extra))
+                    return 0;
+            }
+            result.partial=true;result.continuity=true;result.valid=true;
+        }
         return 0;
+    }
+    // The ordinary fit includes the HUD in its error. A constrained
+    // turn can mask fixed edges. Before switching to a whole-frame
+    // projection, compare them on exactly the same visible scene sites.
+    struct Overlap {
+        const Job& j;
+        const View::Model& prior;
+        const View::Model& trial;
+        const uint8_t* fixed;
+        struct Loss {float before=0,after=0;int sites=0;};
+        Loss part[jobs]{};
+        static void compare(void* p,int slot,int){
+            auto& o=*static_cast<Overlap*>(p);
+            auto& a=o.j.s->g[o.j.src&1];auto& b=o.j.s->g[1-(o.j.src&1)];
+            auto& sums=o.part[slot];
+            auto common=[&](int x,int y,float u,float v){
+                return View::inside(x,y,u,v) &&
+                       !View::Batch::fixed_edge(a,b,x-u,y-v,o.fixed) &&
+                       !View::Batch::fixed_edge(a,b,x+u,y+v,o.fixed);
+            };
+            constexpr int step=View::step;
+            for(int y=6+slot*step;y<qh-1;y+=jobs*step)for(int x=7;x<qw-1;x+=step){
+                float px=View::coord(4*x+2-W/2),py=View::coord(4*y+2-H/2);
+                float u,v,dx,dy;
+                View::symmetric(o.prior,px,py,u,v);
+                View::symmetric(o.trial,px,py,dx,dy);
+                u*=.125f;v*=.125f;dx*=.125f;dy*=.125f;
+                if(!common(x,y,u,v) || !common(x,y,dx,dy))continue;
+                sums.before+=View::cap(View::error(a,b,x,y,u,v));
+                sums.after+=View::cap(View::error(a,b,x,y,dx,dy));
+                ++sums.sites;
+            }
+        }
+        bool better()const{
+            Loss all;
+            for(auto c:part){all.before+=c.before;all.after+=c.after;all.sites+=c.sites;}
+            return all.sites>=32 && all.after<.90f*all.before;
+        }
+    };
+    // At a strong roll the polynomial may agree well at the
+    // symmetric centers yet miss the endpoint of its rendered arc.
+    // Check the actual signed step from each real image to the other.
+    static bool lands(const Job& j,const View::Model& before,const View::Model& after){
+        float a=0,b=0;
+        int n=0;
+        constexpr int step=qw/18;
+        for(int y=step/2;y<qh-1;y+=step)for(int x=step/2;x<qw-1;x+=step){
+            int next=((x+y)/step)&1;
+            const auto& from=j.s->g[(j.src&1)^next];
+            const auto& to=j.s->g[(j.src&1)^next^1];
+            auto loss=[&](const View::Model& m){
+                float u=View::coord(x*4+2-W/2),v=View::coord(y*4+2-H/2);
+                auto d=Project::Step(u,v,m).tap(0,next?-1.f:1.f);
+                float px=x+.25f*d.x+d.fx*(1.f/64),py=y+.25f*d.y+d.fy*(1.f/64);
+                if(!(px>=0 && px<qw-1 && py>=0 && py<qh-1))return -1.f;
+                return View::cap(mag(from.row(y)[x]-View::sample(to,px,py).value));
+            };
+            float p=loss(before),q=loss(after);
+            if(p>=0 && q>=0){a+=p;b+=q;n++;}
+        }
+        return n>=48 && b<.91f*a;
+    }
+    // Near a pure roll, a subpixel center shift is too small to
+    // determine the focal length. At a short focal length the bend
+    // can still move the rim by tens of pixels. Use curvature as the
+    // stable starting quantity, then fit all four parameters again.
+    template<class Run>
+    static int pivot(const Job& j,View& v,const Eighth* levels,Run run,Stencil* edges){
+        if(!v.valid || !v.continuity || v.partial || v.translation ||
+           v.model.shape!=View::Model::General || !Project{v}.strong())return 0;
+        const auto& m=v.model;
+        auto p=m.p;
+        if(mag(p[3])<.04f*W || p[0]*p[0]+p[1]*p[1]>W*W*.0004f ||
+           mag(p[2])>2 || mag(p[4])+mag(p[5])>W*.20f)return 0;
+        float span=p[0]*p[0]+p[1]*p[1],dot=p[0]*p[4]+p[1]*p[5];
+        bool center=!m.twist && (mag(p[4])+mag(p[5])<8.f || (span>=16 && dot<4*span));
+        float k0=center?(dot>0 && span>.0001f && dot<144*span?dot/span:1.f):16.f;
+        Bank trial{center?p[0]:p[4]/k0,center?p[1]:p[5]/k0,p[3],k0};
+        if(!(trial.momentum()<.18f))return 0;
+        View candidate;
+        int rc=trial.fit(j,run,candidate,levels,10,false,true,edges,Refine::Existing);
+        if(!rc && candidate.valid && Project{candidate}.strong()){
+            bool better=candidate.ratio<v.ratio*(m.twist?.94f:1.08f) &&
+                        candidate.relative<v.relative*(m.twist?.96f:1.08f);
+            if(better || (!m.twist && lands(j,m,candidate.model)))v=candidate;
+        }
+        return rc;
     }
     // A small roll may first look like a general perspective change.
     // Use that estimate to seed the four rotation parameters. The
@@ -386,7 +495,7 @@ struct Bank {
         View::symmetric(m,0,0,x,y);
         float span=m.p[0]*m.p[0]+m.p[1]*m.p[1];
         float k=span>=2?(m.p[4]*m.p[0]+m.p[5]*m.p[1])/span:0;
-        if(k<.02f || k>145)return 0;
+        if(k<.02f || k>(j.mode>=67?257:145))return 0;
         float r=m.p[3]/(1.f+k*(x*x+y*y)*(1.f/(W*W)));
         Bank z{x,y,r,k};
         if(!(z.momentum()>=.0001f && z.momentum()<.18f))return 0;
@@ -397,7 +506,7 @@ struct Bank {
         if(!v.valid || !v.model.twist || v.ratio<.145f)return 0;
         const auto& p=v.model.p;
         float k=(p[0]*p[4]+p[1]*p[5])/(p[0]*p[0]+p[1]*p[1]+1.e-9f);
-        if(k<0 || k>145)return 0;
+        if(k<0 || k>(j.mode>=67?257:145))return 0;
         Bank z{p[0],p[1],p[3],k};
         // Extreme turns amplify a small center error at the rim.
         // Give the sparse fit time to converge before dense sampling.
@@ -521,7 +630,7 @@ struct Bank {
         float span=p[0]*p[0]+p[1]*p[1];
         float k=span>=2?(p[0]*p[4]+p[1]*p[5])/span:0;
         if(k<0)k=0;
-        if(k>144)return 0;
+        if(k>(j.mode>=67?256:144))return 0;
         float curve=mag(p[4])+mag(p[5]);
         bool wide=j.mode>=63 && k>6 && v.ratio>.24f && curve>W*.08f;
         if(!wide && mag(p[3])<W*.0125f && curve<W*.3f)return 0;
@@ -541,11 +650,12 @@ struct Bank {
             constexpr float scales[]={1.5f,2.f,3.f,4.f,6.f};
             for(float scale:scales){
                 Bank trial{x,y,r,k*scale};
-                if(trial.k>144)trial.k=144;
+                float ceiling=j.mode>=67?256:144;
+                if(trial.k>ceiling)trial.k=ceiling;
                 if(trial.momentum()>.18f)break;
                 int cost=score<4,20>(prev,next,trial.axes());
                 if(cost<best){best=cost;z=trial;}
-                if(trial.k==144)break;
+                if(trial.k==ceiling)break;
             }
             start=0;
         }
@@ -568,21 +678,31 @@ struct Bank {
     // Cheap first estimate of the two symmetric displacements. Use
     // one rational approximation on the sparse grids and reserve
     // the implicit solve for fitting the best-scoring hypothesis.
+    struct Endpoints {
+        int x,y,u,v;
+        constexpr bool visible()const{
+            return unsigned(x)<ew && unsigned(u)<ew && unsigned(y)<eh && unsigned(v)<eh;
+        }
+    };
+    static constexpr Endpoints sample(View::Twist a,int i,int j){
+        int u=ew/2+i*(ew/25),v=eh/2+j*(ew/25);
+        float x=View::coord(u*8+4-W/2),y=View::coord(v*8+4-H/2);
+        float s=a.tx*x+a.ty*y;
+        float div=1+a.tx*a.x+a.ty*a.y+a.r*(a.ty*x-a.tx*y)+s*s;
+        float gain=1/div,dot=gain*s,q=dot*a.r;
+        float dx=a.x-a.r*y+x*dot,dy=a.y+a.r*x+y*dot;
+        int n=View::nearest((dx+q*dy)*ew),m=View::nearest((dy-q*dx)*ew);
+        int x0=u-(n>>1),y0=v-(m>>1);
+        return {x0,y0,x0+n,y0+m};
+    }
     template<int radius,int radius2>
     static int score(const Eighth& prev,const Eighth& next,View::Twist a){
         int sum=0;
         for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++){
             if(i*i+j*j>radius2)continue;
-            int u=ew/2+i*(ew/25),v=eh/2+j*(ew/25);
-            float x=View::coord(u*8+4-W/2),y=View::coord(v*8+4-H/2);
-            float s=a.tx*x+a.ty*y;
-            float div=1+a.tx*a.x+a.ty*a.y+a.r*(a.ty*x-a.tx*y)+s*s;
-            float gain=1/div,dot=gain*s,q=dot*a.r;
-            float dx=a.x-a.r*y+x*dot,dy=a.y+a.r*x+y*dot;
-            int n=View::nearest((dx+q*dy)*ew),m=View::nearest((dy-q*dx)*ew);
-            int x0=u-(n>>1),y0=v-(m>>1);
-            if(unsigned(x0)>=ew || unsigned(x0+n)>=ew || unsigned(y0)>=eh || unsigned(y0+m)>=eh)sum+=24;
-            else sum+=low(32,diff(prev.row(y0)[x0],next.row(y0+m)[x0+n]));
+            auto p=sample(a,i,j);
+            if(!p.visible())sum+=24;
+            else sum+=low(32,diff(prev.row(p.y)[p.x],next.row(p.v)[p.u]));
         }
         return sum;
     }

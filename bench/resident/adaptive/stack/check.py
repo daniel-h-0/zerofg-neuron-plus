@@ -14,7 +14,7 @@ ROOT = HERE.parents[3]
 SR = Path(os.environ.get("ZEROSR", ROOT.parent / "ZeroSR")).resolve()
 ADAPTER = SR / "neuron_motion.cpp"
 if not ADAPTER.is_file():
-    raise SystemExit("Set ZEROSR to a ZeroSR checkout with the mode 66 pair adapter.")
+    raise SystemExit("Set ZEROSR to a ZeroSR checkout with the mode 68 pair adapter.")
 
 
 def build(src, exe, *flags):
@@ -116,13 +116,13 @@ def exercise(d, mode):
                     accepted += 1
         finally:
             src.unlink(missing_ok=True)
-    expected = {60: (34, 2), 61: (36, 0), 62: (48, 0), 63: (48, 0), 64: (48, 0), 65: (48, 0), 66: (48, 0)}[mode]
+    expected = {60: (34, 2), 61: (36, 0), **{i: (48, 0) for i in range(62, 69)}}[mode]
     require((accepted, refused) == expected, "incomplete schedule matrix")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", type=int, choices=(60, 61, 62, 63, 64, 65, 66), default=60)
+    parser.add_argument("--mode", type=int, choices=range(60, 69), default=60)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="pair-check-") as scratch:
         exercise(Path(scratch), args.mode)

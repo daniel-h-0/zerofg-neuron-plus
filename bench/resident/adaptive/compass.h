@@ -182,8 +182,124 @@ struct Compass {
             if(q<best.cost)best={q,z};
         }
     }
+    // A 1/8-scale integer score can overlook the correct peak in a
+    // rolling turn. Keep the other peaks from that same search. Only
+    // if the later attempts fail, rank them by subpixel agreement in
+    // the center and send just one through the full validation.
+    struct Reserve {
+        struct Candidate { Bank z; float score; };
+        Candidate secondary[keep];
+        int count=0;
+        const Turn* turn=nullptr;
+        static void rate(void* ptr,int n,int){
+            auto& c=*static_cast<Reserve*>(ptr);
+            auto& t=*c.turn;
+            auto& r=c.secondary[n];
+            auto a=r.z.axes();
+            float loss=0,mass=0;
+            for(int y=-4;y<4;y++)for(int x=-4;x<4;x++){
+                float u=(x+.5f)/40,v=(y+.5f)/40;
+                auto d=a.at(u,v);
+                float dx=d.u*(ew*.5f),dy=d.v*(ew*.5f);
+                float i=(ew-1)*.5f+u*(ew*.5f),j=(eh-1)*.5f+v*(ew*.5f);
+                if(!(Bank::mag(dx)<i && Bank::mag(dy)<j && Bank::mag(dx)<ew-1-i && Bank::mag(dy)<eh-1-j)){
+                    mass+=1;loss+=32;continue;
+                }
+                auto l=Bank::fetch(t.a,i-dx,j-dy),m=Bank::fetch(t.b,i+dx,j+dy);
+                float w=1/(1+(l.dx*l.dx+l.dy*l.dy+m.dx*m.dx+m.dy*m.dy)*(1.f/1024));
+                loss+=w*Bank::mag(l.value-m.value);mass+=w;
+            }
+            r.score+=loss/mass;
+        }
+        template<class Run>
+        int recover(const Turn& t,const Job& j,View& out,Run run,Bank::Stencil* edges){
+            if(!count)return 0;
+            turn=&t;
+            int rc=run(rate,this,count);
+            turn=nullptr;
+            if(rc)return rc;
+            auto best=secondary[0];
+            for(int i=1;i<count;i++)if(secondary[i].score<best.score)best=secondary[i];
+            View v;
+            if((rc=best.z.fit(j,run,v,t.levels,0,true,false,edges)))return rc;
+            if(v.valid && Project{v}.strong())out=v;
+            return 0;
+        }
+    };
+
+    // When roll dominates, a change in pitch can move the horizon
+    // even though the center hardly moves. Try a small radius and
+    // large curvature, then validate the winner over the image.
+    // A reversal of all three rotation axes exchanges the two
+    // footprints. Evaluate both directions using a single table entry.
+    struct Horizon {
+        struct Tap { uint8_t x,y,u,v; };
+        static constexpr int sites=69;
+        struct Row {
+            Tap taps[sites]{};
+            int n=0;
+            constexpr void compute(Bank b){
+                static_assert(ew<=256 && eh<=256);
+                for(int j=-4;j<=4;j++)for(int i=-4;i<=4;i++){
+                    if(i*i+j*j>20)continue;
+                    auto p=Bank::sample(b.axes(),i,j);
+                    if(p.visible())taps[n++]={uint8_t(p.x),uint8_t(p.y),uint8_t(p.u),uint8_t(p.v)};
+                }
+            }
+        };
+        static constexpr int radii=5,per=13*radii;
+        static constexpr Bank guess(int d,int pos){
+            int r=pos/radii-6,k=pos%radii;
+            float a=(k>=3?22:1<<(2*k))*(W/1280.f);
+            constexpr float dir[16]={
+                 1, .9238795f, .70710678f, .38268343f,0,-.38268343f,-.70710678f,-.9238795f,
+                -1,-.9238795f,-.70710678f,-.38268343f,0, .38268343f, .70710678f, .9238795f
+            };
+            int i=2*d+(k==4);
+            return {a*dir[i],a*dir[(i+12)&15],r*(W/16.f),192.f};
+        }
+        struct Data {
+            Row rows[per]{};
+            constexpr Data(int d){for(int i=0;i<per;i++)rows[i].compute(guess(d,i));}
+        };
+        const Turn& turn;
+        Choice sample[4]{};
+        static void grade(void* ptr,int slot,int){
+            static constexpr Data east(0),ne(1),north(2),nw(3);
+            static constexpr const Data* tables[]={&east,&ne,&north,&nw};
+            auto& h=*static_cast<Horizon*>(ptr);auto& best=h.sample[slot];
+            const auto& a=h.turn.a.y;const auto& b=h.turn.b.y;
+            for(int r=0;r<per;r++){
+                auto z=guess(slot,r);
+                if(z.momentum()>.18f)continue;
+                auto& p=tables[slot]->rows[r];
+                int f=24*(sites-p.n),g=f;
+                for(int i=0;i<p.n;i++){
+                    auto t=p.taps[i];int x=128+t.x,u=128+t.u;
+                    f+=low(32,diff(a[t.y][x],b[t.v][u]));
+                    g+=low(32,diff(b[t.y][x],a[t.v][u]));
+                }
+                if(f<best.cost)best={f,z};
+                if(g<best.cost)best={g,{-z.x,-z.y,-z.r,z.k}};
+            }
+        }
+        template<class Run>
+        int recover(const Job& j,View& out,Run run,Bank::Stencil* edges){
+            int rc=run(grade,this,4);
+            if(rc)return rc;
+            auto best=sample[0];
+            for(auto q:sample)if(q.cost<best.cost)best=q;
+            int still=Bank::score<4,20>(turn.a,turn.b,Bank{}.axes());
+            if(20*best.cost>=17*still || best.cost>=1580)return 0;
+            View v;
+            if((rc=best.z.fit(j,run,v,turn.levels,0,true,false,edges)))return rc;
+            if(v.valid && Project{v}.strong())out=v;
+            return 0;
+        }
+    };
     template<bool spread=false,class Run>
-    static int attempt(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr){
+    static int attempt(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr,Reserve* spare=nullptr){
+        if(spare)spare->count=0;
         Compass c{turn.a,turn.b};
         int rc=run(measure<spread>,&c,groups);if(rc)return rc;
         for(int n=0;n<keep;n++){
@@ -200,11 +316,19 @@ struct Compass {
         }
         if((rc=run(grade<spread>,&c,keep)))return rc;
         Choice q;
-        for(auto& x:c.choice)if(x.cost<q.cost)q=x;
+        int picked=-1;
+        for(int n=0;n<keep;n++)if(c.choice[n].cost<q.cost){q=c.choice[n];picked=n;}
         if(q.cost>=(spread?1100:1<<28))return 0;
         View v;
         if((rc=q.z.fit(j,run,v,turn.levels,0,true,false,edges)))return rc;
         if(!spread || (v.valid && Project{v}.strong()))Bank::consider(target,v);
+        if(!spread && spare && !v.valid && j.mode>=67){
+            for(int n=0;n<keep;n++){
+                auto& d=c.choice[n];
+                if(d.cost>=1<<28 || n==picked)continue;
+                spare->secondary[spare->count++]={d.z,c.best[n].value*(1.f/128)};
+            }
+        }
         return 0;
     }
 };

@@ -185,8 +185,8 @@ bool read_file(const char* path,void* p,size_t n){
     bool ok=fread(p,1,n,f)==n && fgetc(f)==EOF && !ferror(f);
     return !fclose(f) && ok;
 }
-bool write_file(const char* path,const void* p,size_t n){
-    FILE* f=fopen(path,"wb");
+bool write_file(const char* path,const void* p,size_t n,bool create=false){
+    FILE* f=fopen(path,create?"wbx":"wb");
     if(!f)return false;
     bool ok=fwrite(p,1,n,f)==n && !ferror(f);
     return !fclose(f) && ok;
@@ -205,8 +205,13 @@ unsigned number(const char* p,unsigned maximum){
 
 extern "C" int main(int argc,char** argv){
     using namespace neuron_pair;
+#ifdef __hexagon__
     if(argc!=7){
         printf("usage: pair input.bin checksums.bin record.bin FACTOR MODE PASSES\n");
+#else
+    if(argc!=7 && argc!=8){
+        printf("usage: pair input.bin checksums.bin record.bin FACTOR MODE PASSES [generated.rgba]\n");
+#endif
         return 1;
     }
     int factor=int(number(argv[4],4)),mode=int(number(argv[5],latest_mode));
@@ -296,6 +301,9 @@ extern "C" int main(int argc,char** argv){
             return 16;
         }
     }
+    // Host scorer only. At this point both paths rendered the same
+    // pixels and every estimate returned the same real-pair record.
+    if(argc==8 && !write_file(argv[7],all+128,size,true))return 17;
 #endif
     if(!write_file(argv[3],&kept,sizeof kept))return 12;
     delete plans;

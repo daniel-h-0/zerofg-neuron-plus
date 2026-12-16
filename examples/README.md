@@ -8,6 +8,8 @@ The desktop example runs the scalar C++ renderer on a 48-pixel skyline pan behin
 
 [Grid measurements](clip_quality.md#grid-measurements) locate the worst sampled 32 × 32 region and measure changes in brightness error over space and time. [Compare adjacent runs](clip_quality.md#compare-adjacent-runs) checks whether the shared mode produced the same scores in both. Try the [offline patch viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) without a recording.
 
+[Midpoint measurements](clip_quality.md#midpoint-baselines) compare ×2 output with holding the first image, using the next one and blending the two. The [camera viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-68-gallery/Neuron-Turns-68.html) includes cases where a simple blend wins in a local region.
+
 ## Build and run
 
 From the repository root on Linux or WSL, use a C++17 compiler.

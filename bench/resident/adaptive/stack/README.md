@@ -4,6 +4,46 @@
 
 Neuron+ can export motion once per real frame pair, before it draws any intermediate frames. ZeroSR uses the record to initialize its own search. The timing tests measure when the record becomes available inside the estimator. Live transfer to a second processor remains untested.
 
+## Camera rolls at 720p
+
+[Per-phase CSV](rolls-68.csv) · [Scorer](rolls.py) · [ZeroSR results](https://github.com/daniel-h-0/ZeroSR/blob/70adffdccdafbe4a72a6a3db39e9bf0c3f5519b1/tools/diagnostics/HISTORY.md#modes-66-to-68) · [OpenMW comparisons](../../../../docs/progress/turns/README.md)
+
+The desktop replay used 46 fixed indices in each of two suites. These 92 cases are a subset of the 924 available rotations. Every turn has a known focal length and rotates at constant angular speed. The grid covers eleven fields of view from 35° to 172°. The second suite samples deterministic random orientations. The renderer sees only the two input images. The scorer constructs intermediate reference images independently along the shorter rotation arc.
+
+| 92 rotations, 172 generated images per mode | Mode 66 | Mode 67 | Mode 68 |
+|---|---:|---:|---:|
+| Camera / local / reset records | 87 / 1 / 4 | 92 / 0 / 0 | 92 / 0 / 0 |
+| Mean absolute RGB error | 5.13444 | 3.07001 | 3.07001 |
+| Left and right outer eighths | 5.52862 | 3.51455 | 3.51455 |
+| Pixels off by ≥64 in any channel | 2,020,433 | 427,982 | 427,982 |
+| Both endpoints visible | 3.89596 | 2.70447 | 2.70447 |
+| One endpoint visible | 8.76810 | 2.80945 | 2.80945 |
+| Neither endpoint visible | 27.84979 | 26.78781 | 26.78781 |
+
+Mode 67 lowered the mean error on 24 images and raised it on four. The remaining 144 images matched. Mode 68 reproduced all 172 mode 67 images and all 92 records. Grid case 24 accounts for a large part of the gain. A 32.66° roll at an 85° field of view triggered a reset in mode 66. Mode 67 recovered the turn and lowered midpoint error from 47.435 to 6.164. Excluding all three phases of that case, mean error fell from 4.399 to 3.022. The largest regression was 0.00035 levels on random case 32, phase 1. This sample measures controlled rotation, with no independently moving objects or real game UI.
+
+Each factor uses every interior phase. Each image counts once. Count motion records once per case, since the CSV repeats them for each phase. For a visibility group, divide its total absolute RGB sum by three times its pixel count. When neither input sees the ray, the renderer has no direct sample for that region. The endpoint errors are in 720p pixels. An empty field indicates missing guidance.
+
+### Reproduce the 92 rotations
+
+Use this directory with a sibling [ZeroSR checkout](https://github.com/daniel-h-0/ZeroSR/blob/70adffdccdafbe4a72a6a3db39e9bf0c3f5519b1/tools/diagnostics/stack_check.py). The recorded run used Clang 18.1.3, Linux x86-64, NumPy 2.3.0 and the Neuron+ sources at `mode-68-gallery`. Host executable SHA-256 was `da62a452c367a2364c51f886204616d83659060628fdede6918ea65baff91137`. Compiler and CPU differences can affect floating-point results.
+
+```bash
+set -e
+out=$(mktemp -d)
+export ZEROSR="${ZEROSR:-../../../../../ZeroSR}"
+clang++-18 -std=c++17 -O3 -march=native -ffp-contract=on -pthread -Wall -Wextra -Werror \
+  -I"$ZEROSR" -I../../../.. profile.cpp -o "$out/profile"
+python3 -B -m unittest test_rolls test_turns
+ids=(0 1 2 3 8 10 14 18 24 32 45 54 69 74 85 95 97 107 112 119 122 126 130 131 132 154 160 180 202 208 211 242 245 258 260 272 290 321 333 349 353 364 370 381 390 395)
+for suite in grid random; do
+  OPENBLAS_NUM_THREADS=1 python3 -B rolls.py "$out/profile" "$out/$suite.csv" \
+    --suite "$suite" --modes 66 67 68 --case "${ids[@]}"
+done
+```
+
+Omit `--case` and its indices for the full suite. Use `--factor 4` to override the rotating schedule. The host profiler accepts an optional new output path after the repeat count. It writes RGBA8 phases after the schedule and record checks. The scorer retains the CSV and uses temporary files for one case at a time. These tests provide no device timings.
+
 ## Mode 66 export
 
 Mode 66 changes how Neuron+ draws an intermediate frame after motion export. Run `python3 -B check.py --mode 66` with the updated ZeroSR adapter and the environment below. GCC and Clang 18 each accepted all 48 combinations and reproduced the [eight expected records](fixtures-63.csv). This checks the desktop handoff. The [generated frames](../../../../docs/progress/seams/README.md) can still change.
@@ -44,9 +84,11 @@ At ×4 the producer still had 9.47 million cycles of work after the cache clean.
 
 ## Host verification
 
-Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. For mode 66 use the [Arena 0.9.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.9.0/neuron_motion.cpp). For mode 65 use the headers from this tree and the [Arena 0.7.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/neuron_motion.cpp). Older adapters accept fewer modes.
+Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. For modes 67 and 68 use [the updated adapter](https://github.com/daniel-h-0/ZeroSR/blob/70adffdccdafbe4a72a6a3db39e9bf0c3f5519b1/neuron_motion.cpp). For mode 66 use the [Arena 0.9.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.9.0/neuron_motion.cpp). For mode 65 use the headers from this tree and the [Arena 0.7.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/neuron_motion.cpp). Older adapters accept fewer modes.
 
 ```sh
+python3 -B check.py --mode 68
+python3 -B check.py --mode 67
 python3 -B check.py --mode 66
 python3 -B check.py --mode 65
 python3 -B check.py --mode 64
@@ -60,6 +102,7 @@ python3 -B check.py --mode 60
 
 | Estimator | Inputs | Expected outcomes |
 |---|---:|---|
+| [Modes 67 and 68](fixtures-63.csv) | 8 each | 48 accepted per mode and compiler, same eight hashes as mode 66 with GCC and Clang |
 | [Mode 66](fixtures-63.csv) | 8 | 48 accepted, same eight hashes as mode 65 with GCC and Clang |
 | [Mode 65](fixtures-63.csv) | 8 | 48 accepted, same eight hashes as mode 64 with GCC and Clang |
 | [Mode 64](fixtures-63.csv) | 8 | 48 accepted, same eight hashes as mode 63 with GCC and Clang |

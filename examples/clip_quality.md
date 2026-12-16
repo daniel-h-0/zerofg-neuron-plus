@@ -16,7 +16,7 @@ python3 -B examples/clip_quality.py record build/footage input.rgba build/test.j
 python3 -B examples/clip_quality.py verify build/footage input.rgba build/test.json --gap 4 --frames 20
 ```
 
-The default compares 63 with 64. `--candidate N` selects N−1 and N for N from 44 through 66. For 1080p, compile a separate binary with `-DRESIDENT_HEIGHT=1080` and add `--height 1080` to both commands. The script never modifies the source file. It holds both comparison windows in memory, so use short windows at 1080p.
+The default compares 63 with 64. `--candidate N` selects N−1 and N for N from 44 through 68. For 1080p, compile a separate binary with `-DRESIDENT_HEIGHT=1080` and add `--height 1080` to both commands. The script never modifies the source file. It holds both comparison windows in memory, so use short windows at 1080p.
 
 ### Frame order
 
@@ -38,6 +38,22 @@ The receipt identifies the input prefix including the closing endpoint, the exec
 * `rgb` is the mean absolute channel error out of 255 across **generated frames only**. `b64` is the percentage of generated pixels where any channel is off by at least 64.
 * `changed` counts generated frames with any RGB difference between modes. `pixels` counts differing pixel positions across those frames.
 * `sha256` and `reference` cover all displayed RGB frames in order, including real frames. `input_sha256` covers the required RGBA source prefix. These hashes have different inputs from the [gallery stream hashes](../docs/progress/measurements.json).
+
+## Midpoint baselines
+
+Use [clip_midpoints.py](clip_midpoints.py) for a gap of two. The renderer needs no computer vision library. The measurement step uses NumPy and OpenCV with `calcOpticalFlowPyrLK`. Run the [tests](test_clip_midpoints.py) in the same environment.
+
+```sh
+python3 -B examples/clip_quality.py record build/footage input.rgba build/mid.json --gap 2 --frames 23 --candidate 68 --trace
+python3 -B examples/clip_quality.py verify build/footage input.rgba build/mid.json --gap 2 --frames 23 --candidate 68
+python3 -B examples/clip_midpoints.py input.rgba build/mid.json
+```
+
+For a 23-frame window, the renderer sees frames 0, 2, …, 22. The eleven hidden frames supply the references. `frame` in each output row is the first real endpoint. Add one to get the hidden frame. The scorer checks the source prefix against the trace, including the closing endpoint after an even display count. A longer recording may follow. Use `verify` to independently regenerate the scores from the executable.
+
+`abs_hold`, `abs_next` and `abs_blend` sum absolute RGB errors for the first image, the second image and their half blend rounded up. Divide by three times the image area to compare with `mae_before` and `mae_after`. The severe counts include each pixel once if any RGB channel is off by at least 64. Keep every pair, including repeated endpoints, uncertain motion and cuts.
+
+The tracker samples 576 sites in 640 × 360 grayscale images. It checks tracking in both directions using only the endpoints. Motion is reported in pixels at width 1280 over the entire pair interval. Fewer than 144 reliable tracks or fewer than six covered regions yields `uncertain`. Coherence and speed describe apparent image motion. Neither controls the worker. See [examples with known references](../docs/progress/turns/README.md).
 
 ## Grid measurements
 

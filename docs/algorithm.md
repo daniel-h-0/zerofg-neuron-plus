@@ -185,6 +185,18 @@ When a wide turn bends a straight edge, the ideal source coordinate can move con
 
 The [worker](../bench/resident/adaptive/pipeline.h) temporarily uses midpoint scratch space for a bit map of fixed edges during the search. The camera work finishes before the same memory is reused. The [shared motion record](../bench/resident/adaptive/stack/README.md#record-format) retains the same layout. A different fit can change the vectors. The sampling and restoration steps only change the generated pixels.
 
+### Mode 67 camera recovery
+
+A stationary HUD can hide the difference between two camera fits. A candidate can also appear better by moving difficult samples outside the frame. In [the camera selection step](../bench/resident/adaptive/pipeline.h), when a weak, inconsistent model would be replaced by a strong projection, compare both over the same visible sites away from fixed edges. [The overlap check](../bench/resident/adaptive/bank.h) requires at least 32 sites and over 10% less capped error.
+
+On a roll the center can barely move while the edges cover hundreds of pixels. The estimator can refit a strong rotation from its curvature and compare the actual projected endpoint positions. If earlier fits fail, [the search](../bench/resident/adaptive/compass.h) can retry a secondary peak and test wide rotations. A steep vertical turn with little overlap must pass two denser sampling grids. At a wide lens's rim, [the inverse mapping](../bench/resident/adaptive/view.h) can have multiple solutions. The fit rejects ambiguous or nearly singular samples. Forward rendering still follows the chosen rotation.
+
+### Mode 68 refinement
+
+[The camera fit](../bench/resident/adaptive/view.h) compares the residual at the current estimate with the residual at zero displacement. It reuses samples from iterations 2 and 3 on different grids. Both checks must show insufficient improvement before the fit stops. The general fit retains the search when the perspective terms are large. A failed fit leaves the other motion paths available.
+
+The [controlled turns](../bench/resident/adaptive/stack/README.md#camera-rolls-at-720p) and [OpenMW tests](progress/turns/README.md) compare outputs. Matching images on these inputs do not establish a speedup or rule out differences on other inputs.
+
 ### Mode 66 local motion
 
 Two overlapping grids estimate motion on 32-pixel tiles. A boundary in one grid often passes through the interior of a tile in the other grid. [Mode 66](../bench/resident/adaptive/stagger.h) favors the prediction that crosses that boundary. Its nominal weight is 52/64 on the first pixel, 36/64 on the second and 32/64 farther in. Both predictions have equal spatial weight at a crossing.
@@ -280,6 +292,8 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 64 | Varies fractional weights inside projected strips and checks short overlay edges. | Compare [OpenMW frames](progress/README.md#mode-64-on-openmw) and [all 32 grid offsets](progress/mode-64-study.md#tile-and-strip-boundaries). |
 | 65 | Checks a second grid on limited overlap and rejects duplicate fixed samples. | [Camera and overlay checks](#mode-65-camera-and-overlay-checks) |
 | 66 | Blends local motion at tile boundaries. | [Seam weights](#mode-66-local-motion) |
+| 67 | Compares shared visible sites and recovers difficult rotations. | [Camera recovery](#mode-67-camera-recovery) |
+| 68 | Stops unproductive refinements after two checks. | [Refinement](#mode-68-refinement) |
 
 ## 1080p memory schedule
 

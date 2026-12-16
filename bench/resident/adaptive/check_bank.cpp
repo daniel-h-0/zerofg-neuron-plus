@@ -27,7 +27,7 @@ struct LensTest {
     View::Model known()const{
         double d=std::tan(angle*.5),k=W*W/(4*f*f);
         View::Model m;
-        m.twist=true;
+        m.twist=true;m.rim=k>145;
         m.p[0]=float(2*f*ay*d);
         m.p[1]=float(-2*f*ax*d);
         m.p[3]=float(W*az*d);
@@ -36,10 +36,32 @@ struct LensTest {
         m.rotation.chord(float(d*d));
         return m;
     }
+    // Given a known visible correspondence, factor its root out
+    // of the midpoint equation in double precision. Check whether
+    // either remaining root also puts both ends on screen.
+    bool ambiguous(double x,double y,double bx,double by,double depth)const{
+        double u=(x+bx)/W,v=(y+by)/W,h=(f-depth)/(f+depth);
+        double d=std::tan(.5*angle),k=W*W/(4*f*f);
+        double dx=2*f*ay*d/W,dy=-2*f*ax*d/W,r=az*d;
+        double s=k*(u*dx+v*dy),w=r*k*(dy*u-dx*v);
+        double z=1+k*(dx*dx+dy*dy)+w,t=r*r-w;
+        assert(std::abs(s+z*h+h*h*(t*h-s))<1e-9);
+        if(std::abs(z-2*s*h+3*t*h*h)<.0201)return true;
+        double b=t*h-s,c=b*h+z,disc=b*b-4*t*c;
+        if(disc<0 || t<=0)return false;
+        for(double sign:{1.,-1.}){
+            double q=(sign*std::sqrt(disc)-b)/(2*t);
+            if(std::abs(q)>=1)continue;
+            double l=dx-v*r-u*q,m=dy+u*r-v*q,a=r*q,div=1+a*a;
+            if(std::abs(u)+std::abs((l-a*m)/div)<1 &&
+               std::abs(v)+std::abs((m+a*l)/div)<double(H)/W)return true;
+        }
+        return false;
+    }
     void check()const{
         auto m=known();
         double peak=0,center=0;
-        int n=0,off=0;
+        int n=0,off=0,skipped=0,ends=0;
         for(int y=-H/2+8;y<H/2;y+=16)for(int x=-W/2+8;x<W/2;x+=16){
             Project::Step step(View::coord(x),View::coord(y),m);
             for(double t:{-1.,-.75,-2./3,-.5,-.25,.25,.5,2./3,.75}){
@@ -57,17 +79,25 @@ struct LensTest {
                 if(t==-1){
                     float a,bv;
                     View::symmetric(m,float((x+bx)/W),float((y+by)/W),a,bv);
+                    ++ends;
+                    if(m.rim && ambiguous(x,y,bx,by,b.z)){
+                        assert(a==4*W && bv==4*W);
+                        ++skipped;
+                        continue;
+                    }
                     center=std::max({center,std::abs(a-(x-bx)),std::abs(bv-(y-by))});
                 }
                 n++;
             }
         }
         assert(n>1000 && peak<.04 && center<.02);
+        assert(skipped*50<ends);
+        if(m.rim && angle>.7)assert(skipped>0);
         if(f<=W/24. && angle>.7)assert(off>100);
     }
 };
 void math(){
-    for(double f:{1.2*W,.38*W,.13*W,.055*W,W/24.})for(double a:{.09,-.28,.48}){
+    for(double f:{1.2*W,.38*W,.13*W,.055*W,W/24.,W/32.})for(double a:{.09,-.28,.48}){
         LensTest{f,a,.36,-.48,.8}.check();
         LensTest{f,-a,.48,.64,-.6}.check();
     }
@@ -77,6 +107,7 @@ void math(){
     LensTest{W/24.,.802,.48,.64,-.6}.check();
     double z=-.72168,d=std::sqrt(1-z*z),p=4.82842;
     LensTest{W/24.,.802,d*std::sin(p),d*std::cos(p),z}.check();
+    LensTest{W/32.,.802,d*std::sin(p),d*std::cos(p),z}.check();
 }
 using Bytes=std::vector<uint8_t>;
 void paint(const LensTest& scene,Bytes& a,double t,double scale=1){
@@ -146,6 +177,42 @@ void proposals(Turn& t,const Job& j){
         assert(rc==73 && calls==stop && !v.valid);
     }
 }
+void horizon(Turn& turn,const Job& j){
+    using Grid=Compass::Horizon;
+    Grid h{turn};
+    auto trap=[](auto,void*,int){return 75;};
+    View v;
+    assert(h.recover(j,v,trap,nullptr)==75 && !v.valid);
+    Compass::Reserve optional;
+    assert(!optional.recover(turn,j,v,trap,nullptr));
+    optional.count=1;
+    assert(optional.recover(turn,j,v,trap,nullptr)==75 && !optional.turn && !v.valid);
+    for(int slot=3;slot>=0;slot--){
+        Grid::grade(&h,slot,0);
+        const auto& q=h.sample[slot];
+        Bank reverse{-q.z.x,-q.z.y,-q.z.r,q.z.k};
+        int forward=Bank::score<4,20>(turn.a,turn.b,q.z.axes());
+        int backward=Bank::score<4,20>(turn.b,turn.a,reverse.axes());
+        assert(forward==backward);
+        // A compiler may contract a product at runtime even when
+        // its constant evaluator rounds the two operations apart.
+        assert(diff(forward,q.cost)<=32);
+        for(int i=0;i<Grid::per;i++){
+            Grid::Row r;
+            auto bank=Grid::guess(slot,i);
+            r.compute(bank);
+            assert(r.n>=0 && r.n<=Grid::sites);
+            int sum=24*(Grid::sites-r.n);
+            for(int n=0;n<r.n;n++){
+                auto p=r.taps[n];
+                assert(p.x<ew && p.y<eh && p.u<ew && p.v<eh);
+                sum+=low(32,diff(turn.a.row(p.y)[p.x],turn.b.row(p.v)[p.u]));
+            }
+            assert((sum==Bank::score<4,20>(turn.a,turn.b,bank.axes())));
+        }
+    }
+}
+
 void solve(LensTest scene,int mode){
     auto state=std::make_unique<State>();
     auto levels=std::make_unique<Eighth[]>(2);
@@ -159,6 +226,7 @@ void solve(LensTest scene,int mode){
         if(mode>=63){
             Turn t(w.levels,j.src&1);
             proposals(t,j);
+            if(mode>=67)horizon(t,j);
         }
         long long error=0,hold=0;
         for(int y=H/6;y<5*H/6;y++)for(int x=W/5;x<4*W/5;x++){
@@ -411,8 +479,29 @@ void constrain(){
         assert(!Bank::constrain(j,v,trial,w.levels,trap,nullptr) && !trial.valid);
     }
 }
+
+// A correct displacement can land between the integer grid samples.
+// Abort only when loss remains high on both of the last two lattices.
+void test_progress(){
+    auto s=std::make_unique<State>();
+    Job j{s.get(),nullptr,nullptr,nullptr,0,68,2,false};
+    for(int a=0;a<2;a++)for(int y=0;y<qh;y++)for(int x=0;x<qw;x++)
+        s->g[a].y[y][edge+x]=uint8_t((x-2*a)*71+y*31);
+    for(int wrong=0;wrong<4;wrong++){
+        View::Model m;
+        View::Batch b{j,m};
+        for(int k=2;k<=3;k++){
+            b.k=k;
+            m.p[0]=wrong&(1<<(k-2))?-8:8;
+            for(int t=View::jobs;t-->0;)View::Batch::improve<true>(&b,t,0);
+            if(k==2)assert(!b.stalled());
+        }
+        assert(b.stalled()==(wrong==3));
+    }
+}
 } // namespace
 int main(){
+    test_progress();
     {
         auto state=std::make_unique<State>();
         auto mask=std::make_unique<fixed::Overlay>();
@@ -424,8 +513,21 @@ int main(){
     shallow();
     narrow();
     constrain();
+    // A trial that wins by ignoring more sites has no advantage
+    // when compared over the common set.
+    {
+        Job j{};
+        View::Model a,b;
+        Bank::Overlap score{j,a,b,nullptr};
+        score.part[0]={100,89,31};
+        assert(!score.better());
+        score.part[1]={0,0,1};
+        assert(score.better());
+        score.part[2]={0,1,20};
+        assert(!score.better());
+    }
     for(double scale:{1.,1.010,1.020})relaxed(scale);
-    for(int mode:{62,63,64,65}){
+    for(int mode:{62,63,64,65,67,68}){
         solve(LensTest{.38*W,.22,.36,-.48,.8},mode);
         solve(LensTest{.052*W,.11,.36,-.48,.8},mode);
     }

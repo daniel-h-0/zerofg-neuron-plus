@@ -1,5 +1,7 @@
 # OpenMW frame comparisons
 
+[**Modes 66 to 68 on OpenMW**](turns/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-68-gallery/Neuron-Turns-68.html) · [Compare midpoint baselines](../../examples/clip_quality.md#midpoint-baselines)
+
 [**32 × 32 patch errors**](grid/README.md) · [Offline patch viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) · [Replay commands](../../examples/clip_quality.md#grid-measurements)
 
 [**Modes 65 and 66**](seams/README.md) · [Download the mode 66 comparison](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-66-gallery/Neuron-Mode-66.html)

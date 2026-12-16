@@ -16,7 +16,7 @@ else:
 
 
 # Maximum camera shape supported on each side of a camera comparison.
-CAMERAS = {58: (3, 4), 60: (4, 5), 63: (5, 5), 64: (5, 5), 65: (5, 5), 66: (5, 5)}
+CAMERAS = {58: (3, 4), 60: (4, 5), **{i: (5, 5) for i in range(63, 69)}}
 FIELDS = ("frame gap phase mode cut sheets stripes valid guide projected shape ratio relative radius "
           "tx ty scale roll qx qy bx by abs sq edge center large changed scroll scroll_x scroll_y "
           "coats translation").split()
@@ -68,7 +68,7 @@ def read(receipt):
     require(trace is not None, "use record --trace for every comparison")
     height, gap, count, candidate = (settings[k] for k in ("height", "gap", "frames", "candidate"))
     require(settings["schema"] == 1 and height in (720, 1080) and gap in (2, 3, 4)
-            and gap < count <= 37 and 44 <= candidate <= 66, "invalid clip settings")
+            and gap < count <= 37 and 44 <= candidate <= 68, "invalid clip settings")
     for key in ("renderer", "input_sha256"):
         value = settings[key]
         require(len(value) == 64 and set(value) <= set("0123456789abcdef"), key)

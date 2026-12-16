@@ -448,7 +448,19 @@ static bool peaks(Eighth* levels,FILE* out){
 }
 
 static bool compass_check(Eighth* levels,FILE* out){
-    return peaks<false>(levels,out) && peaks<true>(levels,out);
+    if(!peaks<false>(levels,out) || !peaks<true>(levels,out))return false;
+    // Each worker handles one angular sector and its reverse. Check
+    // the selected score again without the table. Runtime contraction
+    // may move a nearest-neighbor sample by one address.
+    Turn turn(levels,0);
+    Compass::Horizon ring{turn};
+    for(int i=4;i-->0;){
+        Compass::Horizon::grade(&ring,i,0);
+        auto q=ring.sample[i];
+        int cost=Bank::score<4,20>(turn.a,turn.b,q.z.axes());
+        if(diff(cost,q.cost)>32 || q.z.momentum()>.18f)return false;
+    }
+    return true;
 }
 
 static uint32_t ramp_hash(Job& j,int mode,int n,bool arbitrary){

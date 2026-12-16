@@ -13,25 +13,64 @@ struct View {
     struct Twist {
         float x,y,r,tx,ty;
         struct Point {float u,v,h,inv;};
-        Point at(float a,float b)const{
+        Point offsets(float a,float b,float h)const{
+            float d=r*h,inv=1.f/(1+d*d);
+            float u=x-b*r-a*h,v=y+a*r-b*h;
+            return {(u-d*v)*inv,(v+d*u)*inv,h,inv};
+        }
+        // The midpoint map can fold at the rim of a very wide view.
+        // A negative derivative does not disprove a match. Count
+        // visible solutions, rejecting ambiguous or singular samples.
+        // Only the fit needs this inverse. Rendering goes forward.
+        Point folded(float a,float b,float s,float z,float t)const{
+            auto value=[&](float h){return (s+z*h)+h*h*(t*h-s);};
+            Point none{4,4,0,0},result=none;
+            float knots[4]={-1,1};
+            int n=1;
+            // F(-1)<0<F(1). For z>=0 the quotient F/(1-h*h)
+            // is monotone. Otherwise split F at its extrema.
+            if(z<0){
+                float d=__builtin_sqrtf(s*s-3*t*z);
+                float p=(s-d)/(3*t),q=(s+d)/(3*t);
+                if(p>-1)knots[n++]=p;
+                if(q<1)knots[n++]=q;
+                knots[n]=1;
+            }
+            for(int i=0;i<n;i++){
+                float l=knots[i],u=knots[i+1];
+                float fl=value(l),fu=value(u);
+                if((fl>0 && fu>0) || (fl<0 && fu<0))continue;
+                for(int j=0;j<23;j++){
+                    float h=(l+u)*.5f;
+                    if((fl<fu)==(value(h)<0))l=h;
+                    else u=h;
+                }
+                float h=(l+u)*.5f;
+                Point p=offsets(a,b,h);
+                if(absf(a)+absf(p.u)>1 || absf(b)+absf(p.v)>float(H)/W)continue;
+                if(result.inv || absf(z-2*s*h+3*t*h*h)<.02f)return none;
+                result=p;
+            }
+            return result;
+        }
+        Point at(float a,float b,bool rim=false)const{
             float s=a*tx+b*ty;
             float w=r*(a*ty-b*tx);
             float z=1+x*tx+y*ty+w,t=r*r-w;
             // s + z*h - s*h*h + t*h*h*h = 0. Start near the
             // small root. Out-of-view rays need no extrapolation.
+            if(rim && z<.10f)return folded(a,b,s,z,t);
             float start=z+.90f*absf(s);
             float h=-s/(start>.10f?start:.10f);
             // A ray near the horizon can have a small derivative.
-            for(int i=0;i<(z<.30f?5:2);i++){
+            for(int i=0;i<(z<.30f?5:rim?3:2);i++){
                 float h2=h*h;
                 float den=z-2*s*h+3*t*h2;
                 if(!(den>.01f))return {4,4,0,0};
                 h-=((s+z*h)+h2*(t*h-s))/den;
             }
             if(!(absf(h)<1.f))return {4,4,0,0};
-            float d=r*h,inv=1.f/(1+d*d);
-            float u=x-b*r-a*h,v=y+a*r-b*h;
-            return {(u-d*v)*inv,(v+d*u)*inv,h,inv};
+            return offsets(a,b,h);
         }
     };
     // At a point (x,y) in units of a half-width from screen center,
@@ -50,7 +89,7 @@ struct View {
         Shape shape=General;
         float radius=0; // square of the angular scale for an equidistant view
         bool oblique=false;
-        bool twist=false;
+        bool twist=false,rim=false;
         Twist axes()const{return {p[0]/W,p[1]/W,p[3]/W,p[4]/W,p[5]/W};}
         // For a fixed-axis turn, travel along the axis scales with
         // tan(t * angle). The perpendicular component scales with the
@@ -180,7 +219,7 @@ struct View {
     bool valid=false,guide=false,continuity=false,translation=false,paired=false,partial=false;
     float ratio=1,relative=1;
     static float absf(float v){return __builtin_fabsf(v);}
-    static int nearest(float u){return int(u+(u>=0?.5f:-.5f));}
+    static constexpr int nearest(float u){return int(u+(u>=0?.5f:-.5f));}
     // Accumulate a symmetric normal matrix for the eight coefficients.
     struct Equations {
         float h[8][9]{};
@@ -267,7 +306,7 @@ struct View {
             return m.legal(false,high_curve);
         }
     };
-    static float coord(int x){return x*(2.f/W);}
+    static constexpr float coord(int x){return x*(2.f/W);}
     // Do not give static UI or featureless sky a vote in the initial
     // estimate. Test the resulting motion on both full luminance planes.
     static constexpr int jobs=4;
@@ -287,6 +326,7 @@ struct View {
         Chunk t[jobs]{};
         const uint8_t* fixed=nullptr;
         bool shifted=false;
+        bool tight=false;
         Equations& sum(){
             for(int i=1;i<jobs;i++)for(int y=0;y<8;y++)
                 for(int x=y;x<9;x++)t[0].e.h[y][x]+=t[i].e.h[y][x];
@@ -365,7 +405,12 @@ struct View {
                 if(t[i/2].trial[i%2]<t[pick/2].trial[pick%2])pick=i;
             q.p[q.shape==Model::Pitch?5:4]=bend(q,pick);
         }
-        static void adjust(void* ptr,int slot,int){
+        // A fit stalled on two different lattice phases is unlikely
+        // to recover. Compare the same robust loss at the fitted
+        // displacement and at rest, using samples already in flight.
+        // Reuse the two trial costs after the axial sweep.
+        template<bool measure>
+        static void improve(void* ptr,int slot,int){
             auto& r=*static_cast<Batch*>(ptr);
             auto& e=r.t[slot].e;
             e={};
@@ -373,6 +418,7 @@ struct View {
             auto& q=r.q;
             int k=r.k;
             auto& a=j.s->g[j.src&1];auto& b=j.s->g[(j.src+1)&1];
+            float excess=0;
             float scale=k==0?1.f/576:k==1?1.f/196:k==2?1.f/64:1.f/25;
             for(int i=2+k*3%step+slot*step;i<qh-2;i+=step*jobs)for(int x=2+k*5%step;x<qw-2;x+=step){
                 // Mix integer and half-cell centers to reduce phase bias.
@@ -385,6 +431,8 @@ struct View {
                 if(!inside(fx,fy,dx,dy))continue;
                 auto p=sample(a,fx-dx,fy-dy),other=sample(b,fx+dx,fy+dy);
                 float diff=p.value-other.value;
+                if constexpr(measure)
+                    excess+=cap(absf(diff))-.9f*cap(absf(float(a.row(i)[x]-b.row(i)[x])))-.125f;
                 float ux=(p.dx+other.dx)*.125f,uy=(p.dy+other.dy)*.125f,w=1/(1+scale*diff*diff);
                 if(q.shape==Model::Depth)e.add(ux,uy,px,py,diff,w,true);
                 else if(q.shape){
@@ -398,6 +446,15 @@ struct View {
                 }else if(r.coupled)e.add<6>(ux,uy,px,py,diff,w);
                 else e.add(ux,uy,px,py,diff,w);
             }
+            if constexpr(measure)r.t[slot].trial[k-2]=excess;
+        }
+        static void adjust(void* ptr,int slot,int thread){
+            improve<false>(ptr,slot,thread);
+        }
+        bool stalled()const{
+            float a=0,b=0;
+            for(const auto& c:t){a+=c.trial[0];b+=c.trial[1];}
+            return a>0 && b>0;
         }
         // At a truly screen-fixed edge, two nearby samples remain on
         // opposite sides of the same contrast interval in both images.
@@ -426,8 +483,9 @@ struct View {
             auto& j=batch.j;
             auto& a=j.s->g[j.src&1];
             auto& b=j.s->g[(j.src+1)&1];
-            int sy=batch.shifted?1:6,sx=batch.shifted?2:7;
-            for(int i=sy+slot*step;i<qh-1;i+=jobs*step)for(int x=sx;x<qw-1;x+=step){
+            int spacing=batch.tight?(step+1)/2:step;
+            int sy=batch.shifted?1:batch.tight?1+spacing/2:6,sx=sy+1;
+            for(int i=sy+slot*spacing;i<qh-1;i+=jobs*spacing)for(int x=sx;x<qw-1;x+=spacing){
                 float px=coord(x*4+2-W/2),py=coord(i*4+2-H/2);
                 float u,v;symmetric(batch.q,px,py,u,v);
                 if(!inside(x,i,u*.125f,v*.125f))continue;
@@ -722,7 +780,7 @@ struct View {
     // over most of the frame.
     static void symmetric(const Model& m,float x,float y,float& u,float& v){
         if(m.twist){
-            auto q=m.axes().at(x,y);
+            auto q=m.axes().at(x,y,m.rim);
             u=q.u*W;v=q.v*W;
             return;
         }
@@ -876,7 +934,9 @@ struct View {
                 b.select_bend();
             }
             b.k=k;
-            if((rc=run(Batch::adjust,&b,jobs)))return rc;
+            bool measure=j.mode>=68 && (k==2 || k==3);
+            if((rc=run(measure?Batch::improve<true>:Batch::adjust,&b,jobs)))return rc;
+            if(measure && k==3 && b.stalled())return 0;
             Model d;
             if(!(model.shape?b.sum().axial(d,model.shape==Model::Pitch):b.sum().solve(d,1.f)))return 0;
             float max=0;
@@ -1109,7 +1169,9 @@ struct View {
                     }
                 }
             }
-            if((rc=run(Batch::adjust,&b,jobs)))return rc;
+            bool measure=j.mode>=68 && (k==2 || k==3);
+            if((rc=run(measure?Batch::improve<true>:Batch::adjust,&b,jobs)))return rc;
+            if(measure && k==3 && b.stalled() && absf(p[4])+absf(p[5])<=.06f*W)return 0;
             Model d;
             if(model.shape==Model::Depth){
                 auto& eq=b.sum();
