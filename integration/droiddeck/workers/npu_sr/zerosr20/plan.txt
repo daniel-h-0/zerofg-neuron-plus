@@ -1,0 +1,7 @@
+conv y1 in8 3 1 16
+conv y2 y1 3 1 16
+conv y3 y2 3 1 16
+conv y4 y3 3 1 16
+conv y5 y4 3 1 16
+conv y6 y5 3 1 16
+out y6

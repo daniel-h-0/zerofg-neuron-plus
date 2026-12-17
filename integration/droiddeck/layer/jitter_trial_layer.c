@@ -1,0 +1,2275 @@
+/*
+ * VK_LAYER_THOR_jitter_trial: DroidDeck-level sub-pixel jitter injection trial for ZeroSR.
+ *
+ * Implements three switchable injection backends in one standalone Vulkan layer (Windows x64 + DroidDeck aarch64 glibc):
+ *   1. mode=viewport   — sub-pixel VkViewport.x/y shift (|j| < 0.5), Vulkan 1.0 core, pass + draw gated
+ *                        (handles both dynamic viewports and static pipeline viewports + DXVK secondary CBs).
+ *   2. mode=spirv      — SPIR-V vertex shader BuiltIn Position patcher reading a 64-bit BDA struct
+ *                        { jx_ndc, jy_ndc, w_guard, 0 } with bit-exact w != 1.0 perspective guard
+ *                        (zero descriptor/push-constant collisions; automatically spares fullscreen quads & 2D HUD).
+ *   3. mode=sampleloc  — VK_EXT_sample_locations at VK_SAMPLE_COUNT_1_BIT (desktop comparison baseline;
+ *                        cleanly refuses on Adreno/Turnip where sampleLocationSampleCounts omits 1_BIT).
+ *
+ * Settings: environment first, then JITTER_TRIAL_CONFIG file (reread every 0.5 s):
+ *   mode=viewport|spirv|sampleloc|off      env JITTER_TRIAL_MODE     (default viewport)
+ *   pattern=rgss4|halton8|diag2|fixed|off  env JITTER_TRIAL_PATTERN  (default rgss4)
+ *   fixed_x=4  fixed_y=-4                  (in 1/16 px steps, for pattern=fixed)
+ *   skip=swapchain,ldr,fullscreen,small    env JITTER_TRIAL_SKIP     (default swapchain,ldr,fullscreen,small)
+ *   require_depth=1                        env JITTER_TRIAL_REQ_DEPTH (default 1: pass must have depth attachment)
+ *   require_depth_state=1                  env JITTER_TRIAL_REQ_DSTATE (default 1: pipeline depthTest||depthWrite)
+ *   w_guard=1                              env JITTER_TRIAL_W_GUARD  (default 1: spirv skips bit-exact w==1.0)
+ *   match_res=auto|any|WxH                 env JITTER_TRIAL_RES      (default auto)
+ *   flip_y=auto|0|1                        env JITTER_TRIAL_FLIP_Y   (default auto: infer from viewport.height < 0)
+ *   step_on=present|submit                 env JITTER_TRIAL_STEP_ON  (default present; submit for headless tests)
+ *   queue_us=0..25000                     paired adaptive pacing deadline (Linux/Android, default off)
+ *   pace_fps=30..120                      explicit game cap, overrides adaptive rate (default off)
+ *   log_every=5                            env JITTER_TRIAL_LOG_EVERY
+ *   dump=1                                 (list every pass and draw class of next frame)
+ *   phase_log=<path>                       env JITTER_TRIAL_PHASE_LOG (optional per-frame phase ledger)
+ *   Log: JITTER_TRIAL_LOG, else stderr.
+ */
+#include "vulkan/vk_layer.h"
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define EXPORT
+typedef volatile long jt_atomic;
+static long at_get(jt_atomic *v) { return InterlockedCompareExchange(v, 0, 0); }
+static void at_set(jt_atomic *v, long x) { InterlockedExchange(v, x); }
+static long at_add(jt_atomic *v, long x) { return InterlockedExchangeAdd(v, x); }
+static void lock_take(jt_atomic *l) { while (InterlockedExchange(l, 1)) YieldProcessor(); }
+static void lock_give(jt_atomic *l) { InterlockedExchange(l, 0); }
+static uint64_t now_ms(void) { return GetTickCount64(); }
+static uint64_t now_ns(void) { return GetTickCount64() * 1000000ull; }
+static unsigned long proc_id(void) { return GetCurrentProcessId(); }
+static void write_shm_file(const char *path, int *fd_inout, const void *buf, size_t len) {
+    (void)fd_inout;
+    if (!path || !*path) return;
+    FILE *f = fopen(path, "wb");
+    if (f) { fwrite(buf, 1, len, f); fclose(f); }
+}
+static int read_small_file(const char *path, char *buf, int cap) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    int n = (int)fread(buf, 1, (size_t)cap - 1, f);
+    fclose(f);
+    buf[n < 0 ? 0 : n] = 0;
+    return n;
+}
+static void append_log(const char *path, const char *text, int len) {
+    if (path && *path) {
+        FILE *f = fopen(path, "ab");
+        if (f) { fwrite(text, 1, (size_t)len, f); fclose(f); return; }
+    }
+    fwrite(text, 1, (size_t)len, stderr);
+    fflush(stderr);
+}
+#else
+void *malloc(size_t);
+void *calloc(size_t, size_t);
+void *realloc(void *, size_t);
+void free(void *);
+char *getenv(const char *);
+void *memcpy(void *, const void *, size_t);
+void *memset(void *, int, size_t);
+size_t strlen(const char *);
+int strcmp(const char *, const char *);
+int strncmp(const char *, const char *, size_t);
+int vsnprintf(char *, size_t, const char *, va_list);
+int open(const char *, int, ...);
+long read(int, void *, size_t);
+long write(int, const void *, size_t);
+long pwrite(int, const void *, size_t, long);
+long pread(int, void *, size_t, long);
+int close(int);
+struct jt_timespec { long tv_sec; long tv_nsec; };
+int clock_gettime(int, struct jt_timespec *);
+int nanosleep(const struct jt_timespec *, struct jt_timespec *);
+int getpid(void);
+#define JT_O_RDONLY  0
+#define JT_O_WRONLY  01
+#define JT_O_CREAT   0100
+#define JT_O_APPEND  02000
+#define JT_O_CLOEXEC 02000000
+#define JT_CLOCK_MONOTONIC 1
+#define EXPORT __attribute__((visibility("default")))
+typedef volatile long jt_atomic;
+static long at_get(jt_atomic *v) { return __atomic_load_n(v, __ATOMIC_ACQUIRE); }
+static void at_set(jt_atomic *v, long x) { __atomic_store_n(v, x, __ATOMIC_RELEASE); }
+static long at_add(jt_atomic *v, long x) { return __atomic_fetch_add(v, x, __ATOMIC_RELAXED); }
+#if defined(__aarch64__)
+static void cpu_relax(void) { __asm__ __volatile__("yield"); }
+#elif defined(__x86_64__) || defined(__i386__)
+static void cpu_relax(void) { __asm__ __volatile__("pause"); }
+#else
+static void cpu_relax(void) {}
+#endif
+static void lock_take(jt_atomic *l) { while (__atomic_exchange_n(l, 1, __ATOMIC_ACQUIRE)) cpu_relax(); }
+static void lock_give(jt_atomic *l) { __atomic_store_n(l, 0, __ATOMIC_RELEASE); }
+static uint64_t now_ms(void) {
+    struct jt_timespec t;
+    clock_gettime(JT_CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
+}
+static uint64_t now_ns(void) {
+    struct jt_timespec t;
+    clock_gettime(JT_CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+}
+static unsigned long proc_id(void) { return (unsigned long)getpid(); }
+static void write_shm_file(const char *path, int *fd_inout, const void *buf, size_t len) {
+    if (!path || !*path) return;
+    if (*fd_inout < 0)
+        *fd_inout = open(path, JT_O_WRONLY | JT_O_CREAT | JT_O_CLOEXEC, 0644);
+    if (*fd_inout >= 0) {
+        if (pwrite(*fd_inout, buf, len, 0) != (long)len) { close(*fd_inout); *fd_inout = -1; }
+    }
+}
+static int read_small_file(const char *path, char *buf, int cap) {
+    int fd = open(path, JT_O_RDONLY | JT_O_CLOEXEC);
+    if (fd < 0) return -1;
+    int n = 0;
+    while (n < cap - 1) {
+        long r = read(fd, buf + n, (size_t)(cap - 1 - n));
+        if (r <= 0) break;
+        n += (int)r;
+    }
+    close(fd);
+    buf[n] = 0;
+    return n;
+}
+static void append_log(const char *path, const char *text, int len) {
+    int fd = -1;
+    if (path && *path) fd = open(path, JT_O_WRONLY | JT_O_CREAT | JT_O_APPEND | JT_O_CLOEXEC, 0644);
+    if (fd >= 0) { write(fd, text, (size_t)len); close(fd); }
+    else write(2, text, (size_t)len);
+}
+#endif
+
+#include "spirv_jitter.h"
+#include "jitter_shm.h"
+
+#define LAYER_NAME "VK_LAYER_THOR_jitter_trial"
+#define MAX_INSTANCES 8
+#define MAX_DEVICES 16
+#define MAX_VPS 16
+
+static float jt_fabs(float x) { return x < 0.0f ? -x : x; }
+
+/* ---------------------------------------------------------------- patterns & modes */
+
+enum { MODE_OFF = 0, MODE_VIEWPORT = 1, MODE_SPIRV = 2, MODE_SAMPLELOC = 3 };
+enum { PAT_OFF = 0, PAT_RGSS4 = 1, PAT_HALTON8 = 2, PAT_DIAG2 = 3, PAT_FIXED = 4, PAT_GRID2X2 = 5 };
+enum { SKIP_SWAPCHAIN = 1, SKIP_LDR = 2, SKIP_DEPTHONLY = 4, SKIP_FULLSCREEN = 8, SKIP_SMALL = 16 };
+enum { RES_AUTO = 0, RES_ANY = 1, RES_EXACT = 2 };
+enum { FLIP_AUTO = 0, FLIP_OFF = 1, FLIP_ON = 2 };
+enum { STEP_PRESENT = 0, STEP_SUBMIT = 1 };
+
+static const char *mode_name(int m) {
+    static const char *names[4] = { "off", "viewport", "spirv", "sampleloc" };
+    return names[m & 3];
+}
+static const char *pat_name(int p) {
+    static const char *names[6] = { "off", "rgss4", "halton8", "diag2", "fixed", "grid2x2" };
+    return (p >= 0 && p < 6) ? names[p] : "off";
+}
+
+/* All offsets in 1/16th pixel steps, strictly in [-7, +7] so |j| <= 0.4375 < 0.5 */
+static const int8_t RGSS4[4][2]   = { { -2, -6 }, {  6, -2 }, { -6,  2 }, {  2,  6 } };
+static const int8_t GRID2X2[4][2] = { { -4, -4 }, {  4, -4 }, { -4,  4 }, {  4,  4 } };
+static const int8_t DIAG2[2][2]   = { { -4, -4 }, {  4,  4 } };
+static const int8_t HALTON8[8][2] = { {  0, -3 }, { -4,  3 }, {  4, -5 }, { -6, -1 },
+                                      {  2,  5 }, { -2, -7 }, {  6,  1 }, { -7,  7 } };
+
+static struct {
+    jt_atomic mode, pattern, fixed_x, fixed_y, arm;
+    jt_atomic skip, req_depth, req_dstate, w_guard;
+    jt_atomic auto_skip_upscale, auto_skip_scaled, pid_autoskipped;
+    jt_atomic res_mode, res_w, res_h;
+    jt_atomic flip_y, step_on, log_every, dump;
+    jt_atomic queue_us, pace_fps;
+    jt_atomic queue_hits, queue_late, queue_time;
+    uint32_t dump_hash;
+    char config[512], log[512], phase_log[512], shm_path[512], autoskip_path[512];
+    int shm_fd;
+    uint32_t shm_seq;
+    struct jitter_shm_state shm_buf;
+    jt_atomic lock;
+    uint64_t last_reload, last_log;
+    int ready;
+} cfg;
+
+static struct {
+    jt_atomic frames, passes, passes_jit, draws, draws_jit, draws_skipped_fs, draws_skipped_dstate;
+    jt_atomic shaders_seen, shaders_patched, pipelines, pipes_static_vp, pipes_sl;
+} counts;
+
+static void phase_of_q16(long frame_idx, int *ix_out, int *iy_out, int *pid_out, uint32_t *period_out) {
+    int pat = (int)at_get(&cfg.pattern);
+    int ix = 0, iy = 0, pid = 0;
+    uint32_t period = 1;
+    if (pat == PAT_RGSS4) {
+        period = 4; pid = (int)((unsigned long)frame_idx & 3u);
+        ix = RGSS4[pid][0]; iy = RGSS4[pid][1];
+    } else if (pat == PAT_HALTON8) {
+        period = 8; pid = (int)((unsigned long)frame_idx & 7u);
+        ix = HALTON8[pid][0]; iy = HALTON8[pid][1];
+    } else if (pat == PAT_DIAG2) {
+        period = 2; pid = (int)((unsigned long)frame_idx & 1u);
+        ix = DIAG2[pid][0]; iy = DIAG2[pid][1];
+    } else if (pat == PAT_GRID2X2) {
+        period = 4; pid = (int)((unsigned long)frame_idx & 3u);
+        ix = GRID2X2[pid][0]; iy = GRID2X2[pid][1];
+    } else if (pat == PAT_FIXED) {
+        period = 1; pid = 0;
+        ix = (int)at_get(&cfg.fixed_x);
+        iy = (int)at_get(&cfg.fixed_y);
+        if (ix < -7) ix = -7;
+        if (ix > 7) ix = 7;
+        if (iy < -7) iy = -7;
+        if (iy > 7) iy = 7;
+    }
+    if (ix_out) *ix_out = ix;
+    if (iy_out) *iy_out = iy;
+    if (pid_out) *pid_out = pid;
+    if (period_out) *period_out = period;
+}
+
+static void phase_of(long frame_idx, float *jx, float *jy, int *phase_id) {
+    int ix = 0, iy = 0;
+    phase_of_q16(frame_idx, &ix, &iy, phase_id, NULL);
+    *jx = (float)ix / 16.0f;
+    *jy = (float)iy / 16.0f;
+}
+
+static void jlog(const char *fmt, ...) {
+    char line[1024];
+    int head = 0;
+    const char *p = "jitter-trial[";
+    while (*p) line[head++] = *p++;
+    char digits[24]; int nd = 0;
+    unsigned long id = proc_id();
+    do { digits[nd++] = (char)('0' + id % 10); id /= 10; } while (id && nd < 20);
+    while (nd) line[head++] = digits[--nd];
+    line[head++] = ']'; line[head++] = ':'; line[head++] = ' ';
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(line + head, sizeof(line) - (size_t)head - 2, fmt, ap);
+    va_end(ap);
+    if (n < 0) n = 0;
+    if (n > (int)sizeof(line) - head - 2) n = (int)sizeof(line) - head - 2;
+    n += head;
+    line[n++] = '\n';
+    line[n] = 0;
+    append_log(cfg.log, line, n);
+}
+
+static int jt_snprintf(char *buf, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf, cap, fmt, ap);
+    va_end(ap);
+    return n;
+}
+
+static void log_phase_entry(long frame, int pid, float jx, float jy, int mode, int applied_passes, int applied_draws) {
+    if (!cfg.phase_log[0]) return;
+    char line[160];
+    int n = jt_snprintf(line, sizeof(line), "%ld %d %.6f %.6f %s %d %d\n",
+                        frame, pid, (double)jx, (double)jy, mode_name(mode), applied_passes, applied_draws);
+    if (n > 0) append_log(cfg.phase_log, line, n < (int)sizeof(line) ? n : (int)sizeof(line) - 1);
+}
+
+/* ---------------------------------------------------------------- config parsing */
+
+static int word_is(const char *s, int len, const char *word) {
+    int wl = (int)strlen(word);
+    return len == wl && !strncmp(s, word, (size_t)wl);
+}
+
+static int parse_int(const char *s, int len, int *out) {
+    int i = 0, neg = 0, v = 0, digits = 0;
+    if (i < len && s[i] == '-') { neg = 1; i++; }
+    else if (i < len && s[i] == '+') i++;
+    for (; i < len && s[i] >= '0' && s[i] <= '9'; i++) { v = v * 10 + (s[i] - '0'); digits++; }
+    if (!digits) return 0;
+    *out = neg ? -v : v;
+    return 1;
+}
+
+static int parse_mode(const char *s, int len) {
+    if (word_is(s, len, "off")) return MODE_OFF;
+    if (word_is(s, len, "viewport")) return MODE_VIEWPORT;
+    if (word_is(s, len, "spirv")) return MODE_SPIRV;
+    if (word_is(s, len, "sampleloc")) return MODE_SAMPLELOC;
+    return -1;
+}
+
+static int parse_pat(const char *s, int len) {
+    if (word_is(s, len, "off")) return PAT_OFF;
+    if (word_is(s, len, "rgss4")) return PAT_RGSS4;
+    if (word_is(s, len, "halton8")) return PAT_HALTON8;
+    if (word_is(s, len, "diag2")) return PAT_DIAG2;
+    if (word_is(s, len, "grid2x2")) return PAT_GRID2X2;
+    if (word_is(s, len, "fixed")) return PAT_FIXED;
+    return -1;
+}
+
+static int parse_skip(const char *s, int len) {
+    int mask = 0, i = 0;
+    while (i < len) {
+        int j = i;
+        while (j < len && s[j] != ',' && s[j] != ' ') j++;
+        if (word_is(s + i, j - i, "swapchain")) mask |= SKIP_SWAPCHAIN;
+        else if (word_is(s + i, j - i, "ldr")) mask |= SKIP_LDR;
+        else if (word_is(s + i, j - i, "depthonly")) mask |= SKIP_DEPTHONLY;
+        else if (word_is(s + i, j - i, "fullscreen")) mask |= SKIP_FULLSCREEN;
+        else if (word_is(s + i, j - i, "small")) mask |= SKIP_SMALL;
+        i = j + 1;
+    }
+    return mask;
+}
+
+static void parse_res(const char *s, int len, int *rmode, int *rw, int *rh) {
+    if (word_is(s, len, "auto")) { *rmode = RES_AUTO; return; }
+    if (word_is(s, len, "any"))  { *rmode = RES_ANY;  return; }
+    int x = -1;
+    for (int i = 0; i < len; i++) if (s[i] == 'x' || s[i] == 'X') { x = i; break; }
+    int w = 0, h = 0;
+    if (x > 0 && parse_int(s, x, &w) && parse_int(s + x + 1, len - x - 1, &h) && w > 0 && h > 0) {
+        *rmode = RES_EXACT; *rw = w; *rh = h;
+    }
+}
+
+static void copy_env(char *dst, int cap, const char *name) {
+    const char *v = getenv(name);
+    int n = v ? (int)strlen(v) : 0;
+    if (n >= cap) n = cap - 1;
+    if (n) memcpy(dst, v, (size_t)n);
+    dst[n] = 0;
+}
+
+static int atoi_simple(const char *s) { int v = 0; return (s && parse_int(s, (int)strlen(s), &v)) ? v : 0; }
+
+static int env_upscaler_active(const char **why_out) {
+    const char *u = getenv("DROIDDECK_UPSCALE");
+    if (u && u[0] && strcmp(u, "0") != 0 && strcmp(u, "off") != 0) {
+        if (why_out) *why_out = "DROIDDECK_UPSCALE";
+        return 1;
+    }
+    const char *m = getenv("DROIDDECK_UPSCALE_MODE");
+    if (m && m[0] && strcmp(m, "0") != 0 && strcmp(m, "off") != 0) {
+        if (why_out) *why_out = "DROIDDECK_UPSCALE_MODE";
+        return 1;
+    }
+    return 0;
+}
+
+static int file_skips_my_pid(const char *path) {
+    if (!path || !path[0]) return 0;
+    char text[1024];
+    int n = read_small_file(path, text, sizeof(text));
+    if (n <= 0) return 0;
+    unsigned long me = proc_id();
+    int i = 0;
+    while (i < n) {
+        int j = i;
+        while (j < n && text[j] != '\n' && text[j] != '\r') j++;
+        int k = i;
+        while (k < j && text[k] != '=') k++;
+        if (k < j && word_is(text + i, k - i, "skip_pid")) {
+            int p = 0;
+            if (parse_int(text + k + 1, j - k - 1, &p) && (unsigned long)p == me) return 1;
+        }
+        i = j + 1;
+    }
+    return 0;
+}
+
+static void reload(int first) {
+    int mode = MODE_VIEWPORT, pat = PAT_RGSS4, fx = 4, fy = -4, arm = 0;
+    int skip = SKIP_SWAPCHAIN | SKIP_LDR | SKIP_FULLSCREEN | SKIP_SMALL;
+    int req_depth = 1, req_dstate = 1, w_guard = 1;
+    int auto_up = 1, auto_sc = 1;
+    int queue_us = 0, pace_fps = 0;
+    int rmode = RES_AUTO, rw = 0, rh = 0, flip_y = FLIP_AUTO, step_on = STEP_PRESENT, every = 5;
+    const char *e; int tmp;
+    if ((e = getenv("JITTER_TRIAL_MODE")) && (tmp = parse_mode(e, (int)strlen(e))) >= 0) mode = tmp;
+    if ((e = getenv("JITTER_TRIAL_PATTERN")) && (tmp = parse_pat(e, (int)strlen(e))) >= 0) pat = tmp;
+    if ((e = getenv("JITTER_TRIAL_ARM")) && parse_int(e, (int)strlen(e), &tmp)) arm = tmp != 0;
+    if ((e = getenv("JITTER_TRIAL_FIXED_X")) && parse_int(e, (int)strlen(e), &tmp)) fx = tmp;
+    if ((e = getenv("JITTER_TRIAL_FIXED_Y")) && parse_int(e, (int)strlen(e), &tmp)) fy = tmp;
+    if ((e = getenv("JITTER_TRIAL_SKIP"))) skip = parse_skip(e, (int)strlen(e));
+    if ((e = getenv("JITTER_TRIAL_REQ_DEPTH")) && parse_int(e, (int)strlen(e), &tmp)) req_depth = tmp != 0;
+    if ((e = getenv("JITTER_TRIAL_REQ_DSTATE")) && parse_int(e, (int)strlen(e), &tmp)) req_dstate = tmp != 0;
+    if ((e = getenv("JITTER_TRIAL_W_GUARD")) && parse_int(e, (int)strlen(e), &tmp)) w_guard = tmp != 0;
+    if ((e = getenv("JITTER_TRIAL_RES"))) parse_res(e, (int)strlen(e), &rmode, &rw, &rh);
+    if ((e = getenv("JITTER_TRIAL_FLIP_Y"))) {
+        if (!strcmp(e, "0")) flip_y = FLIP_OFF;
+        else if (!strcmp(e, "1")) flip_y = FLIP_ON;
+        else flip_y = FLIP_AUTO;
+    }
+    if ((e = getenv("JITTER_TRIAL_STEP_ON")) && !strcmp(e, "submit")) step_on = STEP_SUBMIT;
+    if ((e = getenv("JITTER_TRIAL_LOG_EVERY")) && parse_int(e, (int)strlen(e), &tmp) && tmp >= 0) every = tmp;
+
+    uint32_t dump_hash = cfg.dump_hash;
+    if (cfg.config[0]) {
+        char text[1024];
+        int n = read_small_file(cfg.config, text, sizeof(text));
+        int i = 0;
+        while (n > 0 && i < n) {
+            int j = i;
+            while (j < n && text[j] != '\n' && text[j] != '\r') j++;
+            int k = i;
+            while (k < j && text[k] != '=') k++;
+            if (k < j) {
+                const char *key = text + i, *val = text + k + 1;
+                int kl = k - i, vl = j - k - 1;
+                while (vl && (val[vl - 1] == ' ' || val[vl - 1] == '\t')) vl--;
+                if (word_is(key, kl, "mode") && (tmp = parse_mode(val, vl)) >= 0) mode = tmp;
+                else if (word_is(key, kl, "pattern") && (tmp = parse_pat(val, vl)) >= 0) pat = tmp;
+                else if (word_is(key, kl, "arm") && parse_int(val, vl, &tmp)) arm = tmp != 0;
+                else if (word_is(key, kl, "queue_us") && parse_int(val, vl, &tmp))
+                    queue_us = tmp > 0 && tmp <= 25000 ? tmp : 0;
+                else if (word_is(key, kl, "pace_fps") && parse_int(val, vl, &tmp))
+                    pace_fps = tmp >= 30 && tmp <= 120 ? tmp : 0;
+                else if (word_is(key, kl, "fixed_x") && parse_int(val, vl, &tmp)) fx = tmp;
+                else if (word_is(key, kl, "fixed_y") && parse_int(val, vl, &tmp)) fy = tmp;
+                else if (word_is(key, kl, "skip")) skip = parse_skip(val, vl);
+                else if (word_is(key, kl, "require_depth") && parse_int(val, vl, &tmp)) req_depth = tmp != 0;
+                else if (word_is(key, kl, "require_depth_state") && parse_int(val, vl, &tmp)) req_dstate = tmp != 0;
+                else if (word_is(key, kl, "w_guard") && parse_int(val, vl, &tmp)) w_guard = tmp != 0;
+                else if (word_is(key, kl, "auto_skip_upscale") && parse_int(val, vl, &tmp)) auto_up = tmp != 0;
+                else if (word_is(key, kl, "auto_skip_scaled") && parse_int(val, vl, &tmp)) auto_sc = tmp != 0;
+                else if (word_is(key, kl, "match_res")) parse_res(val, vl, &rmode, &rw, &rh);
+                else if (word_is(key, kl, "flip_y")) {
+                    if (word_is(val, vl, "0")) flip_y = FLIP_OFF;
+                    else if (word_is(val, vl, "1")) flip_y = FLIP_ON;
+                    else flip_y = FLIP_AUTO;
+                } else if (word_is(key, kl, "step_on")) {
+                    step_on = word_is(val, vl, "submit") ? STEP_SUBMIT : STEP_PRESENT;
+                } else if (word_is(key, kl, "log_every") && parse_int(val, vl, &tmp) && tmp >= 0) every = tmp;
+                else if (word_is(key, kl, "dump")) {
+                    uint32_t h = 2166136261u;
+                    for (int q = 0; q < vl; q++) h = (h ^ (uint8_t)val[q]) * 16777619u;
+                    dump_hash = h;
+                }
+            }
+            i = j + 1;
+        }
+    }
+    const char *up_why = NULL;
+    if (auto_up && env_upscaler_active(&up_why)) {
+        if (first) jlog("auto-skip: in-game upscaler active (%s); jitter disabled", up_why);
+        mode = MODE_OFF;
+        arm = 0;
+    }
+    if (file_skips_my_pid(cfg.autoskip_path)) {
+        if (!at_get(&cfg.pid_autoskipped)) {
+            at_set(&cfg.pid_autoskipped, 1);
+            jlog("auto-skip: compositor detected native TAA / low shift gain for pid %lu; jitter disabled", proc_id());
+        }
+        mode = MODE_OFF;
+    } else if (at_get(&cfg.pid_autoskipped)) {
+        at_set(&cfg.pid_autoskipped, 0);
+    }
+
+    int old_mode = (int)at_get(&cfg.mode), old_pat = (int)at_get(&cfg.pattern);
+    at_set(&cfg.mode, mode); at_set(&cfg.pattern, pat); at_set(&cfg.arm, arm);
+    at_set(&cfg.fixed_x, fx); at_set(&cfg.fixed_y, fy);
+    at_set(&cfg.skip, skip); at_set(&cfg.req_depth, req_depth);
+    at_set(&cfg.req_dstate, req_dstate); at_set(&cfg.w_guard, w_guard);
+    at_set(&cfg.auto_skip_upscale, auto_up); at_set(&cfg.auto_skip_scaled, auto_sc);
+    at_set(&cfg.queue_us, queue_us); at_set(&cfg.pace_fps, pace_fps);
+    at_set(&cfg.res_mode, rmode); at_set(&cfg.res_w, rw); at_set(&cfg.res_h, rh);
+    at_set(&cfg.flip_y, flip_y); at_set(&cfg.step_on, step_on); at_set(&cfg.log_every, every);
+    if (!first && dump_hash != cfg.dump_hash && at_get(&cfg.dump) == 0) at_set(&cfg.dump, 1);
+    else if (first && getenv("JITTER_TRIAL_DUMP") && atoi_simple(getenv("JITTER_TRIAL_DUMP"))) at_set(&cfg.dump, 2);
+    cfg.dump_hash = dump_hash;
+    if (first || mode != old_mode || pat != old_pat)
+        jlog("%s mode=%s pattern=%s skip=0x%x req_depth=%d req_dstate=%d w_guard=%d step_on=%s",
+             first ? "settings:" : "settings changed:", mode_name(mode), pat_name(pat),
+             skip, req_depth, req_dstate, w_guard, step_on == STEP_SUBMIT ? "submit" : "present");
+}
+
+static void settings_init(void) {
+    lock_take(&cfg.lock);
+    if (!cfg.ready) {
+        copy_env(cfg.config, sizeof(cfg.config), "JITTER_TRIAL_CONFIG");
+        copy_env(cfg.log, sizeof(cfg.log), "JITTER_TRIAL_LOG");
+        copy_env(cfg.phase_log, sizeof(cfg.phase_log), "JITTER_TRIAL_PHASE_LOG");
+        copy_env(cfg.shm_path, sizeof(cfg.shm_path), "JITTER_TRIAL_SHM");
+        copy_env(cfg.autoskip_path, sizeof(cfg.autoskip_path), "JITTER_TRIAL_AUTOSKIP");
+        if (!cfg.autoskip_path[0] && cfg.shm_path[0]) {
+            /* Default auto-skip.state beside jitter-state.bin */
+            size_t sl = strlen(cfg.shm_path);
+            while (sl > 0 && cfg.shm_path[sl - 1] != '/' && cfg.shm_path[sl - 1] != '\\') sl--;
+            if (sl > 0 && sl + 16 < sizeof(cfg.autoskip_path)) {
+                memcpy(cfg.autoskip_path, cfg.shm_path, sl);
+                memcpy(cfg.autoskip_path + sl, "auto-skip.state", 16);
+            }
+        }
+        cfg.shm_fd = -1;
+        reload(1);
+        cfg.last_reload = cfg.last_log = now_ms();
+        cfg.ready = 1;
+    }
+    lock_give(&cfg.lock);
+}
+
+/* ---------------------------------------------------------------- handle maps */
+
+#define TOMB (~(uint64_t)0)
+struct map { jt_atomic lock; uint64_t *keys, *vals; uint32_t cap, used; };
+
+static uint32_t hash64(uint64_t k) {
+    k ^= k >> 33; k *= 0xff51afd7ed558ccdull; k ^= k >> 33; k *= 0xc4ceb9fe1a85ec53ull; k ^= k >> 33;
+    return (uint32_t)k;
+}
+
+static void map_grow(struct map *m) {
+    uint32_t cap = m->cap ? m->cap * 2 : 256;
+    uint64_t *keys = (uint64_t *)calloc(cap, sizeof(uint64_t)), *vals = (uint64_t *)calloc(cap, sizeof(uint64_t));
+    if (!keys || !vals) { free(keys); free(vals); return; }
+    uint32_t used = 0;
+    for (uint32_t i = 0; i < m->cap; i++) {
+        uint64_t k = m->keys[i];
+        if (!k || k == TOMB) continue;
+        uint32_t s = hash64(k) & (cap - 1);
+        while (keys[s]) s = (s + 1) & (cap - 1);
+        keys[s] = k; vals[s] = m->vals[i]; used++;
+    }
+    free(m->keys); free(m->vals);
+    m->keys = keys; m->vals = vals; m->cap = cap; m->used = used;
+}
+
+static void map_put(struct map *m, uint64_t k, uint64_t v) {
+    if (!k) return;
+    lock_take(&m->lock);
+    if ((m->used + 1) * 2 > m->cap) map_grow(m);
+    if (m->cap) {
+        uint32_t s = hash64(k) & (m->cap - 1), tomb = UINT32_MAX;
+        for (;;) {
+            uint64_t c = m->keys[s];
+            if (c == k) { m->vals[s] = v; break; }
+            if (c == TOMB && tomb == UINT32_MAX) tomb = s;
+            if (!c) {
+                if (tomb != UINT32_MAX) s = tomb; else m->used++;
+                m->keys[s] = k; m->vals[s] = v;
+                break;
+            }
+            s = (s + 1) & (m->cap - 1);
+        }
+    }
+    lock_give(&m->lock);
+}
+
+static int map_get(struct map *m, uint64_t k, uint64_t *v) {
+    int found = 0;
+    if (!k) return 0;
+    lock_take(&m->lock);
+    if (m->cap) {
+        uint32_t s = hash64(k) & (m->cap - 1);
+        for (uint32_t n = 0; n < m->cap; n++) {
+            uint64_t c = m->keys[s];
+            if (!c) break;
+            if (c == k) { *v = m->vals[s]; found = 1; break; }
+            s = (s + 1) & (m->cap - 1);
+        }
+    }
+    lock_give(&m->lock);
+    return found;
+}
+
+static void map_del(struct map *m, uint64_t k) {
+    if (!k) return;
+    lock_take(&m->lock);
+    if (m->cap) {
+        uint32_t s = hash64(k) & (m->cap - 1);
+        for (uint32_t n = 0; n < m->cap; n++) {
+            uint64_t c = m->keys[s];
+            if (!c) break;
+            if (c == k) { m->keys[s] = TOMB; break; }
+            s = (s + 1) & (m->cap - 1);
+        }
+    }
+    lock_give(&m->lock);
+}
+
+static void map_del_value(struct map *m, uint64_t v) {
+    lock_take(&m->lock);
+    for (uint32_t i = 0; i < m->cap; i++)
+        if (m->keys[i] && m->keys[i] != TOMB && m->vals[i] == v) m->keys[i] = TOMB;
+    lock_give(&m->lock);
+}
+
+static void map_free_ptrs(struct map *m) {
+    for (uint32_t i = 0; i < m->cap; i++)
+        if (m->keys[i] && m->keys[i] != TOMB && m->vals[i]) free((void *)(uintptr_t)m->vals[i]);
+    free(m->keys); free(m->vals);
+    m->keys = m->vals = NULL; m->cap = m->used = 0;
+}
+
+static void map_free(struct map *m) {
+    free(m->keys); free(m->vals);
+    m->keys = m->vals = NULL; m->cap = m->used = 0;
+}
+
+#define H(x) ((uint64_t)(uintptr_t)(x))
+
+/* ---------------------------------------------------------------- tracked objects */
+
+struct pipe_info {
+    int depth_test;
+    int depth_write;
+    int has_dyn_depth_test;
+    int has_dyn_depth_write;
+    int has_static_vp;
+    uint32_t static_vp_count;
+    VkViewport static_vps[MAX_VPS];
+};
+
+struct cb_state {
+    int in_pass;
+    int pass_eligible;
+    int pass_has_depth;
+    int pass_swapchain;
+    int pass_all_ldr;
+    int pass_is_secondary;
+    uint32_t pass_w, pass_h;
+
+    int has_pipe;
+    struct pipe_info pipe;
+    int dyn_depth_test;
+    int dyn_depth_write;
+    int dyn_depth_test_set;
+    int dyn_depth_write_set;
+
+    uint32_t orig_vp_count;
+    VkViewport orig_vps[MAX_VPS];
+    int vp_jittered;
+
+    long frame_idx;
+    int phase_id;
+    float jx, jy;
+    int applied_passes, applied_draws;
+};
+
+typedef void *dkey;
+static dkey key_of(const void *object) { return *(dkey *)object; }
+
+struct inst {
+    dkey key;
+    VkInstance handle;
+    uint32_t api;
+    PFN_vkGetInstanceProcAddr gipa;
+    PFN_vkDestroyInstance destroy;
+    PFN_vkGetPhysicalDeviceFeatures2 features2;
+    PFN_vkGetPhysicalDeviceProperties props;
+    PFN_vkGetPhysicalDeviceProperties2 props2;
+    PFN_vkGetPhysicalDeviceMemoryProperties mem_props;
+    PFN_vkEnumerateDeviceExtensionProperties dev_exts;
+};
+
+struct dev {
+    dkey key;
+    VkDevice handle;
+    int active_mode;     /* actual initialized mode (may downgrade to MODE_OFF if unsupported) */
+    int armed;           /* 1 if initialized with live mode switching enabled */
+    int has_bda;
+    int has_sampleloc_1x;
+    VkBuffer bda_buf;
+    VkDeviceMemory bda_mem;
+    VkDeviceAddress bda_addr;
+
+    jt_atomic frame_seq;
+    jt_atomic swap_w, swap_h;
+    jt_atomic last_jit_w, last_jit_h;
+    jt_atomic inferred_flip_y;  /* 0 unknown, 1 normal (h>0), 2 flipped (h<0) */
+    jt_atomic latched_flip_y;   /* latched at frame boundary so flip_y never changes mid-frame! */
+    jt_atomic frame_passes_jit, frame_draws_jit;
+
+    PFN_vkGetDeviceProcAddr gdpa;
+    PFN_vkDestroyDevice destroy;
+    PFN_vkCreateImage create_img;
+    PFN_vkCreateImageView create_view;
+    PFN_vkDestroyImageView destroy_view;
+    PFN_vkCreateSwapchainKHR create_sc;
+    PFN_vkGetSwapchainImagesKHR get_sc_images;
+    PFN_vkDestroySwapchainKHR destroy_sc;
+    PFN_vkCreateFramebuffer create_fb;
+    PFN_vkDestroyFramebuffer destroy_fb;
+    PFN_vkCreateRenderPass create_rp;
+    PFN_vkCreateRenderPass2 create_rp2, create_rp2_khr;
+    PFN_vkDestroyRenderPass destroy_rp;
+    PFN_vkCreateShaderModule create_sm;
+    PFN_vkCreateGraphicsPipelines create_gp;
+    PFN_vkDestroyPipeline destroy_pipe;
+    PFN_vkBeginCommandBuffer begin_cb;
+    PFN_vkFreeCommandBuffers free_cbs;
+    PFN_vkCmdBeginRendering begin_rendering, begin_rendering_khr;
+    PFN_vkCmdEndRendering end_rendering, end_rendering_khr;
+    PFN_vkCmdBeginRenderPass begin_rp;
+    PFN_vkCmdBeginRenderPass2 begin_rp2, begin_rp2_khr;
+    PFN_vkCmdEndRenderPass end_rp;
+    PFN_vkCmdEndRenderPass2 end_rp2, end_rp2_khr;
+    PFN_vkCmdBindPipeline bind_pipe;
+    PFN_vkCmdSetViewport set_vp;
+    PFN_vkCmdSetViewportWithCount set_vp_cnt, set_vp_cnt_ext;
+    PFN_vkCmdSetDepthTestEnable set_depth_test, set_depth_test_ext;
+    PFN_vkCmdSetDepthWriteEnable set_depth_write, set_depth_write_ext;
+    PFN_vkCmdSetSampleLocationsEXT set_sl;
+    PFN_vkCmdUpdateBuffer update_buf;
+    PFN_vkCmdPipelineBarrier barrier;
+    PFN_vkCmdDraw draw;
+    PFN_vkCmdDrawIndexed draw_idx;
+    PFN_vkCmdDrawIndirect draw_ind;
+    PFN_vkCmdDrawIndexedIndirect draw_idx_ind;
+    PFN_vkCmdDrawIndirectCount draw_ind_cnt, draw_ind_cnt_khr;
+    PFN_vkCmdDrawIndexedIndirectCount draw_idx_ind_cnt, draw_idx_ind_cnt_khr;
+    PFN_vkQueueSubmit queue_submit;
+    PFN_vkQueueSubmit2 queue_submit2, queue_submit2_khr;
+    PFN_vkQueuePresentKHR present;
+    /* Internal BDA lifecycle */
+    PFN_vkCreateBuffer create_buf;
+    PFN_vkDestroyBuffer destroy_buf;
+    PFN_vkGetBufferMemoryRequirements buf_mem_req;
+    PFN_vkAllocateMemory alloc_mem;
+    PFN_vkFreeMemory free_mem;
+    PFN_vkBindBufferMemory bind_buf_mem;
+    PFN_vkGetBufferDeviceAddress get_bda, get_bda_khr;
+
+    struct map views;    /* image view -> format << 8 | swapchain_bit */
+    struct map images;   /* swapchain image -> swapchain */
+    struct map fbs;      /* framebuffer -> (swapchain_bit | imageless_bit | 4) | (w << 16) | (h << 40) */
+    struct map rps;      /* render pass -> colours | all_ldr << 8 | has_depth << 9 | first_fmt << 32 */
+    struct map pipes;    /* pipeline -> struct pipe_info * */
+    struct map cbs;      /* command buffer -> struct cb_state * */
+};
+
+static jt_atomic table_lock;
+static struct inst instances[MAX_INSTANCES];
+static struct dev *devices[MAX_DEVICES];
+
+static struct inst *inst_of(const void *object) {
+    dkey k = key_of(object);
+    struct inst *found = NULL;
+    lock_take(&table_lock);
+    for (int i = 0; i < MAX_INSTANCES; i++)
+        if (instances[i].handle && instances[i].key == k) { found = &instances[i]; break; }
+    lock_give(&table_lock);
+    return found;
+}
+
+static struct dev *dev_of(const void *object) {
+    dkey k = key_of(object);
+    struct dev *found = NULL;
+    lock_take(&table_lock);
+    for (int i = 0; i < MAX_DEVICES; i++)
+        if (devices[i] && devices[i]->key == k) { found = devices[i]; break; }
+    lock_give(&table_lock);
+    return found;
+}
+
+static struct cb_state *cb_get(struct dev *d, VkCommandBuffer cb, int create) {
+    uint64_t v = 0;
+    if (map_get(&d->cbs, H(cb), &v) && v) return (struct cb_state *)(uintptr_t)v;
+    if (!create) return NULL;
+    struct cb_state *st = (struct cb_state *)calloc(1, sizeof(*st));
+    if (st) map_put(&d->cbs, H(cb), (uint64_t)(uintptr_t)st);
+    return st;
+}
+
+/* ---------------------------------------------------------------- format & pass rules */
+
+static int is_ldr(VkFormat f) {
+    switch (f) {
+    case VK_FORMAT_R8G8B8A8_UNORM: case VK_FORMAT_R8G8B8A8_SRGB:
+    case VK_FORMAT_B8G8R8A8_UNORM: case VK_FORMAT_B8G8R8A8_SRGB:
+    case VK_FORMAT_A8B8G8R8_UNORM_PACK32: case VK_FORMAT_A8B8G8R8_SRGB_PACK32:
+    case VK_FORMAT_A2B10G10R10_UNORM_PACK32: case VK_FORMAT_A2R10G10B10_UNORM_PACK32:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+static int is_depth_fmt(VkFormat f) {
+    switch (f) {
+    case VK_FORMAT_D16_UNORM: case VK_FORMAT_X8_D24_UNORM_PACK32:
+    case VK_FORMAT_D32_SFLOAT: case VK_FORMAT_S8_UINT:
+    case VK_FORMAT_D16_UNORM_S8_UINT: case VK_FORMAT_D24_UNORM_S8_UINT:
+    case VK_FORMAT_D32_SFLOAT_S8_UINT:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+struct pass_desc {
+    int outer, is_secondary;
+    int swapchain, colours, all_ldr, has_depth;
+    uint32_t w, h;
+    VkFormat first_colour;
+};
+
+static int pass_res_matches(struct dev *d, uint32_t w, uint32_t h) {
+    if (w == 0 || h == 0) return 1; /* secondary CB without explicit dimensions */
+    int rmode = (int)at_get(&cfg.res_mode);
+    if (rmode == RES_ANY) return 1;
+    if (rmode == RES_EXACT) return w == (uint32_t)at_get(&cfg.res_w) && h == (uint32_t)at_get(&cfg.res_h);
+    /* RES_AUTO: reject square shadow maps (when swapchain isn't square or w==h) and tiny mip/bloom targets */
+    uint32_t sw = (uint32_t)at_get(&d->swap_w), sh = (uint32_t)at_get(&d->swap_h);
+    if (sw > 0 && sh > 0) {
+        if (w == sw && h == sh) return 1;
+        if (at_get(&cfg.auto_skip_scaled)) {
+            int dw = (int)w - (int)sw, dh = (int)h - (int)sh;
+            if (dw >= -4 && dw <= 4 && dh >= -4 && dh <= 4) return 1;
+            return 0;
+        }
+        if (w == h && sw != sh) return 0; /* square shadow map / cubemap */
+        if (w * 3 < sw || h * 3 < sh) return 0; /* tiny bloom / blur / mip */
+        return 1;
+    }
+    /* Headless (no swapchain): skip square shadow maps (e.g. 512x512, 1024x1024) and tiny targets */
+    if (w == h) return 0;
+    if (w < 320 || h < 180) return 0;
+    return 1;
+}
+
+static int decide_pass(struct dev *d, const struct pass_desc *p, const char **why_out) {
+    int mode = (int)at_get(&cfg.mode);
+    int pat  = (int)at_get(&cfg.pattern);
+    int skip = (int)at_get(&cfg.skip);
+    const char *why = NULL;
+    if (mode == MODE_OFF || pat == PAT_OFF || d->active_mode == MODE_OFF) why = "off";
+    else if ((skip & SKIP_SWAPCHAIN) && p->swapchain) why = "swapchain";
+    else if ((skip & SKIP_DEPTHONLY) && !p->colours) why = "depthonly";
+    else if ((skip & SKIP_LDR) && p->colours && p->all_ldr) why = "ldr";
+    else if (at_get(&cfg.req_depth) && !p->has_depth) why = "no_depth";
+    else if ((skip & SKIP_SMALL) && !pass_res_matches(d, p->w, p->h)) why = "res_mismatch";
+
+    if (!p->outer) {
+        at_add(&counts.passes, 1);
+        if (!why) at_add(&counts.passes_jit, 1);
+    }
+    if (at_get(&cfg.dump) == 2) {
+        jlog("dump: pass%s%s %ux%u col=%d fmt=%u ldr=%d depth=%d sc=%d -> %s%s",
+             p->is_secondary ? "(sec)" : "", p->outer ? "(outer)" : "",
+             p->w, p->h, p->colours, (unsigned)p->first_colour, p->all_ldr, p->has_depth, p->swapchain,
+             why ? "SKIP:" : "JITTER", why ? why : "");
+    }
+    if (why_out) *why_out = why;
+    return why == NULL;
+}
+
+/* ---------------------------------------------------------------- mode helpers */
+
+static void apply_sample_locations(struct dev *d, VkCommandBuffer cb, int enable, float jx, float jy) {
+    if (!d->has_sampleloc_1x || !d->set_sl) return;
+    /* World shifted right by +jx means sample point inside pixel shifts LEFT by -jx: sx = 0.5 - jx */
+    VkSampleLocationEXT loc;
+    loc.x = enable ? (0.5f - jx) : 0.5f;
+    loc.y = enable ? (0.5f - jy) : 0.5f;
+    if (loc.x < 0.0f) loc.x = 0.0f;
+    if (loc.x > 0.9375f) loc.x = 0.9375f;
+    if (loc.y < 0.0f) loc.y = 0.0f;
+    if (loc.y > 0.9375f) loc.y = 0.9375f;
+    VkSampleLocationsInfoEXT info;
+    memset(&info, 0, sizeof(info));
+    info.sType = VK_STRUCTURE_TYPE_SAMPLE_LOCATIONS_INFO_EXT;
+    info.sampleLocationsPerPixel = VK_SAMPLE_COUNT_1_BIT;
+    info.sampleLocationGridSize.width = 1;
+    info.sampleLocationGridSize.height = 1;
+    info.sampleLocationsCount = 1;
+    info.pSampleLocations = &loc;
+    d->set_sl(cb, &info);
+}
+
+static void update_bda_for_pass(struct dev *d, VkCommandBuffer cb, int eligible, uint32_t w, uint32_t h, float jx, float jy) {
+    if (!d->has_bda || !d->bda_buf || !d->update_buf || !d->barrier) return;
+    float data[4] = { 0.0f, 0.0f, at_get(&cfg.w_guard) ? 1.0f : 0.0f, 0.0f };
+    if (eligible && w > 0 && h > 0) {
+        int fy = (int)at_get(&cfg.flip_y);
+        int lat = (int)at_get(&d->latched_flip_y);
+        /* Wait until frame-latched Y convention is known (avoids frame-0 depth-prepass sign flip) */
+        if (fy == FLIP_AUTO && lat == 0) {
+            data[0] = 0.0f; data[1] = 0.0f;
+        } else {
+            int flipped = (fy == FLIP_ON) || (fy == FLIP_AUTO && lat == 2);
+            float h_signed = flipped ? -(float)h : (float)h;
+            data[0] = (2.0f * jx) / (float)w;
+            data[1] = (2.0f * jy) / h_signed;
+        }
+    }
+    VkMemoryBarrier pre;
+    memset(&pre, 0, sizeof(pre));
+    pre.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    pre.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    pre.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    d->barrier(cb, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TESSELLATION_EVALUATION_SHADER_BIT,
+               VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &pre, 0, NULL, 0, NULL);
+    d->update_buf(cb, d->bda_buf, 0, sizeof(data), data);
+    VkMemoryBarrier post;
+    memset(&post, 0, sizeof(post));
+    post.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    post.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    post.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    d->barrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT,
+               VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_TESSELLATION_EVALUATION_SHADER_BIT,
+               0, 1, &post, 0, NULL, 0, NULL);
+}
+
+static void emit_viewports(struct dev *d, VkCommandBuffer cb, struct cb_state *st, int want_jitter) {
+    if (!st->orig_vp_count || !d->set_vp) return;
+    VkViewport vps[MAX_VPS];
+    uint32_t n = st->orig_vp_count < MAX_VPS ? st->orig_vp_count : MAX_VPS;
+    for (uint32_t i = 0; i < n; i++) {
+        vps[i] = st->orig_vps[i];
+        if (want_jitter) {
+            uint32_t vw = (uint32_t)(jt_fabs(vps[i].width) + 0.5f);
+            uint32_t vh = (uint32_t)(jt_fabs(vps[i].height) + 0.5f);
+            if (!(at_get(&cfg.skip) & SKIP_SMALL) || pass_res_matches(d, vw, vh)) {
+                vps[i].x += st->jx;
+                vps[i].y += st->jy;
+            }
+        }
+    }
+    d->set_vp(cb, 0, n, vps);
+    st->vp_jittered = want_jitter;
+}
+
+static void prepare_draw(struct dev *d, VkCommandBuffer cb, uint32_t vertex_count, int indexed) {
+    at_add(&counts.draws, 1);
+    int mode = (int)at_get(&cfg.mode);
+    if (d->active_mode == MODE_OFF || mode == MODE_OFF) return;
+    struct cb_state *st = cb_get(d, cb, 0);
+    if (!st || !st->in_pass) return;
+
+    int want = st->pass_eligible;
+    if (want && mode == MODE_VIEWPORT) {
+        int skip = (int)at_get(&cfg.skip);
+        int eff_dt = st->has_pipe ? (st->pipe.has_dyn_depth_test ? (st->dyn_depth_test_set ? st->dyn_depth_test : 1) : st->pipe.depth_test) : 1;
+        int eff_dw = st->has_pipe ? (st->pipe.has_dyn_depth_write ? (st->dyn_depth_write_set ? st->dyn_depth_write : 1) : st->pipe.depth_write) : 1;
+        if (at_get(&cfg.req_dstate) && st->has_pipe && !eff_dt && !eff_dw) {
+            want = 0;
+            at_add(&counts.draws_skipped_dstate, 1);
+        } else if ((skip & SKIP_FULLSCREEN) && !indexed && vertex_count == 3 &&
+                   (!st->has_pipe || !eff_dw)) {
+            want = 0;
+            at_add(&counts.draws_skipped_fs, 1);
+        }
+        if (want != st->vp_jittered) emit_viewports(d, cb, st, want);
+    }
+    if (want) {
+        at_add(&counts.draws_jit, 1);
+        at_add(&d->frame_draws_jit, 1);
+        st->applied_draws++;
+    }
+}
+
+static void begin_pass_common(struct dev *d, VkCommandBuffer cb, const struct pass_desc *p) {
+    struct cb_state *st = cb_get(d, cb, 1);
+    if (!st) return;
+    long f = at_get(&d->frame_seq);
+    st->frame_idx = f;
+    phase_of(f, &st->jx, &st->jy, &st->phase_id);
+    st->in_pass = 1;
+    st->pass_w = p->w; st->pass_h = p->h;
+    st->pass_has_depth = p->has_depth;
+    st->pass_swapchain = p->swapchain;
+    st->pass_all_ldr = p->all_ldr;
+    st->pass_is_secondary = p->is_secondary;
+    st->pass_eligible = decide_pass(d, p, NULL);
+    st->vp_jittered = 0;
+    if (st->pass_eligible && !p->outer) {
+        st->applied_passes++;
+        at_add(&d->frame_passes_jit, 1);
+        if (p->w > 0 && p->h > 0) {
+            at_set(&d->last_jit_w, (long)p->w);
+            at_set(&d->last_jit_h, (long)p->h);
+        }
+    }
+
+    int mode = (int)at_get(&cfg.mode);
+    if (d->has_bda && !p->is_secondary) {
+        int bda_on = (mode == MODE_SPIRV && st->pass_eligible);
+        update_bda_for_pass(d, cb, bda_on, p->w, p->h, st->jx, st->jy);
+    }
+    if (mode == MODE_SAMPLELOC && d->has_sampleloc_1x) {
+        apply_sample_locations(d, cb, st->pass_eligible, st->jx, st->jy);
+    }
+}
+
+/* ---------------------------------------------------------------- pass hooks */
+
+static void view_into(struct dev *d, struct pass_desc *p, VkImageView view, int colour) {
+    uint64_t v = 0;
+    if (!view) return;
+    if (!map_get(&d->views, H(view), &v)) { if (colour) { p->colours++; p->all_ldr = 0; } else p->has_depth = 1; return; }
+    if (v & 1) p->swapchain = 1;
+    VkFormat f = (VkFormat)(v >> 8);
+    if (colour) {
+        if (!p->colours) p->first_colour = f;
+        p->colours++;
+        if (!is_ldr(f)) p->all_ldr = 0;
+    } else {
+        p->has_depth = 1;
+    }
+}
+
+static void begin_rendering_any(VkCommandBuffer cb, const VkRenderingInfo *ri, int khr) {
+    struct dev *d = dev_of(cb);
+    if (d->active_mode == MODE_OFF) { (khr ? d->begin_rendering_khr : d->begin_rendering)(cb, ri); return; }
+    struct pass_desc p;
+    memset(&p, 0, sizeof(p));
+    p.all_ldr = 1;
+    p.outer = (ri->flags & VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT) != 0;
+    p.w = ri->renderArea.extent.width;
+    p.h = ri->renderArea.extent.height;
+    for (uint32_t i = 0; i < ri->colorAttachmentCount; i++) {
+        view_into(d, &p, ri->pColorAttachments[i].imageView, 1);
+        uint64_t v;
+        if (ri->pColorAttachments[i].resolveImageView && map_get(&d->views, H(ri->pColorAttachments[i].resolveImageView), &v) && (v & 1))
+            p.swapchain = 1;
+    }
+    if (ri->pDepthAttachment && ri->pDepthAttachment->imageView) view_into(d, &p, ri->pDepthAttachment->imageView, 0);
+    else if (ri->pStencilAttachment && ri->pStencilAttachment->imageView) view_into(d, &p, ri->pStencilAttachment->imageView, 0);
+    begin_pass_common(d, cb, &p);
+    (khr ? d->begin_rendering_khr : d->begin_rendering)(cb, ri);
+}
+static void VKAPI_CALL jt_CmdBeginRendering(VkCommandBuffer cb, const VkRenderingInfo *ri) { begin_rendering_any(cb, ri, 0); }
+static void VKAPI_CALL jt_CmdBeginRenderingKHR(VkCommandBuffer cb, const VkRenderingInfo *ri) { begin_rendering_any(cb, ri, 1); }
+
+static void end_rendering_any(VkCommandBuffer cb, int khr) {
+    struct dev *d = dev_of(cb);
+    (khr ? d->end_rendering_khr : d->end_rendering)(cb);
+    struct cb_state *st = cb_get(d, cb, 0);
+    if (st) { st->in_pass = 0; st->vp_jittered = 0; }
+}
+static void VKAPI_CALL jt_CmdEndRendering(VkCommandBuffer cb) { end_rendering_any(cb, 0); }
+static void VKAPI_CALL jt_CmdEndRenderingKHR(VkCommandBuffer cb) { end_rendering_any(cb, 1); }
+
+static void renderpass_into(struct dev *d, struct pass_desc *p, const VkRenderPassBeginInfo *bi) {
+    uint64_t v = 0, f = 0;
+    p->all_ldr = 1;
+    p->w = bi->renderArea.extent.width;
+    p->h = bi->renderArea.extent.height;
+    if (map_get(&d->rps, H(bi->renderPass), &v)) {
+        p->colours = (int)(v & 0xff);
+        p->all_ldr = (int)((v >> 8) & 1);
+        p->has_depth = (int)((v >> 9) & 1);
+        if (p->colours) p->first_colour = (VkFormat)(v >> 32);
+    }
+    if (map_get(&d->fbs, H(bi->framebuffer), &f)) {
+        if (f & 1) p->swapchain = 1;
+        if (p->w == 0) p->w = (uint32_t)((f >> 16) & 0xffffu);
+        if (p->h == 0) p->h = (uint32_t)((f >> 32) & 0xffffu);
+        if (f & 2) {
+            for (const VkBaseInStructure *s = (const VkBaseInStructure *)bi->pNext; s; s = s->pNext)
+                if (s->sType == VK_STRUCTURE_TYPE_RENDER_PASS_ATTACHMENT_BEGIN_INFO) {
+                    const VkRenderPassAttachmentBeginInfo *a = (const VkRenderPassAttachmentBeginInfo *)s;
+                    for (uint32_t i = 0; i < a->attachmentCount; i++) {
+                        uint64_t vv;
+                        if (map_get(&d->views, H(a->pAttachments[i]), &vv) && (vv & 1)) p->swapchain = 1;
+                    }
+                }
+        }
+    }
+}
+
+static void VKAPI_CALL jt_CmdBeginRenderPass(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, VkSubpassContents contents) {
+    struct dev *d = dev_of(cb);
+    if (d->active_mode == MODE_OFF) { d->begin_rp(cb, bi, contents); return; }
+    struct pass_desc p;
+    memset(&p, 0, sizeof(p));
+    renderpass_into(d, &p, bi);
+    p.outer = contents == VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS;
+    begin_pass_common(d, cb, &p);
+    d->begin_rp(cb, bi, contents);
+}
+
+static void begin_rp2_any(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, const VkSubpassBeginInfo *si, int khr) {
+    struct dev *d = dev_of(cb);
+    if (d->active_mode == MODE_OFF) { (khr ? d->begin_rp2_khr : d->begin_rp2)(cb, bi, si); return; }
+    struct pass_desc p;
+    memset(&p, 0, sizeof(p));
+    renderpass_into(d, &p, bi);
+    p.outer = si && si->contents == VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS;
+    begin_pass_common(d, cb, &p);
+    (khr ? d->begin_rp2_khr : d->begin_rp2)(cb, bi, si);
+}
+static void VKAPI_CALL jt_CmdBeginRenderPass2(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, const VkSubpassBeginInfo *si) { begin_rp2_any(cb, bi, si, 0); }
+static void VKAPI_CALL jt_CmdBeginRenderPass2KHR(VkCommandBuffer cb, const VkRenderPassBeginInfo *bi, const VkSubpassBeginInfo *si) { begin_rp2_any(cb, bi, si, 1); }
+
+static void VKAPI_CALL jt_CmdEndRenderPass(VkCommandBuffer cb) {
+    struct dev *d = dev_of(cb);
+    d->end_rp(cb);
+    struct cb_state *st = cb_get(d, cb, 0);
+    if (st) { st->in_pass = 0; st->vp_jittered = 0; }
+}
+static void end_rp2_any(VkCommandBuffer cb, const VkSubpassEndInfo *ei, int khr) {
+    struct dev *d = dev_of(cb);
+    (khr ? d->end_rp2_khr : d->end_rp2)(cb, ei);
+    struct cb_state *st = cb_get(d, cb, 0);
+    if (st) { st->in_pass = 0; st->vp_jittered = 0; }
+}
+static void VKAPI_CALL jt_CmdEndRenderPass2(VkCommandBuffer cb, const VkSubpassEndInfo *ei) { end_rp2_any(cb, ei, 0); }
+static void VKAPI_CALL jt_CmdEndRenderPass2KHR(VkCommandBuffer cb, const VkSubpassEndInfo *ei) { end_rp2_any(cb, ei, 1); }
+
+static VkResult VKAPI_CALL jt_BeginCommandBuffer(VkCommandBuffer cb, const VkCommandBufferBeginInfo *bi) {
+    struct dev *d = dev_of(cb);
+    VkResult r = d->begin_cb(cb, bi);
+    if (r != VK_SUCCESS || d->active_mode == MODE_OFF) return r;
+    struct cb_state *st = cb_get(d, cb, 1);
+    if (st) memset(st, 0, sizeof(*st));
+    if ((bi->flags & VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT) && bi->pInheritanceInfo) {
+        const VkCommandBufferInheritanceInfo *ii = bi->pInheritanceInfo;
+        struct pass_desc p;
+        memset(&p, 0, sizeof(p));
+        p.is_secondary = 1;
+        p.all_ldr = 1;
+        const VkCommandBufferInheritanceRenderingInfo *dyn = NULL;
+        for (const VkBaseInStructure *s = (const VkBaseInStructure *)ii->pNext; s; s = s->pNext)
+            if (s->sType == VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO)
+                dyn = (const VkCommandBufferInheritanceRenderingInfo *)s;
+        if (ii->renderPass) {
+            uint64_t v = 0, f = 0;
+            if (map_get(&d->rps, H(ii->renderPass), &v)) {
+                p.colours = (int)(v & 0xff);
+                p.all_ldr = (int)((v >> 8) & 1);
+                p.has_depth = (int)((v >> 9) & 1);
+                if (p.colours) p.first_colour = (VkFormat)(v >> 32);
+            }
+            if (ii->framebuffer && map_get(&d->fbs, H(ii->framebuffer), &f)) {
+                if (f & 1) p.swapchain = 1;
+                p.w = (uint32_t)((f >> 16) & 0xffffu);
+                p.h = (uint32_t)((f >> 32) & 0xffffu);
+            }
+        } else if (dyn) {
+            for (uint32_t i = 0; i < dyn->colorAttachmentCount; i++) {
+                VkFormat f = dyn->pColorAttachmentFormats[i];
+                if (f == VK_FORMAT_UNDEFINED) continue;
+                if (!p.colours) p.first_colour = f;
+                p.colours++;
+                if (!is_ldr(f)) p.all_ldr = 0;
+            }
+            if (dyn->depthAttachmentFormat != VK_FORMAT_UNDEFINED) p.has_depth = 1;
+        } else {
+            p.colours = 1; p.all_ldr = 0; p.has_depth = 1;
+        }
+        begin_pass_common(d, cb, &p);
+    }
+    return r;
+}
+
+static void VKAPI_CALL jt_FreeCommandBuffers(VkDevice device, VkCommandPool pool, uint32_t count, const VkCommandBuffer *cbs) {
+    struct dev *d = dev_of(device);
+    for (uint32_t i = 0; i < count; i++) {
+        uint64_t v = 0;
+        if (map_get(&d->cbs, H(cbs[i]), &v) && v) {
+            free((void *)(uintptr_t)v);
+            map_del(&d->cbs, H(cbs[i]));
+        }
+    }
+    d->free_cbs(device, pool, count, cbs);
+}
+
+/* ---------------------------------------------------------------- viewport, pipeline, draw hooks */
+
+static void record_viewports(struct dev *d, VkCommandBuffer cb, uint32_t first, uint32_t count, const VkViewport *vps) {
+    struct cb_state *st = cb_get(d, cb, 1);
+    if (!st) return;
+    if (first + count > st->orig_vp_count) st->orig_vp_count = first + count;
+    if (st->orig_vp_count > MAX_VPS) st->orig_vp_count = MAX_VPS;
+    for (uint32_t i = 0; i < count && first + i < MAX_VPS; i++) {
+        st->orig_vps[first + i] = vps[i];
+        /* Infer DXVK/vkd3d negative-height viewport convention on scene-sized viewports */
+        uint32_t vw = (uint32_t)(jt_fabs(vps[i].width) + 0.5f);
+        uint32_t vh = (uint32_t)(jt_fabs(vps[i].height) + 0.5f);
+        if (vw >= 320 && vh >= 180 && vw != vh) {
+            at_set(&d->inferred_flip_y, vps[i].height < 0.0f ? 2 : 1);
+        }
+    }
+    st->vp_jittered = 0;
+}
+
+static void VKAPI_CALL jt_CmdSetViewport(VkCommandBuffer cb, uint32_t first, uint32_t count, const VkViewport *vps) {
+    struct dev *d = dev_of(cb);
+    if (d->active_mode != MODE_OFF) record_viewports(d, cb, first, count, vps);
+    d->set_vp(cb, first, count, vps);
+}
+
+static void set_vp_cnt_any(VkCommandBuffer cb, uint32_t count, const VkViewport *vps, int ext) {
+    struct dev *d = dev_of(cb);
+    if (d->active_mode != MODE_OFF) record_viewports(d, cb, 0, count, vps);
+    (ext ? d->set_vp_cnt_ext : d->set_vp_cnt)(cb, count, vps);
+}
+static void VKAPI_CALL jt_CmdSetViewportWithCount(VkCommandBuffer cb, uint32_t count, const VkViewport *vps) { set_vp_cnt_any(cb, count, vps, 0); }
+static void VKAPI_CALL jt_CmdSetViewportWithCountEXT(VkCommandBuffer cb, uint32_t count, const VkViewport *vps) { set_vp_cnt_any(cb, count, vps, 1); }
+
+static void set_dt_any(VkCommandBuffer cb, VkBool32 en, int ext) {
+    struct dev *d = dev_of(cb);
+    if (d->active_mode != MODE_OFF) {
+        struct cb_state *st = cb_get(d, cb, 1);
+        if (st) { st->dyn_depth_test = en != VK_FALSE; st->dyn_depth_test_set = 1; }
+    }
+    (ext ? d->set_depth_test_ext : d->set_depth_test)(cb, en);
+}
+static void VKAPI_CALL jt_CmdSetDepthTestEnable(VkCommandBuffer cb, VkBool32 en) { set_dt_any(cb, en, 0); }
+static void VKAPI_CALL jt_CmdSetDepthTestEnableEXT(VkCommandBuffer cb, VkBool32 en) { set_dt_any(cb, en, 1); }
+
+static void set_dw_any(VkCommandBuffer cb, VkBool32 en, int ext) {
+    struct dev *d = dev_of(cb);
+    if (d->active_mode != MODE_OFF) {
+        struct cb_state *st = cb_get(d, cb, 1);
+        if (st) { st->dyn_depth_write = en != VK_FALSE; st->dyn_depth_write_set = 1; }
+    }
+    (ext ? d->set_depth_write_ext : d->set_depth_write)(cb, en);
+}
+static void VKAPI_CALL jt_CmdSetDepthWriteEnable(VkCommandBuffer cb, VkBool32 en) { set_dw_any(cb, en, 0); }
+static void VKAPI_CALL jt_CmdSetDepthWriteEnableEXT(VkCommandBuffer cb, VkBool32 en) { set_dw_any(cb, en, 1); }
+
+static void VKAPI_CALL jt_CmdBindPipeline(VkCommandBuffer cb, VkPipelineBindPoint bp, VkPipeline pipe) {
+    struct dev *d = dev_of(cb);
+    d->bind_pipe(cb, bp, pipe);
+    if (bp != VK_PIPELINE_BIND_POINT_GRAPHICS || d->active_mode == MODE_OFF) return;
+    struct cb_state *st = cb_get(d, cb, 1);
+    if (!st) return;
+    uint64_t v = 0;
+    if (map_get(&d->pipes, H(pipe), &v) && v) {
+        st->pipe = *(struct pipe_info *)(uintptr_t)v;
+        st->has_pipe = 1;
+        if (st->pipe.has_static_vp && st->pipe.static_vp_count > 0) {
+            record_viewports(d, cb, 0, st->pipe.static_vp_count, st->pipe.static_vps);
+            if (d->set_vp) d->set_vp(cb, 0, st->pipe.static_vp_count, st->pipe.static_vps);
+        }
+    } else {
+        st->has_pipe = 0;
+    }
+}
+
+static void VKAPI_CALL jt_CmdDraw(VkCommandBuffer cb, uint32_t vc, uint32_t ic, uint32_t fv, uint32_t fi) {
+    struct dev *d = dev_of(cb);
+    prepare_draw(d, cb, vc, 0);
+    d->draw(cb, vc, ic, fv, fi);
+}
+static void VKAPI_CALL jt_CmdDrawIndexed(VkCommandBuffer cb, uint32_t idx_c, uint32_t ic, uint32_t fi, int32_t vo, uint32_t finst) {
+    struct dev *d = dev_of(cb);
+    prepare_draw(d, cb, idx_c, 1);
+    d->draw_idx(cb, idx_c, ic, fi, vo, finst);
+}
+static void VKAPI_CALL jt_CmdDrawIndirect(VkCommandBuffer cb, VkBuffer buf, VkDeviceSize off, uint32_t dc, uint32_t stride) {
+    struct dev *d = dev_of(cb);
+    prepare_draw(d, cb, 1000, 1);
+    d->draw_ind(cb, buf, off, dc, stride);
+}
+static void VKAPI_CALL jt_CmdDrawIndexedIndirect(VkCommandBuffer cb, VkBuffer buf, VkDeviceSize off, uint32_t dc, uint32_t stride) {
+    struct dev *d = dev_of(cb);
+    prepare_draw(d, cb, 1000, 1);
+    d->draw_idx_ind(cb, buf, off, dc, stride);
+}
+static void draw_ind_cnt_any(VkCommandBuffer cb, VkBuffer buf, VkDeviceSize off, VkBuffer cbuf, VkDeviceSize coff, uint32_t maxc, uint32_t stride, int khr) {
+    struct dev *d = dev_of(cb);
+    prepare_draw(d, cb, 1000, 1);
+    (khr ? d->draw_ind_cnt_khr : d->draw_ind_cnt)(cb, buf, off, cbuf, coff, maxc, stride);
+}
+static void VKAPI_CALL jt_CmdDrawIndirectCount(VkCommandBuffer cb, VkBuffer b, VkDeviceSize o, VkBuffer c, VkDeviceSize co, uint32_t m, uint32_t s) { draw_ind_cnt_any(cb, b, o, c, co, m, s, 0); }
+static void VKAPI_CALL jt_CmdDrawIndirectCountKHR(VkCommandBuffer cb, VkBuffer b, VkDeviceSize o, VkBuffer c, VkDeviceSize co, uint32_t m, uint32_t s) { draw_ind_cnt_any(cb, b, o, c, co, m, s, 1); }
+static void draw_idx_ind_cnt_any(VkCommandBuffer cb, VkBuffer buf, VkDeviceSize off, VkBuffer cbuf, VkDeviceSize coff, uint32_t maxc, uint32_t stride, int khr) {
+    struct dev *d = dev_of(cb);
+    prepare_draw(d, cb, 1000, 1);
+    (khr ? d->draw_idx_ind_cnt_khr : d->draw_idx_ind_cnt)(cb, buf, off, cbuf, coff, maxc, stride);
+}
+static void VKAPI_CALL jt_CmdDrawIndexedIndirectCount(VkCommandBuffer cb, VkBuffer b, VkDeviceSize o, VkBuffer c, VkDeviceSize co, uint32_t m, uint32_t s) { draw_idx_ind_cnt_any(cb, b, o, c, co, m, s, 0); }
+static void VKAPI_CALL jt_CmdDrawIndexedIndirectCountKHR(VkCommandBuffer cb, VkBuffer b, VkDeviceSize o, VkBuffer c, VkDeviceSize co, uint32_t m, uint32_t s) { draw_idx_ind_cnt_any(cb, b, o, c, co, m, s, 1); }
+
+/* ---------------------------------------------------------------- shader & pipeline creation */
+
+static VkResult VKAPI_CALL jt_CreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo *ci,
+                                                 const VkAllocationCallbacks *alloc, VkShaderModule *out) {
+    struct dev *d = dev_of(device);
+    at_add(&counts.shaders_seen, 1);
+    if (d->has_bda && d->bda_addr && ci && ci->pCode && ci->codeSize >= 20) {
+        struct spv_patch_result pr = spv_patch_jitter(ci->pCode, ci->codeSize / 4, d->bda_addr, 1);
+        if (pr.patched && pr.code) {
+            VkShaderModuleCreateInfo mine = *ci;
+            mine.pCode = pr.code;
+            mine.codeSize = pr.word_count * 4;
+            VkResult r = d->create_sm(device, &mine, alloc, out);
+            free(pr.code);
+            if (r == VK_SUCCESS) {
+                at_add(&counts.shaders_patched, 1);
+                return r;
+            }
+            jlog("spirv patch rejected by driver (VkResult %d), falling back to unpatched shader", (int)r);
+        }
+    }
+    return d->create_sm(device, ci, alloc, out);
+}
+
+struct inline_spv_alloc {
+    VkPipelineShaderStageCreateInfo *stages;
+    VkShaderModuleCreateInfo *smcis;
+    uint32_t **codes;
+    uint32_t n_codes;
+};
+
+static void free_inline_spv(struct inline_spv_alloc *a) {
+    if (!a) return;
+    for (uint32_t i = 0; i < a->n_codes; i++) free(a->codes[i]);
+    free(a->codes); free(a->smcis); free(a->stages);
+}
+
+static VkResult VKAPI_CALL jt_CreateGraphicsPipelines(VkDevice device, VkPipelineCache cache, uint32_t count,
+                                                      const VkGraphicsPipelineCreateInfo *infos,
+                                                      const VkAllocationCallbacks *alloc, VkPipeline *out) {
+    struct dev *d = dev_of(device);
+    if (d->active_mode == MODE_OFF) return d->create_gp(device, cache, count, infos, alloc, out);
+    at_add(&counts.pipelines, (long)count);
+
+    /* Allocate copies for potentially adding dynamic states, sample locations & maintenance5 inline SPIR-V */
+    VkGraphicsPipelineCreateInfo *copy = (VkGraphicsPipelineCreateInfo *)calloc(count, sizeof(*copy));
+    VkPipelineDynamicStateCreateInfo *dyn = (VkPipelineDynamicStateCreateInfo *)calloc(count, sizeof(*dyn));
+    VkPipelineMultisampleStateCreateInfo *ms = (VkPipelineMultisampleStateCreateInfo *)calloc(count, sizeof(*ms));
+    VkPipelineSampleLocationsStateCreateInfoEXT *sl = (VkPipelineSampleLocationsStateCreateInfoEXT *)calloc(count, sizeof(*sl));
+    struct pipe_info *pinfos = (struct pipe_info *)calloc(count, sizeof(*pinfos));
+    VkDynamicState **state_lists = (VkDynamicState **)calloc(count, sizeof(*state_lists));
+    struct inline_spv_alloc *ispv = (struct inline_spv_alloc *)calloc(count, sizeof(*ispv));
+    if (!copy || !dyn || !ms || !sl || !pinfos || !state_lists || !ispv) {
+        free(copy); free(dyn); free(ms); free(sl); free(pinfos); free(state_lists); free(ispv);
+        return d->create_gp(device, cache, count, infos, alloc, out);
+    }
+
+    for (uint32_t i = 0; i < count; i++) {
+        copy[i] = infos[i];
+        /* Patch VK_KHR_maintenance5 inline VkShaderModuleCreateInfo stages (DXVK 2.4+ / vkd3d-proton on Vulkan 1.4) */
+        if (d->has_bda && d->bda_addr && infos[i].stageCount > 0 && infos[i].pStages) {
+            int any_inline = 0;
+            for (uint32_t s = 0; s < infos[i].stageCount; s++) {
+                if (infos[i].pStages[s].module == VK_NULL_HANDLE &&
+                    (infos[i].pStages[s].stage == VK_SHADER_STAGE_VERTEX_BIT ||
+                     infos[i].pStages[s].stage == VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT)) {
+                    for (const VkBaseInStructure *pn = (const VkBaseInStructure *)infos[i].pStages[s].pNext; pn; pn = pn->pNext) {
+                        if (pn->sType == VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) { any_inline = 1; break; }
+                    }
+                }
+            }
+            if (any_inline) {
+                uint32_t sc = infos[i].stageCount;
+                ispv[i].stages = (VkPipelineShaderStageCreateInfo *)calloc(sc, sizeof(*ispv[i].stages));
+                ispv[i].smcis = (VkShaderModuleCreateInfo *)calloc(sc, sizeof(*ispv[i].smcis));
+                ispv[i].codes = (uint32_t **)calloc(sc, sizeof(uint32_t *));
+                if (ispv[i].stages && ispv[i].smcis && ispv[i].codes) {
+                    int patched_any = 0;
+                    for (uint32_t s = 0; s < sc; s++) {
+                        ispv[i].stages[s] = infos[i].pStages[s];
+                        if (infos[i].pStages[s].module == VK_NULL_HANDLE &&
+                            (infos[i].pStages[s].stage == VK_SHADER_STAGE_VERTEX_BIT ||
+                             infos[i].pStages[s].stage == VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT)) {
+                            const VkBaseInStructure *pn = (const VkBaseInStructure *)infos[i].pStages[s].pNext;
+                            if (pn && pn->sType == VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) {
+                                const VkShaderModuleCreateInfo *orig_sm = (const VkShaderModuleCreateInfo *)pn;
+                                at_add(&counts.shaders_seen, 1);
+                                if (orig_sm->pCode && orig_sm->codeSize >= 20) {
+                                    struct spv_patch_result pr = spv_patch_jitter(orig_sm->pCode, orig_sm->codeSize / 4, d->bda_addr, 1);
+                                    if (pr.patched && pr.code) {
+                                        ispv[i].smcis[s] = *orig_sm;
+                                        ispv[i].smcis[s].pCode = pr.code;
+                                        ispv[i].smcis[s].codeSize = pr.word_count * 4;
+                                        ispv[i].stages[s].pNext = &ispv[i].smcis[s];
+                                        ispv[i].codes[ispv[i].n_codes++] = pr.code;
+                                        at_add(&counts.shaders_patched, 1);
+                                        patched_any = 1;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (patched_any) copy[i].pStages = ispv[i].stages;
+                }
+            }
+        }
+        if (infos[i].pDepthStencilState) {
+            pinfos[i].depth_test  = infos[i].pDepthStencilState->depthTestEnable != VK_FALSE;
+            pinfos[i].depth_write = infos[i].pDepthStencilState->depthWriteEnable != VK_FALSE;
+        }
+        /* Propagate depth/viewport info from Graphics Pipeline Libraries (DXVK 2.x) */
+        for (const VkBaseInStructure *s = (const VkBaseInStructure *)infos[i].pNext; s; s = s->pNext) {
+            if (s->sType == VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR) {
+                const VkPipelineLibraryCreateInfoKHR *pl = (const VkPipelineLibraryCreateInfoKHR *)s;
+                for (uint32_t k = 0; k < pl->libraryCount; k++) {
+                    uint64_t lv = 0;
+                    if (map_get(&d->pipes, H(pl->pLibraries[k]), &lv) && lv) {
+                        const struct pipe_info *lp = (const struct pipe_info *)(uintptr_t)lv;
+                        if (lp->depth_test) pinfos[i].depth_test = 1;
+                        if (lp->depth_write) pinfos[i].depth_write = 1;
+                        if (lp->has_dyn_depth_test) pinfos[i].has_dyn_depth_test = 1;
+                        if (lp->has_dyn_depth_write) pinfos[i].has_dyn_depth_write = 1;
+                        if (lp->has_static_vp && !pinfos[i].has_static_vp) {
+                            pinfos[i].has_static_vp = 1;
+                            pinfos[i].static_vp_count = lp->static_vp_count;
+                            for (uint32_t q = 0; q < lp->static_vp_count; q++)
+                                pinfos[i].static_vps[q] = lp->static_vps[q];
+                        }
+                    }
+                }
+            }
+        }
+        const VkPipelineDynamicStateCreateInfo *own = infos[i].pDynamicState;
+        uint32_t n = own ? own->dynamicStateCount : 0;
+        int has_dyn_vp = 0, has_dyn_sl = 0;
+        for (uint32_t j = 0; j < n; j++) {
+            if (own->pDynamicStates[j] == VK_DYNAMIC_STATE_VIEWPORT ||
+                own->pDynamicStates[j] == VK_DYNAMIC_STATE_VIEWPORT_WITH_COUNT) has_dyn_vp = 1;
+            if (own->pDynamicStates[j] == VK_DYNAMIC_STATE_SAMPLE_LOCATIONS_EXT) has_dyn_sl = 1;
+            if (own->pDynamicStates[j] == VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE) pinfos[i].has_dyn_depth_test = 1;
+            if (own->pDynamicStates[j] == VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE) pinfos[i].has_dyn_depth_write = 1;
+        }
+
+        int add_vp = 0, add_sl = 0;
+        if (!has_dyn_vp && infos[i].pViewportState &&
+            infos[i].pViewportState->viewportCount > 0 && infos[i].pViewportState->pViewports) {
+            uint32_t vc = infos[i].pViewportState->viewportCount;
+            if (vc > MAX_VPS) vc = MAX_VPS;
+            for (uint32_t k = 0; k < vc; k++) {
+                uint32_t vw = (uint32_t)(jt_fabs(infos[i].pViewportState->pViewports[k].width) + 0.5f);
+                uint32_t vh = (uint32_t)(jt_fabs(infos[i].pViewportState->pViewports[k].height) + 0.5f);
+                if (vw >= 320 && vh >= 180 && vw != vh) {
+                    long fl = infos[i].pViewportState->pViewports[k].height < 0.0f ? 2 : 1;
+                    at_set(&d->inferred_flip_y, fl);
+                    if (at_get(&d->latched_flip_y) == 0) at_set(&d->latched_flip_y, fl);
+                }
+            }
+            if (d->active_mode == MODE_VIEWPORT || d->armed) {
+                pinfos[i].has_static_vp = 1;
+                pinfos[i].static_vp_count = vc;
+                for (uint32_t k = 0; k < vc; k++) pinfos[i].static_vps[k] = infos[i].pViewportState->pViewports[k];
+                add_vp = 1;
+                at_add(&counts.pipes_static_vp, 1);
+            }
+        }
+
+        if (d->active_mode == MODE_SAMPLELOC && d->has_sampleloc_1x && infos[i].pMultisampleState &&
+            infos[i].pMultisampleState->rasterizationSamples == VK_SAMPLE_COUNT_1_BIT) {
+            ms[i] = *infos[i].pMultisampleState;
+            sl[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SAMPLE_LOCATIONS_STATE_CREATE_INFO_EXT;
+            sl[i].pNext = (void *)ms[i].pNext;
+            sl[i].sampleLocationsEnable = VK_TRUE;
+            sl[i].sampleLocationsInfo.sType = VK_STRUCTURE_TYPE_SAMPLE_LOCATIONS_INFO_EXT;
+            sl[i].sampleLocationsInfo.sampleLocationsPerPixel = VK_SAMPLE_COUNT_1_BIT;
+            sl[i].sampleLocationsInfo.sampleLocationGridSize.width = 1;
+            sl[i].sampleLocationsInfo.sampleLocationGridSize.height = 1;
+            sl[i].sampleLocationsInfo.sampleLocationsCount = 0;
+            ms[i].pNext = &sl[i];
+            copy[i].pMultisampleState = &ms[i];
+            if (!has_dyn_sl) add_sl = 1;
+            at_add(&counts.pipes_sl, 1);
+        }
+
+        if (add_vp || add_sl) {
+            VkDynamicState *list = (VkDynamicState *)malloc((n + 2) * sizeof(VkDynamicState));
+            if (list) {
+                for (uint32_t j = 0; j < n; j++) list[j] = own->pDynamicStates[j];
+                uint32_t m = n;
+                if (add_vp) list[m++] = VK_DYNAMIC_STATE_VIEWPORT;
+                if (add_sl) list[m++] = VK_DYNAMIC_STATE_SAMPLE_LOCATIONS_EXT;
+                dyn[i].sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+                if (own) { dyn[i].pNext = own->pNext; dyn[i].flags = own->flags; }
+                dyn[i].dynamicStateCount = m;
+                dyn[i].pDynamicStates = list;
+                copy[i].pDynamicState = &dyn[i];
+                state_lists[i] = list;
+            }
+        }
+    }
+
+    VkResult r = d->create_gp(device, cache, count, copy, alloc, out);
+    if (r == VK_SUCCESS || r == VK_PIPELINE_COMPILE_REQUIRED) {
+        for (uint32_t i = 0; i < count; i++) {
+            if (out[i]) {
+                struct pipe_info *pi = (struct pipe_info *)malloc(sizeof(*pi));
+                if (pi) { *pi = pinfos[i]; map_put(&d->pipes, H(out[i]), (uint64_t)(uintptr_t)pi); }
+            }
+        }
+    }
+    for (uint32_t i = 0; i < count; i++) { free(state_lists[i]); free_inline_spv(&ispv[i]); }
+    free(ispv); free(state_lists); free(pinfos); free(sl); free(ms); free(dyn); free(copy);
+    return r;
+}
+
+static void VKAPI_CALL jt_DestroyPipeline(VkDevice device, VkPipeline pipe, const VkAllocationCallbacks *alloc) {
+    struct dev *d = dev_of(device);
+    uint64_t v = 0;
+    if (map_get(&d->pipes, H(pipe), &v) && v) { free((void *)(uintptr_t)v); map_del(&d->pipes, H(pipe)); }
+    d->destroy_pipe(device, pipe, alloc);
+}
+
+/* ---------------------------------------------------------------- resource tracking hooks */
+
+static VkResult VKAPI_CALL jt_CreateImage(VkDevice device, const VkImageCreateInfo *ci, const VkAllocationCallbacks *alloc, VkImage *out) {
+    struct dev *d = dev_of(device);
+    if (d->active_mode == MODE_SAMPLELOC && d->has_sampleloc_1x && ci && is_depth_fmt(ci->format) &&
+        !(ci->flags & VK_IMAGE_CREATE_SAMPLE_LOCATIONS_COMPATIBLE_DEPTH_BIT_EXT)) {
+        VkImageCreateInfo mine = *ci;
+        mine.flags |= VK_IMAGE_CREATE_SAMPLE_LOCATIONS_COMPATIBLE_DEPTH_BIT_EXT;
+        return d->create_img(device, &mine, alloc, out);
+    }
+    return d->create_img(device, ci, alloc, out);
+}
+
+static VkResult VKAPI_CALL jt_CreateImageView(VkDevice device, const VkImageViewCreateInfo *ci, const VkAllocationCallbacks *alloc, VkImageView *out) {
+    struct dev *d = dev_of(device);
+    VkResult r = d->create_view(device, ci, alloc, out);
+    if (r == VK_SUCCESS) {
+        uint64_t sc = 0;
+        int swap = map_get(&d->images, H(ci->image), &sc);
+        map_put(&d->views, H(*out), (uint64_t)(uint32_t)ci->format << 8 | (swap ? 1u : 0u));
+    }
+    return r;
+}
+static void VKAPI_CALL jt_DestroyImageView(VkDevice device, VkImageView view, const VkAllocationCallbacks *alloc) {
+    struct dev *d = dev_of(device);
+    map_del(&d->views, H(view));
+    d->destroy_view(device, view, alloc);
+}
+
+static VkResult VKAPI_CALL jt_CreateSwapchainKHR(VkDevice device, const VkSwapchainCreateInfoKHR *ci, const VkAllocationCallbacks *alloc, VkSwapchainKHR *out) {
+    struct dev *d = dev_of(device);
+    VkResult r = d->create_sc(device, ci, alloc, out);
+    if (r == VK_SUCCESS) {
+        if (ci->imageExtent.width >= 64 && ci->imageExtent.height >= 64) {
+            long prev_w = at_get(&d->swap_w), prev_h = at_get(&d->swap_h);
+            at_set(&d->swap_w, (long)ci->imageExtent.width);
+            at_set(&d->swap_h, (long)ci->imageExtent.height);
+            if (prev_w != (long)ci->imageExtent.width || prev_h != (long)ci->imageExtent.height) {
+                at_set(&d->last_jit_w, 0);
+                at_set(&d->last_jit_h, 0);
+                at_set(&d->inferred_flip_y, 0);
+                at_set(&d->latched_flip_y, 0);
+            }
+        }
+        jlog("swapchain %ux%u fmt=%u", ci->imageExtent.width, ci->imageExtent.height, (unsigned)ci->imageFormat);
+    }
+    return r;
+}
+static VkResult VKAPI_CALL jt_GetSwapchainImagesKHR(VkDevice device, VkSwapchainKHR sc, uint32_t *count, VkImage *images) {
+    struct dev *d = dev_of(device);
+    VkResult r = d->get_sc_images(device, sc, count, images);
+    if (images && (r == VK_SUCCESS || r == VK_INCOMPLETE))
+        for (uint32_t i = 0; i < *count; i++) map_put(&d->images, H(images[i]), H(sc));
+    return r;
+}
+static void VKAPI_CALL jt_DestroySwapchainKHR(VkDevice device, VkSwapchainKHR sc, const VkAllocationCallbacks *alloc) {
+    struct dev *d = dev_of(device);
+    if (sc) map_del_value(&d->images, H(sc));
+    d->destroy_sc(device, sc, alloc);
+}
+
+static VkResult VKAPI_CALL jt_CreateFramebuffer(VkDevice device, const VkFramebufferCreateInfo *ci, const VkAllocationCallbacks *alloc, VkFramebuffer *out) {
+    struct dev *d = dev_of(device);
+    VkResult r = d->create_fb(device, ci, alloc, out);
+    if (r == VK_SUCCESS) {
+        uint64_t flags = 4, v;
+        if (ci->flags & VK_FRAMEBUFFER_CREATE_IMAGELESS_BIT) flags |= 2;
+        else for (uint32_t i = 0; i < ci->attachmentCount; i++)
+            if (map_get(&d->views, H(ci->pAttachments[i]), &v) && (v & 1)) flags |= 1;
+        flags |= ((uint64_t)(ci->width & 0xffffu) << 16) | ((uint64_t)(ci->height & 0xffffu) << 32);
+        map_put(&d->fbs, H(*out), flags);
+    }
+    return r;
+}
+static void VKAPI_CALL jt_DestroyFramebuffer(VkDevice device, VkFramebuffer fb, const VkAllocationCallbacks *alloc) {
+    struct dev *d = dev_of(device);
+    map_del(&d->fbs, H(fb));
+    d->destroy_fb(device, fb, alloc);
+}
+
+static uint64_t rp_word(uint32_t colours, int all_ldr, int has_depth, VkFormat first) {
+    return (uint64_t)(colours > 255 ? 255 : colours) | (uint64_t)(all_ldr ? 1 : 0) << 8 |
+           (uint64_t)(has_depth ? 1 : 0) << 9 | (uint64_t)(uint32_t)first << 32 | 1ull << 16;
+}
+
+static VkResult VKAPI_CALL jt_CreateRenderPass(VkDevice device, const VkRenderPassCreateInfo *ci, const VkAllocationCallbacks *alloc, VkRenderPass *out) {
+    struct dev *d = dev_of(device);
+    VkResult r = d->create_rp(device, ci, alloc, out);
+    if (r == VK_SUCCESS) {
+        uint32_t colours = 0; int ldr = 1, has_depth = 0; VkFormat first = VK_FORMAT_UNDEFINED;
+        for (uint32_t s = 0; s < ci->subpassCount; s++) {
+            for (uint32_t i = 0; i < ci->pSubpasses[s].colorAttachmentCount; i++) {
+                uint32_t a = ci->pSubpasses[s].pColorAttachments[i].attachment;
+                if (a == VK_ATTACHMENT_UNUSED || a >= ci->attachmentCount) continue;
+                VkFormat f = ci->pAttachments[a].format;
+                if (!colours) first = f;
+                colours++;
+                if (!is_ldr(f)) ldr = 0;
+            }
+            if (ci->pSubpasses[s].pDepthStencilAttachment &&
+                ci->pSubpasses[s].pDepthStencilAttachment->attachment != VK_ATTACHMENT_UNUSED) has_depth = 1;
+        }
+        map_put(&d->rps, H(*out), rp_word(colours, ldr, has_depth, first));
+    }
+    return r;
+}
+
+static VkResult rp2_any(VkDevice device, const VkRenderPassCreateInfo2 *ci, const VkAllocationCallbacks *alloc, VkRenderPass *out, int khr) {
+    struct dev *d = dev_of(device);
+    VkResult r = (khr ? d->create_rp2_khr : d->create_rp2)(device, ci, alloc, out);
+    if (r == VK_SUCCESS) {
+        uint32_t colours = 0; int ldr = 1, has_depth = 0; VkFormat first = VK_FORMAT_UNDEFINED;
+        for (uint32_t s = 0; s < ci->subpassCount; s++) {
+            for (uint32_t i = 0; i < ci->pSubpasses[s].colorAttachmentCount; i++) {
+                uint32_t a = ci->pSubpasses[s].pColorAttachments[i].attachment;
+                if (a == VK_ATTACHMENT_UNUSED || a >= ci->attachmentCount) continue;
+                VkFormat f = ci->pAttachments[a].format;
+                if (!colours) first = f;
+                colours++;
+                if (!is_ldr(f)) ldr = 0;
+            }
+            if (ci->pSubpasses[s].pDepthStencilAttachment &&
+                ci->pSubpasses[s].pDepthStencilAttachment->attachment != VK_ATTACHMENT_UNUSED) has_depth = 1;
+        }
+        map_put(&d->rps, H(*out), rp_word(colours, ldr, has_depth, first));
+    }
+    return r;
+}
+static VkResult VKAPI_CALL jt_CreateRenderPass2(VkDevice device, const VkRenderPassCreateInfo2 *ci, const VkAllocationCallbacks *alloc, VkRenderPass *out) { return rp2_any(device, ci, alloc, out, 0); }
+static VkResult VKAPI_CALL jt_CreateRenderPass2KHR(VkDevice device, const VkRenderPassCreateInfo2 *ci, const VkAllocationCallbacks *alloc, VkRenderPass *out) { return rp2_any(device, ci, alloc, out, 1); }
+static void VKAPI_CALL jt_DestroyRenderPass(VkDevice device, VkRenderPass rp, const VkAllocationCallbacks *alloc) {
+    struct dev *d = dev_of(device);
+    map_del(&d->rps, H(rp));
+    d->destroy_rp(device, rp, alloc);
+}
+
+/* ---------------------------------------------------------------- frame boundary */
+
+static void publish_shm(struct dev *d, long completed, int pid, uint32_t period, int ix_q16, int iy_q16, long pj, long dj,
+                        struct jitter_queue_ack *request) {
+    if (!cfg.shm_path[0]) return;
+    int mode = (int)at_get(&cfg.mode);
+    int pat  = (int)at_get(&cfg.pattern);
+    int active = (d->active_mode != MODE_OFF && mode != MODE_OFF && pat != PAT_OFF && pj > 0 && dj > 0);
+    int fy = (int)at_get(&cfg.flip_y);
+    int lat = (int)at_get(&d->latched_flip_y);
+    if (mode == MODE_SPIRV && fy == FLIP_AUTO && lat == 0) active = 0;
+    int flipped = (fy == FLIP_ON) || (fy == FLIP_AUTO && lat == 2);
+
+    lock_take(&cfg.lock);
+    cfg.shm_seq += 2;
+    if (cfg.shm_seq == 0) cfg.shm_seq = 2;
+    struct jitter_shm_state *s = &cfg.shm_buf;
+    s->seq_begin = cfg.shm_seq;
+    s->magic = JITTER_SHM_MAGIC;
+    s->version = JITTER_SHM_VERSION;
+    s->flags = (active ? JITTER_SHM_FLAG_ACTIVE : 0u) |
+               (flipped ? JITTER_SHM_FLAG_FLIP_Y : 0u) |
+               (at_get(&cfg.w_guard) ? JITTER_SHM_FLAG_WGUARD : 0u);
+    s->mode = (uint32_t)mode;
+    s->pattern = (uint32_t)pat;
+    s->target_w = (uint32_t)at_get(&d->last_jit_w);
+    s->target_h = (uint32_t)at_get(&d->last_jit_h);
+    s->swap_w = (uint32_t)at_get(&d->swap_w);
+    s->swap_h = (uint32_t)at_get(&d->swap_h);
+    s->game_pid = (uint32_t)proc_id();
+    s->head_frame_idx = (uint64_t)completed;
+    struct jitter_shm_slot *sl = &s->slots[(uint64_t)completed % JITTER_SHM_RING];
+    sl->frame_idx = (uint64_t)completed;
+    sl->timestamp_ns = now_ns();
+    sl->pid = (uint32_t)pid;
+    sl->period = period;
+    sl->jx_q16 = active ? ix_q16 : 0;
+    sl->jy_q16 = active ? iy_q16 : 0;
+    sl->applied_passes = (uint32_t)(pj > 0 ? pj : 0);
+    sl->applied_draws = (uint32_t)(dj > 0 ? dj : 0);
+    s->seq_end = cfg.shm_seq;
+    s->pad0 = 0;
+#ifndef _WIN32
+    /* TAA auto-skip stops phase injection. Paired SR still needs GPU time
+     * to prepare input even when its source has no temporal phase. */
+    if (request && (active || at_get(&cfg.pid_autoskipped)) && at_get(&cfg.queue_us)) {
+        s->pad0 = JITTER_QUEUE_REQUEST;
+        *request = (struct jitter_queue_ack){sl->timestamp_ns, sl->frame_idx, s->game_pid, s->seq_begin, 0, s->seq_end};
+    }
+#else
+    (void)request;
+#endif
+    write_shm_file(cfg.shm_path, &cfg.shm_fd, s, sizeof(*s));
+    if (request && cfg.shm_fd < 0) request->seq = 0;
+    lock_give(&cfg.lock);
+}
+
+static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request) {
+    long inf = at_get(&d->inferred_flip_y);
+    if (inf != 0) at_set(&d->latched_flip_y, inf);
+    long completed = at_add(&d->frame_seq, 1);
+    at_add(&counts.frames, 1);
+    int ix = 0, iy = 0, pid = 0; uint32_t period = 1;
+    phase_of_q16(completed, &ix, &iy, &pid, &period);
+    float jx = (float)ix / 16.0f, jy = (float)iy / 16.0f;
+    long pj = at_get(&d->frame_passes_jit), dj = at_get(&d->frame_draws_jit);
+    at_set(&d->frame_passes_jit, 0);
+    at_set(&d->frame_draws_jit, 0);
+    publish_shm(d, completed, pid, period, ix, iy, pj, dj, request);
+    log_phase_entry(completed, pid, jx, jy, (int)at_get(&cfg.mode), (int)pj, (int)dj);
+
+    uint64_t t = now_ms();
+    lock_take(&cfg.lock);
+    long dump = at_get(&cfg.dump);
+    if (dump == 2) { at_set(&cfg.dump, 0); jlog("dump: end of frame %ld", completed); }
+    else if (dump == 1) { at_set(&cfg.dump, 2); jlog("dump: frame %ld", completed + 1); }
+    if (t - cfg.last_reload >= 500) { cfg.last_reload = t; reload(0); }
+    long every = at_get(&cfg.log_every);
+    if (every > 0 && t - cfg.last_log >= (uint64_t)every * 1000u) {
+        double s = (double)(t - cfg.last_log) / 1000.0;
+        jlog("%.1f s: %ld frames (%.1f/s), mode=%s pat=%s, passes %ld (%ld jit), draws %ld (%ld jit, skip fs=%ld dstate=%ld), "
+             "shaders %ld (%ld patched), pipes %ld (static_vp=%ld sl=%ld)",
+             s, at_get(&counts.frames), (double)at_get(&counts.frames) / s,
+             mode_name((int)at_get(&cfg.mode)), pat_name((int)at_get(&cfg.pattern)),
+             at_get(&counts.passes), at_get(&counts.passes_jit),
+             at_get(&counts.draws), at_get(&counts.draws_jit),
+             at_get(&counts.draws_skipped_fs), at_get(&counts.draws_skipped_dstate),
+             at_get(&counts.shaders_seen), at_get(&counts.shaders_patched),
+             at_get(&counts.pipelines), at_get(&counts.pipes_static_vp), at_get(&counts.pipes_sl));
+        at_set(&counts.frames, 0); at_set(&counts.passes, 0); at_set(&counts.passes_jit, 0);
+        at_set(&counts.draws, 0); at_set(&counts.draws_jit, 0);
+        at_set(&counts.draws_skipped_fs, 0); at_set(&counts.draws_skipped_dstate, 0);
+        if (at_get(&cfg.queue_us))
+            jlog("queue cap=%ld hits=%ld timeout=%ld wait_us=%ld", at_get(&cfg.queue_us),
+                 at_get(&cfg.queue_hits), at_get(&cfg.queue_late), at_get(&cfg.queue_time));
+        at_set(&cfg.queue_hits, 0); at_set(&cfg.queue_late, 0); at_set(&cfg.queue_time, 0);
+        cfg.last_log = t;
+    }
+    lock_give(&cfg.lock);
+}
+
+#ifndef _WIN32
+/* Bound the producer's lead without holding the ledger lock, draining the
+ * GPU, or waiting for inference. The deadline includes the present call. */
+static long wait_for_fold(struct jitter_queue_ack want) {
+    long budget = at_get(&cfg.queue_us);
+    if (!want.seq || !budget) return 0;
+    uint64_t start = now_ns(), end = want.timestamp_ns + (uint64_t)budget * 1000;
+    int fd = open(cfg.shm_path, JT_O_RDONLY | JT_O_CLOEXEC);
+    if (fd < 0) return 0;
+    long interval = 0;
+    for (;;) {
+        struct jitter_queue_ack got;
+        if (pread(fd, &got, sizeof(got), sizeof(struct jitter_shm_state)) != (long)sizeof(got)) break;
+        int state = jitter_queue_state(want, got);
+        if (state < 0) break;
+        if (state > 0) { at_add(&cfg.queue_hits, 1); interval = got.interval_us; break; }
+        uint64_t t = now_ns();
+        if (t >= end) { at_add(&cfg.queue_late, 1); break; }
+        struct jt_timespec delay = {0, (long)(end - t > 200000 ? 200000 : end - t)};
+        if (nanosleep(&delay, NULL)) break;
+    }
+    close(fd);
+    at_add(&cfg.queue_time, (long)((now_ns() - start) / 1000));
+    return interval;
+}
+#endif
+
+static VkResult VKAPI_CALL jt_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *pi) {
+    struct dev *d = dev_of(queue);
+    struct jitter_queue_ack request = {0};
+    if (at_get(&cfg.step_on) == STEP_PRESENT)
+        on_frame_boundary(d, pi && pi->swapchainCount == 1 ? &request : NULL);
+    VkResult r = d->present(queue, pi);
+#ifndef _WIN32
+    if ((r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) && pi && pi->swapchainCount == 1 &&
+        at_get(&cfg.step_on) == STEP_PRESENT) {
+        long advised = wait_for_fold(request);
+        static jt_atomic last;
+        long fps = at_get(&cfg.pace_fps);
+        if (fps || advised) {
+            uint64_t period = fps ? 1000000000ull / fps : (uint64_t)advised * 1000;
+            uint64_t t = now_ns(), end = (uint64_t)at_get(&last) + period;
+            if (t < end && end - t < 34000000ull) {
+                struct jt_timespec delay = {0, (long)(end - t)};
+                nanosleep(&delay, NULL);
+            }
+            /* Carry small wakeup errors. Never catch up a multi-ms stall. */
+            t = now_ns();
+            at_set(&last, (long)(t >= end && t - end <= 250000 ? end : t));
+        }
+    }
+#endif
+    return r;
+}
+
+static VkResult VKAPI_CALL jt_QueueSubmit(VkQueue queue, uint32_t cnt, const VkSubmitInfo *submits, VkFence fence) {
+    struct dev *d = dev_of(queue);
+    VkResult r = d->queue_submit(queue, cnt, submits, fence);
+    if (r == VK_SUCCESS && at_get(&cfg.step_on) == STEP_SUBMIT && cnt > 0) on_frame_boundary(d, NULL);
+    return r;
+}
+static VkResult submit2_any(VkQueue queue, uint32_t cnt, const VkSubmitInfo2 *submits, VkFence fence, int khr) {
+    struct dev *d = dev_of(queue);
+    VkResult r = (khr ? d->queue_submit2_khr : d->queue_submit2)(queue, cnt, submits, fence);
+    if (r == VK_SUCCESS && at_get(&cfg.step_on) == STEP_SUBMIT && cnt > 0) on_frame_boundary(d, NULL);
+    return r;
+}
+static VkResult VKAPI_CALL jt_QueueSubmit2(VkQueue q, uint32_t c, const VkSubmitInfo2 *s, VkFence f) { return submit2_any(q, c, s, f, 0); }
+static VkResult VKAPI_CALL jt_QueueSubmit2KHR(VkQueue q, uint32_t c, const VkSubmitInfo2 *s, VkFence f) { return submit2_any(q, c, s, f, 1); }
+
+/* ---------------------------------------------------------------- device creation */
+
+static int has_name(const char *const *names, uint32_t n, const char *name) {
+    for (uint32_t i = 0; i < n; i++) if (names[i] && !strcmp(names[i], name)) return 1;
+    return 0;
+}
+
+static int init_bda_buffer(struct inst *in, VkPhysicalDevice pd, struct dev *d) {
+    if (!d->create_buf || !d->buf_mem_req || !d->alloc_mem || !d->bind_buf_mem || (!d->get_bda && !d->get_bda_khr))
+        return 0;
+    VkBufferCreateInfo bci;
+    memset(&bci, 0, sizeof(bci));
+    bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bci.size = 64;
+    bci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+    bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if (d->create_buf(d->handle, &bci, NULL, &d->bda_buf) != VK_SUCCESS) return 0;
+
+    VkMemoryRequirements req;
+    d->buf_mem_req(d->handle, d->bda_buf, &req);
+    VkPhysicalDeviceMemoryProperties mp;
+    memset(&mp, 0, sizeof(mp));
+    if (in && in->mem_props) in->mem_props(pd, &mp);
+    uint32_t mem_idx = UINT32_MAX;
+    for (uint32_t i = 0; i < mp.memoryTypeCount; i++) {
+        if ((req.memoryTypeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) {
+            mem_idx = i; break;
+        }
+    }
+    if (mem_idx == UINT32_MAX) {
+        for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
+            if (req.memoryTypeBits & (1u << i)) { mem_idx = i; break; }
+    }
+    if (mem_idx == UINT32_MAX) { d->destroy_buf(d->handle, d->bda_buf, NULL); d->bda_buf = VK_NULL_HANDLE; return 0; }
+
+    VkMemoryAllocateFlagsInfo afi;
+    memset(&afi, 0, sizeof(afi));
+    afi.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
+    afi.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+    VkMemoryAllocateInfo mai;
+    memset(&mai, 0, sizeof(mai));
+    mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    mai.pNext = &afi;
+    mai.allocationSize = req.size;
+    mai.memoryTypeIndex = mem_idx;
+    if (d->alloc_mem(d->handle, &mai, NULL, &d->bda_mem) != VK_SUCCESS) {
+        d->destroy_buf(d->handle, d->bda_buf, NULL); d->bda_buf = VK_NULL_HANDLE; return 0;
+    }
+    if (d->bind_buf_mem(d->handle, d->bda_buf, d->bda_mem, 0) != VK_SUCCESS) {
+        d->free_mem(d->handle, d->bda_mem, NULL); d->destroy_buf(d->handle, d->bda_buf, NULL);
+        d->bda_mem = VK_NULL_HANDLE; d->bda_buf = VK_NULL_HANDLE; return 0;
+    }
+    VkBufferDeviceAddressInfo bai;
+    memset(&bai, 0, sizeof(bai));
+    bai.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+    bai.buffer = d->bda_buf;
+    d->bda_addr = (d->get_bda ? d->get_bda : d->get_bda_khr)(d->handle, &bai);
+    return d->bda_addr != 0;
+}
+
+static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCreateInfo *ci, const VkAllocationCallbacks *alloc, VkDevice *out) {
+    VkLayerDeviceCreateInfo *link = (VkLayerDeviceCreateInfo *)ci->pNext;
+    while (link && !(link->sType == VK_STRUCTURE_TYPE_LOADER_DEVICE_CREATE_INFO && link->function == VK_LAYER_LINK_INFO))
+        link = (VkLayerDeviceCreateInfo *)link->pNext;
+    if (!link) return VK_ERROR_INITIALIZATION_FAILED;
+    PFN_vkGetInstanceProcAddr gipa = link->u.pLayerInfo->pfnNextGetInstanceProcAddr;
+    PFN_vkGetDeviceProcAddr gdpa = link->u.pLayerInfo->pfnNextGetDeviceProcAddr;
+    link->u.pLayerInfo = link->u.pLayerInfo->pNext;
+    VkLayerDeviceLink *after = link->u.pLayerInfo;
+    struct inst *in = inst_of(pd);
+    PFN_vkCreateDevice next_create = (PFN_vkCreateDevice)gipa(in ? in->handle : VK_NULL_HANDLE, "vkCreateDevice");
+    if (!next_create && in && in->handle) next_create = (PFN_vkCreateDevice)gipa(VK_NULL_HANDLE, "vkCreateDevice");
+    if (!next_create) return VK_ERROR_INITIALIZATION_FAILED;
+    settings_init();
+
+    VkPhysicalDeviceProperties props;
+    memset(&props, 0, sizeof(props));
+    if (in && in->props) in->props(pd, &props);
+    uint32_t api = in ? (in->api < props.apiVersion ? in->api : props.apiVersion) : VK_API_VERSION_1_0;
+    int req_mode = (int)at_get(&cfg.mode);
+
+    /* Query device extensions + features/properties for BDA and sample_locations */
+    int dev_has_sl_ext = 0, dev_has_bda_ext = 0, dev_has_sl_1x = 0, dev_has_bda_feat = 0;
+    if (in && in->dev_exts) {
+        uint32_t n = 0;
+        in->dev_exts(pd, NULL, &n, NULL);
+        VkExtensionProperties *list = (VkExtensionProperties *)calloc(n ? n : 1, sizeof(*list));
+        if (list && in->dev_exts(pd, NULL, &n, list) >= 0) {
+            for (uint32_t i = 0; i < n; i++) {
+                if (!strcmp(list[i].extensionName, VK_EXT_SAMPLE_LOCATIONS_EXTENSION_NAME)) dev_has_sl_ext = 1;
+                if (!strcmp(list[i].extensionName, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME)) dev_has_bda_ext = 1;
+            }
+        }
+        free(list);
+    }
+    if (in && in->props2 && dev_has_sl_ext) {
+        VkPhysicalDeviceSampleLocationsPropertiesEXT slp;
+        memset(&slp, 0, sizeof(slp));
+        slp.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLE_LOCATIONS_PROPERTIES_EXT;
+        VkPhysicalDeviceProperties2 p2;
+        memset(&p2, 0, sizeof(p2));
+        p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        p2.pNext = &slp;
+        in->props2(pd, &p2);
+        if ((slp.sampleLocationSampleCounts & VK_SAMPLE_COUNT_1_BIT) && slp.variableSampleLocations)
+            dev_has_sl_1x = 1;
+    }
+    if (in && in->features2 && (api >= VK_API_VERSION_1_2 || dev_has_bda_ext)) {
+        VkPhysicalDeviceBufferDeviceAddressFeatures bdaf;
+        memset(&bdaf, 0, sizeof(bdaf));
+        bdaf.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
+        VkPhysicalDeviceFeatures2 f2;
+        memset(&f2, 0, sizeof(f2));
+        f2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        f2.pNext = &bdaf;
+        in->features2(pd, &f2);
+        if (bdaf.bufferDeviceAddress) dev_has_bda_feat = 1;
+    }
+
+    int active_mode = req_mode;
+    int armed = (int)at_get(&cfg.arm);
+    const char *why = NULL;
+    if (req_mode == MODE_OFF && armed) {
+        active_mode = dev_has_bda_feat ? MODE_SPIRV : MODE_VIEWPORT;
+    } else if (req_mode == MODE_SAMPLELOC && !dev_has_sl_1x) {
+        active_mode = MODE_OFF;
+        why = dev_has_sl_ext ? "device sampleLocationSampleCounts omits VK_SAMPLE_COUNT_1_BIT (or variableSampleLocations=false)"
+                             : "device lacks VK_EXT_sample_locations";
+    } else if (req_mode == MODE_SPIRV && !dev_has_bda_feat) {
+        active_mode = MODE_OFF;
+        why = "device lacks bufferDeviceAddress";
+    }
+    if (active_mode == MODE_SPIRV) armed = 1;
+
+    /* Modify VkDeviceCreateInfo if needed for sampleloc or spirv */
+    VkResult r = VK_ERROR_INITIALIZATION_FAILED;
+    int created = 0;
+    if (active_mode == MODE_SAMPLELOC || active_mode == MODE_SPIRV) {
+        uint32_t n = ci->enabledExtensionCount;
+        const char **names = (const char **)malloc((n + 2) * sizeof(char *));
+        if (names) {
+            for (uint32_t i = 0; i < n; i++) names[i] = ci->ppEnabledExtensionNames[i];
+            uint32_t m = n;
+            VkDeviceCreateInfo mine = *ci;
+            VkPhysicalDeviceBufferDeviceAddressFeatures add_bda;
+            memset(&add_bda, 0, sizeof(add_bda));
+            add_bda.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
+            add_bda.bufferDeviceAddress = VK_TRUE;
+
+            VkPhysicalDeviceVulkan12Features *app_v12 = NULL;
+            VkPhysicalDeviceBufferDeviceAddressFeatures *app_bda = NULL;
+            VkBool32 saved_v12_bda = VK_FALSE, saved_app_bda = VK_FALSE;
+            for (VkBaseOutStructure *s = (VkBaseOutStructure *)ci->pNext; s; s = s->pNext) {
+                if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES)
+                    app_v12 = (VkPhysicalDeviceVulkan12Features *)s;
+                else if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES)
+                    app_bda = (VkPhysicalDeviceBufferDeviceAddressFeatures *)s;
+            }
+
+            if (active_mode == MODE_SAMPLELOC) {
+                if (!has_name(names, m, VK_EXT_SAMPLE_LOCATIONS_EXTENSION_NAME))
+                    names[m++] = VK_EXT_SAMPLE_LOCATIONS_EXTENSION_NAME;
+            } else if (active_mode == MODE_SPIRV) {
+                if (api < VK_API_VERSION_1_2 && !has_name(names, m, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME))
+                    names[m++] = VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME;
+                if (app_v12) { saved_v12_bda = app_v12->bufferDeviceAddress; app_v12->bufferDeviceAddress = VK_TRUE; }
+                else if (app_bda) { saved_app_bda = app_bda->bufferDeviceAddress; app_bda->bufferDeviceAddress = VK_TRUE; }
+                else { add_bda.pNext = (void *)mine.pNext; mine.pNext = &add_bda; }
+            }
+            mine.enabledExtensionCount = m;
+            mine.ppEnabledExtensionNames = names;
+            r = next_create(pd, &mine, alloc, out);
+            if (app_v12) app_v12->bufferDeviceAddress = saved_v12_bda;
+            if (app_bda) app_bda->bufferDeviceAddress = saved_app_bda;
+            free(names);
+            if (r == VK_SUCCESS) created = 1;
+            else {
+                jlog("%s: vkCreateDevice failed with mode=%s (VkResult %d); passing through", props.deviceName, mode_name(active_mode), (int)r);
+                link->u.pLayerInfo = after;
+                active_mode = MODE_OFF;
+                why = "vkCreateDevice rejected injected features";
+            }
+        }
+    }
+    if (!created) r = next_create(pd, ci, alloc, out);
+    if (r != VK_SUCCESS) return r;
+
+    struct dev *d = (struct dev *)calloc(1, sizeof(*d));
+    if (!d) return r;
+    d->key = key_of(*out);
+    d->handle = *out;
+    d->gdpa = gdpa;
+    d->active_mode = active_mode;
+    d->armed = armed;
+    d->has_sampleloc_1x = (active_mode == MODE_SAMPLELOC && dev_has_sl_1x);
+    d->has_bda = (active_mode == MODE_SPIRV && dev_has_bda_feat);
+
+#define GET(field, name) do { PFN_vkVoidFunction _fn = d->gdpa(d->handle, name); memcpy(&d->field, &_fn, sizeof(_fn)); } while (0)
+    GET(destroy, "vkDestroyDevice");
+    GET(create_img, "vkCreateImage");
+    GET(create_view, "vkCreateImageView");
+    GET(destroy_view, "vkDestroyImageView");
+    GET(create_sc, "vkCreateSwapchainKHR");
+    GET(get_sc_images, "vkGetSwapchainImagesKHR");
+    GET(destroy_sc, "vkDestroySwapchainKHR");
+    GET(create_fb, "vkCreateFramebuffer");
+    GET(destroy_fb, "vkDestroyFramebuffer");
+    GET(create_rp, "vkCreateRenderPass");
+    GET(create_rp2, "vkCreateRenderPass2");
+    GET(create_rp2_khr, "vkCreateRenderPass2KHR");
+    GET(destroy_rp, "vkDestroyRenderPass");
+    GET(create_sm, "vkCreateShaderModule");
+    GET(create_gp, "vkCreateGraphicsPipelines");
+    GET(destroy_pipe, "vkDestroyPipeline");
+    GET(begin_cb, "vkBeginCommandBuffer");
+    GET(free_cbs, "vkFreeCommandBuffers");
+    GET(begin_rendering, "vkCmdBeginRendering");
+    GET(begin_rendering_khr, "vkCmdBeginRenderingKHR");
+    GET(end_rendering, "vkCmdEndRendering");
+    GET(end_rendering_khr, "vkCmdEndRenderingKHR");
+    GET(begin_rp, "vkCmdBeginRenderPass");
+    GET(begin_rp2, "vkCmdBeginRenderPass2");
+    GET(begin_rp2_khr, "vkCmdBeginRenderPass2KHR");
+    GET(end_rp, "vkCmdEndRenderPass");
+    GET(end_rp2, "vkCmdEndRenderPass2");
+    GET(end_rp2_khr, "vkCmdEndRenderPass2KHR");
+    GET(bind_pipe, "vkCmdBindPipeline");
+    GET(set_vp, "vkCmdSetViewport");
+    GET(set_vp_cnt, "vkCmdSetViewportWithCount");
+    GET(set_vp_cnt_ext, "vkCmdSetViewportWithCountEXT");
+    GET(set_depth_test, "vkCmdSetDepthTestEnable");
+    GET(set_depth_test_ext, "vkCmdSetDepthTestEnableEXT");
+    GET(set_depth_write, "vkCmdSetDepthWriteEnable");
+    GET(set_depth_write_ext, "vkCmdSetDepthWriteEnableEXT");
+    GET(set_sl, "vkCmdSetSampleLocationsEXT");
+    GET(update_buf, "vkCmdUpdateBuffer");
+    GET(barrier, "vkCmdPipelineBarrier");
+    GET(draw, "vkCmdDraw");
+    GET(draw_idx, "vkCmdDrawIndexed");
+    GET(draw_ind, "vkCmdDrawIndirect");
+    GET(draw_idx_ind, "vkCmdDrawIndexedIndirect");
+    GET(draw_ind_cnt, "vkCmdDrawIndirectCount");
+    GET(draw_ind_cnt_khr, "vkCmdDrawIndirectCountKHR");
+    GET(draw_idx_ind_cnt, "vkCmdDrawIndexedIndirectCount");
+    GET(draw_idx_ind_cnt_khr, "vkCmdDrawIndexedIndirectCountKHR");
+    GET(queue_submit, "vkQueueSubmit");
+    GET(queue_submit2, "vkQueueSubmit2");
+    GET(queue_submit2_khr, "vkQueueSubmit2KHR");
+    GET(present, "vkQueuePresentKHR");
+    GET(create_buf, "vkCreateBuffer");
+    GET(destroy_buf, "vkDestroyBuffer");
+    GET(buf_mem_req, "vkGetBufferMemoryRequirements");
+    GET(alloc_mem, "vkAllocateMemory");
+    GET(free_mem, "vkFreeMemory");
+    GET(bind_buf_mem, "vkBindBufferMemory");
+    GET(get_bda, "vkGetBufferDeviceAddress");
+    GET(get_bda_khr, "vkGetBufferDeviceAddressKHR");
+#undef GET
+
+    if (d->active_mode == MODE_SPIRV) {
+        if (!init_bda_buffer(in, pd, d)) {
+            d->has_bda = 0;
+            d->active_mode = MODE_OFF;
+            why = "failed to allocate BDA uniform buffer";
+        }
+    } else if (d->active_mode == MODE_SAMPLELOC && !d->set_sl) {
+        d->has_sampleloc_1x = 0;
+        d->active_mode = MODE_OFF;
+        why = "vkCmdSetSampleLocationsEXT missing";
+    }
+
+    lock_take(&table_lock);
+    int slot = -1;
+    for (int i = 0; i < MAX_DEVICES; i++) if (!devices[i]) { devices[i] = d; slot = i; break; }
+    lock_give(&table_lock);
+    if (slot < 0) d->active_mode = MODE_OFF;
+
+    if (d->active_mode != MODE_OFF) {
+        jlog("%s: ACTIVE mode=%s pat=%s (Vulkan %u.%u.%u, vpSubPixelBits=%u, sl1x=%d, bda=0x%llx)",
+             props.deviceName, mode_name(d->active_mode), pat_name((int)at_get(&cfg.pattern)),
+             VK_API_VERSION_MAJOR(props.apiVersion), VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion),
+             props.limits.viewportSubPixelBits, d->has_sampleloc_1x, (unsigned long long)d->bda_addr);
+    } else {
+        jlog("%s: OFF (%s)", props.deviceName, why ? why : "mode=off");
+    }
+    return r;
+}
+
+static void VKAPI_CALL jt_DestroyDevice(VkDevice device, const VkAllocationCallbacks *alloc) {
+    if (!device) return;
+    struct dev *d = dev_of(device);
+    if (!d) return;
+    if (d->bda_buf && d->destroy_buf) d->destroy_buf(device, d->bda_buf, NULL);
+    if (d->bda_mem && d->free_mem) d->free_mem(device, d->bda_mem, NULL);
+    PFN_vkDestroyDevice destroy = d->destroy;
+    lock_take(&table_lock);
+    for (int i = 0; i < MAX_DEVICES; i++) if (devices[i] == d) devices[i] = NULL;
+    lock_give(&table_lock);
+    map_free(&d->views); map_free(&d->images); map_free(&d->fbs); map_free(&d->rps);
+    map_free_ptrs(&d->pipes); map_free_ptrs(&d->cbs);
+    free(d);
+    destroy(device, alloc);
+}
+
+/* ---------------------------------------------------------------- instance & dispatch */
+
+static VkResult VKAPI_CALL jt_CreateInstance(const VkInstanceCreateInfo *ci, const VkAllocationCallbacks *alloc, VkInstance *out) {
+    VkLayerInstanceCreateInfo *link = (VkLayerInstanceCreateInfo *)ci->pNext;
+    while (link && !(link->sType == VK_STRUCTURE_TYPE_LOADER_INSTANCE_CREATE_INFO && link->function == VK_LAYER_LINK_INFO))
+        link = (VkLayerInstanceCreateInfo *)link->pNext;
+    if (!link) return VK_ERROR_INITIALIZATION_FAILED;
+    PFN_vkGetInstanceProcAddr gipa = link->u.pLayerInfo->pfnNextGetInstanceProcAddr;
+    link->u.pLayerInfo = link->u.pLayerInfo->pNext;
+    PFN_vkCreateInstance next_create = (PFN_vkCreateInstance)gipa(VK_NULL_HANDLE, "vkCreateInstance");
+    if (!next_create) return VK_ERROR_INITIALIZATION_FAILED;
+    VkResult r = next_create(ci, alloc, out);
+    if (r != VK_SUCCESS) return r;
+    settings_init();
+    struct inst in;
+    memset(&in, 0, sizeof(in));
+    in.key = key_of(*out);
+    in.handle = *out;
+    in.api = ci->pApplicationInfo && ci->pApplicationInfo->apiVersion ? ci->pApplicationInfo->apiVersion : VK_API_VERSION_1_0;
+    in.gipa = gipa;
+    in.destroy = (PFN_vkDestroyInstance)gipa(*out, "vkDestroyInstance");
+    int has_gp2 = (in.api >= VK_API_VERSION_1_1) ||
+                  has_name(ci->ppEnabledExtensionNames, ci->enabledExtensionCount, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
+    in.features2 = has_gp2 ? (PFN_vkGetPhysicalDeviceFeatures2)gipa(*out, in.api >= VK_API_VERSION_1_1 ? "vkGetPhysicalDeviceFeatures2" : "vkGetPhysicalDeviceFeatures2KHR") : NULL;
+    in.props = (PFN_vkGetPhysicalDeviceProperties)gipa(*out, "vkGetPhysicalDeviceProperties");
+    in.props2 = has_gp2 ? (PFN_vkGetPhysicalDeviceProperties2)gipa(*out, in.api >= VK_API_VERSION_1_1 ? "vkGetPhysicalDeviceProperties2" : "vkGetPhysicalDeviceProperties2KHR") : NULL;
+    in.mem_props = (PFN_vkGetPhysicalDeviceMemoryProperties)gipa(*out, "vkGetPhysicalDeviceMemoryProperties");
+    in.dev_exts = (PFN_vkEnumerateDeviceExtensionProperties)gipa(*out, "vkEnumerateDeviceExtensionProperties");
+    lock_take(&table_lock);
+    for (int i = 0; i < MAX_INSTANCES; i++) if (!instances[i].handle) { instances[i] = in; break; }
+    lock_give(&table_lock);
+    return r;
+}
+
+static void VKAPI_CALL jt_DestroyInstance(VkInstance instance, const VkAllocationCallbacks *alloc) {
+    if (!instance) return;
+    struct inst *in = inst_of(instance);
+    if (!in) return;
+    PFN_vkDestroyInstance destroy = in->destroy;
+    lock_take(&table_lock);
+    memset(in, 0, sizeof(*in));
+    lock_give(&table_lock);
+    destroy(instance, alloc);
+}
+
+struct hook { const char *name; PFN_vkVoidFunction fn; };
+static PFN_vkVoidFunction VKAPI_CALL jt_GetDeviceProcAddr(VkDevice device, const char *name);
+static PFN_vkVoidFunction VKAPI_CALL jt_GetInstanceProcAddr(VkInstance instance, const char *name);
+
+static const struct hook device_hooks[] = {
+    { "vkCreateImage", (PFN_vkVoidFunction)jt_CreateImage },
+    { "vkCreateImageView", (PFN_vkVoidFunction)jt_CreateImageView },
+    { "vkDestroyImageView", (PFN_vkVoidFunction)jt_DestroyImageView },
+    { "vkCreateSwapchainKHR", (PFN_vkVoidFunction)jt_CreateSwapchainKHR },
+    { "vkGetSwapchainImagesKHR", (PFN_vkVoidFunction)jt_GetSwapchainImagesKHR },
+    { "vkDestroySwapchainKHR", (PFN_vkVoidFunction)jt_DestroySwapchainKHR },
+    { "vkCreateFramebuffer", (PFN_vkVoidFunction)jt_CreateFramebuffer },
+    { "vkDestroyFramebuffer", (PFN_vkVoidFunction)jt_DestroyFramebuffer },
+    { "vkCreateRenderPass", (PFN_vkVoidFunction)jt_CreateRenderPass },
+    { "vkCreateRenderPass2", (PFN_vkVoidFunction)jt_CreateRenderPass2 },
+    { "vkCreateRenderPass2KHR", (PFN_vkVoidFunction)jt_CreateRenderPass2KHR },
+    { "vkDestroyRenderPass", (PFN_vkVoidFunction)jt_DestroyRenderPass },
+    { "vkCreateShaderModule", (PFN_vkVoidFunction)jt_CreateShaderModule },
+    { "vkCreateGraphicsPipelines", (PFN_vkVoidFunction)jt_CreateGraphicsPipelines },
+    { "vkDestroyPipeline", (PFN_vkVoidFunction)jt_DestroyPipeline },
+    { "vkBeginCommandBuffer", (PFN_vkVoidFunction)jt_BeginCommandBuffer },
+    { "vkFreeCommandBuffers", (PFN_vkVoidFunction)jt_FreeCommandBuffers },
+    { "vkCmdBeginRendering", (PFN_vkVoidFunction)jt_CmdBeginRendering },
+    { "vkCmdBeginRenderingKHR", (PFN_vkVoidFunction)jt_CmdBeginRenderingKHR },
+    { "vkCmdEndRendering", (PFN_vkVoidFunction)jt_CmdEndRendering },
+    { "vkCmdEndRenderingKHR", (PFN_vkVoidFunction)jt_CmdEndRenderingKHR },
+    { "vkCmdBeginRenderPass", (PFN_vkVoidFunction)jt_CmdBeginRenderPass },
+    { "vkCmdBeginRenderPass2", (PFN_vkVoidFunction)jt_CmdBeginRenderPass2 },
+    { "vkCmdBeginRenderPass2KHR", (PFN_vkVoidFunction)jt_CmdBeginRenderPass2KHR },
+    { "vkCmdEndRenderPass", (PFN_vkVoidFunction)jt_CmdEndRenderPass },
+    { "vkCmdEndRenderPass2", (PFN_vkVoidFunction)jt_CmdEndRenderPass2 },
+    { "vkCmdEndRenderPass2KHR", (PFN_vkVoidFunction)jt_CmdEndRenderPass2KHR },
+    { "vkCmdBindPipeline", (PFN_vkVoidFunction)jt_CmdBindPipeline },
+    { "vkCmdSetViewport", (PFN_vkVoidFunction)jt_CmdSetViewport },
+    { "vkCmdSetViewportWithCount", (PFN_vkVoidFunction)jt_CmdSetViewportWithCount },
+    { "vkCmdSetViewportWithCountEXT", (PFN_vkVoidFunction)jt_CmdSetViewportWithCountEXT },
+    { "vkCmdSetDepthTestEnable", (PFN_vkVoidFunction)jt_CmdSetDepthTestEnable },
+    { "vkCmdSetDepthTestEnableEXT", (PFN_vkVoidFunction)jt_CmdSetDepthTestEnableEXT },
+    { "vkCmdSetDepthWriteEnable", (PFN_vkVoidFunction)jt_CmdSetDepthWriteEnable },
+    { "vkCmdSetDepthWriteEnableEXT", (PFN_vkVoidFunction)jt_CmdSetDepthWriteEnableEXT },
+    { "vkCmdDraw", (PFN_vkVoidFunction)jt_CmdDraw },
+    { "vkCmdDrawIndexed", (PFN_vkVoidFunction)jt_CmdDrawIndexed },
+    { "vkCmdDrawIndirect", (PFN_vkVoidFunction)jt_CmdDrawIndirect },
+    { "vkCmdDrawIndexedIndirect", (PFN_vkVoidFunction)jt_CmdDrawIndexedIndirect },
+    { "vkCmdDrawIndirectCount", (PFN_vkVoidFunction)jt_CmdDrawIndirectCount },
+    { "vkCmdDrawIndirectCountKHR", (PFN_vkVoidFunction)jt_CmdDrawIndirectCountKHR },
+    { "vkCmdDrawIndexedIndirectCount", (PFN_vkVoidFunction)jt_CmdDrawIndexedIndirectCount },
+    { "vkCmdDrawIndexedIndirectCountKHR", (PFN_vkVoidFunction)jt_CmdDrawIndexedIndirectCountKHR },
+    { "vkQueueSubmit", (PFN_vkVoidFunction)jt_QueueSubmit },
+    { "vkQueueSubmit2", (PFN_vkVoidFunction)jt_QueueSubmit2 },
+    { "vkQueueSubmit2KHR", (PFN_vkVoidFunction)jt_QueueSubmit2KHR },
+    { "vkQueuePresentKHR", (PFN_vkVoidFunction)jt_QueuePresentKHR },
+};
+
+static PFN_vkVoidFunction find_hook(const struct hook *hooks, size_t n, const char *name) {
+    for (size_t i = 0; i < n; i++) if (!strcmp(hooks[i].name, name)) return hooks[i].fn;
+    return NULL;
+}
+#define COUNT(a) (sizeof(a) / sizeof((a)[0]))
+
+static PFN_vkVoidFunction VKAPI_CALL jt_GetDeviceProcAddr(VkDevice device, const char *name) {
+    if (!name) return NULL;
+    if (!strcmp(name, "vkGetDeviceProcAddr")) return (PFN_vkVoidFunction)jt_GetDeviceProcAddr;
+    if (!device) return NULL;
+    struct dev *d = dev_of(device);
+    if (!d) return NULL;
+    PFN_vkVoidFunction next = d->gdpa(device, name);
+    if (!strcmp(name, "vkDestroyDevice")) return (PFN_vkVoidFunction)jt_DestroyDevice;
+    if (!next || d->active_mode == MODE_OFF) return next;
+    PFN_vkVoidFunction mine = find_hook(device_hooks, COUNT(device_hooks), name);
+    return mine ? mine : next;
+}
+
+static PFN_vkVoidFunction VKAPI_CALL jt_GetInstanceProcAddr(VkInstance instance, const char *name) {
+    if (!name) return NULL;
+    if (!strcmp(name, "vkGetInstanceProcAddr")) return (PFN_vkVoidFunction)jt_GetInstanceProcAddr;
+    if (!strcmp(name, "vkCreateInstance")) return (PFN_vkVoidFunction)jt_CreateInstance;
+    if (!strcmp(name, "vkCreateDevice")) return (PFN_vkVoidFunction)jt_CreateDevice;
+    if (!strcmp(name, "vkGetDeviceProcAddr")) return (PFN_vkVoidFunction)jt_GetDeviceProcAddr;
+    if (!instance) return NULL;
+    struct inst *in = inst_of(instance);
+    if (!in) return NULL;
+    if (!strcmp(name, "vkDestroyInstance")) return (PFN_vkVoidFunction)jt_DestroyInstance;
+    if (!strcmp(name, "vkDestroyDevice")) return (PFN_vkVoidFunction)jt_DestroyDevice;
+    PFN_vkVoidFunction next = in->gipa(instance, name);
+    PFN_vkVoidFunction mine = next ? find_hook(device_hooks, COUNT(device_hooks), name) : NULL;
+    return mine ? mine : next;
+}
+
+EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char *name) {
+    return jt_GetInstanceProcAddr(instance, name);
+}
+EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice device, const char *name) {
+    return jt_GetDeviceProcAddr(device, name);
+}
+EXPORT VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiateLayerInterface *v) {
+    if (!v || v->sType != LAYER_NEGOTIATE_INTERFACE_STRUCT) return VK_ERROR_INITIALIZATION_FAILED;
+    if (v->loaderLayerInterfaceVersion > 2) v->loaderLayerInterfaceVersion = 2;
+    if (v->loaderLayerInterfaceVersion >= 2) {
+        v->pfnGetInstanceProcAddr = jt_GetInstanceProcAddr;
+        v->pfnGetDeviceProcAddr = jt_GetDeviceProcAddr;
+        v->pfnGetPhysicalDeviceProcAddr = NULL;
+    }
+    return VK_SUCCESS;
+}

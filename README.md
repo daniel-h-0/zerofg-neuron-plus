@@ -1,5 +1,9 @@
 # ZeroFG Neuron+
 
+**[DroidDeck Zero 02 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Phone test](integration/droiddeck/TESTING.md) · [Source and measurements](integration/droiddeck/README.md)
+
+Install alongside DroidDeck and open **Zero Lab → Status**. The phone test checks ZeroSR and Neuron+ together without root or a game. SM8850 support is experimental. Use **Lite + GPU** for the Vulkan comparison.
+
 ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v73 HVX vector units. The [ZeroFG portable presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable) uses Vulkan for input capture, buffer synchronization, postprocessing and presentation.
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)

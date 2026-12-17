@@ -1,0 +1,20 @@
+{
+  "model_sha256": "b898897e8ab2c97d5fe96864e98ad7a5710ab6fd1d068c46faafadb65ecceeee",
+  "quant_sha256": "d33900cd27f3bc48355ca01697a2bc8c9444201714586513affcc7541c9bea02",
+  "input": [
+    1,
+    270,
+    480,
+    4
+  ],
+  "output": [
+    1,
+    270,
+    480,
+    16
+  ],
+  "name": "y6",
+  "border": "edge",
+  "output_scale": 0.0036220472440944883,
+  "output_offset": -128
+}

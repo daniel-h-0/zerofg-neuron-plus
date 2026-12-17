@@ -1,0 +1,74 @@
+#version 450
+
+// Astra ZeroSR Grid20 (2:1, 960x540 -> 1920x1080) cell-wise shared-memory compute head.
+// Evaluates the 3x3 8-channel -> 4-phase head ONCE per input pixel (960x540 = 518,400 threads,
+// 4x fewer than 1080p) using a 10x10 cooperative shared tile and writes the 1920x1080 R8_UNORM
+// signed luma residual in Astra's exact ZSR2 encoding:
+//   byte = clamp(round(128 + dy * (127 / 0.46)), 0, 255)
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(push_constant) uniform PC {
+    ivec2 in_size;   // e.g. (960, 540)
+    ivec2 out_size;  // e.g. (1920, 1080)
+} pc;
+
+layout(set = 0, binding = 0) uniform sampler2D u_f0;
+layout(set = 0, binding = 1) uniform sampler2D u_f1;
+layout(set = 0, binding = 2, r8) writeonly uniform image2D u_res;
+
+layout(set = 1, binding = 0) uniform GridHeadUBO {
+    mediump vec4 w[288]; // 4 phases * stride 32 (9 taps * 2 vec4s per phase)
+} uhead;
+
+shared mediump vec4 sh_f0[10][10];
+shared mediump vec4 sh_f1[10][10];
+
+void main() {
+    ivec2 in_max = pc.in_size - 1;
+    ivec2 tile_base = ivec2(gl_WorkGroupID.xy) * 8 - 1;
+
+    uint tid = gl_LocalInvocationIndex;
+    for (uint idx = tid; idx < 100u; idx += 64u) {
+        uint ty = idx / 10u;
+        uint tx = idx - ty * 10u;
+        ivec2 q = clamp(tile_base + ivec2(int(tx), int(ty)), ivec2(0), in_max);
+        sh_f0[ty][tx] = texelFetch(u_f0, q, 0);
+        sh_f1[ty][tx] = texelFetch(u_f1, q, 0);
+    }
+    barrier();
+
+    ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    if (cell.x >= pc.in_size.x || cell.y >= pc.in_size.y) return;
+
+    int bx = int(gl_LocalInvocationID.x);
+    int by = int(gl_LocalInvocationID.y);
+
+    mediump float acc[4];
+    acc[0] = 0.0; acc[1] = 0.0; acc[2] = 0.0; acc[3] = 0.0;
+
+    for (int dy = 0; dy < 3; dy++) {
+        for (int dx = 0; dx < 3; dx++) {
+            mediump vec4 f0 = sh_f0[by + dy][bx + dx];
+            mediump vec4 f1 = sh_f1[by + dy][bx + dx];
+            int t2 = (dy * 3 + dx) * 2;
+            acc[0] += dot(f0, uhead.w[0 * 32 + t2]) + dot(f1, uhead.w[0 * 32 + t2 + 1]);
+            acc[1] += dot(f0, uhead.w[1 * 32 + t2]) + dot(f1, uhead.w[1 * 32 + t2 + 1]);
+            acc[2] += dot(f0, uhead.w[2 * 32 + t2]) + dot(f1, uhead.w[2 * 32 + t2 + 1]);
+            acc[3] += dot(f0, uhead.w[3 * 32 + t2]) + dot(f1, uhead.w[3 * 32 + t2 + 1]);
+        }
+    }
+
+    const float kZero = 128.0 / 255.0;
+    const float kScale = 127.0 / (255.0 * 0.46);
+    ivec2 op_base = cell * 2;
+    for (int py = 0; py < 2; py++) {
+        for (int px = 0; px < 2; px++) {
+            ivec2 op = op_base + ivec2(px, py);
+            if (op.x < pc.out_size.x && op.y < pc.out_size.y) {
+                float enc = clamp(kZero + float(acc[py * 2 + px]) * kScale, 0.0, 1.0);
+                imageStore(u_res, op, vec4(enc, 0.0, 0.0, 0.0));
+            }
+        }
+    }
+}
