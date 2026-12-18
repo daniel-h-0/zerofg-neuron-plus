@@ -1,0 +1,33 @@
+diff --git a/src/df/df_context.cc b/src/df/df_context.cc
+index db05d8004c80b6fc1d25c411b589236473b1a9c6..ffe1d21daccf5ee27445d19faae540d3504dbb28 100644
+--- a/src/df/df_context.cc
++++ b/src/df/df_context.cc
+@@ -48,9 +48,11 @@
+ #include "df_final.h"
+ #include "df_final_phase.h"
+ #ifdef ZFG_DF_DIRECT_RGBA8
++namespace {
+ #include "df_final_rgba8.h"
+ #include "df_final_phase_rgba8.h"
+ #include "df_clean_t_rgba8.h"
++}
+ #endif
+ #include "df_patch_q.h"
+ #include "df_patch_q8.h"
+@@ -1020,7 +1022,15 @@
+         Dispatch(cmd, Stage::kAlt, 0, &alt, sizeof(alt), Groups(gw, 8), Groups(gh, 8));
+       }
+ #endif
+-      ComputeBarrier(cmd);
++      // The patch search reads the camera start from clean_. RecordPicturePart
++      // clears it with vkCmdFillBuffer. Include that transfer in the last
++      // compute dependency so the clear cannot overtake the search.
++      if (product_ && l == int(finest_)) {
++        MemoryBarrier(cmd, kCompute, VK_ACCESS_2_SHADER_WRITE_BIT, kCompute | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
++                      VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
++      } else {
++        ComputeBarrier(cmd);
++      }
+     }
+ 
+     have_last_ = true;

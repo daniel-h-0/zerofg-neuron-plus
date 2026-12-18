@@ -1,0 +1,97 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
+package com.droiddeck.launcher.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.droiddeck.launcher.session.zero.*
+
+@Composable
+internal fun ZeroProfilesPage(
+    ui: ZeroUi, settings: ZeroSettings, readable: Boolean, save: (ZeroSettings) -> Unit,
+    saveSlot: (ZeroTarget) -> Unit, navigate: (ZeroPage) -> Unit,
+) {
+    val ready = ui.view.ready
+    val snapshot = ui.view.snapshot
+    val running = snapshot.session.running
+    var more by remember { mutableStateOf(false) }
+
+    @Composable fun profile(preset: ZeroPreset, label: String) {
+        val values = preset.settings(settings)
+        val enabled = !ui.busy && (!preset.usesNpu || ready)
+        ZeroButton(label, chosen = readable && values == settings, enabled = enabled) { save(values) }
+    }
+
+    ZeroSection(if (running) "Live settings" else "Quick settings") {
+        if (running) {
+            if (readable) ZeroNote("Changes apply on selection. A newly enabled Vulkan layer needs a game restart.")
+            val rates = ui.live.output
+            if (rates != null) ZeroNote("${rates.sourceRate} source → ${rates.outputRate} output fps · compositor", true)
+        } else {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f)) { ZeroNote(ui.hardware) }
+                ZeroButton("Test device", enabled = !ui.busy) { navigate(ZeroPage.CHECKS) }
+            }
+        }
+        ZeroOptions {
+            profile(ZeroPreset.STOCK, "DroidDeck")
+            profile(ZeroPreset.OFF, "Zero off")
+            profile(ZeroPreset.GPU, "Lite + GPU")
+            if (ready) profile(ZeroPreset.AUTO, "NPU pair")
+        }
+        ZeroNote("DroidDeck uses your usual settings. Zero off also disables frame generation.")
+    }
+    if (ready || settings.usesNpu) ZeroSection("NPU upscaling and generation") {
+        ZeroOptions {
+            profile(ZeroPreset.PAIRED_60, "60 → 120")
+            profile(ZeroPreset.PAIRED_40, "40 → 80")
+            profile(ZeroPreset.PAIRED_30, "30 → 60")
+            profile(ZeroPreset.UNCAPPED, "Uncapped")
+        }
+        ZeroNote("Use 720p or 540p input and 1080p output. Pick a source rate the game can sustain.")
+        ZeroNote("Targets include generated frames. The pair adds one source frame of delay. If generation misses, the real frame still displays.")
+    }
+    ZeroSection("Other profiles") {
+        ZeroOptions {
+            profile(ZeroPreset.GPU_UPSCALE, "Grid Lite only")
+            if (ready) {
+                profile(ZeroPreset.NPU_UPSCALE, "NPU SR only")
+                profile(ZeroPreset.NEURON_ONLY, "Neuron+ only")
+                ZeroButton(if (more) "Fewer pairs" else "More pairs") { more = !more }
+                if (more) {
+                    profile(ZeroPreset.LIGHT, "Reconstruct + N+")
+                    profile(ZeroPreset.LITE_NEURON, "Lite + N+")
+                    profile(ZeroPreset.NPU_GPU, "NPU SR + GPU")
+                }
+            }
+        }
+        ZeroNote("For games with their own anti-aliasing, start with Grid Lite only. Turn jitter on under Image to compare.")
+    }
+    ZeroSection("Compare A and B") {
+        ZeroNote("Save the current choices, then switch between them. These slots are shared across games.")
+        for (slot in listOf(ZeroTarget.A, ZeroTarget.B)) key(slot) {
+            val value = snapshot.saved[slot]
+            val text = when {
+                slot in snapshot.unreadable -> "Cannot read saved setup"
+                value == null -> "Empty"
+                else -> ZeroSummary.selection(value)
+            }
+            Text("${slot.name}   $text", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                ZeroButton("Save ${slot.name}", Modifier.weight(1f), enabled = !ui.busy && readable) {
+                    saveSlot(slot)
+                }
+                ZeroButton("Apply ${slot.name}", Modifier.weight(1f), chosen = readable && value == settings,
+                    enabled = !ui.busy && value != null && (!value.usesNpu || ready)) {
+                    value?.let(save)
+                }
+            }
+        }
+    }
+}

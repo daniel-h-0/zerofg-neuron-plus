@@ -1,0 +1,14 @@
+{
+  "revision": "1e4b887c535d68d94051a9603026d04f60994e0b",
+  "directRgba8": "40eee73942ec8f8e3ab3e6401cb4a1e2a1391873",
+  "unpatched": "d5909fde34765dfbf43a5c11f4cb48fb311e7cfc456262dd7d032e94e0e51273",
+  "denseFlow": "c5e6fbdf69fc8f9b0312b1924abc5d42a3dad8cfb38b98a5b36429d7f1ac3794",
+  "zeroFgPatch": "0c808bd8735f89b1d117d59d245f403e61b5b9e22de956679e31715b857fcf44",
+  "inputs": {
+    "CMakeLists.txt": "5125cd1fa6a543eae42e4ac120b503a2ea2eaa0954fd02cb07519658f849036e",
+    "shaders/df/df_common.glsl": "b3d5801cb9671fb54f86db5cb96e8b49496f26ae977216574536afa8e91d8c05",
+    "shaders/prebuilt/rc3/df_clean_t_rgba8.h": "334a5ffe33d6e6fbd8f641d22d34a50970aa56deb761b3fd5f74f1381e1a36fa",
+    "shaders/prebuilt/rc3/df_final_rgba8.h": "3ff9b1ab2e8343bb95c928d6c4940705519fffc61c4c7da39f4907353a2ab32a",
+    "shaders/prebuilt/rc3/df_final_phase_rgba8.h": "040393082e6227e67d3a25b387e07d196026b487001324867277d36d97e87b42"
+  }
+}

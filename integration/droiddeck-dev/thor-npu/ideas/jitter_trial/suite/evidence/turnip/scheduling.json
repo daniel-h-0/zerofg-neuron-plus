@@ -1,0 +1,248 @@
+{
+  "schema": 1,
+  "device": "AYN Thor, Adreno 740, Hexagon v73",
+  "driver": "DD-Turnip 1.7.0",
+  "driver_sha256": "ae808df4c4377d61087b12523500593a57af52c82f42373d610371fa0d15c4c8",
+  "droiddeck": "8283f43c2b4d7b720fcc297f1aaa44441c1db517",
+  "zero_fg": "1e4b887c535d68d94051a9603026d04f60994e0b",
+  "ndk": "28.2.13676358",
+  "output": "1920x1080",
+  "warmup": 32,
+  "measured": 96,
+  "quantiles": [
+    "median",
+    "p95_nearest_rank"
+  ],
+  "host": {
+    "pins": [
+      "c83d4bc",
+      "8283f43"
+    ],
+    "frames_per_pin": 256,
+    "blocked_resolves": 19,
+    "real_batches": 48,
+    "split_real_batches": 22,
+    "aborts": 24,
+    "settled": true,
+    "quarantined": true
+  },
+  "integrated": {
+    "replay_sha256": "c2819bd245c7ef0911920f53707363739e72cac4fda371294f2a49ede6d24a50",
+    "windows": {
+      "1280x720": {
+        "payload": {
+          "inputs_32_sha256": "5e2b7e4c2bdec6f34b17aab4a7b2fcbbc0e266577589e16599478a00dba39d03",
+          "context_sha256": "e909c55fb9b052534a24f79c02c9d5b7f7386fc5eb717f0cdaf9eb00d5f5493f",
+          "non_config_sha256": "b6a56d27fd139a55a63bd0e899d60a8f4ab384046d226e8fcc8afc5d41776dcc"
+        },
+        "profiles": {
+          "npu60": {
+            "sample_15_sha256": {
+              "real": "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+              "mid": "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+            },
+            "early": {
+              "corrected": 96,
+              "submitted": 128,
+              "drains": 0,
+              "skips_with_warmup": 0,
+              "record_ms": [0.3293, 0.5509],
+              "readback_ms": [19.227, 19.9305],
+              "interval_ms": [16.66, 17.0654]
+            },
+            "single": {
+              "corrected": 96,
+              "submitted": 0,
+              "drains": 0,
+              "skips_with_warmup": 0,
+              "record_ms": [0.2874, 0.4522],
+              "readback_ms": [19.1379, 20.5426],
+              "interval_ms": [16.6655, 18.0641]
+            }
+          },
+          "npu60j": {
+            "sample_15_sha256": {
+              "real": "c793e770bf18e9da96c1bd8d2431fbf20c4ffa488f0f0b33254a6c4802eca98c",
+              "mid": "1724e11582ee1342cd89248e29138813897ff312058c89aa957eb30ee8548368"
+            },
+            "early": {
+              "corrected": 96,
+              "submitted": 128,
+              "drains": 0,
+              "skips_with_warmup": 1,
+              "record_ms": [0.532, 0.7372],
+              "readback_ms": [19.9962, 20.8245],
+              "interval_ms": [16.6747, 17.3932]
+            },
+            "single": {
+              "corrected": 96,
+              "submitted": 0,
+              "drains": 0,
+              "skips_with_warmup": 1,
+              "record_ms": [0.509, 0.8734],
+              "readback_ms": [19.8006, 20.5233],
+              "interval_ms": [16.6607, 17.2523]
+            }
+          },
+          "srnpu60": {
+            "sample_15_sha256": {
+              "real": "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a"
+            },
+            "single": {
+              "corrected": 96,
+              "submitted": 0,
+              "drains": 0,
+              "skips_with_warmup": 0,
+              "record_ms": [0.2987, 0.4232],
+              "readback_ms": [1.5393, 1.7251],
+              "interval_ms": [16.6684, 16.9996]
+            }
+          }
+        }
+      },
+      "960x540": {
+        "payload": {
+          "inputs_32_sha256": "cd11fe62adff2a99a144c5ca63a9d7e245016a594ba06d4da18e56f2225527e4",
+          "context_sha256": "b261e76fafc8b860d0ffad7c57b57bb26934673b7eaa2e6ab9ed7b4a836e1cf2",
+          "non_config_sha256": "2c0251d570e148bc3e4f073c1576926d634edcd02e1c4c4535a1a4ca728c0918"
+        },
+        "profiles": {
+          "npu60": {
+            "sample_15_sha256": {
+              "real": "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8",
+              "mid": "a6d1232c2090eba2a1b4fea5ca7a8b7b89db2952b9a5db649a4e9c2da1587291"
+            },
+            "early": {
+              "corrected": 96,
+              "submitted": 128,
+              "drains": 0,
+              "skips_with_warmup": 0,
+              "record_ms": [0.3474, 0.5508],
+              "readback_ms": [19.0956, 19.7926],
+              "interval_ms": [16.6555, 17.2093]
+            },
+            "single": {
+              "corrected": 96,
+              "submitted": 0,
+              "drains": 0,
+              "skips_with_warmup": 0,
+              "record_ms": [0.2704, 0.4147],
+              "readback_ms": [18.9869, 20.0644],
+              "interval_ms": [16.6455, 17.7042]
+            }
+          },
+          "npu60j": {
+            "sample_15_sha256": {
+              "real": "e32f0468fc707067242c0ddb1204b9a594528060265e21afdb4fad800840af90",
+              "mid": "a3ac157093ce537ff997f462efe049728763190a624ab852cdf7be029e96b60d"
+            },
+            "early": {
+              "corrected": 96,
+              "submitted": 128,
+              "drains": 0,
+              "skips_with_warmup": 0,
+              "record_ms": [0.5784, 0.8643],
+              "readback_ms": [19.7969, 20.486],
+              "interval_ms": [16.6588, 17.5151]
+            },
+            "single": {
+              "corrected": 96,
+              "submitted": 0,
+              "drains": 0,
+              "skips_with_warmup": 1,
+              "record_ms": [0.4417, 0.7048],
+              "readback_ms": [19.5529, 20.6066],
+              "interval_ms": [16.6821, 17.4691]
+            }
+          },
+          "srnpu60": {
+            "sample_15_sha256": {
+              "real": "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8"
+            },
+            "single": {
+              "corrected": 96,
+              "submitted": 0,
+              "drains": 0,
+              "skips_with_warmup": 0,
+              "record_ms": [0.2796, 0.3965],
+              "readback_ms": [1.4314, 1.6465],
+              "interval_ms": [16.6733, 17.0031]
+            }
+          }
+        }
+      }
+    }
+  },
+  "prototype": {
+    "replay_sha256": {
+      "single": "30e3ce521553943fcd7f86dfbaed5d7fbfd770467f3df88a615fd6dfb2b85a96",
+      "early": "0041faa931b24ec56321b37486704187feaecb445aa77854463dc2bcb6b2c10d"
+    },
+    "common_sha256": {
+      "1280x720": "db1150671418ea55e1c9ca6c96781d8e217245d14142f3414723798980312cc4",
+      "960x540": "d808a677ace44808e59d866c7df7e73c42186b89ae7568b94198bde0fb133184"
+    },
+    "windows": {
+      "1280x720": {
+        "npu60": {
+          "single": {
+            "pairs": 192,
+            "ready_ms": [13.3829, 14.1909],
+            "readback_ms": [19.1305, 19.5363],
+            "ready_over_period": 0
+          },
+          "early": {
+            "pairs": 192,
+            "ready_ms": [12.8016, 13.5359],
+            "readback_ms": [19.1932, 19.5675],
+            "ready_over_period": 0
+          }
+        },
+        "npu60j": {
+          "single": {
+            "pairs": 192,
+            "ready_ms": [14.2507, 15.4092],
+            "readback_ms": [19.7114, 20.0846],
+            "ready_over_period": 4
+          },
+          "early": {
+            "pairs": 192,
+            "ready_ms": [13.1851, 13.9944],
+            "readback_ms": [19.8089, 20.2192],
+            "ready_over_period": 0
+          }
+        }
+      },
+      "960x540": {
+        "npu60": {
+          "single": {
+            "pairs": 192,
+            "ready_ms": [12.8194, 13.7765],
+            "readback_ms": [18.9755, 19.4213],
+            "ready_over_period": 1
+          },
+          "early": {
+            "pairs": 192,
+            "ready_ms": [12.3274, 13.4433],
+            "readback_ms": [19.069, 19.7533],
+            "ready_over_period": 0
+          }
+        },
+        "npu60j": {
+          "single": {
+            "pairs": 192,
+            "ready_ms": [13.7826, 14.729],
+            "readback_ms": [19.5855, 20.5286],
+            "ready_over_period": 0
+          },
+          "early": {
+            "pairs": 192,
+            "ready_ms": [12.7001, 13.4246],
+            "readback_ms": [19.678, 20.1134],
+            "ready_over_period": 0
+          }
+        }
+      }
+    }
+  }
+}

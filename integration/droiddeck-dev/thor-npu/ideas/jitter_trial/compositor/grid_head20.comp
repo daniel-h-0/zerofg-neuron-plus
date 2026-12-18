@@ -1,0 +1,58 @@
+#version 450
+
+// Grid20 head. Each invocation reads a 3x3 feature patch and writes a 2x2
+// residual cell. Keep all tap offsets constant so the compiler can use
+// immediate weight indices. The 1.5x head has a different footprint.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(push_constant) uniform PC {
+    ivec2 in_size;   // e.g. (960, 540)
+    ivec2 out_size;  // e.g. (1920, 1080)
+} pc;
+
+layout(set = 0, binding = 0) uniform sampler2D u_f0;
+layout(set = 0, binding = 1) uniform sampler2D u_f1;
+layout(set = 0, binding = 2, r8) writeonly uniform image2D u_res;
+
+layout(set = 1, binding = 0) uniform GridHeadUBO {
+    mediump vec4 w[288]; // 4 phases * stride 32 (9 taps * 2 vec4s per phase)
+} uhead;
+
+void tap(ivec2 base, ivec2 high, ivec2 delta, int t, inout mediump vec4 acc) {
+    ivec2 q = clamp(base + delta, ivec2(0), high);
+    mediump vec4 a = texelFetch(u_f0, q, 0);
+    mediump vec4 b = texelFetch(u_f1, q, 0);
+    acc[0] += dot(a, uhead.w[0 * 32 + t]) + dot(b, uhead.w[0 * 32 + t + 1]);
+    acc[1] += dot(a, uhead.w[1 * 32 + t]) + dot(b, uhead.w[1 * 32 + t + 1]);
+    acc[2] += dot(a, uhead.w[2 * 32 + t]) + dot(b, uhead.w[2 * 32 + t + 1]);
+    acc[3] += dot(a, uhead.w[3 * 32 + t]) + dot(b, uhead.w[3 * 32 + t + 1]);
+}
+
+void store_phase(ivec2 op, mediump float value) {
+    if (op.x < pc.out_size.x && op.y < pc.out_size.y) {
+        float enc = clamp(128.0 / 255.0 + float(value) * (127.0 / (255.0 * 0.46)), 0.0, 1.0);
+        imageStore(u_res, op, vec4(enc, 0.0, 0.0, 0.0));
+    }
+}
+
+void main() {
+    ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(cell, pc.in_size))) return;
+    ivec2 high = pc.in_size - 1;
+    mediump vec4 acc = vec4(0.0);
+    tap(cell, high, ivec2(-1, -1),  0, acc);
+    tap(cell, high, ivec2( 0, -1),  2, acc);
+    tap(cell, high, ivec2( 1, -1),  4, acc);
+    tap(cell, high, ivec2(-1,  0),  6, acc);
+    tap(cell, high, ivec2( 0,  0),  8, acc);
+    tap(cell, high, ivec2( 1,  0), 10, acc);
+    tap(cell, high, ivec2(-1,  1), 12, acc);
+    tap(cell, high, ivec2( 0,  1), 14, acc);
+    tap(cell, high, ivec2( 1,  1), 16, acc);
+    ivec2 dst = cell * 2;
+    store_phase(dst + ivec2(0, 0), acc[0]);
+    store_phase(dst + ivec2(1, 0), acc[1]);
+    store_phase(dst + ivec2(0, 1), acc[2]);
+    store_phase(dst + ivec2(1, 1), acc[3]);
+}

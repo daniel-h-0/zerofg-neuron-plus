@@ -1,0 +1,641 @@
+{
+  "device": "AYN Thor, Adreno 740, Hexagon v73",
+  "output": "1920x1080",
+  "source": "F1 4K120 HEVC, even frames at 60 Hz from 140 seconds",
+  "timing": "Offscreen replay in milliseconds. Medians except due95, which uses nearest rank.",
+  "scope": "Earlier direct cell prototype, before asynchronous startup. No display timing.",
+  "comparisons": [
+    {
+      "driver": "1.2.0-thor",
+      "driver_sha256": "d51170d542060a05097c9efb308aa53b029bd2de47819b506f8d06ea1baef49b",
+      "input_size": "1280x720",
+      "inputs": 128,
+      "measured": 96,
+      "retained_per_role": 1,
+      "common_sha256": "f5bc168c2d91f300e2a7b1cb8c96506cbd7260f6c5f8eeb2e72172b10a6d1c40",
+      "first_inputs_sha256": "5e2b7e4c2bdec6f34b17aab4a7b2fcbbc0e266577589e16599478a00dba39d03",
+      "image_replay_sha256": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+      "cells_replay_sha256": "806499c60435d90dbad4c518fe731f76846c8e3aadb3848ddddfe9dba14c8689",
+      "profiles": {
+        "npu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 17.53525,
+            "output": 1.38035,
+            "total": 19.17015,
+            "used": 96,
+            "due95": 20.2592
+          },
+          "cells": {
+            "worker": 18.85835,
+            "output": 1.36325,
+            "total": 21.0702,
+            "used": 96,
+            "due95": 24.6722,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "mid": "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          }
+        },
+        "npu60j": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 18.42415,
+            "output": 1.26585,
+            "total": 20.12415,
+            "used": 96,
+            "due95": 20.9807
+          },
+          "cells": {
+            "worker": 18.26495,
+            "output": 1.3983,
+            "total": 20.0123,
+            "used": 96,
+            "due95": 21.1711,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "c793e770bf18e9da96c1bd8d2431fbf20c4ffa488f0f0b33254a6c4802eca98c",
+            "mid": "1724e11582ee1342cd89248e29138813897ff312058c89aa957eb30ee8548368"
+          }
+        },
+        "srnpu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 0.0,
+            "output": 1.2404,
+            "total": 1.5045,
+            "used": 96,
+            "due95": 1.8285
+          },
+          "cells": {
+            "worker": 0.0,
+            "output": 1.1982,
+            "total": 1.4601,
+            "used": 96,
+            "due95": 2.0123,
+            "draws_including_warmup": 122,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a"
+          }
+        }
+      }
+    },
+    {
+      "driver": "1.2.0-thor",
+      "driver_sha256": "d51170d542060a05097c9efb308aa53b029bd2de47819b506f8d06ea1baef49b",
+      "input_size": "960x540",
+      "inputs": 128,
+      "measured": 96,
+      "retained_per_role": 1,
+      "common_sha256": "75fdf7f5c6926aef2f57bb723053b61e2d47356bd05bfe5008bed82b066b32ac",
+      "first_inputs_sha256": "cd11fe62adff2a99a144c5ca63a9d7e245016a594ba06d4da18e56f2225527e4",
+      "image_replay_sha256": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+      "cells_replay_sha256": "806499c60435d90dbad4c518fe731f76846c8e3aadb3848ddddfe9dba14c8689",
+      "profiles": {
+        "npu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 16.7238,
+            "output": 1.99,
+            "total": 18.9872,
+            "used": 96,
+            "due95": 19.9043
+          },
+          "cells": {
+            "worker": 16.71535,
+            "output": 1.9262,
+            "total": 18.8703,
+            "used": 96,
+            "due95": 19.1691,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8",
+            "mid": "a6d1232c2090eba2a1b4fea5ca7a8b7b89db2952b9a5db649a4e9c2da1587291"
+          }
+        },
+        "npu60j": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 16.74575,
+            "output": 2.4663,
+            "total": 19.5837,
+            "used": 96,
+            "due95": 20.0311
+          },
+          "cells": {
+            "worker": 16.73325,
+            "output": 2.4231,
+            "total": 19.59335,
+            "used": 96,
+            "due95": 20.0955,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "e32f0468fc707067242c0ddb1204b9a594528060265e21afdb4fad800840af90",
+            "mid": "a3ac157093ce537ff997f462efe049728763190a624ab852cdf7be029e96b60d"
+          }
+        },
+        "srnpu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 0.0,
+            "output": 1.1151,
+            "total": 1.37355,
+            "used": 96,
+            "due95": 1.841
+          },
+          "cells": {
+            "worker": 0.0,
+            "output": 1.0772,
+            "total": 1.35345,
+            "used": 96,
+            "due95": 1.6019,
+            "draws_including_warmup": 120,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8"
+          }
+        }
+      }
+    },
+    {
+      "driver": "1.6.0",
+      "driver_sha256": "cd2ff6c0cfbb46ecd3516e2f68c4575aa10593c978c6c5effd882029e21c77d3",
+      "input_size": "1280x720",
+      "inputs": 128,
+      "measured": 96,
+      "retained_per_role": 1,
+      "common_sha256": "f5bc168c2d91f300e2a7b1cb8c96506cbd7260f6c5f8eeb2e72172b10a6d1c40",
+      "first_inputs_sha256": "5e2b7e4c2bdec6f34b17aab4a7b2fcbbc0e266577589e16599478a00dba39d03",
+      "image_replay_sha256": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+      "cells_replay_sha256": "806499c60435d90dbad4c518fe731f76846c8e3aadb3848ddddfe9dba14c8689",
+      "profiles": {
+        "npu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 17.5828,
+            "output": 1.4137,
+            "total": 19.3388,
+            "used": 96,
+            "due95": 21.1443
+          },
+          "cells": {
+            "worker": 17.3607,
+            "output": 1.43975,
+            "total": 19.08635,
+            "used": 96,
+            "due95": 19.9242,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "mid": "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          }
+        },
+        "npu60j": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 20.97445,
+            "output": 1.3342,
+            "total": 23.3004,
+            "used": 90,
+            "due95": 30.8231
+          },
+          "cells": {
+            "worker": 18.40455,
+            "output": 1.2618,
+            "total": 20.07955,
+            "used": 96,
+            "due95": 21.4788,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "c793e770bf18e9da96c1bd8d2431fbf20c4ffa488f0f0b33254a6c4802eca98c",
+            "mid": "1724e11582ee1342cd89248e29138813897ff312058c89aa957eb30ee8548368"
+          }
+        },
+        "srnpu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 0.0,
+            "output": 1.2125,
+            "total": 1.4689,
+            "used": 96,
+            "due95": 1.7628
+          },
+          "cells": {
+            "worker": 0.0,
+            "output": 1.1744,
+            "total": 1.42795,
+            "used": 96,
+            "due95": 1.793,
+            "draws_including_warmup": 123,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a"
+          }
+        }
+      }
+    },
+    {
+      "driver": "1.6.0",
+      "driver_sha256": "cd2ff6c0cfbb46ecd3516e2f68c4575aa10593c978c6c5effd882029e21c77d3",
+      "input_size": "960x540",
+      "inputs": 128,
+      "measured": 96,
+      "retained_per_role": 1,
+      "common_sha256": "75fdf7f5c6926aef2f57bb723053b61e2d47356bd05bfe5008bed82b066b32ac",
+      "first_inputs_sha256": "cd11fe62adff2a99a144c5ca63a9d7e245016a594ba06d4da18e56f2225527e4",
+      "image_replay_sha256": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+      "cells_replay_sha256": "806499c60435d90dbad4c518fe731f76846c8e3aadb3848ddddfe9dba14c8689",
+      "profiles": {
+        "npu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 16.71205,
+            "output": 1.96835,
+            "total": 18.95875,
+            "used": 96,
+            "due95": 19.8124
+          },
+          "cells": {
+            "worker": 16.71165,
+            "output": 1.9159,
+            "total": 18.87825,
+            "used": 96,
+            "due95": 19.2498,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8",
+            "mid": "a6d1232c2090eba2a1b4fea5ca7a8b7b89db2952b9a5db649a4e9c2da1587291"
+          }
+        },
+        "npu60j": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 16.77365,
+            "output": 2.4394,
+            "total": 19.61205,
+            "used": 96,
+            "due95": 20.1782
+          },
+          "cells": {
+            "worker": 16.7333,
+            "output": 2.42895,
+            "total": 19.58325,
+            "used": 96,
+            "due95": 20.0894,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "e32f0468fc707067242c0ddb1204b9a594528060265e21afdb4fad800840af90",
+            "mid": "a3ac157093ce537ff997f462efe049728763190a624ab852cdf7be029e96b60d"
+          }
+        },
+        "srnpu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 0.0,
+            "output": 1.1285,
+            "total": 1.3885,
+            "used": 96,
+            "due95": 1.7128
+          },
+          "cells": {
+            "worker": 0.0,
+            "output": 1.0615,
+            "total": 1.33215,
+            "used": 96,
+            "due95": 1.6819,
+            "draws_including_warmup": 120,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8"
+          }
+        }
+      }
+    },
+    {
+      "driver": "1.7.0",
+      "driver_sha256": "ae808df4c4377d61087b12523500593a57af52c82f42373d610371fa0d15c4c8",
+      "input_size": "1280x720",
+      "inputs": 32,
+      "measured": 32,
+      "retained_per_role": 12,
+      "common_sha256": "1db7f9fa19e801433c7280c59bef55918cbecb76098ae8b9bacc2392f7613b14",
+      "first_inputs_sha256": "5e2b7e4c2bdec6f34b17aab4a7b2fcbbc0e266577589e16599478a00dba39d03",
+      "image_replay_sha256": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+      "cells_replay_sha256": "806499c60435d90dbad4c518fe731f76846c8e3aadb3848ddddfe9dba14c8689",
+      "profiles": {
+        "npu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 17.24915,
+            "output": 1.59775,
+            "total": 19.3681,
+            "used": 32,
+            "due95": 26.3037
+          },
+          "cells": {
+            "worker": 17.135,
+            "output": 1.5769,
+            "total": 19.0334,
+            "used": 32,
+            "due95": 25.8254,
+            "draws_including_warmup": 61,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "46c20b926a580d1e3e9d7522f2a7b92043203226e52ab320c9500d2619f9446a",
+            "mid": "13f064ca1c84922d1187fb11c63447cc3bf0dc43a188d399f7134af474c4a373"
+          }
+        },
+        "srnpu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 0.0,
+            "output": 1.2332,
+            "total": 1.4915,
+            "used": 32,
+            "due95": 1.7303
+          },
+          "cells": {
+            "worker": 0.0,
+            "output": 1.1732,
+            "total": 1.42875,
+            "used": 32,
+            "due95": 1.6987,
+            "draws_including_warmup": 55,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "46c20b926a580d1e3e9d7522f2a7b92043203226e52ab320c9500d2619f9446a"
+          }
+        }
+      }
+    },
+    {
+      "driver": "1.7.0",
+      "driver_sha256": "ae808df4c4377d61087b12523500593a57af52c82f42373d610371fa0d15c4c8",
+      "input_size": "1280x720",
+      "inputs": 32,
+      "measured": 96,
+      "retained_per_role": 1,
+      "common_sha256": "837b66e1b4cf59e7f04fb518481c3fc6e276308f21715257da67cbe896a80f76",
+      "first_inputs_sha256": "5e2b7e4c2bdec6f34b17aab4a7b2fcbbc0e266577589e16599478a00dba39d03",
+      "image_replay_sha256": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+      "cells_replay_sha256": "806499c60435d90dbad4c518fe731f76846c8e3aadb3848ddddfe9dba14c8689",
+      "profiles": {
+        "npu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 17.32365,
+            "output": 1.51035,
+            "total": 19.22375,
+            "used": 95,
+            "due95": 26.5576
+          },
+          "cells": {
+            "worker": 17.2758,
+            "output": 1.51445,
+            "total": 19.0891,
+            "used": 94,
+            "due95": 26.4518,
+            "draws_including_warmup": 123,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "mid": "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          }
+        },
+        "npu60j": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 18.4198,
+            "output": 1.2967,
+            "total": 20.12635,
+            "used": 91,
+            "due95": 28.2619
+          },
+          "cells": {
+            "worker": 18.49055,
+            "output": 1.24665,
+            "total": 20.13845,
+            "used": 92,
+            "due95": 28.1126,
+            "draws_including_warmup": 121,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "c793e770bf18e9da96c1bd8d2431fbf20c4ffa488f0f0b33254a6c4802eca98c",
+            "mid": "1724e11582ee1342cd89248e29138813897ff312058c89aa957eb30ee8548368"
+          }
+        },
+        "srnpu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 0.0,
+            "output": 1.2386,
+            "total": 1.5154,
+            "used": 96,
+            "due95": 1.9588
+          },
+          "cells": {
+            "worker": 0.0,
+            "output": 1.18635,
+            "total": 1.43685,
+            "used": 96,
+            "due95": 1.7625,
+            "draws_including_warmup": 118,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a"
+          }
+        }
+      }
+    },
+    {
+      "driver": "1.7.0",
+      "driver_sha256": "ae808df4c4377d61087b12523500593a57af52c82f42373d610371fa0d15c4c8",
+      "input_size": "960x540",
+      "inputs": 32,
+      "measured": 32,
+      "retained_per_role": 12,
+      "common_sha256": "11f4782b0472018d78e9bd25dad74bbcc5fb4b0fc31b955d1bef7385da42bc20",
+      "first_inputs_sha256": "cd11fe62adff2a99a144c5ca63a9d7e245016a594ba06d4da18e56f2225527e4",
+      "image_replay_sha256": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+      "cells_replay_sha256": "806499c60435d90dbad4c518fe731f76846c8e3aadb3848ddddfe9dba14c8689",
+      "profiles": {
+        "npu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 16.71175,
+            "output": 2.0262,
+            "total": 19.0155,
+            "used": 32,
+            "due95": 19.5013
+          },
+          "cells": {
+            "worker": 16.72915,
+            "output": 1.9271,
+            "total": 18.88325,
+            "used": 32,
+            "due95": 20.2783,
+            "draws_including_warmup": 61,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "b0f9a715f26eb02ddda90845fc13550b6c4ea2e6ac082d93fb2b575533c54ec8",
+            "mid": "551c4954030a0da7ec0417acc71383ab53d62c00dd66b501bb10e97ce929e86a"
+          }
+        },
+        "srnpu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 0.0,
+            "output": 1.135,
+            "total": 1.38175,
+            "used": 32,
+            "due95": 1.6941
+          },
+          "cells": {
+            "worker": 0.0,
+            "output": 1.08355,
+            "total": 1.37005,
+            "used": 32,
+            "due95": 1.8785,
+            "draws_including_warmup": 54,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "b0f9a715f26eb02ddda90845fc13550b6c4ea2e6ac082d93fb2b575533c54ec8"
+          }
+        }
+      }
+    },
+    {
+      "driver": "1.7.0",
+      "driver_sha256": "ae808df4c4377d61087b12523500593a57af52c82f42373d610371fa0d15c4c8",
+      "input_size": "960x540",
+      "inputs": 32,
+      "measured": 96,
+      "retained_per_role": 1,
+      "common_sha256": "273922cafbac27013db5586d619eefd1c5d3ac4e2703de8d18b931633951e8f4",
+      "first_inputs_sha256": "cd11fe62adff2a99a144c5ca63a9d7e245016a594ba06d4da18e56f2225527e4",
+      "image_replay_sha256": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+      "cells_replay_sha256": "806499c60435d90dbad4c518fe731f76846c8e3aadb3848ddddfe9dba14c8689",
+      "profiles": {
+        "npu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 16.7196,
+            "output": 1.98805,
+            "total": 18.9659,
+            "used": 96,
+            "due95": 20.2401
+          },
+          "cells": {
+            "worker": 16.71585,
+            "output": 1.93315,
+            "total": 18.9117,
+            "used": 96,
+            "due95": 19.5729,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8",
+            "mid": "a6d1232c2090eba2a1b4fea5ca7a8b7b89db2952b9a5db649a4e9c2da1587291"
+          }
+        },
+        "npu60j": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 16.7614,
+            "output": 2.46415,
+            "total": 19.6127,
+            "used": 96,
+            "due95": 24.7139
+          },
+          "cells": {
+            "worker": 16.7866,
+            "output": 2.4272,
+            "total": 19.6612,
+            "used": 96,
+            "due95": 24.7895,
+            "draws_including_warmup": 125,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "e32f0468fc707067242c0ddb1204b9a594528060265e21afdb4fad800840af90",
+            "mid": "a3ac157093ce537ff997f462efe049728763190a624ab852cdf7be029e96b60d"
+          }
+        },
+        "srnpu60": {
+          "temporal_detail": 0,
+          "image": {
+            "worker": 0.0,
+            "output": 1.1262,
+            "total": 1.3776,
+            "used": 96,
+            "due95": 1.6153
+          },
+          "cells": {
+            "worker": 0.0,
+            "output": 1.07995,
+            "total": 1.32155,
+            "used": 96,
+            "due95": 1.6396,
+            "draws_including_warmup": 117,
+            "conflicts": 0
+          },
+          "equal": true,
+          "image_sha256": {
+            "real": "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8"
+          }
+        }
+      }
+    }
+  ]
+}

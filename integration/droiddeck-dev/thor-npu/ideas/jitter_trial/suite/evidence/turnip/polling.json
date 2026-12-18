@@ -1,0 +1,550 @@
+{
+  "schema": 1,
+  "device": "AYN Thor",
+  "hexagon": "v73",
+  "turnip": "1.7.0",
+  "turnip_sha256": "ae808df4c4377d61087b12523500593a57af52c82f42373d610371fa0d15c4c8",
+  "qnn": "2.52.0.261104",
+  "warmup_calls": 24,
+  "counts": "service replies after warmup",
+  "time_unit": "ns",
+  "order": [
+    "wall",
+    "caller_cpu",
+    "process_cpu"
+  ],
+  "replays": {
+    "same_source": "69c0acaad3bd687d65ca17ac76eb89d800a21f58f026076a39be1ae3d5b362b9",
+    "standard": "c2819bd245c7ef0911920f53707363739e72cac4fda371294f2a49ede6d24a50"
+  },
+  "sessions": [
+    {
+      "replay": "same_source",
+      "order": 1,
+      "input_size": "1280x720",
+      "setting": "poll_9999_us",
+      "worker_sha256": "8c2891351cd47cf1728a742fe8bd346084db67143ff0a9a62fb2590ba48e3975",
+      "other_inputs_sha256": "f944927885efdcdb28e2b7121b256702f1d39eb332e45f1a7664bfa953bd28a3",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "6962a648c27b4c2fbae2cee6406f0c42c4aa6820a7bb6074d46f0436b4183096",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          ],
+          "mean_graph_ns": [
+            1273764,
+            1108618,
+            1129787
+          ]
+        },
+        "npu60j": {
+          "calls": 97,
+          "applied": 90,
+          "log_sha256": "8c90dc79da1bc83deed3ef5e4bf6c3ba03d304501b76c3dd8534fe3d05fa0100",
+          "output_sha256": [
+            "c793e770bf18e9da96c1bd8d2431fbf20c4ffa488f0f0b33254a6c4802eca98c",
+            "1724e11582ee1342cd89248e29138813897ff312058c89aa957eb30ee8548368"
+          ],
+          "mean_graph_ns": [
+            1315772,
+            1145168,
+            1160676
+          ]
+        }
+      }
+    },
+    {
+      "replay": "same_source",
+      "order": 2,
+      "input_size": "1280x720",
+      "setting": "driver",
+      "worker_sha256": "237ab724e6025da76cf67d9b1da9c630da070c0c4c4588c7413c1db03ff9f339",
+      "other_inputs_sha256": "f944927885efdcdb28e2b7121b256702f1d39eb332e45f1a7664bfa953bd28a3",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 91,
+          "log_sha256": "cc6da157279f96c280be59fd5ea37307db204211e092237fb46c8c609ac26147",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          ],
+          "mean_graph_ns": [
+            1291522,
+            197436,
+            204626
+          ]
+        },
+        "npu60j": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "6cee167cddce5be0659df14c9c53553a3627d3d36bf94e6db3c974beafca88d7",
+          "output_sha256": [
+            "c793e770bf18e9da96c1bd8d2431fbf20c4ffa488f0f0b33254a6c4802eca98c",
+            "1724e11582ee1342cd89248e29138813897ff312058c89aa957eb30ee8548368"
+          ],
+          "mean_graph_ns": [
+            1290491,
+            199161,
+            206360
+          ]
+        }
+      }
+    },
+    {
+      "replay": "same_source",
+      "order": 3,
+      "input_size": "1280x720",
+      "setting": "driver",
+      "worker_sha256": "237ab724e6025da76cf67d9b1da9c630da070c0c4c4588c7413c1db03ff9f339",
+      "other_inputs_sha256": "f944927885efdcdb28e2b7121b256702f1d39eb332e45f1a7664bfa953bd28a3",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "78ef7cbeab1d4f44a0c7cdb22aa1d26341829a5aa99f6529de62a9d54595544e",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          ],
+          "mean_graph_ns": [
+            1348001,
+            215284,
+            224819
+          ]
+        },
+        "npu60j": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "69cfec8327e667a0bffd2c8b1ab1c9240458a9028207edc6b4382f983239c3d3",
+          "output_sha256": [
+            "c793e770bf18e9da96c1bd8d2431fbf20c4ffa488f0f0b33254a6c4802eca98c",
+            "1724e11582ee1342cd89248e29138813897ff312058c89aa957eb30ee8548368"
+          ],
+          "mean_graph_ns": [
+            1303692,
+            210754,
+            218052
+          ]
+        }
+      }
+    },
+    {
+      "replay": "same_source",
+      "order": 4,
+      "input_size": "1280x720",
+      "setting": "poll_9999_us",
+      "worker_sha256": "8c2891351cd47cf1728a742fe8bd346084db67143ff0a9a62fb2590ba48e3975",
+      "other_inputs_sha256": "f944927885efdcdb28e2b7121b256702f1d39eb332e45f1a7664bfa953bd28a3",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "d74d080712f3f604f00faf16e616a165a8019df29245d17ca9fe0e996c5c37b4",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          ],
+          "mean_graph_ns": [
+            1255613,
+            1173592,
+            1195147
+          ]
+        },
+        "npu60j": {
+          "calls": 97,
+          "applied": 92,
+          "log_sha256": "207de000379d4406e04547871a2265a1aca1057f7db8d3c9e3245f1152e0f827",
+          "output_sha256": [
+            "c793e770bf18e9da96c1bd8d2431fbf20c4ffa488f0f0b33254a6c4802eca98c",
+            "1724e11582ee1342cd89248e29138813897ff312058c89aa957eb30ee8548368"
+          ],
+          "mean_graph_ns": [
+            1261415,
+            1173664,
+            1191270
+          ]
+        }
+      }
+    },
+    {
+      "replay": "standard",
+      "order": 1,
+      "input_size": "1280x720",
+      "setting": "poll_9999_us",
+      "worker_sha256": "259395e6e1ab99b263c703e94222d3f72c0d3d69d08aa94052926fc4b4fabf0f",
+      "other_inputs_sha256": "ef71566cf3f73470439999b22ae94082d85c9fbcb62264b0e7034e4f172fdffc",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "8b25589e6c5bf9ec7b36c827a3862b56f84c6b150d349dd9c5266bb0b3f9f1cf",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          ],
+          "sum_graph_ns": [
+            129524887,
+            118578897,
+            120990666
+          ],
+          "sum_service_ns": [
+            1633419479,
+            128503537,
+            134796817
+          ]
+        },
+        "srnpu60": {
+          "calls": 96,
+          "applied": 92,
+          "log_sha256": "5b77018ae0094c3e93dd8fa6a35f619f53fe27382823920b124f34006eba71bd",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a"
+          ],
+          "sum_graph_ns": [
+            102736456,
+            94224273,
+            95516926
+          ],
+          "sum_service_ns": [
+            1600177655,
+            101812598,
+            108216030
+          ]
+        }
+      }
+    },
+    {
+      "replay": "standard",
+      "order": 2,
+      "input_size": "1280x720",
+      "setting": "driver",
+      "worker_sha256": "169f6c087503ded5a9f61b1d6cefbaaedfc2fa12629b92bd2c10ca026f9e9215",
+      "other_inputs_sha256": "ef71566cf3f73470439999b22ae94082d85c9fbcb62264b0e7034e4f172fdffc",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "db73c8fca86ed09f74922c3a45e997824159c9bd47cfb81c0d2d9b09678f13d1",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          ],
+          "sum_graph_ns": [
+            146120986,
+            35032203,
+            35819120
+          ],
+          "sum_service_ns": [
+            1633486354,
+            45475114,
+            45774436
+          ]
+        },
+        "srnpu60": {
+          "calls": 96,
+          "applied": 92,
+          "log_sha256": "5c03fa53cd7dd1eef4dccdb95da9c7547c69ccce94e2fc69df02a94a0cef8d00",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a"
+          ],
+          "sum_graph_ns": [
+            106370888,
+            21226001,
+            21945176
+          ],
+          "sum_service_ns": [
+            1599676458,
+            29429019,
+            29757355
+          ]
+        }
+      }
+    },
+    {
+      "replay": "standard",
+      "order": 3,
+      "input_size": "1280x720",
+      "setting": "driver",
+      "worker_sha256": "169f6c087503ded5a9f61b1d6cefbaaedfc2fa12629b92bd2c10ca026f9e9215",
+      "other_inputs_sha256": "ef71566cf3f73470439999b22ae94082d85c9fbcb62264b0e7034e4f172fdffc",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "76eef58ccaf8d1831a724993e395871da4729e3b51b1bfe5ffb5328c8fbfce50",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          ],
+          "sum_graph_ns": [
+            147370000,
+            34883126,
+            36244939
+          ],
+          "sum_service_ns": [
+            1633147447,
+            46385883,
+            46842707
+          ]
+        },
+        "srnpu60": {
+          "calls": 96,
+          "applied": 92,
+          "log_sha256": "cd3e8ed738a20810564c64139c89af6e26b55c39b3e92b7358bb64b0e71b43bc",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a"
+          ],
+          "sum_graph_ns": [
+            109222712,
+            21728745,
+            22393389
+          ],
+          "sum_service_ns": [
+            1600310416,
+            29954269,
+            30377236
+          ]
+        }
+      }
+    },
+    {
+      "replay": "standard",
+      "order": 4,
+      "input_size": "1280x720",
+      "setting": "poll_9999_us",
+      "worker_sha256": "259395e6e1ab99b263c703e94222d3f72c0d3d69d08aa94052926fc4b4fabf0f",
+      "other_inputs_sha256": "ef71566cf3f73470439999b22ae94082d85c9fbcb62264b0e7034e4f172fdffc",
+      "profiles": {
+        "npu60": {
+          "calls": 99,
+          "applied": 92,
+          "log_sha256": "f21e901f6ec1d74fdfe9bc4ca3180fa1b4ccae9ad5612b57e0bd1d7e3c5134ba",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a",
+            "105b6deaaa60b782cba568be86ad0e9c47fb6a3cf2a25153ac4f2b15fbb61965"
+          ],
+          "sum_graph_ns": [
+            141225260,
+            129182454,
+            131434071
+          ],
+          "sum_service_ns": [
+            1651111458,
+            138783961,
+            146102996
+          ]
+        },
+        "srnpu60": {
+          "calls": 96,
+          "applied": 92,
+          "log_sha256": "bcebeeced6b0f1ef3f72ce83fdd675a809dd04714253ce4e14b5e27d468f3194",
+          "output_sha256": [
+            "0260612e0c3331e1cd0db7cbcdddbf22711182ddf26d5e0cb4fce21e2fbce64a"
+          ],
+          "sum_graph_ns": [
+            102368645,
+            92139428,
+            93204063
+          ],
+          "sum_service_ns": [
+            1599822708,
+            98941980,
+            104637065
+          ]
+        }
+      }
+    },
+    {
+      "replay": "standard",
+      "order": 5,
+      "input_size": "960x540",
+      "setting": "poll_9999_us",
+      "worker_sha256": "259395e6e1ab99b263c703e94222d3f72c0d3d69d08aa94052926fc4b4fabf0f",
+      "other_inputs_sha256": "1e6aec23bce8da24aba8f19874ff1b9a48b9fb332b718c56dbdf9fdbb4c17188",
+      "profiles": {
+        "npu60": {
+          "calls": 99,
+          "applied": 92,
+          "log_sha256": "21377d9961b2e323cc4b38b66599305fccbf47c038c0445649a1b1a32da67ad2",
+          "output_sha256": [
+            "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8",
+            "a6d1232c2090eba2a1b4fea5ca7a8b7b89db2952b9a5db649a4e9c2da1587291"
+          ],
+          "sum_graph_ns": [
+            101081360,
+            90305682,
+            91739953
+          ],
+          "sum_service_ns": [
+            1650240728,
+            98560794,
+            104624244
+          ]
+        },
+        "srnpu60": {
+          "calls": 94,
+          "applied": 92,
+          "log_sha256": "63bcaa012bd034ac3f9adea3543a440ac2dc18d44fee2e57d31602b3ed711913",
+          "output_sha256": [
+            "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8"
+          ],
+          "sum_graph_ns": [
+            73658434,
+            64727920,
+            65986627
+          ],
+          "sum_service_ns": [
+            1567053073,
+            72601616,
+            78575236
+          ]
+        }
+      }
+    },
+    {
+      "replay": "standard",
+      "order": 6,
+      "input_size": "960x540",
+      "setting": "driver",
+      "worker_sha256": "169f6c087503ded5a9f61b1d6cefbaaedfc2fa12629b92bd2c10ca026f9e9215",
+      "other_inputs_sha256": "1e6aec23bce8da24aba8f19874ff1b9a48b9fb332b718c56dbdf9fdbb4c17188",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "083325eb25c9734817855b74c33bd2a15213ae1de0d14053353ff29897c9a745",
+          "output_sha256": [
+            "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8",
+            "a6d1232c2090eba2a1b4fea5ca7a8b7b89db2952b9a5db649a4e9c2da1587291"
+          ],
+          "sum_graph_ns": [
+            105736147,
+            26239003,
+            27109738
+          ],
+          "sum_service_ns": [
+            1633554426,
+            35321606,
+            35728011
+          ]
+        },
+        "srnpu60": {
+          "calls": 93,
+          "applied": 92,
+          "log_sha256": "a8fe6afebf1cd517e5d5f53ac998f6662701b2e1a55480f97f705e243ff8e235",
+          "output_sha256": [
+            "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8"
+          ],
+          "sum_graph_ns": [
+            75152765,
+            20590150,
+            21281135
+          ],
+          "sum_service_ns": [
+            1550046458,
+            28961976,
+            29227288
+          ]
+        }
+      }
+    },
+    {
+      "replay": "standard",
+      "order": 7,
+      "input_size": "960x540",
+      "setting": "driver",
+      "worker_sha256": "169f6c087503ded5a9f61b1d6cefbaaedfc2fa12629b92bd2c10ca026f9e9215",
+      "other_inputs_sha256": "1e6aec23bce8da24aba8f19874ff1b9a48b9fb332b718c56dbdf9fdbb4c17188",
+      "profiles": {
+        "npu60": {
+          "calls": 99,
+          "applied": 92,
+          "log_sha256": "b43258cac93c01f65064130b19f5749bead3b0f5bb9a2c8dbc8d02a289628efc",
+          "output_sha256": [
+            "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8",
+            "a6d1232c2090eba2a1b4fea5ca7a8b7b89db2952b9a5db649a4e9c2da1587291"
+          ],
+          "sum_graph_ns": [
+            107882865,
+            24217397,
+            25021142
+          ],
+          "sum_service_ns": [
+            1649972760,
+            33183795,
+            33525776
+          ]
+        },
+        "srnpu60": {
+          "calls": 94,
+          "applied": 92,
+          "log_sha256": "68b269f62fd07af79ef6977d2c6e46e404852b11dd59a8d7077a90344a2180c2",
+          "output_sha256": [
+            "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8"
+          ],
+          "sum_graph_ns": [
+            73130155,
+            19771147,
+            20469848
+          ],
+          "sum_service_ns": [
+            1566986041,
+            27917085,
+            28346926
+          ]
+        }
+      }
+    },
+    {
+      "replay": "standard",
+      "order": 8,
+      "input_size": "960x540",
+      "setting": "poll_9999_us",
+      "worker_sha256": "259395e6e1ab99b263c703e94222d3f72c0d3d69d08aa94052926fc4b4fabf0f",
+      "other_inputs_sha256": "1e6aec23bce8da24aba8f19874ff1b9a48b9fb332b718c56dbdf9fdbb4c17188",
+      "profiles": {
+        "npu60": {
+          "calls": 98,
+          "applied": 92,
+          "log_sha256": "4cdf16251a339d2af3905643f5ee903894212d6e6af47ddc8cd2712969b93774",
+          "output_sha256": [
+            "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8",
+            "a6d1232c2090eba2a1b4fea5ca7a8b7b89db2952b9a5db649a4e9c2da1587291"
+          ],
+          "sum_graph_ns": [
+            103193805,
+            88614846,
+            90114425
+          ],
+          "sum_service_ns": [
+            1633179635,
+            97467237,
+            103510894
+          ]
+        },
+        "srnpu60": {
+          "calls": 94,
+          "applied": 92,
+          "log_sha256": "432f22f76e187169e5037b111db43cbef9a7833934f7a92be4e851dd2891d146",
+          "output_sha256": [
+            "f9dc3e1687fd1964be62576431e43fc8211161dc9218892f9aa4726b028663d8"
+          ],
+          "sum_graph_ns": [
+            70525358,
+            62233535,
+            63111298
+          ],
+          "sum_service_ns": [
+            1566966823,
+            69619631,
+            75685038
+          ]
+        }
+      }
+    }
+  ]
+}

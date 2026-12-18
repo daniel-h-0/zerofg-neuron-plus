@@ -1,0 +1,152 @@
+# DroidDeck Zero: development source, 18 December 2026
+
+This folder holds the DroidDeck integration as it stands in the development workspace, so that the work
+done since Zero 02 can be read and checked. **It matches no released APK.** The newest build is still
+[Zero 02](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02), and its matching source
+stays in [integration/droiddeck](../droiddeck/README.md), unchanged. This folder changes nothing in the
+repository's own engine sources (`bench/`, `rpc/`).
+
+[Answers to the lab questions of 17 December](LAB-ANSWERS.md) · [Where every file came from](EXPORT.json)
+
+## Known issues
+
+Read these before building from this source or relying on its measurements.
+
+1. **The game layer in this source switches itself off in at least one DXVK game.**
+   [jitter_trial_layer.c](thor-npu/ideas/jitter_trial/jitter_trial_layer.c) now refuses `mode=spirv` when the
+   application passes the `bufferDeviceAddress` feature structure with the feature left off. It logs
+   `<device>: OFF (bufferDeviceAddress disabled by application)`. The condition is at line 2455.
+   - Seen on 18 December in Gloomwood on DD-Turnip 1.8.0 on the Thor. No sample positions were injected, and
+     upscaling ran from single frames.
+   - The game picture gives no sign of it. By the code, the Zero readings in the app then show
+     `Four-step jitter history on 0/N frames` and no reason. That screen was not looked at during the run.
+   - The layer of Zero 02, in the APK and in [integration/droiddeck/layer](../droiddeck/layer), predates this
+     change. It switches the feature on in the application's structure instead of refusing, so Zero 02 does
+     not fail this way.
+   - A fix is being worked on. It has not run on hardware. Which other games pass the structure like this has
+     not been surveyed.
+2. **The Pathogenic records do not qualify the jitter resolve.** In a check on 18 December, Pathogenic's
+   picture did not move with the injected sample positions (`mode=spirv`, `require_depth=1`, `w_guard=1`).
+   [PATHOGENIC.md](thor-npu/ideas/jitter_trial/suite/PATHOGENIC.md) stands for frame generation, pacing and
+   the correction counters. It says nothing about reconstruction from jitter.
+3. **No Zero 03 build has been released.** Side-by-side builds of this source exist on the development
+   machine. None has passed the checks a release needs.
+4. **v81 (SM8850) has not run on our side.** The v81 HTP contexts and HVX workers are cross-compiled only.
+   That includes the faster symmetric-padding contexts described below.
+5. **Two proposals are not in this source.** One checks that the picture really moves with the injected
+   positions before the resolve trusts them. The other lets the app capture the layer's log. Both exist as
+   local branches and have not run on hardware.
+6. **The tree's own [README](thor-npu/ideas/jitter_trial/README.md) is a running lab summary**, written across
+   several sessions. Where it disagrees with this note or with a measurement file under `suite/`, the
+   measurement file is right. One known imprecision: its two "Live ... FG-NPU" table rows label the ×2, ×3 and
+   ×4 times as mode 70. The logged run used mode 70 for ×2 and mode 69 for ×3 and ×4, on one still frame
+   shifted sideways. [LAB-ANSWERS.md](LAB-ANSWERS.md) has the details.
+
+## What is here
+
+| Path | Content |
+|---|---|
+| [thor-npu/ideas/jitter_trial](thor-npu/ideas/jitter_trial) | The integration tree, 260 files, unedited: game layer, compositor hook and shaders, the Neuron+ backend, both NPU workers, the Android front end, tests and measurement records |
+| [thor-npu/zerofg](thor-npu/zerofg) | 61 engine files that this repository does not have: offline experiments on Neuron+ ×2 after jitter reconstruction (58 files under `adaptive/joined`, see below), the optional pair-timing header in two forms, and the workspace's own README for the resident bench |
+| [engine-since-zero-02.patch](engine-since-zero-02.patch) | The changes since Zero 02 to 18 engine files that this repository does have |
+| [zerofg-c9c8f14-clean-sync.patch](zerofg-c9c8f14-clean-sync.patch) | A small synchronization fix for the public ZeroFG source, described in [LAB-ANSWERS.md](LAB-ANSWERS.md) |
+| [EXPORT.json](EXPORT.json) | The workspace commit, the patch proof and a SHA-256 for every exported file |
+
+Paths below `thor-npu/` are the workspace's paths below `tools/thor-npu/`, kept so that most relative links and
+the scripts' own path logic still hold. Of 214 relative links in the Markdown files, 46 point at workspace
+files that are not exported (reports, earlier upscaler experiments, the RPC helpers). 33 of those are in
+`thor-npu/zerofg/bench/resident/README.md`.
+
+All files are text. There are no game frames, captures or game logs here, and no binaries.
+
+### Applying the engine patch
+
+The base of `engine-since-zero-02.patch` is this repository's `main` at `108f5eb4` with
+[integration/droiddeck/neuron.patch](../droiddeck/neuron.patch) applied first. It follows that patch and does
+not replace it. On that base it applies with no offsets:
+
+```sh
+git apply integration/droiddeck/neuron.patch
+git apply integration/droiddeck-dev/engine-since-zero-02.patch
+cp -r integration/droiddeck-dev/thor-npu/zerofg/bench/. bench/    # the 61 new files
+```
+
+After both patches, 16 of the 18 files are identical to the workspace's copies. `bench/resident/adaptive/profile.sh`
+and `bench/resident/present/link/INLINE.md` keep this repository's path and wording where the two already
+differed. The result has not been built from this repository. The workspace builds it from its own tree.
+
+## What changed since Zero 02
+
+Each item names the record that supports it. "Thor" means AYN Thor, Hexagon v73, Adreno 740.
+
+### Measured on the Thor
+
+- **Faster ZeroSR on HTP from one-cell symmetric padding.** With 1280 × 720 input and Neuron+ active, the
+  median `graphExecute` time fell from 5.48 to 1.32 ms, and the paired worker time from 16.00 to 11.65 ms.
+  Same weights, a different compiled context. [HTP.md](thor-npu/ideas/jitter_trial/suite/HTP.md)
+- **Neuron+ motion estimation, 0.28 ms less per call** in the paired 1080p worker (mean service time 8.644 to
+  8.364 ms over four paced replays). [HVX.md](thor-npu/ideas/jitter_trial/suite/HVX.md)
+- **Neuron+ opens without blocking the first frames.** In a cold-start offscreen test the longest prepare
+  call fell from 176.4 to 3.5 ms and the first real frame arrived at 47.6 ms instead of 221.0 ms. The first
+  generated frame came 9 to 25 ms later than before.
+  [native_tests/README.md](thor-npu/ideas/jitter_trial/native_tests/README.md)
+- **Paired scheduling choices**: Normal, Early start, Current frame and Parallel.
+  [SCHEDULING.md](thor-npu/ideas/jitter_trial/suite/SCHEDULING.md)
+- **An optional per-pair timing read** in the Neuron+ client, `zfn_last_timing`: round trip, owner time and six
+  stage times on the DSP. It is off in the default build.
+  [timing.h](thor-npu/zerofg/bench/resident/present/link/timing.h), documented in the patch to `INLINE.md`
+- **ZeroSR leaves RPC polling to the driver**, which stops the caller spinning through an inference.
+  [POLLING.md](thor-npu/ideas/jitter_trial/suite/POLLING.md)
+- **Rolling motion history and a spatial-only resolve** in the temporal shader path, an optional Temporal
+  Detail mode, and a constant-tap Grid head.
+  [resolve_tests/README.md](thor-npu/ideas/jitter_trial/resolve_tests/README.md) ·
+  [DETAIL.md](thor-npu/ideas/jitter_trial/suite/DETAIL.md)
+- **Direct RGBA8 output in ReallyZero**, compared on three Turnip versions.
+  [DIRECT.md](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/DIRECT.md)
+- **A workaround for Grid15 on DroidDeck's bundled Turnip** (driver ID 18, version 24.99.99), which reported
+  completion and left the readback untouched. [gpu/README.md](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/README.md)
+- **Replay and gameplay records**: [TURNIP.md](thor-npu/ideas/jitter_trial/suite/TURNIP.md),
+  [PAIR.md](thor-npu/ideas/jitter_trial/suite/PAIR.md),
+  [PRESENTATION.md](thor-npu/ideas/jitter_trial/suite/PRESENTATION.md),
+  [QUEUE.md](thor-npu/ideas/jitter_trial/suite/QUEUE.md) and, with the caveat above,
+  [PATHOGENIC.md](thor-npu/ideas/jitter_trial/suite/PATHOGENIC.md).
+
+These are replays and short game runs on one unit. The records state their own limits. None of them
+establishes 120 Hz play, display latency or thermal behaviour in general.
+
+### Checked off the device only
+
+- **The Android front end is restructured**: typed settings, presets, per-game profiles, live status records and
+  one set of Kotlin sources for both hosts. [frontend.md](thor-npu/ideas/jitter_trial/suite/droiddeck/frontend/frontend.md)
+  and the tests in [suite/droiddeck/test](thor-npu/ideas/jitter_trial/suite/droiddeck/test). The three Kotlin files
+  of Zero 02 (`ui/Phone.kt`, `ZeroLab.kt`, `ZeroPanel.kt`) are superseded by `core/`, `android/`, `phone/` and
+  `lab/`.
+- **A self-contained GPU check**, `libzerogpucheck.so`, which runs Grid and ZeroFG offscreen on the stock
+  driver or a Turnip build and reports a result code.
+  [gpu/README.md](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/README.md)
+- **v81 builds** of both workers and both contexts. See known issue 4.
+
+### Experiments that stay out of the default path
+
+Modes 69 and 70, the app and the existing kits are unchanged by all of these.
+
+- **A full-frame pass that protects fixed HUD strokes across five frames.** With the original SR graph it
+  improved the fixed compass and tally in the test clip, added about 3.1 ms to generation and made the real-time
+  path lose most SR corrections: rejected. With the faster symmetric SR graph the same replay kept all 96
+  corrections. It rests on one synthetic scene and stays experimental.
+  [THOR.md](thor-npu/zerofg/bench/resident/adaptive/joined/protect/worker/THOR.md)
+- **A sparse variant of that pass**, meant to bound the time the NPU is busy. It has no timing on hardware.
+  [sparse/README.md](thor-npu/zerofg/bench/resident/adaptive/joined/protect/worker/sparse/README.md)
+- **Rules for weak motion votes**, tested on the host only. One edge check fixed a real failure in the F1
+  recording and did little elsewhere.
+  [weak/README.md](thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/README.md)
+
+## Also new in this repository
+
+- Branch [`codex/standalone-rc1`](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/codex/standalone-rc1):
+  mode 71, a constant-rate stream mode for video pipes, and packaging scripts for an Android v73 integration kit
+  and a Windows scalar replay. It is three commits from 16 December on top of `8b501d32`. No kit built from it
+  has been published. Its notes say hardware acceptance is pending.
+- The same branch name in [ZeroSR](https://github.com/daniel-h-0/ZeroSR/tree/codex/standalone-rc1): Grid and
+  Grid Lite in Arena, a resident Vulkan upscaler that streams RGBA frames, and checks of Neuron+ 70 and 71
+  against full endpoint renders.

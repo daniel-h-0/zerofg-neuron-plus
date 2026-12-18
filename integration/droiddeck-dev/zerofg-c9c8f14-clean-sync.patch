@@ -1,0 +1,21 @@
+diff --git a/src/df/df_context.cc b/src/df/df_context.cc
+index a916200c71972c161c01ed96c5284b1f1bd65de8..d0b4dac5b18f96bbb6a58c595f1db62b2d0f08a7 100644
+--- a/src/df/df_context.cc
++++ b/src/df/df_context.cc
+@@ -1020,7 +1020,15 @@
+         Dispatch(cmd, Stage::kAlt, 0, &alt, sizeof(alt), Groups(gw, 8), Groups(gh, 8));
+       }
+ #endif
+-      ComputeBarrier(cmd);
++      // The patch search reads the camera start from clean_. RecordPicturePart
++      // clears it with vkCmdFillBuffer. Include that transfer in the last
++      // compute dependency so the clear cannot overtake the search.
++      if (product_ && l == int(finest_)) {
++        MemoryBarrier(cmd, kCompute, VK_ACCESS_2_SHADER_WRITE_BIT, kCompute | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
++                      VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
++      } else {
++        ComputeBarrier(cmd);
++      }
+     }
+ 
+     have_last_ = true;

@@ -1,0 +1,97 @@
+#Requires -Version 7.0
+<#
+Build the app's GPU check from an existing build_overlay export.
+The DD and ZeroFG trees in NativeRoot are read-only inputs. If necessary,
+apply the single reviewed ZeroFG fix to a copy under the fresh output.
+#>
+param(
+    [Parameter(Mandatory)][string]$NativeRoot,
+    [Parameter(Mandatory)][string]$OutputRoot,
+    [string]$Sdk = $env:ANDROID_HOME
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path -LiteralPath $NativeRoot).Path
+$out = [IO.Path]::GetFullPath($OutputRoot, $PWD.Path)
+if (Test-Path -LiteralPath $out) { throw 'Use a fresh GPU build directory' }
+foreach ($sub in 'dd','zfg','build') {
+    $prefix = [IO.Path]::Combine($root, $sub) + [IO.Path]::DirectorySeparatorChar
+    if ($out.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'Keep GPU output separate from native inputs' }
+}
+function Get-GpuProbeHash([string]$Path) {
+    return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
+}
+$spec = Get-Content -LiteralPath "$root/build.json" -Raw | ConvertFrom-Json
+if ($spec.droiddeck -cnotmatch '^[a-f0-9]{40}$' -or $spec.ndk -cnotmatch '^\d+\.\d+\.\d+$') {
+    throw 'Invalid native build identity'
+}
+$pin = Get-Content -LiteralPath "$PSScriptRoot/zerofg.json" -Raw | ConvertFrom-Json
+if ($spec.zerofg -isnot [string] -or $spec.zerofg -cne $pin.revision) {
+    throw 'Unreviewed ZeroFG revision. Check its camera/cleanup dependency before changing the pin.'
+}
+if ((Get-GpuProbeHash "$root/libdroiddeckwayland.so") -cne $spec.compositor) {
+    throw 'Native compositor and receipt disagree'
+}
+if ($spec.directRgba8 -isnot [string] -or $spec.directRgba8 -cne $pin.directRgba8) {
+    throw 'Compositor was not built with direct RGBA8 support'
+}
+$src = "$root/dd/app/src/main/cpp/waylandcomp/src"
+foreach ($name in 'grid_weights.h','grid_first_frag.h','grid_hidden_frag.h','grid_head15_comp.h','grid_head20_comp.h',
+                   'jitter_sr_hook.h','jitter_npu_grid.h','zero_timeline.h','jitter_spatial_frag.h','jitter_sequence.h','jitter_shm.h',
+                   'jitter_rolling_frag.h','jsr_motion.h','jitter_cam_frag.h','jitter_detail_frag.h',
+                   'jitter_motion_frag.h','jitter_sr_frag.h','jitter_scene_frag.h','zero_transport.h') {
+    if ((Get-GpuProbeHash "$src/$name") -cne $spec.overlay.$name) {
+        throw "Native overlay and receipt disagree on $name"
+    }
+}
+$fg = "$root/zfg"
+$file = 'src/df/df_context.cc'
+$base = $pin.unpatched
+$fixed = $pin.denseFlow
+foreach ($inputFile in $pin.inputs.PSObject.Properties) {
+    if ((Get-GpuProbeHash "$fg/$($inputFile.Name)") -cne $inputFile.Value) {
+        throw "Unexpected ZeroFG input $($inputFile.Name)"
+    }
+}
+$hash = Get-GpuProbeHash "$fg/$file"
+$patch = "$PSScriptRoot/zerofg-1e4b887c-clean-sync.patch"
+$patchId = Get-GpuProbeHash $patch
+if ($patchId -cne $pin.zeroFgPatch) {
+    throw 'Pinned ZeroFG patch changed'
+}
+if ($hash -cne $base -and $hash -cne $fixed) { throw 'Unrecognized dense flow source' }
+if ($hash -ceq $base) {
+    $copy = "$out/source"
+    New-Item -ItemType Directory -Path $copy | Out-Null
+    foreach ($part in 'CMakeLists.txt','src','include','shaders','LICENSE','LICENSE-GPL-2.0','ATTRIBUTION.md') {
+        Copy-Item -LiteralPath "$fg/$part" -Destination $copy -Recurse
+    }
+    $opts = @('-c','core.autocrlf=false','-c','core.eol=lf','-C',$copy,'--git-dir=.git','--work-tree=.',
+              'apply','--no-index')
+    & git @opts --check $patch
+    if ($LASTEXITCODE) { throw 'ZeroFG sync patch preflight failed' }
+    & git @opts $patch
+    if ($LASTEXITCODE -or (Get-GpuProbeHash "$copy/$file") -cne $fixed) {
+        throw 'ZeroFG sync patch did not match the expected output'
+    }
+    $fg = $copy
+    Write-Warning 'Only the probe copy received the sync fix. Apply the same patch to the native build inputs before shipping.'
+}
+& "$PSScriptRoot/android.ps1" -DroidDeck "$root/dd" -ZeroFG $fg -OutputRoot $out -Sdk $Sdk -Ndk $spec.ndk
+$binary = "$out/libzerogpucheck.so"
+[ordered]@{
+    schema = 1
+    droiddeck = $spec.droiddeck
+    zerofg = $spec.zerofg
+    directRgba8 = $pin.directRgba8
+    ndk = $spec.ndk
+    minApi = 28
+    abi = 'arm64-v8a'
+    compositor = $spec.compositor
+    runtime = $spec.runtime
+    denseFlow = $fixed
+    zeroFgPatch = $patchId
+    compositorHasSyncFix = [bool]($hash -ceq $fixed)
+    probe = Get-GpuProbeHash $binary
+    bytes = (Get-Item -LiteralPath $binary).Length
+} | ConvertTo-Json | Set-Content -LiteralPath "$out/probe.json"
+Get-FileHash -LiteralPath $binary

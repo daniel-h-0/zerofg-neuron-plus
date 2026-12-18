@@ -1,0 +1,328 @@
+"""Prepare a disposable DroidDeck release build from a pinned source export."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import zipfile
+
+from native import HERE, LAB_ROOT, ROOT, between, once
+from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT
+
+PACKAGE = "com.droiddeck.launcher.zero"
+JAVA = "app/src/main/java/com/droiddeck/launcher/"
+SO = "lib/arm64-v8a/"
+WAYLAND = SO + "libdroiddeckwayland.so"
+FG_PATCH = HERE / "gpu/zerofg-1e4b887c-clean-sync.patch"
+FG_PIN = json.loads((HERE / "gpu/zerofg.json").read_text(encoding="utf-8"))
+FLOW_SHA = FG_PIN["denseFlow"]
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_pair(native, metadata):
+    if metadata.get("pairCheck") != digest(native / "libzerocheck.so"):
+        raise ValueError("paired test program does not match the compositor build")
+    for name in ("pair_probe.cpp", "pair_check.hpp", "private_child.hpp"):
+        if metadata["overlay"].get(name) != digest(HERE.parent / name):
+            raise ValueError("paired test sources changed after the native build")
+
+
+def verify_probe(release, metadata):
+    """The in-app test and compositor must have the same engine and barrier fix."""
+    gpu = release / "gpu"
+    probe = json.loads((gpu/"probe.json").read_text(encoding="utf-8-sig"))
+    if (probe["schema"] != 1 or probe["compositorHasSyncFix"] is not True or
+            probe["abi"] != "arm64-v8a" or probe["probe"] != digest(gpu/"libzerogpucheck.so") or
+            probe.get("directRgba8") != FG_PIN["directRgba8"] or
+            metadata.get("directRgba8") != FG_PIN["directRgba8"] or
+            probe["zerofg"] != FG_PIN["revision"] or probe["zeroFgPatch"] != FG_PIN["zeroFgPatch"] or
+            probe["denseFlow"] != FLOW_SHA or probe["zeroFgPatch"] != digest(FG_PATCH) or
+            any(probe[k] != metadata[k] for k in
+                ("droiddeck","zerofg","ndk","runtime","compositor","denseFlow","zeroFgPatch"))):
+        raise ValueError("probe and production inputs disagree")
+
+
+def runtime(z):
+    return {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()
+            if n.startswith(("assets/", "lib/")) and not n.endswith("/")
+            and n not in ("assets/dexopt/baseline.prof", "assets/dexopt/baseline.profm")}
+
+
+def packs(data, revision=COMMIT):
+    if revision not in BASES.values() or revision not in data:
+        raise ValueError("wrong source revision")
+    pins = dict(re.findall(r'PACK_(\w+)_SHA256:\S+ = "([a-f0-9]{64})"', data))
+    sizes = dict(re.findall(r'PACK_(\w+)_SIZE:J = (0x[0-9a-f]+)L?', data))
+    if len(pins) != 13 or pins.keys() != sizes.keys():
+        raise ValueError("component manifest incomplete")
+    return {k.lower(): dict(sha256=v, size=int(sizes[k], 16)) for k, v in pins.items()}
+
+
+def gradle(s, pins):
+    s = once(s, 'applicationId "com.droiddeck.launcher"', f'applicationId "{PACKAGE}"')
+    s = once(s, 'versionName "0.8.0085"', 'versionName "0.8.0085-zero.3"')
+    s = once(s, 'versionCode 22', 'versionCode 24')
+    s = between(s, "def addonPacks =", "def desktopRemovalSources",
+                "def addonPacks = new groovy.json.JsonSlurper().parseText('" + json.dumps(pins) + "')\n")
+    s = between(s, "        externalNativeBuild {", "    signingConfigs {", "    }\n\n")
+    s = once(s, "ignoreAssetsPattern '", "ignoreAssetsPattern '<dir>dexopt:")
+    s = once(s, "useLegacyPackaging = true",
+             "useLegacyPackaging = true\n            keepDebugSymbols += ['**/*.so']\n"
+             "            pickFirsts += rootProject.file('../binary/lib/arm64-v8a').listFiles().collect { '**/' + it.name }")
+    return s + """
+// All publisher runtime bytes are checked again in the finished APK.
+android.sourceSets.main.assets.setSrcDirs([rootProject.file('../binary/assets')])
+android.sourceSets.main.jniLibs.setSrcDirs([rootProject.file('../binary/lib')])
+"""
+
+
+def patch_focus(source):
+    """Reuse the host's accepted focus decision, including PiP and stale-request guards."""
+    # Start with a neutral compositor, even after a crash with an active profile.
+    # The first guest environment is published later by SessionService.
+    start = """        if (!SessionState.running) {
+            val waylandLog = File(SessionPaths.beginOrCurrent(this), "wayland.log")"""
+    source = once(source, start, start +
+                  "\n            com.droiddeck.launcher.session.zero.ZeroController.beforeStart(this)")
+    source = once(source, "fun frameGenModeForActiveGame(request: Int): FrameGen.Mode",
+                  "fun frameGenModeForActiveGame(request: Int, onGame: (Long) -> Unit): FrameGen.Mode")
+    source = once(source, "        return FrameGen.mode(this, activeAppId.toString())",
+                  "        onGame(activeAppId)\n        return FrameGen.mode(this, activeAppId.toString())")
+    source = once(source, """        val pip = pipUi && mirrorRefreshLimit() <= 0
+        Thread({
+            val mode = if (pip) FrameGen.Mode.OFF else frameGenModeForActiveGame(request)""",
+                  """        val pip = pipUi && mirrorRefreshLimit() <= 0
+        val zeroSession = SessionState.sessionId
+        Thread({
+            var zeroGame: Long? = null
+            val mode = if (pip) FrameGen.Mode.OFF else frameGenModeForActiveGame(request) { zeroGame = it }""")
+    anchor = """                val lastAppliedHz = appliedFrameGenHz
+                frameGenForcePending.get() || appliedFrameGenMode == null ||"""
+    return once(source, anchor, """                com.droiddeck.launcher.session.zero.ZeroController.foreground(
+                    this, zeroSession, zeroGame, pip,
+                )
+""" + anchor)
+
+
+def patch_controls(edit):
+    edit(JAVA+"SessionActivity.kt", patch_focus)
+    edit(JAVA+"ui/FrameGenMenu.kt", lambda s: once(s, "    val sessionEngineAnchor =",
+         "    ZeroLabEntry(engine = if (sessionHost != null) ZeroSessionEngine() else null)\n    val sessionEngineAnchor ="))
+    edit(JAVA+"ui/SessionOverlay.kt", lambda s: once(s, 'key = "frame-generation", detail = summary(fgLabel, scope)',
+         'key = "frame-generation", detail = ZeroSessionEngine()?.let { summary(it, "Zero Lab") } ?: summary(fgLabel, scope)'))
+    edit(JAVA+"ui/SteamHome.kt", lambda s: once(s, "                Wordmark(if (narrow) 30.dp else 40.dp)",
+         """                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Wordmark(if (narrow) 24.dp else 36.dp)
+                    ZeroLabEntry(welcome = true)
+                }"""))
+    def environment(s):
+        # Keep DD's public publish entrypoint and persisted settings path unchanged.
+        s = once(s, "import com.droiddeck.launcher.core.GameEnvironment\n",
+                 "import com.droiddeck.launcher.core.GameEnvironment\n"
+                 "import com.droiddeck.launcher.session.zero.ZeroController\n"
+                 "import com.droiddeck.launcher.session.zero.ZeroLaunchGate\n")
+        s = once(s, """        gameDebugLogsOverride: Boolean? = null,
+    ) {
+        publishGameCores(context)""", """        gameDebugLogsOverride: Boolean? = null,
+    ) {
+        publishCurrent(context, config, gameDebugLogsOverride, null)
+    }
+
+    @Synchronized
+    internal fun refreshZero(context: Context, request: ZeroLaunchGate.Ticket) {
+        publishCurrent(context, null, null, request)
+    }
+
+    private fun publishCurrent(
+        context: Context, config: GameEnvironment.Config?, gameDebugLogsOverride: Boolean?,
+        request: ZeroLaunchGate.Ticket?,
+    ) {
+        publishGameCores(context)""")
+        s = once(s, "val json = encode(resolved)", """val zero = ZeroController.environment(context, resolved, request)
+        if (zero == null && request != null) return
+        val json = encode(zero?.config ?: resolved)""")
+        return once(s, "write(File(LinuxRuntime.rootDir(context), GUEST_FILE), json.toString())",
+                    """val text = json.toString()
+        val commit = { write(File(LinuxRuntime.rootDir(context), GUEST_FILE), text) }
+        if (zero == null) commit() else zero.commit(commit)""")
+
+    edit(JAVA+"session/GameEnvironmentStore.kt", environment)
+
+    profile = 'prefs(context).edit().putString(SCREEN_EFFECTS_ACTIVE_PROFILE_KEY, profileId.orEmpty()).apply()'
+    edit(JAVA+"session/SessionPrefs.kt", lambda s: once(s, profile,
+         profile + "\n        com.droiddeck.launcher.session.zero.ZeroController.profileChanged(context)"))
+    ready = "if (SessionState.phase != SessionPhase.READY) {\n            mainHandler.postDelayed(flushSteamGame,"
+    edit(JAVA+"session/SessionService.kt", lambda s: once(s, ready,
+        "if (SessionState.phase != SessionPhase.READY || com.droiddeck.launcher.session.zero.ZeroController.launchPending()) {"
+        "\n            mainHandler.postDelayed(flushSteamGame,"))
+
+
+def install_controls(dd, workers, *, lab=False, fingerprint=None, runtime_id=None,
+                     revision=COMMIT, programs=None):
+    """Both hosts use one set of controller, model and UI sources."""
+    if (dd / ".git").exists() or not (dd / JAVA / "ui").is_dir():
+        raise ValueError("use a disposable Android source export")
+    if lab and not re.fullmatch(r"[0-9a-f]{64}", fingerprint or ""):
+        raise ValueError("missing Lab signer")
+    if lab and not re.fullmatch(r"2\.0-[0-9a-f]{7}-[0-9a-f]{64}", runtime_id or ""):
+        raise ValueError("missing Lab runtime identity")
+    root = (LAB_ROOT if lab else ROOT).rstrip("/")
+    if revision not in BASES.values():
+        raise ValueError("unknown DroidDeck revision")
+    # No paths or arbitrary text from a manifest may become Kotlin expressions.
+    allowed = {"VkLayer_thor_jitter_trial.json", "libVkLayer_thor_jitter_trial.so"}
+    for arch, prefix in (("73", ""), ("81", "v81/")):
+        if arch == "81" and not any(k.startswith(prefix) for k in workers):
+            continue
+        allowed.update(prefix + "workers/" + key for key in (
+            "720/libresident_skel.so", "1080/libresident_skel.so",
+            "sr/ctx/zerosr15_opt3.ctx", "sr/ctx/zerosr20_opt3.ctx", f"sr/libQnnHtpV{arch}Skel.so",
+        ))
+    if workers.keys() != allowed or any(not re.fullmatch(r"[0-9a-f]{64}", sha) for sha in workers.values()):
+        raise ValueError("unexpected Zero worker set")
+    host = HERE / ("lab" if lab else "phone")
+    ui = dd / JAVA / "ui"
+    session = dd / JAVA / "session/zero"
+    session.mkdir(parents=True, exist_ok=True)
+    def write(path, text):
+        if not path.exists() or path.read_text(encoding="utf8") != text:
+            path.write_text(text, encoding="utf8", newline="\n")
+    for source in (*sorted((HERE/"core").glob("*.kt")), *sorted((HERE/"android").glob("*.kt")),
+                   host/"ZeroPlatform.kt"):
+        write(session/source.name, source.read_text(encoding="utf8"))
+    for name in ("ZeroPanel.kt", "ZeroControls.kt", "ZeroProfilesPage.kt", "ZeroTuningPages.kt", "ZeroChecksPage.kt"):
+        write(ui/name, (HERE/name).read_text(encoding="utf8"))
+    tests = dd / JAVA.replace("/main/", "/test/") / "ui"
+    tests.mkdir(parents=True, exist_ok=True)
+    write(tests/"ZeroControlsTest.kt", (HERE/"test/ZeroControlsTest.kt").read_text(encoding="utf8"))
+    if lab:
+        runtime = once((host/"ZeroRuntime.kt").read_text(encoding="utf8"), "@SIGNER@", fingerprint)
+        write(ui/"ZeroRuntime.kt", once(runtime, "@RUNTIME_ID@", runtime_id))
+    else:
+        write(ui/"ZeroActivity.kt", (host/"ZeroActivity.kt").read_text(encoding="utf8"))
+    hashes = ",\n".join(f'        "{key}" to "{sha}"' for key, sha in sorted(workers.items()))
+    # Use a short source/payload ID inside reports. The signed APK checksum
+    # is a separate external check, since an APK cannot embed its own digest.
+    controls = {str(p.relative_to(HERE).as_posix()):digest(p)
+                for group in (HERE, HERE/"android", HERE/"core", host)
+                for p in group.glob("Zero*.kt")}
+    native = {k:v for k,v in (programs or {}).items()
+              if k.startswith((SO+"libzero", SO+"libQnn")) or k == WAYLAND}
+    stamp = json.dumps([revision, runtime_id, controls, native, workers],
+                       separators=(",", ":"), sort_keys=True).encode()
+    tag = revision[:7] + " / " + hashlib.sha256(stamp).hexdigest()[:10]
+    write(session/"ZeroAssets.kt",
+          'package com.droiddeck.launcher.session.zero\n\ninternal object ZeroAssets {\n'
+          f'    const val build = "{tag}"\n'
+          f'    const val root = "{root}"\n    val hashes = mapOf(\n{hashes}\n    )\n}}\n')
+
+
+def patch_phone(edit, pins):
+    edit("app/build.gradle", lambda s: gradle(s, pins))
+    edit("app/src/main/AndroidManifest.xml", lambda s: once(once(s,
+         'android:label="@string/app_name"', 'android:label="DroidDeck Zero"'),
+         "</application>", """    <activity android:name=".ui.ZeroActivity"
+            android:exported="true" android:label="Zero Lab"
+            android:taskAffinity="\u0024{applicationId}.zerolab"
+            android:theme="@style/AppTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>"""))
+
+
+def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
+    src = lab / "dd"
+    if (src / ".git").exists():
+        raise ValueError("use a disposable export")
+    official = build / "official.apk"
+    revision = BASES.get(digest(official))
+    if not revision:
+        raise ValueError("publisher APK digest")
+    binary = lab / "binary"
+    pins = packs(subprocess.check_output([analyzer, "dex", "code", "--class",
+                 "com.droiddeck.launcher.BuildConfig", official], text=True), revision)
+    with zipfile.ZipFile(official) as z:
+        expected = runtime(z)
+        for name, sha in expected.items():
+            path = binary / name
+            if name != WAYLAND and (not path.exists() or digest(path) != sha):
+                z.extract(name, binary)
+    native = (release or build) / "native"
+    metadata = json.loads((native / "build.json").read_text(encoding="utf-8-sig"))
+    if (metadata["droiddeck"] != revision or not metadata.get("zeroLab") or
+            metadata["reference"] != expected[WAYLAND] or
+            metadata["runtime"] != expected[SO+"libc++_shared.so"] or
+            metadata["compositor"] != digest(native / "libdroiddeckwayland.so")):
+        raise ValueError("rebuild with -ZeroLab")
+    layer = (release or kit) / "layer/out/jitter-trial-android-bionic-aarch64"
+    extra = {
+        WAYLAND: native / "libdroiddeckwayland.so",
+        SO+"libzerocheck.so": native / "libzerocheck.so",
+        SO+"libzerosr.so": (release or kit) / "npu_sr/zsr_npud",
+        "assets/zero/NOTICE.txt": sdk / "QNN_NOTICE.txt",
+        "assets/zero/LICENSE.pdf": sdk / "LICENSE.pdf",
+        "assets/zero/COPYING": src / "LICENSE",
+    }
+    if release:
+        verify_pair(native, metadata)
+        verify_probe(release, metadata)
+        extra[SO+"libzerogpucheck.so"] = release / "gpu/libzerogpucheck.so"
+    for h in ("720", "1080"):
+        extra[SO+f"libzero{h}.so"] = kit / f"neuron_fg/owner{h}"
+        extra[f"assets/zero/workers/{h}/libresident_skel.so"] = kit / f"neuron_fg/{h}/libresident_skel.so"
+    for name in ("libQnnHtp.so", "libQnnHtpV73Stub.so", "libQnnSystem.so"):
+        extra[SO+name] = payload / name
+    for name in ("libQnnHtpV73Skel.so", "ctx/zerosr15_opt3.ctx", "ctx/zerosr20_opt3.ctx"):
+        extra["assets/zero/workers/sr/"+name] = payload / name
+    for name in ("libVkLayer_thor_jitter_trial.so", "VkLayer_thor_jitter_trial.json"):
+        extra["assets/zero/"+name] = layer / name
+    for name, file in extra.items():
+        path = binary / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        expected[name] = digest(file)
+        if not path.is_file() or digest(path) != expected[name]:
+            shutil.copyfile(file, path)
+    (lab / "expected.json").write_text(json.dumps(expected, indent=2))
+    workers = {n.removeprefix("assets/zero/"): h for n, h in expected.items()
+               if n.startswith("assets/zero/") and n.endswith((".so", ".ctx", ".json"))}
+    with tarfile.open(build/"pinned.tar") as tar:
+        if tar.pax_headers.get("comment") != revision:
+            raise ValueError("source pin")
+
+        def edit(name, fn):
+            original = tar.extractfile(name).read().decode()
+            result = fn(original)
+            dest = src / name
+            if result != dest.read_text():
+                dest.write_text(result)
+
+        patch_phone(edit, pins)
+        patch_controls(edit)
+    install_controls(src, workers, revision=revision, programs=expected)
+    print("Prepared", PACKAGE, len(pins), "component pins,", len(expected), "runtime files")
+
+
+def verify(lab, apk):
+    expected = json.loads((lab / "expected.json").read_text())
+    with zipfile.ZipFile(apk) as z:
+        actual = runtime(z)
+        if len(set(z.namelist())) != len(z.namelist()):
+            raise ValueError("duplicate ZIP entry")
+    bad = [n for n in actual.keys() | expected.keys() if actual.get(n) != expected.get(n)]
+    if bad:
+        raise ValueError(f"{len(bad)} runtime mismatches: {sorted(bad)[:15]}")
+    print(f"Verified {len(expected)} assets and native libraries. SHA256 {digest(apk)}")
+
+
+if __name__ == "__main__":
+    (verify if sys.argv[1] == "verify" else prepare)(*map(Path, sys.argv[2:]))

@@ -1,0 +1,591 @@
+// Compile the real CPU worker against a socket pair and host buffers.
+// No Android process, accelerator runtime or Vulkan driver is involved.
+#include <assert.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <time.h>
+#include <pthread.h>
+#include "jitter_sequence.h"
+#include "framegen_neuron.h"
+#include "zsr_npu_proto.h"
+
+#define JSR_HIST_N 9
+static int g_jsr_slots = JSR_HIST_N;
+#define JSR_SHM_DEFAULT "/dev/null"
+static struct jitter_queue_ack g_jsr_receipt;
+static int g_jsr_reset_pending;
+static int g_early_fold_logged;
+static uint64_t jsr_now_ns(void) {
+    struct timespec now;
+    assert(!clock_gettime(CLOCK_MONOTONIC, &now));
+    return (uint64_t)now.tv_sec * 1000000000ull + now.tv_nsec;
+}
+static void droiddeck_log(const char *tag, const char *text, ...) {
+    (void)tag; (void)text;
+}
+
+// Declarations needed by the uncalled Vulkan recording functions.
+#define VK_FUNC(name) PFN_vk##name name
+static struct {
+    VK_FUNC(CreateSemaphore); VK_FUNC(DestroySemaphore);
+    VK_FUNC(WaitForFences); VK_FUNC(UnmapMemory); VK_FUNC(DestroyBuffer); VK_FUNC(FreeMemory);
+    VK_FUNC(CreateBuffer); VK_FUNC(GetBufferMemoryRequirements); VK_FUNC(AllocateMemory);
+    VK_FUNC(BindBufferMemory); VK_FUNC(MapMemory); VK_FUNC(GetDeviceProcAddr);
+    VK_FUNC(UpdateDescriptorSets); VK_FUNC(CmdBindPipeline); VK_FUNC(CmdBindDescriptorSets);
+    VK_FUNC(CmdPushConstants); VK_FUNC(CmdPipelineBarrier); VK_FUNC(CmdCopyBufferToImage);
+#if defined(ZERO_HTP_DIRECT_R8) && ZERO_HTP_DIRECT_R8
+    VK_FUNC(GetPhysicalDeviceFormatProperties2); VK_FUNC(GetPhysicalDeviceProperties);
+    VK_FUNC(CreateDescriptorSetLayout); VK_FUNC(DestroyDescriptorSetLayout);
+    VK_FUNC(CreateDescriptorPool); VK_FUNC(DestroyDescriptorPool); VK_FUNC(AllocateDescriptorSets);
+    VK_FUNC(CreatePipelineLayout); VK_FUNC(DestroyPipelineLayout);
+    VK_FUNC(DestroyPipeline); VK_FUNC(DestroyShaderModule);
+#endif
+} g_vk;
+static struct { int temporal, early_fold, same_source, async_source; } g_jsr_cfg;
+static uint64_t g_jsr_frames_grid;
+#if defined(ZERO_HTP_DIRECT_R8) && ZERO_HTP_DIRECT_R8
+static VkPhysicalDevice g_pd;
+static VkDescriptorSetLayout g_jsr_dsl;
+static VkDescriptorSet g_jsr_ds[JSR_HIST_N];
+static VkRenderPass g_rp;
+static VkPipeline g_spatial_pipe, g_detail_pipe;
+struct pc_jsr { int unused; };
+static const uint32_t upscale_vert_code[1];
+extern VkShaderModule shader(const uint32_t *, size_t);
+extern VkPipeline post_pipeline_for_renderpass(VkShaderModule, const uint32_t *, size_t,
+                                               VkRenderPass, const char *, VkPipelineLayout);
+#endif
+static PFN_vkCmdDispatch g_vk_cmd_dispatch;
+static VkDevice g_dev;
+static VkPhysicalDeviceMemoryProperties g_mp;
+static VkSampler g_sampler;
+static struct { int initialized; VkImage img; VkImageView view; } g_jsr_hist[JSR_HIST_N], g_res_img;
+extern int memtype(uint32_t mask, VkMemoryPropertyFlags flags);
+extern void *host_buffer(VkDeviceSize, VkBufferUsageFlags, VkBuffer *, VkDeviceMemory *);
+extern int vkp_pass_can_queue(void);
+extern int vkp_framegen_queues(void);
+extern int vkp_framegen_lsfg_npu(void);
+extern void vkp_queue_settle(void);
+extern int vkp_completion_unknown(void);
+extern void barrier(VkCommandBuffer, VkImage, VkImageLayout, VkImageLayout, VkPipelineStageFlags,
+                    VkAccessFlags, VkPipelineStageFlags, VkAccessFlags);
+
+static atomic_int dsp_busy, allow_lease, invalidate_ok, invalidate_count;
+int fge_dsp_begin(void) {
+    if (!atomic_load(&allow_lease)) return 0;
+    assert(!atomic_exchange(&dsp_busy, 1));
+    return 1;
+}
+static atomic_int retired;
+void fge_dsp_retire(int fd) {
+    assert(fd >= 0 && atomic_load(&dsp_busy));
+    assert(!close(fd));
+    atomic_fetch_add(&retired, 1);
+}
+void fge_dsp_end(void) { assert(atomic_exchange(&dsp_busy, 0)); }
+
+static VkResult check_readback(VkDevice device, uint32_t count, const VkMappedMemoryRange *ranges) {
+    assert(device == g_dev && count == 1);
+    assert(!ranges[0].offset && ranges[0].size == VK_WHOLE_SIZE);
+    atomic_fetch_add(&invalidate_count, 1);
+    return atomic_load(&invalidate_ok) ? VK_SUCCESS : VK_ERROR_MEMORY_MAP_FAILED;
+}
+
+static int sockets[2];
+static struct zsr_npu_client *adopt(uint32_t iw, uint32_t ih, uint32_t ow, uint32_t oh) {
+    assert(sockets[0] >= 0);
+    int fd = sockets[0];
+    sockets[0] = -1;
+    return zsr_npu_adopt_cells(fd, iw, ih, ow, oh);
+}
+#define zsr_npu_open_cells adopt
+#include "jitter_npu_grid.h"
+static void jsr_same_motion(VkCommandBuffer cmd) { (void)cmd; abort(); }
+VkFence vkp_pass_fold_now(VkCommandBuffer cmd, void (*motion)(VkCommandBuffer)) {
+    (void)cmd; (void)motion; abort();
+}
+
+static struct zsr_npu_msg next_message(uint32_t type) {
+    struct zsr_npu_msg m;
+    struct pollfd p = {sockets[1], POLLIN, 0};
+    assert(poll(&p, 1, 2000) == 1);
+    assert(read(sockets[1], &m, sizeof(m)) == sizeof(m));
+    assert(m.type == type && m.magic == ZSR_NPU_MAGIC && m.version == ZSR_NPU_VERSION);
+    return m;
+}
+
+static void ready(struct zsr_npu_msg *m, int fd) {
+    _Alignas(struct cmsghdr) char control[CMSG_SPACE(sizeof(fd))] = {0};
+    struct iovec io = {m, sizeof(*m)};
+    struct msghdr h = {.msg_iov=&io, .msg_iovlen=1, .msg_control=control, .msg_controllen=sizeof(control)};
+    struct cmsghdr *cm = CMSG_FIRSTHDR(&h);
+    cm->cmsg_level = SOL_SOCKET;
+    cm->cmsg_type = SCM_RIGHTS;
+    cm->cmsg_len = CMSG_LEN(sizeof(fd));
+    memcpy(CMSG_DATA(cm), &fd, sizeof(fd));
+    assert(sendmsg(sockets[1], &h, 0) == sizeof(*m));
+}
+
+static void wait_for_worker(void) {
+    pthread_mutex_lock(&g_npu_mu);
+    while (g_npu_req_pending) pthread_cond_wait(&g_npu_done_cv, &g_npu_mu);
+    assert(!g_npu_claimed[0] && !g_npu_claimed[1]);
+    pthread_mutex_unlock(&g_npu_mu);
+    assert(!atomic_load(&dsp_busy));
+}
+
+static void reserve(uint64_t ticket) {
+    const int slot = ticket & 1;
+    pthread_mutex_lock(&g_npu_mu);
+    assert(jsr_npu_reserve_slot_locked(ticket, slot));
+    g_npu_fold_ns[slot] = jsr_now_ns();
+    memset(g_npu_in_ptr[slot], (int)ticket, (size_t)g_npu_buf_iw * g_npu_buf_ih);
+    assert(!jsr_npu_reserve_slot_locked(ticket+2, slot));
+    jsr_npu_release_slot_locked(ticket-2, slot);
+    assert(g_npu_claimed[slot] == ticket);
+    pthread_mutex_unlock(&g_npu_mu);
+}
+
+static void *accept_current(void *arg) {
+    uint64_t ticket = (uintptr_t)arg;
+    assert(jsr_wait_current(ticket, ticket & 1, jsr_now_ns() + 1000000000ull));
+    return NULL;
+}
+
+static void *complete_pair(void *arg) {
+    jsr_pair_complete((uintptr_t)arg, 1, 16666667);
+    return NULL;
+}
+
+static void record_input(VkCommandBuffer cmd, uint64_t ticket, int bytes, int generating) {
+    vkp_effects_input_begin(cmd, generating);
+    const int slot = ticket & 1;
+    memset(g_npu_in_ptr[slot], (int)ticket, bytes);
+    g_npu_recorded = ticket;
+    g_npu_command = cmd;
+    g_npu_fold_ns[slot] = jsr_now_ns();
+}
+
+/* A synthetic host semaphore drives the same observer, socket worker and
+ * two destination loans used by the renderer. No real Vulkan call here. */
+static uint64_t test_serial, test_retired, test_signaled;
+static VkResult test_signal_error, test_fence_error;
+static int test_failures;
+static const VkSemaphore test_sem = (VkSemaphore)(uintptr_t)93;
+static const VkFence test_fence = (VkFence)(uintptr_t)94;
+static const VkCommandBuffer test_tail = (VkCommandBuffer)(uintptr_t)95;
+int vkp_pass_wait_source(VkCommandBuffer cmd, VkSemaphore sem, uint64_t value, uint64_t *reader) {
+    assert(cmd == test_tail && sem == test_sem && value == test_serial + 1);
+    if (*reader > test_retired) return 0;
+    *reader = ++test_serial;
+    return 1;
+}
+
+static VkResult source_fence(VkDevice device, uint32_t count, const VkFence *fences,
+                              VkBool32 all, uint64_t timeout) {
+    assert(device == g_dev && count == 1 && *fences == test_fence && all && timeout);
+    return test_fence_error;
+}
+
+static VkResult source_signal(VkDevice device, const VkSemaphoreSignalInfo *info) {
+    assert(device == g_dev && info->semaphore == test_sem && info->value == test_signaled + 1);
+    if (test_failures) { --test_failures; return test_signal_error; }
+    ++test_signaled;
+    return VK_SUCCESS;
+}
+
+static VkResult source_value(VkDevice device, VkSemaphore sem, uint64_t *value) {
+    assert(device == g_dev && sem == test_sem);
+    *value = test_signaled;
+    return VK_SUCCESS;
+}
+
+static void source_mock_start(void) {
+    test_serial = test_retired = test_signaled = test_failures = 0;
+    test_fence_error = test_signal_error = VK_SUCCESS;
+    g_vk.WaitForFences = source_fence;
+    g_async.semaphore = test_sem;
+    g_async.signal = source_signal;
+    g_async.counter = source_value;
+    for (int i = 0; i < 2; ++i) {
+        g_async.slot[i].buffer = (VkBuffer)(uintptr_t)(i + 1);
+        g_async.slot[i].map = calloc(JSR_SOURCE_OFFSET + 1920 * 1080, 1);
+        assert(g_async.slot[i].map);
+    }
+    assert(!pthread_create(&g_async.thread, NULL, jsr_source_observer, NULL));
+    g_async.alive = 1;
+}
+
+static void source_mock_finish(void) {
+    jsr_source_stop();
+    assert(!g_async.alive && !g_async.active && !g_async.writing && !g_async_pending.source);
+    for (int i = 0; i < 2; ++i) {
+        free(g_async.slot[i].map);
+        g_async.slot[i] = (struct jsr_source_buffer){0};
+    }
+    g_async.semaphore = VK_NULL_HANDLE;
+    jsr_source_destroy();
+}
+
+static int source_schedule(uint64_t ticket, uint64_t timeout) {
+    struct jsr_sample draw = {.source = ticket, .time = jsr_now_ns()};
+    g_npu_fold_ns[ticket & 1] = draw.time;
+    g_npu_delay.display = draw;
+    g_async_draw = VK_NULL_HANDLE;
+    return jsr_source_schedule(test_tail, test_fence, draw, ticket & 1, draw.time + timeout);
+}
+
+static void check_draw(int used) {
+    const struct jsr_source_buffer *s = &g_async.slot[g_async_slot];
+    assert(s->source == g_async_pending.source && s->applied == used && g_async_draw == s->buffer);
+    VkDrawIndirectCommand draws[2];
+    memcpy(draws, s->map, sizeof(draws));
+    for (int i = 0; i < 2; ++i)
+        assert(draws[i].vertexCount == 4 && draws[i].instanceCount == (unsigned)(i != used) &&
+               !draws[i].firstVertex && !draws[i].firstInstance);
+    jsr_source_collect();
+    assert(!g_async_pending.source);
+}
+
+static void exercise_timeline(uint8_t *cells) {
+    const uint64_t second = 1000000000ull;
+    source_mock_start();
+    const uint64_t before = g_jsr_frames_grid;
+    for (uint64_t ticket = 26; ticket < 28; ++ticket) {
+        if (ticket == 27) {
+            test_signal_error = VK_ERROR_OUT_OF_HOST_MEMORY;
+            test_failures = 1; /* the observer retries a transient rejection */
+        }
+        assert(source_schedule(ticket, second));
+        struct zsr_npu_msg request = next_message(ZSR_MSG_RUN);
+        memset(cells, (int)ticket, 1920 * 1080);
+        request.type = ZSR_MSG_DONE;
+        assert(write(sockets[1], &request, sizeof(request)) == sizeof(request));
+        assert(vkp_effects_source_drain() == VK_SUCCESS);
+        assert(test_signaled == ticket - 25 && g_async.issued == test_signaled);
+        check_draw(1);
+        assert(g_async.slot[g_async_slot].map[JSR_SOURCE_OFFSET + 1920 * 1080 - 1] == ticket);
+        assert(g_npu_uploaded == ticket && g_npu_out_source == 22);
+    }
+    assert(g_jsr_frames_grid == before + 2);
+    assert(!source_schedule(28, second) && !g_npu_claimed[0] && !g_async_draw);
+    assert(g_async.issued == 2 && g_async.slot[0].reader == 1 && g_async.slot[1].reader == 2);
+    test_retired = 1;
+    test_fence_error = VK_TIMEOUT;
+    assert(source_schedule(28, second));
+    assert(vkp_effects_source_drain() == VK_SUCCESS && test_signaled == 3);
+    check_draw(0);
+    assert(g_npu_uploaded == 27 && g_async.slot[0].reader == 3 && !g_npu_claimed[0]);
+    assert(g_async.applied == 2 && g_async.missed == 1);
+    source_mock_finish();
+
+    for (int lost = 0; lost < 2; ++lost) {
+        source_mock_start();
+        test_fence_error = VK_TIMEOUT;
+        test_signal_error = lost ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        test_failures = 2;
+        assert(source_schedule(30, second));
+        assert(vkp_effects_source_drain() == test_signal_error);
+        assert(!test_signaled && test_failures == lost);
+        check_draw(0);
+        assert(!source_schedule(31, second));
+        source_mock_finish();
+    }
+    source_mock_start();
+    test_fence_error = VK_TIMEOUT;
+    assert(source_schedule(32, second));
+    jsr_source_stop(); /* A queued wait always gets a decision on teardown. */
+    assert(test_signaled == 1 && g_async.missed == 1 && !g_npu_claimed[0]);
+    source_mock_finish();
+}
+
+static void blocked_timeline(void) {
+    source_mock_start();
+    assert(source_schedule(34, 15000000ull));
+    next_message(ZSR_MSG_RUN); /* Withhold the reply through shutdown. */
+    assert(vkp_effects_source_drain() == VK_SUCCESS && test_signaled == 1);
+    check_draw(0);
+    assert(!g_async.writing && !g_async.open && !g_async.slot[g_async_slot].map[JSR_SOURCE_OFFSET]);
+    jsr_npu_stop();
+    assert(!g_npu_claimed[0] && !g_async.loan && !g_current_waiting);
+    source_mock_finish();
+}
+
+static void exercise(int side, int timeline) {
+    const int total = 1920 * 1080;
+    g_npu_buf_ow = 1920;
+    g_npu_buf_oh = 1080;
+    g_npu_buf_iw = side == 3 ? 1280 : 960;
+    g_npu_buf_ih = side == 3 ? 720 : 540;
+    const int bytes = g_npu_buf_iw * g_npu_buf_ih;
+    for (int i = 0; i < 2; ++i) {
+        g_npu_in_ptr[i] = malloc(bytes);
+        g_npu_out_ptr[i] = malloc(total);
+        assert(g_npu_in_ptr[i] && g_npu_out_ptr[i]);
+        g_npu_in_invalidate[i] = 1;
+    }
+    g_npu_invalidate = check_readback;
+    atomic_store(&allow_lease, 1);
+    atomic_store(&invalidate_ok, 1);
+    atomic_store(&invalidate_count, 0);
+    assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
+#if JSR_DIRECT_R8
+    g_r8 = (struct jsr_r8_set){.active = 1};
+#endif
+    assert(jsr_npu_start() && jsr_npu_start());
+    struct zsr_npu_msg m = next_message(ZSR_MSG_HELLO);
+    assert(m.pad == ZSR_CELLS);
+    assert(m.in_w == (uint32_t)g_npu_buf_iw && m.in_h == (uint32_t)g_npu_buf_ih);
+
+    // The service is still starting. Hand the first ticket back to FG
+    // without waiting for a result or reading the GPU buffer.
+    reserve(1);
+    jsr_pair_complete(1, 1, 16666667);
+    wait_for_worker();
+    assert(!g_npu_out_valid && !atomic_load(&invalidate_count));
+
+    // Another command's completion cannot authorize host access. Abandon
+    // the old recording, then reuse that very same handle without a fold.
+    VkCommandBuffer input = (VkCommandBuffer)(uintptr_t)11;
+    VkCommandBuffer other = (VkCommandBuffer)(uintptr_t)12;
+    g_npu_paired = 0;
+    g_jsr_reset_pending = 0;
+    record_input(input, 101, bytes, 0);
+    vkp_effects_input_complete(other);
+    assert(g_npu_command == input && g_npu_recorded == 101);
+    vkp_effects_input_begin(input, 0);
+    assert(g_jsr_reset_pending && !g_npu_recorded && !g_npu_command);
+    vkp_effects_input_complete(input);
+    wait_for_worker();
+    assert(!atomic_load(&invalidate_count));
+
+    // Paired passes have their own worker fence. Even a matching direct
+    // callback must not start them. A failed fence retires the claim.
+    g_npu_paired = 1;
+    record_input(input, 102, bytes, 1);
+    g_npu_delay.display.source = 101;
+    vkp_effects_input_complete(input);
+    uint64_t displayed = 0;
+    assert(!jsr_pair_claim(other, &displayed));
+    assert(jsr_pair_claim(input, &displayed) == 102 && displayed == 101);
+    assert(!jsr_pair_claim(input, &displayed));
+    jsr_pair_complete(102, 0, 16666667);
+    wait_for_worker();
+    assert(!atomic_load(&invalidate_count));
+
+    m.type = ZSR_MSG_READY;
+    m.side = side;
+    m.raw_out_off = bytes;
+    if (side == 4) m.pad = 0; // A legacy daemon does not negotiate cells-only.
+    m.lin_out_off = m.pad ? 0 : bytes + total;
+    m.mem_size = bytes + (m.pad ? total : 2*total);
+    FILE *f = tmpfile();
+    assert(f && !ftruncate(fileno(f), m.mem_size));
+    uint8_t *shared = mmap(NULL, m.mem_size, PROT_READ|PROT_WRITE, MAP_SHARED, fileno(f), 0);
+    assert(shared != MAP_FAILED);
+    ready(&m, fileno(f));
+    fclose(f);
+
+    // Failed fence, failed cache invalidation and an exclusive FG lease
+    // must all retire their ticket without a RUN packet.
+    reserve(2);
+    jsr_pair_complete(2, 0, 16666667);
+    wait_for_worker();
+    assert(!atomic_load(&invalidate_count));
+    atomic_store(&invalidate_ok, 0);
+    reserve(3);
+    jsr_pair_complete(3, 1, 16666667);
+    wait_for_worker();
+    assert(atomic_load(&invalidate_count) == 1 && !g_npu_out_valid);
+    atomic_store(&invalidate_ok, 1);
+    atomic_store(&allow_lease, 0);
+    reserve(4);
+    jsr_pair_complete(4, 1, 16666667);
+    wait_for_worker();
+    assert(!g_npu_out_valid);
+    atomic_store(&allow_lease, 1);
+
+#if JSR_DIRECT_R8
+    // An older or equal fence must leave a visible slot undisturbed.
+    // A layout change can use the slot again only after a newer fence.
+    const int held = 1 - g_npu_out_ready_idx;
+    g_npu_out_ptr[held][0] = 0xa5;
+    pthread_mutex_lock(&g_npu_mu);
+    g_r8.reader[held] = 4;
+    pthread_mutex_unlock(&g_npu_mu);
+    for (uint64_t t = 3; t <= 4; ++t) {
+        reserve(t);
+        const int before = atomic_load(&invalidate_count);
+        jsr_pair_complete(t, 1, 16666667);
+        wait_for_worker();
+        assert(!g_npu_out_valid && atomic_load(&invalidate_count) == before);
+        assert(g_r8.conflicts == t - 2 && g_npu_out_ptr[held][0] == 0xa5);
+    }
+    int previous = -1;
+#endif
+
+    for (uint64_t ticket=5; ticket<18; ++ticket) {
+        const int slot = ticket & 1;
+        pthread_t fg;
+        if (slot) {
+            g_npu_paired = 1;
+            reserve(ticket);
+            assert(!pthread_create(&fg, NULL, complete_pair, (void*)(uintptr_t)ticket));
+        } else {
+            g_npu_paired = 0;
+            record_input(input, ticket, bytes, (ticket >> 1) & 1);
+            assert(!jsr_pair_claim(input, &displayed));
+            vkp_effects_input_complete(input);
+            assert(!g_npu_recorded && !g_npu_command);
+        }
+        struct zsr_npu_msg done = next_message(ZSR_MSG_RUN);
+        assert(done.seq == ticket - 4 && done.pad == ZSR_CELLS);
+        assert(shared[0] == ticket && shared[bytes-1] == ticket);
+        pthread_mutex_lock(&g_npu_mu);
+        assert(!jsr_npu_reserve_slot_locked(ticket+2, slot));
+        assert(jsr_npu_reserve_slot_locked(ticket+1, 1-slot));
+        assert(!jsr_npu_submit_slot_locked(ticket+1, 1-slot));
+        jsr_npu_release_slot_locked(ticket+1, 1-slot);
+        pthread_mutex_unlock(&g_npu_mu);
+        // A legacy worker may answer a request for cells with linear output.
+        done.type = ZSR_MSG_DONE;
+        if (!m.pad && ticket % 3 == 0) done.pad = 0;
+        uint8_t *payload = shared + (done.pad ? m.raw_out_off : m.lin_out_off);
+        memset(payload, (int)ticket, total);
+        payload[side] = 0xae;  // Row 1 of the first folded cell.
+        assert(write(sockets[1], &done, sizeof(done)) == sizeof(done));
+        if (slot) assert(!pthread_join(fg, NULL));
+        wait_for_worker();
+        assert(g_npu_out_valid && g_npu_out_source == ticket && g_npu_out_ns == g_npu_fold_ns[slot]);
+        if (!slot) {
+            // A duplicate completion must not publish a second RUN.
+            vkp_effects_input_complete(input);
+            wait_for_worker();
+            assert(g_npu_out_valid && g_npu_out_source == ticket);
+        }
+        const uint8_t *out = g_npu_out_ptr[g_npu_out_ready_idx];
+        assert(out[0] == ticket && out[total-1] == ticket);
+#if JSR_DIRECT_R8
+        const int active = g_npu_out_ready_idx;
+        assert(g_r8.conflicts == 2 && g_r8.cell[active] == !!done.pad);
+        // A new publication must preserve the previous draw during repeats.
+        if (previous >= 0) {
+            assert(g_r8_slot == previous && g_npu_out_ptr[previous][0] == ticket - 1);
+        }
+        pthread_mutex_lock(&g_npu_mu);
+        jsr_r8_select_locked(active, ticket + 1);
+        pthread_mutex_unlock(&g_npu_mu);
+        assert(g_r8_slot == (done.pad ? active : -1));
+        if (done.pad) assert(g_r8.reader[active] == ticket + 1);
+        previous = g_r8_slot;
+#endif
+        if (!JSR_DIRECT_R8 && done.pad) assert(out[side] == ticket && out[1920] == 0xae);
+        else assert(out[side] == 0xae && out[1920] == ticket);
+    }
+
+    // The presenter can leave early. The HTP worker alone releases the
+    // loan. No timeout, second dispatch, or discontinuity may steal it.
+    g_npu_paired = 1;
+    pthread_mutex_lock(&g_npu_mu);
+    g_jsr_receipt.game_pid = 71;
+    jsr_pair_budget_locked(1, 18);
+    assert(g_jsr_receipt.interval_us == 20833 && g_budget_ticket == 18);
+    pthread_mutex_unlock(&g_npu_mu);
+    g_npu_fold_ns[0] = jsr_now_ns() - 30000000ull;
+    assert(!jsr_wait_current(18, 0, g_npu_fold_ns[0]));
+    assert(!jsr_wait_current(18, 0, jsr_now_ns() + 5000000ull));
+    struct zsr_npu_msg late = next_message(ZSR_MSG_RUN);
+    assert(late.seq == 14 && late.pad == ZSR_CELLS);
+    pthread_mutex_lock(&g_npu_mu);
+    assert(!g_current_waiting && g_npu_claimed[0] == 18 && g_npu_req_pending);
+    pthread_mutex_unlock(&g_npu_mu);
+    g_npu_source = 18;
+    jsr_npu_discontinuity();
+    assert(!jsr_wait_current(22, 0, jsr_now_ns() + 100000000ull));
+    assert(!jsr_wait_current(21, 1, jsr_now_ns() + 100000000ull));
+    late.type = ZSR_MSG_DONE;
+    assert(write(sockets[1], &late, sizeof(late)) == sizeof(late));
+    wait_for_worker();
+    assert(g_npu_out_source == 18 && g_npu_source == 21 && !g_npu_uploaded);
+    assert(!jsr_pair_valid(g_npu_delay.display, g_npu_out_source, jsr_now_ns(), g_npu_out_ns));
+
+    // A delayed completion still feeds an adaptive receipt. Scene changes
+    // cannot transfer the adjusted interval between games.
+    pthread_mutex_lock(&g_npu_mu);
+    jsr_pair_budget_locked(1, 20);
+    assert(g_jsr_receipt.interval_us == 22083 && g_budget_ticket == 20);
+    g_jsr_receipt.game_pid = 72;
+    jsr_pair_budget_locked(1, 21);
+    assert(g_jsr_receipt.interval_us == 20833 && g_budget_ticket == 21);
+    jsr_pair_budget_locked(0, 22);
+    assert(!g_budget_ticket && !g_budget_pid);
+    pthread_mutex_unlock(&g_npu_mu);
+
+    // A subsequent current-source ticket wakes on the published result.
+    g_npu_fold_ns[0] = jsr_now_ns();
+    pthread_t waiting;
+    assert(!pthread_create(&waiting, NULL, accept_current, (void*)(uintptr_t)22));
+    struct zsr_npu_msg current = next_message(ZSR_MSG_RUN);
+    assert(current.seq == 15 && current.pad == ZSR_CELLS);
+    current.type = ZSR_MSG_DONE;
+    memset(shared + m.raw_out_off, 22, total);
+    assert(write(sockets[1], &current, sizeof(current)) == sizeof(current));
+    assert(!pthread_join(waiting, NULL));
+    wait_for_worker();
+    assert(g_npu_out_valid && g_npu_out_source == 22 && !g_current_waiting);
+    assert(!g_current_ticket && g_current_finished_ns >= g_npu_fold_ns[0] && g_budget_us == 20833);
+    assert(g_npu_out_ptr[g_npu_out_ready_idx][total - 1] == 22);
+
+    // Shut down while a paired job still owns the buffer, withhold DONE
+    // and restart immediately at another geometry.
+    if (timeline) {
+        exercise_timeline(shared + m.raw_out_off);
+        blocked_timeline();
+    } else {
+        reserve(24);
+        pthread_t pending;
+        assert(!pthread_create(&pending, NULL, complete_pair, (void*)(uintptr_t)24));
+        next_message(ZSR_MSG_RUN);
+        jsr_npu_stop();
+        assert(!pthread_join(pending, NULL));
+    }
+    wait_for_worker();
+    assert(!g_npu_out_valid && !g_npu_thr_alive && !g_npu_last_conn_ns);
+    record_input(input, 25, bytes, 0);
+    g_npu_paired = 0;
+    vkp_effects_input_complete(input);
+    wait_for_worker();
+    assert(!read(sockets[1], &m, sizeof(m)));
+    close(sockets[1]);
+    assert(!munmap(shared, m.mem_size));
+    for (int i=0; i<2; ++i) {
+        free(g_npu_in_ptr[i]); g_npu_in_ptr[i]=NULL;
+        free(g_npu_out_ptr[i]); g_npu_out_ptr[i]=NULL;
+    }
+}
+
+int main(void) {
+    for (unsigned bits = 0; bits < 64; ++bits) {
+        g_jsr_cfg.early_fold = !!(bits & 1);
+        g_jsr_cfg.same_source = !!(bits & 2);
+        g_jsr_cfg.async_source = !!(bits & 32);
+        g_npu_direct_fg = !!(bits & 4);
+        g_npu_direct = bits & 8 ? test_tail : VK_NULL_HANDLE;
+        const int timing = (bits & 31) == 31 ? (bits & 32 ? 2 : 1) : 0;
+        assert(jsr_source_mode(!!(bits & 16), test_tail) == timing);
+        assert(!jsr_source_mode(1, VK_NULL_HANDLE));
+    }
+    g_jsr_cfg.early_fold = g_jsr_cfg.same_source = g_jsr_cfg.async_source = g_npu_direct_fg = 0;
+    g_npu_direct = VK_NULL_HANDLE;
+    exercise(3, 0);
+    assert(atomic_load(&retired) == 1);
+    exercise(4, 0);
+    assert(atomic_load(&retired) == 2);
+    if (!JSR_DIRECT_R8) {
+        exercise(3, 1);
+        exercise(4, 1);
+        assert(atomic_load(&retired) == 4);
+    }
+}

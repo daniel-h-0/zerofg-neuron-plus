@@ -1,0 +1,38 @@
+#version 450
+
+// Pack 2x2 pixels of u_src (RGBA8, in_w x in_h) into one uint32 of exact BT.709 rounded uint8 luma
+// in NHWC [in_h/2, in_w/2, 4] order (upper-left, upper-right, lower-left, lower-right) matching
+// Astra ZeroSR15/ZeroSR20 QNN HTP input tensor `in8`.
+// Runs at quarter-pixel count (640x360 or 480x270 threads): ~0.04 ms on Adreno 740.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(push_constant) uniform PC {
+    ivec2 in_size; // (in_w, in_h), both even
+} pc;
+
+layout(set = 0, binding = 0) uniform sampler2D u_src;
+layout(std430, set = 0, binding = 1) writeonly buffer LumaOut {
+    uint packed[];
+} out_buf;
+
+uint luma_u8(vec3 c) {
+    // Exact BT.709 rounded to [0..255]
+    float y = dot(c, vec3(0.2126, 0.7152, 0.0722)) * 255.0 + 0.5;
+    return uint(clamp(int(y), 0, 255));
+}
+
+void main() {
+    int cw = pc.in_size.x >> 1;
+    int ch = pc.in_size.y >> 1;
+    int cx = int(gl_GlobalInvocationID.x);
+    int cy = int(gl_GlobalInvocationID.y);
+    if (cx >= cw || cy >= ch) return;
+
+    ivec2 base = ivec2(cx << 1, cy << 1);
+    uint y00 = luma_u8(texelFetch(u_src, base + ivec2(0, 0), 0).rgb);
+    uint y01 = luma_u8(texelFetch(u_src, base + ivec2(1, 0), 0).rgb);
+    uint y10 = luma_u8(texelFetch(u_src, base + ivec2(0, 1), 0).rgb);
+    uint y11 = luma_u8(texelFetch(u_src, base + ivec2(1, 1), 0).rgb);
+    out_buf.packed[cy * cw + cx] = y00 | (y01 << 8) | (y10 << 16) | (y11 << 24);
+}

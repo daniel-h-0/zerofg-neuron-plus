@@ -1,0 +1,2149 @@
+{
+  "game": "Pathogenic 1.5.7",
+  "target": "AYN Thor, 120 Hz, Turnip 1.7.0, isolated opening room, Godot thread model 1",
+  "date_utc": "2026-12-18",
+  "base": "8283f43c2b4d7b720fcc297f1aaa44441c1db517",
+  "sessions": [
+    {
+      "build": "Live counters",
+      "sha256": {
+        "apk": "40cdb3d623672135da2b29b0e4ce60aff5d3cf31e844ea1eb5f8c38a96f26b55",
+        "compositor": "61a79ae9877ab289664687111dcd5d4e3218cfa240ecb6958a8f029fd79d1f71",
+        "overlay": "58ebdbf9be845395579a69e7f0e1a3c22ebb6f9555ac0d23774117ef3a30042b"
+      },
+      "runs": {
+        "base1": {
+          "trace_sha256_lf": "e4f285bd1081fce2a6c4a21054f15b94a06842f7e94083a2658081f62926f2c8",
+          "controls": {
+            "enable": "0",
+            "grid": "off",
+            "temporal": "0",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "off",
+            "pattern": "off",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 0,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 903,
+            "seconds": 15.053101,
+            "source_per_second": 59.988
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 901,
+            "seconds": 15.0036,
+            "presents_per_second": 59.985,
+            "intervals_in_refreshes": {
+              "2": 900
+            },
+            "longest_ms": 16.679
+          },
+          "samples": {
+            "poll_ms": 14990,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 65.91,
+              "sample_mhz": 615.0
+            }
+          }
+        },
+        "pair1": {
+          "trace_sha256_lf": "eb886c257e9833cd6ae5d1f856d7d3d5a939175806df4ed1e66494c84f720777",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 894,
+            "seconds": 15.139367,
+            "source_per_second": 59.051
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1783,
+            "seconds": 15.089,
+            "presents_per_second": 118.099,
+            "intervals_in_refreshes": {
+              "1": 1758,
+              "2": 20,
+              "3": 4
+            },
+            "longest_ms": 25.008
+          },
+          "samples": {
+            "poll_ms": 15070,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 74.64,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 7,
+              "frames": 862,
+              "grid": 862,
+              "locked": 862,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 867,
+              "completed": 867,
+              "requested": 867,
+              "generated": 867,
+              "mean_us": 8389.8
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14673,
+              "real": 866,
+              "generated": 866
+            }
+          }
+        },
+        "early1": {
+          "trace_sha256_lf": "48142eb9b3c82ba482021396fee69bab7654a9605e7eacb6eb0bec9ce05501f1",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "1",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 906,
+            "seconds": 15.187097,
+            "source_per_second": 59.656
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1808,
+            "seconds": 15.145,
+            "presents_per_second": 119.313,
+            "intervals_in_refreshes": {
+              "1": 1797,
+              "2": 10
+            },
+            "longest_ms": 16.676
+          },
+          "samples": {
+            "poll_ms": 15130,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 74.93,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 7,
+              "frames": 870,
+              "grid": 870,
+              "locked": 870,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 875,
+              "completed": 875,
+              "requested": 875,
+              "generated": 875,
+              "mean_us": 8214.7
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14654,
+              "real": 875,
+              "generated": 875
+            }
+          }
+        },
+        "early2b": {
+          "trace_sha256_lf": "4637458283554d81afe8716ddcab785b0f3249fdb768641011c732d05a160722",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "1",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 904,
+            "seconds": 15.157367,
+            "source_per_second": 59.641
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1804,
+            "seconds": 15.114,
+            "presents_per_second": 119.294,
+            "intervals_in_refreshes": {
+              "1": 1795,
+              "2": 6,
+              "3": 2
+            },
+            "longest_ms": 25.006
+          },
+          "samples": {
+            "poll_ms": 15090,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 74.96,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 7,
+              "frames": 867,
+              "grid": 867,
+              "locked": 867,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 877,
+              "completed": 877,
+              "requested": 877,
+              "generated": 877,
+              "mean_us": 8242.7
+            },
+            "output": {
+              "samples": 28,
+              "state": 2,
+              "elapsed_ms": 14221,
+              "real": 848,
+              "generated": 848
+            }
+          }
+        },
+        "pair2": {
+          "trace_sha256_lf": "359dc78b7316d55845e04fadc1f6b61d09912bd54d4d3ad8fdb69e53bd873076",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 908,
+            "seconds": 15.174561,
+            "source_per_second": 59.837
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1813,
+            "seconds": 15.1384,
+            "presents_per_second": 119.696,
+            "intervals_in_refreshes": {
+              "1": 1808,
+              "2": 4
+            },
+            "longest_ms": 16.671
+          },
+          "samples": {
+            "poll_ms": 15120,
+            "gpu": {
+              "samples": 17,
+              "busy_percent": 75.11,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 7,
+              "frames": 870,
+              "grid": 870,
+              "locked": 870,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 881,
+              "completed": 881,
+              "requested": 881,
+              "generated": 881,
+              "mean_us": 8274.8
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14663,
+              "real": 878,
+              "generated": 878
+            }
+          }
+        },
+        "detail1": {
+          "trace_sha256_lf": "dd949c37b01feb8378b046843c9402cefdf54c3ba1e86fb46c249f013ea4e51e",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "1",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 907,
+            "seconds": 15.179336,
+            "source_per_second": 59.752
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1810,
+            "seconds": 15.1366,
+            "presents_per_second": 119.512,
+            "intervals_in_refreshes": {
+              "1": 1802,
+              "2": 7
+            },
+            "longest_ms": 16.676
+          },
+          "samples": {
+            "poll_ms": 15110,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 75.05,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 23,
+              "frames": 873,
+              "grid": 873,
+              "locked": 873,
+              "detail": 873
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 876,
+              "completed": 876,
+              "requested": 876,
+              "generated": 876,
+              "mean_us": 8309.4
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14688,
+              "real": 878,
+              "generated": 878
+            }
+          }
+        },
+        "light1": {
+          "trace_sha256_lf": "87afa2cefa117a9f1e51646813df473e4389b455a4330757e8dba166ba43b3e6",
+          "controls": {
+            "enable": "1",
+            "grid": "off",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 911,
+            "seconds": 15.195217,
+            "source_per_second": 59.953
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1816,
+            "seconds": 15.1502,
+            "presents_per_second": 119.8,
+            "intervals_in_refreshes": {
+              "1": 1812,
+              "2": 3
+            },
+            "longest_ms": 16.668
+          },
+          "samples": {
+            "poll_ms": 15120,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 74.19,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 0,
+              "flags": 6,
+              "frames": 829,
+              "grid": 0,
+              "locked": 669,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 881,
+              "completed": 881,
+              "requested": 881,
+              "generated": 881,
+              "mean_us": 6961.7
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14645,
+              "real": 877,
+              "generated": 877
+            }
+          }
+        },
+        "lite1": {
+          "trace_sha256_lf": "73f9eff95261cec63d459873bd49ab074fa28aae06ff3babd19db6bc990e0360",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "gpu",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 910,
+            "seconds": 15.175849,
+            "source_per_second": 59.964
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1816,
+            "seconds": 15.1353,
+            "presents_per_second": 119.918,
+            "intervals_in_refreshes": {
+              "1": 1814,
+              "2": 1
+            },
+            "longest_ms": 16.669
+          },
+          "samples": {
+            "poll_ms": 15130,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 89.62,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 30,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 901,
+              "grid": 901,
+              "locked": 901,
+              "detail": 0
+            },
+            "output": {
+              "samples": 29,
+              "state": 0,
+              "elapsed_ms": 14560,
+              "real": 873,
+              "generated": 873
+            }
+          }
+        },
+        "gpu1": {
+          "trace_sha256_lf": "75075586b70a2cffab4c3a8054038c3671c128d58b4e21e639fc71e7374674b2",
+          "controls": {
+            "enable": "1",
+            "grid": "full",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "gpu",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 905,
+            "seconds": 15.187701,
+            "source_per_second": 59.588
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1782,
+            "seconds": 15.1431,
+            "presents_per_second": 117.611,
+            "intervals_in_refreshes": {
+              "1": 1745,
+              "2": 36
+            },
+            "longest_ms": 16.672
+          },
+          "samples": {
+            "poll_ms": 15120,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 97.68,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 2,
+              "flags": 7,
+              "frames": 836,
+              "grid": 836,
+              "locked": 688,
+              "detail": 0
+            },
+            "output": {
+              "samples": 28,
+              "state": 0,
+              "elapsed_ms": 14217,
+              "real": 840,
+              "generated": 832
+            }
+          }
+        },
+        "lite2": {
+          "trace_sha256_lf": "2262699300212c718cf2a2ada7387f7ea3d5c7785ebb8531c83bebb388bada73",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "gpu",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 911,
+            "seconds": 15.25743,
+            "source_per_second": 59.709
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1783,
+            "seconds": 15.1942,
+            "presents_per_second": 117.282,
+            "intervals_in_refreshes": {
+              "1": 1745,
+              "2": 35,
+              "3": 1,
+              "5": 1
+            },
+            "longest_ms": 41.683
+          },
+          "samples": {
+            "poll_ms": 15170,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 88.73,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 855,
+              "grid": 855,
+              "locked": 769,
+              "detail": 0
+            },
+            "output": {
+              "samples": 29,
+              "state": 0,
+              "elapsed_ms": 14578,
+              "real": 871,
+              "generated": 857
+            }
+          }
+        },
+        "light2": {
+          "trace_sha256_lf": "222db53a3d11b76416ae6a1da473fa885a0587fd9618d602eb5bfc7a88e52e2b",
+          "controls": {
+            "enable": "1",
+            "grid": "off",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 907,
+            "seconds": 15.132264,
+            "source_per_second": 59.938
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1810,
+            "seconds": 15.0856,
+            "presents_per_second": 119.916,
+            "intervals_in_refreshes": {
+              "1": 1808,
+              "2": 1
+            },
+            "longest_ms": 16.667
+          },
+          "samples": {
+            "poll_ms": 15060,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 74.19,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 0,
+              "flags": 6,
+              "frames": 852,
+              "grid": 0,
+              "locked": 726,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 880,
+              "completed": 880,
+              "requested": 880,
+              "generated": 880,
+              "mean_us": 7014.8
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14631,
+              "real": 877,
+              "generated": 877
+            }
+          }
+        },
+        "detail2": {
+          "trace_sha256_lf": "0d20b246320c9e46b70de9fccae2f706b17a9a244dc6d97f4550b121a7262fb2",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "1",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 908,
+            "seconds": 15.184608,
+            "source_per_second": 59.797
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1811,
+            "seconds": 15.1327,
+            "presents_per_second": 119.608,
+            "intervals_in_refreshes": {
+              "1": 1804,
+              "2": 6
+            },
+            "longest_ms": 16.667
+          },
+          "samples": {
+            "poll_ms": 15110,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 74.65,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 23,
+              "frames": 873,
+              "grid": 873,
+              "locked": 873,
+              "detail": 873
+            },
+            "neuron": {
+              "samples": 28,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 852,
+              "completed": 852,
+              "requested": 852,
+              "generated": 852,
+              "mean_us": 8280.8
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14734,
+              "real": 881,
+              "generated": 881
+            }
+          }
+        },
+        "fast1": {
+          "trace_sha256_lf": "dec4411fd056be901047843990d1728e45e6f54b630c316123641287d6e325d7",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 912,
+            "seconds": 15.20866,
+            "source_per_second": 59.966
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1819,
+            "seconds": 15.1557,
+            "presents_per_second": 119.955,
+            "intervals_in_refreshes": {
+              "1": 1818
+            },
+            "longest_ms": 8.341
+          },
+          "samples": {
+            "poll_ms": 15140,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 79.08,
+              "sample_mhz": 682.38
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 867,
+              "grid": 867,
+              "locked": 839,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 881,
+              "completed": 881,
+              "requested": 881,
+              "generated": 881,
+              "mean_us": 7294.4
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14654,
+              "real": 879,
+              "generated": 879
+            }
+          }
+        },
+        "base2": {
+          "trace_sha256_lf": "92c2c3f88c6406f19c08faa312907715da0792d523351c95b12617723995b599",
+          "controls": {
+            "enable": "0",
+            "grid": "off",
+            "temporal": "0",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "off",
+            "pattern": "off",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 0,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 908,
+            "seconds": 15.137658,
+            "source_per_second": 59.983
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 907,
+            "seconds": 15.0958,
+            "presents_per_second": 60.017,
+            "intervals_in_refreshes": {
+              "1": 1,
+              "2": 905
+            },
+            "longest_ms": 16.68
+          },
+          "samples": {
+            "poll_ms": 15070,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 66.29,
+              "sample_mhz": 615.0
+            }
+          }
+        },
+        "steady": {
+          "trace_sha256_lf": "db171130492e954f6af858e8cf808efb13dbd2893cfbe129f2185f354ee5e60f",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 66,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 3653,
+            "seconds": 61.140545,
+            "source_per_second": 59.748
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 7302,
+            "seconds": 61.0886,
+            "presents_per_second": 119.515,
+            "intervals_in_refreshes": {
+              "1": 7275,
+              "2": 24,
+              "3": 2
+            },
+            "longest_ms": 25.009
+          },
+          "samples": {
+            "poll_ms": 61080,
+            "gpu": {
+              "samples": 62,
+              "busy_percent": 75.3,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 121,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 7,
+              "frames": 3625,
+              "grid": 3625,
+              "locked": 3625,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 120,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 3636,
+              "completed": 3636,
+              "requested": 3636,
+              "generated": 3636,
+              "mean_us": 8325.8
+            },
+            "output": {
+              "samples": 120,
+              "state": 2,
+              "elapsed_ms": 60805,
+              "real": 3634,
+              "generated": 3633
+            }
+          }
+        },
+        "fast2": {
+          "trace_sha256_lf": "dbdd3be21143674d77d7febdb70e46566179adb519c108268bb5bc3d9dff36e5",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 911,
+            "seconds": 15.192502,
+            "source_per_second": 59.964
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1817,
+            "seconds": 15.1477,
+            "presents_per_second": 119.887,
+            "intervals_in_refreshes": {
+              "1": 1815,
+              "2": 1
+            },
+            "longest_ms": 16.675
+          },
+          "samples": {
+            "poll_ms": 15130,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 78.66,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 865,
+              "grid": 865,
+              "locked": 823,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 878,
+              "completed": 878,
+              "requested": 878,
+              "generated": 878,
+              "mean_us": 7273.7
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14624,
+              "real": 876,
+              "generated": 876
+            }
+          }
+        },
+        "fast3": {
+          "trace_sha256_lf": "f2397141c9ae607faba8459cc69d254738565f201d9bc333de7bfe0234ecf6d8",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 910,
+            "seconds": 15.189802,
+            "source_per_second": 59.909
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1815,
+            "seconds": 15.1365,
+            "presents_per_second": 119.843,
+            "intervals_in_refreshes": {
+              "1": 1812,
+              "2": 2
+            },
+            "longest_ms": 16.672
+          },
+          "samples": {
+            "poll_ms": 15120,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 82.1,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 852,
+              "grid": 852,
+              "locked": 721,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 879,
+              "completed": 879,
+              "requested": 879,
+              "generated": 879,
+              "mean_us": 7143.5
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14652,
+              "real": 878,
+              "generated": 878
+            }
+          }
+        },
+        "fast4": {
+          "trace_sha256_lf": "709a074529da4be698b933002bc0ea179ec25339c600cd55af4db55becaf22c6",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 910,
+            "seconds": 15.177376,
+            "source_per_second": 59.958
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1814,
+            "seconds": 15.1279,
+            "presents_per_second": 119.844,
+            "intervals_in_refreshes": {
+              "1": 1811,
+              "2": 2
+            },
+            "longest_ms": 16.667
+          },
+          "samples": {
+            "poll_ms": 15090,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 80.24,
+              "sample_mhz": 658.31
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 857,
+              "grid": 857,
+              "locked": 755,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 880,
+              "completed": 880,
+              "requested": 880,
+              "generated": 880,
+              "mean_us": 7145.2
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14761,
+              "real": 885,
+              "generated": 885
+            }
+          }
+        },
+        "pair3": {
+          "trace_sha256_lf": "e123b1eb56617abe33ea2720bb5ae9c33d6bb31d5ab87f5cf1f9e8cf7c81b244",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 18,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 896,
+            "seconds": 15.205169,
+            "source_per_second": 58.927
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 1789,
+            "seconds": 15.1702,
+            "presents_per_second": 117.863,
+            "intervals_in_refreshes": {
+              "1": 1764,
+              "2": 18,
+              "3": 4,
+              "4": 2
+            },
+            "longest_ms": 33.343
+          },
+          "samples": {
+            "poll_ms": 15130,
+            "gpu": {
+              "samples": 16,
+              "busy_percent": 73.27,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 29,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 7,
+              "frames": 861,
+              "grid": 861,
+              "locked": 861,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 29,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 865,
+              "completed": 865,
+              "requested": 865,
+              "generated": 865,
+              "mean_us": 8279.0
+            },
+            "output": {
+              "samples": 29,
+              "state": 2,
+              "elapsed_ms": 14715,
+              "real": 867,
+              "generated": 867
+            }
+          }
+        }
+      }
+    },
+    {
+      "build": "Queue timing probes",
+      "sha256": {
+        "apk": "ed91dc9a9104bef36916e5285d59adc85ab25208e074eb872990dbc1d0f62291",
+        "compositor": "2120a61ec2459e2d4834fe3014e70304ae61a45140e0c0d451a819ae8276cea1",
+        "overlay": "91baab97a5198a18241ddb260be1f423bbc6393c059a4a67519b82e1089b53f9"
+      },
+      "runs": {
+        "fast0": {
+          "trace_sha256_lf": "4493962c72f096171c0343161a415b27417a4c7544178e1304e69f91440ce9f0",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1244,
+            "seconds": 20.74894,
+            "source_per_second": 59.955
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2481,
+            "seconds": 20.6971,
+            "presents_per_second": 119.823,
+            "intervals_in_refreshes": {
+              "1": 2477,
+              "2": 3
+            },
+            "longest_ms": 16.67
+          },
+          "samples": {
+            "poll_ms": 20670,
+            "gpu": {
+              "samples": 22,
+              "busy_percent": 78.93,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 41,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1230,
+              "grid": 1230,
+              "locked": 1209,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 40,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 1208,
+              "completed": 1208,
+              "requested": 1208,
+              "generated": 1208,
+              "mean_us": 7364.5
+            },
+            "output": {
+              "samples": 40,
+              "state": 2,
+              "elapsed_ms": 20181,
+              "real": 1209,
+              "generated": 1209
+            }
+          }
+        },
+        "fast12": {
+          "trace_sha256_lf": "3ea9ddd1475aecea46c05d9cd631fdf7b47bb008d8d531de95873a1dd43928f9",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 12000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1234,
+            "seconds": 20.752178,
+            "source_per_second": 59.464
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2461,
+            "seconds": 20.7009,
+            "presents_per_second": 118.836,
+            "intervals_in_refreshes": {
+              "1": 2437,
+              "2": 22,
+              "3": 1
+            },
+            "longest_ms": 24.998
+          },
+          "samples": {
+            "poll_ms": 20670,
+            "gpu": {
+              "samples": 22,
+              "busy_percent": 78.95,
+              "sample_mhz": 688.5
+            },
+            "sr": {
+              "samples": 40,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1192,
+              "grid": 1192,
+              "locked": 1185,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 40,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 1204,
+              "completed": 1204,
+              "requested": 1204,
+              "generated": 1204,
+              "mean_us": 7400.1
+            },
+            "output": {
+              "samples": 40,
+              "state": 2,
+              "elapsed_ms": 20218,
+              "real": 1202,
+              "generated": 1202
+            }
+          }
+        },
+        "fast25": {
+          "trace_sha256_lf": "c5484c67f1f46e5bc596a56aea6f419b0083f737cbca3ac0ed295f52727398fe",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1211,
+            "seconds": 20.759025,
+            "source_per_second": 58.336
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2419,
+            "seconds": 20.7266,
+            "presents_per_second": 116.661,
+            "intervals_in_refreshes": {
+              "1": 2365,
+              "2": 37,
+              "3": 16
+            },
+            "longest_ms": 25.011
+          },
+          "samples": {
+            "poll_ms": 20700,
+            "gpu": {
+              "samples": 22,
+              "busy_percent": 79.8,
+              "sample_mhz": 657.0
+            },
+            "sr": {
+              "samples": 40,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1175,
+              "grid": 1175,
+              "locked": 1175,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 40,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 1182,
+              "completed": 1182,
+              "requested": 1182,
+              "generated": 1182,
+              "mean_us": 7383.9
+            },
+            "output": {
+              "samples": 40,
+              "state": 2,
+              "elapsed_ms": 20327,
+              "real": 1185,
+              "generated": 1185
+            }
+          }
+        },
+        "gpu25": {
+          "trace_sha256_lf": "323c87d6e70112e7f174fb4fa74d931ceb5c82187f93e3f825ea90fadb88a3fe",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "gpu",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1237,
+            "seconds": 20.689114,
+            "source_per_second": 59.79
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2436,
+            "seconds": 20.6556,
+            "presents_per_second": 117.886,
+            "intervals_in_refreshes": {
+              "1": 2392,
+              "2": 43
+            },
+            "longest_ms": 16.681
+          },
+          "samples": {
+            "poll_ms": 20640,
+            "gpu": {
+              "samples": 21,
+              "busy_percent": 89.58,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 41,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1229,
+              "grid": 1229,
+              "locked": 1229,
+              "detail": 0
+            },
+            "output": {
+              "samples": 40,
+              "state": 0,
+              "elapsed_ms": 20213,
+              "real": 1209,
+              "generated": 1172
+            }
+          }
+        },
+        "gpu12": {
+          "trace_sha256_lf": "20571d830c8816935145d06129fd417113e1358a2eb44df5bd1664492d80778c",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "gpu",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 12000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1238,
+            "seconds": 20.677318,
+            "source_per_second": 59.872
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2409,
+            "seconds": 20.6446,
+            "presents_per_second": 116.641,
+            "intervals_in_refreshes": {
+              "1": 2339,
+              "2": 69
+            },
+            "longest_ms": 16.673
+          },
+          "samples": {
+            "poll_ms": 20620,
+            "gpu": {
+              "samples": 22,
+              "busy_percent": 89.23,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 40,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1200,
+              "grid": 1200,
+              "locked": 1200,
+              "detail": 0
+            },
+            "output": {
+              "samples": 39,
+              "state": 0,
+              "elapsed_ms": 19768,
+              "real": 1184,
+              "generated": 1120
+            }
+          }
+        },
+        "gpu0": {
+          "trace_sha256_lf": "d28e7e696804578095507135e37d6bfc8c07400b74c67450429a651ff556c20a",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "gpu",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1238,
+            "seconds": 20.687968,
+            "source_per_second": 59.842
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2462,
+            "seconds": 20.6513,
+            "presents_per_second": 119.169,
+            "intervals_in_refreshes": {
+              "1": 2444,
+              "2": 17
+            },
+            "longest_ms": 16.671
+          },
+          "samples": {
+            "poll_ms": 20630,
+            "gpu": {
+              "samples": 21,
+              "busy_percent": 89.25,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 40,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1166,
+              "grid": 1166,
+              "locked": 972,
+              "detail": 0
+            },
+            "output": {
+              "samples": 40,
+              "state": 0,
+              "elapsed_ms": 20268,
+              "real": 1213,
+              "generated": 1203
+            }
+          }
+        },
+        "fast25b": {
+          "trace_sha256_lf": "6474c8cd9ac210644e8b749506b209447105365f80ec2f7fad23b8efd798ef36",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1234,
+            "seconds": 20.777718,
+            "source_per_second": 59.391
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2463,
+            "seconds": 20.7277,
+            "presents_per_second": 118.778,
+            "intervals_in_refreshes": {
+              "1": 2442,
+              "2": 15,
+              "3": 5
+            },
+            "longest_ms": 25.006
+          },
+          "samples": {
+            "poll_ms": 20700,
+            "gpu": {
+              "samples": 22,
+              "busy_percent": 79.92,
+              "sample_mhz": 678.0
+            },
+            "sr": {
+              "samples": 41,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1221,
+              "grid": 1221,
+              "locked": 1221,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 39,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 1173,
+              "completed": 1173,
+              "requested": 1173,
+              "generated": 1173,
+              "mean_us": 7381.8
+            },
+            "output": {
+              "samples": 40,
+              "state": 2,
+              "elapsed_ms": 20251,
+              "real": 1203,
+              "generated": 1203
+            }
+          }
+        },
+        "fast12b": {
+          "trace_sha256_lf": "117d0c9f8043c0b7b3e1449e24e163012fe6d7f64cbd92ecaa50195081bee59e",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 12000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1202,
+            "seconds": 20.826491,
+            "source_per_second": 57.715
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2400,
+            "seconds": 20.7842,
+            "presents_per_second": 115.424,
+            "intervals_in_refreshes": {
+              "1": 2328,
+              "2": 49,
+              "3": 20,
+              "4": 2
+            },
+            "longest_ms": 33.34
+          },
+          "samples": {
+            "poll_ms": 20750,
+            "gpu": {
+              "samples": 22,
+              "busy_percent": 77.42,
+              "sample_mhz": 685.0
+            },
+            "sr": {
+              "samples": 40,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1161,
+              "grid": 1161,
+              "locked": 1161,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 40,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 1170,
+              "completed": 1170,
+              "requested": 1170,
+              "generated": 1170,
+              "mean_us": 7396.3
+            },
+            "output": {
+              "samples": 40,
+              "state": 2,
+              "elapsed_ms": 20341,
+              "real": 1173,
+              "generated": 1173
+            }
+          }
+        },
+        "fast0b": {
+          "trace_sha256_lf": "7ef347a98146847dedee5757abcc90df898b30a77c939cc3d3a42dde91e7b894",
+          "controls": {
+            "enable": "1",
+            "grid": "lite",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 0,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1245,
+            "seconds": 20.763121,
+            "source_per_second": 59.962
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2483,
+            "seconds": 20.7137,
+            "presents_per_second": 119.824,
+            "intervals_in_refreshes": {
+              "1": 2480,
+              "2": 1,
+              "3": 1
+            },
+            "longest_ms": 25.011
+          },
+          "samples": {
+            "poll_ms": 20700,
+            "gpu": {
+              "samples": 22,
+              "busy_percent": 80.47,
+              "sample_mhz": 692.0
+            },
+            "sr": {
+              "samples": 41,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 1,
+              "flags": 7,
+              "frames": 1217,
+              "grid": 1217,
+              "locked": 1147,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 40,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 1217,
+              "completed": 1217,
+              "requested": 1217,
+              "generated": 1217,
+              "mean_us": 7313.1
+            },
+            "output": {
+              "samples": 40,
+              "state": 2,
+              "elapsed_ms": 20247,
+              "real": 1214,
+              "generated": 1214
+            }
+          }
+        },
+        "pair": {
+          "trace_sha256_lf": "edcd519f242afbb40f75b6b5780b6388767d15e4aa6e0dd23a71a319dfd1235a",
+          "controls": {
+            "enable": "1",
+            "grid": "npu",
+            "temporal": "1",
+            "temporal_detail": "0",
+            "early_fold": "0",
+            "fg": "neuron",
+            "pattern": "rgss4",
+            "pace_fps": 60,
+            "queue_us": 25000,
+            "phase_lag": 0,
+            "neuron_mode": 70,
+            "fg_force_mult": 2,
+            "npu_sync": 0
+          },
+          "stick_events": 24,
+          "vulkan": {
+            "width": 1280,
+            "height": 722,
+            "source_intervals": 1240,
+            "seconds": 20.769825,
+            "source_per_second": 59.702
+          },
+          "display": {
+            "period_ns": 8333333,
+            "presents": 2477,
+            "seconds": 20.7355,
+            "presents_per_second": 119.409,
+            "intervals_in_refreshes": {
+              "1": 2465,
+              "2": 10,
+              "3": 1
+            },
+            "longest_ms": 24.999
+          },
+          "samples": {
+            "poll_ms": 20720,
+            "gpu": {
+              "samples": 21,
+              "busy_percent": 76.35,
+              "sample_mhz": 615.0
+            },
+            "sr": {
+              "samples": 40,
+              "size": [
+                1280,
+                720,
+                1920,
+                1080
+              ],
+              "grid_route": 3,
+              "flags": 7,
+              "frames": 1200,
+              "grid": 1200,
+              "locked": 1200,
+              "detail": 0
+            },
+            "neuron": {
+              "samples": 40,
+              "height": 1080,
+              "mode": 70,
+              "jobs": 1211,
+              "completed": 1211,
+              "requested": 1211,
+              "generated": 1211,
+              "mean_us": 8324.8
+            },
+            "output": {
+              "samples": 40,
+              "state": 2,
+              "elapsed_ms": 20230,
+              "real": 1208,
+              "generated": 1208
+            }
+          }
+        }
+      }
+    }
+  ]
+}

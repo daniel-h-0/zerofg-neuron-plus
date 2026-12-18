@@ -1,0 +1,12 @@
+#include "AEEStdDef.idl"
+#include "remote.idl"
+
+interface jitter_hvx : remote_handle64 {
+    long bind(in long fd, in long length,
+              in long in_w, in long in_h, in long out_w, in long out_h,
+              in long workers, in long corner);
+    long run(in long head, in long flags, in sequence<long> j_q16, rout sequence<long> stamps);
+    long bridge(in long slot_a, in long slot_b,
+                in long ja_x16, in long ja_y16, in long jb_x16, in long jb_y16,
+                rout sequence<long> stats);
+};

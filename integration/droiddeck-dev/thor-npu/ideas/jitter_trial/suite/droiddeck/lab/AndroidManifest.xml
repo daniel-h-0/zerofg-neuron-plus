@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.droiddeck.zerolab.runtime.v2" android:versionCode="2" android:versionName="@RUNTIME_ID@">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="34" />
+    <application android:label="Zero Lab Runtime 02" android:hasCode="false"
+        android:allowBackup="false" android:extractNativeLibs="true" />
+</manifest>

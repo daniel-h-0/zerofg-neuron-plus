@@ -1,0 +1,1017 @@
+diff --git a/bench/resident/adaptive/bank.h b/bench/resident/adaptive/bank.h
+index 38ef23a..a85fc91 100644
+--- a/bench/resident/adaptive/bank.h
++++ b/bench/resident/adaptive/bank.h
+@@ -671,8 +671,8 @@ struct Bank {
+             auto& best=t.row[t.extra+v];
+             auto record=[&](int x,int cost){if(cost<best.cost)best={x,v,cost};};
+             int y=eh/2-t.half-(v>>1);
+-            t.scan<-limit,limit,false,1>(v,y,record);
+-            t.scan<-limit,limit,false,-1>(v,y,record);
++            t.scan<-limit,limit,false,1,true>(v,y,record);
++            t.scan<-limit,limit,false,-1,true>(v,y,record);
+         }
+     }
+     // Cheap first estimate of the two symmetric displacements. Use
+diff --git a/bench/resident/adaptive/check.cpp b/bench/resident/adaptive/check.cpp
+index 30697fd..9bdf393 100644
+--- a/bench/resident/adaptive/check.cpp
++++ b/bench/resident/adaptive/check.cpp
+@@ -65,6 +65,25 @@ static void geometry() {
+     assert(!choose(f,nx-1,ny-1).dual);
+ }
+ 
++static void merge_votes() {
++    // Exhaust both choices of every flag. A screened tile always
++    // receives the adjusted plan, including both moves and their costs.
++    for(int bits=0;bits<256;bits++){
++        bool screen=bits&1,stationary=bits&2;
++        Plan raw{{4,-3,17},{-1,9,23},bool(bits&4),bool(bits&8),true,true};
++        Plan adjusted{{stationary?0:1,0,13},{8,-2,42},bool(bits&16),
++                      bool(bits&32),bool(bits&64),bool(bits&128)};
++        bool keep=!screen && (stationary || (raw.layers && !adjusted.layers));
++        Plan expected=keep?raw:adjusted;
++        if(!screen)expected.bracket=stationary && !expected.layers;
++        merge_layer(raw,adjusted,screen);
++        assert(!distance(raw.main,expected.main) && raw.main.cost==expected.main.cost);
++        assert(!distance(raw.second,expected.second) && raw.second.cost==expected.second.cost);
++        assert(raw.dual==expected.dual && raw.layers==expected.layers);
++        assert(raw.bracket==expected.bracket && raw.prefer_main==expected.prefer_main);
++    }
++}
++
+ static void layers() {
+     Plan smooth{{4,0,0},{},false,false,false};
+     Plan original{{7,1,0},{-4,3,0},true,true,false};
+@@ -529,6 +548,7 @@ int main(){
+     boundaries();
+     geometry();
+     layers();
++    merge_votes();
+     visibility();
+     sequences();
+     separate_outputs();
+diff --git a/bench/resident/adaptive/check_profile.sh b/bench/resident/adaptive/check_profile.sh
+index f3182e0..008112e 100644
+--- a/bench/resident/adaptive/check_profile.sh
++++ b/bench/resident/adaptive/check_profile.sh
+@@ -5,6 +5,13 @@ dir=$(cd "$(dirname "$0")" && pwd)
+ tmp=$(mktemp -d)
+ trap 'rm -f -- "$tmp/report" "$tmp/a" "$tmp/b" "$tmp/res"; rmdir "$tmp"' EXIT
+ bash -n "$dir/profile.sh"
++> "$tmp/a"
++if SIM_ARCH=v82 bash "$dir/profile.sh" "$tmp" "$tmp" "$tmp/a" 0 2 70 > "$tmp/res" 2>&1; then
++    echo "unsupported simulator architecture accepted" >&2
++    exit 1
++else
++    [[ $? = 2 ]] && grep -q '^usage:' "$tmp/res" || exit 1
++fi
+ exe="$tmp/report"
+ a="$tmp/a"; b="$tmp/b"; r="$tmp/res"
+ expect_failure() {
+diff --git a/bench/resident/adaptive/check_view.cpp b/bench/resident/adaptive/check_view.cpp
+index 9335d17..e3b6972 100644
+--- a/bench/resident/adaptive/check_view.cpp
++++ b/bench/resident/adaptive/check_view.cpp
+@@ -627,6 +627,23 @@ void starting_point(){
+     auto state=std::make_unique<State>();
+     auto levels=std::make_unique<Eighth[]>(2);
+     Job j{state.get(),nullptr,nullptr,nullptr,0,58,2,false};
++    // A retry gets the original wide seed, including an unsuccessful
++    // sweep. Neither the axial fit nor another pair may replace it.
++    auto check_seed=[&](bool accepted){
++        Model axis,direct,retry;
++        View::WideSeed seed;
++        bool active=View::Axial::begin(j,axis,&seed);
++        assert(active==accepted);
++        bool expected=View::sweep(j,direct);
++        const bool used=seed.tried;
++        assert(seed.pick(j,retry)==expected && seed.tried);
++        if(expected){
++            for(int i=0;i<8;i++)assert(direct.p[i]==retry.p[i]);
++            retry.p[0]+=37;
++            assert(seed.pick(j,retry) && direct.p[0]==retry.p[0]);
++        }
++        return used;
++    };
+     for(bool pitch:{false,true})for(int sign:{1,-1}){
+         Model m,guess;
+         m.shape=pitch?Model::Pitch:Model::Perspective;
+@@ -639,6 +656,7 @@ void starting_point(){
+             state->coarse[y][x]=Move{dx,dy,0};
+         }
+         assert(View::Axial::begin(j,guess) && guess.shape==m.shape);
++        check_seed(true);
+         assert(guess.p[4+pitch]*sign>100 && guess.p[pitch]*sign>0);
+         if(!pitch){
+             // All original pixels are zero. The proposed curvature
+@@ -678,6 +696,18 @@ void starting_point(){
+         state->coarse[y][x]=Move{y<ny/2?-24:8,0,0};
+     Model choice;
+     assert(!View::Axial::begin(j,choice));
++    check_seed(false);
++    for(auto& row:state->coarse)for(auto& v:row)v={};
++    assert(check_seed(false));
++    // Construct a horizontal turn with support on both sides.
++    for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
++        float u=View::coord(32*x+16-W/2),v=View::coord(32*y+16-H/2);
++        int dx=std::clamp(View::nearest((u*u*152+8)/8),-24,24)*8;
++        int dy=std::clamp(View::nearest(u*v*152/8),-8,8)*8;
++        state->coarse[y][x]=Move{dx,dy,0};
++    }
++    assert(View::sweep(j,choice));
++    assert(check_seed(true));
+ }
+ 
+ void check_window(int count,int sign,bool reuse,bool full,Model::Shape shape=Model::General){
+diff --git a/bench/resident/adaptive/consensus.h b/bench/resident/adaptive/consensus.h
+index b16b8b1..dd31b53 100644
+--- a/bench/resident/adaptive/consensus.h
++++ b/bench/resident/adaptive/consensus.h
+@@ -48,25 +48,42 @@ inline Plan resolve(const Field& field,int x,int y,Move a,Move b,int n,int m,Pla
+ // Midpoint correction can erase a thin second surface. Preserve the
+ // earlier consensus when that happens. A stationary corrected winner
+ // supplies a range constraint, even when the raw estimate still moves.
+-inline Plan retain_layer(Plan adjusted,Plan raw) {
+-    bool stationary=!adjusted.main.x && !adjusted.main.y;
+-    Plan p=stationary || (raw.layers && !adjusted.layers)?raw:adjusted;
+-    p.bracket=stationary && !p.layers;
+-    return p;
++// Select directly into the raw slot after its final read. The Hexagon
++// compiler otherwise lowers several by-value Plan copies per tile to
++// out-of-line memcpy calls. A screened tile always uses the second vote.
++inline void merge_layer(Plan& raw,const Plan& adjusted,bool screen){
++    const bool stationary=!adjusted.main.x && !adjusted.main.y;
++    if(screen || (!stationary && (!raw.layers || adjusted.layers))){
++        raw.main=adjusted.main;
++        raw.second=adjusted.second;
++        raw.dual=adjusted.dual;
++        raw.layers=adjusted.layers;
++        raw.bracket=adjusted.bracket;
++        raw.prefer_main=adjusted.prefer_main;
++    }
++    if(!screen)raw.bracket=stationary && !raw.layers;
++}
++inline Plan retain_layer(const Plan& adjusted,Plan raw) {
++    merge_layer(raw,adjusted,false);
++    return raw;
+ }
+ 
+ // Neighboring integer velocities can be samples of one continuously
+ // moving surface. Keep the original layers if any raw match in this
+ // local vote was convincing, even when the two velocities are close.
+-inline Plan close_motion(const Field& field,int x,int y,Plan p,Move center){
+-    if(!(p.dual || p.layers) || distance(p.main,p.second)>5)return p;
++inline void limit_close_motion(const Field& field,int x,int y,Plan& p,Move center){
++    if(!(p.dual || p.layers) || distance(p.main,p.second)>5)return;
+     for(int j=high(0,y-2);j<=low(y+2,ny-1);j++)
+         for(int i=high(0,x-2);i<=low(x+2,nx-1);i++)
+-            if(field[j][i].cost<=640)return p;
++            if(field[j][i].cost<=640)return;
+     if(!p.main.x && !p.main.y)p.main=p.second;
+     else if(distance(p.main,center)<=3)p.main=center;
+     p.dual=false;
+     p.layers=false;
++}
++
++inline Plan close_motion(const Field& field,int x,int y,Plan p,Move center){
++    limit_close_motion(field,x,y,p,center);
+     return p;
+ }
+ 
+diff --git a/bench/resident/adaptive/overlap.h b/bench/resident/adaptive/overlap.h
+index 4741f5b..c988770 100644
+--- a/bench/resident/adaptive/overlap.h
++++ b/bench/resident/adaptive/overlap.h
+@@ -91,8 +91,9 @@ struct Plans {
+             // were matching the overlay. Stationary foreground can still
+             // block either trajectory during synthesis.
+             bool screen=job.mode>=40 && middle.screened[row][x];
+-            Plan v=screen?adjusted[x]:retain_layer(adjusted[x],p[row][x]);
+-            if(job.mode>=38)v=close_motion(job.s->fine,x,row,v,middle.adjusted[row][x]);
++            auto& v=p[row][x];
++            merge_layer(v,adjusted[x],screen);
++            if(job.mode>=38)limit_close_motion(job.s->fine,x,row,v,middle.adjusted[row][x]);
+             if(screen){
+                 if(v.layers && !v.main.x && !v.main.y){
+                     auto original=v.main;
+@@ -108,7 +109,6 @@ struct Plans {
+             }
+             v.prefer_main=(hint.x||hint.y) && v.layers && v.dual && !distance(v.main,hint);
+             if(job.mode>=57 && !hint.y)resolve_period(camera.periods,hint.x,v);
+-            p[row][x]=v;
+         }
+     }
+     // Sides are left, right, above, below. Never borrow from a confirmed
+diff --git a/bench/resident/adaptive/profile.sh b/bench/resident/adaptive/profile.sh
+index ac6b92a..5ee0fe1 100644
+--- a/bench/resident/adaptive/profile.sh
++++ b/bench/resident/adaptive/profile.sh
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env bash
+-# Compare the ordinary scalar path with the v73 worker pool in QuRT.
++# Compare the ordinary scalar path with a QuRT worker pool (SIM_ARCH=v73 or v81).
+ # profile.sh SDK SCRATCH_PARENT RGBA8 FIRST_FRAME GAP MODE [MODE ...]
+ set -euo pipefail
+ usage() {
+@@ -16,6 +16,8 @@ first=$4
+ gap=$5
+ shift 5
+ height=${RESIDENT_HEIGHT:-720}
++arch=${SIM_ARCH:-v73}
++[[ $arch == v73 || $arch == v81 ]] || usage
+ workers=${SIM_WORKERS:-4}
+ layout=${SIM_LAYOUT:-2}
+ [[ $parent != / && ( $height == 720 || $height == 1080 ) ]] || usage
+@@ -48,15 +50,20 @@ g++ "${common[@]}" -Wextra -Werror "$src/profile.cpp" -o "$work/host"
+ "$work/host" "$work/input.bin" "$work/reference.txt" "${args[@]}"
+ tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)
+ cxx=${tools[0]}/bin/hexagon-clang++
+-qurt=$sdk/rtos/qurt/computev73
+-flags=(-mv73 -G0 -fpic -mhvx -mhvx-length=128B -D__V_DYNAMIC__ -fno-exceptions -fno-rtti
++qurt=$sdk/rtos/qurt/compute$arch
++flags=(-m"$arch" -G0 -fpic -mhvx -mhvx-length=128B -D__V_DYNAMIC__ -fno-exceptions -fno-rtti
+        -I"$qurt/include/qurt" -I"$qurt/include/posix" -I"$sdk/incs" -I"$sdk/incs/stddef" -I"$rpc")
+ "$cxx" "${common[@]}" "${flags[@]}" -c "$src/profile.cpp" -o "$work/profile.o"
+ "$cxx" "${common[@]}" "${flags[@]}" -c "$rpc/tf_pool.cpp" -o "$work/pool.o"
+-"$cxx" -mv73 -G0 -fpic -shared -Wl,-Bsymbolic -o "$work/profile.so" -nodefaultlibs \
++"$cxx" -m"$arch" -G0 -fpic -shared -Wl,-Bsymbolic -o "$work/profile.so" -nodefaultlibs \
+     "$work/profile.o" "$work/pool.o" -Wl,-Bstatic -lc++ -lc++abi -lc_eh -lgcc -Wl,-Bdynamic
+-sed 's/\r$//' "$rpc/frame_sim.sh" > "$work/sim.sh"
+-echo "$label    height gap mode workers layout prepare coarse fit copy plan draw total"
++# The shared runner pins v73. Retarget only this private copy, including
++# QuRT and the SDK entry point. Reject a changed runner before mislabelling a run.
++sed -e 's/\r$//' -e "s/v73/$arch/g" "$rpc/frame_sim.sh" > "$work/sim.sh"
++grep -Fq "hexagon-sim\" -m$arch " "$work/sim.sh"
++grep -Fq "/compute$arch;" "$work/sim.sh"
++grep -Fq "hexagon_toolv19_$arch/run_main_on_hexagon_sim" "$work/sim.sh"
++echo "$arch $label    height gap mode workers layout prepare coarse fit copy plan draw total"
+ TMPDIR=/tmp bash "$work/sim.sh" run "$sdk" "$work/profile.so" "$work" "${timing[@]}" \
+     input.bin sim.txt "${args[@]}"
+ if (( pixels )); then
+diff --git a/bench/resident/adaptive/pyramid.h b/bench/resident/adaptive/pyramid.h
+index 5d1cf22..4615518 100644
+--- a/bench/resident/adaptive/pyramid.h
++++ b/bench/resident/adaptive/pyramid.h
+@@ -55,6 +55,32 @@ constexpr int start(int dy) {
+ constexpr int advance(int dx,int dy) {
+     return dx+1+((dx<-8 || dx>=7 || dy<-4 || dy>4) && !((dx+dy)&1));
+ }
++#ifdef __hexagon__
++// Mode 19 and later test the same sparse set on every row. Each row
++// contains at most 33 horizontal offsets. Keep the full rectangular id
++// so both the tie break and the output decode stay unchanged.
++struct WideSearch {
++    static constexpr int extent=24;
++    struct Row {
++        int count=0;
++        struct Trial {int16_t dx;uint16_t key;} trials[33]{};
++    };
++    Row rows[2*ey+1]{};
++    constexpr WideSearch(){
++        static_assert(2*extent<128 && (2*extent+1)*(2*ey+1)<=1024);
++        static_assert(8+extent+ey<64);
++        for(int dy=-ey;dy<=ey;dy++){
++            auto& row=rows[dy+ey];
++            int end=(dy>6 || dy<-6)?8:extent;
++            for(int dx=start(dy);dx<=end;dx=advance(dx,dy)){
++                int bias=dx||dy?8+(dx<0?-dx:dx)+(dy<0?-dy:dy):0;
++                int id=(dy+ey)*(2*extent+1)+dx+extent;
++                row.trials[row.count++]={int16_t(dx),uint16_t((bias<<10)+id)};
++            }
++        }
++    }
++};
++#endif
+ template<bool Wide=false>
+ inline void anchored(const Eighth& a,const Eighth& b,Field& field,int row) {
+     constexpr int sx=Wide?24:ex;
+@@ -72,6 +98,42 @@ inline void anchored(const Eighth& a,const Eighth& b,Field& field,int row) {
+         }
+ #else
+         for(int& v:best) v=0x7fffffff;
++#endif
++#ifdef __hexagon__
++        if constexpr(Wide){
++            static_assert(sx==WideSearch::extent);
++            // Two 128-byte loads cover every shift in the row. The
++            // right end of the second load fits the eighth-grid padding.
++            static_assert(128+128*((ew-1)/128)-sx+256<=sizeof(Eighth::y[0]));
++            static constexpr WideSearch search{};
++            for(int dy=-ey;dy<=ey;dy++){
++                V p[4],q[4],r[4],s[4];
++#pragma clang loop unroll(full)
++                for(int j=0;j<4;j++){
++                    auto u=b.row(y+j+dy)+x-sx;
++                    auto v=a.row(y+j-dy)+x-sx;
++                    p[j]=load(u);q[j]=load(u+128);
++                    r[j]=load(v);s[j]=load(v+128);
++                }
++                const auto& list=search.rows[dy+ey];
++                for(int k=0;k<list.count;k++){
++                    int dx=list.trials[k].dx;
++                    int key=list.trials[k].key;
++                    auto accumulate=[](V acc,V a,V b){
++                        return Q6_Vuw_vrmpyacc_VuwVubRub(acc,Q6_Vub_vabsdiff_VubVub(a,b),0x01010101);
++                    };
++                    V forward{},backward{};
++#pragma clang loop unroll(full)
++                    for(int j=0;j<4;j++){
++                        forward=accumulate(forward,left[j],Q6_V_valign_VVR(q[j],p[j],sx+dx));
++                        backward=accumulate(backward,right[j],Q6_V_valign_VVR(s[j],r[j],sx-dx));
++                    }
++                    V cost=add(forward,backward);
++                    V value=add(Q6_Vw_vasl_VwR(Q6_Vuw_vlsr_VuwR(cost,1),10),Q6_V_vsplat_R(key));
++                    low=Q6_Vw_vmin_VwVw(low,value);
++                }
++            }
++        }else
+ #endif
+         for(int dy=-ey;dy<=ey;dy++){
+           const int end=Wide && diff(dy,0)>6?8:sx;
+diff --git a/bench/resident/adaptive/test.cpp b/bench/resident/adaptive/test.cpp
+index 720dd4d..b41d668 100644
+--- a/bench/resident/adaptive/test.cpp
++++ b/bench/resident/adaptive/test.cpp
+@@ -447,6 +447,51 @@ static bool peaks(Eighth* levels,FILE* out){
+     return fprintf(out,spread?"detail %08x\n":"compass %08x\n",digest)>0;
+ }
+ 
++// Compare each nested interval with the host scalar scan. Saturation
++// forces a tie at every displacement, including the padded HVX lanes.
++static bool turn_intervals(Eighth* levels,FILE* out,bool saturated){
++    constexpr int wide=H==720?60:96;
++    constexpr int peak=32*4*Turn::half*Turn::half;
++    for(int k=0;k<4;k++){
++        Turn t(levels,k&1);
++        t.beyond=k>0;
++        t.wide_turn=k>=2;
++        t.off_axis=k==3;
++        for(int j=View::jobs;j-->0;)Turn::match(&t,j,0);
++        if(saturated){
++            if(t.still!=peak)return false;
++            const int radius=k==0?Turn::radius:k==2?wide:60;
++            for(int y=-t.extent();y<=t.extent();y++){
++                auto v=t.row[Turn::extra+y];
++                if(v.x!=-radius || v.y!=y || v.cost!=peak)return false;
++            }
++            if(t.beyond)for(auto v:t.local)if(v.x!=-Turn::radius || v.cost!=peak)return false;
++            if(k==2)for(auto v:t.usual)if(v.x!=-60 || v.cost!=peak)return false;
++        }
++        fprintf(out,"turn %d %d %08x %08x %08x\n",k,t.still,hash(t.row,sizeof(t.row)),
++                hash(t.local,sizeof(t.local)),hash(t.usual,sizeof(t.usual)));
++        if(k==2){
++            // Test both tangential directions, even if the original
++            // motion happens to explain the center better than either.
++            for(auto& v:t.row)v.cost=1<<28;
++            for(int j=0;j<View::jobs;j++)Bank::another(&t,j,0);
++            if(saturated)for(auto v:t.row)if(v.x!=-wide || v.cost!=peak)return false;
++            fprintf(out,"roll %08x\n",hash(t.row,sizeof(t.row)));
++        }
++    }
++    return true;
++}
++
++// The sparse search reaches into both sides of the padded rows.
++// Compare all winners with the scalar scan, including rows clamped
++// at either edge. A saturated pair has identical SAD at every offset.
++static bool coarse_windows(Eighth* levels,Field& field,FILE* out,bool saturated){
++    for(int j=0;j<ny;j++)anchored<true>(levels[0],levels[1],field,j);
++    if(saturated)for(auto& row:field)for(auto m:row)
++        if(m.x || m.y || m.cost!=2*4*4*255*2)return false;
++    return fprintf(out,"coarse %08x\n",hash(field,sizeof(Field)))>0;
++}
++
+ static bool compass_check(Eighth* levels,FILE* out){
+     if(!peaks<false>(levels,out) || !peaks<true>(levels,out))return false;
+     // Each worker handles one angular sector and its reverse. Check
+@@ -660,6 +705,10 @@ extern "C" int main(int argc,char** argv) {
+     if(!agreement(*s,*plans)){printf("motion vote mismatch\n");return 5;}
+     if(!fixture::check_stencil(*s,*plans)){printf("edge cache mismatch\n");return 20;}
+     w.plans=plans;
++    memset(e,0,sizeof(Eighth));
++    memset(e+1,255,sizeof(Eighth));
++    if(!turn_intervals(e,out,true))return 31;
++    if(!coarse_windows(e,s->coarse,out,true))return 32;
+     unsigned random=596021u;
+     for(int k=0;k<2;k++){
+         memset(e+k,k?255:0,sizeof(Eighth));
+@@ -668,6 +717,8 @@ extern "C" int main(int argc,char** argv) {
+             e[k].y[y][128+x]=uint8_t(random>>24);
+         }
+     }
++    if(!turn_intervals(e,out,false))return 31;
++    if(!coarse_windows(e,s->coarse,out,false))return 32;
+     if(!compass_check(e,out))return 18;
+     for(int j=0;j<eh;j++)w.prepare_row(j);
+     if(!compass_check(e,out))return 18;
+diff --git a/bench/resident/adaptive/turn.h b/bench/resident/adaptive/turn.h
+index 2761166..21cac95 100644
+--- a/bench/resident/adaptive/turn.h
++++ b/bench/resident/adaptive/turn.h
+@@ -35,7 +35,7 @@ struct Turn : View {
+     // In every row, lane l compares the first source at x-l to
+     // the second at x+l (even displacement) and x+l+1 (odd).
+     // The eightfold reduction already pads each side by >=128 bytes.
+-    template<int First,int Last,bool Alt=false,int Sign=0,class Sink>
++    template<int First,int Last,bool Alt=false,int Sign=0,bool Winners=false,class Sink>
+     void scan(int v,int y0,Sink report)const{
+         static_assert(!(First&1) && Last-First<256);
+         constexpr int displacement=Last>-First?Last:-First;
+@@ -55,23 +55,104 @@ struct Turn : View {
+         static constexpr bool wide=Last-First>=128;
+         V even{},odd{},even_hi{},odd_hi{};
+         V reverse=Q6_V_vsplat_R(0x7f7f7f7f),cap=Q6_V_vsplat_R(0x20202020);
+-        auto add_abs=[&](V& lo,V& hi,V p,V q){
+-            V d=Q6_Vub_vmin_VubVub(Q6_Vub_vabsdiff_VubVub(p,q),cap);
+-            auto w=Q6_Wuh_vunpack_Vub(d);
+-            lo=Q6_Vh_vadd_VhVh(lo,Q6_V_lo_W(w));
+-            if(wide)hi=Q6_Vh_vadd_VhVh(hi,Q6_V_hi_W(w));
++        // Reuse each pair of rows for all consecutive samples.
++        // Rotations cannot wrap into a consumed lane. The longest
++        // half-row sweep needs at most 97 lanes plus 12 columns.
++        static_assert(half==6 && (Last-First)/2+2*half<128);
++        static_assert(half*32<256);
++        auto add_clip=[&](V sum,V l,V r){
++            V d=Q6_Vub_vmin_VubVub(Q6_Vub_vabsdiff_VubVub(l,r),cap);
++            return Q6_Vb_vadd_VbVb(sum,d);
+         };
++        HVX_VectorPair es={},os={};
+         for(int y=y0;y<y0+2*half;y++){
+-            int sx=tilt(y-y0);
+-#pragma clang loop unroll_count(4)
+-            for(int i=0;i<2*half;i++){
+-                int k=offset(i),sy=tilt(i);
++            V e[2]={},o[2]={};
++            const int sx=tilt(y-y0);
++            auto stripe=[&](int first,int count,int target){
++                int sy=tilt(first),k=offset(first);
+                 auto p=a.row(y-sy)+(x0-First/2-127+sx);
+                 auto q=b.row(y+v+sy)+(x0+First/2-sx);
+-                V l=Q6_V_vdelta_VV(load(p+k),reverse);
+-                add_abs(even,even_hi,l,load(q+k));
+-                add_abs(odd,odd_hi,l,load(q+k+1));
++                V lv=Q6_V_vdelta_VV(load(p+k+count-1),reverse);
++                V rv=load(q+k),same=rv;
++#pragma clang loop unroll(full)
++                for(int i=0;i<count;i++){
++                    V l=Q6_V_vror_VR(lv,count-1-i);
++                    V next=Q6_V_vror_VR(rv,i+1);
++                    e[target]=add_clip(e[target],l,same);
++                    o[target]=add_clip(o[target],l,next);
++                    same=next;
++                }
++            };
++            if constexpr(Sign!=0){
++                // Rolling patches shift the two outer triples in
++                // opposite directions. Keep each row pair separate.
++                stripe(0,3,0);
++                if constexpr(Alt){stripe(3,3,1);stripe(6,3,1);}
++                else stripe(3,6,1);
++                stripe(9,3,0);
++            }else{
++                stripe(0,6,0);
++                stripe(6,6,1);
++            }
++            // Six capped differences fit a byte. Widen before
++            // combining the two halves and adding the previous rows.
++            es=Q6_Wh_vaddacc_WhVubVub(es,e[0],e[1]);
++            os=Q6_Wh_vaddacc_WhVubVub(os,o[0],o[1]);
++        }
++        auto merge=[](HVX_VectorPair v,V& lo,V& hi){
++            auto a=Q6_W_vshuff_VVR(Q6_V_hi_W(v),Q6_V_lo_W(v),-2);
++            lo=Q6_V_lo_W(a); hi=Q6_V_hi_W(a);
++        };
++        merge(es,even,even_hi);merge(os,odd,odd_hi);
++        if constexpr(Winners){
++            // Compare (cost, displacement from First) as non-negative
++            // 32-bit keys. The first x wins ties, like the scalar scan.
++            static_assert(First<=0 && Last>=0 && First==-Last);
++            struct Columns {
++                alignas(128) short lane[64]{};
++                constexpr Columns(){for(int i=0;i<64;i++)lane[i]=i;}
++            };
++            static constexpr Columns indices{};
++            const V ids=*reinterpret_cast<const V*>(indices.lane);
++            auto pair=Q6_W_vshuff_VVR(odd,even,-2);
++            auto high=Q6_W_vshuff_VVR(odd_hi,even_hi,-2);
++            V groups[4]={Q6_V_lo_W(pair),Q6_V_hi_W(pair),Q6_V_lo_W(high),Q6_V_hi_W(high)};
++            auto select=[&](int radius){
++                const int lo=-First-radius,hi=-First+radius;
++                const V inf=Q6_V_vsplat_R(0x7fff7fff);
++                V best=inf;
++#pragma clang loop unroll(full)
++                for(int b=0;b<=(Last-First)/64;++b){
++                    const int at=64*b;
++                    if(lo>at+63 || hi<at)continue;
++                    V c=groups[b];
++                    if(lo>at)c=Q6_V_vmux_QVV(Q6_Q_vsetq_R(2*(lo-at)),inf,c);
++                    if(hi<at+63)c=Q6_V_vmux_QVV(Q6_Q_vsetq_R(2*(hi+1-at)),c,inf);
++                    V x=Q6_Vh_vadd_VhVh(ids,Q6_V_vsplat_R(at*0x10001));
++                    auto keys=Q6_W_vshuff_VVR(c,x,-2);
++                    V m=Q6_Vw_vmin_VwVw(Q6_V_lo_W(keys),Q6_V_hi_W(keys));
++                    best=Q6_Vw_vmin_VwVw(best,m);
++                }
++#pragma clang loop unroll(full)
++                for(int shift=64;shift>=4;shift>>=1)
++                    best=Q6_Vw_vmin_VwVw(best,Q6_V_vror_VR(best,shift));
++                const int k=Q6_R_vextract_VR(best,0);
++                report(First+(k&65535),k>>16);
++            };
++            // Offer nested intervals widest first so the current best
++            // within each interval preserves its original first-x tie.
++            select(Last);
++            if constexpr(Sign!=0)return;
++            if constexpr(Last>60)
++                if(wide_turn && !off_axis && diff(v,0)<=normal)select(60);
++            if constexpr(Last>radius)
++                if(beyond && diff(v,0)<=radius)select(radius);
++            if(!v){
++                constexpr int zero=(-First)/2;
++                int word=Q6_R_vextract_VR(even,2*(zero&~1));
++                report(0,(word>>(16*(zero&1)))&65535);
+             }
++            return;
+         }
+         alignas(128) short e[wide?128:64],o[wide?128:64];
+         *reinterpret_cast<V*>(e)=even;
+@@ -106,10 +187,10 @@ struct Turn : View {
+             if(beyond && sum<near.cost && diff(x,0)<=radius && diff(v,0)<=radius)
+                 near={x,v,sum};
+         };
+-        if(off_axis)scan<-60,60,true>(v,eh/2-half-(v>>1),consider);
+-        else if(beyond && wide_turn && H>720)scan<-96,96>(v,eh/2-half-(v>>1),consider);
+-        else if(beyond)scan<-60,60>(v,eh/2-half-(v>>1),consider);
+-        else scan<-radius,radius>(v,eh/2-half-(v>>1),consider);
++        if(off_axis)scan<-60,60,true,0,true>(v,eh/2-half-(v>>1),consider);
++        else if(beyond && wide_turn && H>720)scan<-96,96,false,0,true>(v,eh/2-half-(v>>1),consider);
++        else if(beyond)scan<-60,60,false,0,true>(v,eh/2-half-(v>>1),consider);
++        else scan<-radius,radius,false,0,true>(v,eh/2-half-(v>>1),consider);
+         row[extra+v]=best;
+     }
+     static void match(void* ptr,int slot,int){
+diff --git a/bench/resident/adaptive/view.h b/bench/resident/adaptive/view.h
+index 7d70a37..3d7f5dd 100644
+--- a/bench/resident/adaptive/view.h
++++ b/bench/resident/adaptive/view.h
+@@ -570,6 +570,22 @@ struct View {
+         return strong>=16 && spread>=2 && wins*3>=support && ratio<.65f && relative<0.85f
+                && loss<.90f*side && (measured_y || loss<.90f*up);
+     }
++    // Both the axial proposal and the last wide fit use the same
++    // immutable coarse field. Preserve a failed search too. Fits update
++    // their own coefficients without mutating this seed.
++    struct WideSeed {
++        bool tried=false,valid=false;
++        Model value{};
++        bool pick(const Job& j,Model& dst){
++            if(!tried){
++                valid=sweep(j,value);
++                tried=true;
++            }
++            if(valid)dst=value;
++            return valid;
++        }
++    };
++
+     // Use a one-dimensional histogram of apparent angular speed. Near
+     // the center the constant term dominates. Farther out the displacement
+     // is almost radial. Require support from both sides of the screen.
+@@ -676,7 +692,7 @@ struct View {
+             m.shape=Model::Perspective;
+             return true;
+         }
+-        static bool begin(const Job& j,Model& m){
++        static bool begin(const Job& j,Model& m,WideSeed* seed=nullptr){
+             // For pitch, horizontal motion changes sign between
+             // quadrants. Yaw does that to vertical motion. Use signs
+             // rather than magnitudes so a few long jumps cannot choose
+@@ -698,7 +714,7 @@ struct View {
+                 m.shape=Model::Pitch;
+             }else{
+                 if(16*diff(yaw,0)>=count && inner(j,yaw,m))return true;
+-                if(sweep(j,m)){
++                if(seed?seed->pick(j,m):sweep(j,m)){
+                     m.shape=Model::Perspective;
+                     return true;
+                 }
+@@ -865,7 +881,8 @@ struct View {
+         bool sparse=false;
+         int level=evaluate(j,sparse);
+         if(!level)return 0;
+-        if(level>1 && j.mode>=58 && Axial::begin(j,model)){
++        WideSeed seed;
++        if(level>1 && j.mode>=58 && Axial::begin(j,model,&seed)){
+             int rc=fit(j,run,sparse,true,true);
+             if(rc)return rc;
+             if(valid){
+@@ -906,7 +923,7 @@ struct View {
+         model={};
+         if(level>1){
+             Model guess;
+-            if((wide=sweep(j,guess))){
++            if((wide=seed.pick(j,guess))){
+                 guess.shape=Model::Perspective;
+                 model=guess;
+             }
+diff --git a/bench/resident/present/link/INLINE.md b/bench/resident/present/link/INLINE.md
+index b4d19c2..675d68c 100644
+--- a/bench/resident/present/link/INLINE.md
++++ b/bench/resident/present/link/INLINE.md
+@@ -78,6 +78,56 @@ not wait for readers or clear the application's own pacing state.
+ Before `zfn_close`, drain consumers and release all imports. The call
+ consumes the session, including on failure. Always reap a child you own.
+ 
++## Measuring one completed pair
++
++For a producer sharing Hexagon with spatial upscaling, open with
++`zfn_open_cached(&session, fd, &options, ZFN_CACHE_PAIR)`. Serialize the
++upscaler and generation across the **whole** blocking call. Opening the
++session only negotiates the policy. Each call requests two motion pyramids
++and either both inputs at 720p or a rolling window at 1080p. The worker
++releases the allocation even on a render error. At 1080p the request is
++8,125,440 bytes with a 2 ms acquisition timeout. A lease failure is terminal
++for that session. The ordinary, clocked and progressive open functions
++keep their previous policies.
++
++For diagnostics, use the full source tree with the matching `client.hpp`,
++`timing.h` and `timing.hpp`. The five-file DroidDeck patch builds the
++default client only. Run `bash build_inline.sh "$out" timing`, include
++`timing.h` and link the matching archive from `$out/timing/`. This builds
++the client with `ZFN_PAIR_TIMING`. The default build keeps its original
++API and does no timing collection beyond the existing totals.
++
++After successful generation, before starting another call on this session,
++read the last sample on the same thread. Compare input IDs when associating
++measurements with a queued job. An invalid request leaves the previous
++completed sample available. Reset clears it. Progressive batches with
++multiple outputs produce only partial stage times and have no sample.
++
++```c
++zfn_pair_timing t;
++if (rc == ZFN_OK && zfn_last_timing(session, &t) == ZFN_OK &&
++    t.a_id == request.a_id && t.b_id == request.b_id) {
++    /* Accumulate t.owner_ns and t.round_trip_ns separately. */
++}
++```
++
++* `round_trip_ns` measures the client send through completion. It includes
++  `owner_ns`, which covers the owner's synchronous FastRPC call including
++  the per-pair lease. Their difference includes transport and scheduling.
++  Neither includes waiting for the caller's GPU fence or DSP mutex.
++* The six DSP stages use hardware timer ticks. The current worker uses
++  19,200 ticks per millisecond. Input and flush cover cache maintenance.
++  Preparation builds the pyramid. Search includes the camera and layer
++  decisions. Planning includes band copies and refinement. Draw includes
++  scheduling overhead between bands. These stages exclude acquisition
++  and release. The RPC also includes dispatch overhead, so subtraction
++  cannot isolate the lease cost.
++* Readback uses the existing reply. It adds no packet, DSP work, clock
++  sample or logging. To exercise it on a configured target, run
++  `probe1080 OWNER FILE pair` with the same sources as the ordinary probe
++  below. This exercises repeated leases without a concurrent SR workload.
++  A probe measures neither display cadence nor input latency.
++
+ ## Optional source timestamps
+ 
+ A phase tells us where to draw between A and B. It says nothing about
+@@ -171,6 +221,8 @@ color weights to 1/256. Input identities remain local to the client.
+ ```sh
+ g++ -std=c++17 -O2 -Wall -Wextra -Werror test_interval.cpp -o "$out/interval"
+ "$out/interval"
++g++ -std=c++17 -O2 -Wall -Wextra -Werror test.cpp -o "$out/link"
++"$out/link"
+ bash build_inline_checks.sh "$out"
+ # Also build the optional Vulkan and InlinePacer probe
+ bash build_inline_checks.sh "$out" "$zerofg" "$adrenotools" "$loader"
+diff --git a/bench/resident/present/link/build_inline.sh b/bench/resident/present/link/build_inline.sh
+index 09d7181..98f6ba7 100644
+--- a/bench/resident/present/link/build_inline.sh
++++ b/bench/resident/present/link/build_inline.sh
+@@ -1,18 +1,34 @@
+ #!/usr/bin/env bash
+-# build_inline.sh OUT
++# build_inline.sh OUT [timing]
+ # Build an NDK-only library for a host that already owns its scheduler.
+ set -euo pipefail
+ src=$(cd "$(dirname "$0")" && pwd)
+ bin="${ANDROID_NDK_HOME:?select the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+-mkdir -p "$1"
+-out=$(realpath "$1")
++if [[ $# != 1 && ( $# != 2 || ${2:-} != timing ) ]];then
++    echo "expected OUT [timing]" >&2
++    exit 2
++fi
++out=$1
++flags=()
++headers=(inline.h)
++if [[ ${2:-} == timing ]];then
++    out=$out/timing
++    flags=(-DZFN_PAIR_TIMING)
++    headers+=(timing.h)
++fi
++mkdir -p "$out"
++out=$(realpath "$out")
+ tmp=$(mktemp -d "$out/build.XXXXXXXX")
+-trap 'rm -f -- "$tmp/inline.o" "$tmp/exports" "$tmp/libzfn.a" "$tmp/inline.imports" "$tmp/inline.h"; rmdir "$tmp"' EXIT
++trap 'rm -f -- "$tmp/inline.o" "$tmp/exports" "$tmp/libzfn.a" "$tmp/inline.imports" "$tmp/inline.h" "$tmp/timing.h"; rmdir "$tmp"' EXIT
+ 
+ "$bin/aarch64-linux-android33-clang" -std=c11 -pedantic -Werror -Wall -Wextra \
+-    -I"$src" -x c -fsyntax-only - <<'EOF'
++    "${flags[@]}" -I"$src" -x c -fsyntax-only - <<'EOF'
+ #include "inline.h"
+ int submit(zfn_session *session,const zfn_pair *pair){return zfn_generate(session,pair);}
++#ifdef ZFN_PAIR_TIMING
++#include "timing.h"
++int timing(const zfn_session *session,zfn_pair_timing *sample){return zfn_last_timing(session,sample);}
++#endif
+ int early(zfn_session *session,const zfn_pair *pair,zfn_ready ready,void *ctx){
+     return zfn_generate_progressive(session,pair,ready,ctx);
+ }
+@@ -21,7 +37,7 @@ int source(zfn_session *s,const zfn_pair *pair,uint64_t a,uint64_t b){
+ }
+ EOF
+ "$bin/aarch64-linux-android33-clang++" -std=c++20 -O3 -fPIC -DRESIDENT_HOST_ONLY \
+-    -Wall -Wextra -Werror -I"$src/../../.." -c "$src/inline.cpp" -o "$tmp/inline.o"
++    "${flags[@]}" -Wall -Wextra -Werror -I"$src/../../.." -c "$src/inline.cpp" -o "$tmp/inline.o"
+ "$bin/llvm-ar" rcsD "$tmp/libzfn.a" "$tmp/inline.o"
+ "$bin/llvm-nm" --undefined-only -C "$tmp/libzfn.a" > "$tmp/inline.imports"
+ if grep -E 'libcdsprpc|fastrpc_|remote_(session|handle)|rpcmem_|resident_|adrenotools_|zerofg::| U (vk[A-Z]|dlopen|dlsym)' "$tmp/inline.imports";then
+@@ -29,12 +45,18 @@ if grep -E 'libcdsprpc|fastrpc_|remote_(session|handle)|rpcmem_|resident_|adreno
+     exit 1
+ fi
+ "$bin/llvm-nm" --defined-only "$tmp/libzfn.a" > "$tmp/exports"
+-for entry in open image generate reset close open_progressive generate_progressive open_clocked generate_clocked;do
++for entry in open open_cached image generate reset close open_progressive generate_progressive open_clocked generate_clocked;do
+     grep -q " T zfn_${entry}$" "$tmp/exports"
+ done
++if [[ ${2:-} == timing ]];then
++    grep -q ' T zfn_last_timing$' "$tmp/exports"
++elif grep -q ' T zfn_last_timing$' "$tmp/exports";then
++    echo "unexpected timing extension in default client" >&2
++    exit 1
++fi
+ # Publish only complete, checked artifacts. Reusing a build directory
+ # cannot retain a stale archive member from another configuration.
+-cp "$src/inline.h" "$tmp/inline.h"
+-for file in inline.h inline.imports libzfn.a;do
++for file in "${headers[@]}";do cp "$src/$file" "$tmp/$file";done
++for file in "${headers[@]}" inline.imports libzfn.a;do
+     mv -f "$tmp/$file" "$out/$file"
+ done
+diff --git a/bench/resident/present/link/build_inline_checks.sh b/bench/resident/present/link/build_inline_checks.sh
+index 3028472..9853745 100644
+--- a/bench/resident/present/link/build_inline_checks.sh
++++ b/bench/resident/present/link/build_inline_checks.sh
+@@ -6,6 +6,7 @@ set -euo pipefail
+ src=$(cd "$(dirname "$0")" && pwd)
+ bin="${ANDROID_NDK_HOME:?select the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+ bash "$src/build_inline.sh" "$1"
++bash "$src/build_inline.sh" "$1" timing
+ out=$(realpath "$1")
+ check() {
+     "$bin/llvm-readelf" --dynamic --dyn-syms "$out/$1" > "$out/$1.imports"
+@@ -17,7 +18,7 @@ check() {
+ for h in 720 1080;do
+     cxx=("$bin/aarch64-linux-android33-clang++" -std=c++20 -O3 -Wall -Wextra -Werror
+          -Wno-missing-field-initializers -fPIE -pie -static-libstdc++ -DRESIDENT_HEIGHT="$h")
+-    "${cxx[@]}" "$src/check_inline.cpp" "$out/libzfn.a" -landroid -llog -o "$out/probe$h"
++    "${cxx[@]}" "$src/check_inline.cpp" "$out/timing/libzfn.a" -landroid -llog -o "$out/probe$h"
+     check "probe$h"
+     if [[ $# == 4 ]];then
+         "${cxx[@]}" -DRESIDENT_HOST_ONLY -I"$src/../../.." -I"$2/include" \
+diff --git a/bench/resident/present/link/check_inline.cpp b/bench/resident/present/link/check_inline.cpp
+index c9f5a54..827b5f8 100644
+--- a/bench/resident/present/link/check_inline.cpp
++++ b/bench/resident/present/link/check_inline.cpp
+@@ -1,6 +1,6 @@
+ // Exercise the SDK-free C entry points through real shared AHBs. Tests
+ // deliberately use blocking CPU locks. No timing claims from this probe.
+-#include "inline.h"
++#include "timing.h"
+ #include "launch.hpp"
+ #include "../../adaptive/pipeline.h"
+ #include <android/hardware_buffer.h>
+@@ -50,11 +50,13 @@ void invalid(zfn_session* s,bool clocked){
+     t=p;t.phase[1]=1;bad(t);
+     check(!zfn_image(s,-1) && !zfn_image(s,9),"buffer index");
+ }
+-void run(const char* path,const char* source,bool reject,bool split,bool clocked){
++void run(const char* path,const char* source,bool reject,bool split,bool clocked,bool lease){
+     link::Child child;
+     zfn_session* s=nullptr;
+     auto open=split?zfn_open_progressive:zfn_open;
+-    int rc=clocked?zfn_open_clocked(&s,child.start(path),&options,split):open(&s,child.start(path),&options);
++    int fd=child.start(path);
++    int rc=lease?zfn_open_cached(&s,fd,&options,ZFN_CACHE_PAIR):
++           clocked?zfn_open_clocked(&s,fd,&options,split):open(&s,fd,&options);
+     Session session(s,zfn_close);
+     if(reject){
+         check(rc==ZFN_FAILED && !s && !child.reap(),"incompatible peer");
+@@ -62,6 +64,8 @@ void run(const char* path,const char* source,bool reject,bool split,bool clocked
+         return;
+     }
+     check(!rc && s,"open");
++    zfn_pair_timing timing{};
++    check(zfn_last_timing(s,&timing)==ZFN_INVALID && !timing.b_id,"no initial timing");
+     invalid(s,clocked);
+     adaptive::CameraSequence sequence;
+     int slot=0;
+@@ -86,7 +90,10 @@ void run(const char* path,const char* source,bool reject,bool split,bool clocked
+     for(unsigned i=0;i<std::size(cases);i++){
+         auto& t=cases[i];
+         int ib=(ia+1)%3;
+-        if(i==3)zfn_reset(s);
++        if(i==3){
++            zfn_reset(s);
++            check(zfn_last_timing(s,&timing)==ZFN_INVALID && !timing.b_id,"reset timing");
++        }
+         if(i==6){ // overwrite A at its old slot under a different content ID
+             check(std::fread(a.data(),1,bytes,f.get())==bytes,"discontinuity");
+             access(s,ia,a.data(),true);
+@@ -139,6 +146,15 @@ void run(const char* path,const char* source,bool reject,bool split,bool clocked
+             check(zfn_generate_progressive(s,&pair,early,&audit)==ZFN_INVALID && !audit.calls,"no negotiation");
+             if(!clocked)check(zfn_generate(s,&pair)==ZFN_OK,"generate");
+         }
++        int status=zfn_last_timing(s,&timing);
++        if(split && t.count>1)check(status==ZFN_INVALID && !timing.b_id,"split timing");
++        else check(status==ZFN_OK && timing.a_id==pair.a_id && timing.b_id==pair.b_id &&
++                   timing.round_trip_ns>=timing.owner_ns && timing.owner_ns>0,"pair timing");
++        if(lease)std::printf("pair=%u round_trip_ns=%llu owner_ns=%llu cut=%u "
++                             "input_prepare_search_plan_draw_flush_ticks=%u,%u,%u,%u,%u,%u\n",
++                             i,(unsigned long long)timing.round_trip_ns,(unsigned long long)timing.owner_ns,
++                             timing.cut,timing.input_ticks,timing.prepare_ticks,timing.search_ticks,
++                             timing.plan_ticks,timing.draw_ticks,timing.flush_ticks);
+         Job job{state.get(),a.data(),b.data(),expected.data(),slot,zr::latest_mode,2,false};
+         check(job.schedule.set(word,t.count),"reference schedule");
+         adaptive::Work reference{job,levels.get(),t.count};
+@@ -176,8 +192,9 @@ int main(int argc,char** argv){
+         bool first=argc==4 && !std::strcmp(argv[3],"first");
+         bool clocked=argc==4 && !std::strcmp(argv[3],"clocked");
+         bool both=argc==4 && !std::strcmp(argv[3],"clocked-first");
+-        if(argc==4 && !first && !clocked && !both)return 2;
+-        run(argv[1],argv[2],!std::strcmp(argv[2],"reject"),first||both,clocked||both);
++        bool lease=argc==4 && !std::strcmp(argv[3],"pair");
++        if(argc==4 && !first && !clocked && !both && !lease)return 2;
++        run(argv[1],argv[2],!std::strcmp(argv[2],"reject"),first||both,clocked||both,lease);
+         return 0;
+     }catch(const std::exception& e){
+         std::fprintf(stderr,"probe error: %s\n",e.what());
+diff --git a/bench/resident/present/link/client.hpp b/bench/resident/present/link/client.hpp
+index b6e7465..5abb50d 100644
+--- a/bench/resident/present/link/client.hpp
++++ b/bench/resident/present/link/client.hpp
+@@ -47,10 +47,16 @@ class Client {
+         total_ns+=dt;
+         owner_ns+=r.work_ns;
+         worst_ns=std::max(worst_ns,dt-r.work_ns);
++#ifdef ZFN_PAIR_TIMING
++        last={dt,r.work_ns};
++#endif
+         std::copy_n(r.marks,stamps,marks);
+         return 0;
+     }
+ public:
++#ifdef ZFN_PAIR_TIMING
++    struct { uint64_t round_trip_ns,owner_ns; } last{};
++#endif
+     Planes images;
+     explicit Client(int owned,Geometry dims)noexcept:channel(owned),images(dims){}
+     Client(const Client&)=delete;
+diff --git a/bench/resident/present/link/inline.cpp b/bench/resident/present/link/inline.cpp
+index 7590de6..39a0692 100644
+--- a/bench/resident/present/link/inline.cpp
++++ b/bench/resident/present/link/inline.cpp
+@@ -4,6 +4,9 @@
+ #include "inline.h"
+ #include "interval.hpp"
+ #include "client.hpp"
++#ifdef ZFN_PAIR_TIMING
++#include "timing.hpp"
++#endif
+ #include <memory>
+ #include <utility>
+ 
+@@ -12,6 +15,9 @@ using zr::link::Client;
+ 
+ struct zfn_session {
+     Client client;
++#ifdef ZFN_PAIR_TIMING
++    zr::link::Timing timing;
++#endif
+     const int mode;
+     int previous=-1,next=0;
+     uint64_t previous_id=0,previous_ns=0;
+@@ -85,7 +91,11 @@ static int generate(zfn_session* s,const zfn_pair* p,zfn_ready first,void* conte
+     for(unsigned k=0;k<p->count;k++)r.order[2+k]=p->output[k];
+     q.schedule=word;
+     if(!zr::link::valid(q,r.serial))return ZFN_INVALID;
++#ifdef ZFN_PAIR_TIMING
++    auto& marks=s->timing.marks;
++#else
+     int marks[zr::link::stamps]{};
++#endif
+     s->busy=true;
+     int rc=s->client.process_at(r.sequence,r.mode,r.order,r.n,marks,word,first,context,uint32_t(b_ns-a_ns));
+     s->busy=false;
+@@ -93,6 +103,9 @@ static int generate(zfn_session* s,const zfn_pair* p,zfn_ready first,void* conte
+         s->failed=true;
+         return ZFN_FAILED;
+     }
++#ifdef ZFN_PAIR_TIMING
++    s->timing.complete(p->a_id,p->b_id,s->progressive && p->count>1);
++#endif
+     s->previous=p->b;
+     s->previous_ns=b_ns;
+     s->previous_id=p->b_id;
+@@ -104,6 +117,17 @@ extern "C" int zfn_generate(zfn_session* s,const zfn_pair* p){
+     return generate(s,p,nullptr,nullptr);
+ }
+ 
++#ifdef ZFN_PAIR_TIMING
++extern "C" int zfn_last_timing(const zfn_session* s,zfn_pair_timing* out){
++    if(!out)return ZFN_INVALID;
++    if(!s || s->busy || s->failed){
++        *out={};
++        return s && s->failed?ZFN_FAILED:ZFN_INVALID;
++    }
++    return s->timing.read(s->client.last.round_trip_ns,s->client.last.owner_ns,*out);
++}
++#endif
++
+ extern "C" int zfn_generate_progressive(zfn_session* s,const zfn_pair* p,zfn_ready first,void* context){
+     if(!first)return ZFN_INVALID;
+     return generate(s,p,first,context);
+@@ -116,7 +140,12 @@ extern "C" int zfn_generate_clocked(zfn_session* s,const zfn_pair* p,uint64_t a_
+ }
+ 
+ extern "C" void zfn_reset(zfn_session* s){
+-    if(s && !s->busy)s->previous=-1;
++    if(s && !s->busy){
++        s->previous=-1;
++#ifdef ZFN_PAIR_TIMING
++        s->timing={};
++#endif
++    }
+ }
+ 
+ extern "C" int zfn_close(zfn_session* session){
+diff --git a/bench/resident/present/link/test.cpp b/bench/resident/present/link/test.cpp
+index 9fa588e..74f7074 100644
+--- a/bench/resident/present/link/test.cpp
++++ b/bench/resident/present/link/test.cpp
+@@ -4,12 +4,46 @@
+ #error Keep assertions enabled
+ #endif
+ #include "launch.hpp"
++#include "timing.hpp"
+ #include <cassert>
+ #include <cstdlib>
+ #include <sys/socket.h>
+ #include <sys/wait.h>
+ #include <cstdio>
+ using namespace zr::link;
++static void timing(){
++    Timing t;
++    zfn_pair_timing result{};
++    result.b_id=9;
++    auto unavailable=[&](){
++        assert(t.read(17,12,result)==ZFN_INVALID);
++        assert(!result.a_id && !result.b_id && !result.round_trip_ns && !result.draw_ticks && !result.cut);
++    };
++    unavailable();
++    t.complete(41,42,false);
++    const int marks[]={1,3,6,6,11,20};
++    for(int i=0;i<6;i++)t.marks[i]=marks[i];
++    t.marks[10]=1;
++    assert(t.read(17,12,result)==ZFN_OK);
++    assert(result.a_id==41 && result.b_id==42 && result.round_trip_ns==17 && result.owner_ns==12);
++    assert(result.input_ticks==1 && result.prepare_ticks==2 && result.search_ticks==3 &&
++           result.plan_ticks==0 && result.draw_ticks==5 && result.flush_ticks==9 && result.cut==1);
++    t.complete(42,43,true);
++    unavailable();
++    t.complete(43,44,false);
++    assert(t.read(12,17,result)==ZFN_INVALID && !result.b_id);
++    t.marks[10]=-1;
++    unavailable();
++    t.marks[10]=0;
++    for(int i=0;i<6;i++){
++        t.marks[i]=i?marks[i-1]-1:-1;
++        unavailable();
++        t.marks[i]=marks[i];
++    }
++    assert(t.read(17,17,result)==ZFN_OK && !result.cut && result.b_id==44);
++    t={};
++    unavailable();
++}
+ static Request frame(){
+     Request r{};
+     r.serial=17;r.sequence=11;r.mode=35;r.n=5;
+@@ -140,6 +174,7 @@ int main(int argc,char** argv){
+         Reply r{};r.serial=q.serial;r.rc=1;r.marks[10]=q.order[4];
+         return c.send(r)?0:3;
+     }
++    timing();
+     validation();
+     lengths();
+     completions();

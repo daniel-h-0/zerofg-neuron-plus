@@ -1,0 +1,88 @@
+#version 450
+
+// Grid15 (3:2). Each invocation covers one 2x2 input cell and writes up to
+// nine pixels in a 3x3 output block. The R8_UNORM luma residual has the
+// same ZSR1 encoding as the Hexagon path.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(push_constant) uniform PC {
+    ivec2 in_size;   // e.g. (1280, 720)
+    ivec2 out_size;  // e.g. (1920, 1080)
+} pc;
+
+layout(set = 0, binding = 0) uniform sampler2D u_f0;
+layout(set = 0, binding = 1) uniform sampler2D u_f1;
+layout(set = 0, binding = 2, r8) writeonly uniform image2D u_res;
+
+// PHASE_COUNT is 9 for a single dispatch or 5 and 4 for the Turnip 24.99.99
+// workaround. The second descriptor starts at phase 5 in the same weight
+// buffer. FIRST_PHASE places the result in the corresponding output pixel.
+layout(constant_id = 0) const int FIRST_PHASE = 0;
+layout(constant_id = 1) const int PHASE_COUNT = 9;
+layout(set = 1, binding = 0) uniform GridHeadUBO {
+    mediump vec4 w[PHASE_COUNT * 32]; // 16 taps * 2 vec4s per phase
+} uhead;
+
+shared mediump vec4 sh_f0[18][18];
+shared mediump vec4 sh_f1[18][18];
+
+void main() {
+    ivec2 in_max = pc.in_size - 1;
+    ivec2 wg_cell = ivec2(gl_WorkGroupID.xy) * 8;
+    ivec2 tile_base = wg_cell * 2 - 1;
+
+    // Cooperative load of 18x18 = 324 feature pairs by 64 threads (~5.06 fetches/thread)
+    uint tid = gl_LocalInvocationIndex;
+    for (uint idx = tid; idx < 324u; idx += 64u) {
+        uint ty = idx / 18u;
+        uint tx = idx - ty * 18u;
+        ivec2 q = clamp(tile_base + ivec2(int(tx), int(ty)), ivec2(0), in_max);
+        sh_f0[ty][tx] = texelFetch(u_f0, q, 0);
+        sh_f1[ty][tx] = texelFetch(u_f1, q, 0);
+    }
+    barrier();
+
+    ivec2 cell = ivec2(gl_GlobalInvocationID.xy);
+    if (cell.x * 2 >= pc.in_size.x || cell.y * 2 >= pc.in_size.y) return;
+
+    int bx = int(gl_LocalInvocationID.x) * 2;
+    int by = int(gl_LocalInvocationID.y) * 2;
+
+    mediump float acc[9];
+    for (int p = 0; p < 9; p++) acc[p] = 0.0;
+
+    // Reuse each of the 16 spatial taps across the active output phases.
+    for (int dy = 0; dy < 4; dy++) {
+        for (int dx = 0; dx < 4; dx++) {
+            mediump vec4 f0 = sh_f0[by + dy][bx + dx];
+            mediump vec4 f1 = sh_f1[by + dy][bx + dx];
+            int t2 = (dy * 4 + dx) * 2;
+            acc[0] += dot(f0, uhead.w[0 * 32 + t2]) + dot(f1, uhead.w[0 * 32 + t2 + 1]);
+            acc[1] += dot(f0, uhead.w[1 * 32 + t2]) + dot(f1, uhead.w[1 * 32 + t2 + 1]);
+            acc[2] += dot(f0, uhead.w[2 * 32 + t2]) + dot(f1, uhead.w[2 * 32 + t2 + 1]);
+            acc[3] += dot(f0, uhead.w[3 * 32 + t2]) + dot(f1, uhead.w[3 * 32 + t2 + 1]);
+            if (PHASE_COUNT > 4) acc[4] += dot(f0, uhead.w[4 * 32 + t2]) + dot(f1, uhead.w[4 * 32 + t2 + 1]);
+            if (PHASE_COUNT > 5) acc[5] += dot(f0, uhead.w[5 * 32 + t2]) + dot(f1, uhead.w[5 * 32 + t2 + 1]);
+            if (PHASE_COUNT > 6) acc[6] += dot(f0, uhead.w[6 * 32 + t2]) + dot(f1, uhead.w[6 * 32 + t2 + 1]);
+            if (PHASE_COUNT > 7) acc[7] += dot(f0, uhead.w[7 * 32 + t2]) + dot(f1, uhead.w[7 * 32 + t2 + 1]);
+            if (PHASE_COUNT > 8) acc[8] += dot(f0, uhead.w[8 * 32 + t2]) + dot(f1, uhead.w[8 * 32 + t2 + 1]);
+        }
+    }
+
+    // Encode in exact Astra ZSR1 R8_UNORM format: 128/255 + dy * (127 / (255 * 0.46))
+    const float kZero = 128.0 / 255.0;
+    const float kScale = 127.0 / (255.0 * 0.46);
+    ivec2 op_base = cell * 3;
+    for (int py = 0; py < 3; py++) {
+        for (int px = 0; px < 3; px++) {
+            int phase = py * 3 + px - FIRST_PHASE;
+            if (PHASE_COUNT < 9 && (phase < 0 || phase >= PHASE_COUNT)) continue;
+            ivec2 op = op_base + ivec2(px, py);
+            if (op.x < pc.out_size.x && op.y < pc.out_size.y) {
+                float enc = clamp(kZero + float(acc[phase]) * kScale, 0.0, 1.0);
+                imageStore(u_res, op, vec4(enc, 0.0, 0.0, 0.0));
+            }
+        }
+    }
+}

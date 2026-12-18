@@ -1,0 +1,116 @@
+#pragma once
+/* Each writer runs on its own compositor callback. No frame IDs, package names,
+ * filenames or arbitrary strings cross into the UI. A sample is a command
+ * recorded (SR), a completed accelerator job (Neuron+) or a DD presentation
+ * callback (output). None of these measure display scanout. */
+#include "zero_app_config.h"
+#include <fcntl.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+static inline uint64_t zero_live_ms(void) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_BOOTTIME, &now)) return 0;
+    return (uint64_t)now.tv_sec * 1000u + (unsigned)now.tv_nsec / 1000000u;
+}
+
+static inline void zero_live_publish(const char *path, const char *temp, const char *msg) {
+    int fd = open(temp, O_CREAT|O_TRUNC|O_WRONLY|O_CLOEXEC|O_NOFOLLOW, 0600);
+    if (fd < 0) return;
+    size_t size = strlen(msg);
+    int ok = write(fd, msg, size) == (ssize_t)size;
+    if (close(fd) == 0 && ok && rename(temp, path) == 0) return;
+    unlink(temp);
+}
+
+struct zero_live_window {
+    uint64_t from, last;
+    unsigned total, a, b, c, hits;
+};
+
+static inline int zero_live_sample(struct zero_live_window *w, uint64_t now, int changed,
+                                   unsigned a, unsigned b, unsigned c) {
+    if (changed || !w->last || now < w->last || now - w->last > 1500u) {
+        memset(w, 0, sizeof(*w));
+        w->from = now;
+    }
+    w->last = now;
+    ++w->total;
+    w->a += a;
+    w->b += b;
+    w->hits += (b != 0);
+    w->c += c;
+    return now && now - w->from >= 500u;
+}
+
+static inline void zero_live_next(struct zero_live_window *w) {
+    w->from = w->last;
+    w->total = w->a = w->b = w->c = w->hits = 0;
+}
+
+static inline void zero_live_sr(unsigned iw, unsigned ih, unsigned ow, unsigned oh,
+                                unsigned route, unsigned flags, int grid, int locked, int detail) {
+    static struct zero_live_window w;
+    static unsigned config[6];
+    // Per-frame observations. Never reset the half-second window because a
+    // split was unavailable or the timeline path yielded to a host wait.
+    static unsigned split, current, timeline;
+    const unsigned schedule = flags >> 5;
+    flags &= 31u;
+    const unsigned next[6] = {iw, ih, ow, oh, route, flags};
+    const int changed = memcmp(config, next, sizeof(next)) != 0;
+    if (changed) memcpy(config, next, sizeof(next));
+    const int ready = zero_live_sample(&w, zero_live_ms(), changed, grid != 0, locked != 0, detail != 0);
+    if (w.total == 1) split = current = timeline = 0;
+    split += schedule & 1u;
+    current += (schedule >> 1) & 1u;
+    timeline += (schedule >> 2) & 1u;
+    if (!ready) return;
+    char msg[192];
+    snprintf(msg, sizeof(msg), "S3 %llu %u %u %u %u %u %u %u %u %u %u %u %u %u",
+             (unsigned long long)w.last, iw, ih, ow, oh, route, flags, w.total, w.a, w.b, w.c,
+             split, current, timeline);
+    zero_live_publish(ZERO_ROOT "sr.live", ZERO_ROOT "sr.live.tmp", msg);
+    zero_live_next(&w);
+}
+
+static inline void zero_live_job(unsigned height, unsigned mode, unsigned requested, unsigned generated, double ms) {
+    static struct zero_live_window w;
+    static unsigned last_height, last_mode;
+    int changed = height != last_height || mode != last_mode;
+    last_height = height;
+    last_mode = mode;
+    /* Record the average successful pair time. Jobs with a failed reply
+     * count towards the denominator for coverage, never for timing. */
+    unsigned us = generated && ms > 0.0 && ms < 10000.0 ? (unsigned)(ms*1000.0 + 0.5) : 0;
+    if (!zero_live_sample(&w, zero_live_ms(), changed, requested, generated, us)) return;
+    char msg[160];
+    snprintf(msg, sizeof(msg), "N2 %llu %u %u %u %u %u %u %u",
+             (unsigned long long)w.last, height, mode, w.total, w.hits, w.a, w.b, w.hits ? w.c / w.hits : 0u);
+    zero_live_publish(ZERO_ROOT "fg.live", ZERO_ROOT "fg.live.tmp", msg);
+    zero_live_next(&w);
+}
+
+/* 0 GPU, otherwise 1 + fge_neuron_session_state(). Count intervals.
+ * The first callback establishes the baseline, it is not a whole interval. */
+static inline void zero_live_output(int state, unsigned generated) {
+    static struct zero_live_window w;
+    static int last;
+    uint64_t now = zero_live_ms();
+    if (state != last || !w.last || now < w.last || now - w.last > 1500u) {
+        last = state;
+        memset(&w, 0, sizeof(w));
+        w.from = w.last = now;
+        return;
+    }
+    if (!zero_live_sample(&w, now, 0, generated, 0, 0)) return;
+    char msg[160];
+    snprintf(msg, sizeof(msg), "P2 %llu %d %llu %u %u",
+             (unsigned long long)w.last, state, (unsigned long long)(w.last - w.from),
+             w.total, w.a);
+    zero_live_publish(ZERO_ROOT "output.live", ZERO_ROOT "output.live.tmp", msg);
+    zero_live_next(&w);
+}

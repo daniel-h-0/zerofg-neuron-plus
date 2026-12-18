@@ -1,0 +1,83 @@
+/*
+ * jitter_shm.h — Lock-free shared phase ledger between VK_LAYER_THOR_jitter_trial (game process)
+ * and DroidDeck's Wayland/Vulkan compositor (libdroiddeckwayland.so).
+ *
+ * Written once per presented frame via single pwrite() at offset 0 (no mmap SIGBUS hazards on
+ * truncation; ~1 us from page cache). Readers verify magic, version, and seq_begin == seq_end.
+ */
+#ifndef THOR_JITTER_SHM_H
+#define THOR_JITTER_SHM_H
+
+#include <stdint.h>
+
+#define JITTER_SHM_MAGIC   0x544A4954u /* 'TJIT' */
+#define JITTER_SHM_VERSION 1u
+#define JITTER_SHM_RING    8u
+
+#define JITTER_SHM_FLAG_ACTIVE (1u << 0)
+#define JITTER_SHM_FLAG_FLIP_Y (1u << 1)
+#define JITTER_SHM_FLAG_WGUARD (1u << 2)
+
+struct jitter_shm_slot {
+    uint64_t frame_idx;      /* game frame index that just completed & presented */
+    uint64_t timestamp_ns;   /* CLOCK_MONOTONIC ns at present */
+    uint32_t pid;            /* phase index in [0, period-1] */
+    uint32_t period;         /* 1, 2, 4, or 8 */
+    int32_t  jx_q16;         /* exact 1/16 px offset X in [-7, +7] */
+    int32_t  jy_q16;         /* exact 1/16 px offset Y in [-7, +7] */
+    uint32_t applied_passes; /* jittered passes in this frame */
+    uint32_t applied_draws;  /* jittered draws in this frame */
+};
+
+struct jitter_shm_state {
+    uint32_t seq_begin;      /* seqlock: must match seq_end and be even/non-zero */
+    uint32_t magic;          /* JITTER_SHM_MAGIC */
+    uint32_t version;        /* JITTER_SHM_VERSION */
+    uint32_t flags;          /* JITTER_SHM_FLAG_* */
+    uint32_t mode;           /* 0=off, 1=viewport, 2=spirv, 3=sampleloc */
+    uint32_t pattern;        /* 0=off, 1=rgss4, 2=halton8, 3=diag2, 4=fixed, 5=grid2x2 */
+    uint32_t target_w;       /* jittered 3D render width */
+    uint32_t target_h;       /* jittered 3D render height */
+    uint32_t swap_w;         /* swapchain width */
+    uint32_t swap_h;         /* swapchain height */
+    uint32_t game_pid;       /* game process PID */
+    uint32_t pad0;
+    uint64_t head_frame_idx; /* latest frame_idx written into slots[head_frame_idx % RING] */
+    struct jitter_shm_slot slots[JITTER_SHM_RING];
+    uint32_t seq_end;        /* must equal seq_begin */
+    uint32_t pad1;
+};
+
+/* Optional return channel immediately after the v1 ledger. Only the game
+ * writes the ledger. Only the compositor writes this receipt, after queue
+ * submission. Neither writer truncates the other record. */
+#define JITTER_QUEUE_REQUEST 0x5141434bu
+struct jitter_queue_ack {
+    uint64_t timestamp_ns, frame;
+    uint32_t game_pid, seq, interval_us, seq_end;
+};
+
+/* Admission for the optional pacing hint only. Never feed this predicate
+ * into the temporal history or spatial residual selection. */
+static inline int jitter_queue_request(const struct jitter_shm_state *s, int active,
+                                        uint64_t frame, uint64_t now) {
+    if (!s || s->pad0 != JITTER_QUEUE_REQUEST || !s->game_pid) return 0;
+    const struct jitter_shm_slot *slot = &s->slots[s->head_frame_idx % JITTER_SHM_RING];
+    if (slot->frame_idx != s->head_frame_idx || !slot->timestamp_ns ||
+        now < slot->timestamp_ns || now - slot->timestamp_ns >= 100000000ull) return 0;
+    return active ? frame == s->head_frame_idx : !(s->flags & JITTER_SHM_FLAG_ACTIVE);
+}
+
+static inline int jitter_queue_state(struct jitter_queue_ack want, struct jitter_queue_ack got) {
+    if (!want.timestamp_ns || !got.timestamp_ns || !want.game_pid ||
+        got.game_pid != want.game_pid || !got.seq || (got.seq & 1u) ||
+        got.seq != got.seq_end || got.interval_us < 16667 || got.interval_us > 25000) return -1;
+    if (got.frame == want.frame && got.timestamp_ns == want.timestamp_ns &&
+        got.seq == want.seq) return 1;
+    /* No consumer, stale consumer or another producer. Never block for it. */
+    if (got.frame >= want.frame || got.timestamp_ns >= want.timestamp_ns ||
+        want.timestamp_ns - got.timestamp_ns >= 100000000ull) return -1;
+    return 0;
+}
+
+#endif

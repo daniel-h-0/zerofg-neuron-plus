@@ -1,0 +1,597 @@
+{
+  "schema": 1,
+  "device": "AYN Thor, Adreno 740, Hexagon v73",
+  "driver": "DD-Turnip 1.7.0",
+  "driver_sha256": "ae808df4c4377d61087b12523500593a57af52c82f42373d610371fa0d15c4c8",
+  "timing_statistics": [
+    "median",
+    "p95_nearest_rank"
+  ],
+  "timing_inputs": 128,
+  "warmup": 32,
+  "source_32": "F1 4K120 HEVC, 140 s, first 32 even frames, area to 1080p then bilinear to input",
+  "builds": {
+    "v73": {
+      "target": "v73",
+      "soc": 66,
+      "border": "symmetric",
+      "model_source_sha256": "d9b8eb01aecd6ab7918d7032ce6641871f5412024a20fd66230432eaecfac36f",
+      "contexts": {
+        "zerosr15": {
+          "qnn": "v2.52.0.261104115025",
+          "vtcm_mb": 4,
+          "hvx_threads": 4,
+          "plan_sha256": "6be603d3ce4cd8a5e281f1e314bc750156d1c0f346665de54dd4bd6c87a859ac",
+          "quant_sha256": "1e9b1910645308f20dbf989aa312fb70eaf4d3371458a96ef1be4dce570c67ac",
+          "context_sha256": "e909c55fb9b052534a24f79c02c9d5b7f7386fc5eb717f0cdaf9eb00d5f5493f"
+        },
+        "zerosr20": {
+          "qnn": "v2.52.0.261104115025",
+          "vtcm_mb": 4,
+          "hvx_threads": 4,
+          "plan_sha256": "26adc051266fba5d2b811ccc4f0c96202c02f944f11fcc9eac4f2efe18d6b5de",
+          "quant_sha256": "d33900cd27f3bc48355ca01697a2bc8c9444201714586513affcc7541c9bea02",
+          "context_sha256": "b261e76fafc8b860d0ffad7c57b57bb26934673b7eaa2e6ab9ed7b4a836e1cf2"
+        }
+      }
+    },
+    "v81": {
+      "target": "v81",
+      "soc": 87,
+      "border": "symmetric",
+      "model_source_sha256": "d9b8eb01aecd6ab7918d7032ce6641871f5412024a20fd66230432eaecfac36f",
+      "contexts": {
+        "zerosr15": {
+          "qnn": "v2.52.0.261104115025",
+          "vtcm_mb": 4,
+          "hvx_threads": 0,
+          "plan_sha256": "6be603d3ce4cd8a5e281f1e314bc750156d1c0f346665de54dd4bd6c87a859ac",
+          "quant_sha256": "1e9b1910645308f20dbf989aa312fb70eaf4d3371458a96ef1be4dce570c67ac",
+          "context_sha256": "9b7be7f9245ae036a050cc75c3fda3c304173858b07a0b47b8a0e1d326e211fc"
+        },
+        "zerosr20": {
+          "qnn": "v2.52.0.261104115025",
+          "vtcm_mb": 4,
+          "hvx_threads": 0,
+          "plan_sha256": "26adc051266fba5d2b811ccc4f0c96202c02f944f11fcc9eac4f2efe18d6b5de",
+          "quant_sha256": "d33900cd27f3bc48355ca01697a2bc8c9444201714586513affcc7541c9bea02",
+          "context_sha256": "626734686110ac3f29d673188e4fa5db9667ea48f714aa59d84b3a8f05e448db"
+        }
+      }
+    }
+  },
+  "runs": {
+    "960x540": {
+      "inputs_32_sha256": "cd11fe62adff2a99a144c5ca63a9d7e245016a594ba06d4da18e56f2225527e4",
+      "edge_context_sha256": "6492834c64512770b8d193c18fa6bcf8a50df448e96caeb11e3e28cebfc9032d",
+      "symmetric_context_sha256": "b261e76fafc8b860d0ffad7c57b57bb26934673b7eaa2e6ab9ed7b4a836e1cf2",
+      "host_edge_context_sha256": "3610606ca0312128ae15d40e3db90c414cb8f6cb1689a7034e8d6bdddc54a2ae",
+      "timings": {
+        "edge": {
+          "npu60": {
+            "pairs": 96,
+            "corrected": 96,
+            "executions": 96,
+            "sr_ms": [
+              3.922,
+              4.021
+            ],
+            "generation_ms": [
+              9.9,
+              10.4554
+            ],
+            "service_ms": [
+              14.2516,
+              14.7977
+            ],
+            "estimated_ready_ms": [
+              15.733,
+              16.3922
+            ],
+            "over_source_period": 3,
+            "replay_ms": [
+              18.9319,
+              19.4967
+            ],
+            "log_sha256": "cfb057fce3e49aec28087270fd2634a4074383aaad04029011eea6b48ed5a214"
+          },
+          "npu60j": {
+            "pairs": 96,
+            "corrected": 96,
+            "executions": 96,
+            "sr_ms": [
+              3.917,
+              4.049
+            ],
+            "generation_ms": [
+              10.2955,
+              10.7673
+            ],
+            "service_ms": [
+              14.528,
+              15.3119
+            ],
+            "estimated_ready_ms": [
+              16.7191,
+              17.6425
+            ],
+            "over_source_period": 52,
+            "replay_ms": [
+              19.6363,
+              19.9769
+            ],
+            "log_sha256": "20a3fbdda636c72953de7d4914aea7d77c45f08fa323e5d20497267d60296531"
+          }
+        },
+        "symmetric": {
+          "npu60": {
+            "pairs": 96,
+            "corrected": 96,
+            "executions": 96,
+            "sr_ms": [
+              1.009,
+              1.284
+            ],
+            "generation_ms": [
+              9.8964,
+              10.3791
+            ],
+            "service_ms": [
+              11.3157,
+              11.9757
+            ],
+            "estimated_ready_ms": [
+              12.8846,
+              13.81
+            ],
+            "over_source_period": 0,
+            "replay_ms": [
+              18.965,
+              19.5287
+            ],
+            "log_sha256": "b66f6182576a0a710f42706aa2ed7ef231c91e86b62da5246de4970b74cc432c"
+          },
+          "npu60j": {
+            "pairs": 96,
+            "corrected": 96,
+            "executions": 96,
+            "sr_ms": [
+              1.0025,
+              1.188
+            ],
+            "generation_ms": [
+              10.2463,
+              10.5918
+            ],
+            "service_ms": [
+              11.6199,
+              12.326
+            ],
+            "estimated_ready_ms": [
+              13.8921,
+              14.889
+            ],
+            "over_source_period": 0,
+            "replay_ms": [
+              19.6999,
+              20.2919
+            ],
+            "log_sha256": "0c8e0607caa5ad9d002e9773b0e9fb073fec1a813384cf39faaa2a3f429f3a92"
+          }
+        }
+      },
+      "timing_payload_except_context_sha256": "a0e932c31576317e1fcb203b6953e09f67905e833b68ee739ad372c52bf64833",
+      "challenge": {
+        "edge": {
+          "raw_fingerprints": [
+            "8eef5c4451b9debf",
+            "869de42cffb8fd25",
+            "869de42cffb8fd25",
+            "283b07e53913412d"
+          ],
+          "non_neutral": [
+            1199479,
+            0,
+            0,
+            2038571
+          ],
+          "executions": 16,
+          "min_sentinel_overwritten": 2072802,
+          "repeat_diff_bytes": 0,
+          "wall_plain_us": 3354.92,
+          "wall_profiled_us": 3371.93,
+          "htp_accel_us": [
+            3275,
+            3286,
+            3298,
+            3281,
+            3306,
+            3302,
+            3261,
+            3251
+          ],
+          "log_sha256": "a9eeacf9e7606a35cd00543c07df1cdefedf010c38e0f0e287184994874ad405"
+        },
+        "symmetric": {
+          "raw_fingerprints": [
+            "8eef5c4451b9debf",
+            "869de42cffb8fd25",
+            "869de42cffb8fd25",
+            "283b07e53913412d"
+          ],
+          "non_neutral": [
+            1199479,
+            0,
+            0,
+            2038571
+          ],
+          "executions": 16,
+          "min_sentinel_overwritten": 2072802,
+          "repeat_diff_bytes": 0,
+          "wall_plain_us": 489.98,
+          "wall_profiled_us": 475.5,
+          "htp_accel_us": [
+            419,
+            417,
+            416,
+            420,
+            419,
+            420,
+            418,
+            418
+          ],
+          "log_sha256": "b454bdc48d2b6ad4188fa58a110166de36ac53adbead8d18fba1322323ad06cc"
+        }
+      },
+      "challenge_payload_except_context_sha256": "217e9742c08c39f8e455f4830cfa69aba77f6b94da034163f313f683aba7d7d5",
+      "window": {
+        "replay_sha256": {
+          "baseline": "40f23ccb10b64f8d0db06615a7d0cb4096d417d6b67f83bd27fb145f55d88152",
+          "standalone": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+          "mirror": "b21c291abb6bf07ef13ad60cb2a96782607be0119c4b59659dd1a31ad9ceb2d3"
+        },
+        "first": 12,
+        "frames": 12,
+        "output": {
+          "npu60-real.rgba": {
+            "prev_sha256": "b0f9a715f26eb02ddda90845fc13550b6c4ea2e6ac082d93fb2b575533c54ec8",
+            "new_sha256": "b0f9a715f26eb02ddda90845fc13550b6c4ea2e6ac082d93fb2b575533c54ec8",
+            "unchanged": 12,
+            "diff_bytes": 0,
+            "peak": 0
+          },
+          "npu60-mid.rgba": {
+            "prev_sha256": "551c4954030a0da7ec0417acc71383ab53d62c00dd66b501bb10e97ce929e86a",
+            "new_sha256": "551c4954030a0da7ec0417acc71383ab53d62c00dd66b501bb10e97ce929e86a",
+            "unchanged": 12,
+            "diff_bytes": 0,
+            "peak": 0
+          },
+          "srnpu60-real.rgba": {
+            "prev_sha256": "b0f9a715f26eb02ddda90845fc13550b6c4ea2e6ac082d93fb2b575533c54ec8",
+            "new_sha256": "b0f9a715f26eb02ddda90845fc13550b6c4ea2e6ac082d93fb2b575533c54ec8",
+            "unchanged": 12,
+            "diff_bytes": 0,
+            "peak": 0
+          }
+        }
+      }
+    },
+    "1280x720": {
+      "inputs_32_sha256": "5e2b7e4c2bdec6f34b17aab4a7b2fcbbc0e266577589e16599478a00dba39d03",
+      "edge_context_sha256": "a4b78992f0be3a9b7722312fbbb587e709c117c0d836e8800f5a161b0505f546",
+      "symmetric_context_sha256": "e909c55fb9b052534a24f79c02c9d5b7f7386fc5eb717f0cdaf9eb00d5f5493f",
+      "host_edge_context_sha256": "e5909790a3cd9adb00004ba412acf4ca5e78bdbc7544e457bdb8f1b406ac0aca",
+      "timings": {
+        "edge": {
+          "npu60": {
+            "pairs": 96,
+            "corrected": 96,
+            "executions": 96,
+            "sr_ms": [
+              5.477,
+              5.648
+            ],
+            "generation_ms": [
+              10.0575,
+              10.671
+            ],
+            "service_ms": [
+              16.0022,
+              16.8305
+            ],
+            "estimated_ready_ms": [
+              17.6832,
+              18.4481
+            ],
+            "over_source_period": 92,
+            "replay_ms": [
+              19.1567,
+              19.8638
+            ],
+            "log_sha256": "7328d507c9aee4032aa4dcefc23208358d7cbfe8c8de78941b0100a567608edd"
+          },
+          "npu60j": {
+            "pairs": 96,
+            "corrected": 96,
+            "executions": 96,
+            "sr_ms": [
+              5.4455,
+              5.598
+            ],
+            "generation_ms": [
+              10.338,
+              10.7933
+            ],
+            "service_ms": [
+              16.185,
+              16.8188
+            ],
+            "estimated_ready_ms": [
+              18.7471,
+              19.6504
+            ],
+            "over_source_period": 96,
+            "replay_ms": [
+              20.1299,
+              21.073
+            ],
+            "log_sha256": "9b334c86e72ccb96f21f215410c4f10f7f536d5606940088e32196c973430a75"
+          }
+        },
+        "symmetric": {
+          "npu60": {
+            "pairs": 96,
+            "corrected": 96,
+            "executions": 96,
+            "sr_ms": [
+              1.3165,
+              1.481
+            ],
+            "generation_ms": [
+              9.8577,
+              10.4093
+            ],
+            "service_ms": [
+              11.6463,
+              12.4604
+            ],
+            "estimated_ready_ms": [
+              13.4089,
+              14.2276
+            ],
+            "over_source_period": 0,
+            "replay_ms": [
+              19.1681,
+              19.5834
+            ],
+            "log_sha256": "864e69cda14b3e4a6da75acfabf0b06146f8d9fa835a9f1b564e3c5b876c97c2"
+          },
+          "npu60j": {
+            "pairs": 96,
+            "corrected": 96,
+            "executions": 96,
+            "sr_ms": [
+              1.345,
+              1.819
+            ],
+            "generation_ms": [
+              10.2741,
+              10.7462
+            ],
+            "service_ms": [
+              12.1085,
+              13.4272
+            ],
+            "estimated_ready_ms": [
+              14.6898,
+              15.914
+            ],
+            "over_source_period": 3,
+            "replay_ms": [
+              20.0917,
+              20.7146
+            ],
+            "log_sha256": "9fe03b5a165bb0110c3ae0885c64dc9ccf5d496232efbe5681b97a30aa403b8a"
+          }
+        }
+      },
+      "timing_payload_except_context_sha256": "4965cb6f86560a22976a22afe4495650b1159578822a711c2c7b2d04307d9958",
+      "symmetric_pilot": {
+        "pairs": 96,
+        "corrected": 96,
+        "executions": 96,
+        "sr_ms": [
+          1.352,
+          3.089
+        ],
+        "generation_ms": [
+          9.972,
+          10.6681
+        ],
+        "service_ms": [
+          12.4015,
+          14.4516
+        ],
+        "estimated_ready_ms": [
+          14.3152,
+          17.0106
+        ],
+        "over_source_period": 5,
+        "replay_ms": [
+          19.462,
+          21.6077
+        ],
+        "log_sha256": "647eb6bd0fd287927b958568896a958cf21db22410d4035e9b5b9ce6d9889d42"
+      },
+      "host_edge": {
+        "npu60": {
+          "pairs": 96,
+          "corrected": 92,
+          "executions": 95,
+          "sr_ms": [
+            6.23,
+            6.442
+          ],
+          "generation_ms": [
+            9.9642,
+            10.543
+          ],
+          "service_ms": [
+            16.548,
+            17.517
+          ],
+          "estimated_ready_ms": [
+            20.1852,
+            25.5874
+          ],
+          "over_source_period": 96,
+          "replay_ms": [
+            21.4627,
+            26.9722
+          ],
+          "log_sha256": "64ce355cddcece4ce94dbcfbeaa08bab870e252b0b03076d01fb3f49dc00acfb"
+        },
+        "npu60j": {
+          "pairs": 96,
+          "corrected": 84,
+          "executions": 90,
+          "sr_ms": [
+            6.081,
+            6.289
+          ],
+          "generation_ms": [
+            10.3076,
+            10.8097
+          ],
+          "service_ms": [
+            16.9291,
+            17.7672
+          ],
+          "estimated_ready_ms": [
+            23.3623,
+            27.2812
+          ],
+          "over_source_period": 96,
+          "replay_ms": [
+            24.696,
+            28.7367
+          ],
+          "log_sha256": "392c9a27e72399299d67b65272f4708a28635fa4f8d2d06f97bea605b91222f9"
+        }
+      },
+      "challenge": {
+        "edge": {
+          "raw_fingerprints": [
+            "c807a5e4e8a50798",
+            "869de42cffb8fd25",
+            "869de42cffb8fd25",
+            "e4725ae8a150db06"
+          ],
+          "non_neutral": [
+            868042,
+            0,
+            0,
+            2002418
+          ],
+          "executions": 16,
+          "min_sentinel_overwritten": 2073594,
+          "repeat_diff_bytes": 0,
+          "wall_plain_us": 4875.28,
+          "wall_profiled_us": 4896.35,
+          "htp_accel_us": [
+            4832,
+            4798,
+            4787,
+            4831,
+            4804,
+            4823,
+            4792,
+            4844
+          ],
+          "log_sha256": "de87292ca0ee355c761ba7bf2f81d60943fbf242444a020aff7515c9cbf63914"
+        },
+        "symmetric": {
+          "raw_fingerprints": [
+            "c807a5e4e8a50798",
+            "869de42cffb8fd25",
+            "869de42cffb8fd25",
+            "e4725ae8a150db06"
+          ],
+          "non_neutral": [
+            868042,
+            0,
+            0,
+            2002418
+          ],
+          "executions": 16,
+          "min_sentinel_overwritten": 2073594,
+          "repeat_diff_bytes": 0,
+          "wall_plain_us": 781.41,
+          "wall_profiled_us": 784.19,
+          "htp_accel_us": [
+            718,
+            714,
+            715,
+            711,
+            713,
+            716,
+            713,
+            718
+          ],
+          "log_sha256": "941f331b12c9ec3f1f75adab9a3d5fb2317de794ea870531174b8d88d5435dd2"
+        }
+      },
+      "challenge_payload_except_context_sha256": "358d3ae9671874474b002d8ae3bf84b7a187f67129388f2529e8d87b8e24a519",
+      "window": {
+        "replay_sha256": {
+          "baseline": "40f23ccb10b64f8d0db06615a7d0cb4096d417d6b67f83bd27fb145f55d88152",
+          "standalone": "cbe5005536a9250f018a844ca1f1cb8d7c8c54e3279231bbd1fdfa7fac829708",
+          "mirror": "b21c291abb6bf07ef13ad60cb2a96782607be0119c4b59659dd1a31ad9ceb2d3"
+        },
+        "first": 12,
+        "frames": 12,
+        "output": {
+          "npu60-real.rgba": {
+            "prev_sha256": "46c20b926a580d1e3e9d7522f2a7b92043203226e52ab320c9500d2619f9446a",
+            "new_sha256": "46c20b926a580d1e3e9d7522f2a7b92043203226e52ab320c9500d2619f9446a",
+            "unchanged": 12,
+            "diff_bytes": 0,
+            "peak": 0
+          },
+          "npu60-mid.rgba": {
+            "prev_sha256": "13f064ca1c84922d1187fb11c63447cc3bf0dc43a188d399f7134af474c4a373",
+            "new_sha256": "13f064ca1c84922d1187fb11c63447cc3bf0dc43a188d399f7134af474c4a373",
+            "unchanged": 12,
+            "diff_bytes": 0,
+            "peak": 0
+          },
+          "srnpu60-real.rgba": {
+            "prev_sha256": "46c20b926a580d1e3e9d7522f2a7b92043203226e52ab320c9500d2619f9446a",
+            "new_sha256": "46c20b926a580d1e3e9d7522f2a7b92043203226e52ab320c9500d2619f9446a",
+            "unchanged": 12,
+            "diff_bytes": 0,
+            "peak": 0
+          }
+        }
+      }
+    }
+  },
+  "paired_files": {
+    "npu60.conf": "dc29e60d1e3cc0036502322cc48bc8df302a1b3c69733df5c4c5ba77ea9d109b",
+    "npu60j.conf": "1ea35b51b79615546cbc2c90d209aeb62228ec5b4fcfed9ed407a6ce6207bebf",
+    "turnip_replay": "b21c291abb6bf07ef13ad60cb2a96782607be0119c4b59659dd1a31ad9ceb2d3",
+    "driver/libc++_shared.so": "ab4e6c71b96b851de45a8a9bd86369e7dbc2130a44b3b4520564be94847910f2",
+    "driver/libhook_impl.so": "2dec08c6ebf929fe8e44e6333b28569246cd32eedcbefbd9e04f3f926a164634",
+    "driver/libkgsl_priority_hook.so": "02d45ff3546682cb3d833be6952fcec35ebfaed374056dfbb9df61ed7b617695",
+    "driver/libmain_hook.so": "a8439fd7f802a0e2fe189a41c863bc08aa870450835b4d621d4d595dc8a6c483",
+    "neuron_fg/owner1080": "e719000287d776f2c04d6449d033e4e5eb7a86a6cea19d9743920a929f809e0e",
+    "neuron_fg/1080/libresident_skel.so": "ef14c11e6105e1a6c28970cb87ceba2f289bc23856c5110b3549f532316ebde2",
+    "npu_sr/libQnnHtp.so": "1f39073711e87bca212fef7a1d3dc21a5aa18ba4ab60f2750639eff4e6bfbb52",
+    "npu_sr/libQnnHtpV73Skel.so": "e62cfd3e822b8a4ac06350f419912180ac4a3f2d3538e09e62874dfcedb92c44",
+    "npu_sr/libQnnHtpV73Stub.so": "da8cabab7a39987b95f406f91c811a8aeb5bbe7762b34bf2c5194eac3a3a1ea0",
+    "npu_sr/libQnnSystem.so": "a727710c45e3c8d92e555475c2476a7d68c5470a06103a2a32971632c2b88dff",
+    "npu_sr/zsr_npud": "8e3e70d81569bfedf532a94e2e4728ba9f4490b159a8b079dfbef833b28dd1a8"
+  },
+  "challenge_worker_sha256": "6d535649491da4ba7d48c55d8bbf96db2cbd015a2f94b367045c4cdfe6505cb5"
+}

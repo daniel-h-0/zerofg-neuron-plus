@@ -1,0 +1,777 @@
+/*
+ * jitter_npu_grid.h â€” Asynchronous Hexagon HTP ZeroSR15/ZeroSR20 spatial residual lane
+ * (`grid=npu`) feeding an R8 image or a direct R8 texel buffer.
+ *
+ * The GPU folds BT.709 luma into two host-visible buffers. The SR thread
+ * reads a buffer after GPU completion and publishes the R8 correction
+ * through a staging VkBuffer. Missing and late jobs leave the correction
+ * disabled. Qualcomm libraries are loaded only in the worker process.
+ */
+#ifndef THOR_JITTER_NPU_GRID_H
+#define THOR_JITTER_NPU_GRID_H
+
+#include <pthread.h>
+#include "luma_fold_comp.h"
+#include "zsr_npu_proto.h"
+#include "zsr_unfold.h"
+#include "zero_transport.h"
+#include "framegen_neuron.h"
+
+struct pc_luma_fold {
+    int32_t in_size[2];
+};
+
+static VkDescriptorSetLayout g_fold_dsl = VK_NULL_HANDLE;
+static VkPipelineLayout g_fold_pl = VK_NULL_HANDLE;
+static VkPipeline g_fold_pipe = VK_NULL_HANDLE;
+static VkDescriptorSet g_fold_ds[JSR_HIST_N][2];
+
+static VkBuffer g_npu_in_buf[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
+static VkDeviceMemory g_npu_in_mem[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
+static uint8_t *g_npu_in_ptr[2] = { NULL, NULL };
+
+static VkBuffer g_npu_out_buf[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
+static VkDeviceMemory g_npu_out_mem[2] = { VK_NULL_HANDLE, VK_NULL_HANDLE };
+static uint8_t *g_npu_out_ptr[2] = { NULL, NULL };
+/* On Android this experiment is available only in the offscreen
+ * replay. The Linux host tests never link the Android transport. */
+#if defined(ZERO_HTP_DIRECT_R8) && ZERO_HTP_DIRECT_R8 && !defined(DD_ZERO_PRIVATE) && \
+    (!defined(__ANDROID__) || defined(DD_ZERO_REPLAY))
+#define JSR_DIRECT_R8 1
+#include "jsr_r8.h"
+#else
+#define JSR_DIRECT_R8 0
+#endif
+
+static int g_npu_buf_iw = 0, g_npu_buf_ih = 0, g_npu_buf_ow = 0, g_npu_buf_oh = 0;
+
+/* Worker thread state */
+static pthread_mutex_t g_npu_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_npu_cv = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t g_npu_done_cv = PTHREAD_COND_INITIALIZER;
+static pthread_t g_npu_thr;
+static int g_npu_thr_alive = 0;
+static int g_npu_thr_stop = 0;
+
+static int g_npu_req_pending = 0;
+static int g_npu_req_iw = 0, g_npu_req_ih = 0, g_npu_req_ow = 0, g_npu_req_oh = 0;
+
+static int g_npu_out_ready_idx = 0;
+static int g_npu_out_valid = 0;
+static int g_npu_out_iw = 0, g_npu_out_ih = 0, g_npu_out_ow = 0, g_npu_out_oh = 0;
+static uint32_t g_npu_out_side = 0;
+static uint32_t g_npu_last_exec_us = 0;
+static uint64_t g_npu_frames_ok = 0;
+static uint64_t g_npu_last_conn_ns = 0;
+static uint64_t g_npu_source, g_npu_fold_ns[2];
+static uint64_t g_npu_req_source, g_npu_req_ns, g_npu_out_source, g_npu_out_ns;
+static uint64_t g_npu_uploaded;
+static struct jsr_delay g_npu_delay;
+static VkCommandBuffer g_npu_command;
+static VkCommandBuffer g_npu_direct;
+static int g_npu_direct_fg;
+static uint64_t g_npu_recorded;
+static int g_npu_paired;
+static int g_npu_same, g_npu_same_logged;
+/* Use a dedicated monotonic clock on all supported Android API levels.
+ * Lifetime and locking match the other process-local condition variables. */
+static pthread_cond_t g_current_done;
+static int g_current_initialized, g_current_waiting;
+static uint64_t g_current_ticket, g_current_finished_ns;
+static void jsr_same_motion(VkCommandBuffer cmd);
+/* Protected by g_npu_mu. An input slot cannot be recorded again while
+ * a submitted Neuron job or an HTP reader still owns it. */
+static uint64_t g_npu_claimed[2];
+static uint64_t g_budget_ticket;
+static uint32_t g_budget_pid, g_budget_us;
+static uint64_t g_npu_dsp_returned;
+static int g_npu_missed[2];
+static uint64_t g_npu_last_skip, g_npu_skips;
+static int g_npu_req_slot = -1;
+static int g_npu_in_cached[2], g_npu_in_invalidate[2];
+static PFN_vkInvalidateMappedMemoryRanges g_npu_invalidate;
+
+/* All three helpers require g_npu_mu. Reserve at submission, submit a
+ * matching ticket after its fence, release skipped and failed tickets.
+ * On a successful handoff only the SR thread releases the input slot. */
+static int jsr_npu_reserve_slot_locked(uint64_t ticket, int slot) {
+    if (!ticket || (unsigned)slot >= 2 || !g_npu_thr_alive || g_npu_thr_stop || g_npu_claimed[slot])
+        return 0;
+    g_npu_claimed[slot] = ticket;
+    return 1;
+}
+
+static void jsr_npu_release_slot_locked(uint64_t ticket, int slot) {
+    if ((unsigned)slot < 2 && g_npu_claimed[slot] == ticket) g_npu_claimed[slot] = 0;
+}
+
+static int jsr_npu_submit_slot_locked(uint64_t ticket, int slot) {
+    if (!ticket || (unsigned)slot >= 2 || !g_npu_thr_alive || g_npu_thr_stop ||
+        g_npu_claimed[slot] != ticket || g_npu_req_pending) return 0;
+    g_npu_req_slot = slot;
+    g_npu_req_source = ticket;
+    g_npu_req_ns = g_npu_fold_ns[slot];
+    g_npu_req_iw = g_npu_buf_iw; g_npu_req_ih = g_npu_buf_ih;
+    g_npu_req_ow = g_npu_buf_ow; g_npu_req_oh = g_npu_buf_oh;
+    g_npu_req_pending = 1;
+    pthread_cond_signal(&g_npu_cv);
+    return 1;
+}
+
+#include "zero_timeline.h"
+
+/* Render thread only. Advance past the entire eligibility window, even
+ * for an in-flight request which may still complete after invalidation. */
+static void jsr_npu_discontinuity(void) {
+    g_npu_source += 3;
+    g_npu_uploaded = 0;
+#if JSR_DIRECT_R8
+    g_r8_slot = -1;
+#endif
+    g_npu_delay = (struct jsr_delay){0};
+    g_npu_command = VK_NULL_HANDLE;
+    g_npu_recorded = 0;
+}
+
+/* Called under g_npu_mu. Each PID starts with the same conservative
+ * interval. A disabled producer cannot inherit another game's advice. */
+static void jsr_pair_budget_locked(int receipt, uint64_t ticket) {
+    if (receipt) {
+        if (g_budget_pid != g_jsr_receipt.game_pid) g_budget_us = 20833;
+        g_budget_pid = g_jsr_receipt.game_pid;
+        g_jsr_receipt.interval_us = g_budget_us;
+        g_budget_ticket = ticket;
+    } else {
+        g_budget_pid = 0;
+        g_budget_ticket = 0;
+    }
+}
+
+static void jsr_write_receipt(void) {
+    int fd = open(JSR_SHM_DEFAULT, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd >= 0) {
+        ssize_t n = pwrite(fd, &g_jsr_receipt, sizeof(g_jsr_receipt), sizeof(struct jitter_shm_state));
+        (void)n;
+        close(fd);
+    }
+}
+
+uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display) {
+    if (!g_npu_paired || !cmd || cmd != g_npu_command) return 0;
+    g_npu_command = VK_NULL_HANDLE;
+    *display = g_npu_delay.display.source;
+    uint64_t ticket = g_npu_recorded;
+    g_npu_recorded = 0;
+    if (ticket) {
+        /* Acknowledge the incoming fold, never the older display slot. The
+         * producer may now submit more work even while the GPU fence is live. */
+        int receipt = g_jsr_receipt.seq && g_npu_delay.pending.frame == g_jsr_receipt.frame &&
+                      ticket == g_npu_delay.pending.source;
+        pthread_mutex_lock(&g_npu_mu);
+        if (!jsr_npu_reserve_slot_locked(ticket, (int)(ticket & 1))) {
+            pthread_mutex_unlock(&g_npu_mu);
+            return 0;
+        }
+        g_npu_missed[ticket & 1] = *display && *display != ticket && *display != g_npu_uploaded;
+        jsr_pair_budget_locked(receipt, ticket);
+        pthread_mutex_unlock(&g_npu_mu);
+        /* An accepted ticket on the tail proves that both submissions
+         * succeeded. Report activation once, outside the worker lock. */
+        if (g_jsr_cfg.early_fold && !g_early_fold_logged && g_npu_direct && cmd != g_npu_direct) {
+            g_early_fold_logged = 1;
+            droiddeck_log("effects", "ZeroSR early_fold active for paired submissions");
+        }
+        if (receipt) {
+            jsr_write_receipt();
+        }
+    }
+    return ticket;
+}
+
+/* Called outside the Neuron queue and DSP locks. The service thread owns
+ * the connection. It reads this slot directly after the input fence, then
+ * returns the VTCM loan before the same job can enter zfn_generate. */
+void jsr_pair_complete(uint64_t ticket, int success, uint64_t period_ns) {
+    if (!ticket) return;
+    const int slot = (int)(ticket & 1);
+    pthread_mutex_lock(&g_npu_mu);
+    if (g_npu_claimed[slot] == ticket &&
+        !(g_npu_req_pending && g_npu_req_source == ticket && g_npu_req_slot == slot)) {
+        if (success && g_budget_ticket && ticket <= g_budget_ticket && g_budget_ticket - ticket <= 1)
+            g_budget_us = jsr_queue_interval(g_budget_us, jsr_now_ns() - g_npu_fold_ns[slot]);
+        if (success && jsr_pair_too_late(ticket, g_npu_last_skip, g_npu_missed[slot],
+                                         jsr_now_ns()-g_npu_fold_ns[slot], period_ns)) {
+            g_npu_last_skip = ticket;
+            ++g_npu_skips;
+        } else if (success && jsr_npu_submit_slot_locked(ticket, slot)) {
+            while (g_npu_req_pending && g_npu_req_source == ticket && g_npu_dsp_returned != ticket && !g_npu_thr_stop)
+                pthread_cond_wait(&g_npu_done_cv, &g_npu_mu);
+            pthread_mutex_unlock(&g_npu_mu);
+            return;
+        }
+        jsr_npu_release_slot_locked(ticket, slot);
+    }
+    pthread_mutex_unlock(&g_npu_mu);
+}
+
+static int jsr_npu_want_side(int iw, int ih, int ow, int oh) {
+    if (iw == 1280 && ih == 720 && ow == 1920 && oh == 1080) return 3;
+    if (iw == 960 && ih == 540 && ow == 1920 && oh == 1080) return 4;
+    return 0;
+}
+
+/* The thread and its connection are scoped to one set of buffers. Geometry
+ * changes join the thread before the old buffers can be unmapped. Start the
+ * handshake during the first GPU fold and probe at most once per request. */
+static struct zsr_npu_client *jsr_npu_connect(int *logged) {
+    uint64_t now = jsr_now_ns();
+    if (g_npu_last_conn_ns && now - g_npu_last_conn_ns < 1000000000ull) return NULL;
+    if (!fge_dsp_begin()) return NULL;
+    g_npu_last_conn_ns = now;
+    const uint32_t iw = (uint32_t)g_npu_buf_iw, ih = (uint32_t)g_npu_buf_ih;
+    const uint32_t ow = (uint32_t)g_npu_buf_ow, oh = (uint32_t)g_npu_buf_oh;
+#ifdef ZERO_START_HTP
+    struct zsr_npu_client *cli = zsr_npu_adopt_cells(ZERO_START_HTP(), iw, ih, ow, oh);
+#else
+    struct zsr_npu_client *cli = zsr_npu_open_cells(iw, ih, ow, oh);
+#endif
+    fge_dsp_end();
+    if (!cli && !*logged) {
+        droiddeck_log("effects", "ZeroSR worker unavailable, retrying in one second");
+        *logged = 1;
+    }
+    return cli;
+}
+
+static void *jsr_npu_worker_main(void *arg) {
+    (void)arg;
+    int logged_unavail = 0;
+    struct zsr_npu_client *cli = jsr_npu_connect(&logged_unavail);
+
+    for (;;) {
+        pthread_mutex_lock(&g_npu_mu);
+        while (!g_npu_thr_stop && !g_npu_req_pending) {
+            pthread_cond_wait(&g_npu_cv, &g_npu_mu);
+        }
+        if (g_npu_thr_stop) {
+            pthread_mutex_unlock(&g_npu_mu);
+            break;
+        }
+        int iw = g_npu_req_iw, ih = g_npu_req_ih, ow = g_npu_req_ow, oh = g_npu_req_oh;
+        int out_wr = 1 - g_npu_out_ready_idx;
+        uint8_t *dst_out = g_npu_out_ptr[out_wr];
+        size_t in_bytes = (size_t)iw * (size_t)ih;
+        size_t out_bytes = (size_t)ow * (size_t)oh;
+        int slot = g_npu_req_slot;
+        uint64_t ticket = g_npu_req_source, timestamp = g_npu_req_ns;
+        const uint8_t *input = g_npu_in_ptr[slot];
+#if JSR_DIRECT_R8
+        if (!jsr_r8_can_write_locked(out_wr, ticket)) input = NULL;
+#endif
+        pthread_mutex_unlock(&g_npu_mu);
+
+        if (!cli) cli = jsr_npu_connect(&logged_unavail);
+        int ready = cli ? zsr_npu_poll_ready(cli) : 0;
+        if (cli && (ready < 0 || (!ready && jsr_now_ns() - g_npu_last_conn_ns >= 5000000000ull))) {
+            if (!logged_unavail) {
+                droiddeck_log("effects", "ZeroSR handshake %s err=%u",
+                              ready < 0 ? "failed" : "timed out", cli->last_err);
+                logged_unavail = 1;
+            }
+            zsr_npu_close(cli);
+            cli = NULL;
+        }
+        int ok = 0;
+        uint32_t exec_us = 0, side = 0;
+        if (ready == 1 && input && dst_out && zsr_npu_in_ptr(cli)) {
+            if (g_npu_in_invalidate[slot]) {
+                VkMappedMemoryRange range = {.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
+                    .memory = g_npu_in_mem[slot], .offset = 0, .size = VK_WHOLE_SIZE};
+                if (g_npu_invalidate(g_dev, 1, &range) != VK_SUCCESS) input = NULL;
+            }
+            if (input) {
+                memcpy(zsr_npu_in_ptr(cli), input, in_bytes);
+                // A profile change may already have leased VTCM for FG alone.
+                if (fge_dsp_begin()) {
+                    if (zsr_npu_submit_layout(cli, 1)) {
+                        ok = zsr_npu_finish(cli, 45, &exec_us, NULL);
+                        if (!ok) {
+                            fge_dsp_retire(cli->fd);
+                            cli->fd = -1;
+                        }
+                    }
+                    fge_dsp_end();
+                    if (!ok) {
+                        droiddeck_log("effects", "ZeroSR execution failed err=%u", cli->last_err);
+                        zsr_npu_close(cli);
+                        cli = NULL;
+                    }
+                }
+            }
+        }
+
+        if (ok) {
+            side = cli->lay.side;
+            // The DSP and input have finished. HVX may start while the
+            // SR thread copies the result into coherent Vulkan memory.
+            pthread_mutex_lock(&g_npu_mu);
+            jsr_npu_release_slot_locked(ticket, slot);
+            g_npu_dsp_returned = ticket;
+            dst_out = jsr_source_copy_locked(ticket, dst_out);
+            pthread_cond_broadcast(&g_npu_done_cv);
+            pthread_mutex_unlock(&g_npu_mu);
+            if (dst_out && cli->returned_cells) {
+                const uint8_t *cells = cli->mem + cli->lay.raw_out_off;
+#if JSR_DIRECT_R8
+                if (g_r8.active) memcpy(dst_out, cells, out_bytes);
+                else
+#endif
+                if (side == 3) unfold_zsr15(cells, ih/2, iw/2, dst_out);
+                else unfold_zsr20(cells, ih/2, iw/2, dst_out);
+            } else if (dst_out) {
+                memcpy(dst_out, zsr_npu_out_ptr(cli), out_bytes);
+            }
+            if (logged_unavail) {
+                droiddeck_log("effects", "ZeroSR connected %dx%d->%dx%d side=%u, HTP=%.2fms",
+                              iw, ih, ow, oh, side, exec_us * 1e-3);
+                logged_unavail = 0;
+            }
+        }
+
+        pthread_mutex_lock(&g_npu_mu);
+        const int timeline = jsr_source_written_locked(ticket, ok && !g_npu_thr_stop &&
+            ow == 1920 && oh == 1080 && side == (unsigned)jsr_npu_want_side(iw, ih, ow, oh));
+        if (ok && !g_npu_thr_stop) {
+            if (!timeline) {
+                g_npu_out_source = ticket;
+                g_npu_out_ns = timestamp;
+#if JSR_DIRECT_R8
+                g_r8.cell[out_wr] = g_r8.active && cli->returned_cells;
+#endif
+                g_npu_out_ready_idx = out_wr;
+                g_npu_out_valid = 1;
+                g_npu_out_iw = iw; g_npu_out_ih = ih; g_npu_out_ow = ow; g_npu_out_oh = oh;
+                g_npu_out_side = side;
+            }
+            g_npu_last_exec_us = exec_us;
+            g_npu_frames_ok++;
+            if (g_current_ticket == ticket) {
+                g_current_finished_ns = jsr_now_ns();
+                if (ticket == g_budget_ticket)
+                    g_budget_us = jsr_queue_interval(g_budget_us, g_current_finished_ns - timestamp);
+            }
+        } else {
+            jsr_npu_release_slot_locked(ticket, slot);
+            g_npu_out_valid = 0;
+        }
+        g_current_ticket = 0;
+        g_npu_req_pending = 0;
+        if (g_current_waiting) pthread_cond_signal(&g_current_done);
+        pthread_cond_broadcast(&g_npu_done_cv);
+        pthread_mutex_unlock(&g_npu_mu);
+    }
+
+    zsr_npu_close(cli);
+    return NULL;
+}
+
+static int jsr_npu_start(void) {
+    if (g_npu_thr_alive) return 1;
+    pthread_mutex_lock(&g_npu_mu);
+    g_npu_thr_stop = 0;
+    g_npu_thr_alive = pthread_create(&g_npu_thr, NULL, jsr_npu_worker_main, NULL) == 0;
+    pthread_mutex_unlock(&g_npu_mu);
+    return g_npu_thr_alive;
+}
+
+static void jsr_npu_stop(void) {
+    if (g_npu_thr_alive) {
+        pthread_mutex_lock(&g_npu_mu);
+        g_npu_thr_stop = 1;
+        if (g_current_waiting) pthread_cond_signal(&g_current_done);
+        pthread_cond_broadcast(&g_npu_cv);
+        pthread_cond_broadcast(&g_npu_done_cv);
+        pthread_mutex_unlock(&g_npu_mu);
+        pthread_join(g_npu_thr, NULL);
+    }
+    jsr_source_stop();
+    pthread_mutex_lock(&g_npu_mu);
+    g_npu_thr_alive = 0;
+    g_npu_thr_stop = 0;
+    g_async.loan = g_current_ticket = g_current_finished_ns = 0;
+    g_npu_same = g_npu_same_logged = 0;
+    g_npu_claimed[0] = g_npu_claimed[1] = 0;
+    g_npu_dsp_returned = 0;
+    g_npu_last_conn_ns = 0;
+    g_budget_ticket = g_budget_pid = g_budget_us = 0;
+    g_npu_req_slot = -1;
+    g_npu_req_pending = 0;
+    pthread_cond_broadcast(&g_npu_done_cv);
+    g_npu_out_valid = 0;
+    jsr_npu_discontinuity();
+    pthread_mutex_unlock(&g_npu_mu);
+}
+
+static void jsr_npu_buffers_destroy(void) {
+    jsr_npu_stop();
+    jsr_source_destroy();
+#if JSR_DIRECT_R8
+    jsr_r8_destroy();
+#endif
+    for (int i = 0; i < 2; i++) {
+        if (g_npu_in_ptr[i] && g_npu_in_mem[i]) g_vk.UnmapMemory(g_dev, g_npu_in_mem[i]);
+        if (g_npu_in_buf[i]) g_vk.DestroyBuffer(g_dev, g_npu_in_buf[i], NULL);
+        if (g_npu_in_mem[i]) g_vk.FreeMemory(g_dev, g_npu_in_mem[i], NULL);
+        g_npu_in_buf[i] = VK_NULL_HANDLE; g_npu_in_mem[i] = VK_NULL_HANDLE; g_npu_in_ptr[i] = NULL;
+
+        if (g_npu_out_ptr[i] && g_npu_out_mem[i]) g_vk.UnmapMemory(g_dev, g_npu_out_mem[i]);
+        if (g_npu_out_buf[i]) g_vk.DestroyBuffer(g_dev, g_npu_out_buf[i], NULL);
+        if (g_npu_out_mem[i]) g_vk.FreeMemory(g_dev, g_npu_out_mem[i], NULL);
+        g_npu_out_buf[i] = VK_NULL_HANDLE; g_npu_out_mem[i] = VK_NULL_HANDLE; g_npu_out_ptr[i] = NULL;
+    }
+    g_npu_buf_iw = g_npu_buf_ih = g_npu_buf_ow = g_npu_buf_oh = 0;
+}
+
+/* Turnip may expose host coherent memory that is write-combined. Reading
+ * 900 KiB of it on a small core can take longer than the inference. Only
+ * the fence-qualified path can opt into non-coherent cached memory. */
+static uint8_t *jsr_readback_buffer(VkBuffer *buf, VkDeviceMemory *mem, VkDeviceSize size,
+                                    VkBufferUsageFlags usage, int fenced, int *is_cached, int *invalidate) {
+    VkBufferCreateInfo bc = {.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size=size,
+        .usage=usage, .sharingMode=VK_SHARING_MODE_EXCLUSIVE};
+    VkBuffer buffer;
+    if (g_vk.CreateBuffer(g_dev, &bc, NULL, &buffer) != VK_SUCCESS) return NULL;
+    *buf = buffer;
+    VkMemoryRequirements req;
+    g_vk.GetBufferMemoryRequirements(g_dev, *buf, &req);
+    const VkMemoryPropertyFlags cached = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    int idx = memtype(req.memoryTypeBits, cached | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (idx < 0 && fenced && g_npu_invalidate) idx = memtype(req.memoryTypeBits, cached);
+    if (idx < 0) idx = memtype(req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    if (idx < 0) return NULL;
+    VkMemoryPropertyFlags flags = g_mp.memoryTypes[idx].propertyFlags;
+    if (is_cached) *is_cached = !!(flags & VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+    if (invalidate) *invalidate = !(flags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+    VkMemoryAllocateInfo ma = {.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize=req.size, .memoryTypeIndex=(uint32_t)idx};
+    VkDeviceMemory memory;
+    if (g_vk.AllocateMemory(g_dev, &ma, NULL, &memory) != VK_SUCCESS) return NULL;
+    *mem = memory;
+    if (g_vk.BindBufferMemory(g_dev, *buf, *mem, 0) != VK_SUCCESS) return NULL;
+    void *ptr = NULL;
+    return g_vk.MapMemory(g_dev, *mem, 0, VK_WHOLE_SIZE, 0, &ptr)==VK_SUCCESS ? ptr : NULL;
+}
+
+static int jsr_npu_buffers_ensure(int iw, int ih, int ow, int oh, int paired) {
+    if (g_npu_buf_iw == iw && g_npu_buf_ih == ih && g_npu_buf_ow == ow && g_npu_buf_oh == oh &&
+        g_npu_in_buf[0] && g_npu_out_buf[0] && paired == g_npu_paired) return 0;
+    if (g_npu_in_buf[0]) {
+        vkp_queue_settle();
+        if (vkp_completion_unknown()) return -1;
+    }
+    jsr_npu_buffers_destroy();
+    g_npu_paired = paired;
+    if (!paired) g_early_fold_logged = 0;
+    g_npu_same = g_npu_same_logged = 0;
+    g_npu_invalidate = g_vk.GetDeviceProcAddr
+        ? (PFN_vkInvalidateMappedMemoryRanges)g_vk.GetDeviceProcAddr(g_dev, "vkInvalidateMappedMemoryRanges")
+        : NULL;
+    VkDeviceSize in_sz = (VkDeviceSize)iw * (VkDeviceSize)ih;
+    VkDeviceSize out_sz = (VkDeviceSize)ow * (VkDeviceSize)oh;
+#if JSR_DIRECT_R8
+    int texel = jsr_r8_supported(out_sz);
+retry_output:
+#endif
+    for (int i = 0; i < 2; i++) {
+        g_npu_in_ptr[i] = jsr_readback_buffer(&g_npu_in_buf[i], &g_npu_in_mem[i], in_sz,
+            VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, 1, &g_npu_in_cached[i], &g_npu_in_invalidate[i]);
+#if JSR_DIRECT_R8
+        if (texel) {
+            g_npu_out_ptr[i] = jsr_readback_buffer(&g_npu_out_buf[i], &g_npu_out_mem[i], out_sz,
+                VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT, 0, NULL, NULL);
+            // Retry once with the original transfer-only allocation if a
+            // device cannot expose the combined transfer and texel buffer.
+            if (g_npu_in_ptr[i] && !g_npu_out_ptr[i]) {
+                jsr_npu_buffers_destroy();
+                texel = 0;
+                goto retry_output;
+            }
+        } else
+#endif
+        {
+            g_npu_out_ptr[i] = (uint8_t *)host_buffer(out_sz, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                                                     &g_npu_out_buf[i], &g_npu_out_mem[i]);
+        }
+        if (!g_npu_in_ptr[i] || !g_npu_out_ptr[i]) { jsr_npu_buffers_destroy(); return -1; }
+        memset(g_npu_out_ptr[i], 128, (size_t)out_sz);
+    }
+#if JSR_DIRECT_R8
+    if (texel && !jsr_r8_init(out_sz)) jsr_r8_destroy();
+    droiddeck_log("effects", "ZeroSR direct R8 active=%d", g_r8.active);
+#endif
+    droiddeck_log("effects", "ZeroSR paired=%d cached=%d invalidate=%d", paired,
+                  g_npu_in_cached[0], g_npu_in_invalidate[0]);
+    /* Update g_fold_ds[head][slot] */
+    for (int head = 0; head < g_jsr_slots; head++) {
+        for (int s = 0; s < 2; s++) {
+            VkDescriptorImageInfo ii = {.sampler = g_sampler, .imageView = g_jsr_hist[head].view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            VkDescriptorBufferInfo bi = {.buffer = g_npu_in_buf[s], .offset = 0, .range = in_sz};
+            VkWriteDescriptorSet wr[2] = {
+                {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_fold_ds[head][s], .dstBinding = 0,
+                 .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii},
+                {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_fold_ds[head][s], .dstBinding = 1,
+                 .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, .pBufferInfo = &bi}
+            };
+            g_vk.UpdateDescriptorSets(g_dev, 2, wr, 0, NULL);
+        }
+    }
+    g_npu_buf_iw = iw; g_npu_buf_ih = ih; g_npu_buf_ow = ow; g_npu_buf_oh = oh;
+    return 0;
+}
+
+/* The two direct presenters wait for their own fence. A failed or aborted
+ * recording must never launch a readback when its handle is reused. */
+void vkp_effects_input_begin(VkCommandBuffer cmd, int generating) {
+    if (g_npu_command) {
+        jsr_npu_discontinuity();
+        g_jsr_reset_pending = 1;
+    }
+    g_npu_direct = cmd;
+    g_npu_direct_fg = generating;
+}
+
+void vkp_effects_input_complete(VkCommandBuffer cmd) {
+    if (!cmd || cmd != g_npu_direct) return;
+    g_npu_direct = VK_NULL_HANDLE;
+    if (g_npu_paired || cmd != g_npu_command) return;
+    g_npu_command = VK_NULL_HANDLE;
+    const uint64_t ticket = g_npu_recorded;
+    g_npu_recorded = 0;
+    if (!ticket) return;
+    const int slot = (int)(ticket & 1);
+    pthread_mutex_lock(&g_npu_mu);
+    if (jsr_npu_reserve_slot_locked(ticket, slot) && !jsr_npu_submit_slot_locked(ticket, slot))
+        jsr_npu_release_slot_locked(ticket, slot);
+    pthread_mutex_unlock(&g_npu_mu);
+}
+
+/* Experimental paired mode. All waits share one deadline measured from
+ * the incoming fold. The worker owns a submitted slot until it stops reading
+ * it, even if the presenter has already given up this frame. */
+static int jsr_wait_current_claimed(uint64_t ticket, int wr, uint64_t deadline, int reserved) {
+    int ready = 0;
+    pthread_mutex_lock(&g_npu_mu);
+    if (g_current_waiting || (reserved && g_async.stop) || (!reserved && g_async.active)) goto out;
+    if (!g_current_initialized) {
+        pthread_condattr_t attr;
+        if (pthread_condattr_init(&attr)) goto out;
+        g_current_initialized = !pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) &&
+                                !pthread_cond_init(&g_current_done, &attr);
+        pthread_condattr_destroy(&attr);
+        if (!g_current_initialized) goto out;
+    }
+    if (jsr_now_ns() >= deadline || (!reserved && !jsr_npu_reserve_slot_locked(ticket, wr))) goto out;
+    if (!jsr_npu_submit_slot_locked(ticket, wr)) {
+        jsr_npu_release_slot_locked(ticket, wr);
+        goto out;
+    }
+    if (reserved) g_async.loan = ticket;
+    g_current_ticket = ticket;
+    g_current_finished_ns = 0;
+    g_current_waiting = 1;
+    const struct timespec ts = {(time_t)(deadline / 1000000000ull), (long)(deadline % 1000000000ull)};
+    while (g_npu_req_pending && g_npu_req_source == ticket && !g_npu_thr_stop) {
+        if (pthread_cond_timedwait(&g_current_done, &g_npu_mu, &ts)) break;
+    }
+    g_current_waiting = 0;
+    ready = !g_npu_req_pending && g_current_finished_ns && g_current_finished_ns <= deadline &&
+            (reserved ? g_async.written : (g_npu_out_valid && g_npu_out_source == ticket));
+out:
+    pthread_mutex_unlock(&g_npu_mu);
+    return ready;
+}
+
+static int jsr_wait_current(uint64_t ticket, int wr, uint64_t deadline) {
+    return jsr_wait_current_claimed(ticket, wr, deadline, 0);
+}
+
+static int jsr_fold_current(VkCommandBuffer tail, struct jsr_sample draw, int wr) {
+    /* No second dispatch from the HVX queue, including on rejection. */
+    g_npu_recorded = 0;
+    if (tail == g_npu_direct) return 0;
+    const uint64_t deadline = draw.time + 6200000ull;
+    VkFence ready = vkp_pass_fold_now(tail, draw.locked ? jsr_same_motion : NULL);
+    if (!ready) return 0;
+    if (!g_npu_same_logged) {
+        droiddeck_log("effects", "ZeroSR same_source active for paired submissions");
+        g_npu_same_logged = 1;
+    }
+    /* Acknowledge the prefix promptly. Only a matching HTP completion
+     * adjusts the next receipt, even if it missed this draw's deadline. */
+    const int receipt = g_jsr_receipt.seq && g_jsr_receipt.frame == draw.frame;
+    pthread_mutex_lock(&g_npu_mu);
+    jsr_pair_budget_locked(receipt, draw.source);
+    pthread_mutex_unlock(&g_npu_mu);
+    if (receipt) jsr_write_receipt();
+    if (g_jsr_cfg.async_source && g_async.alive)
+        return jsr_source_schedule(tail, ready, draw, wr, deadline);
+    const uint64_t now = jsr_now_ns();
+    if (now >= deadline || g_vk.WaitForFences(g_dev, 1, &ready, VK_TRUE, deadline - now) != VK_SUCCESS)
+        return 0;
+    return jsr_wait_current(draw.source, wr, deadline);
+}
+
+/* The wire bits are independent. A stale file or partial update cannot
+ * turn a direct, unpaired or non-Early input into a current-source job. */
+static int jsr_source_mode(int paired, VkCommandBuffer cmd) {
+    if (!paired || !g_jsr_cfg.early_fold || !g_jsr_cfg.same_source ||
+        !g_npu_direct_fg || !cmd || g_npu_direct != cmd) return 0;
+    return g_jsr_cfg.async_source ? 2 : 1;
+}
+
+static int jsr_npu_step(VkCommandBuffer *recording, int head, int iw, int ih, int ow, int oh, int is_new, int npu_sync,
+                        struct jsr_sample *draw) {
+    VkCommandBuffer cmd = *recording;
+    if (g_npu_command) jsr_npu_discontinuity();
+    const int want_side = jsr_npu_want_side(iw, ih, ow, oh);
+    const int mode = fge_neuron_conf_mode();
+    const int paired = mode == FGE_FG_NEURON;
+    if (!want_side || !g_fold_pipe || vkp_completion_unknown() ||
+        (paired && !vkp_pass_can_queue()) ||
+        (!paired && (g_npu_direct != cmd || (g_npu_direct_fg && mode == FGE_FG_UI &&
+            (vkp_framegen_lsfg_npu() || vkp_framegen_queues()))))) {
+        jsr_npu_discontinuity();
+        return 0;
+    }
+    if (jsr_npu_buffers_ensure(iw, ih, ow, oh, paired) != 0) return 0;
+    if (!jsr_npu_start()) return 0;
+    /* Let HTP negotiate in parallel. Delay and fold only after Neuron+
+     * can submit the command and hand its completion fence to the worker. */
+    if (paired && !fge_neuron_can_pair()) {
+        jsr_npu_discontinuity();
+        return 0;
+    }
+
+    const int timing = jsr_source_mode(paired, cmd);
+    const int same = timing != 0;
+    if (timing == 2) jsr_source_ensure();
+    if (same != g_npu_same) {
+        /* Never generate a midpoint across a change of source age. Keep
+         * outstanding loans valid and move the new IDs past their replies. */
+        jsr_npu_discontinuity();
+        g_npu_same = same;
+        g_npu_same_logged = 0;
+        pthread_mutex_lock(&g_npu_mu);
+        g_budget_pid = 0;
+        g_budget_ticket = 0;
+        pthread_mutex_unlock(&g_npu_mu);
+    }
+    int missed = 0;
+    if (is_new) {
+        draw->time = jsr_now_ns();
+        draw->source = ++g_npu_source;
+        if (same) g_npu_delay.pending = g_npu_delay.display = *draw;
+        else jsr_delay_push(&g_npu_delay, *draw);
+        const int wr = (int)(g_npu_source & 1);
+        pthread_mutex_lock(&g_npu_mu);
+        const int busy = g_npu_claimed[wr] != 0;
+        pthread_mutex_unlock(&g_npu_mu);
+        if (busy) goto select_output;
+        g_npu_recorded = g_npu_source;
+        struct pc_luma_fold pcf = {{iw, ih}};
+        g_vk.CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_fold_pipe);
+        g_vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_fold_pl, 0, 1, &g_fold_ds[head][wr], 0, NULL);
+        g_vk.CmdPushConstants(cmd, g_fold_pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pcf), &pcf);
+        uint32_t gx = (uint32_t)((iw / 2 + 7) / 8);
+        uint32_t gy = (uint32_t)((ih / 2 + 7) / 8);
+        g_vk_cmd_dispatch(cmd, gx, gy, 1);
+        VkMemoryBarrier host = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
+        g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+                                0, 1, &host, 0, NULL, 0, NULL);
+        g_npu_fold_ns[wr] = draw->time;
+        /* The prefix can retire the luma fold before the final draw.
+         * A refused split leaves this command buffer recording as usual. */
+        if (paired && g_jsr_cfg.early_fold && g_npu_direct_fg && g_npu_direct == cmd)
+            cmd = *recording = vkp_pass_fold(cmd);
+        if (same) missed = !jsr_fold_current(cmd, *draw, wr);
+    }
+
+select_output:
+    g_npu_command = cmd;
+    if (g_npu_delay.display.source) *draw = g_npu_delay.display;
+    if (missed) return 0;
+    /* Repeat the exact first resolve, including a missed correction. A late
+     * answer during a pause must not change the appearance of a still frame. */
+    if (!is_new && g_async_pending.source == draw->source && draw->source) {
+        /* A duplicate is the only draw that consumes its predecessor's
+         * decision on the CPU. New sources need not wait for it. */
+        if (vkp_effects_source_drain() != VK_SUCCESS) return 0;
+        jsr_source_collect();
+    }
+    if (!is_new)
+        return draw->source && draw->source == g_npu_uploaded && g_res_img.initialized ? want_side : 0;
+    int ready_idx = -1, valid_side = 0;
+    uint64_t source = 0;
+    if (g_async_draw) {
+        valid_side = want_side;
+        const VkMemoryBarrier host = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+            .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
+            .dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT};
+        g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_HOST_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+            0, 1, &host, 0, NULL, 0, NULL);
+        goto upload;
+    }
+    pthread_mutex_lock(&g_npu_mu);
+    if (!paired && npu_sync && g_npu_req_pending && g_npu_req_source == draw->source) {
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 12000000l;
+        if (ts.tv_nsec >= 1000000000l) { ts.tv_sec++; ts.tv_nsec -= 1000000000l; }
+        while (g_npu_req_pending && g_npu_req_source == draw->source) {
+            if (pthread_cond_timedwait(&g_npu_done_cv, &g_npu_mu, &ts) != 0) break;
+        }
+    }
+    if (g_npu_out_valid && g_npu_out_iw == iw && g_npu_out_ih == ih &&
+        jsr_pair_valid(*draw, g_npu_out_source, jsr_now_ns(), g_npu_out_ns) &&
+        g_npu_out_ow == ow && g_npu_out_oh == oh && g_npu_out_side == (uint32_t)want_side) {
+        source = g_npu_out_source;
+        ready_idx = g_npu_out_ready_idx;
+        valid_side = (int)g_npu_out_side;
+#if JSR_DIRECT_R8
+        jsr_r8_select_locked(ready_idx, g_npu_source);
+#endif
+    }
+    pthread_mutex_unlock(&g_npu_mu);
+
+    if (ready_idx < 0 || !g_npu_out_buf[ready_idx]) return 0;
+    if (g_res_img.initialized && g_npu_uploaded == source) return valid_side;
+    g_npu_uploaded = source;
+#if JSR_DIRECT_R8
+    if (g_r8_slot >= 0) return valid_side;
+#endif
+
+upload:
+    /* Copy 1920x1080 R8_UNORM NPU residual (~0.08 ms) into unified g_res_img */
+    barrier(cmd, g_res_img.img,
+            g_res_img.initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+            VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            g_res_img.initialized ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+            g_res_img.initialized ? VK_ACCESS_SHADER_READ_BIT : 0,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+    VkBufferImageCopy cp = {
+        .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+        .imageExtent = {(uint32_t)ow, (uint32_t)oh, 1}
+    };
+    if (g_async_draw) cp.bufferOffset = JSR_SOURCE_OFFSET;
+    g_vk.CmdCopyBufferToImage(cmd, g_async_draw ? g_async_draw : g_npu_out_buf[ready_idx], g_res_img.img,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
+    barrier(cmd, g_res_img.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+    g_res_img.initialized = 1;
+    return valid_side;
+}
+
+#endif

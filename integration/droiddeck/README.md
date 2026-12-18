@@ -2,6 +2,8 @@
 
 **[Download the private APK](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Phone instructions](TESTING.md) · [Pathogenic](measurements/PATHOGENIC.md) · [Skyrim](measurements/QUEUE.md)
 
+Newer development source, with its known issues, is in [droiddeck-dev](../droiddeck-dev/README.md). This folder stays as the source of the Zero 02 APK.
+
 Install the single arm64 APK and open **Zero Lab → Status**. Run **Test both NPU workers** if enabled. **Copy test report** provides a short summary for a reply. This step requires no root, computer, Steam account or game. The second icon opens the full DroidDeck Zero launcher. The app uses its own library.
 
 For a first visual comparison use **All off** versus **Lite + GPU**. Try **Paired 60** only after the test passes. Stock firmware may restrict FastRPC. The app never tries to enable it. Record both driver versions and the game. A stable 60 FPS input at 720p is a useful test case.

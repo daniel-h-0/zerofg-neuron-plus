@@ -1,0 +1,94 @@
+"""Recompile the SPIR-V that DroidDeck embeds. Compare every byte before replay."""
+
+import argparse
+from pathlib import Path
+import struct
+import subprocess
+import tempfile
+
+
+SHADERS = (
+    "jitter_sr.frag", "jitter_motion.frag", "jitter_cam.frag", "luma_fold.comp",
+    "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp",
+)
+VARIANTS = {
+    "jitter_detail.frag": ("JSR_TEMPORAL_DETAIL",),
+    "jitter_spatial.frag": ("JSR_SPATIAL_ONLY",),
+    "jitter_scene.frag": ("JSR_SPATIAL_ONLY", "JSR_SCENE"),
+    "jitter_cell.frag": ("JSR_HTP_CELLS",),
+    "jitter_cell_detail.frag": ("JSR_HTP_CELLS", "JSR_TEMPORAL_DETAIL"),
+    "jitter_cell_spatial.frag": ("JSR_HTP_CELLS", "JSR_SPATIAL_ONLY"),
+}
+
+
+def header(shader, binary):
+    name = Path(shader).stem
+    words = [f"0x{v:08x}u," for v, in struct.iter_unpack("<I", binary)]
+    rows = ["    " + " ".join(words[i:i+8]) for i in range(0, len(words), 8)]
+    lines = [f"static const uint32_t {name}_code[] = {{", *rows, "};", ""]
+    if name not in ("grid_first", "grid_hidden"):
+        origin = shader
+        if shader in VARIANTS:
+            origin = "jitter_sr.frag with " + " ".join(f"{flag}=1" for flag in VARIANTS[shader])
+        lines.insert(0, f"/* Auto-generated from {origin} ({len(binary)} bytes) */")
+    return "\n".join(lines)
+
+
+def check(src, tools, out, update, replay="jitter_sr.frag"):
+    here = Path(__file__).resolve().parent
+    out.mkdir(parents=True, exist_ok=True)
+    compiler = str(tools / "glslc") if tools else "glslc"
+    validator = str(tools / "spirv-val") if tools else "spirv-val"
+    # Old reference checkouts predate alternate builds. Keep them usable as A/B controls.
+    resolve = (src / "jitter_sr.frag").read_text(encoding="utf-8")
+    shaders = list(SHADERS)
+    if (src / "jitter_rolling.frag").is_file() or (src / "jsr_motion.h").exists():
+        shaders.append("jitter_rolling.frag")
+    for variant, flags in VARIANTS.items():
+        if all(flag in resolve for flag in flags):
+            shaders.append(variant)
+        elif replay == variant or (src / (variant.replace(".", "_") + ".h")).exists():
+            raise ValueError(f"{flags} missing in {src}")
+    generated = {}
+    with tempfile.TemporaryDirectory(dir=out) as tmp:
+        for shader in (*shaders, "quad.vert"):
+            path = Path(tmp) / (shader + ".spv")
+            defines = VARIANTS.get(shader, ())
+            name = "jitter_sr.frag" if defines else shader
+            source = (here if shader == "quad.vert" else src) / name
+            flags = [f"-D{flag}=1" for flag in defines]
+            subprocess.run([compiler, "-O", *flags, str(source), "-o", str(path)], check=True)
+            subprocess.run([validator, "--target-env", "vulkan1.0", str(path)], check=True)
+            if shader != "quad.vert":
+                dest = src / (shader.replace(".", "_") + ".h")
+                expected = header(shader, path.read_bytes())
+                if dest.is_file() and expected == dest.read_text(encoding="ascii"):
+                    continue
+                if name not in update:
+                    raise ValueError(f"{dest.name} differs. Verify the NDK, then use --update {name} if intended.")
+                generated[dest] = expected.encode("ascii")
+        if replay != "jitter_sr.frag":
+            (Path(tmp) / "jitter_sr.frag.spv").write_bytes((Path(tmp) / (replay + ".spv")).read_bytes())
+        for path in Path(tmp).iterdir():
+            path.replace(out / path.name)
+        # Delay updating embedded arrays until the complete shader set has validated.
+        for dest, data in generated.items():
+            dest.write_bytes(data)
+    print(f"{len(shaders)} embedded modules and the test vertex shader passed.")
+
+
+if __name__ == "__main__":
+    default = Path(__file__).resolve().parents[1] / "compositor"
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("out", type=Path, help="output directory for the runner's SPIR-V")
+    ap.add_argument("--src", type=Path, default=default)
+    ap.add_argument("--tools", type=Path, help="NDK shader-tools directory containing glslc and spirv-val")
+    variants = ap.add_mutually_exclusive_group()
+    variants.add_argument("--detail", action="store_const", dest="replay", const="jitter_detail.frag",
+                          help="replay the temporal detail variant")
+    variants.add_argument("--spatial", action="store_const", dest="replay", const="jitter_spatial.frag",
+                          help="replay the unlocked spatial variant")
+    ap.set_defaults(replay="jitter_sr.frag")
+    ap.add_argument("--update", action="append", choices=(*SHADERS, "jitter_rolling.frag"), default=[],
+                    help="regenerate headers from a named GLSL source")
+    check(**vars(ap.parse_args()))
