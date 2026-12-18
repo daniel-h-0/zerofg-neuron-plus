@@ -23,8 +23,8 @@ Read these before building from this source or relying on its measurements.
    - The layer of Zero 02, in the APK and in [integration/droiddeck/layer](../droiddeck/layer), predates this
      change. It switches the feature on in the application's structure instead of refusing, so Zero 02 does
      not fail this way.
-   - A fix is being worked on. It has not run on hardware. Which other games pass the structure like this has
-     not been surveyed.
+   - A fix is being worked on. As of 18 December, 22:40 UTC, no hardware result for it is on record. Which other
+     games pass the structure like this has not been surveyed.
 2. **The Pathogenic records do not qualify the jitter resolve.** In a check on 18 December, Pathogenic's
    picture did not move with the injected sample positions (`mode=spirv`, `require_depth=1`, `w_guard=1`).
    [PATHOGENIC.md](thor-npu/ideas/jitter_trial/suite/PATHOGENIC.md) stands for frame generation, pacing and
@@ -35,7 +35,7 @@ Read these before building from this source or relying on its measurements.
    That includes the faster symmetric-padding contexts described below.
 5. **Two proposals are not in this source.** One checks that the picture really moves with the injected
    positions before the resolve trusts them. The other lets the app capture the layer's log. Both exist as
-   local branches and have not run on hardware.
+   local branches. As of the same time neither has a hardware result on record.
 6. **The tree's own [README](thor-npu/ideas/jitter_trial/README.md) is a running lab summary**, written across
    several sessions. Where it disagrees with this note or with a measurement file under `suite/`, the
    measurement file is right. One known imprecision: its two "Live ... FG-NPU" table rows label the ×2, ×3 and
@@ -73,7 +73,11 @@ cp -r integration/droiddeck-dev/thor-npu/zerofg/bench/. bench/    # the 61 new f
 
 After both patches, 16 of the 18 files are identical to the workspace's copies. `bench/resident/adaptive/profile.sh`
 and `bench/resident/present/link/INLINE.md` keep this repository's path and wording where the two already
-differed. The result has not been built from this repository. The workspace builds it from its own tree.
+differed.
+
+Checked on that result: the repository's host tests, `bash check.sh`, pass with g++ 13 on Linux, all 26 checks
+at 720p and 1080p. Not done from this repository: the Android client, owner and Hexagon worker builds. The
+workspace makes those from its own tree, whose build scripts use different paths to the RPC helpers.
 
 ## What changed since Zero 02
 
@@ -114,17 +118,18 @@ Each item names the record that supports it. "Thor" means AYN Thor, Hexagon v73,
 These are replays and short game runs on one unit. The records state their own limits. None of them
 establishes 120 Hz play, display latency or thermal behaviour in general.
 
-### Checked off the device only
+### In the source, in no released build
 
 - **The Android front end is restructured**: typed settings, presets, per-game profiles, live status records and
-  one set of Kotlin sources for both hosts. [frontend.md](thor-npu/ideas/jitter_trial/suite/droiddeck/frontend/frontend.md)
+  one set of Kotlin sources for both hosts. Its tests run on the host. It has run on the Thor in local test
+  builds only. [frontend.md](thor-npu/ideas/jitter_trial/suite/droiddeck/frontend/frontend.md)
   and the tests in [suite/droiddeck/test](thor-npu/ideas/jitter_trial/suite/droiddeck/test). The three Kotlin files
   of Zero 02 (`ui/Phone.kt`, `ZeroLab.kt`, `ZeroPanel.kt`) are superseded by `core/`, `android/`, `phone/` and
   `lab/`.
 - **A self-contained GPU check**, `libzerogpucheck.so`, which runs Grid and ZeroFG offscreen on the stock
-  driver or a Turnip build and reports a result code.
+  driver or a Turnip build and reports a result code. Its offscreen test ran on the Thor with five drivers.
   [gpu/README.md](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/README.md)
-- **v81 builds** of both workers and both contexts. See known issue 4.
+- **v81 builds** of both workers and both contexts, cross-compiled only. See known issue 4.
 
 ### Experiments that stay out of the default path
 

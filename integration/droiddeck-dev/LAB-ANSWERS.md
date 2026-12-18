@@ -14,10 +14,12 @@ It was logged on 16 December from
 
 - the wall time of `zfn_generate` in the client, for one midpoint per pair
 - 1280 × 720, mode 70, four workers, corner 1, plain `zfn_open` (the worker keeps its VTCM for the session)
-- 20 timed calls after 4 warm-up calls
-- three input pictures: one Gloomwood frame and two copies of it shifted 8 and 16 pixels sideways
+- the timed calls follow 4 warm-up calls. The program times 20 unless told otherwise, and the log entry does
+  not give the count
+- three input pictures: one Gloomwood frame and two copies of it shifted 8 and 16 pixels sideways. The pairs
+  cycle through them, so every third pair goes from the 16-pixel copy back to the unshifted frame
 
-A pure sideways shift of a still picture is the easiest motion there is, so read this as the floor. The same
+A sideways shift of a still picture is about the easiest motion there is, so read this as the floor. The same
 run logged 4.983 ms (90th percentile 5.085 ms) at 1920 × 1080. Only the log line was kept. The program's
 raw output was not.
 
@@ -41,9 +43,13 @@ ZeroSR can use it in between.
 **To split a pair's cost on your phone:** the source in this folder adds an optional timing read,
 `zfn_last_timing` ([timing.h](thor-npu/zerofg/bench/resident/present/link/timing.h)). After a successful
 `zfn_generate` it returns the round trip, the owner's time and six stage times measured on the DSP: input,
-preparation, search, planning, drawing and flush. Build it with `bash build_inline.sh "$out" timing` from a tree
-with [engine-since-zero-02.patch](engine-since-zero-02.patch) applied, and build client, owner and worker from
-that same tree. The stage times exclude the VTCM acquisition and release. It has not been run on SM8850.
+preparation, search, planning, drawing and flush. The stage times exclude the VTCM acquisition and release.
+
+To get it, prepare the tree with the three steps under "Applying the engine patch" in the [README](README.md):
+the earlier patch, this folder's patch, then the new files, which include `timing.h` and `timing.hpp`. Then run
+`bash build_inline.sh "$out" timing` with the NDK, and build client, owner and worker from that same tree. The
+host tests pass on that tree. The NDK and Hexagon builds have not been made from this repository, and the
+timing read has not been run on SM8850.
 
 ## 2. Is there a supported way to feed frames that are not 16:9?
 
