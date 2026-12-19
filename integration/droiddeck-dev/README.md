@@ -1,7 +1,8 @@
 # DroidDeck Zero: development source, 18 December 2026
 
-*Status updated 19 December 2026, 10:42 UTC: vertical direction fix: built and host-tested on a local
-branch; not on a device, not pushed; device check planned (known issue 1). Since 10:27 UTC
+*Status updated 19 December 2026, 13:47 UTC: vertical direction fix: shown working on the Thor in one
+game (Gloomwood) at 13:44 UTC, on a local diagnostic build; not in this repository; a second game comes next
+(known issue 1). Since 10:27 UTC
 [LAB-ANSWERS.md](LAB-ANSWERS.md) says reconstruction stays first for now; since 03:25 UTC it replies to
 section 7 of the lab notes (the lab's v81 build runs on its SM8850; known issue 4 and
 [BUILDING.md](BUILDING.md) say so). Since 03:10 UTC known issues 1 and 5 carry a second Gloomwood run on the
@@ -85,11 +86,18 @@ Read these before building from this source or relying on its measurements.
      starting phases read that way, it inverts the vertical label for that game process (its check, its
      history and the reconstruction), logs `TAA probe FLIP-Y`, and then checks again against the corrected
      labels. The layer is unchanged. The setting `auto_flip_y=0` switches it off (default on).
-     - So far it is built and tested on a desktop host only: unit tests, a software-Vulkan run in which a
+     - On a desktop host it is built and tested with unit tests, a software-Vulkan run in which a
        synthetic picture with an inverted vertical flips once and then passes while a correct picture never
        flips, and a pixel test of the reconstruction with the mirrored jitter pattern.
-     - It has not run on a device and is not in this repository yet. A device check is planned, not
-       scheduled.
+     - **On the Thor, 19 December, 13:44 UTC: Gloomwood only, on a local diagnostic build.** At launch the
+       check found the picture moving opposite to the vertical label (gain 0.117 against the labels as
+       given, 0.873 against the labels with the vertical inverted), logged `TAA probe FLIP-Y`, and then
+       passed at a gain of 0.993, with locked draws rising. A reading of dumped pixels found the corrected
+       labels right in 22 of 22 readings. With the fix switched off (`auto_flip_y=0`) the check refused the
+       game as before (DEAD). With the layer's `flip_y=0` set by hand, the check left the labels alone and
+       the pixels read right in 20 of 20. No automatic skip was logged.
+     - Not shown: any other game. A second title, as a control, comes next. Until then the fix stays on its
+       local branch and is not in this repository.
      - It does not handle exchanged axes or a label that lags its picture, and with the GRID2X2 pattern a
        label two frames early looks the same to it as an inverted vertical. At the check's default level the
        frames before the flip are resolved with the uncorrected labels.
