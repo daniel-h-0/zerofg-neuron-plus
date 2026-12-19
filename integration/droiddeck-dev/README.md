@@ -1,11 +1,11 @@
 # DroidDeck Zero: development source, 18 December 2026
 
-*Status updated 19 December 2026, 03:10 UTC: known issues 1 and 5 carry a second Gloomwood run on the
-Thor. It found why the temporal resolve was still refused there: the layer picks the wrong vertical jitter
-direction in that game. Since 02:12 UTC the repository has a [licence](../../LICENSE.md), and
-[LAB-ANSWERS.md](LAB-ANSWERS.md) answers the three decisions of section 6 of the lab notes: the licence,
-other sizes and the shared motion record. Since 01:35 UTC [BUILDING.md](BUILDING.md) and a worker build
-script are new, and the same page has a reply to section 6. The exported source is unchanged.*
+*Status updated 19 December 2026, 03:25 UTC: [LAB-ANSWERS.md](LAB-ANSWERS.md) replies to section 7 of the
+lab notes (the lab's v81 build runs on its SM8850; known issue 4 and [BUILDING.md](BUILDING.md) say so),
+and its answers on other sizes and on the shared motion record say what was built and found since.
+Since 03:10 UTC known issues 1 and 5 carry a second Gloomwood run on the Thor: the layer picks the wrong
+vertical jitter direction in that game. Since 02:12 UTC the repository has a [licence](../../LICENSE.md).
+The exported source is unchanged.*
 
 This folder holds the DroidDeck integration as it stands in the development workspace, so that the work
 done since Zero 02 can be read and checked. **It matches no released APK.** The newest build is still
@@ -86,6 +86,9 @@ Read these before building from this source or relying on its measurements.
    machine. None has passed the checks a release needs.
 4. **v81 (SM8850) has not run on our side.** The v81 HTP contexts and HVX workers are cross-compiled only.
    That includes the faster symmetric-padding contexts described below.
+   The lab built the HVX workers from this source and ran them on an SM8850 on 19 December: both sizes
+   open and generate there (section 7 of its notes; [LAB-ANSWERS.md](LAB-ANSWERS.md) has our reply). The
+   HTP contexts have not run on v81 that we know of.
 5. **Two proposals are not in this source.** One checks that the picture really moves with the injected
    positions before the resolve trusts them. The other lets the app capture the layer's log. Both exist as
    local branches. The log capture ran on the Thor in both Gloomwood sessions of 18 December, and it is how the

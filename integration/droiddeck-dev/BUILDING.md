@@ -2,8 +2,10 @@
 
 This builds the Neuron+ inline client library (with and without the timing read), the two owners and the
 HVX workers for v81 and v73 from this folder's development source. It was run on 19 December 2026 on
-Ubuntu 24.04 x86-64 (WSL), from a fresh clone of this repository. **Nothing below has run on a device. The
-v81 binaries are built, never run by us.**
+Ubuntu 24.04 x86-64 (WSL), from a fresh clone of this repository. **Nothing below has run on a device of ours. The
+v81 binaries are built, never run by us.** The lab built the v81 set from this page at `3a3644c` and
+ran it on an SM8850 on 19 December (section 7 of its notes). It used the Hexagon SDK 6.4.0.1 for Windows
+and NDK 30.0.16248370; by its account only the tool names differ.
 
 ## What you need
 
@@ -81,7 +83,8 @@ Nothing is installed by these scripts, and the client reads no files. What the c
   `assets/zero/v81/workers/720|1080/libresident_skel.so`
   ([prepare.py](thor-npu/ideas/jitter_trial/suite/droiddeck/prepare.py)).
 - Whether an unprivileged process on an SM8850 phone may open an unsigned cDSP module has not been
-  checked by us.
+  checked by us. The lab reports that it may: a plain `adb shell` process without root, with
+  `ADSP_LIBRARY_PATH` set as above, opened both workers on a POCO F8 Ultra (section 7 of its notes).
 
 To exercise the timing read with the probe, as [INLINE.md](../../bench/resident/present/link/INLINE.md)
 describes: `probe720 OWNER FILE pair`, where `FILE` holds at least 17 consecutive, tightly packed RGBA8
@@ -103,6 +106,8 @@ Read in the code; not measured on v81.
   and 1051 to 1082).
 - The stage times come from `qurt_sysclock_get_hw_ticks()` (`rpc/tf_common.h`). INLINE.md gives 19,200
   ticks per millisecond for the current worker. That rate is the Thor's (v73); it has not been checked on v81.
+  In the lab's eight runs on v81 no pair's stage sum went above `owner_ns`. That does not contradict the
+  rate, and it does not prove it.
 
 ## What was checked on the host
 
@@ -136,5 +141,5 @@ Read in the code; not measured on v81.
 
 ## Not tested
 
-- Nothing here has run on a device. Everything on v81 is built, never run by us. The v73 binaries from
-  this build have not run on the Thor either.
+- Nothing here has run on a device of ours. Everything on v81 is built, never run by us; the lab's run is
+  in section 7 of its notes. The v73 binaries from this build have not run on the Thor either.

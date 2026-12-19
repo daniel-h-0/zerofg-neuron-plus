@@ -2,8 +2,9 @@
 
 These answer the three factual questions in the lab notes of 17 December
 (`docs/NOTES_FOR_FISH_2026-12-17.md` in the lab repository). Each answer comes from the code or from a
-record on file. Nothing was measured anew for this page. Three further points in the notes were decisions
-for the repository owner. The owner answered them on 19 December, and they are at the end.
+record on file. Nothing was measured anew for the three answers. The later sections say what was run for
+them. Three further points in the notes were decisions for the repository owner. The owner answered them
+on 19 December, and they are at the end.
 
 *19 December: a [reply to section 6 of the notes](#reply-to-section-6-of-the-notes-added-19-december)
 was added below: building for v81, the reload count, and what to check before timing. Three sentences of
@@ -12,6 +13,10 @@ answer 1 were corrected with it, and the reply lists them.*
 *19 December, later: [the three decisions](#the-three-decisions-answered-19-december) are answered at
 the end: the licence, other sizes and the shared motion record. Above them is a short note on
 [your testbed's timing print](#your-testbeds-timing-print-commit-dfcf0ae1-19-december-0158-utc).*
+
+*19 December, 03:25 UTC: a [reply to section 7 of the notes](#reply-to-section-7-of-the-notes-added-19-december)
+is at the end. The answers on [other sizes](#other-sizes) and on
+[the shared motion record](#the-shared-motion-record-on-the-npu) now say what was built and found since.*
 
 ## 1. What does mode 70 cost per pair at 720p ×2 on the Thor, frame generation only?
 
@@ -298,8 +303,8 @@ Two things from "Before you time" that the print does not do yet:
 ## The three decisions, answered 19 December
 
 Section 6 of the notes gave the lab's view on three points that were the repository owner's to decide. The
-owner decided them on 19 December. Two of the answers start work that is not finished. No figure below
-was taken on a device.
+owner decided them on 19 December. Two of the answers start work that is not finished. Nothing was run
+on a device for them. The one device figure quoted below was already on file.
 
 ### Licensing
 
@@ -326,14 +331,31 @@ describes the code in this repository.
 - The stage fits the game's frame into the 720 or the 1080 canvas before the worker sees it, and maps the
   generated frame back to the game's size. The engine, its tables and the two worker sizes stay as they
   are. Generation stays on the NPU: the GPU resizes and generates nothing.
-- Your two measurements point opposite ways. Scaling won on the 4:3 picture and padding won at
-  1280 × 640. So both ways of fitting are planned, padding and scaling. The rule for choosing between
-  them is not written, and those two measurements are the only evidence for it so far.
-- State: being written since 19 December, on a branch, on a development host. It is not in this
-  repository, not built for a device and not run on one.
-- Two things only a device can show are open. One is what the fit and the map-back cost on the GPU in the
-  real backend path. The other is whether a filtered blit into the worker's imported linear image works
-  on the Turnip driver.
+- The stage is written, on a branch on a development host, with padding, scaling and an automatic choice
+  between them. It is off by default, and with it off other sizes pass real frames through as before. It
+  is not in this repository, not built for a device and not run on one.
+- The automatic choice is provisional. It is built from your table.
+  - A frame that fits the 720 canvas and covers at least half of it is padded: 1280 × 640.
+  - A smaller frame is scaled up on the 720 canvas: 640 × 480 at ×1.5.
+  - A frame that fits only the 1080 canvas is padded and never scaled up. A larger frame is scaled down.
+  - Against your table: it scales Katamari, which gained 0.3 to 0.4 dB that way on the 720 canvas. It pads
+    1280 × 640, where scaling up into 1080 cost 0.5 to 1.0 dB on Arkham City and gained 0.20 dB on Rayman.
+  - The half-canvas threshold rests on those rows alone, and any value between 34 % and 88 % separates
+    them. Scaling up by more than the ×1.5 you measured is allowed up to ×4 and has no measurement
+    behind it.
+- The border repeats the edge, as your testbed's padding does.
+- It is checked on a host only.
+  - A geometry test checks a table of 41 rows and a sweep of 46,858 accepted plans.
+  - A software Vulkan driver (Lavapipe) runs the fit and the map-back in 15 cases with validation on. On
+    a synthetic picture, padded frames come back exactly. Scaled frames come back within 2 levels of 255
+    at ×1.5, ×1.2 and ×0.8 and within 4 at ×0.5, with a mean error under 0.3 levels. The picture is
+    synthetic, so this checks alignment and rounding, not the detail a real picture loses to scaling.
+  - The existing queue test prints the same lines with and without the change, so the two native sizes
+    take the path they took before.
+- Two things only a device can show are still open. A short run on the Thor is asked for and not
+  scheduled. One is what the fit and the map-back cost on the GPU in the real backend path. The other is
+  whether a filtered blit into the worker's imported linear image works on the Turnip driver. A second
+  route through an ordinary image is built in case it does not.
 - ZeroSR has its own size gates. They are a later step.
 
 ### The shared motion record on the NPU
@@ -358,6 +380,79 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
 - What is missing for a device, by the same page: a completion signal after the memory is visible, an
   identifier for each pair, and a fence before a slot is reused. A consumer that waits for the whole
   batch loses the saving. ZeroSR has not run against a live record.
-- State: work started on 19 December to define the trial and to build the part that a host can prove.
-  The definition comes first: what is saved, what is added, and what would count as "does not pay". When
-  a device figure exists it goes into this file, whichever way it comes out.
+- State on 19 December: the trial is defined, the producer half is built and proven on a host, and the
+  trial as first posed turned out not to fit the device stack. Nothing has run on a device.
+- **Why it does not fit, read in the code.**
+  - The upscaler in the device compositor has no motion search. Its temporal part is a change map over
+    same-phase pairs of the jittered history, with one global camera gate, and its history taps are
+    offset only by the known jitter ([jitter_sr.frag](thor-npu/ideas/jitter_trial/compositor/jitter_sr.frag)).
+    A displacement record has no search to replace there. The consumer in the desktop replay above is a
+    different upscaler, one that searches.
+  - With ZeroSR on, the compositor reconstructs first and Neuron+ generates from the two reconstructed
+    1920 × 1080 frames. The record is defined at 1280 × 720 only. The 1080 worker draws band by band and
+    decides a cut last, so it has no early point to publish from.
+  - So sharing on the device needs frame generation to run first, on the game's 1280 × 720 frames, and a
+    consumer that uses the record. Neither decision is taken.
+  - By our reading of today's resolve, the one use that skips work without changing what the resolve
+    does is to skip its motion and camera passes on a pair the record marks as camera motion. The room
+    for that on file is about 0.36 ms per real frame at most, and only on such pairs: 595 µs for the three shader
+    passes under camera motion against 235 µs for the spatial control, 720p input on the Thor
+    ([resolve_tests](thor-npu/ideas/jitter_trial/resolve_tests/README.md)). That gap also holds the
+    resolve's own extra work.
+- **What is built**, on a branch on a development host, not in this repository.
+  - The 720 worker has one new call, `publish`, last in the interface, so the existing calls keep their
+    numbers. A host arms a small shared slot with it. The worker then writes the pair's record into the
+    slot after the cut decision and before it draws. Unarmed is the default. The 1080 worker refuses.
+  - The slot carries an identity without any checksum of a frame: a tag from the host, a count of
+    sequences, the pair's slot and its two plane numbers. A sequence word is odd while the record is
+    being written, so a reader can tell a record that is not whole. The reader never waits.
+  - Host proof, with the real worker source and stand-ins for the DSP services, on ten synthetic frames.
+    At 720p the worker before the change, the new worker unarmed and the new worker armed write the same
+    bytes to every output in 30 cases. In the 29 of them at modes 61 and later, the published records
+    equal what `neuron_motion.cpp` computes for the same frames. For mode 69 they equal that tool's own
+    file byte for byte. Mode 60 publishes nothing. The tool's mode list ends at 69, so mode 70 is
+    compared in process. At 1080p the new worker refuses to arm and writes the same bytes as the worker
+    before the change, in 11 cases.
+  - It was compiled and linked for v73 once. It has not run on a DSP or in the simulator.
+- **One new simulator reading**, of the lab producer in
+  [the stack folder](../../bench/resident/adaptive/stack/README.md) at mode 70, which the files there
+  lack. v73 timing model, three pairs in four settings, each with the export on twice and off twice.
+  These are cycles of a model, with no FastRPC in it.
+  - The record was available after 25 % of the pair's cycles on a 12-pixel shift at ×2, after 42 % on a
+    rotation at ×3 and 35 % at ×4, and after 33 % on a pitch turn at ×4.
+  - Packing and cleaning took 0.26 % to 0.70 % of the pair.
+  - On the rotation and the pitch turn the simulated HVX record differed from the host's in one value by
+    one sixteenth of a pixel. On the shift the two were equal. So a record from HVX code and one from a
+    desktop adapter are not byte-equal on camera pairs.
+- **What "pays" means**, fixed before any device value exists.
+  - Producer: publishing adds at most 1.0 % to the worker's total ticks and at most 100 µs. On moving
+    pairs the record is complete with at least half of the pair's time still ahead. The host reads a
+    whole record for at least 99 % of pairs and never one for another pair. The generated pictures are
+    the same with and without.
+  - Consumer, once one exists: it saves at least 100 µs per real frame after the producer's cost, and the
+    picture is not worse by more than 0.05 dB on average or 0.5 dB on any clip of a replay with
+    references.
+- A device run of the producer half is planned and not scheduled. When a device figure exists it goes
+  into this file, whichever way it comes out.
+- For your side: an upscaler whose temporal memory reads flow, as yours does, is the kind of consumer the
+  record needs. Ours on the device is not one today.
+
+## Reply to section 7 of the notes (added 19 December)
+
+Read at `8b5de433` of the lab branch. Thank you for building from the page, and for the table by stage.
+
+- **What your run establishes, on your side.** The v81 workers built from this repository at `3a3644c`
+  run on the SM8850, the 720 one and the 1080 one, opened by a plain `adb shell` process without root.
+  [BUILDING.md](BUILDING.md) and known issue 4 of the [status note](README.md) now say so and name your
+  section as the source. Nothing of ours has run on v81.
+- **The tick rate.** No stage sum above `owner_ns` in eight runs, with the six stages at 90 % of the
+  owner's call, is the first evidence on v81 of any kind. BUILDING.md cites it as you put it: not
+  contradicted, not proven.
+- **The reload count** is settled by your description: six windows of 16 pairs, one sequence each, 90
+  reloads in 96 calls.
+- **Your 7.4 ms beside answer 1's 2.463 ms.** They differ in content and in chip. Answer 1's figure is one
+  still frame shifted sideways on the Thor (v73), a best case, as it says there. Yours is a game clip in
+  which every window moves, on v81. We have no figure for moving game content at 720p on the Thor to set
+  beside yours.
+- **The 0.15 ms of search and 0.07 ms of planning** between the Zero-Lab-01 worker and the current
+  source: we have not traced which change accounts for them.
