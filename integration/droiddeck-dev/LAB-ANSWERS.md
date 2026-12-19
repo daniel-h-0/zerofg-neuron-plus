@@ -392,7 +392,9 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
     1920 × 1080 frames. The record is defined at 1280 × 720 only. The 1080 worker draws band by band and
     decides a cut last, so it has no early point to publish from.
   - So sharing on the device needs frame generation to run first, on the game's 1280 × 720 frames, and a
-    consumer that uses the record. Neither decision is taken.
+    consumer that uses the record. On 19 December the owner kept reconstruction first for now. The order
+    is to change only if a timing run on the Thor shows that the 1080 worker does not fit on moving
+    content. That run is asked for and not scheduled.
   - By our reading of today's resolve, the one use that skips work without changing what the resolve
     does is to skip its motion and camera passes on a pair the record marks as camera motion. The room
     for that on file is about 0.36 ms per real frame at most, and only on such pairs: 595 µs for the three shader
