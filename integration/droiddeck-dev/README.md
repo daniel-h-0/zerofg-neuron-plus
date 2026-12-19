@@ -1,12 +1,13 @@
 # DroidDeck Zero: development source, 18 December 2026
 
-*Status updated 19 December 2026, 10:32 UTC: vertical direction fix: built and host-tested on a local
+*Status updated 19 December 2026, 10:42 UTC: vertical direction fix: built and host-tested on a local
 branch; not on a device, not pushed; device check planned (known issue 1). Since 10:27 UTC
 [LAB-ANSWERS.md](LAB-ANSWERS.md) says reconstruction stays first for now; since 03:25 UTC it replies to
 section 7 of the lab notes (the lab's v81 build runs on its SM8850; known issue 4 and
 [BUILDING.md](BUILDING.md) say so). Since 03:10 UTC known issues 1 and 5 carry a second Gloomwood run on the
 Thor: the layer picks the wrong vertical jitter direction in that game. Since 02:12 UTC the repository has
-a [licence](../../LICENSE.md). The exported source is unchanged.*
+a [licence](../../LICENSE.md). The exported source is unchanged except the tree's README, re-exported at 10:42 UTC (two timing rows
+relabelled, known issue 6).*
 
 This folder holds the DroidDeck integration as it stands in the development workspace, so that the work
 done since Zero 02 can be read and checked. **It matches no released APK.** The newest build is still
@@ -111,9 +112,9 @@ Read these before building from this source or relying on its measurements.
    describes. Its strict level, which holds the resolve until the check has passed, has not run on hardware.
 6. **The tree's own [README](thor-npu/ideas/jitter_trial/README.md) is a running lab summary**, written across
    several sessions. Where it disagrees with this note or with a measurement file under `suite/`, the
-   measurement file is right. One known imprecision: its two "Live ... FG-NPU" table rows label the ×2, ×3 and
-   ×4 times as mode 70. The logged run used mode 70 for ×2 and mode 69 for ×3 and ×4, on one still frame
-   shifted sideways. [LAB-ANSWERS.md](LAB-ANSWERS.md) has the details.
+   measurement file is right. Its two FG-NPU timing rows were labelled "Live" and mode 70 until 19 December;
+   since then they say what the log shows: bench runs on one still Gloomwood frame shifted sideways, mode 70
+   for ×2 and mode 69 for ×3 and ×4, not a game. [LAB-ANSWERS.md](LAB-ANSWERS.md) has the details.
 
 ## What is here
 

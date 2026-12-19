@@ -1,11 +1,11 @@
 {
- "workspace_commit": "c97a80ed1bea44823253585854f77bd32014048c",
- "tree_last_change": "93dc6ac25b3cc70460afeb2d8bad47f536c0df71 2026-12-18T01:24:51-05:00",
+ "workspace_commit": "bfadabe3f34f795a17bb6ab25a42e745fd642574",
+ "tree_last_change": "bfadabe3f34f795a17bb6ab25a42e745fd642574 2026-12-19T05:41:30-05:00",
  "engine_last_change": "5b6dd225d244e9689d02d62730f596043a03b161 2026-12-18T01:05:53-05:00",
  "engine_base_commit": "1eb4040b43118a7bfcc1c261d5da64081bed317f",
  "private_repo_main": "108f5eb4d5b600f1db8987aeb1991d358d178765",
  "files": {
-  "thor-npu/ideas/jitter_trial/README.md": "bff5ea115bea021010da62316e3bd1e86547167df91ea7e714f28d6151eaad5b",
+  "thor-npu/ideas/jitter_trial/README.md": "7359595d640978f7af93e84f7e1e2341a6f7af037fff6299bd89ccbe6c105913",
   "thor-npu/ideas/jitter_trial/build.ps1": "b1fdf4b208ed492593165cb97fc1c7a68188304aa835647b4f2ab57dd0cae2b6",
   "thor-npu/ideas/jitter_trial/compositor/droiddeck-c83d4bc-jitter-sr.patch": "871c8e8d69216bbcdbb5af73a155f33f6cfbeb762b18a0cb13945ea8f5e62fe9",
   "thor-npu/ideas/jitter_trial/compositor/framegen_neuron.cpp": "0dfcd22e87ced4e39f0e59f8a10400b5e45d6d1b4ab8ab17d0f24d0bed8e03d9",
@@ -445,5 +445,15 @@
  "written_by_hand": [
   "README.md",
   "LAB-ANSWERS.md"
- ]
+ ],
+ "refreshed": {
+  "date": "2026-12-19",
+  "from_workspace_commit": "c97a80ed1bea44823253585854f77bd32014048c",
+  "to_workspace_commit": "bfadabe3f34f795a17bb6ab25a42e745fd642574",
+  "files_changed": [
+   "thor-npu/ideas/jitter_trial/README.md"
+  ],
+  "why": "workspace main relabelled two Neuron+ timing rows as bench runs with their modes (bfadabe3); no other exported file differs between the two commits",
+  "engine_patch_rechecked": "made again against private main 8606f305 + integration/droiddeck/neuron.patch: byte-identical, applies without offset"
+ }
 }
