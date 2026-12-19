@@ -148,8 +148,8 @@ Two things the earlier text of this folder did not say:
   call. Its comment gives the reason: at 720p and 1080p the deepest motion paths need more than 16 KiB once
   non-scrolling 3D motion comes in. That was written for v73. Whether v81 needs it has not been tested.
 - **`ARCHS=v81 bash integration/droiddeck-dev/build_workers.sh build/workers`** builds the v81 workers from
-  the NDK and the Hexagon SDK alone. Before, the only scripts here with a v81 worker build also needed QAIRT
-  and the models.
+  the NDK and the Hexagon SDK alone. Before, the two scripts here that build the app's v81 workers
+  (`workers/compile.sh` and `phone/compile.sh`) also needed QAIRT and the models.
 
 The reason this folder's README gave for not having built from the repository, different paths to the RPC
 helpers, was not an obstacle: the four `tf_*` helper sources in `rpc/` differ from the workspace's in
