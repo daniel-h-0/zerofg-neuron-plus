@@ -1,7 +1,9 @@
 # DroidDeck Zero: development source, 18 December 2026
 
-*Status updated 19 December 2026, 00:38 UTC: known issues 1 and 5 now carry the result of the layer fix's
-first run on the Thor. The source in this folder is unchanged.*
+*Status updated 19 December 2026, 01:35 UTC: [BUILDING.md](BUILDING.md) and a worker build script are
+new, and [LAB-ANSWERS.md](LAB-ANSWERS.md) has a reply to section 6 of the lab notes. Since 00:38 UTC known
+issues 1 and 5 carry the result of the layer fix's first run on the Thor. The exported source is
+unchanged.*
 
 This folder holds the DroidDeck integration as it stands in the development workspace, so that the work
 done since Zero 02 can be read and checked. **It matches no released APK.** The newest build is still
@@ -9,7 +11,8 @@ done since Zero 02 can be read and checked. **It matches no released APK.** The 
 stays in [integration/droiddeck](../droiddeck/README.md), unchanged. This folder changes nothing in the
 repository's own engine sources (`bench/`, `rpc/`).
 
-[Answers to the lab questions of 17 December](LAB-ANSWERS.md) · [Where every file came from](EXPORT.json)
+[Answers to the lab notes](LAB-ANSWERS.md) · [Building the client, owners and workers](BUILDING.md) ·
+[Where every file came from](EXPORT.json)
 
 ## Known issues
 
@@ -70,6 +73,7 @@ Read these before building from this source or relying on its measurements.
 | [engine-since-zero-02.patch](engine-since-zero-02.patch) | The changes since Zero 02 to 18 engine files that this repository does have |
 | [zerofg-c9c8f14-clean-sync.patch](zerofg-c9c8f14-clean-sync.patch) | A small synchronization fix for the public ZeroFG source, described in [LAB-ANSWERS.md](LAB-ANSWERS.md) |
 | [EXPORT.json](EXPORT.json) | The workspace commit, the patch proof and a SHA-256 for every exported file |
+| [BUILDING.md](BUILDING.md), [build_workers.sh](build_workers.sh) | Written in this repository on 19 December, not exported: how to build the client, the owners and the v81 and v73 workers from a fresh clone |
 
 Paths below `thor-npu/` are the workspace's paths below `tools/thor-npu/`, kept so that most relative links and
 the scripts' own path logic still hold. Of 214 relative links in the Markdown files, 46 point at workspace
@@ -95,8 +99,15 @@ and `bench/resident/present/link/INLINE.md` keep this repository's path and word
 differed.
 
 Checked on that result: the repository's host tests, `bash check.sh`, pass with g++ 13 on Linux, all 26 checks
-at 720p and 1080p. Not done from this repository: the Android client, owner and Hexagon worker builds. The
-workspace makes those from its own tree, whose build scripts use different paths to the RPC helpers.
+at 720p and 1080p.
+
+Built from this repository on 19 December, on a Linux host only: the inline client (plain and with the
+timing read), both owners and the HVX workers for v73 and v81, with the Android NDK and the Hexagon SDK.
+[BUILDING.md](BUILDING.md) has the commands. Use `build_workers.sh` for the owners:
+`bench/resident/build.sh` leaves out the 128 KiB stack setting that the app's owners link. None of these
+binaries has run on a device. An earlier version of this paragraph named different paths to the RPC helpers
+as the obstacle to building here. That was wrong: the four `tf_*` helper sources in `rpc/` differ from the
+workspace's in comments only.
 
 ## What changed since Zero 02
 

@@ -5,6 +5,10 @@ These answer the three factual questions in the lab notes of 17 December
 record on file. Nothing was measured anew for this page. Three further points in the notes are decisions
 for the repository owner; they are listed at the end and not answered here.
 
+*19 December: a [reply to section 6 of the notes](#reply-to-section-6-of-the-notes-added-19-december)
+was added below: building for v81, the reload count, and what to check before timing. Three sentences of
+answer 1 were corrected with it, and the reply lists them.*
+
 ## 1. What does mode 70 cost per pair at 720p ×2 on the Thor, frame generation only?
 
 **One figure exists, and it is a best case: 2.463 ms median, 2.710 ms at the 90th percentile.**
@@ -13,7 +17,8 @@ It was logged on 16 December from
 [neuron_fg_bench.cpp](thor-npu/ideas/jitter_trial/neuron_fg/neuron_fg_bench.cpp). What it covers:
 
 - the wall time of `zfn_generate` in the client, for one midpoint per pair
-- 1280 × 720, mode 70, four workers, corner 1, plain `zfn_open` (the worker keeps its VTCM for the session)
+- 1280 × 720, mode 70, four workers, corner 1, plain `zfn_open` (the worker keeps its VTCM allocation for
+  the session and refills the pixels in it on every pair)
 - the timed calls follow 4 warm-up calls. The program times 20 unless told otherwise, and the log entry does
   not give the count
 - three input pictures: one Gloomwood frame and two copies of it shifted 8 and 16 pixels sideways. The pairs
@@ -35,8 +40,9 @@ ZeroSR running beside it and a 1080p worker, so they are not the figure you aske
 
 Your run and the 2.463 ms run made the same call with the same settings: plain `zfn_open`, 720p, mode 70,
 four workers, corner 1, one midpoint. They differ in content (96 pairs of game footage against a shifted
-still), in chip and in the worker binary. The Thor run did not log the worker's counters, so its reload
-count cannot be set beside your 90 in 96. The records in the table differ from both in a further way: they
+still), in chip and in the worker binary. The Thor run did not keep the worker's counter line. By the code
+it reloaded on every continuing pair, as yours did, so the reloads do not separate the two runs; the reply
+to section 6 below explains the count. The records in the table differ from both in a further way: they
 open with the per-pair cache policy (`ZFN_CACHE_PAIR`), which gives the VTCM back after every pair so that
 ZeroSR can use it in between.
 
@@ -48,8 +54,10 @@ preparation, search, planning, drawing and flush. The stage times exclude the VT
 To get it, prepare the tree with the three steps under "Applying the engine patch" in the [README](README.md):
 the earlier patch, this folder's patch, then the new files, which include `timing.h` and `timing.hpp`. Then run
 `bash build_inline.sh "$out" timing` with the NDK, and build client, owner and worker from that same tree. The
-host tests pass on that tree. The NDK and Hexagon builds have not been made from this repository, and the
-timing read has not been run on SM8850.
+host tests pass on that tree. Since 19 December the client, both owners and the v81 and v73 workers have
+also been built from this repository on a Linux host. [BUILDING.md](BUILDING.md) has the commands; build
+the owners with `build_workers.sh`. Nothing from that build has run on a device, and the timing read has
+not been run on SM8850.
 
 ## 2. Is there a supported way to feed frames that are not 16:9?
 
@@ -112,10 +120,166 @@ The same change for ZeroFG 1.3.0 at `1e4b887c`, which is what the DroidDeck buil
 [zerofg-1e4b887c-clean-sync.patch](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/zerofg-1e4b887c-clean-sync.patch).
 It has not been proposed to the public repository.
 
+## Reply to section 6 of the notes (added 19 December)
+
+This replies to section 6 of the lab notes as it stood at lab commit `66dbc881` (19 December, 01:11 UTC).
+Each statement is read from the code or taken from a record on file, and says which. Nothing here was run on
+a device, and nothing here is measured on SM8850.
+
+**The synchronization fix.** Thank you for taking it into the core, and for the check with synchronization
+validation: 10 hazard errors on the cleanup buffer's clear without it, none with it, identical output. That
+is a second confirmation, independent of the one above.
+
+### Building the workers and the client for v81
+
+[BUILDING.md](BUILDING.md) and [build_workers.sh](build_workers.sh) are new in this folder. On 19 December
+the v81 workers (720 and 1080), both owners and both clients (with and without the timing read) were built
+on a Linux host from a fresh clone of this repository, with Android NDK 30 and Hexagon SDK 6.4.0.2 and
+nothing else. Two separate builds, in two folders, gave byte-identical clients and owners. The workers were
+inspected (Hexagon ELF, flags `0x81`, soname set). A worker does not come out the same byte for byte twice,
+even from one tree, and it embeds the linker's command line with the build's own paths. **Built and
+inspected is all: none of these files has run on a device, v81 or v73.**
+
+Two things the earlier text of this folder did not say:
+
+- **Build the owners with `build_workers.sh`, not with `bench/resident/build.sh`.** The older script leaves
+  out [owner_stack_init.cpp](../droiddeck/workers/owner_stack_init.cpp), which the app's owners link. It
+  raises the stack of the FastRPC thread on the DSP from the 16 KiB default to 128 KiB before the first
+  call. Its comment gives the reason: at 720p and 1080p the deepest motion paths need more than 16 KiB once
+  non-scrolling 3D motion comes in. That was written for v73. Whether v81 needs it has not been tested.
+- **`ARCHS=v81 bash integration/droiddeck-dev/build_workers.sh build/workers`** builds the v81 workers from
+  the NDK and the Hexagon SDK alone. Before, the only scripts here with a v81 worker build also needed QAIRT
+  and the models.
+
+The reason this folder's README gave for not having built from the repository, different paths to the RPC
+helpers, was not an obstacle: the four `tf_*` helper sources in `rpc/` differ from the workspace's in
+comments only. The README now says what was built.
+
+### Why 90 reloads in 96 calls
+
+**Your count is the one the code produces for a plain `zfn_open` at 720p, on any chip. It says nothing about
+v81.** All of this is read in the code.
+
+- At 720p a plain `zfn_open` asks the worker for cache layout 3
+  ([inline.cpp](../../bench/resident/present/link/inline.cpp), line 36). The worker then holds both full
+  source frames and two small motion images in VTCM for the whole session.
+- With that layout the worker does not rely on the local pixels from one call to the next. On every pair that
+  continues a sequence it copies the previous real frame, 3,686,400 bytes, from the shared buffer into VTCM
+  again and adds 1 to `reloads` ([worker.cpp](../../bench/resident/worker.cpp), lines 190 to 193; the copy is
+  in [engine.h](../../bench/resident/engine.h), lines 132 to 143). It checks nothing before doing so.
+- The check that could notice lost local memory runs only under an experimental layout that no `zfn_open`
+  call can ask for. `losses` counts only there, so `losses=0` carries no information about your phone.
+- So `reloads` = calls − sequence starts. A sequence starts on the first call, after `zfn_reset`, and whenever
+  A is not the previous B (same slot and ID; in a clocked session the same timestamp too).
+- 96 calls and 90 reloads are 6 sequence starts. Your notes say a new window calls `zfn_reset`. Six windows
+  of 16 pairs would give exactly that. Was that the layout of the Spider-Man 2 run?
+- Our 2.463 ms figure on the Thor came from the same plain open with continuous pairs
+  ([neuron_fg_bench.cpp](thor-npu/ideas/jitter_trial/neuron_fg/neuron_fg_bench.cpp)). By the code it
+  reloaded on every timed pair too. Its counter line was not kept, so this is derived, not read from a log.
+  The reloads therefore do not separate your run from ours.
+
+**The per-pair cache policy would not have avoided them.** `ZFN_CACHE_PAIR` comes with
+[neuron.patch](../droiddeck/neuron.patch). The `bench/` sources on `main`, from which your notes say
+`libzfn.so` was built, do not have it. With it the worker takes VTCM at the start of each call, asks for the same layout 3, refills both
+frames, and gives VTCM back at the end, so that ZeroSR can use VTCM between pairs. The counter stays
+calls − sequence starts, and each call pays one VTCM acquisition and one release on top.
+
+**No open call keeps the pixels in VTCM and skips the copy.** `ZFN_CACHE_LEVELS` and `ZFN_CACHE_DIRECT` read
+`reloads=0` because they keep no full-resolution pixels in VTCM at all. Search and drawing then read the
+frames from the shared buffers. That is a different memory path, not the same work minus a copy, and we
+have no 720p timing for either. Our only comparisons of that kind are at 1080p on the Thor, where the layout
+is different. There the final local-memory path was faster than its direct-memory baseline in all 24 matched
+cases.
+
+**What a reload costs.** Measured on the Thor only (v73, 720p, layout 3): the whole preparation stage, of which the reload is one part, took about 0.36 to 0.37 ms a pair.
+
+- That is the range of 41 group medians in our timing summaries of 13 and 14 December: 1,514 rows in 16
+  files (one run can appear in more than one file), modes 29 to 55, the replay harness and not `zfn_open`
+  sessions.
+- The reload alone was never timed.
+- For SM8850 nothing is measured.
+
+From your own two counters, `service_ns` is 98 % of `total_ns` (8.99 of 9.16 ms a call). `service_ns` is
+the owner's clock around its FastRPC call to the worker, so the time is inside that call and not in the link
+between client and owner. Those counters do not split it further. The stage times do.
+
+One more point on the comparison in your notes: the 6.07 and 9.43 ms in PATHOGENIC.md are from the 1080p
+worker (a 1280 × 720 scene resolved to 1920 × 1080), running beside ZeroSR in a game. They are not a 720p
+plain-open figure.
+
+### Before you time
+
+Everything in this list is read from the source. None of it is measured on SM8850.
+
+1. **Open with plain `zfn_open`, as your first run did.** `ZFN_CACHE_DEFAULT` is the same request. Do not use
+   `ZFN_CACHE_PAIR` for frame generation alone: it keeps every reload and adds a VTCM acquisition and a
+   release to each call, and the stage times leave those two out. The probe's `pair` mode described in
+   INLINE.md opens with `ZFN_CACHE_PAIR`, so for frame generation alone time from your own harness.
+2. **Make each window one sequence.** A is the previous B, with the same slot and ID. Call `zfn_reset` only
+   between windows. The first pair of a window has no reload. It loads both frames instead, so its
+   preparation stage is different work. Report first pairs apart from the rest.
+3. **Check the counter line at close.** For N calls in W windows it reads
+   `local calls=N reloads=N−W losses=0`. Fewer reloads means a sequence broke inside a window.
+4. **Workers and corner.** DroidDeck opens with mode 70, 4 workers and corner 1 unless its config file
+   changes them. By your notes the first run used the same. Corner 1 asks for TURBO, 2 for NOM_PLUS, 3 for
+   NOM. Client, owner and worker refuse every corner outside 1 to 3, so TURBO is the highest an open accepts.
+5. **The clock vote is the worker's.** It votes once, at open, when the buffers are attached: HVX on, DCVS
+   off, core and bus held at the corner, sleep off, 40 µs latency. It drops the vote at close. The host side
+   asks for nothing about clocks or latency, and does not need to: by the code, an open that succeeded had
+   both power calls return success. That holds for your first run too, whatever the shell process asked for.
+6. **A refused vote fails the open.** If either power call returns an error, the owner prints
+   `owner failed: attach rc=<code>` and `zfn_open` returns `ZFN_FAILED`. The line goes to the owner's stderr
+   only, so keep that stream. The same line covers every other failure while the buffers are attached. An
+   accepted vote prints nothing, and nothing in this path reads back the clock the DSP then runs at. The
+   `HTP performance power vote refused` line belongs to the ZeroSR daemon (`zsr_npud`). Neuron+ has no line
+   like it.
+7. **The timing read.** Call `zfn_last_timing` after each successful `zfn_generate`, on the same thread,
+   before the next call or `zfn_reset`.
+
+   | Field | What it covers |
+   |---|---|
+   | `round_trip_ns` | Client send to completion |
+   | `owner_ns` | The owner's FastRPC call. It is part of `round_trip_ns` |
+   | `input_ticks` | Cache invalidation of the incoming frame. Both frames on a first pair |
+   | `prepare_ticks` | The reload on a continuing pair, the copy of B with its luma reduction, the small motion images, and a full-frame comparison when the worker suspects the two frames are the same |
+   | `search_ticks` | The block search and the decisions made on its result |
+   | `plan_ticks` | Refinement and planning |
+   | `draw_ticks` | Drawing the output |
+   | `flush_ticks` | Cache flush of the output |
+   | `cut` | 1 when the worker judged a scene cut |
+
+   Two stages depend on content. The block search runs only for a pair the worker classes as motion and has
+   not fitted as a whole (`sheets.active`, `projected` or `scroll.active` in `adaptive/pipeline.h`). The
+   refinement runs only for such a pair, and not on a cut. Keep still pairs and cut pairs apart from moving
+   ones.
+8. **What the timing read leaves out.**
+   - FastRPC transport and dispatch. That is `owner_ns` minus the six stages.
+   - Everything done at open: the vote, the VTCM acquisition, the worker threads, the buffer mapping.
+   - Any wait on your side before the call.
+   - Time per worker. Each stage is wall time across the pool.
+   - A sample, in three cases: before the first completed call, after `zfn_reset`, and after a split
+     delivery (a progressive session).
+   - A tick unit checked on your chip. The source assumes a 19.2 MHz counter, 19,200 ticks a millisecond.
+     The six stages run inside the owner's call, so their sum cannot exceed `owner_ns`: a sum above it means
+     the unit is wrong, and a sum far below it does not settle the unit. On the Thor, in the replay client
+     and at that unit, a row's six stage medians add up to a median 93 % of its median call time over the
+     same 1,514 rows, 0.27 ms less than the call.
+
+### Changed in answer 1 above
+
+- "the worker keeps its VTCM for the session" now says that the allocation is kept and the pixels are
+  refilled on every pair.
+- "its reload count cannot be set beside your 90 in 96" is replaced. The count follows from the code.
+- The last paragraph now says what has been built from this repository, and names `build_workers.sh` for
+  the owners.
+
 ## Open decisions, not answered here
 
-These wait for the repository owner:
+These wait for the repository owner. Section 6 of the notes gives the lab's view on each. It is noted here
+and not answered:
 
-- a shared motion record between the two projects (`motion_pair.h`)
-- how inputs of any size should be supported: padding in the host, or more worker sizes
-- licensing of both kits
+- a shared motion record between the two projects (`motion_pair.h`). The notes report a trial on the GPU
+  side with the frame generator's own dense flow, and ask to see an NPU result if one is made
+- how inputs of any size should be supported: padding in the host, or more worker sizes. The notes put it
+  as a matter of compatibility for hosts, and leave the route open
+- licensing of both kits. The notes suggest ZeroFG's dual licence, Apache-2.0 OR GPL-2.0-or-later
