@@ -393,7 +393,7 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
     decides a cut last, so it has no early point to publish from.
   - So sharing on the device needs frame generation to run first, on the game's 1280 × 720 frames, and a
     consumer that uses the record. On 19 December the owner kept reconstruction first for now. The order
-    is to change only if a timing run on the Thor shows that the 1080 worker does not fit on moving
+    is to be looked at again if a timing run on the Thor shows that the 1080 worker does not fit on moving
     content. That run is asked for and not scheduled.
   - By our reading of today's resolve, the one use that skips work without changing what the resolve
     does is to skip its motion and camera passes on a pair the record marks as camera motion. The room

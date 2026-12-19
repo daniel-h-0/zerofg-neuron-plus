@@ -1,11 +1,12 @@
 # DroidDeck Zero: development source, 18 December 2026
 
-*Status updated 19 December 2026, 03:25 UTC: [LAB-ANSWERS.md](LAB-ANSWERS.md) replies to section 7 of the
-lab notes (the lab's v81 build runs on its SM8850; known issue 4 and [BUILDING.md](BUILDING.md) say so),
-and its answers on other sizes and on the shared motion record say what was built and found since.
-Since 03:10 UTC known issues 1 and 5 carry a second Gloomwood run on the Thor: the layer picks the wrong
-vertical jitter direction in that game. Since 02:12 UTC the repository has a [licence](../../LICENSE.md).
-The exported source is unchanged.*
+*Status updated 19 December 2026, 10:32 UTC: vertical direction fix: built and host-tested on a local
+branch; not on a device, not pushed; device check planned (known issue 1). Since 10:27 UTC
+[LAB-ANSWERS.md](LAB-ANSWERS.md) says reconstruction stays first for now; since 03:25 UTC it replies to
+section 7 of the lab notes (the lab's v81 build runs on its SM8850; known issue 4 and
+[BUILDING.md](BUILDING.md) say so). Since 03:10 UTC known issues 1 and 5 carry a second Gloomwood run on the
+Thor: the layer picks the wrong vertical jitter direction in that game. Since 02:12 UTC the repository has
+a [licence](../../LICENSE.md). The exported source is unchanged.*
 
 This folder holds the DroidDeck integration as it stands in the development workspace, so that the work
 done since Zero 02 can be read and checked. **It matches no released APK.** The newest build is still
@@ -74,11 +75,23 @@ Read these before building from this source or relying on its measurements.
        stores its scene has not been read, in the game or in its translation layer.
    - **Where the code stands.** The layer fix is on a local branch and is not in this folder's source, which
      still refuses as described at the top of this issue. Which other games pass the structure like this has
-     not been surveyed. Nothing is built for the direction. The design note is that the compositor has the
-     pixels and could measure the vertical direction itself, where the layer can only guess it from a
-     viewport. The layer in this folder infers `flip_y=auto` by the same lines as the build that ran, and
-     `flip_y=0` or `flip_y=1` in its settings sets the direction by hand (see the tree's
-     [README](thor-npu/ideas/jitter_trial/README.md)).
+     not been surveyed. The compositor has the pixels and can measure the vertical direction itself, where
+     the layer can only guess it from a viewport; that is the fix in progress below. The layer in this
+     folder infers `flip_y=auto` by the same lines as the build that ran, and `flip_y=0` or `flip_y=1` in
+     its settings sets the direction by hand (see the tree's [README](thor-npu/ideas/jitter_trial/README.md)).
+   - **Fix in progress (compositor only, 2026-12-19).** The compositor's own jitter check now also tests
+     whether the picture moves opposite to the vertical label. When four of its windows covering all four
+     starting phases read that way, it inverts the vertical label for that game process (its check, its
+     history and the reconstruction), logs `TAA probe FLIP-Y`, and then checks again against the corrected
+     labels. The layer is unchanged. The setting `auto_flip_y=0` switches it off (default on).
+     - So far it is built and tested on a desktop host only: unit tests, a software-Vulkan run in which a
+       synthetic picture with an inverted vertical flips once and then passes while a correct picture never
+       flips, and a pixel test of the reconstruction with the mirrored jitter pattern.
+     - It has not run on a device and is not in this repository yet. A device check is planned, not
+       scheduled.
+     - It does not handle exchanged axes or a label that lags its picture, and with the GRID2X2 pattern a
+       label two frames early looks the same to it as an inverted vertical. At the check's default level the
+       frames before the flip are resolved with the uncorrected labels.
 2. **The Pathogenic records do not qualify the jitter resolve.** In a check on 18 December, Pathogenic's
    picture did not move with the injected sample positions (`mode=spirv`, `require_depth=1`, `w_guard=1`).
    [PATHOGENIC.md](thor-npu/ideas/jitter_trial/suite/PATHOGENIC.md) stands for frame generation, pacing and
