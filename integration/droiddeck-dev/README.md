@@ -55,9 +55,10 @@ Read these before building from this source or relying on its measurements.
        the change (`TAA probe PASS`, gain 1.021). The counter of frames with a full jitter history then rose
        by 2700 over the 2700 frames of the next 90 s.
      - With the launch settings back, the check refused again within 4 s and that counter stopped.
-     - Frames dumped in both states say the same. With the layer's choice the picture moves as labelled
-       sideways and opposite to its labels vertically. With `flip_y=0` it moves as labelled both ways, at
-       0.99 of the labelled size, with no lag, to under 0.01 px.
+     - Frames dumped in both states agree with that, though the analyser of record formally refuses them
+       because the title scene has moving parts (see the next point). With the layer's choice the picture
+       moves as labelled sideways and opposite to its labels vertically. With `flip_y=0` it moves as
+       labelled both ways, at 0.99 of the labelled size, with no lag, to under 0.01 px.
    - **How far that reading goes.**
      - The run's plan fixed a rule for the dumped frames in advance, and that rule needs a still scene. Parts
        of the title scene move, so by the plan's own rule the frames name no direction. The fit above comes
