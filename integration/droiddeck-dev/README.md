@@ -1,5 +1,8 @@
 # DroidDeck Zero: development source, 18 December 2026
 
+*Status updated 19 December 2026, 00:38 UTC: known issues 1 and 5 now carry the result of the layer fix's
+first run on the Thor. The source in this folder is unchanged.*
+
 This folder holds the DroidDeck integration as it stands in the development workspace, so that the work
 done since Zero 02 can be read and checked. **It matches no released APK.** The newest build is still
 [Zero 02](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02), and its matching source
@@ -23,8 +26,22 @@ Read these before building from this source or relying on its measurements.
    - The layer of Zero 02, in the APK and in [integration/droiddeck/layer](../droiddeck/layer), predates this
      change. It switches the feature on in the application's structure instead of refusing, so Zero 02 does
      not fail this way.
-   - A fix is being worked on. As of 18 December, 22:40 UTC, no hardware result for it is on record. Which other
-     games pass the structure like this has not been surveyed.
+   - **A fix ran on the Thor on 18 December, 23:28 to 23:42 UTC, and it works at the layer.** It creates the
+     device from a private copy of the feature list with the feature switched on, and leaves the application's
+     structure untouched. In Gloomwood, both Vulkan devices of the game then logged `ACTIVE mode=spirv`, where
+     the unfixed layer had logged `OFF` twice. The layer jittered the 3D title scene, about 297 draws
+     a frame.
+   - **Behind it a second stop appeared, and it is open.** About a minute and a half after the game started,
+     the compositor's own check (the TAA probe in
+     [jitter_sr_hook.h](thor-npu/ideas/jitter_trial/compositor/jitter_sr_hook.h)) measured a shift gain of
+     0.333, logged `TAA probe AUTO-SKIP` and switched the layer off for that process.
+     80 frames had a full jitter history by then, and none after. The same game had passed this check by
+     17 December with older builds, at gains of 1.033 and 0.651. Whether the jitter reaches the picture at a
+     third of its size, or the check is given frames and labels that do not belong together, is not known.
+     The device measurement that would settle it has not been run.
+   - So the fix is proven at the layer and not at the picture. It is on a local branch and is not in this
+     folder's source, which still refuses as described above. Which other games pass the structure like this
+     has not been surveyed.
 2. **The Pathogenic records do not qualify the jitter resolve.** In a check on 18 December, Pathogenic's
    picture did not move with the injected sample positions (`mode=spirv`, `require_depth=1`, `w_guard=1`).
    [PATHOGENIC.md](thor-npu/ideas/jitter_trial/suite/PATHOGENIC.md) stands for frame generation, pacing and
@@ -35,7 +52,9 @@ Read these before building from this source or relying on its measurements.
    That includes the faster symmetric-padding contexts described below.
 5. **Two proposals are not in this source.** One checks that the picture really moves with the injected
    positions before the resolve trusts them. The other lets the app capture the layer's log. Both exist as
-   local branches. As of the same time neither has a hardware result on record.
+   local branches. The log capture ran on the Thor in both Gloomwood sessions of 18 December, and it is how the
+   refusal in issue 1 was found. The new levels of the position check have not run on hardware: neither
+   session got that far.
 6. **The tree's own [README](thor-npu/ideas/jitter_trial/README.md) is a running lab summary**, written across
    several sessions. Where it disagrees with this note or with a measurement file under `suite/`, the
    measurement file is right. One known imprecision: its two "Live ... FG-NPU" table rows label the ×2, ×3 and
