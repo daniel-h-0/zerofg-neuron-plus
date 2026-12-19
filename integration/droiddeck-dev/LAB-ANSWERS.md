@@ -348,7 +348,8 @@ describes the code in this repository.
     them. Scaling up by more than the ×1.5 you measured is allowed up to ×4 and has no measurement
     behind it.
 - The border repeats the edge, as your testbed's padding does.
-- It is checked on a host only.
+- It is checked on a host, and since 19 December once on the Thor (the last point of this answer). On the
+  host:
   - A geometry test checks a table of 41 rows and a sweep of 46,858 accepted plans.
   - A software Vulkan driver (Lavapipe) runs the fit and the map-back in 15 cases with validation on. On
     a synthetic picture, padded frames come back exactly. Scaled frames come back within 2 levels of 255
@@ -361,9 +362,9 @@ describes the code in this repository.
   second route through an ordinary image is built in case it does not.
 - **On the Thor, 19 December, 17:28 to 17:59 UTC**, in Gloomwood, on a local diagnostic build that is not
   shared. DroidDeck's game size was set to 1280 × 720, 1280 × 640 and 640 × 480 in turn.
-  - The second route, through an ordinary image, worked at both new sizes. Every pixel of the worker's
-    input was filled: 819,200 of 819,200 at 1280 × 640 (padded) and 691,200 of 691,200 at 640 × 480
-    (scaled). The border was intact, and 120 pairs ran.
+  - The second route, through an ordinary image, worked at both new sizes. Every pixel of the game's
+    picture in the worker's input was non-black: 819,200 of 819,200 at 1280 × 640 (padded) and 691,200 of
+    691,200 at 640 × 480 (scaled ×1.5 to 960 × 720). The edge fill around it was intact, and 120 pairs ran.
   - Its GPU cost, against 1280 × 720 with the fit off (168 µs to bring the frame in, 80 µs to bring the
     generated frame back): +53 µs and +45 µs at 1280 × 640, and −1 µs and +24 µs at 640 × 480.
   - The direct route, the filtered blit into the imported linear image, is not judged. At both sizes its
@@ -433,7 +434,8 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
     file byte for byte. Mode 60 publishes nothing. The tool's mode list ends at 69, so mode 70 is
     compared in process. At 1080p the new worker refuses to arm and writes the same bytes as the worker
     before the change, in 11 cases.
-  - It was compiled and linked for v73 once. It has not run on a DSP or in the simulator.
+  - It was compiled and linked for v73 on a development host. On 19 December a build of it ran on the Thor's
+    DSP (the last point of this answer). It has not run in the simulator.
 - **One new simulator reading**, of the lab producer in
   [the stack folder](../../bench/resident/adaptive/stack/README.md) at mode 70, which the files there
   lack. v73 timing model, three pairs in four settings, each with the export on twice and off twice.
