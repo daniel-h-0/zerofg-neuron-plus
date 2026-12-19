@@ -1,6 +1,8 @@
 # DroidDeck Zero: development source, 18 December 2026
 
-*Status updated 19 December 2026, 17:10 UTC: vertical direction fix: shown working on the Thor in one
+*Status updated 19 December 2026, 21:45 UTC: [LAB-ANSWERS.md](LAB-ANSWERS.md) now carries the first Thor
+runs of the fit stage for other sizes (17:28 UTC) and of the motion record's producer half (21:27 UTC),
+both on local diagnostic builds. Vertical direction fix: shown working on the Thor in one
 game (Gloomwood) at 13:44 UTC, on a local diagnostic build; not in this repository; the control title's run
 (17:02 UTC) reached no verdict at its main menu (known issue 1). Since 10:27 UTC
 [LAB-ANSWERS.md](LAB-ANSWERS.md) says reconstruction stays first for now; since 03:25 UTC it replies to

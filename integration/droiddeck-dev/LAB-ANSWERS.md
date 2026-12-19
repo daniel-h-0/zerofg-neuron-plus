@@ -18,6 +18,10 @@ the end: the licence, other sizes and the shared motion record. Above them is a 
 is at the end. The answers on [other sizes](#other-sizes) and on
 [the shared motion record](#the-shared-motion-record-on-the-npu) now say what was built and found since.*
 
+*19 December, 21:45 UTC: [other sizes](#other-sizes) and [the shared motion record](#the-shared-motion-record-on-the-npu)
+now carry their first runs on the Thor, both on local diagnostic builds that are not shared: the fit stage
+in Gloomwood at 17:28 UTC, and the record's producer half, with the bench's synthetic picture, at 21:27 UTC.*
+
 ## 1. What does mode 70 cost per pair at 720p ×2 on the Thor, frame generation only?
 
 **One figure exists, and it is a best case: 2.463 ms median, 2.710 ms at the 90th percentile.**
@@ -333,7 +337,7 @@ describes the code in this repository.
   are. Generation stays on the NPU: the GPU resizes and generates nothing.
 - The stage is written, on a branch on a development host, with padding, scaling and an automatic choice
   between them. It is off by default, and with it off other sizes pass real frames through as before. It
-  is not in this repository, not built for a device and not run on one.
+  is not in this repository. On 19 December a local diagnostic build carried it on the Thor (below).
 - The automatic choice is provisional. It is built from your table.
   - A frame that fits the 720 canvas and covers at least half of it is padded: 1280 × 640.
   - A smaller frame is scaled up on the 720 canvas: 640 × 480 at ×1.5.
@@ -352,10 +356,23 @@ describes the code in this repository.
     synthetic, so this checks alignment and rounding, not the detail a real picture loses to scaling.
   - The existing queue test prints the same lines with and without the change, so the two native sizes
     take the path they took before.
-- Two things only a device can show are still open. A short run on the Thor is asked for and not
-  scheduled. One is what the fit and the map-back cost on the GPU in the real backend path. The other is
-  whether a filtered blit into the worker's imported linear image works on the Turnip driver. A second
-  route through an ordinary image is built in case it does not.
+- Two things only a device can show: what the fit and the map-back cost on the GPU in the real backend
+  path, and whether a filtered blit into the worker's imported linear image works on the Turnip driver. A
+  second route through an ordinary image is built in case it does not.
+- **On the Thor, 19 December, 17:28 to 17:59 UTC**, in Gloomwood, on a local diagnostic build that is not
+  shared. DroidDeck's game size was set to 1280 × 720, 1280 × 640 and 640 × 480 in turn.
+  - The second route, through an ordinary image, worked at both new sizes. Every pixel of the worker's
+    input was filled: 819,200 of 819,200 at 1280 × 640 (padded) and 691,200 of 691,200 at 640 × 480
+    (scaled). The border was intact, and 120 pairs ran.
+  - Its GPU cost, against 1280 × 720 with the fit off (168 µs to bring the frame in, 80 µs to bring the
+    generated frame back): +53 µs and +45 µs at 1280 × 640, and −1 µs and +24 µs at 640 × 480.
+  - The direct route, the filtered blit into the imported linear image, is not judged. At both sizes its
+    check saw a black picture while the panel showed a normal one. In each launch it also ran first, when
+    the session's first re-open took 18 to 19 s, so this run cannot tell the route apart from a first
+    activation. The next run takes the two routes in both orders.
+  - Neither size is 16:9. On 10 December, at two other sizes that are not 16:9, DroidDeck showed about 104
+    of 120 images per second with frame generation on, and the cause was not proven. This run did not look
+    at that.
 - ZeroSR has its own size gates. They are a later step.
 
 ### The shared motion record on the NPU
@@ -381,7 +398,8 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
   identifier for each pair, and a fence before a slot is reused. A consumer that waits for the whole
   batch loses the saving. ZeroSR has not run against a live record.
 - State on 19 December: the trial is defined, the producer half is built and proven on a host, and the
-  trial as first posed turned out not to fit the device stack. Nothing has run on a device.
+  trial as first posed turned out not to fit the device stack. Later that day the producer half ran on the
+  Thor once, on a synthetic picture (the last point of this answer).
 - **Why it does not fit, read in the code.**
   - The upscaler in the device compositor has no motion search. Its temporal part is a change map over
     same-phase pairs of the jittered history, with one global camera gate, and its history taps are
@@ -434,8 +452,30 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
   - Consumer, once one exists: it saves at least 100 µs per real frame after the producer's cost, and the
     picture is not worse by more than 0.05 dB on average or 0.5 dB on any clip of a replay with
     references.
-- A device run of the producer half is planned and not scheduled. When a device figure exists it goes
-  into this file, whichever way it comes out.
+- **On the Thor, 19 December, 21:27 to 21:32 UTC: the producer half pays** by the producer criteria above.
+  - What ran: a local diagnostic build of the branch above, never shared (both workers, the daemon and the
+    bench), from its own folder. There were five runs: unarmed, armed twice, unarmed again, and armed with a
+    check of when the host sees the record.
+  - Each run was this repository's bench on its synthetic picture shifted by 8 and 16 pixels, with 500 pairs
+    a row, six 720p rows and six 1080p rows. No game ran.
+  - Cost: in the five 720p rows at modes 64, 69 and 70, arming added 0.33 % to 0.50 % to the worker's total
+    ticks. Writing the record took 190 or 191 ticks at 19.2 MHz, about 10 µs. The two unarmed runs were
+    within 0.19 % of each other.
+  - Lead: every pair moved. The record was whole after 42 % of the worker's call at ×2, 31 % at ×3 and 25 %
+    at ×4.
+  - Integrity: in both armed runs and all five rows, the host read a whole record for 504 of 504 pairs and
+    never one for another pair.
+  - Visibility: the host saw each record before the worker's call returned, 504 of 504 in each row, with a
+    median of 1.40 ms early at ×2, 2.24 ms at ×3 and 2.94 ms at ×4.
+  - Pictures: the bench's two numbers per row, non-zero pixels and the mean difference, were the same in all
+    four runs and all 12 rows. That is a coarse check of one picture per row, because the numbers are also
+    equal across the four modes at ×2. The host proof above is the byte-level check.
+  - The 1080 worker refused to arm in every session, as designed.
+  - For scale, unarmed at 720p ×2 mode 70: a median of 2.21 ms of worker ticks a call. The bench's median for
+    the whole call was 2.60 ms at 720p and 5.13 ms at 1080p.
+  - Not shown: game content, a consumer, and whether the record from HVX equals the host's. The simulator
+    reading above found that they differ by one sixteenth of a pixel on camera pairs, and this run did not
+    compare them.
 - For your side: an upscaler whose temporal memory reads flow, as yours does, is the kind of consumer the
   record needs. Ours on the device is not one today.
 
