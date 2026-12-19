@@ -185,4 +185,4 @@ For visual defects, include the input pair, mode and failing phase. For performa
 
 **Documentation artwork.** Edit the [SVG figures](docs/figures/) and [tile chart](docs/skyline.svg) directly. Keep image-generator output and rendered previews out of the repository. For measurements, include the inputs and settings so another contributor can check the figure.
 
-SDKs, drivers, binaries and recordings are external. See [upstream credit and licensing](NOTICE.md).
+The project's own source is under [Apache-2.0 OR GPL-2.0-or-later](LICENSE.md). Weights, pictures and release downloads are outside that license. SDKs, drivers, binaries and recordings are external. See [upstream credit and licensing](NOTICE.md).
