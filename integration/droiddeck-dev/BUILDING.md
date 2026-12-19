@@ -1,14 +1,15 @@
 # Building the development client, owners and workers
 
-This builds the Neuron+ inline client library, the two owners and the HVX workers from this folder's
-development source. It was run on 19 December 2026 on Ubuntu 24.04 x86-64 (WSL), from a clean export of
-this repository. Nothing below was run on a device.
+This builds the Neuron+ inline client library (with and without the timing read), the two owners and the
+HVX workers for v81 and v73 from this folder's development source. It was run on 19 December 2026 on
+Ubuntu 24.04 x86-64 (WSL), from a fresh clone of this repository. **Nothing below has run on a device. The
+v81 binaries are built, never run by us.**
 
 ## What you need
 
 | Tool | Version used | Used for |
 | --- | --- | --- |
-| Android NDK, Linux host | 30.0.16248370 (clang 21.0.0) | client, owners |
+| Android NDK, Linux host | 30.0.16248370 (clang 21.0.0) | client, owners, probes |
 | Hexagon SDK, Linux | 6.4.0.2, Hexagon tools 19.0.04 | `qaic`, QuRT headers, `libcdsprpc.so` to link against, DSP compiler |
 | Bash, Git | 5.2, 2.43 | the scripts and the patches |
 
@@ -31,62 +32,109 @@ git apply integration/droiddeck-dev/engine-since-zero-02.patch
 cp -r integration/droiddeck-dev/thor-npu/zerofg/bench/. bench/
 
 bash bench/resident/present/link/build_inline_checks.sh build/inline
-bash integration/droiddeck-dev/build_workers.sh build/workers
+ARCHS=v81 bash integration/droiddeck-dev/build_workers.sh build/workers
 ```
 
 The first three lines are the recipe in [README.md](README.md). Run them once, on an unmodified tree.
-`ARCHS=v81 bash integration/droiddeck-dev/build_workers.sh build/workers` builds only the v81 workers.
+`build_workers.sh` refuses to run if one of the three is missing.
+Without `ARCHS`, `build_workers.sh` builds the v73 and the v81 workers (about four minutes here).
+Both settings build the two owners.
 
-## What each step produces
+## What differs for v81
+
+Only the DSP side. `build_workers.sh` compiles and links the worker with `-mv81` and the SDK's
+`rtos/qurt/computev81/include` headers in place of `-mv73` and `computev73`. Every other flag, the
+`qaic` stubs, the RPC helpers in `rpc/` and the Hexagon tools (19.0.04) are the same for both. The output
+ELF flags are `0x81` (v81) and `0x73` (v73). The owner and the client are Android code and are the same for
+both chips. These compile lines match the v81 loop of
+[phone/compile.sh](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/compile.sh), which also builds the
+ZeroSR contexts and so needs QAIRT. `bench/resident/build.sh` builds v73 only.
+
+## Outputs
 
 | File | What it is |
 | --- | --- |
-| `build/inline/libzfn.a`, `inline.h` | The inline client, without the timing read. |
-| `build/inline/timing/libzfn.a`, `inline.h`, `timing.h` | The same client with `zfn_last_timing` (`-DZFN_PAIR_TIMING`). |
-| `build/inline/probe720`, `probe1080` | Android test executables linked against the timing client. |
-| `build/workers/owner720`, `owner1080` | The Android owners. The same owner serves v73 and v81. |
-| `build/workers/v73/720/libresident_skel.so` and `v73/1080/...` | HVX workers for v73. |
-| `build/workers/v81/720/libresident_skel.so` and `v81/1080/...` | HVX workers for v81. |
+| `build/workers/v81/720/libresident_skel.so`, `v81/1080/...` | HVX workers for v81 |
+| `build/workers/v73/720/libresident_skel.so`, `v73/1080/...` | HVX workers for v73 (without `ARCHS`) |
+| `build/workers/owner720`, `owner1080` | Android owners, one per height, for either chip |
+| `build/inline/timing/libzfn.a`, `inline.h`, `timing.h` | Client with `zfn_last_timing` (`-DZFN_PAIR_TIMING`) |
+| `build/inline/libzfn.a`, `inline.h` | Client without the timing read |
+| `build/inline/probe720`, `probe1080` | Android test programs linked against the timing client |
 
-Keep each owner with the worker of the same height. `build_inline_checks.sh` stops with an error if
-the client imports FastRPC or a Vulkan entry point, or lacks one of its ten entry points, or if the
-default client carries the timing read.
+Each worker file is named `libresident_skel.so`. Keep each owner with the worker of the same height.
 
-`build_workers.sh` is the build the development app uses for its owners and workers:
+## Placing the files
 
-- The owners link [owner_stack_init.cpp](../droiddeck/workers/owner_stack_init.cpp). It raises the
-  FastRPC thread stack to 128 KiB before the first call. Its comment names 1080p paths that need more than
-  the 16 KiB default. `bench/resident/build.sh` does not link it, so do not use the owner from that script
-  with this source.
-- The v81 workers use the same compile lines as the v81 loop in
-  [phone/compile.sh](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/compile.sh), without the QAIRT
-  and model steps.
+Nothing is installed by these scripts, and the client reads no files. What the code expects:
+
+- The host creates a connected `SOCK_SEQPACKET` socket pair, starts the owner with one end's descriptor
+  number as its only argument, and passes the other end to `zfn_open...`.
+  [launch.hpp](../../bench/resident/present/link/launch.hpp) does this for the probes: it starts the owner
+  with `posix_spawn` and the caller's environment.
+- The owner asks the cDSP for an unsigned module and opens `resident` on `_dom=cdsp`
+  ([owner.cpp](../../bench/resident/present/link/owner.cpp), lines 27 to 31). The FastRPC loader finds
+  `libresident_skel.so` through `ADSP_LIBRARY_PATH`. So set `ADSP_LIBRARY_PATH` to the folder that holds the
+  worker of the owner's height, followed by the device's own DSP folders. The development app does this
+  in [zero_child.h](thor-npu/ideas/jitter_trial/suite/droiddeck/zero_child.h) (line 37): its own
+  `workers/720` or `workers/1080` folder, then `/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp`.
+  In the APK the owners are `lib/arm64-v8a/libzero720.so` and `libzero1080.so`, and the v81 workers are
+  `assets/zero/v81/workers/720|1080/libresident_skel.so`
+  ([prepare.py](thor-npu/ideas/jitter_trial/suite/droiddeck/prepare.py)).
+- Whether an unprivileged process on an SM8850 phone may open an unsigned cDSP module has not been
+  checked by us.
+
+To exercise the timing read with the probe, as [INLINE.md](../../bench/resident/present/link/INLINE.md)
+describes: `probe720 OWNER FILE pair`, where `FILE` holds at least 17 consecutive, tightly packed RGBA8
+1280 x 720 images. It prints one line per pair with `round_trip_ns`, `owner_ns`, `cut` and the six stage
+tick counts.
+
+## What the timing read was written for
+
+Read in the code; not measured on v81.
+
+- It is filled for `zfn_generate` and `zfn_generate_clocked`, and for progressive batches with one output.
+  Progressive batches with more than one output give no sample.
+- The probe's timing mode opens with `zfn_open_cached(..., ZFN_CACHE_PAIR)` and options
+  `{width, height, mode 70, 4 workers, corner 1}` ([check_inline.cpp](../../bench/resident/present/link/check_inline.cpp),
+  lines 17 and 58). Mode 70 is `latest_mode` in `bench/resident/adaptive/modes.h`.
+- The development app opens with the same call, `ZFN_CACHE_PAIR` when ZeroSR runs alongside and
+  `ZFN_CACHE_DEFAULT` otherwise, 4 workers by default and 1 to 4 by setting
+  ([framegen_neuron.cpp](thor-npu/ideas/jitter_trial/compositor/framegen_neuron.cpp), lines 429 to 435
+  and 1051 to 1082).
+- The stage times come from `qurt_sysclock_get_hw_ticks()` (`rpc/tf_common.h`). INLINE.md gives 19,200
+  ticks per millisecond for the current worker. That rate is the Thor's (v73); it has not been checked on v81.
 
 ## What was checked on the host
 
-- Every output has the expected ELF type. The client and owners are AArch64. The workers are Hexagon shared
-  objects with ELF flags `0x73` or `0x81`, and soname `libresident_skel.so`.
+- Every output has the expected ELF type: AArch64 for the client, probes and owners; Hexagon shared objects
+  with ELF flags `0x81` or `0x73` and soname `libresident_skel.so` for the workers.
 - The functions declared in `inline.h` (ten) and `timing.h` (one) match the archives' exported functions in
   both directions. The default archive does not export `zfn_last_timing`. The timing archive does.
 - The client archives import libc, `AHardwareBuffer` functions and libc++ (`std::__ndk1`), and no FastRPC
-  symbol. A compositor that links them needs a compatible libc++.
-- The owners need `libandroid.so`, `liblog.so`, `libcdsprpc.so` and libc. They contain the stack setting.
+  symbol. A program that links them needs a compatible libc++.
+- The owners need `libandroid.so`, `liblog.so`, `libcdsprpc.so` and libc, and they link
+  [owner_stack_init.cpp](../droiddeck/workers/owner_stack_init.cpp), which raises the FastRPC thread stack to
+  128 KiB before the first call. Its comment names 1080p paths that need more than the 16 KiB default.
+  The owner from `bench/resident/build.sh` leaves it out, so do not use that owner with this source.
 - Built from the development workspace's own tree with the same commands, both client archives are byte
-  for byte the same. The worker's preprocessed source (720p, v73) is the same. The DSP compiler does not produce
-  byte-identical worker objects even from one tree twice, so worker binaries are compared by source, not
+  for byte the same. The worker's preprocessed source (720p, v73) is the same. The DSP compiler does not
+  produce byte-identical worker objects even from one tree twice, so workers are compared by source, not
   by hash.
+- Each worker carries the Hexagon linker's command line, which includes the absolute paths of your build
+  folder and SDK. Keep that in mind before sharing a worker.
 
 ## Differences from the development app's binaries
 
-- The app's owners and client archive were built with NDK 28.2.13676358 on Windows. These use NDK 30.
-- The app's client archive is compiled with `-fvisibility=hidden -fvisibility-inlines-hidden`.
-  `build_inline.sh` does not use these flags. The DroidDeck compositor links the archive with
+- `build_workers.sh` follows steps 1 and 2 of
+  [build_neuron_fg.ps1](thor-npu/ideas/jitter_trial/neuron_fg/build_neuron_fg.ps1), the workspace's
+  Windows build, which defaults to NDK 28.2.13676358 for the owners and client. These use NDK 30.
+- That script compiles the client with `-fvisibility=hidden -fvisibility-inlines-hidden`.
+  `build_inline.sh` does not. The DroidDeck compositor links the archive with
   `-Wl,--exclude-libs,libzfn.a`, which keeps its symbols out of the compositor's exports.
 - Not built here: the ZeroSR HTP contexts and the QNN libraries (need QAIRT 2.52 and the models), the
   `neuron_npud` launcher, the game layer, the compositor and the APK.
 
 ## Not tested
 
-- Nothing here has run on a device. Everything on v81 is cross-compiled only. The v73 binaries from this
-  build have not run on the Thor either.
-- Whether a worker loads and runs on any device.
+- Nothing here has run on a device. Everything on v81 is built, never run by us. The v73 binaries from
+  this build have not run on the Thor either.

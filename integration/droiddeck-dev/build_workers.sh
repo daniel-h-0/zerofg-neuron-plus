@@ -12,7 +12,12 @@ root=$(cd "$here/../.." && pwd)
 src="$root/bench/resident"
 rpc="$root/rpc"
 stack="$root/integration/droiddeck/workers/owner_stack_init.cpp"
-test -f "$src/present/link/timing.h" || { echo "apply the engine patches first (README.md)" >&2; exit 2; }
+# One token from each recipe step: neuron.patch, engine-since-zero-02.patch and the copied files.
+if ! grep -q ZFN_CACHE_PAIR "$src/present/link/inline.h" || ! grep -q ZFN_PAIR_TIMING "$src/present/link/inline.cpp" ||
+   ! test -f "$src/present/link/timing.h"; then
+    echo "apply the engine patches first (README.md)" >&2
+    exit 2
+fi
 sdk=$(realpath "${HEXAGON_SDK_ROOT:?select the Hexagon SDK}")
 ndk="${ANDROID_NDK_HOME:?select the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)
