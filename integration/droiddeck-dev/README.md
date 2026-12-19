@@ -1,8 +1,8 @@
 # DroidDeck Zero: development source, 18 December 2026
 
-*Status updated 19 December 2026, 13:47 UTC: vertical direction fix: shown working on the Thor in one
-game (Gloomwood) at 13:44 UTC, on a local diagnostic build; not in this repository; a second game comes next
-(known issue 1). Since 10:27 UTC
+*Status updated 19 December 2026, 17:10 UTC: vertical direction fix: shown working on the Thor in one
+game (Gloomwood) at 13:44 UTC, on a local diagnostic build; not in this repository; the control title's run
+(17:02 UTC) reached no verdict at its main menu (known issue 1). Since 10:27 UTC
 [LAB-ANSWERS.md](LAB-ANSWERS.md) says reconstruction stays first for now; since 03:25 UTC it replies to
 section 7 of the lab notes (the lab's v81 build runs on its SM8850; known issue 4 and
 [BUILDING.md](BUILDING.md) say so). Since 03:10 UTC known issues 1 and 5 carry a second Gloomwood run on the
@@ -96,8 +96,11 @@ Read these before building from this source or relying on its measurements.
        labels right in 22 of 22 readings. With the fix switched off (`auto_flip_y=0`) the check refused the
        game as before (DEAD). With the layer's `flip_y=0` set by hand, the check left the labels alone and
        the pixels read right in 20 of 20. No automatic skip was logged.
-     - Not shown: any other game. A second title, as a control, comes next. Until then the fix stays on its
-       local branch and is not in this repository.
+     - Not shown: any other game. Slot t68 (2026-12-19, Skyrim Special Edition as the control title, Lab J):
+       CONTROL NOT AVAILABLE (main menu). In 300 s at the main menu the compositor's check reached no verdict
+       (one waiting line, 0 locked frames), although the layer was jittering, so whether the direction try
+       leaves a right-way-up game alone is still unread and zero/direction-try stays unmerged. An in-world
+       rerun waits on the owner's word and a fixed kit.
      - It does not handle exchanged axes or a label that lags its picture, and with the GRID2X2 pattern a
        label two frames early looks the same to it as an inverted vertical. At the check's default level the
        frames before the flip are resolved with the uncorrected labels.
