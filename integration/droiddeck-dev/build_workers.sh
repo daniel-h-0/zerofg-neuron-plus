@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# build_workers.sh OUT
+# Build the Neuron+ owners and HVX workers in the form the development app packages them:
+# OUT/owner720, OUT/owner1080 (Android arm64) and OUT/v73|v81/720|1080/libresident_skel.so.
+# Run from a clean export after the three steps in README.md, "Applying the engine patch".
+# Needs ANDROID_NDK_HOME (Linux NDK) and HEXAGON_SDK_ROOT (Linux Hexagon SDK 6.4.0.2).
+# ARCHS selects the DSP targets (default "v73 v81").
+set -euo pipefail
+[[ $# == 1 ]] || { echo "expected OUT" >&2; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../.." && pwd)
+src="$root/bench/resident"
+rpc="$root/rpc"
+stack="$root/integration/droiddeck/workers/owner_stack_init.cpp"
+test -f "$src/present/link/timing.h" || { echo "apply the engine patches first (README.md)" >&2; exit 2; }
+sdk=$(realpath "${HEXAGON_SDK_ROOT:?select the Hexagon SDK}")
+ndk="${ANDROID_NDK_HOME:?select the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)
+bin=${tools[0]}/bin
+mkdir -p "$1"
+out=$(realpath "$1")
+for h in 720 1080; do
+    gen="$out/gen/$h"
+    mkdir -p "$gen"
+    inc=(-I"$sdk/incs" -I"$sdk/incs/stddef" -I"$gen")
+    "$sdk/ipc/fastrpc/qaic/Ubuntu/qaic" -mdll "${inc[@]}" -o "$gen" "$src/resident.idl"
+    inc+=("-DRESIDENT_HEIGHT=$h")
+    for arch in ${ARCHS:-v73 v81}; do
+        case "$arch" in v73|v81) ;; *) echo "unsupported DSP target $arch" >&2; exit 2;; esac
+        d="$out/$arch/$h"
+        mkdir -p "$d"
+        qurt="$sdk/rtos/qurt/compute$arch/include"
+        dsp=(-m"$arch" -G0 -fpic -O3 -D__V_DYNAMIC__ -I"$qurt/qurt" -I"$qurt/posix" "${inc[@]}" -I"$rpc")
+        "$bin/hexagon-clang" "${dsp[@]}" -c "$gen/resident_skel.c" -o "$d/skel.o"
+        for unit in "$src/worker" "$rpc/tf_pool" "$rpc/tf_power"; do
+            "$bin/hexagon-clang++" "${dsp[@]}" -std=c++17 -mhvx -mhvx-length=128B -fno-exceptions -fno-rtti \
+                -c "$unit.cpp" -o "$d/$(basename "$unit").o"
+        done
+        "$bin/hexagon-clang++" -m"$arch" -G0 -fpic -shared -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
+            "$d/"{skel,worker,tf_pool,tf_power}.o -nodefaultlibs -Wl,-Bstatic -lc++ -lc++abi -lc_eh -lgcc \
+            -Wl,-Bdynamic -o "$d/libresident_skel.so"
+    done
+    # The owner is the same for both DSP targets. owner_stack_init.cpp raises the FastRPC
+    # thread stack to 128 KiB before the first call; the app's owners link it.
+    inc+=(-I"$sdk/ipc/fastrpc/rpcmem/inc")
+    "$ndk/aarch64-linux-android33-clang" -O2 -fPIE "${inc[@]}" "-fmacro-prefix-map=$gen=neuron_fg/$h" \
+        -c "$gen/resident_stub.c" -o "$gen/stub.o"
+    "$ndk/aarch64-linux-android33-clang++" -std=c++20 -O2 -fPIE "${inc[@]}" \
+        "$src/present/link/owner.cpp" "$stack" "$gen/stub.o" -pie -static-libstdc++ -landroid -llog \
+        -L"$sdk/ipc/fastrpc/remote/ship/android_aarch64" -lcdsprpc -o "$out/owner$h"
+done
