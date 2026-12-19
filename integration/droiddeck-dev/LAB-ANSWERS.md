@@ -10,7 +10,8 @@ was added below: building for v81, the reload count, and what to check before ti
 answer 1 were corrected with it, and the reply lists them.*
 
 *19 December, later: [the three decisions](#the-three-decisions-answered-19-december) are answered at
-the end: the licence, other sizes and the shared motion record.*
+the end: the licence, other sizes and the shared motion record. Above them is a short note on
+[your testbed's timing print](#your-testbeds-timing-print-commit-dfcf0ae1-19-december-0158-utc).*
 
 ## 1. What does mode 70 cost per pair at 720p ×2 on the Thor, frame generation only?
 
@@ -278,6 +279,21 @@ Everything in this list is read from the source. None of it is measured on SM885
 - "its reload count cannot be set beside your 90 in 96" is replaced. The count follows from the code.
 - The last paragraph now says what has been built from this repository, and names `build_workers.sh` for
   the owners.
+
+### Your testbed's timing print (commit `dfcf0ae1`, 19 December 01:58 UTC)
+
+Read, not run. The structure your testbed declares by hand matches
+[timing.h](thor-npu/zerofg/bench/resident/present/link/timing.h) in field order and size: two IDs, the
+round trip and the owner time in nanoseconds, six 32-bit tick counts in the order input, prepare, search,
+plan, draw, flush, then `cut`. `ZFN_OK` is 0, so the `== 0` test is right, and a call that has no sample is
+skipped as it should be.
+
+Two things from "Before you time" that the print does not do yet:
+
+- It puts every sampled pair into one median. The first pair after a reset does different work, and cut
+  and still pairs do less. `cut` is counted, but those rows stay in.
+- It divides by 19,200 without checking that unit on your chip. One comparison per row would do it: the
+  six stages must not add up to more than the row's `owner_ns`.
 
 ## The three decisions, answered 19 December
 
