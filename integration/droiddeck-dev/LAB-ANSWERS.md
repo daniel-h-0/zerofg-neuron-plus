@@ -2,12 +2,15 @@
 
 These answer the three factual questions in the lab notes of 17 December
 (`docs/NOTES_FOR_FISH_2026-12-17.md` in the lab repository). Each answer comes from the code or from a
-record on file. Nothing was measured anew for this page. Three further points in the notes are decisions
-for the repository owner; they are listed at the end and not answered here.
+record on file. Nothing was measured anew for this page. Three further points in the notes were decisions
+for the repository owner. The owner answered them on 19 December, and they are at the end.
 
 *19 December: a [reply to section 6 of the notes](#reply-to-section-6-of-the-notes-added-19-december)
 was added below: building for v81, the reload count, and what to check before timing. Three sentences of
 answer 1 were corrected with it, and the reply lists them.*
+
+*19 December, later: [the three decisions](#the-three-decisions-answered-19-december) are answered at
+the end: the licence, other sizes and the shared motion record.*
 
 ## 1. What does mode 70 cost per pair at 720p ×2 on the Thor, frame generation only?
 
@@ -72,6 +75,9 @@ not been run on SM8850.
   ([framegen_neuron.cpp](thor-npu/ideas/jitter_trial/compositor/framegen_neuron.cpp), line 821).
 - So a host with letterboxed or cropped captures pads or scales them to one of the two sizes itself. What
   fixed bars do to the motion estimate and to the picture near their edges has not been tested.
+
+*19 December: this is the code as it stands. What is being built for other sizes is at the end, under
+[the three decisions](#other-sizes).*
 
 ## 3. Is there a power or clock request a host should make before timing the worker?
 
@@ -273,13 +279,69 @@ Everything in this list is read from the source. None of it is measured on SM885
 - The last paragraph now says what has been built from this repository, and names `build_workers.sh` for
   the owners.
 
-## Open decisions, not answered here
+## The three decisions, answered 19 December
 
-These wait for the repository owner. Section 6 of the notes gives the lab's view on each. It is noted here
-and not answered:
+Section 6 of the notes gave the lab's view on three points that were the repository owner's to decide. The
+owner decided them on 19 December. Two of the answers start work that is not finished. No figure below
+was taken on a device.
 
-- a shared motion record between the two projects (`motion_pair.h`). The notes report a trial on the GPU
-  side with the frame generator's own dense flow, and ask to see an NPU result if one is made
-- how inputs of any size should be supported: padding in the host, or more worker sizes. The notes put it
-  as a matter of compatibility for hosts, and leave the route open
-- licensing of both kits. The notes suggest ZeroFG's dual licence, Apache-2.0 OR GPL-2.0-or-later
+### Licensing
+
+Taken as the notes suggest: `Apache-2.0 OR GPL-2.0-or-later`, the dual licence ZeroFG uses, for the
+project's own source in both repositories.
+
+- The statement is [LICENSE.md](../../LICENSE.md) here, and `LICENSE.md` at the top of the ZeroSR
+  repository. Each has the two texts beside it, under `LICENSES`.
+- It covers source files, scripts and the text of the documentation. `motion_pair.h` in the ZeroSR
+  repository is among them, so a producer on your side can write the record under the same terms.
+- It leaves three things out for now: the model weights and anything made from them, the pictures, and
+  the release downloads. Each set of weights keeps the notice beside it. Their terms are the part still
+  to settle together.
+- Lines that our patch files quote from DroidDeck stay under DroidDeck's GPL-3.0. Either licence lets our
+  own lines be combined with it.
+- It grants nothing in SDKs, drivers or vendor libraries, and says nothing about a binary built with them.
+- If a wording should change, say so in the notes.
+
+### Other sizes
+
+The owner chose a fit stage on the GPU, in the host integration beside `libzfn`. Answer 2 above still
+describes the code in this repository.
+
+- The stage fits the game's frame into the 720 or the 1080 canvas before the worker sees it, and maps the
+  generated frame back to the game's size. The engine, its tables and the two worker sizes stay as they
+  are. Generation stays on the NPU: the GPU resizes and generates nothing.
+- Your two measurements point opposite ways. Scaling won on the 4:3 picture and padding won at
+  1280 × 640. So both ways of fitting are planned, padding and scaling. The rule for choosing between
+  them is not written, and those two measurements are the only evidence for it so far.
+- State: being written since 19 December, on a branch, on a development host. It is not in this
+  repository, not built for a device and not run on one.
+- Two things only a device can show are open. One is what the fit and the map-back cost on the GPU in the
+  real backend path. The other is whether a filtered blit into the worker's imported linear image works
+  on the Turnip driver.
+- ZeroSR has its own size gates. They are a later step.
+
+### The shared motion record on the NPU
+
+We are open to it, and the owner said to go ahead with a trial on the NPU.
+
+- The format stays `motion_pair.h`: one 7,392-byte record per real pair. A producer on your GPU side can
+  write it as it is. If your dense flow needs a field the record lacks, say which before either side
+  changes the format.
+- Two things are on file, and neither is a device result.
+  - A desktop replay of the consumer, in the ZeroSR repository: `tools/diagnostics/README.md` under
+    "Shared motion". Across 24 controlled camera rolls, Lines 3 scored 34.282 dB with the shared record
+    and 34.272 dB with its own search, and the difference ran from −0.070 to +0.192 dB by route. The
+    same page notes a smooth turn where the shared result lost 4.31 dB.
+  - A simulator timing of the producer, in this repository:
+    [bench/resident/adaptive/stack](../../bench/resident/adaptive/stack/README.md), "Mode 63 timing".
+    The estimator can export the record before it draws any intermediate frame. On the v73 simulator,
+    one 720p camera roll with four workers, the record was ready after 5.53 million cycles of a pair
+    that took 12.50 million at ×3 and 15.01 million at ×4. Switching the export on changed the total by
+    +0.74 % and +0.55 %. That page says the timing leaves out the consumer, the notification, visibility
+    to another processor and presentation.
+- What is missing for a device, by the same page: a completion signal after the memory is visible, an
+  identifier for each pair, and a fence before a slot is reused. A consumer that waits for the whole
+  batch loses the saving. ZeroSR has not run against a live record.
+- State: work started on 19 December to define the trial and to build the part that a host can prove.
+  The definition comes first: what is saved, what is added, and what would count as "does not pay". When
+  a device figure exists it goes into this file, whichever way it comes out.

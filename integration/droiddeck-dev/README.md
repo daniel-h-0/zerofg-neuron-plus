@@ -1,7 +1,9 @@
 # DroidDeck Zero: development source, 18 December 2026
 
-*Status updated 19 December 2026, 01:35 UTC: [BUILDING.md](BUILDING.md) and a worker build script are
-new, and [LAB-ANSWERS.md](LAB-ANSWERS.md) has a reply to section 6 of the lab notes. Since 00:38 UTC known
+*Status updated 19 December 2026, 02:12 UTC: the repository has a [licence](../../LICENSE.md), and
+[LAB-ANSWERS.md](LAB-ANSWERS.md) answers the three decisions of section 6 of the lab notes: the
+licence, other sizes and the shared motion record. Since 01:35 UTC [BUILDING.md](BUILDING.md) and a
+worker build script are new, and the same page has a reply to section 6. Since 00:38 UTC known
 issues 1 and 5 carry the result of the layer fix's first run on the Thor. The exported source is
 unchanged.*
 
