@@ -2,8 +2,8 @@
 
 **Private integration review · arm64 · December 2026**
 
-For the side-by-side **DroidDeck Zero** APK see [DroidDeck Zero 03](droiddeck/phone/README.md)
-(no-root, with experimental SM8850/v81), the [Zero 01 tester instructions](droiddeck/TESTING.md)
+For the private **DroidDeck Zero** app, see [phone installation and checks](droiddeck/phone/README.md)
+(Zero 03 release and Zero 04 candidate), [gameplay comparisons](droiddeck/TESTING.md)
 and [build notes](droiddeck/README.md). To keep an existing Steam library on regular DroidDeck
 `0.8.0085` (`c83d4bc` or `8283f43`), see the reversible [Zero Lab 02 overlay](droiddeck/lab/README.md).
 Its private workers run under the app UID. The standalone suite below uses a different service setup.
@@ -54,21 +54,35 @@ DroidDeck and disables the trial. It does not uninstall files.
 | neuron | GPU Grid Lite | Neuron+ 70 | Main quality candidate |
 | neuron-light | None | Neuron+ 70 | First Turnip pacing test. Jitter reconstruction stays on |
 | gpu | GPU Grid Lite | ZeroFG ReallyZero | Explicit route for systems without the NPU services |
-| sr-only | HTP ZeroSR15 or 20 | Off | Compare scaling without generated frames |
-| paired (lab) | HTP ZeroSR15 or 20 | Neuron+ 70 with per-pair VTCM | Test both services under game load |
+| sr-only | HTP ZeroSR | Off | Compare scaling without generated frames |
+| paired (lab) | HTP ZeroSR | Neuron+ 70 with per-pair VTCM | Test both services under game load |
 | paired-40 (lab) | Same as paired | Same as paired | Cap the game's presentation thread at 40 FPS |
 | paired-adaptive (lab) | Same as paired | Same as paired | Regulate game submissions for 120 Hz ×2 using compositor feedback |
 | paired-60 (lab) | Same as paired | Same as paired | Keep the queue wait with a fixed 60 FPS target for lighter scenes |
-| htp-gpu (lab) | HTP ZeroSR15 or 20 | ZeroFG ReallyZero | Control for NPU and GPU contention |
+| htp-gpu (lab) | HTP ZeroSR | ZeroFG ReallyZero | Control for NPU and GPU contention |
 | stock | DroidDeck | UI choice | Baseline |
 
-The two precise scaling ratios are 1280×720 → 1920×1080 and 960×540 →
-1920×1080. The Neuron client accepts linear RGBA8 at 720p or 1080p. It
-requires queue support and importable hardware buffers. When NPU generation
-cannot run, show the real frame only. An unavailable HTP residual means a
-zero residual. Neither case authorizes a switch to the GPU equivalent.
-The ×3/×4, mode 69 and full Grid comparisons remain available to developers.
-Keep those outside the initial user choices until tail latency is known.
+### Resolution support
+
+- **GPU Grid** uses the 1.5× head for even inputs at exactly that ratio
+  and the 2× head for exact doubling. Lite and Full use their continuous
+  heads for other upscales. See [model selection](../compositor/jitter_sr_hook.h).
+- **NPU SR** uses ZeroSR15 for 1280×720 → 1920×1080 and ZeroSR20 for
+  960×540 → 1920×1080. For [other supported upscales](../npu_sr/zsr_npu_proto.h),
+  Hexagon computes features at the source size and the GPU reconstructs
+  the requested output. The protocol requires at least 64 pixels on each
+  input axis and at most 4096 on each output axis. For example, 75% of a
+  2048×1152 panel uses a 1536×864 input. See
+  [continuous Grid Lite timings](HTP.md#continuous-grid-lite-on-thor).
+- **Neuron+** accepts linear RGBA8 at 1280×720 or 1920×1080. It requires
+  queue support and importable hardware buffers. Zero 04 can also
+  [fit a copy for generation](droiddeck/README.md#render-size-and-neuron-fitting).
+  This optional step leaves the SR input and output dimensions unchanged.
+
+A missing HTP correction leaves the base reconstruction. A missed Neuron+
+generation leaves the real frame. Neither triggers a switch to the GPU
+equivalent. Start with ×2 and mode 70. Treat ×3, ×4, mode 69 and Grid Full
+as experiments when comparing tail latency.
 
 ## Rendering path
 
@@ -188,8 +202,13 @@ as lavapipe. Pass `-I` for a separate header directory. The test creates
 devices with and without extended formats, renders through the real
 effects chain and changes resolution and backend in one session. It
 uses controlled corrections and a simulated source clock to verify
-the pixels on matches, stale results and missed frames. The test does
-not run a neural network or measure frame time.
+the pixels on matches, stale results and missed frames. For continuous
+HTP it checks every folded luma byte and publishes synthetic packed
+features. The real Vulkan decoder must match an independent evaluation
+of the 216 original coefficients at 289 locations per geometry, including
+all four corners. The six geometries include portrait, near-unity,
+one-axis and 75% inputs. This test runs without a DSP and does not
+measure frame time.
 
 Earlier measurements from the original jitter trial explain the choice of
 profiles. At 720p the light resolve took 1.02–1.42 ms, Grid Lite 4.11–4.49

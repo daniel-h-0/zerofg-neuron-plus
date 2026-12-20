@@ -1,256 +1,215 @@
-# DroidDeck Zero development and original Zero 01 build notes
+# DroidDeck Zero
 
-For no-root testers, use [DroidDeck Zero 03](phone/README.md). The phone
-edition retains the separate package and adds an SM8850 / v81 path with
-explicit worker selection and a copyable diagnostic summary.
+Choose one private Android host. Both use the same **Zero Lab** controls.
 
-In Zero 03, **Test NPU SR + Neuron+** can include a
-**Last SR step** in the Checks verdict and copied report if the pair stops
-before proving the residual layout. The app asks only the fixture's SR child
-to emit fixed startup tags. Older workers omit the tags. The UI translates
-known values and drops unrecognized text. A step records progress and may
-precede a timeout, a loader failure or a failed fallback. Use it to pick
-the next check. It cannot establish the cause by itself.
+| Host | Start here |
+|---|---|
+| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). Zero 03 is the private release. Zero 04 is a development candidate. |
+| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Requires root and an exact match to a supported DroidDeck 0.8.0085 APK. Keeps the existing library. |
 
-To keep an existing Steam library, see [Zero Lab for regular DroidDeck](lab/README.md).
-The side-by-side build below is independent. It supplies the pinned worker payload
-for a Lab build on the build machine. Testers can install the Lab ZIP directly.
+Use the [gameplay comparison](TESTING.md) to evaluate image quality and
+frame delivery. For menu changes, use the [frontend rebuild guide](frontend/frontend.md)
+with a matching export. The [full build](#private-build-inputs) requires
+additional native sources, SDKs and private signing material.
 
-See [TESTING.md](TESTING.md) for the install procedure and comparison
-matrix. This is a private Android experiment. The package ID is
-`com.droiddeck.launcher.zero`. The source namespace stays unchanged for
-JNI. The regular app's data, signer and binaries are independent.
+## Development profiles
 
-## Runtime
+In **Profiles**, presets reset engine tuning. They preserve the selected
+Vulkan layer and logging options except **DroidDeck** and **Zero off**,
+which reset both. A and B are shared across games. A session can override
+**General** for **This game** or **Desktop**.
 
-- The Steam landing page, frontend and session Frame Generation menus,
-  and a separate launcher activity share the same Compose panel.
-- `ZeroLab.kt` publishes app-private configuration files by atomic rename.
-  The compositor reads changes to SR and FG, and the Vulkan layer polls
-  at 500 ms intervals. Writes to the two files are individually atomic.
-  Allow time for a new history to settle when comparing modes.
-- The Vulkan manifest is published via the session's game environment.
-  The app preserves the stored DD environment and the other layer names.
-  Selecting Omit leaves the game environment untouched on the next launch,
-  apart from entries left by an earlier Zero or jitter trial install. The
-  launch copy drops those and the stored file keeps them.
-  Per-game overrides and games that bypass the configured loader can prevent
-  injection. Check for an advancing Vulkan frame index before trusting a cap.
-- `ZeroSettings.encode()` derives the layer's queue lines on every write.
-  `queue_us` carries the saved maximum wait on a paired route only. For
-  Grid Lite with Neuron+ or ZeroFG GPU generation, jitter on and a source
-  cap of exactly 60, it writes `queue_us=25000` and `queue_next=2`. A layer
-  that knows `queue_next` then moves the receipt check and the cap to the
-  entry of the next present. An older layer ignores that line and applies
-  `queue_us` after each present. Either wait needs a compositor that writes
-  a receipt on the Grid Lite route. No other case has a `queue_next` line.
-  A paired route never gets one, because the layer cannot identify it. The
-  choice is not a saved setting, so profiles stay
-  readable across builds. Device tests of those two routes at 60
-  used diagnostic builds, RGSS 4 and ×2. For the two
-  presets at 60 the writer reproduces the files of those runs. Their hashes
-  are in `test/ZeroCoreTest.kt`. The same lines are written for Grid 2 × 2
-  and for ×3 and ×4, which were not measured.
-- **Frame pacing at 40 fps** is experimental. Select temporal Grid Lite,
-  RGSS4, Neuron+ ×3, phase lag 0 and a source cap of 40 with the layer enabled.
-  Off is the default. Fixed preserves the earlier switch (`lite_pacing=1`).
-  Both Fixed and Adaptive request a post-present submission receipt with a
-  25 ms deadline including present time. Neither emits `queue_next`.
-  Changing route suspends the option. Choosing a preset clears it. Older
-  builds may reject profiles with this key. Select Off and save before
-  downgrading. Paired wait settings and the 60 fps policy stay independent.
+- **Lite + GPU** combines Grid Lite upscaling with ZeroFG GPU ×2.
+  **Grid Lite only** disables generation and jitter. To compare temporal
+  reconstruction, choose **Image → Jitter pattern → RGSS 4**.
+- **NPU pair** combines NPU super-resolution (SR) with Neuron+ frame
+  generation ×2. It leaves the cap off and allows a 25 ms submission wait.
+  **60 → 120** keeps that wait and requests a 60 fps cap. **40 → 80**,
+  **30 → 60** and **Uncapped** disable the wait. Only Uncapped removes
+  the cap as well.
+- **NPU SR only** and **Neuron+ only** isolate one stage. **More pairs**
+  offers **Reconstruct + N+**, **Lite + N+** and **NPU SR + GPU**.
+- Zero 04 adds **ZeroFG GPU only** and **Lite + N+ 30 → 120**. The latter
+  requests Grid Lite, RGSS 4, Neuron+ ×4 and a 30 fps cap. Jitter and
+  the cap need the Vulkan layer. Before launch, set
+  **Frames → Vulkan layer** to **As needed** or **Preload**.
 
-  Adaptive (`lite_pacing=adaptive`) adds only `queue_feedback=1` in the layer.
-  It advertises support with a flag in the existing phase record. A locked,
-  ordinary 1280×720 to 1920×1080 Lite recording can then arm the actual ×3
-  Neuron submission. The worker times its existing input fence. For a fresh
-  observation above 9 ms the compositor suggests an extra quarter of the
-  excess up to 1.25 ms. The layer applies this once to a matching receipt.
-  Misses retain the source cap. Other sizes retain Fixed behavior. Old
-  layers never advertise the flag and old compositors never extend the
-  period. Both the receipt and ledger sizes are unchanged.
+When Neuron+ misses a generation, only the real frame displays. If NPU
+access is unavailable, Zero pauses the saved NPU profile. Switching
+to GPU motion estimation requires choosing a GPU profile explicitly.
 
-  In the private t78 Skyrim SE orbit test (720p to 1080p, game capped at 40,
-  four 30 s samples per arm), completion p95 fell from 68.09 to 43.38 ms
-  vs the game cap alone. Median rose from 28.26 to 29.20 ms and throughput
-  fell from 40.00 to 39.86 groups/s. One paced window reached 69.82 ms p95.
-  These are compositor entry to output fence times. They exclude scanout
-  and any extra wait inside the game. The diagnostic build exercised the
-  settings via native files. The UI switch itself was tested offline.
+### Render size and Neuron+ fitting
 
-  In t80, five 30 s windows per setting on the same Skyrim SE save
-  measured Fixed at 39.80 groups/s and Adaptive at 39.11. The median
-  rose from 25.82 to 33.52 ms. The p95 fell from 64.16 to 44.06 ms,
-  and groups above 60 ms fell from 348 of 5,972 to zero of 5,869.
-  The p95 interval between group submissions rose from 26.55 to 28.36 ms,
-  while intervals above 33⅓ ms fell from 64 to 12. The GPU timestamps
-  and logs can perturb timing. The private diagnostic selected the
-  policy directly. The integrated option adds the capability flag,
-  route checks and a fresh sample requirement on game changes.
+The resolution picker offers **75%** and **Custom %**. Each panel
+dimension scales by the selected percentage, rounds to the nearest
+pixel and drops an odd pixel to keep the size even. At 75%, 1920×1080
+gives 1440×810 and 2048×1152 gives 1536×864. Check the actual input
+in **Checks**. A game can keep its previous resolution after the desktop
+changes.
 
-  In t82 the app wrote the predicted files on Thor. The diagnostic
-  overlay used the integrated layer, compositor and Zero 03 workers.
-  Keep these results separate from t80. The build logged offer identity
-  and sync fences without the GPU timestamp commands. Measured on the
-  same save and 40 fps limit in interleaved 30 s outdoor orbit windows.
+Neuron+ takes 1280×720 or 1920×1080 RGBA8 directly. For other output
+sizes Zero 04 defaults to **Real frames only**. To experiment, choose
+**Frames → Other output sizes → Fit to NPU** with Neuron+ selected.
+The GPU pads or scales a copy for generation, preserves aspect ratio
+and returns generated frames to the requested dimensions. Grid still
+processes the original scene. Scaling can soften detail. Unsupported
+inputs stay real. Presets reset this option. Check the reported input size,
+padding or scale, and worker size before comparing runs.
 
-  | Policy | Windows | Groups/s | Fence median / p95 (ms) | Over 60 ms | Submit gaps over 33⅓ ms |
-  |---|---:|---:|---:|---:|---:|
-  | Fixed | 5 | 39.89 | 28.53 / 65.30 | 344 of 5,987 | 52 |
-  | Adaptive | 8 | 38.98 | 35.72 / 44.68 | 0 of 9,359 | 13 |
-  | Trial at 10 ms | 8 | 39.16 | 33.68 / 44.31 | 0 of 9,401 | 29 |
+### NPU scheduling
 
-  Keep the 9 ms threshold. At 10 ms the median advantage reversed in
-  the final three windows. Three gaps exceeded 60 ms in one window.
-  The longest was 77.18 ms after a 74.94 ms gap at entry, even though
-  the group took just 23.91 ms to reach the fence. Both adaptive policies
-  had zero cuts. The [trace patch and scorer](../PACING.md) include
-  the 10 ms trial as variant 7. The
-  experiment covers one scene and excludes scanout and the game’s own
-  wait. A receipt written by the compositor can still miss the producer's
-  deadline. No settings or defaults changed.
-- `native.py` modifies only disposable copies of the pinned native sources.
-  It switches the path and replaces the external listeners with private
-  socket pairs. `zero_child.h` runs signed APK executables next to the
-  compositor library, using the app UID. The child receives its own socket
-  and explicit environment. A waiter reaps it on exit. Closing the client
-  ends the worker. This build never starts the cDSP or calls a root shell.
-- Paired operation uses the same per-pair VTCM policy and residual identity
-  checks as the [suite](../PAIR.md). The in-app test builds on
-  `pair_probe.cpp`, supplies four deterministic in-memory patterns and
-  discards its sample after range checks. The result is in the app's
-  cache as `zero-test.txt`. No game captures or personal data are packaged.
-- **Log layer counters from the next game start** on the Frames page
-  (`layer_log=1`, off by default) is a diagnostic for finding out why a
-  game's draws are or are not shifted. On, a game started with the Vulkan
-  layer writes the layer's log to `jitter-trial.log` in Zero's directory
-  (`files/jitter-trial`, or `files/zero-lab-02` for the Lab), which is
-  app-private. The file can hold several launches: each process prints its
-  own `settings:` line and every line carries the process id. The app
-  removes the file only when it is longer than 1 MiB at a publish of the
-  game environment with the switch on. The layer adds one line every 5 s,
-  about 140 KiB an hour, with totals since the line before, and a second
-  `queue cap=` line each time while the layer's file sets `queue_us` above
-  0, which adds to that size. In
-  `draws N (M jit)`, N is the number of draw calls inside render passes and
-  M the number of them the layer shifted. A call counts once whatever its
-  instance or indirect draw count, and M leaves out frames whose shifted
-  passes did not all use the offset expected for that frame.
-- When a jitter history is asked for and none is running, the readings give one
-  line that says why (`ZeroSummary.reason`). It is chosen by numbers only: the
-  layer's `layer.state` and the compositor's `hold.live` (formats and codes in
-  the [layer's readme](../../README.md)). The layer's line is no sample, so the
-  2.2 s limit does not apply to it. Helper processes write lines too. The game
-  is the process whose frames the ledger carries, and its line counts if it was
-  written since the session began. Without a recent ledger no process presents
-  through the layer, and the game is the process that last gave a reason since
-  the launch began (the session's start, or the last profile change). The
-  compositor's hold counts when it names the ledger's process. A compositor
-  without `hold.live` has only the skip flag of `sr.live`, and a layer without
-  `layer.state` gives the former wait line. The process ids select and are not
-  shown or reported.
+For paired operation use **Frames → Processor options → NPU frame timing**.
+The default, **Normal**, buffers one source frame. **Early start** begins SR
+sooner with the same buffer. **Current frame** removes that buffer and
+waits up to 6.2 ms for detail. A miss leaves the base image. **Parallel**
+overlaps work on the current frame and uses Current frame when unsupported.
+The last two are experimental. Compare correction coverage, parallel counts
+and pacing. See [scheduling](../SCHEDULING.md) and [worker sharing](../PAIR.md).
 
-## Build inputs
+## Frame pacing
 
-1. Use the [suite build steps](../README.md) through the worker, layer and
-   compositor builds. Pass **-ZeroLab** to `build_overlay.ps1` in a fresh
-   staging tree. Set `KIT` to the resulting tree and `B` to the directory
-   that contains `native/build.json`, the compositor and the worker probe.
-   They may be the same directory. Use a clean publisher APK's Wayland and
-   C++ libraries for the ABI check. Keep the matching v73 QAIRT 2.52.0.261104
-   runtime and the two precompiled contexts in `PAYLOAD` with filenames
-   listed in `prepare.py`. Set `SDK` to that SDK's root for its notices.
-2. Place the matching DroidDeck 0.8.0085 arm64 APK in `B/official.apk`.
-   Verify the release signer against the publisher's repo. The script also
-   requires the exact APK digest and all 13 add-on pack pins. For this build
-   the verified release supplies the existing runtime files, including Rust
-   and Vulkan bridge binaries. Kotlin, the compositor, the probe and the Zero
-   workers are built separately. Only the two generated ART profiles are
-   excluded from runtime byte comparison.
-3. Export DroidDeck commit `c83d4bcec255bae98a2754b84294507ee485f8cd`
-   with `git archive --format=tar` into `B/pinned.tar`. Extract that tar into
-   an empty `LAB/dd` in a Linux filesystem. Use disposable directories only.
-   The script restores the edited source files from the archive on each run.
-4. Use JDK 17, Android SDK 34, build tools 35.0.0 and a populated Gradle
-   cache. Set `ANDROID_HOME`, `LAB`, `B`, `KIT`, `SDK`, `PAYLOAD`,
-   `KEY_STORE` and `KEY_PASSWORD_FILE` to absolute paths. The last two refer
-   to a private PKCS12 signing key and its password file. Keep both out of
-   version control and tester bundles. Run `bash build.sh` from here.
-   The Android build uses offline Gradle with the publisher's prebuilt
-   runtime. The script checks v2/v3 signatures, alignment and all expected
-   APK runtime files, including the replacements. Reject a mismatched set.
+A loaded Vulkan layer applies the cap and submission waits.
+[ZeroSettings.kt](core/ZeroSettings.kt) derives the effective settings
+on each write. The copied report shows saved choices.
 
-## Thor verification on December 17
+| Active settings | Layer behavior |
+|---|---|
+| Paired NPU with jitter | **Max wait for compositor submission** sets `queue_us`. The value is a ceiling. |
+| Grid Lite with jitter, ZeroFG GPU or Neuron+ and exactly 60 fps | `queue_us=25000` and `queue_next=2` move the previous receipt check and cap to the next present. |
+| Zero 04 Grid Lite, RGSS 4, phase delay 0, Neuron+ ×3, 40 fps | **Frame pacing at 40 fps (experimental)** offers Off (default), Fixed and Adaptive. Both enabled modes request a post-present receipt with a 25 ms deadline including present time. |
 
-The final signed package installed over the first private build and retained
-A and B. Both the launcher and the in-app Steam page opened the controls.
-Tests covered configuration readback, A/B recall, reset, native library load,
-and the paired test from the dialog. The final run checked the residual
-layout at 2,073,600 positions, observed non-neutral corrections and completed
-14 generation calls (eight warm-up and six measured), zero reloads and zero
-losses. HTP averaged 5.12 ms over 16 inputs. No new daemon remained.
-The measured synthetic loops took 11.52–14.99 ms each. They exclude the
-game, Vulkan work, display queue and scanout.
+On entering the 60 fps policy, the layer spaces four publications 25 ms
+apart to clear the backlog. Measurements used RGSS 4 and ×2. The same
+policy applies at ×3, ×4 and Grid 2 × 2. Older layers ignore `queue_next` and wait after
+present. Both versions need a compositor that supplies Lite receipts.
 
-The separate Steam environment was left signed out. Live game injection,
-in-session changes and pacing in this exact APK still need gameplay tests.
-[Pathogenic](../PATHOGENIC.md) used the preceding instrumented compositor
-and separately launched workers. Its two unexpected exits remain relevant.
+At 40 fps, Fixed sets `lite_pacing=1`. Adaptive sets `lite_pacing=adaptive`
+and adds `queue_feedback=1`. Both preserve the cap on a missed receipt.
+For locked 720p → 1080p reconstruction, a fresh worker input fence time
+above 9 ms can extend one source period by a quarter of the excess, up to
+1.25 ms. Other sizes retain Fixed behavior. Changing route suspends this
+option. A preset clears it. Save with Off for older profile readers.
 
-## Build the overlay for an existing installation
+### Skyrim measurements
 
-Use a fresh export of the same pinned commit for this target. Pass
-`-DroidDeckLab` to `build_overlay.ps1` with a new staging output root `Z`.
-It writes a separate compositor and probe under `Z/native`. Set `B` to
-the input directory with `pinned.tar` (git archive), `official.apk` and
-the exact signed standalone APK. The scripts validate SHA-256 pins before
-use. Keep both releases and their signing material private.
+These private Thor diagnostics cover a single Skyrim SE outdoor orbit,
+720p → 1080p at 40 fps, in 30-second windows. Fence times measure
+compositor entry to output completion. They exclude scanout and any
+extra wait inside the game. Compare settings within each build only.
 
-On the same Linux build host, set `DD` to the extracted checkout and
-`ZLAB` to a disposable work directory. Use the SDK, keystore variables
-and offline Gradle cache above with build tools on PATH. Run
-`python3 -B lab/build_lab.py` and then `python3 -B lab/bundle.py "$Z"`.
-Check the signer and resource counts. The ZIP includes only the signed
-runtime, metadata, pinned installer and instructions.
+| Build and timing policy | Windows | Groups/s | Fence median / p95 (ms) | Over 60 ms | Submit gaps over 33⅓ ms |
+|---|---:|---:|---:|---:|---:|
+| t78 game cap alone | 4 | 40.00 | 28.26 / 68.09 | — | — |
+| t78 receipt wait | 4 | 39.86 | 29.20 / 43.38 | — | — |
+| t80 Fixed | 5 | 39.80 | 25.82 / 64.16 | 348 of 5,972 | 64 |
+| t80 Adaptive | 5 | 39.11 | 33.52 / 44.06 | 0 of 5,869 | 12 |
+| t82 Fixed | 5 | 39.89 | 28.53 / 65.30 | 344 of 5,987 | 52 |
+| t82 Adaptive | 8 | 38.98 | 35.72 / 44.68 | 0 of 9,359 | 13 |
+| t82 trial at 10 ms | 8 | 39.16 | 33.68 / 44.31 | 0 of 9,401 | 29 |
 
-The Lab path leaves the base manifest, class loader and installed libraries
-in place. It links against the release resource IDs and packages the linked
-resources and DEX into the runtime APK's assets. Startup checks the runtime
-signer and version before loading the compositor from its native directory.
-Workers inherit a private socket. Only the launch copy of the environment
-changes. The stored per-game data and pre-existing jitter configuration
-stay intact. Zero worker assets live in `files/zero-lab`.
+Adaptive reduced the longest waits at the cost of median time and
+throughput. t78 and t80 used diagnostic settings. t82 used app-written
+settings, the integrated layer and compositor, Zero 03 workers and no
+GPU timestamp commands. The 10 ms trial had three submit gaps over
+60 ms in one window. The threshold remains 9 ms. See the
+[trace patch and scorer](../PACING.md).
 
-The dual-display frontend uses default focus entry for the pane and rail
-while retaining explicit page selection and controller actions. Earlier
-candidates could redirect automatic focus to a detached control while
-restoring a page, which crashed on startup with a populated library.
+Separately, two 30-second Thor Skyrim orbits at 1440×810 → 1920×1080
+with **Lite + N+ 30 → 120** held temporal lock. The compositor delivered
+5,402 of 5,403 requested extra frames. Panel presentation was unmeasured.
 
-## Phone build 02
+## Runtime and diagnostics
 
-Use the same pins and tool versions as Zero 01. On Linux, set `HEX` to
-Hexagon SDK 6.4.0.2, `SDK` to QAIRT 2.52.0.261104, `NEURON` to the
-workspace's `tools/thor-npu/zerofg`, `RPC` to `tools/thor-npu/flow/rpc`,
-and `MODEL` to `tools/thor-npu/selftest/selftest_model.cpp`. Set `KIT` to
-the matched runtime from the original build including ZeroSR15/20 quantized
-plans. Run `bash phone/compile.sh` with `OUT` pointing at a fresh output.
-Use clang++ 18 and the Ubuntu libc++ runtime. If locally unpacked, pass
-its library directory in LD_LIBRARY_PATH for that script only and set
-QNN_HOST_LIBS for the Python build.
+The standalone launcher and Steam page share the same Zero Lab panel.
+The frame generation menu opens it in `GlideDialog` on the host display.
 
-Set `V` to a new directory with the pinned DD export under `dd/`, `OLD` to
-the original B input containing Zero 01, and `B` to the new output. Build
-owner720 and owner1080 there with the same commands as build_neuron_fg.ps1,
-using relative source filenames for the generated stub and stripping debug
-information. Use the original APK's payload, signing variables and Gradle
-cache. Put Android build tools and apkanalyzer on PATH. Use
-`GITHUB_HEAD_REF="Zero Lab 02"` with the same DROIDDECK_SOURCE_COMMIT,
-unset GITHUB_ACTIONS, DROIDDECK_PR_NUMBER and SGDB_API_KEY. Run
-`python3 -B phone/build.py` then `bash phone/test_phone.sh`.
+The compositor and worker executables run under the app UID. They use
+private socket pairs. Closing a client ends its worker. Neither host
+activates the DSP or launches a root shell during gameplay.
 
-The script checks both models against their exact input and output shapes
-and verifies v81, SoC 87, stub equality, APK signature, alignment and
-runtime contents. The JVM test runs Phone.kt against eight simulated
-device configurations. Neither check proves that a handset accepts the
-DSP libraries. The private integration repo includes a shorter path to
-rebuild the UI against the released APK's runtime.
+- The [GPU check](gpu/README.md) and [NPU checks](phone/README.md#zero-04-independent-checks)
+  use synthetic patterns. The private NPU probe takes `720 3 2 6 70`
+  for the pair. Zero 04 also accepts `--sr`, `--neuron 720` and
+  `--neuron 1080`. Each check stages only the requested worker assets.
+  Its children exit if the probe dies. The app removes the temporary
+  report after parsing and keeps a bounded verdict in memory.
+- SR checks request fixed startup tags only from their own SR child.
+  **Last SR step** reports a recognized tag when a failure occurs before
+  layout verification. Older workers may omit it.
+- [ZeroStorage.kt](android/ZeroStorage.kt) publishes compositor and layer
+  files by separate atomic renames. The layer polls every 500 ms. The
+  launch environment preserves other layer names and removes stale Zero
+  entries from the launch copy. Per-game overrides or a different Vulkan
+  loader can prevent injection.
+- **Frames → Log layer counters from the next game start** writes
+  `jitter-trial.log` to `files/jitter-trial` or `files/zero-lab-02`
+  in the host's private data. Five-second intervals show draws and shifted
+  draws. A positive `queue_us` adds queue counters. The log can span
+  launches. With logging enabled a new environment publication removes
+  logs larger than 1 MiB.
+- [ZeroSummary.kt](core/ZeroSummary.kt) explains missing jitter history
+  using the layer's `layer.state`, phase ledger and compositor's `hold.live`.
+  A process can report setup trouble before presenting a frame. Helper
+  processes also write records. The reader uses process identity to match
+  records and leaves IDs out of reports. See the [layer formats](../../README.md).
+
+## Private build inputs
+
+For the Zero 04 candidate use DroidDeck 0.8.0085 at `8283f43`. Keep SDK
+files, keys and binaries outside version control. Use disposable Linux
+directories. Export the named paths as absolute paths and run commands
+from this directory.
+
+1. Prepare the [frontend toolchain](frontend/frontend.md#inputs), Android
+   NDK `28.2.13676358`, PowerShell 7, CMake, Hexagon SDK 6.4.0.2 and
+   QAIRT 2.52.0.261104.
+   Put Android Build Tools and `apkanalyzer` on `PATH`. Set `HEX` and `SDK`
+   to the Hexagon and QAIRT roots. Scope any QAIRT host libraries to the
+   Qualcomm tools. Use `QNN_HOST_LIBS` for additional host dependencies.
+2. Put the matching publisher APK at `OLD/official.apk` and its exact
+   `git archive --format=tar` source at `OLD/pinned.tar`. Extract it to a
+   fresh `V/dd`. Verify the publisher digest and signer. Prepare `KIT`
+   with the pinned mode 70 Neuron+ owners and v73 workers, their generated
+   stubs, and [both quantized SR plans](../HTP.md#build-both-contexts).
+   Set `NEURON` to that engine source,
+   `RPC` to its FastRPC helpers and `MODEL` to `selftest_model.cpp`.
+3. Set `V73` to an empty directory. Build the v73 contexts with
+   `OUT="$V73" bash ../compile_sr.sh v73`.
+   Stage those contexts under `PAYLOAD/ctx` and the matching v73 QAIRT
+   libraries in `PAYLOAD` as listed in [prepare.py](prepare.py).
+   Export `OUT` as a different, fresh directory and run
+   `bash phone/compile.sh` for the v81 contexts and workers.
+4. Use a new output root `B` under workspace `staging/`. Place the same
+   engine's `neuron_fg/libzfn.a` there.
+   Run [build_overlay.ps1](../build_overlay.ps1) with `-BaseRevision 8283f43`,
+   `-ZeroLab`, `-OutputRoot` set to `B`, local `-DroidDeck` and `-ZeroFG`
+   repositories, and the publisher's `libdroiddeckwayland.so` (`-Reference`)
+   and `libc++_shared.so` (`-Runtime`) for ABI checks. In the
+   private export use `-FromExport`, a directory named `staging` and
+   `neuron_fg/inline.h`. Build the [GPU probe](gpu/README.md#android-build)
+   in `B/gpu`. Run the layer and SR build below once per staging tree.
+
+```sh
+python3 -B phone/components.py "$B" --ndk "$ANDROID_HOME/ndk/28.2.13676358" --qairt "$SDK"
+```
+
+Set `KEY_STORE` and `KEY_PASSWORD_FILE` for the private signer. Run
+`python3 -B phone/build.py`. It signs the standalone APK and
+checks the signer, alignment and runtime contents. Keep its receipts beside
+the APK. With `DD_REPO` set as in the frontend guide and `FRONTEND` a new
+directory, export the paired frontend and run the Kotlin host tests.
+
+```sh
+python3 -B export_frontend.py --output "$FRONTEND" --dd-source "$DD_REPO" \
+  --apk "$B/DroidDeck-Zero-04-arm64.apk"
+bash phone/test_phone.sh
+```
+
+For **Zero Lab 02**, build a second native tree at `Z` with
+`-DroidDeckLab` in place of `-ZeroLab`. Set `ZERO_APK` to the signed
+standalone APK with its matching receipts and `ZERO_SHA256` to its reviewed
+digest. For this step set `B` to the directory containing `official.apk`
+and `pinned.tar`. Set `DD` to a fresh extraction of that tar and `ZLAB` to
+an empty work directory. Run `python3 -B lab/build_lab.py` followed by
+`python3 -B lab/bundle.py "$Z"`. The ZIP includes the signed runtime,
+metadata, pinned installer and recovery guide.

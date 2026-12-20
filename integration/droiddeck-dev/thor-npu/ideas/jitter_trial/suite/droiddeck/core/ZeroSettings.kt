@@ -37,6 +37,8 @@ internal enum class ZeroKey(
     GUARD_W("w_guard", "1"),
     DEPTH("require_depth", "1"),
     DEPTH_STATE("require_depth_state", "1"),
+    // The native bridge fits only non-native Neuron+ planes. SR always uses the actual scene.
+    NEURON_FIT("neuron_fit", "off", "off", "auto"),
     // Opt in separately. WAIT may contain an old paired-path value.
     LITE_PACING("lite_pacing", "0", "0", "1", "adaptive"),
     // Diagnostic. Neither native reader knows this name. See ZeroSettings.layerLog.
@@ -61,7 +63,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
 
     /** Keep existing reports and profiles byte-compatible until the user opts in. */
     fun listed(): Map<String, String> =
-        entries().filterNot { (id, value) -> id in optionalKeys && value == "0" }
+        values.filterNot { (key, value) -> key.id in optionalKeys && value == key.initial }.mapKeys { it.key.id }
 
     /** Keep normal and early profiles readable by builds that predate the current-frame path. */
     fun profile(): Map<String, String> = when (val mode = get(ZeroKey.SCHEDULE)) {
@@ -137,6 +139,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             }
             appendLine("fg_force_mult=" + if (forcedGeneration) get(ZeroKey.MULTIPLIER) else "0")
             for (key in compositorKeys) appendLine(key.id + "=" + get(key))
+            if (fg == "neuron" && get(ZeroKey.NEURON_FIT) == "auto") appendLine("neuron_fit=auto")
             appendLine("dump_frames=0")
         }
         val layer = buildString {
@@ -161,7 +164,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     }
 
     companion object {
-        private val optionalKeys = setOf(ZeroKey.LAYER_LOG.id, ZeroKey.LITE_PACING.id)
+        private val optionalKeys = setOf(ZeroKey.LAYER_LOG.id, ZeroKey.LITE_PACING.id, ZeroKey.NEURON_FIT.id)
         val defaults = ZeroSettings(ZeroKey.entries.associateWith { it.initial })
         val disabled = defaults.with(ZeroKey.FG, "off")
         private val compositorKeys = listOf(ZeroKey.FG, ZeroKey.MODE, ZeroKey.WORKERS, ZeroKey.POWER, ZeroKey.VIEW, ZeroKey.SHARP,

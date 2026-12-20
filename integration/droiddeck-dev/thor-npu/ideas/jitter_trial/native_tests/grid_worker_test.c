@@ -320,12 +320,13 @@ static void blocked_timeline(void) {
 }
 
 static void exercise(int side, int timeline) {
-    const int total = 1920 * 1080;
-    g_npu_buf_ow = 1920;
-    g_npu_buf_oh = 1080;
-    g_npu_buf_iw = side == 3 ? 1280 : 960;
-    g_npu_buf_ih = side == 3 ? 720 : 540;
+    const int features = side == ZSR_FEATURES;
+    g_npu_buf_ow = features ? 1440 : 1920;
+    g_npu_buf_oh = features ? 900 : 1080;
+    g_npu_buf_iw = features ? 1079 : side == 3 ? 1280 : 960;
+    g_npu_buf_ih = features ? 607 : side == 3 ? 720 : 540;
     const int bytes = g_npu_buf_iw * g_npu_buf_ih;
+    const int total = features ? 8 * bytes : 1920 * 1080;
     for (int i = 0; i < 2; ++i) {
         g_npu_in_ptr[i] = malloc(bytes);
         g_npu_out_ptr[i] = malloc(total);
@@ -342,7 +343,8 @@ static void exercise(int side, int timeline) {
 #endif
     assert(jsr_npu_start() && jsr_npu_start());
     struct zsr_npu_msg m = next_message(ZSR_MSG_HELLO);
-    assert(m.pad == ZSR_CELLS);
+    assert(m.pad == ZSR_CELLS && m.side == (features ? ZSR_FEATURES : 0));
+    assert(m.out_w == (uint32_t)g_npu_buf_ow && m.out_h == (uint32_t)g_npu_buf_oh);
     assert(m.in_w == (uint32_t)g_npu_buf_iw && m.in_h == (uint32_t)g_npu_buf_ih);
 
     // The service is still starting. Hand the first ticket back to FG
@@ -383,10 +385,10 @@ static void exercise(int side, int timeline) {
 
     m.type = ZSR_MSG_READY;
     m.side = side;
-    m.raw_out_off = bytes;
+    m.raw_out_off = (bytes + 4095) & ~4095;
     if (side == 4) m.pad = 0; // A legacy daemon does not negotiate cells-only.
-    m.lin_out_off = m.pad ? 0 : bytes + total;
-    m.mem_size = bytes + (m.pad ? total : 2*total);
+    m.lin_out_off = m.pad ? 0 : m.raw_out_off + total;
+    m.mem_size = m.raw_out_off + (m.pad ? total : 2*total);
     FILE *f = tmpfile();
     assert(f && !ftruncate(fileno(f), m.mem_size));
     uint8_t *shared = mmap(NULL, m.mem_size, PROT_READ|PROT_WRITE, MAP_SHARED, fileno(f), 0);
@@ -449,6 +451,7 @@ static void exercise(int side, int timeline) {
         struct zsr_npu_msg done = next_message(ZSR_MSG_RUN);
         assert(done.seq == ticket - 4 && done.pad == ZSR_CELLS);
         assert(shared[0] == ticket && shared[bytes-1] == ticket);
+        if (features) assert(shared[bytes] == 0); // No luma word padding transferred.
         pthread_mutex_lock(&g_npu_mu);
         assert(!jsr_npu_reserve_slot_locked(ticket+2, slot));
         assert(jsr_npu_reserve_slot_locked(ticket+1, 1-slot));
@@ -460,7 +463,8 @@ static void exercise(int side, int timeline) {
         if (!m.pad && ticket % 3 == 0) done.pad = 0;
         uint8_t *payload = shared + (done.pad ? m.raw_out_off : m.lin_out_off);
         memset(payload, (int)ticket, total);
-        payload[side] = 0xae;  // Row 1 of the first folded cell.
+        payload[side] = 0xae;  // Row 1 of the first cell, or channel 5 for features.
+        if (features) payload[total - 2] = 0x9f;
         assert(write(sockets[1], &done, sizeof(done)) == sizeof(done));
         if (slot) assert(!pthread_join(fg, NULL));
         wait_for_worker();
@@ -487,7 +491,10 @@ static void exercise(int side, int timeline) {
         if (done.pad) assert(g_r8.reader[active] == ticket + 1);
         previous = g_r8_slot;
 #endif
-        if (!JSR_DIRECT_R8 && done.pad) assert(out[side] == ticket && out[1920] == 0xae);
+        assert(g_npu_out_side == (uint32_t)side && g_npu_out_iw == g_npu_buf_iw &&
+               g_npu_out_ih == g_npu_buf_ih && g_npu_out_ow == g_npu_buf_ow && g_npu_out_oh == g_npu_buf_oh);
+        if (features) assert(!memcmp(out, payload, total));
+        else if (!JSR_DIRECT_R8 && done.pad) assert(out[side] == ticket && out[1920] == 0xae);
         else assert(out[side] == 0xae && out[1920] == ticket);
     }
 
@@ -587,11 +594,12 @@ int main(void) {
     g_npu_direct = VK_NULL_HANDLE;
     exercise(3, 0);
     assert(atomic_load(&retired) == 1);
+    if (!JSR_DIRECT_R8) exercise(ZSR_FEATURES, 0);
     exercise(4, 0);
-    assert(atomic_load(&retired) == 2);
+    assert(atomic_load(&retired) == (JSR_DIRECT_R8 ? 2 : 3));
     if (!JSR_DIRECT_R8) {
         exercise(3, 1);
         exercise(4, 1);
-        assert(atomic_load(&retired) == 4);
+        assert(atomic_load(&retired) == 5);
     }
 }

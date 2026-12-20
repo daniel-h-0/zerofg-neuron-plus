@@ -44,7 +44,7 @@ struct Pair {
 };
 struct Fixture {
     Bytes y,base;
-    Fixture(const std::string& path,int n):y(n),base(pixels*4) {
+    Fixture(const std::string& path,int n,bool needBase):y(n),base(needBase?pixels*4:0) {
 #ifdef ZERO_CHECK
         const int w=n==1280*720 ? 1280 : 960, offset=zero_check::phase(path.back()-'0');
         // The SR input is a row-major grid of 2×2 luma cells. Match the
@@ -53,7 +53,7 @@ struct Fixture {
             const int x=i%w, row=i/w;
             y[((row/2)*(w/2)+x/2)*4+(row%2)*2+x%2]=zero_check::luma(x+offset,row);
         }
-        for(int i=0;i<pixels;i++) for(int k=0;k<4;k++)
+        if(needBase)for(int i=0;i<pixels;i++) for(int k=0;k<4;k++)
             base[4*i+k]=k==3?255:zero_check::luma((i%1920)*w/1920+offset,(i/1920)*w/1920);
 #else
         FILE* f=fopen(path.c_str(),"rb");check(f,"fixture open");
@@ -99,6 +99,30 @@ void access_slot(AHardwareBuffer* ahb,uint64_t usage,F fn){
     fn(static_cast<uint8_t*>(ptr));
     check(!AHardwareBuffer_unlock(ahb,nullptr),"midpoint unlock");
 }
+struct MidpointChecks {
+    int w,sourceWidth,verified=0,slots[2]{};
+    void mark(AHardwareBuffer* dst) const {
+        access_slot(dst,AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY,
+                    [&](uint8_t* data){zero_check::mark(data,w);});
+    }
+    void verify(AHardwareBuffer* dst,int slot,int index){
+        zero_check::Midpoint frame;
+        bool good=false;
+        access_slot(dst,AHARDWAREBUFFER_USAGE_CPU_READ_RARELY,[&](uint8_t* data) {
+            good=frame.observe(data,index,sourceWidth,w);
+        });
+        printf("mid index=%d slot=%d span=%d unwritten=%d error=%d left=%d right=%d\n",
+               index,slot,frame.span,frame.untouched,frame.center,frame.left,frame.right);
+        check(good,"unexpected midpoint pixels");
+        check(slot==3 || slot==6,"midpoint slot");
+        ++slots[slot==6];
+        ++verified;
+    }
+    void report(const char* route) const {
+        printf("%s_check=1 samples=%d verified=%d slot3=%d slot6=%d\n",
+               route,zero_check::samples(w),verified,slots[0],slots[1]);
+    }
+};
 #else
 void sample(AHardwareBuffer* ahb,const char* name,bool append) {
     void* ptr=nullptr;
@@ -158,10 +182,49 @@ struct Prep {
         thread.join();
     }
 };
-void run(const std::string& root,int height,int profile,int pipeline,int runs,int mode,int frames) {
+zfn_pair midpoint(int i){
+    zfn_pair pair{};
+    pair.a_id=i+1;pair.b_id=i+2;pair.a=i%3;pair.b=(i+1)%3;
+    pair.count=1;pair.phase[0]=0.5f;pair.output[0]=3+(i&1)*3;
+    return pair;
+}
+constexpr int warm=8;
+#ifdef ZERO_CHECK
+// A single private FG owner, no HTP context or SR worker. Use the
+// session lease that the app requests when Neuron+ runs by itself.
+void neuron(int h){
+    const int w=h*16/9;
+    Pair p;
+    zfn_options opts{w,h,70,4,1};
+    check(zfn_open(&p.hvx,p.fg.start_private(h),&opts)==ZFN_OK,"HVX handshake");
+    auto fill=[&](int k){
+        access_slot(zfn_image(p.hvx,k%3),AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY,[&](uint8_t* data){
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+                auto* pixel=data+4*(y*w+x);
+                pixel[0]=pixel[1]=pixel[2]=zero_check::luma(x+zero_check::phase(k),y);
+                pixel[3]=255;
+            }
+        });
+    };
+    fill(0);
+    MidpointChecks images{w,w};
+    for(int i=0;i<warm+6;i++){
+        fill(i+1);
+        auto pair=midpoint(i);
+        auto* dst=zfn_image(p.hvx,pair.output[0]);
+        if(i>=warm)images.mark(dst);
+        check(zfn_generate(p.hvx,&pair)==ZFN_OK,"HVX generation");
+        if(i>=warm)images.verify(dst,pair.output[0],i-warm);
+    }
+    check(p.close_pair(),"owner drain");
+    images.report("neuron");
+    printf("PASS neuron=%d\n",h);
+}
+#endif
+void run(const std::string& root,int height,int profile,int pipeline,int runs,int mode,int frames,bool srOnly=false) {
     const int w=height*16/9;
     std::vector<Fixture> clips;
-    for(int k=0;k<frames;k++)clips.emplace_back(root+"/frame"+std::to_string(k),w*height);
+    for(int k=0;k<frames;k++)clips.emplace_back(root+"/frame"+std::to_string(k),w*height,!srOnly);
     Pair p;
     int htp_fd=p.sr.start(root+"/npu_sr","zsr_npud",true);
 #ifdef ZERO_CHECK
@@ -210,6 +273,26 @@ void run(const std::string& root,int height,int profile,int pipeline,int runs,in
     }
     printf("residual_layout_verified=%d\n",pixels);
     printf("HTP ready %u us + %u us\n",exec,unfold);
+#ifdef ZERO_CHECK
+    zero_check::Residual sr;
+    auto inspect=[&](int i){
+        const bool good=sr.observe(output(),i<0);
+        printf("sr index=%d samples=%d active=%d changed=%d varying=%d\n",
+               i,sr.count,sr.active,sr.changed,sr.varying);
+        check(good,"stale or empty SR output");
+    };
+    if(srOnly){
+        inspect(-1);
+        for(int i=0;i<runs;i++){
+            submit(i+1);finish();
+            inspect(i);
+        }
+        check(p.close_pair(),"owner drain");
+        printf("sr_check=1 samples=%d verified=%d\n",sr.count,runs);
+        printf("PASS sr=%d\n",height);
+        return;
+    }
+#endif
     zfn_options opts{1920,1080,mode,4,1};
     int fd=p.fg.start(root+"/neuron_fg","owner1080",false);
     check(zfn_open_cached(&p.hvx,fd,&opts,profile)==ZFN_OK,"HVX handshake");
@@ -218,20 +301,16 @@ void run(const std::string& root,int height,int profile,int pipeline,int runs,in
     fill(0);submit(1);finish();fill(1);
     Prep prep;
     if(pipeline==2)prep.start();
-    constexpr int warm=8;
 #ifdef ZERO_CHECK
-    zero_check::Residual sr;
-    int checked=0, slots[2]{};
+    MidpointChecks images{1920,w};
 #endif
     printf("i,execute_us,unfold_us,fg_ms,service_ms,prepare_ms,loop_ms\n");
     for(int i=0;i<runs+warm;i++) {
         const int next=i+2;
-        zfn_pair pair{};
-        pair.a_id=i+1;pair.b_id=i+2;pair.a=i%3;pair.b=(i+1)%3;
-        pair.count=1;pair.phase[0]=0.5f;pair.output[0]=3+(i&1)*3;
+        auto pair=midpoint(i);
 #ifdef ZERO_CHECK
         auto* dst=zfn_image(p.hvx,pair.output[0]);
-        if(i>=warm)access_slot(dst,AHARDWAREBUFFER_USAGE_CPU_WRITE_RARELY,zero_check::mark);
+        if(i>=warm)images.mark(dst);
 #endif
         double a=now();
         submit(next);
@@ -252,25 +331,8 @@ void run(const std::string& root,int height,int profile,int pipeline,int runs,in
             printf("residual_non_neutral=%u\n",nz);check(nz>0,"empty SR residual");
         }
 #ifdef ZERO_CHECK
-        if(i>=warm-1){
-            const bool good=sr.observe(output(),i<warm);
-            printf("sr index=%d samples=%d active=%d changed=%d varying=%d\n",
-                   i-warm,sr.count,sr.active,sr.changed,sr.varying);
-            check(good,"stale or empty SR output");
-        }
-        if(i>=warm){
-            zero_check::Midpoint frame;
-            bool good=false;
-            access_slot(dst,AHARDWAREBUFFER_USAGE_CPU_READ_RARELY,[&](uint8_t* data) {
-                good=frame.observe(data,i,w);
-            });
-            printf("mid index=%d slot=%d span=%d unwritten=%d error=%d left=%d right=%d\n",
-                   i-warm,int(pair.output[0]),frame.span,frame.untouched,frame.center,frame.left,frame.right);
-            check(good,"unexpected midpoint pixels");
-            check(pair.output[0]==3 || pair.output[0]==6,"midpoint slot");
-            ++slots[pair.output[0]==6];
-            ++checked;
-        }
+        if(i>=warm-1)inspect(i-warm);
+        if(i>=warm)images.verify(dst,pair.output[0],i-warm);
 #else
         if(i==warm-1 || (frames>warm && i<warm))
             sample(zfn_image(p.hvx,pair.output[0]),"mid.rgba",frames>warm && i>0);
@@ -278,14 +340,22 @@ void run(const std::string& root,int height,int profile,int pipeline,int runs,in
     }
     check(p.close_pair(),"owner drain");
 #ifdef ZERO_CHECK
-    printf("pair_check=1 samples=%d verified=%d slot3=%d slot6=%d\n",
-           zero_check::sampleCount,checked,slots[0],slots[1]);
+    images.report("pair");
 #endif
     printf("PASS pairs=%d\n",runs);
 }
-}
-int main(int argc,char** argv) {
-    setvbuf(stdout,nullptr,_IOLBF,0);signal(SIGPIPE,SIG_IGN);
+int command(int argc,char** argv) {
+#ifdef ZERO_CHECK
+    if(argc==2 && !strcmp(argv[1],"--sr")){
+        run("",720,0,0,6,70,4,true);
+        return 0;
+    }
+    if(argc==3 && !strcmp(argv[1],"--neuron")){
+        if(strcmp(argv[2],"720") && strcmp(argv[2],"1080"))return 2;
+        neuron(atoi(argv[2]));
+        return 0;
+    }
+#endif
     char cwd[4096];
     if((argc!=6 && argc!=7)||!getcwd(cwd,sizeof(cwd)))return 2;
     int frames=argc==7?atoi(argv[6]):4;
@@ -297,6 +367,12 @@ int main(int argc,char** argv) {
     if((h!=720&&h!=540)||(cache!=ZFN_CACHE_DIRECT&&cache!=ZFN_CACHE_LEVELS&&cache!=ZFN_CACHE_PAIR)||
        (cache==ZFN_CACHE_PAIR && pip==1)||
        pip<0||pip>2||runs<2||runs>600||mode<52||mode>70)return 2;
-    try{run(cwd,h,cache,pip,runs,mode,frames);return 0;}
+    run(cwd,h,cache,pip,runs,mode,frames);
+    return 0;
+}
+}
+int main(int argc,char** argv) {
+    setvbuf(stdout,nullptr,_IOLBF,0);signal(SIGPIPE,SIG_IGN);
+    try{return command(argc,argv);}
     catch(const std::exception& e){fprintf(stderr,"FAIL: %s\n",e.what());return 1;}
 }

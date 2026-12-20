@@ -48,7 +48,8 @@ $fg = "$root/zfg"
 $file = 'src/df/df_context.cc'
 $base = $pin.unpatched
 $fixed = $pin.denseFlow
-foreach ($inputFile in $pin.inputs.PSObject.Properties) {
+$inputs = @($pin.inputs.PSObject.Properties) + @($pin.baseShaders.PSObject.Properties)
+foreach ($inputFile in $inputs) {
     if ((Get-GpuProbeHash "$fg/$($inputFile.Name)") -cne $inputFile.Value) {
         throw "Unexpected ZeroFG input $($inputFile.Name)"
     }
@@ -60,6 +61,9 @@ if ($patchId -cne $pin.zeroFgPatch) {
     throw 'Pinned ZeroFG patch changed'
 }
 if ($hash -cne $base -and $hash -cne $fixed) { throw 'Unrecognized dense flow source' }
+if ($hash -ceq $fixed -and ($spec.denseFlow -cne $fixed -or $spec.zeroFgPatch -cne $patchId)) {
+    throw 'Compositor receipt does not match the exported ZeroFG patch'
+}
 if ($hash -ceq $base) {
     $copy = "$out/source"
     New-Item -ItemType Directory -Path $copy | Out-Null

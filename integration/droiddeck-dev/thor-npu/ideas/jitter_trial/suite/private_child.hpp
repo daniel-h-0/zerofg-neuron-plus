@@ -5,13 +5,19 @@ struct Child {
     Child()=default;
     Child(const Child&)=delete;
     Child& operator=(const Child&)=delete;
+#ifdef ZERO_CHECK
+    int start_private(int height) {
+        check(pid<=0,"worker already running");
+        int fd=zero_spawn(height,&pid);
+        check(fd>=0,"worker launch");
+        return fd;
+    }
+#endif
     int start(const std::string& dir,const std::string& bin,bool sr) {
         check(pid<=0,"worker already running");
 #ifdef ZERO_CHECK
         (void)dir; (void)bin;
-        int fd = zero_spawn(sr ? 0 : 1080, &pid);
-        check(fd >= 0, "worker launch");
-        return fd;
+        return start_private(sr ? 0 : 1080);
 #else
         int fds[2];
         const std::string path=dir+"/"+bin;

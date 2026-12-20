@@ -28,6 +28,50 @@ QAIRT 2.52 compiles the inclusive mirror into a much faster graph on this
 v73 unit. We measured that difference directly. We have no operator trace
 that identifies which internal compiler transformation accounts for it.
 
+## Continuous Grid Lite on Thor
+
+The two 3 × 3 convolutions in the runtime Grid graph also use one cell
+of inclusive mirror padding. The graph reads the original source lattice
+and returns eight packed feature bytes per source pixel. Only the Vulkan
+decoder needs the destination footprint. Neither stage resizes the input
+to a preset shape.
+
+On 2026-12-20 the private v73 worker ran in isolation with QAIRT
+2.52.0.261104. Each geometry used four fresh worker processes in
+EDGE, symmetric, symmetric, EDGE order with five warmups per process.
+The 60-run trial below pools 120 samples per variant per geometry.
+All times are microseconds. The round trip includes input copy, socket
+handoff, inference and host output copy. It excludes GPU work, concurrent
+Neuron+ and gameplay.
+
+| Source → destination | HTP median | HTP p95 | Round trip median | Round trip p95 |
+|---|---:|---:|---:|---:|
+| 1440×810 → 1920×1080 | 6952 → 2027.5 | 7068 → 2150 | 8381 → 3257.5 | 9164 → 4014 |
+| 1536×864 → 2048×1152 | 7708.5 → 2309 | 7813 → 2412 | 9417.5 → 3818.5 | 10304 → 4617 |
+| 1079×607 → 1440×900 | 3883 → 1217 | 3963 → 1313 | 4803 → 1983 | 5379 → 2607 |
+
+A separate 24-run trial measured HTP medians of 6950 → 2017,
+7703.5 → 2333 and 3880 → 1180 µs. Across both trials, each adjacent
+A/B pair's last feature plane matched exactly, covering 100,750,624
+bytes. Against the quantized CPU simulation, both variants had mean
+absolute error 0.271–0.272 and maximum error four levels. The fixed
+1280×720 → 1920×1080 control loaded the same cached model at both ends
+of the 60-run trial. It returned identical cells and measured 940.5
+and 949.5 µs. Continuous startup through READY took 344–436 ms.
+These results apply to v73. The v81 graph passed offline compilation
+and tensor metadata checks only.
+
+To reproduce the input after one flat warmup at 128, set
+`u = x % 32` and `v = y % 32`. Each linear luma byte is
+`24 + (17*u + 31*v + (u*v)%103)%208`. The fixed control folds this
+pattern into 2×2 cells. Only the padding constant in
+`npu_sr/grid_graph.h` differed between the two arm64 workers.
+
+| Worker | Stripped SHA-256 |
+|---|---|
+| EDGE | `5e2b73f9046cd1dcc7f312f5a1970666c0c6c66f8583a7a272fad4f145da2c3c` |
+| MIRROR_SYMMETRIC | `22ab07acae1624335bccb977d77f58bdf56bce0c31ad078433b87906b3214d16` |
+
 ## Paired replay on Thor
 
 AYN Thor, Hexagon v73, Adreno 740, DD-Turnip 1.7.0. The replay paced 128

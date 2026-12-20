@@ -85,23 +85,23 @@ internal object ZeroChecks {
                 if (SessionState.running || ZeroController.live(context).hasFrames) {
                     return@withContext failed("End the game session before running a check")
                 }
-                val neural = probe == ZeroProbe.NPU
+                val neural = probe.neural
                 if (neural && !ZeroDevice.available()) return@withContext failed("NPU access unavailable")
-                ZeroController.prepareCheck(context, neural)
+                ZeroController.prepareCheck(context, probe)
                 val bin = ZeroPlatform.libraryDir(context)
                 val work = Files.createTempDirectory(context.cacheDir.toPath(), "zero-probe-").toFile()
                 scratch = work
                 stage = "Could not read the selected driver"
                 val args = when (probe) {
-                    ZeroProbe.NPU -> listOf("720", "3", "2", "6", "70")
                     ZeroProbe.TURNIP -> turnip(context, driver ?: throw Rejected("Select a Turnip driver"), work, bin)
                     ZeroProbe.SYSTEM -> emptyList()
+                    else -> probe.neuralArgs()
                 }
                 stage = "Could not launch the device check"
                 val exe = File(bin, if (neural) "libzerocheck.so" else "libzerogpucheck.so")
                 val out = File(work, "result")
                 fun interrupted(reason: String) =
-                    if (neural) ZeroVerdict.interrupted(reason, out) else failed(reason)
+                    if (neural) ZeroVerdict.interrupted(reason, out, probe) else failed(reason)
                 val builder = ProcessBuilder(listOf(exe.absolutePath) + args)
                     .directory(work).redirectErrorStream(true).redirectOutput(out)
                 builder.environment().apply {
@@ -127,7 +127,7 @@ internal object ZeroChecks {
                 if (out.length() !in 1..65536L) return@withContext interrupted("No usable result (exit ${p.exitValue()})")
                 stage = "Invalid device check report"
                 val lines = out.readLines()
-                if (neural) ZeroVerdict.npu(p.exitValue(), lines) else {
+                if (neural) ZeroVerdict.npu(p.exitValue(), lines, probe) else {
                     val json = lines.singleOrNull { it.startsWith("{") && it.endsWith("}") }
                         ?: return@withContext failed("No GPU report (exit ${p.exitValue()})")
                     val obj = JSONObject(json)

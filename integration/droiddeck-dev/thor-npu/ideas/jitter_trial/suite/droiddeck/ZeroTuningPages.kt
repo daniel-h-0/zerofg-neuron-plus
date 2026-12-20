@@ -108,7 +108,11 @@ internal fun ZeroFramesPage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) ->
     ZeroSection("Frame generation") {
         edit.field("Engine", FG) { if (it == "off") "Off" else ZeroSummary.fg(it) }
         if (s.fg == "neuron") {
-            ZeroNote("Neuron+ needs a 720p or 1080p RGBA8 image. If the NPU misses a pair, only the real frame remains.")
+            ZeroNote("Neuron+ uses 1280×720 or 1920×1080 RGBA8 directly. A missed pair leaves only the real frame.")
+            edit.field("Other output sizes", NEURON_FIT) { if (it == "auto") "Fit to NPU" else "Real frames only" }
+            if (s[NEURON_FIT] == "auto") {
+                ZeroNote("Experimental. The GPU pads or scales a copy for the NPU, then returns generated frames to the original size. Scaling can soften motion. Unsupported images stay real. Presets reset this option.")
+            }
         } else if (s.fg == "ui") {
             ZeroNote("The regular DroidDeck menu chooses the engine and multiplier.")
         }

@@ -139,7 +139,10 @@ internal object ZeroController {
         // Even Off is an override. A stock compositor ignores Zero's config.
         check(storage.issue() == null)
         if (settings.same(ZeroSettings.defaults) || settings.same(ZeroSettings.disabled)) return
-        val wanted = ZeroPayload.select(settings, ZeroDevice.target, ZeroAssets.hashes.keys)
+        install(storage, ZeroPayload.select(settings, ZeroDevice.target, ZeroAssets.hashes.keys))
+    }
+
+    private fun install(storage: ZeroStorage, wanted: Set<String>) {
         val missing = wanted - installed
         if (missing.isNotEmpty()) {
             storage.install(missing)
@@ -148,13 +151,13 @@ internal object ZeroController {
     }
 
     /** Install worker data under the short writer lock, then run the check outside it. */
-    fun prepareCheck(c: Context, neural: Boolean) = synchronized(writer) {
+    fun prepareCheck(c: Context, probe: ZeroProbe) = synchronized(writer) {
         check(!SessionState.running)
         val storage = ZeroStorage(c)
         check(storage.issue() == null)
-        if (neural) {
+        if (probe.neural) {
             check(ZeroDevice.available())
-            prepare(storage, ZeroPreset.AUTO.settings().with(ZeroKey.LAYER, "never"))
+            install(storage, ZeroPayload.select(probe, ZeroDevice.target, ZeroAssets.hashes.keys))
         }
     }
 

@@ -1,70 +1,67 @@
-# Android frontend
+# Rebuild the Android frontend offline
 
-Use this directory to change the Zero menus, profiles, checks and session
-hooks. Both hosts use the Kotlin files in `ui/`, `android/` and `core/`.
-The host adapters are in `phone/` and `lab/`. The build applies
-`android.patch` and the selected `host.patch` to a new DroidDeck source
-directory. It leaves your checkout and the input APKs untouched.
+Run these commands in the **exported** `frontend/` directory containing
+`frontend.json`, `frontend.py` and `rebuild.sh`. The workspace directory
+with `rebuild.py` is the template. The standalone APK and Lab overlay
+share `ui/`, `android/` and `core/`. Each host adds its own Kotlin files
+and `host.patch` to the common `android.patch`.
 
-## Build requirements
+## Inputs
 
-Use Linux or WSL with Git, Python 3.10+, JDK 17, Android SDK platform 34,
-Build Tools 35.0.0 and the latest Android command-line tools. Set
-`ANDROID_HOME` to the SDK. The Gradle build runs offline and needs a
-populated Gradle 8.10.2 cache for DroidDeck. If your cache is outside
-`~/.gradle`, set `GRADLE_USER_HOME`. Keep outputs on the Linux filesystem
-in WSL. Use a new output directory each time.
-
-`DD_REPO` may point to a normal DroidDeck Git checkout, a bare local
-repository or a tar archive from `git archive`. The build reads the exact
-commit recorded in [frontend.json](frontend.json), regardless of the
-checked-out branch. Local edits to DroidDeck are excluded.
-
-## Standalone app
-
-Use the signed **DroidDeck Zero 03** APK for this source snapshot.
-The SHA-256 is recorded as `apk` in [frontend.json](frontend.json).
-The build checks the APK, signer, package and source revision, imports the
-existing add-on pack pins and verifies the assets and native libraries in
-the finished APK.
+Use Linux or WSL, Git, Python 3.10+, JDK 17, Android SDK platform 34,
+Build Tools 35.0.0 and command-line tools under `cmdline-tools/latest`.
+Put Java on `PATH`. For compilation, cache Gradle 8.10.2 and DroidDeck's
+dependencies first. Set `GRADLE_USER_HOME` if the cache is outside
+`~/.gradle`. Keep inputs and build outputs on the Linux filesystem.
 
 ```sh
 export ANDROID_HOME=/path/to/android-sdk
 export DD_REPO=/path/to/DroidDeck
-APK=/path/to/DroidDeck-Zero-03-arm64.apk OUT="$HOME/zero-03-work" bash rebuild.sh
 ```
 
-The output is `$HOME/zero-03-work/dd/app/build/outputs/apk/release/app-release-unsigned.apk`.
-For installation, sign a separate copy with a test key you control.
-Android requires the existing signer's key for an in-place update.
-Keep the signed release and its app data intact.
+`DD_REPO` can be a local checkout, bare repository or `git archive` tar
+for the revision pinned in `frontend.json`. Local DroidDeck edits are
+excluded. Each run needs a new `OUT` directory under an existing parent.
+Keep it outside the repository. It will contain private runtime files.
 
-## Lab frontend
+## Standalone app
 
-Use the matching stock DroidDeck APK and an extracted **Zero Lab 02** ZIP.
-This path works without the standalone APK. It checks the publisher APK
-digest, companion signature, runtime identity and payload before compiling
-the Lab Kotlin and Java sources.
+Use the **signed Zero 04 APK paired with this export**. The `apk` digest
+in `frontend.json` must match. For a Zero 03 rebuild use the frontend in
+the Zero 03 source ZIP.
+
+```sh
+APK=/path/to/DroidDeck-Zero-04-arm64.apk OUT="$HOME/zero-04-work" bash rebuild.sh
+```
+
+The script checks the input digest, signer, package, revision and add-on
+pack pins. It reuses the APK's runtime and compares the resulting native
+libraries and assets, excluding the generated ART profiles. The output is
+`$HOME/zero-04-work/dd/app/build/outputs/apk/release/app-release-unsigned.apk`.
+Sign a separate copy for installation. Android requires the existing signer
+for an in-place update.
+
+## Lab compile check
+
+Use the publisher APK matching `base` in `frontend.json` and an extracted
+Zero Lab 02 ZIP for that exact publisher build. This check works without
+the standalone APK.
 
 ```sh
 STOCK_APK=/path/to/DroidDeck.apk LAB_BUNDLE=/path/to/extracted-lab \
   OUT="$HOME/zero-lab-work" bash rebuild.sh --lab
 ```
 
-This is a compile check. It does not produce a signed companion or an
-installable overlay. For a ready-to-use Lab bundle, see the
-[installer guide](lab/README.md). The companion's compositor uses a
-different app data directory from the standalone version.
+The script checks the publisher digest, companion signature and runtime
+identity, then compiles the Lab Kotlin and Java sources. It creates no
+installable overlay. The ZIP contains its own installer and recovery guide.
 
-## Tests and changes
+## Inspect and test
 
-- Append `--prepare-only` to either command to inspect the patched
-  `OUT/dd` tree before Gradle runs.
-- Run `bash phone/test_phone.sh` for the Kotlin model and simulated
-  device-routing checks using the same Gradle cache.
-- The prepared tree includes the Compose tests from
-  [ZeroControlsTest.kt](test/ZeroControlsTest.kt). They need the
-  DroidDeck test dependencies and Robolectric Android jars.
-- Keep the build output outside this repository. It contains runtime
-  binaries and publisher assets. Changes to the compositor or workers
-  need a new matching runtime.
+- Append `--prepare-only` to either command to check inputs and inspect
+  `OUT/dd` without running Gradle. Use a fresh `OUT` for the full build.
+- Run `bash phone/test_phone.sh` for the Kotlin model and nine simulated
+  device configurations using the populated Gradle cache.
+- The prepared tree includes the Compose tests from `test/ZeroControlsTest.kt`.
+  They require the DroidDeck test dependencies and Robolectric Android jars.
+- Changes to the compositor or workers require a new runtime and export.

@@ -1,82 +1,65 @@
-# DroidDeck Zero 01
+# Compare two gameplay settings
 
-Private arm64 test build based on DroidDeck 0.8.0085, revision `c83d4bc`.
-Install **DroidDeck-Zero-01-arm64.apk** beside regular DroidDeck. Use the
-primary Android user. Allow several GiB for a fresh Linux environment.
-It has its own game settings and sign-in. Do not run the same game from
-both installations at once. Use matching Zero builds for updates.
+Start with the [phone checks](phone/README.md) or the
+[Lab installer guide](lab/README.md). The steps below use Zero 03 and
+the private Zero 04 candidate. Run a game you already know performs
+consistently. Choose a GPU profile if the NPU is unavailable.
 
-## First run
+## Set up a repeatable scene
 
-1. Choose **Zero Lab** on the Steam page, or open its launcher icon.
-2. On a Hexagon v73 handheld with the DSP already running, open **Status**
-   and tap **Test both NPU workers** before starting a session. It checks
-   SR, generation and output buffers without a game. The app does not
-   request root, start the DSP or install a persistent worker.
-3. Start with **Lite + GPU** on other devices. The GPU route requires a
-   compatible Vulkan driver. If available, use Turnip for both the game
-   and the compositor. Record the two driver versions.
-4. Set the game to **1280 × 720**, the output to **1920 × 1080** and the
-   display to **120 Hz**. Keep any extra in-game upscaler off. Turn off
-   other limiters for the layer pacing tests, including Gamescope.
-5. During play open **Frame Generation → Zero Lab**. Taps apply globally
-   within this test app. Give the engine a few seconds after switching.
-   Restart after changing pipeline filters. The **Load / Omit** switch
-   takes effect on the next session.
+1. Try 1280×720 input, 1920×1080 output and 120 Hz. Keep both game and
+   compositor drivers fixed. Turn off extra frame limiters, dynamic
+   resolution and in-game upscaling for this comparison.
+2. Before launch, open **Steam → Zero Lab → Frames → Vulkan layer**.
+   Choose **Preload** to switch jitter and caps during play. **As needed**
+   loads the layer only if launch settings request jitter or a cap.
+   **Omit** keeps it out of the next launch. Restart the game to add or
+   remove the layer.
+3. During play, open **Frame generation → Zero Lab**. When available,
+   select **This game** or **Desktop** to override **General**. Choose
+   **Use general settings** to remove that override.
+4. Select a preset, make the edits below, then use **Profiles → Save A**.
+   Configure the other side and choose **Save B**. These slots are shared
+   across games. **Apply A** and **Apply B** write to the selected scope.
 
-## Comparisons
+## Change one setting
 
-| Question | Save A | Save B |
+| Compare | A | B |
 |---|---|---|
-| What does the NPU do for generation? | Lite + GPU | Lite + N+ |
-| What happens when both networks use Hexagon? | Lite + N+ with a 60 FPS cap | Paired 60 |
-| Is the queue wait helping? | Paired 60 | Paired 60 with the maximum wait set to Off |
-| Is jitter helping? | Paired 60 with the wait off | Same settings with the pattern off |
+| GPU generation | Lite + GPU with **Frames → Engine → Off** | Lite + GPU |
+| GPU and NPU generation | Lite + GPU | **More pairs → Lite + N+** |
+| Jitter | Grid Lite only | Same with **Image → Jitter pattern → RGSS 4** |
+| Paired queue wait | 60 → 120 | Same with **Frames → Max wait for compositor submission → Off** |
 
-Tap **Save A** and **Save B** after configuring each side. Use **Load A**
-and **Load B** on the same repeatable camera turn. Include a stationary
-HUD, small text, thin geometry and a bright moving edge. The 25 ms wait
-is a ceiling. Paired SR uses one extra source frame. For heavier games try
-**Paired 40** or **Adaptive**. Start at ×2. Treat higher factors, other
-Neuron modes and Grid Full as experiments.
+Use the last row only after a successful paired check. **60 → 120**
+requests ×2 generation, buffers one source frame and allows up to 25 ms
+for compositor submission. A target rate is not a guarantee. For a slower
+game try **40 → 80** or **30 → 60**. Grid Lite with jitter and generation
+at exactly a 60 fps cap has its own [pacing policy](README.md#frame-pacing).
 
-**Development source only (after Zero 02).** One cap changes more than the rate. With Grid Lite, Neuron+ or ZeroFG GPU
-generation, jitter on and the source cap at exactly 60, the app also writes
-`queue_us=25000` and `queue_next=2` for the game layer. **Lite + N+ with
-a 60 FPS cap** is such a run. What the two lines do depends on the rest of
-the build. They ask the layer to wait up to 25 ms for the compositor's
-receipt of the previous frame. A layer that knows `queue_next` applies
-that wait and the cap on entry to the next frame. A layer that predates it
-ignores the line and keeps both after the present. Either wait needs a
-compositor that writes a receipt on the Grid Lite route. The panel has no
-switch for this and the copied report lists saved settings only, so name
-the cap and the build with the result. Other caps, other routes and every
-paired preset are written as before.
+## Measure and report
 
-**Status** separates the game's Vulkan activity, the compositor's last
-30 new inputs, and a completed Neuron+ pair. A lock means the phase was
-matched. Check HTP coverage, too. A missed NPU frame never selects GPU
-generation. A missing correction leaves the base reconstruction in place.
-A high reported game rate alone cannot verify scanout or latency.
+1. Apply A and wait for the scene to settle. In **Checks**, look for the
+   expected input size and Vulkan layer activity if testing jitter or a cap.
+   A game can keep its own resolution when the desktop changes. If Checks
+   reports a mismatch, set the game to the indicated input dimensions.
+2. Tap **Measure 15 seconds**, close the menu and play. Sampling starts
+   after five seconds. Hold still briefly, then pan across thin edges,
+   small text and the HUD. Avoid changing settings or opening menus.
+3. Repeat with B in the same scene. Reopen **Checks** to compare **Latest**
+   and **Previous**. Look for flicker, doubled edges or slower response.
+   Check correction coverage, four-step jitter history and generated frames.
+   Counters cover different intervals and stop before display scanout.
+4. Use **Copy test report**. Add the game, input and output dimensions,
+   refresh rate, both driver versions and one observation. If the game
+   exited, include the last setting changed. Omit saves and full logs.
 
-**Reset** hands FG back to DroidDeck and turns off ZeroSR, injection and
-the layer cap. **All off** also disables the usual DD frame generator.
-For comparison without any game layer, use All off, choose **Omit** under
-Profiles and restart the session. Restore **Load** before the next jitter
-or pacing test.
+**Profiles → DroidDeck** returns control to the usual renderer.
+**Zero off** also suppresses DroidDeck generation. To test with the layer
+absent, choose **Omit** after the preset and restart the game.
 
-Please include the build, device, game, resolution, refresh rate, both
-drivers, cap, preset, any edits and the Status readout with each result.
-If a game exits, include the last setting changed. Avoid sharing account
-details, full logs or saves.
+## Historical builds
 
-## Build identity
-
-- Package `com.droiddeck.launcher.zero`
-- SHA-256 of APK `eb9d223a6fb5b759e4bd7a32521993871cc255e5108311361475784bf2c9ce05`
-- Signing certificate SHA-256 `0fc8c0e681fdd383a17e763f32940898e48099670876f6f90234068eb84ac8f2`
-
-The v73 workers target Android 13 or newer. The test build includes
-DroidDeck and the required runtime components. See the bundled
-`assets/zero/COPYING` and `NOTICE.txt` for notices.
-Keep this build within the private test group.
+The original Zero 01 test used DroidDeck `c83d4bc` and v73 workers.
+Its **Status**, **Load A / Load B** and **Paired 60** labels are obsolete.
+Use the [current phone guide](phone/README.md) for install and update steps.

@@ -128,8 +128,7 @@ def compile_frontend(args):
         check(hooks.digest(args.apk) == pins["apk"], "Wrong standalone APK digest for this export")
         check(hooks.signer(args.apk) == pins["certificate"], "Unexpected standalone signer")
         package = hooks.read("aapt2", "dump", "badging", args.apk).splitlines()[0]
-        check(package.startswith("package: name='com.droiddeck.launcher.zero' versionCode='24' "
-                                 "versionName='0.8.0085-zero.3'"), "Expected DroidDeck Zero 03")
+        check(package.startswith(hooks.PHONE_BADGE), "Expected DroidDeck " + hooks.PHONE_LABEL)
         config = hooks.read("apkanalyzer", "dex", "code", "--class", "com.droiddeck.launcher.BuildConfig", args.apk)
         packs = hooks.packs(config, revision)
     output.mkdir()
@@ -162,7 +161,7 @@ def compile_frontend(args):
                                       "LANG", "TMPDIR") if k in os.environ}
     # Prevent Gradle from discovering the branch of an unrelated parent repository.
     env.update(DROIDDECK_SOURCE_COMMIT=revision, DROIDDECK_BUILD_TREE_STATE="clean",
-               DROIDDECK_BUILD_LABEL="Zero 03", GIT_CEILING_DIRECTORIES=str(output))
+               DROIDDECK_BUILD_LABEL=hooks.PHONE_LABEL, GIT_CEILING_DIRECTORIES=str(output))
     if args.lab:
         env.update(DROIDDECK_BUILD_LABEL="lab on main at "+revision[:7], GITHUB_HEAD_REF="Zero Lab")
     targets = ([":app:compileReleaseKotlin", ":app:compileReleaseJavaWithJavac"] if args.lab

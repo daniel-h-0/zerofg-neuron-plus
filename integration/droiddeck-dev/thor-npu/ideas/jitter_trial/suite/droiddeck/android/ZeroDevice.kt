@@ -23,6 +23,6 @@ internal object ZeroDevice {
         target == null -> "$chip · GPU profiles available. No NPU package for this device."
         !ready -> "$chip · Hexagon $target is unavailable. Try a GPU profile."
         target == "v81" -> "$chip · experimental v81. Check the NPU before using a paired profile."
-        else -> "$chip · Hexagon v73 detected. The NPU check tests both workers."
+        else -> "$chip · Hexagon v73 detected. Test each NPU worker or run the pair."
     }
 }

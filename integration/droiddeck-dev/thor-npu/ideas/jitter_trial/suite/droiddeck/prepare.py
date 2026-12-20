@@ -13,6 +13,13 @@ from native import HERE, LAB_ROOT, ROOT, between, once
 from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT
 
 PACKAGE = "com.droiddeck.launcher.zero"
+# The side-by-side app, Lab input guard and exported frontend must agree.
+PHONE_RELEASE = 4
+PHONE_CODE = 25
+PHONE_LABEL = f"Zero {PHONE_RELEASE:02}"
+PHONE_VERSION = f"0.8.0085-zero.{PHONE_RELEASE}"
+PHONE_BADGE = f"package: name='{PACKAGE}' versionCode='{PHONE_CODE}' versionName='{PHONE_VERSION}'"
+PHONE_APK = f"DroidDeck-Zero-{PHONE_RELEASE:02}-arm64.apk"
 JAVA = "app/src/main/java/com/droiddeck/launcher/"
 SO = "lib/arm64-v8a/"
 WAYLAND = SO + "libdroiddeckwayland.so"
@@ -23,6 +30,22 @@ FLOW_SHA = FG_PIN["denseFlow"]
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def verify_overlay(metadata, root=ROOT):
+    """Bind the compositor to the current layer protocol, worker ABI, GPU shaders and app paths."""
+    trial = HERE.parent.parent
+    compositor = trial / "compositor"
+    sources = [*compositor.glob("*.h"), compositor / "framegen_neuron.cpp",
+               compositor / "droiddeck-c83d4bc-jitter-sr.patch", trial / "jitter_shm.h",
+               trial / "npu_sr/zsr_npu_proto.h", HERE / "zero_metrics.h", HERE / "zero_child.h"]
+    expected = {p.name: digest(p) for p in sources}
+    cfg = '#pragma once\n#define ZERO_ROOT "' + root + '"\n'
+    expected["zero_app_config.h"] = hashlib.sha256(cfg.encode()).hexdigest()
+    actual = metadata["overlay"]
+    for name, sha in expected.items():
+        if actual.get(name) != sha:
+            raise ValueError("compositor source changed after build: " + name)
 
 
 def verify_pair(native, metadata):
@@ -66,8 +89,8 @@ def packs(data, revision=COMMIT):
 
 def gradle(s, pins):
     s = once(s, 'applicationId "com.droiddeck.launcher"', f'applicationId "{PACKAGE}"')
-    s = once(s, 'versionName "0.8.0085"', 'versionName "0.8.0085-zero.3"')
-    s = once(s, 'versionCode 22', 'versionCode 24')
+    s = once(s, 'versionName "0.8.0085"', f'versionName "{PHONE_VERSION}"')
+    s = once(s, 'versionCode 22', f'versionCode {PHONE_CODE}')
     s = between(s, "def addonPacks =", "def desktopRemovalSources",
                 "def addonPacks = new groovy.json.JsonSlurper().parseText('" + json.dumps(pins) + "')\n")
     s = between(s, "        externalNativeBuild {", "    signingConfigs {", "    }\n\n")
@@ -205,12 +228,24 @@ def patch_controls(edit):
          "    ZeroLabEntry(engine = if (sessionHost != null) ZeroSessionEngine() else null)\n    val sessionEngineAnchor ="))
     edit(JAVA+"ui/SessionOverlay.kt", lambda s: once(s, 'key = "frame-generation", detail = summary(fgLabel, scope)',
          'key = "frame-generation", detail = ZeroSessionEngine()?.let { summary(it, "Zero Lab") } ?: summary(fgLabel, scope)'))
-    edit(JAVA+"ui/SteamHome.kt", lambda s: once(s, "                Wordmark(if (narrow) 30.dp else 40.dp)",
+    edit(JAVA+"ui/FrontEndContent.kt", lambda s: once(s,
+         """            SteamHome(s, a, Modifier.fillMaxSize())
+            SteamHomePreviewPill(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 20.dp))""",
+         """            ZeroSteamPane { openZero ->
+                SteamHome(s, a, Modifier.fillMaxSize(), openZero)
+                SteamHomePreviewPill(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).padding(bottom = 20.dp))
+            }"""))
+    def steam(s):
+        signature = "internal fun SteamHome(s: FrontEndState, a: FrontEndActions, modifier: Modifier"
+        s = once(s, signature + ") {", signature + ", openZero: (() -> Unit)? = null) {")
+        return once(s, "                Wordmark(if (narrow) 30.dp else 40.dp)",
          """                Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Wordmark(if (narrow) 24.dp else 36.dp)
-                    ZeroLabEntry(welcome = true)
-                }"""))
+                    if (openZero != null) SecondaryButton("Zero Lab", compact = true, onClick = openZero)
+                }""")
+    edit(JAVA+"ui/SteamHome.kt", steam)
+
     def environment(s):
         # Keep DD's public publish entrypoint and persisted settings path unchanged.
         s = once(s, "import com.droiddeck.launcher.core.GameEnvironment\n",
@@ -304,12 +339,13 @@ def install_controls(dd, workers, *, lab=False, fingerprint=None, runtime_id=Non
                 for p in group.glob("Zero*.kt")}
     native = {k:v for k,v in (programs or {}).items()
               if k.startswith((SO+"libzero", SO+"libQnn")) or k == WAYLAND}
-    stamp = json.dumps([revision, runtime_id, controls, native, workers],
+    stamp = json.dumps([revision, runtime_id, None if lab else PHONE_VERSION, controls, native, workers],
                        separators=(",", ":"), sort_keys=True).encode()
     tag = revision[:7] + " / " + hashlib.sha256(stamp).hexdigest()[:10]
     write(session/"ZeroAssets.kt",
           'package com.droiddeck.launcher.session.zero\n\ninternal object ZeroAssets {\n'
           f'    const val build = "{tag}"\n'
+          f'    const val phoneLabel = "{PHONE_LABEL}"\n'
           f'    const val root = "{root}"\n    val hashes = mapOf(\n{hashes}\n    )\n}}\n')
 
 
@@ -362,6 +398,7 @@ def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
         "assets/zero/COPYING": src / "LICENSE",
     }
     if release:
+        verify_overlay(metadata)
         verify_pair(native, metadata)
         verify_probe(release, metadata)
         extra[SO+"libzerogpucheck.so"] = release / "gpu/libzerogpucheck.so"

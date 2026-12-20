@@ -1,22 +1,24 @@
 # ZeroFG Neuron+
 
-**[DroidDeck Zero 03 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)** · [Phone test](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) · [Development sources](integration/droiddeck-dev/README.md)
+## DroidDeck Zero for Android
 
-Install alongside DroidDeck and open **Zero Lab → Checks**. Run the system GPU and NPU tests without a game and copy the report. The signed release includes the Skyrim jitter verification fix. SM8850 still needs a physical test of this build. [Earlier test results](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11) explain the extra startup diagnostics.
+[**Download Zero 03 and its matching source**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) · [Phone test](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) · [Earlier results](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11)
 
-The [development tree](integration/droiddeck-dev/README.md) adds opt-in Lite pacing and faster continuous Grid weight preparation. The [shared motion experiment](integration/droiddeck-dev/BUILDING.md#shared-motion-bench) runs separately. [Zero 02 sources](integration/droiddeck/README.md) remain available for comparisons.
+The private Zero 03 APK installs alongside DroidDeck without root and includes the Skyrim jitter verification fix. With the game closed, open **Zero Lab → Checks**. Run **Test Grid Lite + ZeroFG on system GPU**, then **Test NPU SR + Neuron+**. Use **Copy test report** even if a check stops early. The paired test still needs confirmation on SM8850.
+
+The [Zero 04 candidate](integration/droiddeck-dev/README.md) adds separate NPU checks, faster fractional scaling on Thor and optional Lite pacing. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) produces a side-by-side APK and an optional rooted overlay for regular DroidDeck. Use the release archive to reproduce Zero 03. [Zero 02 sources](integration/droiddeck/README.md) remain available.
 
 ## Standalone release candidate
 
 [**RC1 packages and test instructions**](distribution/README.md) · [Windows CLI](distribution/windows.md) · [Android integration kit](distribution/android.md) · [Mode 71 results](docs/progress/scroll/README.md)
 
-The Windows reference can stream a complete sequence at ×2, ×3 or ×4. The Android source builds separate v73 and v81 kits with a C client and matching 720p and 1080p workers. See [validation](docs/validation.md) for the optimized HVX search and simulator results. Start with mode 69 for general footage. Mode 71 reduced severe misses on seven scrolling levels but increased them in a broader recording sweep. Both Android builds still need hardware acceptance.
+The Windows reference can stream a complete sequence at ×2, ×3 or ×4. The Android source builds separate v73 and v81 kits with a C client and matching 720p and 1080p workers. See [validation](docs/validation.md) for the optimized HVX search and simulator results. Start with mode 69 for general footage. Mode 71 reduced severe misses on seven scrolling levels but increased them in a broader recording sweep. The [Thor comparison](docs/validation.md#thor-standalone-comparison-20-december-2026) covers standalone v73 worker calls. Both Android kits still need [integration testing](distribution/android.md#acceptance).
 
 These are private test kits. The [source license](LICENSE.md) excludes release downloads.
 
 ## Overview
 
-ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v73 HVX vector units. The [ZeroFG portable presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable) uses Vulkan for input capture, buffer synchronization, postprocessing and presentation.
+ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v73 HVX vector units. The [ZeroFG portable presenter](https://github.com/ZeroFGLabs/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable) uses Vulkan for input capture, buffer synchronization, postprocessing and presentation.
 
 [Gameplay demos](examples/gameplay.md) · [Desktop examples](#desktop-examples) · [Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Results](RESULTS.md) · [Troubleshoot](docs/validation.md)
 
@@ -24,7 +26,7 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon v7
 
 [**Compare mode 69 with 70**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-70-substep/Neuron-Substep-70.html) · [OpenMW and F1 scores](docs/progress/substep/README.md) · [Sampling algorithm](docs/algorithm.md#mode-70-midpoint-sampling)
 
-Mode 70 can correct a small displacement between the two real frames before drawing the halfway image. On the desktop it changed seven of 121 OpenMW midpoints. Retrace improved. Four Heel frames got worse. The ZeroSR motion record stayed the same. Mode 70 is optional and its cost on the handheld is unmeasured.
+Mode 70 can correct a small displacement between the two real frames before drawing the halfway image. On the desktop it changed seven of 121 OpenMW midpoints. Retrace improved. Four Heel frames got worse. The ZeroSR motion record stayed the same. The [DroidDeck worker tests](docs/validation.md#shared-search-and-camera-scratch) used mode 70 throughout. Its incremental cost over mode 69 on Thor remains unmeasured.
 
 [**Inspect midpoint errors**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [Six OpenMW examples and full-frame scores](docs/progress/changes/README.md) · [Compare your own frames](examples/clip_quality.md#midpoint-errors-by-pixel)
 
@@ -114,7 +116,7 @@ Across [7,360 predictions from recordings](docs/progress/mode-63-study.md#record
 
 ## Motion export for ZeroSR
 
-The [720p handoff test](bench/resident/adaptive/stack/README.md) checks whether ZeroSR can reuse the same motion at ×2, ×3 and ×4. On one simulated camera roll, [mode 63](bench/resident/adaptive/stack/README.md#mode-63-timing) exported motion with **55.7%** of pair cycles left at ×3 and **63.1%** at ×4. The simulator ran the producer alone. Concurrent execution on the handheld remains unmeasured. On 19 December the producer half ran on the Thor alone, on the bench's synthetic picture: [the lab answers](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) give the figures.
+The [720p handoff test](bench/resident/adaptive/stack/README.md) checks whether ZeroSR can reuse the same motion at ×2, ×3 and ×4. On one simulated camera roll, [mode 63](bench/resident/adaptive/stack/README.md#mode-63-timing) exported motion with **55.7%** of pair cycles left at ×3 and **63.1%** at ×4. The simulator ran the producer alone. Concurrent execution on the handheld remains unmeasured. See the [Thor producer measurements](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) and the [mode 70 replay with ZeroSR](integration/droiddeck-dev/BUILDING.md#shared-motion-bench).
 
 ## Motion estimator
 
@@ -141,7 +143,7 @@ The estimator uses integer patch matching for local motion and floating-point ma
 | 70 | [Subpixel correction for a single midpoint](docs/algorithm.md#mode-70-midpoint-sampling). [Desktop comparisons](docs/progress/substep/README.md) |
 | 71 | [Second motion on scrolling layers and repeated textures](docs/algorithm.md#mode-71-scrolling-foregrounds). [Held-out results](docs/progress/scroll/README.md) |
 
-Modes 56–71 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
+In the standalone engine, modes 56–71 are opt-in experiments. The comparisons above for modes 63 and 64 ran on the desktop. Use matching client and worker builds. The estimator requires no trained weights. ReallyZero serves as the GPU reference.
 
 | Configuration | Details |
 | --- | --- |

@@ -11,8 +11,9 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from native import ROOT, LAB_ROOT
-from prepare import BASES, install_controls, prepare, verify, SO, digest
-from lab.build_lab import focus_guard, signer, CERT
+from phone.components import verify as verify_components
+from prepare import PHONE_APK, PHONE_BADGE, PHONE_LABEL, BASES, install_controls, prepare, verify, SO, digest
+from lab.build_lab import focus_guard, read, signer, CERT
 sys.path.insert(0, str(HERE.parents[1]))
 from verify_sr import validate as verify_context
 
@@ -64,11 +65,13 @@ def main():
     revision = BASES[digest(old/"official.apk")]
     check(signer(old/"official.apk") == (dd/"keystore/release-signer.sha256").read_text().strip(),
           "publisher signature")
+    metadata = json.loads((dest/"native/build.json").read_text(encoding="utf-8-sig"))
+    verify_components(dest, metadata["ndk"])
     prepare(v,old,kit,payload,sdk,Path(shutil.which("apkanalyzer")),release=dest)
     expected = json.loads((v/"expected.json").read_text())
     objcopy = Path(os.environ["HEX"])/"tools/HEXAGON_Tools/19.0.04/Tools/bin/hexagon-llvm-objcopy"
     adreno = dd/"app/src/main/cpp/adrenotools"
-    ndk_version = json.loads((dest/"native/build.json").read_text(encoding="utf-8-sig"))["ndk"]
+    ndk_version = metadata["ndk"]
     ndk = (Path(os.environ["ANDROID_NDK_HOME"]) if os.environ.get("ANDROID_NDK_HOME")
            else Path(os.environ["ANDROID_HOME"])/"ndk"/ndk_version)
     extra = {
@@ -128,12 +131,15 @@ def main():
     subprocess.run(["./gradlew","--offline","--no-configuration-cache","--max-workers=5","-PskipRust=true",
                     "-PsgdbApiKey=",":app:assembleRelease","-x","stageShortcuts","-x","lintVitalRelease",
                     "-x","buildVkBridgeServer","-x","verifyRuntimeInputs"],
-                   cwd=dd, env=dict(os.environ, DROIDDECK_SOURCE_COMMIT=revision, SGDB_API_KEY=""), check=True)
-    result = dest/"DroidDeck-Zero-03-arm64.apk"
+                   cwd=dd, env=dict(os.environ, DROIDDECK_BUILD_LABEL=PHONE_LABEL, DROIDDECK_SOURCE_COMMIT=revision, SGDB_API_KEY=""), check=True)
+    result = dest/PHONE_APK
+    check(not result.exists() and not result.is_symlink(), "choose a fresh APK output")
     subprocess.run(["apksigner","sign","--ks",os.environ["KEY_STORE"],
                     "--ks-pass","file:"+os.environ["KEY_PASSWORD_FILE"],"--v4-signing-enabled","false",
                     "--out",result,dd/"app/build/outputs/apk/release/app-release.apk"],check=True)
     check(signer(result) == CERT, "unexpected APK signer")
+    check(read("aapt2", "dump", "badging", result).splitlines()[0].startswith(PHONE_BADGE),
+          "unexpected signed package or version")
     subprocess.run(["zipalign","-c","4",result],check=True)
     verify(v,result)
 

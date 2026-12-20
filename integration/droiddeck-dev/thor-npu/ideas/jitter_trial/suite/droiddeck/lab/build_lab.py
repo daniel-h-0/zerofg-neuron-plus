@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from native import ROOT, LAB_ROOT, once
 from prepare import BASES, COMMIT, CURRENT, FG_PATCH, FLOW_SHA, JAVA, SO, WAYLAND, digest, install_controls, patch_controls
-from prepare import verify_pair, verify_probe
+from prepare import PHONE_BADGE, PHONE_LABEL, verify_overlay, verify_pair, verify_probe
 
 CERT = "0fc8c0e681fdd383a17e763f32940898e48099670876f6f90234068eb84ac8f2"
 STOCK = "com.droiddeck.launcher"
@@ -81,7 +81,7 @@ def patch_lab(edit):
          "            val rows = mutableListOf<@Composable () -> Unit>()",
          """            val rows = mutableListOf<@Composable () -> Unit>()
             if (active != null && canRestart) rows += {
-                Box(Modifier.padding(12.dp)) { ZeroLabEntry(welcome = true) }
+                Box(Modifier.padding(12.dp)) { ZeroLabEntry(compact = true) }
             }"""))
     edit(JAVA+"runtime/NativeGuest.kt", lambda s: once(s, "    fun init(context: Context) {",
          "    fun init(context: Context) {\n        com.droiddeck.launcher.ui.ZeroRuntime.attach(context)"))
@@ -138,8 +138,7 @@ def build():
     require(revision, "wrong base")
     require(signer(zero) == CERT and digest(zero) == os.environ["ZERO_SHA256"], "wrong standalone build")
     package = read("aapt2", "dump", "badging", zero).splitlines()[0]
-    require(package.startswith("package: name='com.droiddeck.launcher.zero' versionCode='24' versionName='0.8.0085-zero.3'"),
-            "expected DroidDeck Zero 03")
+    require(package.startswith(PHONE_BADGE), "expected DroidDeck " + PHONE_LABEL)
     require(signer(base) == (dd/"keystore/release-signer.sha256").read_text().strip(), "base signer")
     cert = CERT
     native = out / "native"
@@ -149,6 +148,7 @@ def build():
             manifest["denseFlow"] == FLOW_SHA and manifest["zeroFgPatch"] == digest(FG_PATCH) and
             manifest["compositor"] == digest(wayland), "wrong compositor")
     files = {}
+    verify_overlay(manifest, LAB_ROOT)
     verify_pair(native, manifest)
     with zipfile.ZipFile(zero) as z:
         require(len(z.namelist()) == len(set(z.namelist())), "duplicate standalone APK entry")

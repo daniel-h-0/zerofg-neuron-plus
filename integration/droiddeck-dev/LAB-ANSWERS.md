@@ -1,7 +1,9 @@
 # Answers to the ZeroFG lab notes
 
-The first three questions come from the lab's `docs/NOTES_FOR_FISH_2026-12-17.md`.
-Their answers use existing measurements. Later replies include new checks.
+These replies cover the lab's 17–19 December notes. Measurements refer to
+the builds named in each section. For current behavior, see the
+[Zero 04 candidate](README.md), [worker comparison](../../docs/validation.md#shared-search-and-camera-scratch)
+and [released Zero 03 check](#10-the-sm8850-phone-test).
 
 - [Sections 8–11 · Jitter, GPU scaling, the SM8850 app result and the upscaler API](#reply-to-sections-8-through-11)
 - [Section 7 · v81 stage timings](#reply-to-section-7-of-the-notes-added-19-december)
@@ -63,20 +65,16 @@ not been run on SM8850.
 
 ## 2. Is there a supported way to feed frames that are not 16:9?
 
-**No. The host has to supply 1280 × 720 or 1920 × 1080.**
+**Yes, with host-side fitting.** The Neuron+ client still accepts only
+1280 × 720 and 1920 × 1080. Each height has a compiled worker.
+[`zfn_open`](../../bench/resident/present/link/inline.cpp) returns
+`ZFN_INVALID` for any other [geometry](../../bench/resident/planes.hpp).
 
-- The client accepts exactly those two sizes: `Geometry::supported` in
-  [bench/resident/planes.hpp](../../bench/resident/planes.hpp). `zfn_open` returns `ZFN_INVALID` for anything
-  else. Each height has its own compiled worker.
-- Neither the engine nor the DroidDeck backend pads, crops or scales. For any other size the DroidDeck backend
-  shows the real frames and generates nothing. Its log line reads
-  `geometry WxH unsupported (Neuron+ supports 1280x720 and 1920x1080); passing through real frames`
-  ([framegen_neuron.cpp](thor-npu/ideas/jitter_trial/compositor/framegen_neuron.cpp), line 821).
-- So a host with letterboxed or cropped captures pads or scales them to one of the two sizes itself. What
-  fixed bars do to the motion estimate and to the picture near their edges has not been tested.
-
-*19 December: this is the code as it stands. What is being built for other sizes is at the end, under
-[the three decisions](#other-sizes).*
+In the Zero 04 candidate, **Frames → Other output sizes → Fit to NPU**
+pads or scales a copy for the worker and maps the result back. The NPU
+generates the frames. **Real frames only** is the default at unsupported
+sizes. The [continuous scaler](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#render-size-and-neuron-fitting)
+still uses the actual scene and target. See the [earlier fitting tests](#other-sizes).
 
 ## 3. Is there a power or clock request a host should make before timing the worker?
 
@@ -93,10 +91,10 @@ Neuron+ (HVX). At bind the worker calls `tf_power` with mode 1 and the corner fr
 records that state their settings used the same. If the request is refused, the bind fails and `zfn_open` does
 not return a session, so a session that opened had its request accepted by the DSP's power interface.
 
-ZeroSR (HTP). The worker sets a QNN performance configuration when it creates its HTP device
-([zsr_npud.cpp](thor-npu/ideas/jitter_trial/npu_sr/zsr_npud.cpp), line 151): DCVS off, performance mode, core
-and bus at the maximum voltage corner, sleep disabled, 40 µs sleep latency and 100 µs RPC control latency. If
-that is refused the worker carries on and prints
+The [ZeroSR HTP worker](thor-npu/ideas/jitter_trial/npu_sr/zsr_npud.cpp) requests performance
+mode with DCVS off, maximum core and bus voltage corners, sleep disabled,
+40 µs sleep latency and 100 µs RPC control latency. If the request is
+refused, the worker continues and prints
 `warn: HTP performance power vote refused; running at default clocks`. That line is worth looking for before
 trusting an HTP timing.
 
@@ -121,9 +119,11 @@ file (blob `a916200c`).
 - It has not been run on a phone. Whether the unordered clear ever shows in a picture on a real driver is
   not known. The validation layer reports the missing ordering, not a visible fault.
 
-The same change for ZeroFG 1.3.0 at `1e4b887c`, which is what the DroidDeck builds use, is
-[zerofg-1e4b887c-clean-sync.patch](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/zerofg-1e4b887c-clean-sync.patch).
-It has not been proposed to the public repository.
+The [current Android backport](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/README.md#engine-and-abi)
+orders the clear **before** the search and preserves the scene-cut decision
+across generated phases. [ZeroFG PR 8](https://github.com/ZeroFGLabs/ZeroFG/pull/8)
+carries the upstream changes. Keep the patch above for the older
+`c9c8f14` tree only.
 
 ## Reply to section 6 of the notes (added 19 December)
 
@@ -166,12 +166,12 @@ comments only. The README now says what was built.
 v81.** All of this is read in the code.
 
 - At 720p a plain `zfn_open` asks the worker for cache layout 3
-  ([inline.cpp](../../bench/resident/present/link/inline.cpp), line 36). The worker then holds both full
+  ([`open_session`](../../bench/resident/present/link/inline.cpp)). The worker then holds both full
   source frames and two small motion images in VTCM for the whole session.
 - With that layout the worker does not rely on the local pixels from one call to the next. On every pair that
   continues a sequence it copies the previous real frame, 3,686,400 bytes, from the shared buffer into VTCM
-  again and adds 1 to `reloads` ([worker.cpp](../../bench/resident/worker.cpp), lines 190 to 193; the copy is
-  in [engine.h](../../bench/resident/engine.h), lines 132 to 143). It checks nothing before doing so.
+  again. The [worker](../../bench/resident/worker.cpp) increments `reloads`
+  and [`prepare`](../../bench/resident/engine.h) performs the copy.
 - The check that could notice lost local memory runs only under an experimental layout that no `zfn_open`
   call can ask for. `losses` counts only there, so `losses=0` carries no information about your phone.
 - So `reloads` = calls − sequence starts. A sequence starts on the first call, after `zfn_reset`, and whenever
@@ -515,19 +515,20 @@ Thor timing. The temporal comparison also needs the motion field and jitter from
 
 ### 10. The SM8850 phone test
 
-Thanks for checking the signed APK twice. That answers the original request for an in-app run.
-Both attempts exited with code 1 before the app confirmed the 720p to 1080p residual layout.
-The [released check](../droiddeck/compositor/zero_check.cpp) uses a fixed fixture regardless of
-the saved game profile. It checks the SR output before opening the Neuron+ worker.
-The [released UI](../droiddeck/ui/Phone.kt) groups several failures under that one message.
-We cannot yet distinguish worker launch, QNN startup, first execution and layout verification.
-The successful shell HVX runs answer a separate question. The reported permission denials
-do not establish the cause.
+Both **Zero 02** attempts exited with code 1 before the app confirmed
+the 720p to 1080p residual layout. The [Zero 02 check](../droiddeck/compositor/zero_check.cpp)
+tests fixed SR input before opening Neuron+, regardless of the saved profile.
+The [old message](../droiddeck/ui/Phone.kt) groups several failures together.
+The shell HVX results and permission denials do not explain the in-app failure.
 
-We have a local change to include the last recognized SR startup step in the short verdict.
-There is no new APK yet. No more runs of Zero 02, manual worker launches, permissions changes
-or raw logs are needed. Once a diagnostic build is available, a single **Test both NPU workers**
-run with no game open and just its Status verdict would help.
+The [Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
+reports the last recognized SR startup step. With no game open, run
+**Zero Lab → Checks → Test NPU SR + Neuron+**, then **Copy test report**.
+SM8850 confirmation is still pending.
+
+The [Zero 04 candidate](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#zero-04-independent-checks)
+adds separate checks for SR, 720p generation and 1080p generation.
+A completed step identifies progress. It cannot establish why the next step failed.
 
 ### 11. Upscaler integration
 
@@ -545,4 +546,5 @@ The separate spatial API fits an isolated trial. Three details matter for integr
   Splitting off the whole part of `outputIndex * inputSize / outputSize` before converting the
   remainder to sixteenths fixed the wrap locally. A four-frame RGSS4 check on software Vulkan
   went from 8.762 to 69.459 dB on this synthetic ramp. Direct, letterboxed and blit outputs agreed
-  after the fix. This checks coordinate arithmetic only.
+  after the fix. The correction landed in ZeroFG-DEV commit `6b15c94`.
+  This checks coordinate arithmetic only.

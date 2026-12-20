@@ -260,8 +260,7 @@ static void *jsr_npu_worker_main(void *arg) {
         int out_wr = 1 - g_npu_out_ready_idx;
         uint8_t *dst_out = g_npu_out_ptr[out_wr];
         size_t in_bytes = (size_t)iw * (size_t)ih;
-        size_t out_bytes = jsr_npu_want_side(iw,ih,ow,oh) == ZSR_FEATURES ?
-            in_bytes * 8 : (size_t)ow * (size_t)oh;
+        size_t out_bytes = zsr_raw_bytes(iw, ih, ow, oh);
         int slot = g_npu_req_slot;
         uint64_t ticket = g_npu_req_source, timestamp = g_npu_req_ns;
         const uint8_t *input = g_npu_in_ptr[slot];
@@ -479,7 +478,7 @@ static int jsr_npu_buffers_ensure(int iw, int ih, int ow, int oh, int paired) {
         : NULL;
     VkDeviceSize in_sz = (VkDeviceSize)iw * (VkDeviceSize)ih;
     const int features = jsr_npu_want_side(iw,ih,ow,oh) == ZSR_FEATURES;
-    VkDeviceSize out_sz = features ? in_sz * 8 : (VkDeviceSize)ow * (VkDeviceSize)oh;
+    VkDeviceSize out_sz = zsr_raw_bytes(iw, ih, ow, oh);
     if (features) in_sz = (in_sz + 3) & ~(VkDeviceSize)3;
 #if JSR_DIRECT_R8
     int texel = !features && jsr_r8_supported(out_sz);

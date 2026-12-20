@@ -23,6 +23,7 @@ static int simulated_time(clockid_t id, struct timespec *ts) {
 #include "effects_chain.c"
 #undef clock_gettime
 #include "zero_fold.h"
+#include "../npu_sr/grid_q8.h"
 struct vk_api g_vk;
 static int fg_mode = FGE_FG_OFF;
 static int can_pair = 1;
@@ -173,6 +174,19 @@ static void complete(VkCommandBuffer cmd, uint64_t ticket) {
     pthread_mutex_unlock(&g_npu_mu);
 }
 
+static const uint8_t *read_fold(uint64_t ticket) {
+    assert(ticket);
+    const int slot = ticket & 1;
+    const uint8_t *bytes = g_npu_in_ptr[slot];
+    assert(bytes);
+    if (g_npu_in_invalidate[slot]) {
+        const VkMappedMemoryRange r={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
+            .memory=g_npu_in_mem[slot],.size=VK_WHOLE_SIZE};
+        OK(vkInvalidateMappedMemoryRanges(g_dev,1,&r));
+    }
+    return bytes;
+}
+
 /* Runs between a successful queue submission and the presenter's call. */
 static void (*before_submitted)(void);
 
@@ -192,14 +206,7 @@ static int draw(int w, int h, int ow, int oh, int value, int expected_grid) {
          * read, even if the previous correction was consumed in this draw. */
         assert(vkGetEventStatus(g_dev,hold_resolve)==VK_EVENT_RESET);
         assert(vkGetFenceStatus(g_dev,full)==VK_NOT_READY);
-        const int slot = ticket & 1;
-        const uint8_t *bytes = g_npu_in_ptr[slot];
-        assert(bytes);
-        if (g_npu_in_invalidate[slot]) {
-            const VkMappedMemoryRange r={.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
-                .memory=g_npu_in_mem[slot],.size=VK_WHOLE_SIZE};
-            OK(vkInvalidateMappedMemoryRanges(g_dev,1,&r));
-        }
+        const uint8_t *bytes = read_fold(ticket);
         for (int i=0;i<w*h;i++) assert(abs(bytes[i]-value)<=1);
         ++early_reads;
         complete(split.tail,ticket);
@@ -225,10 +232,15 @@ static void publish_correction(int wrong_source, int wrong_time) {
     assert(g_npu_thr_alive && !g_npu_req_pending && g_npu_delay.pending.source);
     pthread_mutex_lock(&g_npu_mu);
     g_npu_out_ready_idx = 1 - g_npu_out_ready_idx;
-    memset(g_npu_out_ptr[g_npu_out_ready_idx], 160, 1920*1080);
     g_npu_out_iw = g_npu_buf_iw; g_npu_out_ih = g_npu_buf_ih;
-    g_npu_out_ow = 1920; g_npu_out_oh = 1080;
-    g_npu_out_side = g_npu_out_iw == 1280 ? 3 : 4;
+    g_npu_out_ow = g_npu_buf_ow; g_npu_out_oh = g_npu_buf_oh;
+    g_npu_out_side = zsr_side(g_npu_out_iw, g_npu_out_ih, g_npu_out_ow, g_npu_out_oh);
+    uint8_t *dest = g_npu_out_ptr[g_npu_out_ready_idx];
+    if (g_npu_out_side == ZSR_FEATURES) {
+        /* Distinguish both channel banks and every row including odd tails. */
+        for (int y=0; y<g_npu_out_ih; ++y) for (int x=0; x<g_npu_out_iw; ++x)
+            for (int c=0; c<8; ++c) dest[8*(y*g_npu_out_iw+x)+c] = 10+(83*x+37*y+53*c)%89;
+    } else memset(dest, 160, 1920*1080);
     g_npu_out_source = g_npu_delay.pending.source - wrong_source;
     g_npu_out_ns = g_npu_delay.pending.time - wrong_time;
     g_npu_out_valid = 1;
@@ -377,6 +389,56 @@ static void check_projection(int w, int h, int ow, int oh) {
     }
 }
 
+/* Evaluate the original 216 coefficients at a destination sample, without
+ * mirroring the shader's projection, texel packing or separable math. */
+static int packed_luma(const uint8_t *data, int w, int h, int ow, int oh, int x, int y) {
+    const double qx=(double)w/ow, qy=(double)h/oh;
+    const double px=(x+.5)*qx-.5, py=(y+.5)*qy-.5;
+    const double footprint[]={1,1-fmax(.0625,qx*qx),1-fmax(.0625,qy*qy)};
+    const double encoding[]={GRID_ACT1};
+    double delta=0;
+    for (int j=0;j<2;j++) for (int i=0;i<2;i++) {
+        int ix=(int)floor(px)+i, iy=(int)floor(py)+j;
+        double dx=px-ix, dy=py-iy;
+        const double bx[]={1,dx,dx*dx}, by[]={1,dy,dy*dy};
+        double bilinear=(1-fabs(dx))*(1-fabs(dy));
+        ix=ix<0?0:ix>=w?w-1:ix;
+        iy=iy<0?0:iy>=h?h-1:iy;
+        const float *weight=kGridContinuous[0];
+        for (int f=0;f<3;f++) for (int b=0;b<3;b++) for (int a=0;a<3;a++) for (int c=0;c<8;c++) {
+            double z=(data[8*(iy*w+ix)+c]+encoding[1])*encoding[0];
+            delta+=bilinear*footprint[f]*by[b]*bx[a]*z*(*weight++);
+        }
+    }
+    double correction=fmax(-128,fmin(127,round(delta*127/.46)));
+    return (int)round(128+correction*255*.46/127);
+}
+
+static void test_packed(int w,int h,int ow,int oh,int paired) {
+    fg_mode=paired ? FGE_FG_NEURON : FGE_FG_OFF;
+    settings("npu","temporal=0");
+    assert(abs(draw(w,h,ow,oh,128,0)-128)<=1);
+    assert(g_q8_img.w==2*w && g_q8_img.h==h && !g_grid_fb[0]);
+    assert(g_npu_paired==paired && g_npu_thr_alive && g_npu_delay.pending.source);
+    check_projection(w,h,ow,oh);
+    uint64_t token=g_npu_delay.pending.source;
+    publish_correction(0,0);
+    const uint8_t *features=g_npu_out_ptr[g_npu_out_ready_idx];
+    draw(w,h,ow,oh,190,1);
+    assert(g_npu_uploaded==token && g_q8_img.initialized && g_res_img.initialized);
+    int changed=0;
+    for (int j=0;j<=16;j++) for (int i=0;i<=16;i++) {
+        int x=i*(ow-1)/16, y=j*(oh-1)/16;
+        int expected=packed_luma(features,w,h,ow,oh,x,y);
+        for (int c=0;c<3;c++) assert(abs(output[4*(y*ow+x)+c]-expected)<=2);
+        changed+=abs(expected-128)>2;
+    }
+    assert(changed>10);
+    publish_correction(1,0);
+    assert(abs(draw(w,h,ow,oh,200,0)-190)<=1); // Ignore stale response.
+    fg_mode=FGE_FG_OFF;
+}
+
 static void test_continuous(int grid_supported) {
     assert(!g_hd_cont_pipe);
     assert(jsr_select_grid_model(128,80,128,80)<0 && jsr_select_grid_model(128,80,160,70)<0);
@@ -401,6 +463,7 @@ static void test_continuous(int grid_supported) {
     const char *modes[]={"off","lite","full"};
     for (unsigned k=0;k<sizeof(sizes)/sizeof(sizes[0]);k++) {
         const int w=sizes[k][0], h=sizes[k][1], ow=sizes[k][2], oh=sizes[k][3];
+        test_packed(w,h,ow,oh,k%2);
         VkDeviceMemory mem;
         unsigned char *src=host_buffer(w*h*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&patterned,&mem);
         assert(src);
@@ -409,6 +472,12 @@ static void test_continuous(int grid_supported) {
             p[0]=p[1]=p[2]=24+((17*x+31*y+(x*y)%103)%208);
             p[3]=255;
         }
+        /* Packed inputs cross row boundaries. After the queue fence every
+         * byte, including the partial final word, must be in raster order. */
+        draw(w,h,ow,oh,0,0);
+        const uint8_t *folded=read_fold(g_npu_delay.pending.source);
+        for (int i=0;i<w*h;i++) assert(abs(folded[i]-src[4*i])<=1);
+
         unsigned char *base=malloc(ow*oh);
         assert(base);
         for (int m=0;m<3;m++) {
@@ -452,6 +521,7 @@ static void test_continuous(int grid_supported) {
     assert(g_jsr_grid_cached==JSR_CONT_FULL);
     assert(abs(draw(128,80,177,111,75,1)-75)<=1);
     assert(g_res_img.w==177 && g_res_img.h==111);
+    puts("PASS packed HTP fold, delayed decode and stale rejection");
     puts("PASS continuous Grid Lite/Full");
 }
 

@@ -1,4 +1,4 @@
-"""Export private Zero 03 Android sources without shipping upstream trees, APKs or signing keys."""
+"""Export private Zero Android sources without shipping upstream trees, APKs or signing keys."""
 import argparse
 import difflib
 import inspect
@@ -46,7 +46,8 @@ from lab.install import BASES, COMMIT
 HERE = Path(__file__).resolve().parent
 '''
     constants = dict(ROOT=native.ROOT, LAB_ROOT=native.LAB_ROOT, SO=prepare.SO,
-                     WAYLAND=prepare.WAYLAND, JAVA=prepare.JAVA)
+                     WAYLAND=prepare.WAYLAND, JAVA=prepare.JAVA, PHONE_LABEL=prepare.PHONE_LABEL,
+                     PHONE_BADGE=prepare.PHONE_BADGE, PHONE_VERSION=prepare.PHONE_VERSION)
     functions = (native.once, prepare.digest, prepare.runtime, prepare.verify, prepare.packs,
                  prepare.install_controls, lab.require, lab.read, lab.signer, lab.runtime_identity)
     return (header + "".join(f"{k} = {v!r}\n" for k,v in constants.items()) +
@@ -164,13 +165,34 @@ def stage(output, apk, dd_source):
     return pins
 
 
+def check_frontend(exported, current):
+    """Reject mixed app and Lab sources. Guide and test edits do not change either runtime."""
+    inputs = ["frontend.json", "android.patch", "controls.py", "phone/host.patch",
+              "lab/host.patch", "lab/AndroidManifest.xml"]
+    inputs.extend(f"{group}/Zero{name}.kt" for group, names in KOTLIN.items()
+                  if group != "test" for name in names)
+    for name in inputs:
+        file = exported/name
+        if not file.is_file() or file.read_bytes() != (current/name).read_bytes():
+            raise ValueError("Candidate frontend mismatch in " + name + ". Rebuild the signed app first.")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--output", type=Path, required=True)
+    dest = p.add_mutually_exclusive_group(required=True)
+    dest.add_argument("--output", type=Path)
+    dest.add_argument("--verify", type=Path, help="Check an existing candidate export before building Lab")
     p.add_argument("--apk", type=Path, required=True)
     p.add_argument("--dd-source", type=Path, required=True)
     args = p.parse_args()
-    print(json.dumps(stage(args.output, args.apk, args.dd_source), sort_keys=True))
+    if args.verify is not None:
+        with tempfile.TemporaryDirectory() as tmp:
+            current = Path(tmp)/"frontend"
+            pins = stage(current, args.apk, args.dd_source)
+            check_frontend(args.verify, current)
+    else:
+        pins = stage(args.output, args.apk, args.dd_source)
+    print(json.dumps(pins, sort_keys=True))
 
 
 if __name__ == "__main__":

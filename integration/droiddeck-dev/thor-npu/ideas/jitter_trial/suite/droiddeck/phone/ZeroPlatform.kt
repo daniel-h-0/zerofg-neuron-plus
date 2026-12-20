@@ -5,7 +5,7 @@ import java.io.File
 
 /** The installable build owns a separate application ID and data directory. */
 internal object ZeroPlatform {
-    const val name = "DroidDeck Zero 03 · DD " + ZeroAssets.build
+    const val name = "DroidDeck " + ZeroAssets.phoneLabel + " · DD " + ZeroAssets.build
     const val lab = false
     const val folder = "jitter-trial"
 

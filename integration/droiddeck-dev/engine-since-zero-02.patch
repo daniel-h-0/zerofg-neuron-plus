@@ -51,6 +51,22 @@ index 30697fd..9bdf393 100644
      visibility();
      sequences();
      separate_outputs();
+diff --git a/bench/resident/adaptive/check_bank.cpp b/bench/resident/adaptive/check_bank.cpp
+index d515d34..056811d 100644
+--- a/bench/resident/adaptive/check_bank.cpp
++++ b/bench/resident/adaptive/check_bank.cpp
+@@ -167,7 +167,11 @@ void proposals(Turn& t,const Job& j){
+     for(int stop=1;stop<=2;stop++)for(int wide:{0,1,2}){
+         View v;
+         int calls=0;
++        // Simulate the previous camera pass leaving arbitrary bytes. The
++        // two worker stages borrow only this session's proposal storage.
++        memset(j.s->camera,0xa5,sizeof(j.s->camera));
+         auto run=[&](auto task,void* data,int count){
++            assert(data==j.s->camera);
+             if(++calls==stop)return 73;
+             for(int i=count;i-->0;)task(data,i,0);
+             return 0;
 diff --git a/bench/resident/adaptive/check_profile.sh b/bench/resident/adaptive/check_profile.sh
 index f3182e0..008112e 100644
 --- a/bench/resident/adaptive/check_profile.sh
@@ -124,6 +140,19 @@ index 9335d17..e3b6972 100644
  }
  
  void check_window(int count,int sign,bool reuse,bool full,Model::Shape shape=Model::General){
+diff --git a/bench/resident/adaptive/compass.h b/bench/resident/adaptive/compass.h
+index 02528b2..a90ea26 100644
+--- a/bench/resident/adaptive/compass.h
++++ b/bench/resident/adaptive/compass.h
+@@ -300,7 +300,7 @@ struct Compass {
+     template<bool spread=false,class Run>
+     static int attempt(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr,Reserve* spare=nullptr){
+         if(spare)spare->count=0;
+-        Compass c{turn.a,turn.b};
++        auto& c=*new(j.s->camera_storage<Compass>()) Compass{turn.a,turn.b};
+         int rc=run(measure<spread>,&c,groups);if(rc)return rc;
+         for(int n=0;n<keep;n++){
+             auto& found=c.best[n];
 diff --git a/bench/resident/adaptive/consensus.h b/bench/resident/adaptive/consensus.h
 index b16b8b1..dd31b53 100644
 --- a/bench/resident/adaptive/consensus.h
@@ -179,6 +208,19 @@ index b16b8b1..dd31b53 100644
      return p;
  }
  
+diff --git a/bench/resident/adaptive/meridian.h b/bench/resident/adaptive/meridian.h
+index 9657ee4..bc6a832 100644
+--- a/bench/resident/adaptive/meridian.h
++++ b/bench/resident/adaptive/meridian.h
+@@ -128,7 +128,7 @@ struct Meridian {
+     }
+     template<class Run>
+     static int recover(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr){
+-        Meridian m{turn.a,turn.b,{}};
++        auto& m=*new(j.s->camera_storage<Meridian>()) Meridian{turn.a,turn.b,{}};
+         int rc=run(measure,&m,directions);if(rc)return rc;
+         if((rc=run(vote,&m,rows)))return rc;
+         Pick first;int avg=0,best=0;
 diff --git a/bench/resident/adaptive/overlap.h b/bench/resident/adaptive/overlap.h
 index 4741f5b..c988770 100644
 --- a/bench/resident/adaptive/overlap.h
@@ -614,6 +656,35 @@ index 7d70a37..3d7f5dd 100644
                  guess.shape=Model::Perspective;
                  model=guess;
              }
+diff --git a/bench/resident/engine.h b/bench/resident/engine.h
+index 7d978a9..05d7ad9 100644
+--- a/bench/resident/engine.h
++++ b/bench/resident/engine.h
+@@ -5,6 +5,8 @@
+ #include "adaptive/modes.h"
+ #include "adaptive/schedule.h"
+ #include <stdint.h>
++#include <new>
++#include <type_traits>
+ #include <string.h>
+ #ifdef __hexagon__
+ #include <hexagon_types.h>
+@@ -33,6 +35,15 @@ struct State {
+     Grid g[2];
+     Move coarse[ny][nx], fine[ny][nx];
+     uint8_t stroke[ny][nx];
++    // The camera passes run serially. Each finishes all pool jobs before
++    // returning and keeps only the fitted model. Their largest proposals
++    // otherwise exceed the 16 KiB dispatch stack on some v73 devices.
++    alignas(128) unsigned char camera[20*1024];
++    template<class T> void* camera_storage(){
++        static_assert(sizeof(T)<=sizeof(camera) && alignof(T)<=128);
++        static_assert(std::is_trivially_destructible_v<T>);
++        return camera;
++    }
+ };
+ struct Job {
+     State *s;
 diff --git a/bench/resident/present/link/INLINE.md b/bench/resident/present/link/INLINE.md
 index b4d19c2..675d68c 100644
 --- a/bench/resident/present/link/INLINE.md

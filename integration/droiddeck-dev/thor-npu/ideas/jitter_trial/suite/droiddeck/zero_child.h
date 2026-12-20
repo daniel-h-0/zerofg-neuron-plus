@@ -4,6 +4,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <signal.h>
+#include <sys/prctl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -49,9 +51,13 @@ static int zero_spawn(int height, pid_t *child) {
                         child && !height ? "ZERO_SR_REPORT=1" : NULL, NULL};
     const char *sr[] = {path, "--client-fd", fd, "--dir", ZERO_WORK "sr", "--opt", "3", NULL};
     const char *fg[] = {path, fd, NULL};
+    const pid_t parent = getpid();
     pid_t pid = fork();
     if (pid == 0) {
         close(s[0]);
+        // A timed-out probe cannot reap its own children. Bind only the
+        // diagnostic workers to that process, including the fork/exec gap.
+        if (child && (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) || getppid() != parent)) _exit(125);
         // The app path needs a waiter. Do not let a worker enter DSP
         // initialization until that thread exists. The probe waits itself.
         if (!child) {

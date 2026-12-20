@@ -3,6 +3,7 @@ package com.droiddeck.launcher.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,11 +45,26 @@ internal fun ZeroSessionEngine(): String? {
     }?.second
 }
 
+// The Steam page owns the whole pane. Replace its animated content and preview
+// together so opening Zero doesn't allocate another Android rendering surface.
 @Composable
-internal fun ZeroLabEntry(welcome: Boolean = false, engine: String? = null) {
+internal fun ZeroSteamPane(home: @Composable (open: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    if (!open) {
+        home { open = true }
+        return
+    }
+    BackHandler { open = false }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp), contentAlignment = Alignment.Center) {
+        ZeroPanel { open = false }
+    }
+}
+
+@Composable
+internal fun ZeroLabEntry(compact: Boolean = false, engine: String? = null) {
     var open by remember { mutableStateOf(false) }
     val show = { open = true }
-    if (welcome) SecondaryButton("Zero Lab", compact = true, onClick = show)
+    if (compact) SecondaryButton("Zero Lab", compact = true, onClick = show)
     else Column(Modifier.fillMaxWidth()) {
         OutlinedButton(onClick = show, modifier = Modifier.fillMaxWidth().controllerConfirm(onClick = show)) {
             Text("Zero Lab · upscaling and frame generation")

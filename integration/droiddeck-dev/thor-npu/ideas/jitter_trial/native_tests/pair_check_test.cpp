@@ -7,14 +7,14 @@ using namespace zero_check;
 using Bytes=std::vector<uint8_t>;
 static_assert(sampleCount==13299, "Update the Android receipt when changing sample geometry");
 
-static Bytes frame(int w,int a,int b){
-    Bytes data(width*height*4);
-    int shift=(a+b)*width/(2*w);
+static Bytes frame(int w,int a,int b,int output=width){
+    Bytes data(output*(output*9/16)*4);
+    int shift=(a+b)*output/(2*w);
     visit([&](int i,int x,int y){
         int delta=(i%5)-2;
-        data[4*i+1]=uint8_t(luma((x+shift)*w/width,y*w/width)+delta);
+        data[4*i+1]=uint8_t(luma((x+shift)*w/output,y*w/output)+delta);
         data[4*i+3]=255;
-    });
+    },output);
     return data;
 }
 int main(){
@@ -30,22 +30,24 @@ int main(){
     assert(!sr.observe(data.data()));
     visit([&](int i,int,int){ data[i]=uint8_t(data[i]-3); });
     assert(sr.observe(data.data()));
-    for(int w:{960,1280})for(int k=0;k<6;k++){
+    static_assert(samples(1280)==5640);
+    for(int output:{1280,1920})for(int w:{960,1280,1920})for(int k=0;k<6;k++){
+        if(output==1280 && w!=output)continue;
         Midpoint mid;
         const int a=phase(k), b=phase(k+1);
-        auto correct=frame(w,a,b);
-        assert(mid.observe(correct.data(),k,w) && mid.count==sampleCount);
-        assert(!mid.observe(frame(w,a,a).data(),k,w));
-        assert(!mid.observe(frame(w,b,b).data(),k,w));
-        assert(!mid.observe(frame(w,phase(k+2),phase(k+3)).data(),k,w));
+        auto correct=frame(w,a,b,output);
+        assert(mid.observe(correct.data(),k,w,output) && mid.count==samples(output));
+        assert(!mid.observe(frame(w,a,a,output).data(),k,w,output));
+        assert(!mid.observe(frame(w,b,b,output).data(),k,w,output));
+        assert(!mid.observe(frame(w,phase(k+2),phase(k+3),output).data(),k,w,output));
         auto damaged=correct;
-        mark(damaged.data());
-        assert(!mid.observe(damaged.data(),k,w) && mid.untouched==sampleCount);
-        const int i=border*width+border;
+        mark(damaged.data(),output);
+        assert(!mid.observe(damaged.data(),k,w,output) && mid.untouched==samples(output));
+        const int i=border*output+border;
         std::copy_n(damaged.data()+4*i,4,correct.data()+4*i);
-        assert(!mid.observe(correct.data(),k,w) && mid.untouched==1);
+        assert(!mid.observe(correct.data(),k,w,output) && mid.untouched==1);
         std::fill(damaged.begin(),damaged.end(),255);
-        assert(!mid.observe(damaged.data(),k,w));
+        assert(!mid.observe(damaged.data(),k,w,output));
     }
     puts("PASS paired residual and midpoint checks including stale slots, endpoint copies and partial writes");
 }

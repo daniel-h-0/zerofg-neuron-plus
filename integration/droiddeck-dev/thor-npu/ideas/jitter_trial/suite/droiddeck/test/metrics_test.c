@@ -36,7 +36,7 @@ int main(void) {
         unsigned timing = (i >= 1 ? 32 : 0) | (i >= 2 ? 64 : 0) | (i >= 4 ? 128 : 0);
         zero_live_sr(1280, 720, 1920, 1080, 3, 23 | timing, i != 1, i >= 2, i >= 3);
         zero_live_output(2, i != 0);
-        zero_live_job(1080, 70, 2, i == 0 ? 0 : 2, 4.0 + i);
+        zero_live_job(1080, 70, 2, i == 0 ? 0 : 2, 4.0 + i, 1920, 1080, 0, 1920, 1080);
         if (i < 5) assert(access("sr.live", F_OK) < 0 && errno == ENOENT);
     }
     expect("sr.live", "S3 1600 1280 720 1920 1080 3 23 6 5 4 3 5 4 2");
@@ -48,11 +48,11 @@ int main(void) {
     tick = 1700;
     expect("output.live", "P2 1600 2 500 5 5");
     expect("fg.live", "N2 1600 1080 70 6 5 12 10 7000");
-    zero_live_job(1080, 70, 1, 1, 1);
+    zero_live_job(1080, 70, 1, 1, 1, 1920, 1080, 0, 1920, 1080);
     tick += 2000;
-    zero_live_job(1080, 70, 1, 0, 0);
+    zero_live_job(1080, 70, 1, 0, 0, 1920, 1080, 0, 1920, 1080);
     tick += 500;
-    zero_live_job(1080, 70, 1, 0, 0);
+    zero_live_job(1080, 70, 1, 0, 0, 1920, 1080, 0, 1920, 1080);
     expect("fg.live", "N2 4200 1080 70 2 0 2 0 0");
     assert(access("fg.live.tmp", F_OK) < 0 && errno == ENOENT);
     assert(!symlink("fg.live", "sr.live.tmp"));
@@ -129,6 +129,27 @@ int main(void) {
     tick = 15000;
     zero_live_hold(4, 1, 1, 77);
     expect("hold.live", "H1 15000 4 1 1 77");
+    /* A new plane on the same worker must begin a fresh window, including transitions to native. */
+    tick = 15100;
+    zero_live_job(720, 70, 1, 0, 0, 1280, 640, 1, 1280, 640);
+    tick += 400;
+    zero_live_job(720, 70, 1, 1, 3, 640, 480, 2, 960, 720);
+    tick += 400;
+    zero_live_job(720, 70, 1, 1, 5, 640, 480, 2, 960, 720);
+    expect("fg.live", "N2 4200 1080 70 2 0 2 0 0");
+    tick += 100;
+    zero_live_job(720, 70, 1, 0, 0, 640, 480, 2, 960, 720);
+    expect("fg.live", "N3 16000 720 70 3 2 3 2 4000 640 480 2 960 720");
+    tick += 500;
+    zero_live_job(720, 70, 1, 1, 3, 1280, 640, 1, 1280, 640);
+    tick += 500;
+    zero_live_job(720, 70, 1, 1, 3, 1280, 640, 1, 1280, 640);
+    expect("fg.live", "N3 17000 720 70 2 2 2 2 3000 1280 640 1 1280 640");
+    for (int i = 0; i < 2; ++i) {
+        tick += 500;
+        zero_live_job(720, 70, 3, 3, 6, 1280, 720, 0, 1280, 720);
+    }
+    expect("fg.live", "N2 18000 720 70 2 2 6 6 6000");
     puts("PASS Zero live counters, expiry, configuration changes and private publication");
     return 0;
 }

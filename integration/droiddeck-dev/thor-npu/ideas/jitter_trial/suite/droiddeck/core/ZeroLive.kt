@@ -30,9 +30,13 @@ internal data class ZeroLive(
         val taaSkip get() = flags and 8 != 0
         val wantsDetail get() = flags and 16 != 0
     }
+    /** FG copy into the worker canvas. Independent of the SR input and the panel. */
+    data class Fit(val w: Int, val h: Int, val scaled: Boolean, val pw: Int, val ph: Int)
+
     data class Neuron(
         val height: Int, val mode: Int, val attempts: Int, val completed: Int,
         val requested: Int, val generated: Int, val meanUs: Int, val endMs: Long,
+        val fit: Fit? = null,
     )
     enum class Engine { GPU, STOPPED, READY, OPENING, UNAVAILABLE, UNSUPPORTED }
     data class Output(val engine: Engine, val periodMs: Int, val sources: Int, val generated: Int, val endMs: Long) {
@@ -109,9 +113,37 @@ internal data class ZeroLive(
             }
         }
 
+        // Validate the measured nfit::Plan, never infer a canvas from the requested profile.
+        private fun fit(f: Fields): Fit? {
+            val ch = f[0]
+            if (ch != 720 && ch != 1080) return null
+            val cw = ch * 16 / 9
+            val w = f[7]
+            val h = f[8]
+            val pw = f[10]
+            val ph = f[11]
+            if (w !in 16..8192 || h !in 16..8192 || w > 4*h || h > 4*w ||
+                (w == 1280 && h == 720) || (w == 1920 && h == 1080) ||
+                pw !in 1..cw || ph !in 1..ch) return null
+            when (f[9]) {
+                1 -> if (pw != w || ph != h) return null
+                2 -> {
+                    if (pw > 4*w || ph > 4*h || 4*pw < w || 4*ph < h) return null
+                    if (cw*h <= ch*w) {
+                        if (pw != cw || ph != (2*h*cw + w)/(2*w)) return null
+                    } else if (ph != ch || pw != (2*w*ch + h)/(2*h)) return null
+                }
+                else -> return null
+            }
+            return Fit(w, h, f[9] == 2, pw, ph)
+        }
+
         fun neuron(raw: String?, now: Long, since: Long = 0L): Neuron? {
-            val f = fields(raw, "N2", 7, now, since) ?: return null
-            val n = Neuron(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f.at)
+            val fitted = raw?.startsWith("N3 ") == true
+            val f = (if (fitted) fields(raw, "N3", 12, now, since) else fields(raw, "N2", 7, now, since))
+                ?: return null
+            val fit = if (fitted) fit(f) ?: return null else null
+            val n = Neuron(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f.at, fit)
             return n.takeIf {
                 (it.height == 720 || it.height == 1080) && it.mode in 1..255 &&
                     it.attempts in 1..4096 && it.completed <= it.attempts &&

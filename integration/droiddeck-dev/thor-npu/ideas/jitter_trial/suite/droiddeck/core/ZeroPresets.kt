@@ -6,6 +6,7 @@ internal enum class ZeroPreset(
     val fg: String,
     private val cap: String = "0",
     private val wait: String = "0",
+    private val mult: String = "2",
     private val temporal: Boolean = sr != "off",
 ) {
     STOCK("off", "ui"),
@@ -21,7 +22,9 @@ internal enum class ZeroPreset(
     NPU_UPSCALE("npu", "off"),
     GPU_UPSCALE("lite", "off", temporal = false),
     NEURON_ONLY("off", "neuron"),
-    UNCAPPED("npu", "neuron");
+    UNCAPPED("npu", "neuron"),
+    GPU_ONLY("off", "gpu"),
+    LITE_120("lite", "neuron", "30", mult = "4");
 
     val usesNpu get() = sr == "npu" || fg == "neuron"
 
@@ -30,6 +33,7 @@ internal enum class ZeroPreset(
         if (this == OFF) return ZeroSettings.disabled
         return ZeroSettings.defaults
             .with(ZeroKey.SR, sr).with(ZeroKey.FG, fg)
+            .with(ZeroKey.MULTIPLIER, mult)
             .with(ZeroKey.PATTERN, if (temporal) "rgss4" else "off")
             .with(ZeroKey.CAP, cap).with(ZeroKey.WAIT, wait)
             .with(ZeroKey.LAYER, previous[ZeroKey.LAYER])

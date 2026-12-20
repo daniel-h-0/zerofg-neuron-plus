@@ -143,7 +143,17 @@ int main() {
     assert(zsr_side(1080,1784,1080,2376) == ZSR_FEATURES);
     assert(!zsr_side(1440,810,1440,810) && !zsr_side(1440,810,1280,1080));
     assert(!zsr_side(64,63,128,126) && !zsr_side(512,512,4097,4096));
+    assert(zsr_raw_bytes(1280,720,1920,1080) == 1920*1080);
+    assert(zsr_raw_bytes(1280,720,2048,1152) == 8*1280*720);
+    assert(zsr_raw_bytes(1079,607,1440,900) == 8*1079*607);
+    assert(zsr_raw_bytes(4095,4096,4096,4096) == 8*4095*4096);
+    assert(!zsr_raw_bytes(UINT32_MAX,UINT32_MAX,4096,4096));
     const int initial = open_fds();
+    int sv[2];
+    assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv));
+    assert(!zsr_npu_adopt(sv[0], 1440,810,1920,1080)); // Cannot request linear features.
+    assert(!zsr_npu_adopt_cells(sv[1], 1280,720,1280,720));
+    assert(open_fds() == initial);
     for (int i=0; i<=FeaturesAsLinear; ++i) {
         exercise(i);
         assert(open_fds() == initial);

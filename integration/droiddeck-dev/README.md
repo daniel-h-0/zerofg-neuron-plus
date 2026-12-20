@@ -1,74 +1,51 @@
 # DroidDeck Zero development source
 
-Use the [Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
-for the signed APK and its matching source archive. The release includes Skyrim phase
-verification. This directory tracks later development. See [phone checks](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md)
-for the system GPU and NPU comparisons. Physical acceptance on SM8850 remains open.
+**Zero 04 is a private build candidate.** For the signed Zero 03 APK with Skyrim jitter verification and its matching source, use the [Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03). [Zero 02](../droiddeck/README.md) remains available for comparison.
+
+## Zero 04 candidate
+
+| Target | How it runs |
+| --- | --- |
+| [DroidDeck Zero 04](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) | Side-by-side app with its own data. No root required. Open **Zero Lab → Checks** in this installation. |
+| [Zero Lab 02](thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) | Optional rooted overlay for regular DroidDeck at `8283f43`. It uses that installation's library, sign-in and settings. |
+
+The [Linux build](BUILDING.md#complete-android-candidate) produces the app first. The optional overlay reuses its signed worker payload and has its own installer. The overlay version is independent of the app version.
 
 ## Development changes
 
-- [Continuous Grid](thor-npu/ideas/jitter_trial/README.md) handles fractional dimensions directly.
-  Both Lite and Full now project their weights once per geometry. Compare the model and
-  pixels against [ZeroSR](https://github.com/daniel-h-0/ZeroSR/tree/main/direct15).
-- [Temporal Lite pacing](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md) defaults to Off.
-  At 40 fps with Neuron+ ×3 in the recorded Skyrim scene, Adaptive reduced the 95th percentile
-  time to the output fence from 65.30 to 44.68 ms. Median time rose from 28.53 to 35.72 ms
-  and throughput dropped from 39.89 to 38.98 groups/s. The app reports when the requested
-  policy is paused. The [scorer and trace patch](thor-npu/ideas/jitter_trial/suite/PACING.md)
-  measure delivery gaps separately from fence waits.
-- [Shared motion](BUILDING.md#shared-motion-bench) stages an optional mode 70 producer alongside
-  ZeroSR. The app and standalone mode 71 builds do not enable this experiment.
+- [Independent checks](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#zero-04-independent-checks) isolate NPU SR and each Neuron+ size. The paired check feeds the 1080p SR output to the 1080p Neuron+ worker. A failed 720p Neuron+ check leaves that path testable.
+- [Profiles](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#development-profiles) add GPU-only generation and Grid Lite with Neuron+ ×4. The optional **Fit to NPU** setting resizes or pads only the frame generation copy. If the NPU is unavailable, Neuron+ skips generation.
+- [Continuous Grid](thor-npu/ideas/jitter_trial/README.md) handles fractional input and output sizes directly. Lite and Full project the weights once per geometry for both GPU and packed NPU features. [Host checks](BUILDING.md#cross-repository-checks) compare the model and rendered pixels with ZeroSR.
+- [Grid Lite on Thor](thor-npu/ideas/jitter_trial/suite/HTP.md#continuous-grid-lite-on-thor) now mirrors the outer pixel at the borders of both convolutions. At 1440×810 → 1920×1080, median graph execution fell from 6.95 to 2.03 ms. The packed features matched the old graph on all three fractional cases.
+- [Camera fitting](../../docs/validation.md#shared-search-and-camera-scratch) reuses one worker buffer to reduce stack use. The original motion search arithmetic stays in place.
+- [Temporal Lite pacing](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#frame-pacing) defaults to Off. Against Fixed in the recorded 40 fps Skyrim scene, Adaptive reduced the fence p95 from 65.30 to 44.68 ms but raised the median from 28.53 to 35.72 ms. The [pacing study](thor-npu/ideas/jitter_trial/suite/PACING.md) separates output fence waits from delivery gaps.
+- [Shared motion](BUILDING.md#shared-motion-bench) is a separate mode 70 experiment with ZeroSR. The Android app and standalone mode 71 engine leave it disabled.
 
 ## Known issues
 
-The phone test still needs a successful paired worker report on SM8850. A startup step
-alone cannot identify the failing component. The older buffer-device-address refusal and
-vertical direction investigation are documented in the [December 19 snapshot](HISTORY-02.md).
-The current integration includes the feature-chain copy and phase checks.
-
-[Lab answers](LAB-ANSWERS.md) · [Build and test](BUILDING.md) · [Source hashes](EXPORT.json)
+The paired check still needs confirmation on SM8850. A startup step records progress and cannot establish the cause of a failure. See the [lab answers](LAB-ANSWERS.md) and [December 19 snapshot](HISTORY-02.md) for the earlier buffer-device-address refusal and vertical direction investigation.
 
 ## What is here
 
 | Path | Content |
-|---|---|
-| [thor-npu/ideas/jitter_trial](thor-npu/ideas/jitter_trial) | The integration tree, 288 files, unedited: game layer, compositor hook and shaders, the Neuron+ backend, both NPU workers, the Android front end, tests and measurement records |
-| [thor-npu/zerofg](thor-npu/zerofg) | 61 base overlays and eight optional shared-motion files, including offline experiments on Neuron+ ×2 after jitter reconstruction (58 files under `adaptive/joined`, see below), the optional pair-timing header in two forms, and the workspace's own README for the resident bench |
-| [engine-since-zero-02.patch](engine-since-zero-02.patch) | The changes since Zero 02 to 18 engine files that this repository does have |
-| [zerofg-c9c8f14-clean-sync.patch](zerofg-c9c8f14-clean-sync.patch) | A small synchronization fix for the public ZeroFG source, described in [LAB-ANSWERS.md](LAB-ANSWERS.md) |
-| [EXPORT.json](EXPORT.json) | The workspace commit, the patch proof and a SHA-256 for every exported file |
-| [BUILDING.md](BUILDING.md), [build_workers.sh](build_workers.sh) | Written in this repository on 19 December, not exported: how to build the client, the owners and the v81 and v73 workers from a fresh clone |
+| --- | --- |
+| [thor-npu/ideas/jitter_trial](thor-npu/ideas/jitter_trial) | Android frontend, game layer, compositor, shaders, workers, tests and measurements |
+| [thor-npu/zerofg](thor-npu/zerofg) | Additional engine files and optional shared-motion experiments |
+| [engine-since-zero-02.patch](engine-since-zero-02.patch) | Changes to existing engine files since Zero 02 |
+| [zerofg-c9c8f14-clean-sync.patch](zerofg-c9c8f14-clean-sync.patch) | Separate synchronization fix for the public ZeroFG source |
+| [EXPORT.json](EXPORT.json) | Workspace revision, patch comparison and hashes of the listed files |
 
-The export keeps the workspace layout below `tools/thor-npu`. Some older lab notes
-link to offline workspace fixtures. No game captures or worker binaries are included.
+The export preserves the workspace layout under `tools/thor-npu`. Some older notes refer to external fixtures. The tree excludes game captures and worker binaries.
 
 ### Applying the engine patch
 
-Use [prepare_engine.py](prepare_engine.py) from a clone containing commit `108f5eb4`. It verifies
-the [export hashes](EXPORT.json), extracts the engine base recorded there, applies
-[neuron.patch](../droiddeck/neuron.patch) followed by [engine-since-zero-02.patch](engine-since-zero-02.patch),
-and adds only the listed engine files and worker build script. It leaves the checkout untouched.
+Use [prepare_engine.py](prepare_engine.py) from the repository root. It verifies the manifest, extracts the recorded `private_repo_main` commit (`108f5eb4`), applies [neuron.patch](../droiddeck/neuron.patch) and [engine-since-zero-02.patch](engine-since-zero-02.patch) in order, then copies the listed engine files and [worker builder](build_workers.sh). The checkout stays untouched.
 
-**Do not apply the two patches directly to the standalone engine.** Both can apply without conflicts
-while silently including the mode 71 changes. The development snapshot uses mode 70.
+**Do not apply the patches directly to standalone HEAD.** Both can apply cleanly while pulling mode 71 code into the mode 70 build.
 
 ```sh
-python3 integration/droiddeck-dev/prepare_engine.py ../neuron-dev
-cd ../neuron-dev
-bash check.sh
+python3 -B integration/droiddeck-dev/prepare_engine.py ../neuron-dev
+(cd ../neuron-dev && bash check.sh)
 ```
 
-Against the pinned mode 70 snapshot, 16 of the 18 patched files match the original workspace copies. `bench/resident/adaptive/profile.sh`
-and `bench/resident/present/link/INLINE.md` keep this repository's path and wording where the two already
-differed.
-
-Checked on that result: the repository's host tests, `bash check.sh`, pass with g++ 13 on Linux, all 26 checks
-at 720p and 1080p.
-
-Built from this repository on 19 December, on a Linux host only: the inline client (plain and with the
-timing read), both owners and the HVX workers for v73 and v81, with the Android NDK and the Hexagon SDK.
-[BUILDING.md](BUILDING.md) has the commands. Use `build_workers.sh` for the owners:
-`bench/resident/build.sh` leaves out the 128 KiB stack setting that the app's owners link. None of these
-binaries has run on a device. An earlier version of this paragraph named different paths to the RPC helpers
-as the obstacle to building here. That was wrong: the four `tf_*` helper sources in `rpc/` differ from the
-workspace's in comments only.
+Use a new output directory. The [build guide](BUILDING.md#commands) continues from this tree with the Android client, owners and v73/v81 workers. The [simulator check](BUILDING.md#check-shared-motion-search) runs from the repository root.

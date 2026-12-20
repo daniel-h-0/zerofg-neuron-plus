@@ -1,6 +1,6 @@
 # Offscreen GPU check
 
-This arm64 Android 28+ child process checks the GPU paths before a game starts.
+This arm64 Android child process (API 28+) checks the GPU paths before a game starts.
 It renders three 1280 × 720 inputs through the DroidDeck Grid15 Lite recorder
 at 1920 × 1080. It then checks the two intervening ReallyZero ×2 pictures.
 An additional reference draw uses the same input with residual strength zero.
@@ -18,42 +18,64 @@ the storage usage of each output. A transfer-only destination keeps the blit.
 Grid still checks Vulkan format support and uses the split head on affected
 Turnip drivers. Neuron+ keeps its own output path.
 
-The stock DroidDeck library still exposes RC7 symbols. The build exports
-its original ZeroFG revision, then copies the six files changed by PR 6
-into that private export. The local patch keeps the three new shader arrays
-private to their translation unit and orders the cleanup transfer.
-The native receipt records both revisions. The source repository can be a
-worktree, a bare mirror or a shallow clone containing both pinned trees. Use
-Git with `--no-lazy-fetch` support. Missing objects fail the offline build.
-The check verifies the pinned engine, its three prebuilt direct-output
-shaders and the matching compositor before the APK is built. Use a fresh
-native export if the receipt lacks the direct-output commit.
+### Engine and ABI
+
+DroidDeck still exports the old RC7 API and explicitly selects ReallyZero.
+[The exporter](export_zerofg.py) keeps the original library and imports the
+six files from PR 6. The [local patch](zerofg-1e4b887c-clean-sync.patch)
+keeps the new shader arrays private and backports two upstream changes.
+
+* `e3db5ae` decides scene cuts once per real pair. Later phases keep that
+  decision while resetting the generated picture's tile list and flags.
+* `1097789` clears the cleanup header and flags together before camera
+  search. The search can no longer race a second clear. The inactive
+  linear luma pyramid and optional per-pixel HUD history no longer consume
+  full-size buffers. The default HUD rule still uses its cell history.
+
+A later public API removed RC7. The development API's image jitter fields
+are metadata for a downstream upscaler. This integration supplies resolved
+real pictures to the generator, so it keeps the host's existing phase
+handling and the pinned ABI. The patch leaves Neuron+ routing unchanged.
+
+Both native receipts bind the two upstream revisions, the patch digest
+and the resulting dense-flow source digest. The export and probe builds
+verify all prebuilt dense-flow shaders against [the pins](zerofg.json).
+Use Git with `--no-lazy-fetch` support and a checkout, bare mirror or
+shallow clone containing both pinned trees. Missing objects fail offline.
+To prepare the same source independently on Linux or Windows, run from
+this directory with Python 3.12+ and a fresh destination.
+
+```sh
+python3 export_zerofg.py "$ZEROFG_REPO" "$OUT/zfg"
+```
 
 The host check counts blits from ZeroFG alone. It masks RGBA8 storage
 support for one run and starts both runs with fresh motion history. Each
 of the two generated midpoints must use one blit when masked and none
 when direct. It compares every channel, allowing one rounding step in RGB
 and requiring identical alpha. See [the Thor comparisons](DIRECT.md) for
-paired measurements on three Turnip versions.
+paired measurements on three Turnip versions. Both paths must stay within
+six storage-buffer bytes per output pixel for the default 1080p fixture
+and issue a single buffer fill on the second pair. This budget excludes
+images and driver-specific memory alignment.
 
 ## Android build
 
-Use a fresh output directory and the **native** subdirectory produced by
-build_overlay. This supplies the applied DD sources, the exact ZeroFG export,
-the NDK version and a build receipt. The source trees remain unchanged.
+Run these commands in `gpu/` with PowerShell 7. Set `$Out` to the staging
+root used by [build_overlay.ps1](../../build_overlay.ps1), `$Sdk` to the
+Android SDK root and `$python` to your Python 3 executable. The existing
+`$Out/native` supplies the patched DroidDeck sources, ZeroFG export,
+NDK version and build receipt. Use a fresh `$Out/gpu`.
 
 ```powershell
 .\build_from_export.ps1 -NativeRoot "$Out/native" -OutputRoot "$Out/gpu" -Sdk $Sdk
 ```
 
-The build needs Windows PowerShell 7, Git, CMake 3.22+ and the export's
-Android NDK. It uses the pinned prebuilt ZeroFG shaders. The build refuses
-unknown dense-flow sources. For the [pinned ZeroFG source](zerofg.json) it applies
-zerofg-1e4b887c-clean-sync.patch to a copy and records this in probe.json.
-The patch orders the transfer clear after the last compute reads of the
-shared cleanup buffer. It adds no extra command. A build with a fixed
-compositor should report compositorHasSyncFix=true. If it reads false,
-apply the same patch to the compositor's exported ZeroFG before its build.
+Use Linux or Windows x86-64, Git, CMake 3.22+ and the pinned Android NDK.
+Rebuild the native export for this patch. A previous patch or a stale
+compositor receipt fails validation. A clean PR 6 source may be patched
+in a disposable probe copy for diagnostics. Such a probe has
+`compositorHasSyncFix=false` and cannot be packaged.
 
 Package **only libzerogpucheck.so** in lib/arm64-v8a, alongside the app's
 existing libhook_impl.so, libmain_hook.so and libc++_shared.so. The .so is a
@@ -71,7 +93,8 @@ the exported sources. It cannot establish runtime driver compatibility.
 
 ```powershell
 $ndk = (Get-Content "$Out/native/build.json" -Raw | ConvertFrom-Json).ndk
-$llvm = "$Sdk/ndk/$ndk/toolchains/llvm/prebuilt/windows-x86_64/bin"
+. ./ndk_host.ps1
+$llvm = (Get-ZeroNdkHost "$Sdk/ndk/$ndk").Bin
 cmake --build "$Out/native/build" --target main_hook
 & $python .\check_apk.py --apk $Apk --probe "$Out/gpu/libzerogpucheck.so" `
     --reference "$Out/native/build/adrenotools/src/hook" --llvm $llvm --dd "$Out/native/dd"
@@ -188,7 +211,8 @@ do not cover other Adreno generations or in-game pacing.
 
 ## Rebuild the shader
 
-From this directory point `$Tools` at the NDK's shader-tools directory.
+Set `$Tools` to the NDK directory containing `glslc` and `spirv-val`,
+for example `$Sdk/ndk/$ndk/shader-tools/linux-x86_64` on Linux.
 The first command validates every embedded shader and compares the generated
 headers. Use the second after an intentional change to Grid15. Rebuild the
 native export before building the probe again.
@@ -201,9 +225,10 @@ $Tools = "$Sdk/ndk/28.2.13676358/shader-tools/windows-x86_64"
 
 ## Linux verification
 
-Use an exported DD source, the fixed ZeroFG source, Vulkan 1.3 headers, a
-known validation layer and a test ICD. Set VK_DRIVER_FILES and VK_LAYER_PATH
-when needed. The Android-only path is excluded on the host.
+Set `DD` to the patched `native/dd`, `FG` to `native/zfg` and `VK_INCLUDE`
+to the directory containing `vulkan/vulkan.h` (Vulkan 1.3+). Install a
+validation layer and a test ICD. Set `VK_DRIVER_FILES` and `VK_LAYER_PATH`
+when needed. These checks skip the Android-only path.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DZERO_TEST_GRID15=ON \

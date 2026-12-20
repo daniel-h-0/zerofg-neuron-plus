@@ -1,6 +1,6 @@
 /*
- * QNN HTP worker for ZeroSR15 (720p) and ZeroSR20 (540p), both targeting
- * 1080p. The app passes an already connected socket. The independent
+ * QNN HTP worker for continuous Grid Lite and the fixed ZeroSR15 and
+ * ZeroSR20 models. The app passes an already connected socket. The independent
  * benchmark and service use the same rpcmem DMA-BUF tensor layout. The
  * platform controls DSP availability throughout the session.
  */
@@ -302,8 +302,7 @@ bool load_cached(Qnn& q, ZsrNet& n, const std::string& path) {
 
 void net_layout(ZsrNet& n, bool cells_only) {
     auto align4k = [](size_t v) { return (v + 4095u) & ~(size_t)4095u; };
-    const size_t output = align4k(n.side == ZSR_FEATURES ? (size_t)n.in_w * n.in_h * 8 :
-                                  (size_t)n.out_w * n.out_h);
+    const size_t output = align4k(zsr_raw_bytes(n.in_w, n.in_h, n.out_w, n.out_h));
     n.in_off = 0;
     n.raw_out_off = align4k((size_t)n.in_w * n.in_h);
     n.lin_out_off = cells_only ? 0 : n.raw_out_off + output;
@@ -313,14 +312,12 @@ void net_layout(ZsrNet& n, bool cells_only) {
 bool net_build(Qnn& q, ZsrNet& n, const std::string& dir, uint32_t in_w, uint32_t in_h, uint32_t out_w,
                uint32_t out_h, int opt, bool no_cache, bool cells_only = false) {
     double t0 = now_s();
-    uint32_t side = 0;
-    std::string sub;
-    if (in_w == 1280 && in_h == 720 && out_w == 1920 && out_h == 1080) { side = 3; sub = "zerosr15"; }
-    else if (in_w == 960 && in_h == 540 && out_w == 1920 && out_h == 1080) { side = 4; sub = "zerosr20"; }
-    else if (cells_only && zsr_side(in_w, in_h, out_w, out_h) == ZSR_FEATURES) {
-        side = ZSR_FEATURES; sub = "continuous_grid_lite";
+    const uint32_t side = zsr_side(in_w, in_h, out_w, out_h);
+    if (!side || (side == ZSR_FEATURES && !cells_only)) {
+        say("unsupported geometry %ux%u -> %ux%u", in_w, in_h, out_w, out_h);
+        return false;
     }
-    else { say("unsupported geometry %ux%u -> %ux%u", in_w, in_h, out_w, out_h); return false; }
+    const std::string sub = side == 3 ? "zerosr15" : side == 4 ? "zerosr20" : "continuous_grid_lite";
 
     n.in_w = in_w; n.in_h = in_h; n.out_w = out_w; n.out_h = out_h; n.side = side;
     std::string ctx_path = dir + "/ctx/" + sub + "_opt" + std::to_string(opt) + ".ctx";
@@ -498,18 +495,29 @@ int run_idle_ms(bool dedicated, uint32_t side) {
     return dedicated && side == ZSR_FEATURES ? 90000 : 20000;
 }
 
+// A side-5 request must be explicit and compact. A stale side-5 HELLO at
+// either fixed geometry would otherwise negotiate a completely different
+// buffer layout. Legacy fixed clients leave both extension words zero.
+uint32_t hello_error(const zsr_npu_msg& m) {
+    const unsigned side = zsr_side(m.in_w, m.in_h, m.out_w, m.out_h);
+    if (!side) return ZSR_ERR_SIZE;
+    if ((m.pad && m.pad != ZSR_CELLS) || (m.side && m.side != side) ||
+        (side == ZSR_FEATURES && (m.side != side || m.pad != ZSR_CELLS))) return ZSR_ERR_PROTO;
+    return 0;
+}
+
 int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache, bool dedicated) {
     zsr_npu_msg m{};
     startup("hello");
-    if (!receive_msg(cfd, m, ZSR_MSG_HELLO, 5000)) {
-        zsr_npu_msg f{}; f.magic = ZSR_NPU_MAGIC; f.version = ZSR_NPU_VERSION; f.type = ZSR_MSG_FAIL; f.status = ZSR_ERR_PROTO;
+    const uint32_t error = receive_msg(cfd, m, ZSR_MSG_HELLO, 5000) ? hello_error(m) : (uint32_t)ZSR_ERR_PROTO;
+    if (error) {
+        zsr_npu_msg f{}; f.magic = ZSR_NPU_MAGIC; f.version = ZSR_NPU_VERSION; f.type = ZSR_MSG_FAIL; f.status = error;
         send_msg(cfd, f, -1);
         return 1;
     }
     ZsrNet net;
     const bool cells_only = m.pad == ZSR_CELLS;
-    if ((zsr_side(m.in_w,m.in_h,m.out_w,m.out_h) == ZSR_FEATURES && m.side != ZSR_FEATURES) ||
-        !net_build(q, net, dir, m.in_w, m.in_h, m.out_w, m.out_h, opt, no_cache, cells_only)) {
+    if (!net_build(q, net, dir, m.in_w, m.in_h, m.out_w, m.out_h, opt, no_cache, cells_only)) {
         zsr_npu_msg f{}; f.magic = ZSR_NPU_MAGIC; f.version = ZSR_NPU_VERSION; f.type = ZSR_MSG_FAIL; f.status = ZSR_ERR_PREPARE;
         send_msg(cfd, f, -1);
         net_free(q, net);

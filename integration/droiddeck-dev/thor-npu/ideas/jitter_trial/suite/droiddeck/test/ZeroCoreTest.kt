@@ -9,6 +9,10 @@ private fun String.fields(): Map<String, String> {
     }.also { check(it.size == lines.size) }
 }
 
+// Digest fixtures cover exactly the historical profiles. The additions below
+// have explicit route and on-device configuration checks.
+private val originalPresets = ZeroPreset.entries - setOf(ZeroPreset.GPU_ONLY, ZeroPreset.LITE_120)
+
 private fun settingsTest() {
     val base = ZeroSettings.defaults
     check(base.encode().compositor.fields()["enable"] == "0")
@@ -73,7 +77,7 @@ private fun settingsTest() {
         }
     }
     // One change away from a preset, only these reach a measured route at an explicit 60.
-    check(deferred == setOf("LITE_NEURON pace_fps=60", "GPU pace_fps=60", "PAIRED_60 sr=lite"))
+    check(deferred == setOf("LITE_NEURON pace_fps=60", "GPU pace_fps=60", "PAIRED_60 sr=lite", "LITE_120 pace_fps=60"))
     for (bad in listOf("1\nfg=gpu", "nan", "0.401", "1e3", "")) {
         check(runCatching { ZeroSettings.decode(base.entries() + ("sharp" to bad)) }.isFailure)
     }
@@ -157,9 +161,9 @@ private fun deferredCapTest() {
         "NEURON_ONLY" to "00d4ea056d09ecc7",
         "UNCAPPED" to "d87adbb8af82d9f9",
     )
-    check(before.keys == ZeroPreset.entries.map { it.name }.toSet())
+    check(before.keys == originalPresets.map { it.name }.toSet())
     var changed = 0
-    for (preset in ZeroPreset.entries) {
+    for (preset in originalPresets) {
         val text = StringBuilder()
         for (cap in listOf("0", "30", "40", "60", "120")) {
             val (comp, layer) = preset.settings().with(ZeroKey.CAP, cap).encode()
@@ -544,8 +548,8 @@ private fun layerLogSettingsTest() {
         "NEURON_ONLY" to "9d46cbfaae93844f",
         "UNCAPPED" to "d881898980c65660",
     )
-    check(before.keys == ZeroPreset.entries.map { it.name }.toSet())
-    for (preset in ZeroPreset.entries) {
+    check(before.keys == originalPresets.map { it.name }.toSet())
+    for (preset in originalPresets) {
         val (comp, layer) = preset.settings().encode()
         check(sha256(comp, layer).take(16) == before[preset.name]) { preset.name }
     }
@@ -557,9 +561,9 @@ private fun layerLogSettingsTest() {
     val files = java.security.MessageDigest.getInstance("SHA-256")
     val profiles = java.security.MessageDigest.getInstance("SHA-256")
     var cases = 0
-    for (preset in ZeroPreset.entries) for (edit in ZeroKey.entries) {
+    for (preset in originalPresets) for (edit in ZeroKey.entries) {
         // Freeze the original 1624 cases. New pacing selections are tested separately.
-        if (edit == key || edit == ZeroKey.LITE_PACING) continue
+        if (edit == key || edit == ZeroKey.LITE_PACING || edit == ZeroKey.NEURON_FIT) continue
         for (value in edit.values) {
             val off = preset.settings().with(edit, value)
             val on = off.logged()
@@ -573,7 +577,7 @@ private fun layerLogSettingsTest() {
             check((logged != layer) == off.wantsLayer && on.encode() == ZeroFiles(comp, logged))
             // Saved and reported only when on.
             check(key.id !in off.profile() && key.id !in off.listed() && off.entries()[key.id] == "0")
-            check(on.profile() == off.profile() + (key.id to "1") && on.listed() == on.entries() - ZeroKey.LITE_PACING.id)
+            check(on.profile() == off.profile() + (key.id to "1") && on.listed() == on.entries() - ZeroKey.LITE_PACING.id - ZeroKey.NEURON_FIT.id)
             check(ZeroSettings.decode(off.profile()) == off && ZeroSettings.decode(off.listed()) == off)
             check(ZeroSettings.decode(on.profile()) == on && on != off)
             // The switch is no part of what the settings are called or compared as.
@@ -600,7 +604,7 @@ private fun layerLogSettingsTest() {
         "auto_skip_scaled" to "1", "w_guard" to "1", "require_depth" to "1",
         "require_depth_state" to "1",
     )
-    check(base.entries() == stock + (key.id to "0") + (ZeroKey.LITE_PACING.id to "0") && base.listed().toString() == stock.toString())
+    check(base.entries() == stock + (key.id to "0") + (ZeroKey.LITE_PACING.id to "0") + (ZeroKey.NEURON_FIT.id to "off") && base.listed().toString() == stock.toString())
     val saved = stock - "npu_schedule" + ("early_fold" to "0")
     check(base.profile().toString() == saved.toString())
     // Each of the three saved shapes is read with or without the switch, and nothing looser.
@@ -689,7 +693,9 @@ private fun layerLogSettingsTest() {
     // for stock settings too.
     fun report(s: ZeroSettings) = ZeroSummary.report("Test", 33, "SM8550", "v73", true, s, ZeroLive(), emptyMap())
     val plain = report(ZeroPreset.PAIRED_60.settings())
-    check(sha256(plain) == "2118f48f6f6f3a93d4542b1a6281b92b58ce0ae999739f2b36e9ce645c11ae52")
+    // Keep the original report snapshot apart from the three new worker results.
+    val extra = "NPU SR only · Not checked\nNeuron+ 720p only · Not checked\nNeuron+ 1080p only · Not checked\n"
+    check(extra in plain && sha256(plain.replaceFirst(extra, "")) == "2118f48f6f6f3a93d4542b1a6281b92b58ce0ae999739f2b36e9ce645c11ae52")
     check(report(paired) == plain.replace("require_depth_state=1\n", "require_depth_state=1 layer_log=1\n"))
     check(report(paired) != plain && "layer_log" !in plain)
     for (preset in ZeroPreset.entries) {
@@ -1310,6 +1316,26 @@ private fun launchTest() {
     }
     check(ZeroPayload.select(ZeroSettings.defaults, "v73", emptySet()).isEmpty())
     check(ZeroPayload.select(ZeroPreset.GPU_UPSCALE.settings(), null, emptySet()).isEmpty())
+    for (arch in listOf("v73", "v81")) {
+        val prefix = if (arch == "v73") "workers" else "v81/workers"
+        val sr = setOf("$prefix/sr/libQnnHtpV${arch.drop(1)}Skel.so", "$prefix/sr/ctx/zerosr15_opt3.ctx")
+        val small = setOf("$prefix/720/libresident_skel.so")
+        val full = setOf("$prefix/1080/libresident_skel.so")
+        for ((probe, assets) in mapOf(ZeroProbe.NPU to sr + full, ZeroProbe.SR to sr,
+                ZeroProbe.NEURON_720 to small, ZeroProbe.NEURON_1080 to full)) {
+            check(ZeroPayload.select(probe, arch, all) == assets)
+            check(ZeroPayload.select(probe, arch, assets) == assets)
+            for (missing in assets) {
+                check(runCatching { ZeroPayload.select(probe, arch, all - missing) }.isFailure)
+            }
+            check(runCatching { ZeroPayload.select(probe, null, all) }.isFailure)
+        }
+    }
+    check(ZeroPayload.select(ZeroProbe.SYSTEM, null, emptySet()).isEmpty())
+    check(ZeroProbe.NPU.neuralArgs() == listOf("720", "3", "2", "6", "70"))
+    check(ZeroProbe.SR.neuralArgs() == listOf("--sr"))
+    check(ZeroProbe.NEURON_720.neuralArgs() == listOf("--neuron", "720"))
+    check(ZeroProbe.NEURON_1080.neuralArgs() == listOf("--neuron", "1080"))
     println("PASS launch gate and scoped payloads")
 }
 
@@ -1338,12 +1364,43 @@ private fun probeTest() {
         val rejected = ZeroVerdict.npu(1, listOf(privateLog, "FAIL: $stage"))
         check(!rejected.passed && privateLog !in rejected.message && "or residual" !in rejected.message)
     }
+    val receipts = mapOf(
+        ZeroProbe.NPU to ok,
+        ZeroProbe.SR to ok.take(2) + listOf("sr_check=1 samples=13299 verified=6", "PASS sr=720"),
+        ZeroProbe.NEURON_720 to listOf("neuron_check=1 samples=5640 verified=6 slot3=3 slot6=3", "PASS neuron=720"),
+        ZeroProbe.NEURON_1080 to listOf("neuron_check=1 samples=13299 verified=6 slot3=3 slot6=3", "PASS neuron=1080"),
+    )
+    for ((probe, receipt) in receipts) {
+        fun result(lines: List<String>, code: Int = 0) = ZeroVerdict.npu(code, lines, probe)
+        check(result(receipt).passed && result(receipt).probe == probe)
+        check(!result(receipt, 1).passed && !result(receipt + "FAIL: owner drain").passed)
+        check(!result(receipt.reversed()).passed && privateLog !in result(receipt + privateLog).message)
+        for (line in receipt) {
+            check(!result(receipt - line).passed)
+            check(!result(receipt + line).passed)
+        }
+        for ((other, lines) in receipts) if (other != probe) {
+            check(!result(lines).passed && !result(receipt + lines).passed)
+        }
+    }
     val checkpoint = "zero_sr_stage="
     val failed = ZeroVerdict.npu(1, listOf(privateLog, checkpoint + "device", checkpoint + "restore", "FAIL: HTP ready"))
     check(!failed.passed && "restore cached model" in failed.message && "QNN device" !in failed.message)
+    val partial = ZeroHistory().record(failed)
+        .record(ZeroVerdict.npu(0, receipts.getValue(ZeroProbe.NEURON_720), ZeroProbe.NEURON_720))
+        .record(ZeroVerdict.npu(1, listOf(privateLog, "FAIL: HVX handshake"), ZeroProbe.NEURON_1080))
+    val partialReport = ZeroSummary.report("Zero", 37, "SM8850", "v81", true, ZeroSettings.defaults,
+        ZeroLive(), partial.results)
+    check("NPU pair · Failed" in partialReport && "NPU SR only · Not checked" in partialReport &&
+        "Neuron+ 720p only · Passed" in partialReport && "Neuron+ 1080p only · Failed" in partialReport)
+    check(privateLog !in partialReport && "could not open alongside SR" !in partialReport)
     val log = java.io.File.createTempFile("zero-sr", ".log")
     try {
         log.writeText("${privateLog}\n${checkpoint}device\n${checkpoint}restore")
+        val srTimeout = ZeroVerdict.interrupted("Timeout", log, ZeroProbe.SR)
+        check(srTimeout.probe == ZeroProbe.SR && "QNN device" in srTimeout.message)
+        val fgTimeout = ZeroVerdict.interrupted("Timeout", log, ZeroProbe.NEURON_720)
+        check(fgTimeout.probe == ZeroProbe.NEURON_720 && fgTimeout.message == "Timeout")
         val timeout = ZeroVerdict.interrupted("Check timed out", log)
         check(!timeout.passed && "QNN device" in timeout.message && privateLog !in timeout.message)
         log.writeText("${checkpoint}device\n" + "x".repeat(65536) + "\n${checkpoint}ready\n")
@@ -1483,7 +1540,95 @@ private fun litePacingTest() {
     println("PASS opt-in temporal Grid Lite at 40 fps, post-present receipt on Neuron+ x3")
 }
 
+private fun mixedProfilesTest() {
+    val lite = ZeroPreset.LITE_120.settings()
+    val gpu = ZeroPreset.GPU_ONLY.settings()
+    check(gpu == ZeroSettings.defaults.with(ZeroKey.FG, "gpu") && !gpu.wantsLayer)
+    check(!gpu.usesNpu && !gpu.requestsJitter && gpu.resolve(false) == gpu)
+    check(lite.resolve(false) == ZeroSettings.disabled && lite.wantsLayer && lite.requestsJitter)
+    check(lite.encode().layer.fields()["log_every"] == "0")
+    check(lite.encode().layer.fields()["queue_us"] == "0")
+    // The t87 810p camera orbit used logging. The preset leaves that diagnostic up to the user.
+    val test = ZeroPreset.LITE_120.settings(lite.with(ZeroKey.LAYER_LOG, "1")).encode()
+    check(digest(test.compositor) == "10b6c0743e3c97527660a1ed86d1f0166e079ab41256d8c043b3ed3505f5e1c3")
+    check(digest(test.layer) == "92cc15472f9886aaf2b6889dfc8cb32203b42f88bbecffb7c81769c28a69bcc0")
+    val omit = ZeroPreset.LITE_120.settings(lite.with(ZeroKey.LAYER, "never"))
+    check(!omit.wantsLayer && omit.encode().layer.fields()["pace_fps"] == "0")
+    val sr = checkNotNull(ZeroLive.upscale("S3 6900 1440 810 1920 1080 1 7 30 30 0 0 0 0 0", 7000))
+    val layer = ZeroLive.Layer(1280, 720, true, 80, 1, 8, 5, 42)
+    val live = ZeroLive(layer, sr)
+    val message = checkNotNull(ZeroSummary.reason(live))
+    check("1280×720" in message && "1440×810" in message && "1920" !in message)
+    check(ZeroSummary.lines(live).count { it == message } == 1)
+    check(ZeroSummary.reason(live.copy(sr = sr.copy(locked = 1))) == null)
+    check(ZeroSummary.reason(live.copy(sr = sr.copy(flags = 5))) == null)
+    check(ZeroSummary.reason(live.copy(layer = layer.copy(active = false))) == null)
+    check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1444, h = 806))) == null)
+    check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1440, h = 805))) != null)
+    check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1435, h = 810))) != null)
+    println("PASS GPU-only and 30 ×4 profiles, input mismatch detection")
+}
+
+private fun neuronFitTest() {
+    val key = ZeroKey.NEURON_FIT
+    val base = ZeroPreset.PAIRED_60.settings()
+    check(key.id !in base.listed() && key.id !in base.profile())
+    check(ZeroSettings.decode(base.profile()) == base)
+    check(ZeroPreset.LITE_120.settings(base.with(key, "auto"))[key] == "off")
+    for (bad in listOf("pad", "scale", "direct", "720", "1", "")) {
+        check(runCatching { ZeroSettings.decode(base.profile() + (key.id to bad)) }.isFailure)
+    }
+    var cases = 0
+    for (sr in ZeroKey.SR.values) for (fg in ZeroKey.FG.values)
+    for (mult in ZeroKey.MULTIPLIER.values) for (schedule in ZeroKey.SCHEDULE.values)
+    for (value in key.values) for (ready in listOf(false, true)) {
+        val sel = base.with(ZeroKey.SR, sr).with(ZeroKey.FG, fg).with(ZeroKey.MULTIPLIER, mult)
+            .with(ZeroKey.SCHEDULE, schedule).with(key, value)
+        check(ZeroSettings.decode(sel.profile()) == sel && ZeroSettings.decode(sel.listed()) == sel)
+        val effective = sel.resolve(ready)
+        val files = effective.encode()
+        val noFit = effective.with(key, "off").encode()
+        val requested = fg == "neuron" && value == "auto" && ready
+        val expected = if (requested) noFit.compositor.replace("dump_frames=", "neuron_fit=auto\ndump_frames=")
+                       else noFit.compositor
+        check(files.compositor == expected && files.layer == noFit.layer)
+        if (sel.usesNpu && !ready) check(effective == ZeroSettings.disabled)
+        val comp = files.compositor.fields()
+        check(comp["fg"] == effective.fg)
+        check(comp["fg_force_mult"] == if (effective.forcedGeneration) mult else "0")
+        check(("early_fold" in comp) == effective.paired)
+        check(("async_source" in comp) == (effective.paired && schedule == "parallel"))
+        check(("same_source" in comp) == (effective.paired && schedule in listOf("current", "parallel")))
+        cases++
+    }
+    val header = "N3 16000 720 70 3 2 3 2 4000 "
+    val scaled = header + "640 480 2 960 720"
+    val n = checkNotNull(ZeroLive.neuron(scaled, 16001))
+    val p = checkNotNull(ZeroLive.neuron(header + "1280 640 1 1280 640", 16100))
+    check(ZeroLive.neuron(scaled, 18201) == null && ZeroLive.neuron(scaled, 17000, 16001) == null)
+    check(ZeroLive.neuron(header.replace("720", "1080") + "2048 1152 2 1920 1080", 16100) != null)
+    check(ZeroLive.neuron(header + "1079 607 1 1079 607", 16001) != null)
+    for (bad in listOf("640 480 3 960 720", "640 480 1 960 720", "640 480 2 959 720", "640 480 2 961 720",
+        "1920 1080 2 1280 720", "1280 720 1 1280 720", "1280 721 1 1280 721", "0 30 1 0 30", "8 8 1 8 8",
+        "1000 40 1 1000 40", "10000 480 1 0 0", "16 16 2 720 720", "640 480 2 960 720 extra", "")) {
+        check(ZeroLive.neuron(header + bad, 16001) == null) { bad }
+    }
+    check(ZeroSummary.lines(ZeroLive(npu = n)).any { "640×480" in it && "scaled to 960×720" in it && "1280×720" in it })
+    check(ZeroSummary.lines(ZeroLive(npu = p)).any { "1280×640" in it && "padded" in it })
+    fun sample(last: ZeroLive.Neuron): ZeroSample? {
+        val meter = ZeroMeter(15000, 0)
+        meter.add(ZeroLive(npu = n))
+        meter.add(ZeroLive(npu = last.copy(endMs = 16500)))
+        return meter.finish(base.with(key, "auto"))
+    }
+    check(sample(n)!!.lines.any { "scaled to 960×720" in it })
+    check(sample(p) == null && sample(n.copy(fit = null)) == null)
+    println("PASS optional Neuron+ fit, strict geometry and independent backend routing cases=$cases")
+}
+
 fun main() {
+    neuronFitTest()
+    mixedProfilesTest()
     sampleReportTest()
     launchTest()
     probeTest()

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <sys/socket.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
@@ -58,17 +59,20 @@ int worker(int argc, char **argv) {
                              : (sr ? ";/vendor/dsp/cdsp;" : "/1080;/vendor/dsp/cdsp;");
     assert(strstr(dsp, suffix));
     char request = 0;
-    assert(recv(fd, &request, 1, 0) == 1 && (request == '?' || request == 'S'));
+    assert(recv(fd, &request, 1, 0) == 1 && (request == '?' || request == 'S' || request == 'F'));
     assert(bool(getenv("ZERO_SR_REPORT")) == (request == 'S'));
+    int death=-1;
+    assert(!prctl(PR_GET_PDEATHSIG, &death));
+    assert(death==(request=='?' ? 0 : SIGKILL));
     const pid_t id = getpid();
     assert(send(fd, &id, sizeof(id), MSG_NOSIGNAL) == sizeof(id));
     close(fd);
     return 0;
 }
 
-pid_t query(int fd, bool report = false) {
+pid_t query(int fd, char request = '?') {
     assert(fd >= 0 && fcntl(fd, F_GETFD) == FD_CLOEXEC);
-    assert(send(fd, report ? "S" : "?", 1, MSG_NOSIGNAL) == 1);
+    assert(send(fd, &request, 1, MSG_NOSIGNAL) == 1);
     pid_t pid = 0;
     assert(recv(fd, &pid, sizeof(pid), 0) == sizeof(pid) && pid > 0);
     close(fd);
@@ -107,7 +111,7 @@ int main(int argc, char **argv) {
     for (int height : {0, 720, 1080}) {
         pid_t pid = -1;
         const int fd = zero_spawn(height, &pid);
-        assert(pid > 0 && query(fd, height == 0) == pid);
+        assert(pid > 0 && query(fd, height ? 'F' : 'S') == pid);
         int status;
         assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status));
         pid = query(zero_spawn(height, nullptr));

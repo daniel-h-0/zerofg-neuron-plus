@@ -11,7 +11,9 @@ $ErrorActionPreference = 'Stop'
 if (-not $Sdk) { $Sdk = $env:ANDROID_SDK_ROOT }
 if (-not $Sdk) { throw 'Specify -Sdk or set ANDROID_HOME' }
 $nd = "$Sdk/ndk/$Ndk"
-$bin = "$nd/toolchains/llvm/prebuilt/windows-x86_64/bin"
+. "$PSScriptRoot/ndk_host.ps1"
+$tools = Get-ZeroNdkHost $nd
+$bin = $tools.Bin
 $root = [IO.Path]::GetFullPath($OutputRoot, $PWD.Path)
 $dd = (Resolve-Path -LiteralPath $DroidDeck).Path
 $fg = (Resolve-Path -LiteralPath $ZeroFG).Path
@@ -21,7 +23,7 @@ $oldTmp = $env:TMP
 try {
     $env:TEMP = "$root/tmp"
     $env:TMP = "$root/tmp"
-    & cmake -G 'MinGW Makefiles' -S $PSScriptRoot -B "$root/build" "-DCMAKE_MAKE_PROGRAM=$nd/prebuilt/windows-x86_64/bin/make.exe" `
+    & cmake -G $tools.Generator -S $PSScriptRoot -B "$root/build" "-DCMAKE_MAKE_PROGRAM=$($tools.Make)" `
         "-DCMAKE_TOOLCHAIN_FILE=$nd/build/cmake/android.toolchain.cmake" -DANDROID_PLATFORM=android-28 -DANDROID_ABI=arm64-v8a `
         -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release "-DDD_DIR=$dd" "-DFG_DIR=$fg"
     if ($LASTEXITCODE) { throw 'configure failed' }
@@ -35,9 +37,9 @@ try {
     if ($LASTEXITCODE) { throw 'build failed' }
     foreach ($item in $products) {
         $lib = Join-Path $root ([IO.Path]::GetFileName($item))
-        & "$bin/llvm-strip.exe" --strip-unneeded "$root/build/$item" -o $lib
+        & "$bin/llvm-strip$($tools.Exe)" --strip-unneeded "$root/build/$item" -o $lib
         if ($LASTEXITCODE) { throw 'strip failed' }
-        $elf = & "$bin/llvm-readelf.exe" -W -l -d $lib
+        $elf = & "$bin/llvm-readelf$($tools.Exe)" -W -l -d $lib
         if ($LASTEXITCODE) { throw 'ELF report failed' }
         $elf | Set-Content "$lib.elf"
         $segments = @($elf | Where-Object { $_ -match '^\s+LOAD\s+' })

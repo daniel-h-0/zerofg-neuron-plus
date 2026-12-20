@@ -1,9 +1,23 @@
 package com.droiddeck.launcher.session.zero
 
-internal enum class ZeroProbe(val title: String) {
-    NPU("NPU pair"),
+internal enum class ZeroProbe(val title: String, val sr: Boolean = false, val fgHeight: Int? = null) {
+    NPU("NPU pair", sr = true, fgHeight = 1080),
+    SR("NPU SR only", sr = true),
+    NEURON_720("Neuron+ 720p only", fgHeight = 720),
+    NEURON_1080("Neuron+ 1080p only", fgHeight = 1080),
     TURNIP("Turnip"),
-    SYSTEM("System GPU"),
+    SYSTEM("System GPU");
+
+    val neural get() = sr || fgHeight != null
+
+    // One independent child per request. A second size or engine cannot
+    // make a completed check fail, or prevent another check from starting.
+    fun neuralArgs(): List<String> = when (this) {
+        NPU -> listOf("720", "3", "2", "6", "70")
+        SR -> listOf("--sr")
+        NEURON_720, NEURON_1080 -> listOf("--neuron", fgHeight.toString())
+        else -> error("GPU check")
+    }
 }
 
 /** Share versioned DD labels only. Imported driver names may include personal information. */
@@ -52,22 +66,39 @@ internal object ZeroVerdict {
 
     // A timeout or oversized report is always a failure. Inspect only complete
     // lines at the start of the file so a truncated log cannot invent a tag.
-    fun interrupted(reason: String, log: java.io.File): ZeroResult {
+    fun interrupted(reason: String, log: java.io.File, probe: ZeroProbe = ZeroProbe.NPU): ZeroResult {
+        if (!probe.sr) return ZeroResult(probe, false, reason)
         val step = runCatching {
             val bytes = ByteArray(65536)
             val size = log.inputStream().use { it.read(bytes) }
             if (size <= 0) "" else lastStep(String(bytes, 0, size, Charsets.UTF_8)
                 .substringBeforeLast('\n', "").lines())
         }.getOrDefault("")
-        return ZeroResult(ZeroProbe.NPU, false, reason + step)
+        return ZeroResult(probe, false, reason + step)
     }
 
-    fun npu(code: Int, lines: List<String>): ZeroResult {
+    fun npu(code: Int, lines: List<String>, probe: ZeroProbe = ZeroProbe.NPU): ZeroResult {
+        require(probe.neural)
         val layout = lines.singleOrNull { it.startsWith("residual_layout_verified=") } == "residual_layout_verified=2073600"
         val htp = lines.singleOrNull { it.startsWith("HTP ready ") }
             ?.matches(Regex("""HTP ready \d{1,10} us \+ \d{1,10} us""")) == true
-        val proof = lines.singleOrNull { it.startsWith("pair_check=") }
-        val pass = lines.singleOrNull { it.startsWith("PASS pairs=") }
+        val proof = lines.singleOrNull {
+            it.startsWith("pair_check=") || it.startsWith("neuron_check=") || it.startsWith("sr_check=")
+        }
+        val pass = lines.singleOrNull { it.startsWith("PASS ") }
+        val expectedProof = when (probe) {
+            ZeroProbe.NPU -> "pair_check=1 samples=13299 verified=6 slot3=3 slot6=3"
+            ZeroProbe.SR -> "sr_check=1 samples=13299 verified=6"
+            else -> {
+                val samples = if (probe.fgHeight == 720) 5640 else 13299
+                "neuron_check=1 samples=$samples verified=6 slot3=3 slot6=3"
+            }
+        }
+        val expectedPass = when (probe) {
+            ZeroProbe.NPU -> "PASS pairs=6"
+            ZeroProbe.SR -> "PASS sr=720"
+            else -> "PASS neuron=${probe.fgHeight}"
+        }
         fun has(part: String) = lines.any { part in it }
         val counts = lines.singleOrNull {
             it.matches(Regex("""local calls=\d{1,8} reloads=\d{1,8} losses=\d{1,8}"""))
@@ -84,18 +115,23 @@ internal object ZeroVerdict {
             has("FAIL: worker launch") -> "Could not start the NPU worker"
             has("FAIL: stale or empty SR output") -> "The SR output was empty or did not change"
             has("FAIL: unexpected midpoint pixels") -> "A generated frame did not match the moving test pattern"
-            !layout -> "SR startup or residual layout failed"
-            !htp -> "No completed SR response"
-            has("HVX handshake") -> "Neuron+ could not open alongside SR"
+            probe.sr && !layout -> "SR startup or residual layout failed"
+            probe.sr && !htp -> "No completed SR response"
+            has("HVX handshake") -> if (probe.sr) "Neuron+ could not open alongside SR" else "Neuron+ could not open"
             has("HVX generation") -> "Neuron+ could not produce the midpoint"
-            code != 0 || has("FAIL:") -> "Paired output failed"
-            proof != "pair_check=1 samples=13299 verified=6 slot3=3 slot6=3" ||
-                pass != "PASS pairs=6" || lines.indexOf(proof) > lines.indexOf(pass) -> "Incomplete image verification"
+            has("FAIL: owner drain") -> "The worker did not close cleanly"
+            code != 0 || has("FAIL:") -> if (probe == ZeroProbe.NPU) "Paired output failed" else "Worker check failed"
+            proof != expectedProof || pass != expectedPass || lines.indexOf(proof) > lines.indexOf(pass) ->
+                "Incomplete image verification"
             else -> null
         }
-        val stage = if (error != null) lastStep(lines) else ""
-        val report = if (error == null) "Verified 6 pairs at 720p → 1080p across both output buffers" else "$error (exit $code)$stage"
-        return ZeroResult(ZeroProbe.NPU, error == null, listOfNotNull(report, counts).joinToString("\n"))
+        val stage = if (error != null && probe.sr) lastStep(lines) else ""
+        val report = if (error != null) "$error (exit $code)$stage" else when (probe) {
+            ZeroProbe.NPU -> "Verified 6 pairs at 720p → 1080p across both output buffers"
+            ZeroProbe.SR -> "Verified the 720p → 1080p layout and 6 changing SR outputs"
+            else -> "Verified 6 midpoints at ${probe.fgHeight}p across both output buffers"
+        }
+        return ZeroResult(probe, error == null, listOfNotNull(report, counts).joinToString("\n"))
     }
 
     private val keys = "v code turnip api driver grid fg backend samples changed mid left right ms".split(' ').toSet()
@@ -108,7 +144,7 @@ internal object ZeroVerdict {
     )
 
     fun gpu(probe: ZeroProbe, exit: Int, values: Map<String, Int>): ZeroResult {
-        require(probe != ZeroProbe.NPU)
+        require(!probe.neural)
         fun fail(reason: String) = ZeroResult(probe, false, reason)
         if (values.keys != keys || values.values.any { it < 0 } ||
             values["v"] != 1 || values["code"] != exit || exit !in reasons.indices ||

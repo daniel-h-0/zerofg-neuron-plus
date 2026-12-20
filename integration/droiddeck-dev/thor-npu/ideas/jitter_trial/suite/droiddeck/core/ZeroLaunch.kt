@@ -2,19 +2,30 @@ package com.droiddeck.launcher.session.zero
 
 /** Keep APK extraction out of the stock and GPU-only paths. */
 internal object ZeroPayload {
-    fun select(settings: ZeroSettings, arch: String?, assets: Collection<String>): Set<String> {
-        val names = linkedSetOf<String>()
-        if (settings.usesNpu) {
-            require(arch == "v73" || arch == "v81")
-            val root = if (arch == "v81") "v81/workers" else "workers"
-            if (settings.sr == "npu") {
-                names.add("$root/sr/libQnnHtpV${arch!!.drop(1)}Skel.so")
-                for (ratio in listOf(15, 20)) names.add("$root/sr/ctx/zerosr${ratio}_opt3.ctx")
+    private fun workers(arch: String?, ratios: List<Int>, heights: List<Int>): Set<String> {
+        if (ratios.isEmpty() && heights.isEmpty()) return emptySet()
+        require(arch == "v73" || arch == "v81")
+        val root = if (arch == "v81") "v81/workers" else "workers"
+        return buildSet {
+            if (ratios.isNotEmpty()) {
+                add("$root/sr/libQnnHtpV${arch!!.drop(1)}Skel.so")
+                for (ratio in ratios) add("$root/sr/ctx/zerosr${ratio}_opt3.ctx")
             }
-            if (settings.fg == "neuron") {
-                for (h in listOf(720, 1080)) names.add("$root/$h/libresident_skel.so")
-            }
+            for (h in heights) add("$root/$h/libresident_skel.so")
         }
+    }
+
+    fun select(probe: ZeroProbe, arch: String?, assets: Collection<String>): Set<String> {
+        // The SR check always uses a 720p source. The paired test uses
+        // its 1080p output as FG input, so it needs no 720p FG worker.
+        val names = workers(arch, if (probe.sr) listOf(15) else emptyList(), listOfNotNull(probe.fgHeight))
+        require(assets.containsAll(names))
+        return names
+    }
+
+    fun select(settings: ZeroSettings, arch: String?, assets: Collection<String>): Set<String> {
+        val names = workers(arch, if (settings.sr == "npu") listOf(15, 20) else emptyList(),
+            if (settings.fg == "neuron") listOf(720, 1080) else emptyList()).toMutableSet()
         if (settings.wantsLayer) {
             names.add("libVkLayer_thor_jitter_trial.so")
             names.add("VkLayer_thor_jitter_trial.json")

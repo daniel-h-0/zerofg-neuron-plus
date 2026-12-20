@@ -18,8 +18,8 @@ packaging, and benchmarks:
   [Turnip replay](suite/TURNIP.md).
 - **Live Thor 120 Hz gameplay:** [Skyrim presentation & queue pacing](suite/PRESENTATION.md)
   ([queue study](suite/QUEUE.md)) and [Pathogenic 29-window comparison](suite/PATHOGENIC.md).
-- **Android packaging (no root & Lab overlays):** side-by-side [DroidDeck Zero 03](suite/droiddeck/phone/README.md)
-  ([Zero 01 guide](suite/droiddeck/TESTING.md), [build notes](suite/droiddeck/README.md)),
+- **Android packaging (no root & Lab overlays):** side-by-side [DroidDeck Zero](suite/droiddeck/phone/README.md)
+  ([gameplay comparisons](suite/droiddeck/TESTING.md), [build notes](suite/droiddeck/README.md)),
   reversible [Zero Lab 02 overlay](suite/droiddeck/lab/README.md) for regular DroidDeck `0.8.0085`
   (`c83d4bc` and `8283f43`), and [offscreen GPU probe / ReallyZero direct RGBA8](suite/droiddeck/gpu/README.md)
   ([direct timings](suite/droiddeck/gpu/DIRECT.md)).
@@ -88,7 +88,7 @@ frames, and animated foreground objects artifact-free.
 | `neuron_fg/` | Hexagon HVX `ZeroFG Neuron+` worker (`neuron_npud.cpp`, session-resident and per-pair `ZFN_CACHE_PAIR` VTCM lease), 128 KiB FastRPC RPC stack initializer (`owner_stack_init.cpp`), benchmarker (`neuron_fg_bench.cpp`), build (`build_neuron_fg.ps1` from `zerofg/bench/resident/`), and legacy daemon helper (`thor_neuron_npud.ps1`) for `fg=neuron` |
 | `npu_hvx/` | Pure-integer 4-thread Hexagon v73 HVX Jitter-SR prototype (`hvx_jitter_core.h`) + `40×23` `ZSM1` jitter-aware `Neuron+` motion bridge (`jitter_neuron_bridge.h`), FastRPC skeleton (`worker.cpp`, `jitter_hvx.idl`), bench/bit-exact verifier (`jitter_hvx_bench.cpp`), and WSL+NDK build (`build_hvx.ps1`) |
 | `suite/` | Combined ZeroSR + ZeroFG + Neuron+ integration suite: dual-NPU per-pair VTCM probe (`PAIR.md`), `MIRROR_SYMMETRIC` HTP compiler & verifier (`compile_sr.sh`, `verify_sr.py`, `HTP.md`), `early_fold` scheduler evidence (`SCHEDULING.md`), Turnip 3-driver replay (`TURNIP.md`), live Skyrim/Pathogenic presentation & 29-window gameplay analyzers (`presentation.py`, `gameplay.py`, `PRESENTATION.md`, `QUEUE.md`, `PATHOGENIC.md`), and review archive packager (`package.py`) |
-| `suite/droiddeck/` | Android packaging & UI: app-private child launcher (`zero_child.h`), Compose Zero Lab panel & 15s gameplay sampler (`Zero*.kt`), side-by-side no-root **DroidDeck Zero 01/02** builders (`build.sh`, `phone/` with experimental SM8850/v81), reversible **Zero Lab 01/02** overlays (`lab/` for `c83d4bc` & `8283f43`), and `libzerogpucheck.so` offscreen Vulkan/ReallyZero direct RGBA8 probe (`gpu/`) |
+| [`suite/droiddeck/`](suite/droiddeck/README.md) | Android controls, gameplay sampling and private workers shared by the [standalone app](suite/droiddeck/phone/README.md) and the [Zero Lab 02 overlay](suite/droiddeck/lab/README.md). Includes the [offscreen GPU check](suite/droiddeck/gpu/README.md). |
 | `layer_tests/` | Multi-GPU, Lavapipe sync-validation, Turnip replay, Vulkan 1.3 dynamic rendering, static-viewport, cadence, and CPU/memory cost tests for `VK_LAYER_THOR_jitter_trial` |
 | `native_tests/` | Host socket protocol, SR service, Grid worker ownership, direct-R8 cell, Lavapipe Neuron+ queue, `early_fold`, private child launch, and ARM64 NEON unfold verification suites |
 | `resolve_tests/` | Shader SPIR-V parity (`check.py`), 304-case resolve/rolling/Temporal Detail/HUD-stroke/camera-turn/scene-input/Grid20 pixel & Turnip timestamp suites |
@@ -368,8 +368,8 @@ All four hardware gates were verified directly on the live AYN Thor (`Adreno 740
      - **Pathogenic ([PATHOGENIC.md](suite/PATHOGENIC.md)):** Pathogenic 1.5.6 `paired-60` hit **`119.63–119.87/s`** (`1,914/1,920` corrections). Pathogenic 1.5.7 on DD `8283f43` (29 measured windows, temporary Godot `thread_model=1`) sustained **`59.75` game / `119.52` displayed buffers/s** over 61 s (`7,275/7,301` 1-refresh intervals, `3,625/3,625` SR corrections, `3,636/3,636` FG jobs) at **75% GPU busy** (vs **90%** for Grid Lite + ReallyZero GPU FG and **98%** for Grid Full + GPU FG). Stability with Pathogenic's default Godot rendering thread (`add_instance` exits) remains open.
    - **Android packaging & distribution ([suite/droiddeck/](suite/droiddeck/README.md)):**
      - **App-private workers (`zero_child.h`):** Signed APK executables run under the app UID over private `socketpair`s — no root daemon, no root shell, never starts cDSP.
-     - **Side-by-side no-root APK (`com.droiddeck.launcher.zero`):** [DroidDeck Zero 01](suite/droiddeck/TESTING.md) (`c83d4bc`, v73, `eb9d223a…`) and [DroidDeck Zero 02](suite/droiddeck/phone/README.md) (`c83d4bc`, v73 + cross-compiled experimental **SM8850 / Hexagon v81** pending physical phone testing, `a2026772…`, published at `dd-zero-02`).
-     - **Reversible Lab overlays over regular DroidDeck `0.8.0085` ([lab/README.md](suite/droiddeck/lab/README.md)):** Keeps existing Steam library and sign-in intact via checksum-pinned runtime packages (`com.droiddeck.zerolab.runtime` Lab 01 in `files/zero-lab`; `com.droiddeck.zerolab.runtime.v2` **Zero Lab 02** in `files/zero-lab-02`, supporting both **`c83d4bc`** and **`8283f43`** publisher APKs, verified `--previous-bundle` in-place upgrades, no-root `Measure 15 seconds` sampler, cold-start stale-settings parking, and instant rollback via **Updates → Lab builds → Turn off** or `install.py park`).
+     - **Side-by-side app** (`com.droiddeck.launcher.zero`). See [phone installation and checks](suite/droiddeck/phone/README.md) for the private Zero 03 release and Zero 04 candidate. Both use DroidDeck `8283f43`. Zero 04 adds individual NPU tests for SR and both Neuron+ worker sizes.
+     - **[Zero Lab 02 overlay](suite/droiddeck/lab/README.md)**. Requires root and a matching regular DroidDeck 0.8.0085 APK (`c83d4bc` or `8283f43`). Keeps the existing library. The installer supports verified upgrades with `--previous-bundle` and recovery with `park`. The app can turn off the overlay under **Updates → Lab builds**.
 
 ## Legacy standalone rooted-daemon CLI (`thor_jitter_lane.ps1` / `thor_jitter_deploy.ps1`)
 

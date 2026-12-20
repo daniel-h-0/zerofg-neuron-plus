@@ -27,7 +27,7 @@ c++ -std=c++17 -pthread -Wall -Wextra -Werror suite/protocol_test.cpp -o "$out/p
 "$out/protocol"
 ```
 
-The 30 socket cases include odd-sized feature planes, invalid side or layout,
+The socket cases include odd-sized feature planes, invalid side or layout,
 short buffers, truncated files, extra descriptors, legacy
 linear output, unexpected layouts and a signal during a pending completion.
 The descriptor count must return to its initial value after each session.
@@ -41,7 +41,7 @@ checks for hangup without waiting or spinning. A late reply is insufficient.
 
 The queue test below covers 32 retirements with and without a late packet.
 It checks that an early lease fails, a disconnect releases the lease and the
-descriptor closes. The Grid tests inject two unconfirmed completions per run.
+descriptor closes. Each Grid session ends with an unconfirmed completion.
 These tests model communication faults. They do not exercise a DSP crash.
 
 With `QA` set to an installed QAIRT 2.52.0.261104 SDK, check the daemon
@@ -54,17 +54,38 @@ clang++ -std=c++17 -O2 -I"$QA/include/QNN" -I"$QA/share/QNN/converter/jni" \
 timeout 8 "$out/sr-service"
 ```
 
-The service test checks both input geometries and rejects swapped dimensions
+The service test checks both fixed geometries, fractional requests and
+invalid combinations of geometry and layout. It rejects swapped dimensions
 even at identical byte counts. A client that stops reading must release the
 server promptly when its reply queue fills. These checks do not execute a
 model or exercise the phone's DMA-BUF driver. Use the paired app check on
 each target to test both.
 
+### Continuous Grid compilation
+
+On a Linux x86_64 QAIRT host, exercise the Android graph builder and
+inspect the serialized graph using the SDK. This validates both target
+architectures, seven source geometries and the activation format consumed
+by the Vulkan decoder. No Android runtime or attached device is involved.
+If the host needs a separate LLVM runtime, set `QNN_HOST_LIBS` to its
+directory. Scope it to the linker and the two test processes.
+
+```sh
+lib="$QA/lib/x86_64-linux-clang"
+clang++ -std=c++17 -O2 -I"$QA/include/QNN" -I"$QA/share/QNN/converter/jni" \
+  -Wno-c99-designator -Wno-reorder-init-list native_tests/grid_graph_test.cpp \
+  -L"$lib" -Wl,-rpath-link="${QNN_HOST_LIBS:-$lib}" -lQnnHtp -lQnnSystem -ldl -o "$out/grid-graph"
+for arch in 73 81; do
+    LD_LIBRARY_PATH="${QNN_HOST_LIBS:+$QNN_HOST_LIBS:}$lib" "$out/grid-graph" "$arch" || exit 1
+done
+```
+
 ### Shared output layout
 
-The compositor unfolds the HTP cells while Neuron+ starts generating the
-midpoint. It requests a mapping without a second, linear residual in the
-HELLO packet. A worker that accepts replies with `READY.pad = ZSR_CELLS`
+The fixed models use one byte per destination pixel. The compositor
+unfolds the HTP cells while Neuron+ starts generating the midpoint.
+It requests a mapping without a second, linear residual in the HELLO
+packet. A worker that accepts replies with `READY.pad = ZSR_CELLS`
 and `lin_out_off = 0`. The client then requires cells on every completion
 and rejects a linear request before sending it. A legacy worker can still
 return both planes and answer with linear rows. Callers that request
@@ -77,6 +98,15 @@ linear data, including the standalone pair probe, retain both planes.
 
 These are the allocation sizes requested from rpcmem for 1920×1080 output.
 Both layouts keep the same QNN input and output offsets.
+
+Other supported geometries use `ZSR_FEATURES`. The client must set both
+`HELLO.side = ZSR_FEATURES` and `HELLO.pad = ZSR_CELLS`. The input has one
+luma byte per source pixel, with contiguous rows even for odd widths.
+The response has eight interleaved activation bytes per source pixel.
+The worker, client and Vulkan staging buffers all use `zsr_raw_bytes`.
+No linear residual exists for this layout. The ordinary worker test changes
+from 720p to 1079×607 → 1440×900 and back to the 540p model. It checks
+all feature bytes in both paired and standalone operation.
 
 ## Request ownership
 

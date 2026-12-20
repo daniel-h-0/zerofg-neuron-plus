@@ -68,7 +68,8 @@ internal object ZeroSummary {
             val state = if (s.supportsLitePacing) "requested" else "paused"
             " · ${litePacing(it)} pacing $state"
         }.orEmpty()
-        return "${sr(s.sr)} · ${fg(s.fg)}$mult$cap$timing$pacing"
+        val fit = if (s.fg == "neuron" && s[ZeroKey.NEURON_FIT] == "auto") " · auto fit requested" else ""
+        return "${sr(s.sr)} · ${fg(s.fg)}$mult$cap$timing$pacing$fit"
     }
 
     fun timing(total: Int, split: Int, current: Int, timeline: Int): String? = when {
@@ -117,6 +118,13 @@ internal object ZeroSummary {
         val sr = live.sr
         if (sr != null && (!sr.temporal || sr.locked > 0)) return null
         live.state?.let { s -> layerReason(s.code)?.let { return it } }
+        // Use the same four-pixel tolerance as jitter_sr_hook.h. Only an active
+        // layer reports the render target that should match the compositor.
+        val layer = live.layer
+        if (sr != null && layer?.active == true &&
+            (kotlin.math.abs(layer.w - sr.w) > 4 || kotlin.math.abs(layer.h - sr.h) > 4)) {
+            return "Jitter target ${layer.w}×${layer.h} differs from the input. Set the game resolution to ${sr.w}×${sr.h}."
+        }
         val hold = live.hold
         if (hold == null) {
             if (sr?.taaSkip == true) return SKIPPED
@@ -144,6 +152,11 @@ internal object ZeroSummary {
         }
     }
 
+    fun fit(n: ZeroLive.Neuron): String? = n.fit?.let { f ->
+        val how = if (f.scaled) "scaled to ${f.pw}×${f.ph}" else "padded"
+        "Neuron+ input ${f.w}×${f.h} · $how on ${n.height * 16 / 9}×${n.height}"
+    }
+
     fun lines(live: ZeroLive): List<String> = buildList {
         live.output?.let { p ->
             val engine = when (p.engine) {
@@ -152,7 +165,7 @@ internal object ZeroSummary {
                 ZeroLive.Engine.OPENING -> "Neuron+ starting"
                 ZeroLive.Engine.STOPPED -> "Neuron+ idle"
                 ZeroLive.Engine.UNAVAILABLE -> "Neuron+ unavailable"
-                ZeroLive.Engine.UNSUPPORTED -> "Neuron+ needs 720p or 1080p RGBA8"
+                ZeroLive.Engine.UNSUPPORTED -> "Neuron+ cannot use this size or format"
             }
             add("$engine · ${p.sourceRate} source → ${p.outputRate} output fps")
             add("${p.generated} generated for ${p.sources} sources in ${p.periodMs} ms")
@@ -175,6 +188,7 @@ internal object ZeroSummary {
             }
         }
         live.npu?.let { n ->
+            fit(n)?.let { add(it) }
             val mean = if (n.completed == 0) "" else
                 " · " + String.format(Locale.ROOT, "%.2f", n.meanUs / 1000.0) + " ms per pair"
             add("Neuron+ · ${n.height}p · mode ${n.mode} · ${n.completed}/${n.attempts} pairs$mean")
@@ -214,7 +228,12 @@ internal object ZeroSummary {
             val result = checks[key]
             val tested = if (key == ZeroProbe.TURNIP) result?.driver else null
             val label = tested?.let { (if (it.bundled) "Bundled " else "") + it.label }
-            appendLine((label ?: key.title) + " · " + (result?.message ?: "Not checked"))
+            val verdict = when (result?.passed) {
+                true -> "Passed · ${result.message}"
+                false -> "Failed · ${result.message}"
+                null -> "Not checked"
+            }
+            appendLine((label ?: key.title) + " · " + verdict)
         }
         for ((index, sample) in samples.take(2).withIndex()) {
             val label = if (index == 0) "Latest" else "Previous"

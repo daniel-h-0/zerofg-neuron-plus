@@ -11,7 +11,7 @@ if [[ "${1:-}" == --lab ]]; then
     shift
     args+=(--lab --stock-apk "${STOCK_APK:?publisher APK}" --lab-bundle "${LAB_BUNDLE:?extracted Zero Lab 02 ZIP}")
 else
-    args+=(--apk "${APK:?signed DroidDeck Zero 03 standalone APK}")
+    args+=(--apk "${APK:?matching signed DroidDeck Zero standalone APK}")
 fi
 if [[ "${1:-}" == --prepare-only ]]; then args+=(--prepare-only); shift; fi
 if (( $# )); then echo "usage: bash rebuild.sh [--lab] [--prepare-only]" >&2; exit 2; fi

@@ -38,6 +38,14 @@ static inline unsigned zsr_side(uint32_t w, uint32_t h, uint32_t ow, uint32_t oh
     return ZSR_FEATURES;
 }
 
+/* Raw buffers and the transfer region have one shared byte count. Never
+ * include padding from the last luma word in an odd-width feature plane. */
+static inline size_t zsr_raw_bytes(uint32_t w, uint32_t h, uint32_t ow, uint32_t oh) {
+    unsigned side = zsr_side(w, h, ow, oh);
+    if (!side) return 0;
+    return side == ZSR_FEATURES ? (size_t)w * h * 8 : (size_t)ow * oh;
+}
+
 enum {
     ZSR_MSG_HELLO = 1,
     ZSR_MSG_READY = 2,
@@ -107,13 +115,18 @@ static inline void zsr_npu_close(struct zsr_npu_client *c) {
 static inline struct zsr_npu_client *zsr_npu_adopt_layout(int fd, uint32_t in_w, uint32_t in_h,
                                                          uint32_t out_w, uint32_t out_h, int cells_only) {
     if (fd < 0) return NULL;
+    unsigned side = zsr_side(in_w, in_h, out_w, out_h);
+    if (!side || (!cells_only && side == ZSR_FEATURES)) {
+        close(fd);
+        return NULL;
+    }
     struct zsr_npu_msg m;
     memset(&m, 0, sizeof(m));
     m.magic = ZSR_NPU_MAGIC;
     m.version = ZSR_NPU_VERSION;
     m.type = ZSR_MSG_HELLO;
     if (cells_only) m.pad = ZSR_CELLS;
-    if (cells_only && zsr_side(in_w, in_h, out_w, out_h) == ZSR_FEATURES) m.side = ZSR_FEATURES;
+    if (side == ZSR_FEATURES) m.side = side;
     m.in_w = in_w; m.in_h = in_h;
     m.out_w = out_w; m.out_h = out_h;
     if (send(fd, &m, sizeof(m), MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)sizeof(m)) {
@@ -220,10 +233,9 @@ static inline int zsr_npu_poll_ready(struct zsr_npu_client *c) {
     if (r == 0 && m.type == ZSR_MSG_READY && m.status == 0 && fd >= 0 &&
         m.mem_size > 0 && m.mem_size <= limit) {
         uint64_t in_b = (uint64_t)m.in_w * m.in_h;
-        uint64_t out_b = (uint64_t)m.out_w * m.out_h;
+        uint64_t out_b = zsr_raw_bytes(m.in_w, m.in_h, m.out_w, m.out_h);
         int cells_only = m.pad == ZSR_CELLS && c->lay.pad == ZSR_CELLS && !m.lin_out_off;
         int features = c->lay.side == ZSR_FEATURES && m.side == ZSR_FEATURES && cells_only;
-        if (features) out_b = 8 * in_b;
         int linear = !m.pad && (uint64_t)m.raw_out_off + out_b <= m.lin_out_off &&
                      (uint64_t)m.lin_out_off + out_b <= m.mem_size;
         struct stat st;

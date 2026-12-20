@@ -91,7 +91,7 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
             if (prev == n) return@let
             neuron = n
             if (prev == null) return@let
-            if (n.endMs - prev.endMs < 500 || n.height != prev.height || n.mode != prev.mode)
+            if (n.endMs - prev.endMs < 500 || n.height != prev.height || n.mode != prev.mode || n.fit != prev.fit)
                 incompatible = true
             pairs += n.attempts
             completed += n.completed
@@ -127,6 +127,7 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
                     if (r.wantsDetail) " · Detail $detail/$total" else "")
             }
             if (pairs > 0) {
+                neuron?.let { ZeroSummary.fit(it) }?.let { add(it) }
                 val duration = if (completed == 0) "" else " · ${decimal(micros / 1000.0 / completed)} ms per completed pair"
                 add("Neuron+ $completed/$pairs pairs · $made/$requested frames$duration")
             }

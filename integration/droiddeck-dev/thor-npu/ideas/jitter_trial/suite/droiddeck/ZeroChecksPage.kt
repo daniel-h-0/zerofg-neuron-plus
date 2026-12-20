@@ -37,11 +37,11 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
     @Composable fun check(probe: ZeroProbe, label: String, available: Boolean) {
         val result = ui.results[probe]
         val testing = ui.testing == probe
-        ZeroButton(if (testing) "Checking…" else label, enabled = available && !running && !ui.busy) {
+        ZeroButton(if (testing) "Checking ${probe.title}…" else label, enabled = available && !running && !ui.busy) {
             send(ZeroAction.Check(probe))
         }
         if (result != null && !testing) {
-            Text(result.message, fontSize = 14.sp, lineHeight = 20.sp,
+            Text((if (result.passed) "Passed · " else "Failed · ") + result.message, fontSize = 14.sp, lineHeight = 20.sp,
                 color = if (result.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
     }
@@ -95,6 +95,13 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
         }
         check(ZeroProbe.SYSTEM, "Test Grid Lite + ZeroFG on system GPU", true)
         check(ZeroProbe.NPU, "Test NPU SR + Neuron+", ui.view.ready)
+        if (ui.view.ready) {
+            Text("Individual NPU checks", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            ZeroNote("Run one at a time. Each check uses only the named worker. If one fails, you can still test the others. Only the paired check confirms both can run together.")
+            for (probe in listOf(ZeroProbe.SR, ZeroProbe.NEURON_720, ZeroProbe.NEURON_1080)) {
+                check(probe, "Test ${probe.title}", true)
+            }
+        }
         if (ui.results.isNotEmpty()) {
             ZeroNote("Results stay here until you clear them or DroidDeck restarts. Switching Turnip drivers clears the previous Turnip result.")
             ZeroButton("Clear checks", enabled = !ui.busy) { send(ZeroAction.ClearChecks) }

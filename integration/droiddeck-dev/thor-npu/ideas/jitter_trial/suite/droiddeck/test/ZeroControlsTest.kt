@@ -84,6 +84,34 @@ class ZeroControlsTest {
         assertFalse(v.copy(snapshot=snap.copy(session=ZeroSession(false,null,null))).canMeasure)
     }
 
+    @Test fun steamWelcomeReplacesItsContentAndReturnsWithoutOpeningAWindow() {
+        compose.setContent {
+            DroidDeckTheme {
+                ZeroSteamPane { open -> SecondaryButton("Open Zero", compact = true, onClick = open) }
+            }
+        }
+        repeat(2) {
+            compose.onNodeWithText("Open Zero").performClick()
+            compose.onNodeWithText("Open Zero").assertDoesNotExist()
+            compose.onNode(isDialog()).assertDoesNotExist()
+            compose.onNode(isPopup()).assertDoesNotExist()
+            compose.onNodeWithText("Close").assertIsDisplayed().performClick()
+            compose.onNodeWithText("Open Zero").assertIsDisplayed()
+        }
+    }
+
+    @Test fun omittedLayerGuidanceNamesTheVisibleControl() {
+        val base = ZeroPreset.LITE_120.settings().with(ZeroKey.LAYER, "never")
+        state.value = ZeroSnapshot(state.value.session, mapOf(ZeroTarget.GENERAL to base))
+        show()
+        compose.onNodeWithText("Frames → Vulkan layer → As needed", substring = true).performScrollTo().assertIsDisplayed()
+        tap("Frames")
+        tap("As needed")
+        tap("Profiles")
+        compose.onNodeWithText("Frames → Vulkan layer → As needed", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Target 120 Hz", substring = true).assertExists()
+    }
+
     @Test fun phoneDrawerOpensInTheActivityWindow() {
         compose.setContent { DroidDeckTheme { ZeroLabEntry() } }
         compose.onNodeWithText("Zero Lab · upscaling and frame generation").performClick()
@@ -282,6 +310,7 @@ class ZeroControlsTest {
     @Test fun repeatedSelectionsUseTheDisplayedProfile() {
         show()
         val sequence = listOf(
+            "ZeroFG GPU only" to ZeroPreset.GPU_ONLY, "Lite + N+ 30 → 120" to ZeroPreset.LITE_120,
             "60 → 120" to ZeroPreset.PAIRED_60, "Lite + GPU" to ZeroPreset.GPU,
             "DroidDeck" to ZeroPreset.STOCK, "40 → 80" to ZeroPreset.PAIRED_40,
             "Zero off" to ZeroPreset.OFF, "DroidDeck" to ZeroPreset.STOCK,
@@ -374,6 +403,24 @@ class ZeroControlsTest {
         assertEquals(paired.encode().compositor, config.readText())
     }
 
+    @Test fun fitRequiresNeuronAndSurvivesAnEngineChange() {
+        show()
+        tap("Neuron+ only")
+        tap("Frames")
+        fun enabled() = "neuron_fit=auto" in state.value.selection(ZeroTarget.GENERAL).encode().compositor.lines()
+        compose.onNodeWithText("Real frames only").assertIsSelected()
+        tap("Fit to NPU")
+        assertTrue(enabled())
+        tap("ZeroFG GPU")
+        compose.onNodeWithText("Fit to NPU").assertDoesNotExist()
+        assertFalse(enabled())
+        tap("Neuron+")
+        compose.onNodeWithText("Fit to NPU").assertIsSelected()
+        assertTrue(enabled())
+        tap("Real frames only")
+        assertFalse(enabled())
+    }
+
     @Test fun earlySubmissionOnlyAppliesToPairedUpscaling() {
         show()
         tap("60 → 120")
@@ -427,6 +474,24 @@ class ZeroControlsTest {
         assertEquals(5, applied)
     }
 
+    @Test fun workerChecksSelectOneRouteAndStopForGames() {
+        show()
+        tap("Checks")
+        val checks = mapOf(
+            "Test NPU SR + Neuron+" to ZeroProbe.NPU,
+            "Test NPU SR only" to ZeroProbe.SR,
+            "Test Neuron+ 720p only" to ZeroProbe.NEURON_720,
+            "Test Neuron+ 1080p only" to ZeroProbe.NEURON_1080,
+        )
+        for ((label, probe) in checks) {
+            tap(label)
+            assertEquals(ZeroAction.Check(probe), lastAction)
+        }
+        state.value = ZeroSnapshot(ZeroSession(true, "play", null), emptyMap())
+        compose.waitForIdle()
+        for (label in checks.keys) compose.onNodeWithText(label).assertIsNotEnabled()
+    }
+
     @Test @Config(qualifiers = "w360dp-h704dp-port")
     fun gpuOnlyPhoneShowsExplicitChoicesWithoutNpuControls() {
         show(ready = false)
@@ -437,6 +502,7 @@ class ZeroControlsTest {
         assertEquals(ZeroPreset.GPU_UPSCALE.settings(), state.value.selection(ZeroTarget.GENERAL))
         tap("Checks")
         compose.onNodeWithText("Test Grid Lite + ZeroFG on system GPU").assertExists()
+        compose.onNodeWithText("Individual NPU checks").assertDoesNotExist()
     }
 }
 

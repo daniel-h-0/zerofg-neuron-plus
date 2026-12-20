@@ -118,19 +118,25 @@ static inline void zero_live_hold(unsigned hold, unsigned verdict, unsigned low,
     }
 }
 
-static inline void zero_live_job(unsigned height, unsigned mode, unsigned requested, unsigned generated, double ms) {
+static inline void zero_live_job(unsigned height, unsigned mode, unsigned requested, unsigned generated, double ms,
+                                 unsigned width_in, unsigned height_in, unsigned method, unsigned pw, unsigned ph) {
     static struct zero_live_window w;
-    static unsigned last_height, last_mode;
-    int changed = height != last_height || mode != last_mode;
-    last_height = height;
-    last_mode = mode;
+    static unsigned config[7];
+    const unsigned next[7] = {height, mode, width_in, height_in, method, pw, ph};
+    const int changed = memcmp(config, next, sizeof(next)) != 0;
+    if (changed) memcpy(config, next, sizeof(next));
     /* Record the average successful pair time. Jobs with a failed reply
      * count towards the denominator for coverage, never for timing. */
     unsigned us = generated && ms > 0.0 && ms < 10000.0 ? (unsigned)(ms*1000.0 + 0.5) : 0;
     if (!zero_live_sample(&w, zero_live_ms(), changed, requested, generated, us)) return;
-    char msg[160];
-    snprintf(msg, sizeof(msg), "N2 %llu %u %u %u %u %u %u %u",
-             (unsigned long long)w.last, height, mode, w.total, w.hits, w.a, w.b, w.hits ? w.c / w.hits : 0u);
+    /* Native planes keep the original N2 record. A fitted job also identifies the
+     * actual game plane, fit method and valid picture inside the DSP canvas. */
+    char msg[192];
+    const int len = snprintf(msg, sizeof(msg), "%s %llu %u %u %u %u %u %u %u", method ? "N3" : "N2",
+                             (unsigned long long)w.last, height, mode, w.total, w.hits, w.a, w.b,
+                             w.hits ? w.c / w.hits : 0u);
+    if (method && len > 0 && (size_t)len < sizeof(msg))
+        snprintf(msg + len, sizeof(msg) - (size_t)len, " %u %u %u %u %u", width_in, height_in, method, pw, ph);
     zero_live_publish(ZERO_ROOT "fg.live", ZERO_ROOT "fg.live.tmp", msg);
     zero_live_next(&w);
 }

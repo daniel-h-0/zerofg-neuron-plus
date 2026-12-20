@@ -7,7 +7,24 @@
 
 static PFN_vkGetPhysicalDeviceFormatProperties get_format;
 static PFN_vkCmdBlitImage blit;
-static unsigned hide_storage, blits;
+static PFN_vkCreateBuffer create_buffer;
+static PFN_vkCmdFillBuffer fill_buffer;
+static VkDeviceSize storage_bytes;
+static unsigned hide_storage, blits, fills;
+
+/* Measure the requests, independent of the driver's allocation granularity.
+ * These callbacks see only ReallyZero, never Grid or the test staging buffers. */
+static VkResult VKAPI_CALL test_create_buffer(VkDevice dev,const VkBufferCreateInfo *info,
+        const VkAllocationCallbacks *alloc,VkBuffer *buffer) {
+    if (info->usage & VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) storage_bytes+=info->size;
+    return create_buffer(dev,info,alloc,buffer);
+}
+
+static void VKAPI_CALL test_fill(VkCommandBuffer cmd,VkBuffer buffer,VkDeviceSize start,
+        VkDeviceSize size,uint32_t value) {
+    ++fills;
+    fill_buffer(cmd,buffer,start,size,value);
+}
 
 static void VKAPI_CALL test_format(VkPhysicalDevice pd,VkFormat fmt,VkFormatProperties *props) {
     get_format(pd,fmt,props);
@@ -24,6 +41,14 @@ static void VKAPI_CALL test_blit(VkCommandBuffer cb,VkImage src,VkImageLayout sr
 
 static PFN_vkVoidFunction VKAPI_CALL test_device(VkDevice dev,const char *name) {
     PFN_vkVoidFunction fn=g_vk.GetDeviceProcAddr(dev,name);
+    if (fn && !strcmp(name,"vkCreateBuffer")) {
+        create_buffer=(PFN_vkCreateBuffer)fn;
+        return (PFN_vkVoidFunction)test_create_buffer;
+    }
+    if (fn && !strcmp(name,"vkCmdFillBuffer")) {
+        fill_buffer=(PFN_vkCmdFillBuffer)fn;
+        return (PFN_vkVoidFunction)test_fill;
+    }
     if (fn && !strcmp(name,"vkCmdBlitImage")) {
         blit=(PFN_vkCmdBlitImage)fn;
         return (PFN_vkVoidFunction)test_blit;
@@ -51,6 +76,7 @@ int main(void) {
     for (hide_storage=0;hide_storage<=1;hide_storage++) {
         /* Fresh estimator history for identical real and generated pairs. */
         zfg_device_lost();
+        storage_bytes=0;
         zfg_device_ready(test_instance,instance,g_pd,g_dev,VK_API_VERSION_1_3,can_generate,1);
         if (!hide_storage) start_fg();
         else {
@@ -64,7 +90,13 @@ int main(void) {
         draw(-1,0,GRID_MODEL_15_LITE);
         draw(0,1,GRID_MODEL_15_LITE);
         for (int i=1;i<=2;i++) {
+            fills=0;
             draw(i,1,GRID_MODEL_15_LITE);
+            /* The default 1080p engine fits in six storage-buffer bytes per
+             * pixel without the old linear pyramid or per-pixel HUD hold. */
+            NEED(storage_bytes && storage_bytes<=6ULL*OUT_W*OUT_H,ALLOCATION);
+            /* First use clears history. A warm pair needs one cleanup fill. */
+            if (i==2) NEED(fills==1,FG_ENGINE);
             NEED(blits==i*hide_storage,FG_CONTENT);
             uint8_t *prior=reference+(i-1)*OUT_BYTES;
             if (!hide_storage) memcpy(prior,generated.pixels,OUT_BYTES);

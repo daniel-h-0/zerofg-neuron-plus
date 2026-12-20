@@ -54,6 +54,26 @@ static void layouts(uint32_t side) {
     assert(!net_exec(q, n, nullptr, nullptr, false)); // No linear output was negotiated.
 }
 
+static void negotiation() {
+    zsr_npu_msg m{};
+    m.in_w = 1280; m.in_h = 720; m.out_w = 1920; m.out_h = 1080;
+    assert(!hello_error(m)); // v1 linear
+    m.pad = ZSR_CELLS;
+    assert(!hello_error(m)); // compact
+    m.side = ZSR_FEATURES;
+    assert(hello_error(m) == ZSR_ERR_PROTO); // stale extension at a fixed geometry
+    m.out_w = 2048; m.out_h = 1152;
+    assert(!hello_error(m)); // same source now needs the continuous head
+    m.pad = 0;
+    assert(hello_error(m) == ZSR_ERR_PROTO);
+    m.pad = ZSR_CELLS; m.side = 0;
+    assert(hello_error(m) == ZSR_ERR_PROTO);
+    m.out_w = 1920; m.out_h = 1080; m.pad = 0x1234;
+    assert(hello_error(m) == ZSR_ERR_PROTO);
+    m.in_w = 1920; m.in_h = 1080;
+    assert(hello_error(m) == ZSR_ERR_SIZE);
+}
+
 static void packets() {
     int sv[2];
     assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv));
@@ -98,9 +118,12 @@ int main() {
     n.side = ZSR_FEATURES;
     n.in_w = 1535;
     n.in_h = 863;
+    n.out_w = 2048;
+    n.out_h = 1152;
     auto align4k = [](size_t bytes) { return ((bytes + 4095) / 4096) * 4096; };
     net_layout(n, true);
     assert(!n.lin_out_off && n.raw_out_off == align4k(1535 * 863));
     assert(n.mem_size == n.raw_out_off + align4k(1535 * 863 * 8));
+    negotiation();
     packets();
 }

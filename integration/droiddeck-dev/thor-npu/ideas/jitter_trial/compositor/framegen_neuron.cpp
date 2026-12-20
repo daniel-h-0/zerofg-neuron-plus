@@ -2022,7 +2022,9 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
     }
 
 #ifdef DD_ZERO_PRIVATE
-    if (job.do_gen) zero_live_job(g_sess_h, g_sess_mode, job.pair.count, gn, job.dsp_ms);
+    if (job.do_gen)
+        zero_live_job(g_sess_h, g_sess_mode, job.pair.count, gn, job.dsp_ms, g_game_w, g_game_h,
+                      g_fit.fitted ? static_cast<unsigned>(g_fit.method) : 0u, g_fit.pic.w, g_fit.pic.h);
 #endif
     // The real frame and DD's ring have the game's size; the canvas never leaves this file.
     if (real) *real = g_real[job.flight_idx].img;
