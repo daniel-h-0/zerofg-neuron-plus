@@ -167,7 +167,11 @@ void proposals(Turn& t,const Job& j){
     for(int stop=1;stop<=2;stop++)for(int wide:{0,1,2}){
         View v;
         int calls=0;
+        // Simulate the previous camera pass leaving arbitrary bytes. The
+        // two worker stages borrow only this session's proposal storage.
+        memset(j.s->camera,0xa5,sizeof(j.s->camera));
         auto run=[&](auto task,void* data,int count){
+            assert(data==j.s->camera);
             if(++calls==stop)return 73;
             for(int i=count;i-->0;)task(data,i,0);
             return 0;

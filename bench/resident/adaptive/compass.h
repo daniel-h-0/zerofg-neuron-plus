@@ -300,7 +300,7 @@ struct Compass {
     template<bool spread=false,class Run>
     static int attempt(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr,Reserve* spare=nullptr){
         if(spare)spare->count=0;
-        Compass c{turn.a,turn.b};
+        auto& c=*new(j.s->camera_storage<Compass>()) Compass{turn.a,turn.b};
         int rc=run(measure<spread>,&c,groups);if(rc)return rc;
         for(int n=0;n<keep;n++){
             auto& found=c.best[n];

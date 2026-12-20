@@ -85,7 +85,7 @@ for arch in v73 v81; do
 done
 ```
 
-The worker now reuses overlapping HVX row loads, compares cost and displacement together, reuses an unchanged coarse fit seed and selects tile plans in place. The search fixture isolates the first two changes. On Hexagon SDK 6.4.0.2, Tools 19.0.04, all four simulations matched the scalar hashes before and after. The table gives full functional simulator instruction counts including startup. To reproduce the baseline, run the same fixture and scripts with the algorithm headers from `c2a0ead`.
+The worker at `5da1b76` reuses overlapping HVX row loads, compares cost and displacement together, reuses an unchanged coarse fit seed and selects tile plans in place. The search fixture isolates the first two changes. On Hexagon SDK 6.4.0.2, Tools 19.0.04, all four simulations matched the scalar hashes before and after. The table gives full functional simulator instruction counts including startup. To reproduce the baseline, run the same fixture and scripts with the algorithm headers from `c2a0ead`.
 
 | Target | Baseline instructions | Optimized instructions |
 | --- | ---: | ---: |
@@ -95,6 +95,21 @@ The worker now reuses overlapping HVX row loads, compares cost and displacement 
 | v81 1080p | 16,767,389 | 9,213,120 |
 
 These counts cover isolated synthetic searches. They do not predict complete frame cost or on-device latency. The standalone mode range and the mode 71 scrolling policy are unchanged.
+
+### Shared search and camera scratch
+
+The standalone and pinned mode 70 engines now use an unrounded unsigned average followed by a shift-accumulate. Each direction sums 16 byte differences. Its maximum cost is 4,080, so averaging matches the scalar sum shifted right by one bit even on odd totals. Packing the bias and tie key leaves the same winner.
+
+The [pinned search test](../integration/droiddeck-dev/BUILDING.md#check-shared-motion-search) runs the fixture above using the integrated headers. The comparison below starts at the previous mode 70 export (`5c8bedd`) and uses SDK 6.4.0.2, Tools 19.0.04. The counts are for the simulator's main thread (T0), excluding other threads' startup variation. All eight runs reproduced the same scalar hashes at their respective resolutions.
+
+| Target | T0 instructions before | T0 instructions after |
+| --- | ---: | ---: |
+| v73 720p | 6,997,763 | 6,820,613 |
+| v81 720p | 7,056,023 | 6,877,738 |
+| v73 1080p | 8,873,475 | 8,667,179 |
+| v81 1080p | 8,931,891 | 8,725,625 |
+
+The camera fits now reuse 20 KiB per state. With `-fstack-usage` on the mode 70 worker, both DSP targets reported Meridian's frame dropping from 18,960 to 280 bytes. The larger Compass frame went from 9,584 to 288 bytes at 720p and from 13,616 to 288 bytes at 1080p. These are individual frames. The dispatch thread also needs stack for its callers and any nested fits. Keep the 128 KiB stack request.
 
 ## Optional HVX simulator
 

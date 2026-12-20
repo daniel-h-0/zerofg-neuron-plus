@@ -128,7 +128,7 @@ struct Meridian {
     }
     template<class Run>
     static int recover(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr){
-        Meridian m{turn.a,turn.b,{}};
+        auto& m=*new(j.s->camera_storage<Meridian>()) Meridian{turn.a,turn.b,{}};
         int rc=run(measure,&m,directions);if(rc)return rc;
         if((rc=run(vote,&m,rows)))return rc;
         Pick first;int avg=0,best=0;

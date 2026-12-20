@@ -118,6 +118,18 @@ Read in the code; not measured on v81.
   In the lab's eight runs on v81 no pair's stage sum went above `owner_ns`. That does not contradict the
   rate, and it does not prove it.
 
+## Check shared motion search
+
+After preparing the engine, run from the repository root with the SDK environment above. Use a new output directory.
+
+```sh
+bash integration/droiddeck-dev/check_search.sh ../neuron-dev build/pinned-search
+```
+
+This checks the shared headers against standalone, then runs its search fixture against the mode 70 pipeline in a temporary copy. The v73 and v81 simulators must reproduce the scalar winners at 720p and 1080p, including all-tie patches and border rows. The test keeps device and game timing separate. Both workers use an unrounded average of the two matching costs before packing the displacement key.
+
+The camera proposals share 20 KiB in each worker state. Each pass waits for the pool before reusing that space. This moves the large Compass and Meridian objects off the FastRPC dispatch stack. Keep the integration's 128 KiB request for the rest of the call chain.
+
 ## What was checked on the host
 
 - Every output has the expected ELF type: AArch64 for the client, probes and owners; Hexagon shared objects

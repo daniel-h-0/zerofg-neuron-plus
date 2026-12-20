@@ -5,6 +5,8 @@
 #include "adaptive/modes.h"
 #include "adaptive/schedule.h"
 #include <stdint.h>
+#include <new>
+#include <type_traits>
 #include <string.h>
 #ifdef __hexagon__
 #include <hexagon_types.h>
@@ -33,6 +35,15 @@ struct State {
     Grid g[2];
     Move coarse[ny][nx], fine[ny][nx];
     uint8_t stroke[ny][nx];
+    // The camera passes run serially. Each finishes all pool jobs before
+    // returning and keeps only the fitted model. Their largest proposals
+    // otherwise exceed the 16 KiB dispatch stack on some v73 devices.
+    alignas(128) unsigned char camera[20*1024];
+    template<class T> void* camera_storage(){
+        static_assert(sizeof(T)<=sizeof(camera) && alignof(T)<=128);
+        static_assert(std::is_trivially_destructible_v<T>);
+        return camera;
+    }
 };
 struct Job {
     State *s;
