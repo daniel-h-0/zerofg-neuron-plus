@@ -24,7 +24,8 @@ internal enum class ZeroPreset(
     NEURON_ONLY("off", "neuron"),
     UNCAPPED("npu", "neuron"),
     GPU_ONLY("off", "gpu"),
-    LITE_120("lite", "neuron", "30", mult = "4");
+    LITE_120("lite", "neuron", "30", mult = "4"),
+    PAIRED_120("npu", "neuron", "30", mult = "4");
 
     val usesNpu get() = sr == "npu" || fg == "neuron"
 

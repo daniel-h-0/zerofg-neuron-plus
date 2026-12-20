@@ -22,17 +22,19 @@ which reset both. A and B are shared across games. A session can override
 - **Lite + GPU** combines Grid Lite upscaling with ZeroFG GPU ×2.
   **Grid Lite only** disables generation and jitter. To compare temporal
   reconstruction, choose **Image → Jitter pattern → RGSS 4**.
-- **NPU pair** combines NPU super-resolution (SR) with Neuron+ frame
-  generation ×2. It leaves the cap off and allows a 25 ms submission wait.
-  **60 → 120** keeps that wait and requests a 60 fps cap. **40 → 80**,
-  **30 → 60** and **Uncapped** disable the wait. Only Uncapped removes
-  the cap as well.
-- **NPU SR only** and **Neuron+ only** isolate one stage. **More pairs**
-  offers **Reconstruct + N+**, **Lite + N+** and **NPU SR + GPU**.
-- Zero 04 adds **ZeroFG GPU only** and **Lite + N+ 30 → 120**. The latter
-  requests Grid Lite, RGSS 4, Neuron+ ×4 and a 30 fps cap. Jitter and
-  the cap need the Vulkan layer. Before launch, set
-  **Frames → Vulkan layer** to **As needed** or **Preload**.
+- **NPU pair** combines NPU super-resolution (SR) with Neuron+ ×2.
+  It allows a 25 ms submission wait. **60 → 120** adds a 60 fps cap.
+  **40 → 80** and **30 → 60** cap source frames without waiting.
+  **Uncapped** removes both the cap and the wait.
+- For a 120 Hz panel, try **30 → 120** in **NPU upscaling and generation**
+  or **Lite + N+ 30 → 120** in **Other profiles**. Both request a 30 fps
+  source, RGSS 4 and Neuron+ ×4 without a queue wait. The former runs
+  NPU SR, the latter Grid Lite on the GPU. The Vulkan layer supplies the
+  cap and jitter. Choose **Frames → Vulkan layer → As needed** or
+  **Preload** before launching. Check actual delivery in **Checks**.
+- **NPU SR only**, **Neuron+ only** and **ZeroFG GPU only** isolate one
+  stage. **More pairs** offers **Reconstruct + N+**, **Lite + N+** and
+  **NPU SR + GPU**.
 
 When Neuron+ misses a generation, only the real frame displays. If NPU
 access is unavailable, Zero pauses the saved NPU profile. Switching

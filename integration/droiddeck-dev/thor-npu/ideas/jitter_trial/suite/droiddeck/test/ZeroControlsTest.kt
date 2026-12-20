@@ -311,7 +311,7 @@ class ZeroControlsTest {
         show()
         val sequence = listOf(
             "ZeroFG GPU only" to ZeroPreset.GPU_ONLY, "Lite + N+ 30 → 120" to ZeroPreset.LITE_120,
-            "60 → 120" to ZeroPreset.PAIRED_60, "Lite + GPU" to ZeroPreset.GPU,
+            "30 → 120" to ZeroPreset.PAIRED_120, "60 → 120" to ZeroPreset.PAIRED_60, "Lite + GPU" to ZeroPreset.GPU,
             "DroidDeck" to ZeroPreset.STOCK, "40 → 80" to ZeroPreset.PAIRED_40,
             "Zero off" to ZeroPreset.OFF, "DroidDeck" to ZeroPreset.STOCK,
         )

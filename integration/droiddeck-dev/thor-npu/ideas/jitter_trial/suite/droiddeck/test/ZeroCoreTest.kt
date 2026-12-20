@@ -11,7 +11,7 @@ private fun String.fields(): Map<String, String> {
 
 // Digest fixtures cover exactly the historical profiles. The additions below
 // have explicit route and on-device configuration checks.
-private val originalPresets = ZeroPreset.entries - setOf(ZeroPreset.GPU_ONLY, ZeroPreset.LITE_120)
+private val originalPresets = ZeroPreset.entries - setOf(ZeroPreset.GPU_ONLY, ZeroPreset.LITE_120, ZeroPreset.PAIRED_120)
 
 private fun settingsTest() {
     val base = ZeroSettings.defaults
@@ -1562,6 +1562,12 @@ private fun litePacingTest() {
 
 private fun mixedProfilesTest() {
     val lite = ZeroPreset.LITE_120.settings()
+    val paired = ZeroPreset.PAIRED_120.settings()
+    check(paired == lite.with(ZeroKey.SR, "npu"))
+    check(paired.paired && paired.resolve(false) == ZeroSettings.disabled)
+    val npuTest = paired.with(ZeroKey.LAYER_LOG, "1").encode()
+    check(digest(npuTest.compositor) == "3ded2513f6350cf19aeb987efe691fbec6920947d67d30335c7b1caa0eae0695")
+    check(npuTest.layer == lite.with(ZeroKey.LAYER_LOG, "1").encode().layer)
     val gpu = ZeroPreset.GPU_ONLY.settings()
     check(gpu == ZeroSettings.defaults.with(ZeroKey.FG, "gpu") && !gpu.wantsLayer)
     check(!gpu.usesNpu && !gpu.requestsJitter && gpu.resolve(false) == gpu)

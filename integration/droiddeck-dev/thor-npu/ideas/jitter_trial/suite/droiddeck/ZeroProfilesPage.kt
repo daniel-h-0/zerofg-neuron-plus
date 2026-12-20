@@ -52,10 +52,17 @@ internal fun ZeroProfilesPage(
             profile(ZeroPreset.PAIRED_60, "60 → 120")
             profile(ZeroPreset.PAIRED_40, "40 → 80")
             profile(ZeroPreset.PAIRED_30, "30 → 60")
+            profile(ZeroPreset.PAIRED_120, "30 → 120")
             profile(ZeroPreset.UNCAPPED, "Uncapped")
         }
         ZeroNote("Choose a render percentage the game can sustain. For Neuron+ outside 720p or 1080p, try Fit to NPU under Frames.")
-        ZeroNote("Targets include generated frames. The pair adds one source frame of delay. If generation misses, the real frame still displays.")
+        ZeroNote("Targets include generated frames. Normal timing buffers one source frame. If generation misses, the real frame still displays.")
+    }
+    if (settings.same(ZeroPreset.PAIRED_120.settings(settings)) ||
+        settings.same(ZeroPreset.LITE_120.settings(settings))) {
+        ZeroNote(if (settings.wantsLayer)
+            "Target 120 Hz with Neuron+ ×4. Match the game's resolution to the render size. Under Checks, confirm 30 real fps, detail coverage and temporal lock."
+        else "For the 30 fps cap and jitter, choose Frames → Vulkan layer → As needed and restart the game.")
     }
     ZeroSection("Other profiles") {
         ZeroOptions {
@@ -72,11 +79,6 @@ internal fun ZeroProfilesPage(
                     profile(ZeroPreset.NPU_GPU, "NPU SR + GPU")
                 }
             }
-        }
-        if (settings.same(ZeroPreset.LITE_120.settings(settings))) {
-            ZeroNote(if (settings.wantsLayer)
-                "Target 120 Hz with Grid Lite and Neuron+ ×4. Match the game's resolution to the render size. Check actual delivery under Checks."
-            else "For the 30 fps cap and jitter, choose Frames → Vulkan layer → As needed and restart the game.")
         }
         ZeroNote("For games with their own anti-aliasing, start with Grid Lite only. Turn jitter on under Image to compare.")
     }
