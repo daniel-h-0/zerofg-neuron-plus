@@ -8,6 +8,7 @@ import com.droiddeck.launcher.session.UpscaleComponent
 internal object ZeroDevice {
     private val soc = runCatching { SocNames.normalizedModel(SocNames.model()) }.getOrDefault("")
     val chip = Regex("""(?:SM|QCS)\d{4}""").find(soc)?.value ?: "unidentified"
+    val gpuChecks = ZeroProbe.gpuSupported(Build.VERSION.SDK_INT)
     val target = when {
         Build.VERSION.SDK_INT < 33 -> null
         chip == "SM8850" && ZeroAssets.hashes.keys.any { it.startsWith("v81/") } -> "v81"

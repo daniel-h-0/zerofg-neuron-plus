@@ -36,11 +36,13 @@ class ZeroControlsTest {
     private var lastAction: ZeroAction? = null
 
     private fun show(ready: Boolean = true, paused: Boolean = false, live: ZeroLive = ZeroLive(),
-                     presentation: Boolean = false, issue: ZeroInstallIssue? = null, notice: ZeroNotice = ZeroNotice.READY) {
+                     presentation: Boolean = false, issue: ZeroInstallIssue? = null, notice: ZeroNotice = ZeroNotice.READY,
+                     api: Int = 34) {
         compose.setContent {
             val displayed = state.value
             val settings = ZeroView(displayed, ready, notice, false, paused, samples.value, issue)
-            val ui = ZeroUi(settings, live, "Test", emptyList(), null, emptyMap(), false, null, null)
+            val ui = ZeroUi(settings, live, "Test", emptyList(), null, emptyMap(), false, null, null,
+                ZeroProbe.gpuSupported(api))
             CompositionLocalProvider(LocalPresentationWindow provides presentation) {
                 DroidDeckTheme {
                     ZeroControls(ui, close = {}) { action ->
@@ -490,6 +492,16 @@ class ZeroControlsTest {
         state.value = ZeroSnapshot(ZeroSession(true, "play", null), emptyMap())
         compose.waitForIdle()
         for (label in checks.keys) compose.onNodeWithText(label).assertIsNotEnabled()
+    }
+
+    @Test fun olderPhoneKeepsGpuProfilesWithoutUnsupportedChecks() {
+        show(ready = false, api = 27)
+        tap("Lite + GPU")
+        tap("Checks")
+        compose.onNodeWithText(ZeroProbe.GPU_REQUIREMENT).assertExists()
+        compose.onNodeWithText("Test Grid Lite + ZeroFG on system GPU").assertDoesNotExist()
+        compose.onNodeWithText("Test Grid Lite + ZeroFG on Turnip").assertDoesNotExist()
+        compose.onNodeWithText("Copy test report").assertExists()
     }
 
     @Test @Config(qualifiers = "w360dp-h704dp-port")

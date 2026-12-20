@@ -15,13 +15,16 @@ The two versions share one package and have different report IDs.
    Confirm the version in the footer. Zero 03 shows
    **DroidDeck Zero 03 · DD 8283f43 / 1aa579ca31**.
 3. On Zero 04, run the [individual checks](#zero-04-independent-checks) first.
-   On either build, run **Test NPU SR + Neuron+** if available. Tap
-   **Copy test report** before retrying. If unavailable, include the device
-   line. If the app closes, stop and report the last button tapped.
-4. Run **Test Grid Lite + ZeroFG on system GPU**, then
-   **Test Grid Lite + ZeroFG on Turnip** if offered. Test drivers leave
-   game settings unchanged. Switching drivers clears the Turnip result.
-5. Copy the report again before closing the app. Paste it with elapsed times
+   The latest candidate shows approximate elapsed time including setup and
+   cleanup. On Zero 03 or a build without timings, note roughly how long
+   each check takes. Run **Test NPU SR + Neuron+** if available. Otherwise
+   include the device line. After a failure, **Copy test report** before
+   the next test. If the app closes, stop and report the last button tapped.
+4. On Android 9 (API 28) or newer, run **Test Grid Lite + ZeroFG on
+   system GPU**, then **Test Grid Lite + ZeroFG on Turnip** if offered.
+   Test drivers leave game settings unchanged. Switching drivers clears
+   the Turnip result. On Android 8, skip both GPU checks even if listed.
+5. Copy the report again before closing the app. Paste it with any manual timings
    in the [private test thread](https://github.com/daniel-h-0/zerofg-neuron-plus/issues/1#issuecomment-7878419750).
    Nothing is sent automatically. The report includes the chip, Android
    API level, settings, checks, recent counters and any gameplay samples.

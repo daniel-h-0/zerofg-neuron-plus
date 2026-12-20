@@ -200,10 +200,10 @@ The runner copies a pinned driver from the device for each test. The
 review archive contains the replay source. The workspace supplies the
 toolchain, matching hooks, runtime dependencies and private footage.
 
-For an unattended sequence, add `-IdleOnly` to check launcher focus
-and the kernel log before each run. The runner always requires a fresh
-NPU heartbeat. Each local `run-*` directory records the SR context hash
-in `context.json`. The default graph comes from the workspace.
+The runner checks the recorder and kernel log before each case. Add
+`-IdleOnly` to require launcher focus too. The runner always requires a fresh
+NPU heartbeat. For the two fixed sizes, `run-*/context.json` records the SR
+context hash. The default graph comes from the workspace.
 To compare a different compilation, put its `zerosr15_opt3.ctx` (720p)
 or `zerosr20_opt3.ctx` (540p) under `$t/npu_sr/ctx` and pass the reviewed
 SHA-256 as `-CandidateContext`. The runner checks it before device contact
@@ -225,6 +225,27 @@ final queued job drains without another input. Warm-up skips are counted
 separately from measured coverage. Quantiles use nearest rank.
 `worker_ms` includes any time the host waited before collecting the job.
 It is not a DSP execution timer.
+
+### Other input sizes
+
+The Turnip replay has a fixed 1920×1080 target. For a 75% source, use the
+same dimensions for extraction and replay. Start with Normal, then add
+`-EarlyFold`, `-SameSource` and `-AsyncSource` in that order, one at a time.
+
+```powershell
+& $python "$j/suite/video_input.py" $video $source --start 140 --frames 32 --height 810
+& "$j/suite/run_isolated.ps1" -OutputRoot $t -Fixture $source -Frames 32 -Runs 96 `
+    -Cases npu60 -Turnip '1.7.0' -Height 810 -IdleOnly
+```
+
+For odd or non-16:9 inputs also set `--width` and `-Width`. The default
+width is floor(height × 16/9). Neither dimension can exceed the target.
+A continuous run builds its graph at runtime and records the input size
+and worker hash in `context.json`. It cannot take a fixed context override.
+`packed_completed` includes warmup replies. Use the measured coverage
+and [timing counters](SCHEDULING.md) to assess on-time corrections.
+
+### Recorded fixed-size runs
 
 [Timing rows, driver and output hashes](evidence/turnip/results.json)
 cover 23 runs and 2,848 measured pairs. The hardware manifest identifies

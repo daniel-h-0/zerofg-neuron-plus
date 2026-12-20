@@ -31,7 +31,8 @@ which reset both. A and B are shared across games. A session can override
   source, RGSS 4 and Neuron+ ×4 without a queue wait. The former runs
   NPU SR, the latter Grid Lite on the GPU. The Vulkan layer supplies the
   cap and jitter. Choose **Frames → Vulkan layer → As needed** or
-  **Preload** before launching. Check actual delivery in **Checks**.
+  **Preload** before launching. Compare the readings in **Checks** with
+  the [Skyrim example](#skyrim-at-75-input).
 - **NPU SR only**, **Neuron+ only** and **ZeroFG GPU only** isolate one
   stage. **More pairs** offers **Reconstruct + N+**, **Lite + N+** and
   **NPU SR + GPU**.
@@ -123,6 +124,34 @@ GPU timestamp commands. The 10 ms trial had three submit gaps over
 Separately, two 30-second Thor Skyrim orbits at 1440×810 → 1920×1080
 with **Lite + N+ 30 → 120** held temporal lock. The compositor delivered
 5,402 of 5,403 requested extra frames. Panel presentation was unmeasured.
+
+### Skyrim at 75% input
+
+For a 120 Hz target, start with **30 → 120** or **Lite + N+ 30 → 120**
+if the game can hold 30 fps. On Thor, both submitted 119.98–120.01 fps
+with Grid detail on every measured SR frame. The compositor reports
+submissions. Panel delivery and input latency were unmeasured.
+
+| 30 fps, RGSS 4, Neuron+ ×4 | Real frames | Generated | Temporal lock |
+|---|---:|---:|---:|
+| NPU SR + Neuron+ | 2,261 | 6,783 | 2,274 / 2,275 |
+| Grid Lite + Neuron+ | 2,257 | 6,771 | 2,258 / 2,258 |
+
+Each row combines three 25-second windows. The last four used
+NPU, Lite, Lite, NPU. Temporal lock counts SR frames aligned to the
+jitter sequence. SR and submission counters sample separate intervals.
+
+With ZeroFG GPU, both scalers held lock at 30 ×2 and ×3 (60 and 90
+submissions/s). At ×4, Lite reached 111.66 and NPU SR 113.77 in one
+window each. At 40 ×3, the NPU pair used Grid detail on only 33–51%
+of SR frames across two windows. A 60 fps cap yielded about 40 real
+frames/s, so this run cannot validate 60 → 120.
+
+These are selected results from 46 windows in one outdoor Skyrim SE
+orbit on 20 December 2026 (t89). The private Lab overlay used
+`zerofg-neuron-plus` build `5fcb27e`, 1440×810 → 1920×1080 and game
+TAA off. The paired rows used Normal scheduling and no queue wait.
+The **30 → 120** preset was added later with the same settings.
 
 ## Runtime and diagnostics
 

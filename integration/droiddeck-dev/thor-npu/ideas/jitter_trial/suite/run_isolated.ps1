@@ -28,7 +28,10 @@ $ws=(Resolve-Path "$PSScriptRoot\..\..\..\..\..").Path
 $Tag=[guid]::NewGuid().ToString('N')
 $cfg=Get-Content "$ws/config/thor.json" -Raw|ConvertFrom-Json
 $kit=$cfg.android.aynram.kit_package
-$adb=Join-Path $ws $cfg.paths.adb
+# with-device supplies its own adb inside the block. The final socket
+# inventory runs in this scope and must also accept an absolute Linux path.
+$adb=$cfg.paths.adb
+if (![IO.Path]::IsPathRooted($adb)) { $adb=Join-Path $ws $adb }
 $caseText=$Cases -join ','
 $tasks=$caseText.Split(',')
 if(!$PSBoundParameters.ContainsKey('Width')){$Width=[Math]::Floor($Height*16/9)}

@@ -101,6 +101,7 @@ internal data class ZeroUi(
     val busy: Boolean,
     val testing: ZeroProbe?,
     val message: String?,
+    val gpuChecks: Boolean,
 )
 
 internal sealed interface ZeroAction {
@@ -189,7 +190,7 @@ internal fun ZeroPanel(close: () -> Unit) {
         return
     }
     val ui = ZeroUi(current, live, ZeroDevice.summary(current.ready), drivers, driver,
-        results, saving || testing != null, testing, message)
+        results, saving || testing != null, testing, message, ZeroDevice.gpuChecks)
     ZeroControls(ui, close) { action ->
         if (!saving && testing == null) when (action) {
             is ZeroAction.Driver -> {

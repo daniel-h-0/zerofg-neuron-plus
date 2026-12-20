@@ -8,6 +8,12 @@ internal enum class ZeroProbe(val title: String, val sr: Boolean = false, val fg
     TURNIP("Turnip"),
     SYSTEM("System GPU");
 
+    companion object {
+        // The offscreen probe in gpu/check.c has a higher minimum than the app.
+        fun gpuSupported(api: Int) = api >= 28
+        const val GPU_REQUIREMENT = "GPU checks require Android 9 (API 28) or newer."
+    }
+
     val neural get() = sr || fgHeight != null
 
     // One independent child per request. A second size or engine cannot
@@ -29,7 +35,13 @@ internal data class ZeroDriver(val id: String, val bundled: Boolean) {
     }
 }
 
-internal data class ZeroResult(val probe: ZeroProbe, val passed: Boolean, val message: String, val driver: ZeroDriver? = null)
+internal data class ZeroResult(
+    val probe: ZeroProbe,
+    val passed: Boolean,
+    val message: String,
+    val driver: ZeroDriver? = null,
+    val elapsedMs: Long? = null,
+)
 
 /** Only this process retains verdicts. Changing drivers retires the old verdict. */
 internal data class ZeroHistory(

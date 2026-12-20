@@ -210,6 +210,14 @@ internal object ZeroSummary {
         }
     }
 
+    fun verdict(result: ZeroResult): String {
+        val status = if (result.passed) "Passed" else "Failed"
+        val elapsed = result.elapsedMs?.takeIf { it >= 0 }?.let {
+            if (it < 100) " · <0.1 s" else String.format(Locale.ROOT, " · ~%.1f s", it / 1000.0)
+        }.orEmpty()
+        return "$status$elapsed · ${result.message}"
+    }
+
     /** Rebuild a report from typed results. No logs, application IDs, paths, serials or screenshots. */
     fun report(
         build: String, api: Int, soc: String, target: String?, ready: Boolean,
@@ -218,6 +226,7 @@ internal object ZeroSummary {
         running: Boolean = false, status: ZeroNotice = ZeroNotice.READY,
     ) = buildString {
         appendLine("$build · Android API $api")
+        if (!ZeroProbe.gpuSupported(api)) appendLine(ZeroProbe.GPU_REQUIREMENT)
         appendLine("SoC $soc · package ${target ?: "GPU"} · compatible FastRPC detected $ready")
         if (status == ZeroNotice.PROFILE_ERROR) appendLine("Saved profile unreadable")
         else {
@@ -239,12 +248,7 @@ internal object ZeroSummary {
             val result = checks[key]
             val tested = if (key == ZeroProbe.TURNIP) result?.driver else null
             val label = tested?.let { (if (it.bundled) "Bundled " else "") + it.label }
-            val verdict = when (result?.passed) {
-                true -> "Passed · ${result.message}"
-                false -> "Failed · ${result.message}"
-                null -> "Not checked"
-            }
-            appendLine((label ?: key.title) + " · " + verdict)
+            appendLine((label ?: key.title) + " · " + (result?.let(::verdict) ?: "Not checked"))
         }
         for ((index, sample) in samples.take(2).withIndex()) {
             val label = if (index == 0) "Latest" else "Previous"

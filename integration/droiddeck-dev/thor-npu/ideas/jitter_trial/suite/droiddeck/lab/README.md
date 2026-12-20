@@ -33,6 +33,8 @@ python3 install.py install --serial SERIAL
 
 4. Start DroidDeck normally. Allow 15 seconds for the first launch. Confirm
    **Zero Lab 02** and the commit under **Updates → Lab builds → In use**.
+   The installer’s `active` slot only tells you which files are on disk.
+   If the overlay did not load, see [Recovery](#recovery).
    Disconnect wireless ADB with `adb disconnect SERIAL` when finished.
 
 ## Update an existing Lab 02 runtime
@@ -90,8 +92,9 @@ DroidDeck build. Run `status` again.
    driver is listed. The selection applies only to the test.
 2. If NPU checks are available, run each worker separately, then
    **Test NPU SR + Neuron+**. A failed check leaves the others available.
-   Use **Copy test report** before closing DroidDeck. These synthetic
-   checks verify computation. Test gameplay separately.
+   Use **Copy test report** after a failure and before closing DroidDeck.
+   When shown, elapsed times include setup and cleanup. Test gameplay
+   separately.
 3. Try 1280×720 input, 1920×1080 output and 120 Hz. Disable other caps
    and in-game upscaling. Select **Lite + GPU** before launch. For live
    jitter or cap changes, use **Frames → Vulkan layer → Preload** before
@@ -112,7 +115,17 @@ also suppresses generation. Both leave the overlay loaded.
 
 ## Recovery
 
-After closing the game, choose **Updates → Lab builds → Turn off**.
+Close the game before changing Lab builds. Check **Updates → Lab builds**.
+
+- **Paused after Android re-optimized DroidDeck** — choose **Restart on it**.
+  Pair wireless debugging in **Setup** if prompted. Confirm **In use**
+  after the restart. Repeating the installer only verifies a matching slot.
+- **DroidDeck did not start on it twice** — on the next launch DroidDeck
+  turns the overlay off and keeps it in Updates. Stay on regular DroidDeck
+  while investigating. Check that the installed runtime matches your ZIP
+  before using a kept entry.
+
+To disable a loaded overlay, choose **Updates → Lab builds → Turn off**.
 If the frontend cannot start, close every DroidDeck task and run
 `python3 install.py park --serial SERIAL` from the matching ZIP. This saves
 the matching overlay outside the load path. Start DroidDeck normally.

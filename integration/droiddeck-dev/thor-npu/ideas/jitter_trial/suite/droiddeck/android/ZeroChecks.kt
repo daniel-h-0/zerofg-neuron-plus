@@ -28,6 +28,7 @@ internal object ZeroChecks {
 
     /** Pure inventory. Never call TurnipDriver.install() or switch the active driver. */
     fun drivers(context: Context): List<ZeroDriver> = runCatching {
+        if (!ZeroDevice.gpuChecks) return emptyList()
         val manager = TurnipDriver(context)
         val selected = SessionPrefs.androidDriver(context)
         val known = TurnipDriver.BUNDLED.filterNot { "quest" in it }
@@ -74,9 +75,17 @@ internal object ZeroChecks {
         return listOf("--turnip", dir.absolutePath, name, bin.absolutePath)
     }
 
-    suspend fun run(context: Context, probe: ZeroProbe, driver: ZeroDriver? = null): ZeroResult =
+    suspend fun run(context: Context, probe: ZeroProbe, driver: ZeroDriver? = null): ZeroResult {
+        // Include setup, process startup and teardown on every result, including timeouts.
+        val start = SystemClock.elapsedRealtime()
+        val result = runProbe(context, probe, driver)
+        return result.copy(elapsedMs = SystemClock.elapsedRealtime() - start)
+    }
+
+    private suspend fun runProbe(context: Context, probe: ZeroProbe, driver: ZeroDriver?): ZeroResult =
         withContext(Dispatchers.IO) {
             fun failed(why: String) = ZeroResult(probe, false, why)
+            if (!probe.neural && !ZeroDevice.gpuChecks) return@withContext failed(ZeroProbe.GPU_REQUIREMENT)
             if (!busy.compareAndSet(false, true)) return@withContext failed("Another check is running")
             var scratch: File? = null
             var child: Process? = null

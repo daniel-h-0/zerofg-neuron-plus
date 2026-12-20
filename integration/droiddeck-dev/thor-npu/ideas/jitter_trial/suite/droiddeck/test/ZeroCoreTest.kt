@@ -1342,6 +1342,12 @@ private fun launchTest() {
 }
 
 private fun probeTest() {
+    for (api in listOf(26, 27, 28, 33)) {
+        check(ZeroProbe.gpuSupported(api) == (api >= 28))
+        val text = ZeroSummary.report("Zero", api, "unknown", null, false, ZeroSettings.defaults,
+            ZeroLive(), emptyMap())
+        check((ZeroProbe.GPU_REQUIREMENT in text) == (api < 28))
+    }
     var attempts = 0
     check(ZeroInstallIssue.detect(false, true) { attempts++ } == ZeroInstallIssue.PROFILE && attempts == 0)
     check(ZeroInstallIssue.detect(true, false) {} == null)
@@ -1430,6 +1436,17 @@ private fun probeTest() {
     val first = ZeroDriver("turnip-sdk36", true)
     val second = ZeroDriver("DD-Turnip_v1.7.0", false)
     val result = verdict(fields).copy(driver = first)
+    // Only the check runner can measure elapsed time. Native GPU timings exclude setup.
+    check(ZeroSummary.verdict(result) == "Passed · ${result.message}")
+    check(ZeroSummary.verdict(failed.copy(elapsedMs = -1)) == "Failed · ${failed.message}")
+    check(ZeroSummary.verdict(failed.copy(elapsedMs = 0)).startsWith("Failed · <0.1 s"))
+    val timed = ZeroHistory(first).record(result.copy(elapsedMs = 1682)).record(failed.copy(elapsedMs = 25021))
+    val copied = ZeroSummary.report("Zero", 37, "SM8850", "v81", true, ZeroSettings.defaults,
+        ZeroLive(), timed.results)
+    check("Bundled turnip-sdk36 · Passed · ~1.7 s · ${result.message}" in copied)
+    check("NPU pair · Failed · ~25.0 s · ${failed.message}" in copied)
+    check("System GPU · Not checked" in copied && privateLog !in copied)
+    check(timed.select(second).results.keys == setOf(ZeroProbe.NPU))
     val all = ZeroHistory(first).record(result).record(report)
     check(all.results.size == 2 && all.select(first) == all)
     val other = all.select(second)

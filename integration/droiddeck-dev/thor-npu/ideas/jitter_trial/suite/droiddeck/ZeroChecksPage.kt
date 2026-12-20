@@ -41,7 +41,7 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
             send(ZeroAction.Check(probe))
         }
         if (result != null && !testing) {
-            Text((if (result.passed) "Passed · " else "Failed · ") + result.message, fontSize = 14.sp, lineHeight = 20.sp,
+            Text(ZeroSummary.verdict(result), fontSize = 14.sp, lineHeight = 20.sp,
                 color = if (result.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
         }
     }
@@ -74,12 +74,14 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
     }
     ZeroSection("Device checks") {
         ZeroNote(ui.hardware)
-        if (running) {
+        if (!ui.gpuChecks) {
+            ZeroNote(ZeroProbe.GPU_REQUIREMENT)
+        } else if (running) {
             ZeroNote("End the session to run the independent checks.")
         } else {
             ZeroNote("No game needed. These short tests use a moving pattern to check pixels and worker replies.")
         }
-        if (ui.drivers.isNotEmpty()) {
+        if (ui.gpuChecks && ui.drivers.isNotEmpty()) {
             Text("Turnip for this test", fontWeight = FontWeight.Medium, fontSize = 15.sp)
             ZeroOptions {
                 for (choice in ui.drivers) {
@@ -90,10 +92,10 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
                 }
             }
             check(ZeroProbe.TURNIP, "Test Grid Lite + ZeroFG on Turnip", ui.driver != null)
-        } else if (!running) {
+        } else if (ui.gpuChecks && !running) {
             ZeroNote("No compatible Turnip profile found. Check Graphics drivers in DroidDeck.")
         }
-        check(ZeroProbe.SYSTEM, "Test Grid Lite + ZeroFG on system GPU", true)
+        if (ui.gpuChecks) check(ZeroProbe.SYSTEM, "Test Grid Lite + ZeroFG on system GPU", true)
         check(ZeroProbe.NPU, "Test NPU SR + Neuron+", ui.view.ready)
         if (ui.view.ready) {
             Text("Individual NPU checks", fontWeight = FontWeight.Medium, fontSize = 15.sp)
@@ -103,7 +105,7 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
             }
         }
         if (ui.results.isNotEmpty()) {
-            ZeroNote("Results stay here until you clear them or DroidDeck restarts. Switching Turnip drivers clears the previous Turnip result.")
+            ZeroNote("Elapsed time includes setup and cleanup. Results stay until cleared or DroidDeck restarts. Changing Turnip drivers clears that result.")
             ZeroButton("Clear checks", enabled = !ui.busy) { send(ZeroAction.ClearChecks) }
         }
         ZeroNote("Each check uses the selected route. A pass confirms this test only. It does not change your driver or game settings.")
