@@ -14,4 +14,5 @@ Copyright 2026 the ZeroFG Neuron+ contributors.
 Copyright 2026 the ZeroSR contributors.
 See LICENSE-ZeroFG.txt for the Apache 2.0 terms for ZeroFG and original
 Neuron+ and ZeroSR source. Separate terms apply to models and vendor binaries.
+Android runtime and toolchain notices are in NDK-*.txt and, when different, OWNER-NDK-*.txt.
 See TRAINING-NOTICE.txt for model credits and NOTICE.txt for QAIRT notices.

@@ -23,7 +23,7 @@ for h in 720 1080; do
         "$tools/hexagon-clang++" "${flags[@]}" -std=c++17 -mhvx -mhvx-length=128B -fno-exceptions -fno-rtti \
             -c "$unit.cpp" -o "$d/$(basename "$unit").o"
     done
-    "$tools/hexagon-clang++" -mv81 -G0 -fpic -shared -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
+    "$tools/hexagon-clang++" -mv81 -G0 -fpic -shared -Wl,-no-threads -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
         "$d/"{skel,worker,tf_pool,tf_power}.o -nodefaultlibs -Wl,-Bstatic -lc++ -lc++abi -lc_eh -lgcc \
         -Wl,-Bdynamic -o "$d/libresident_skel.so"
 done

@@ -693,9 +693,11 @@ private fun layerLogSettingsTest() {
     // for stock settings too.
     fun report(s: ZeroSettings) = ZeroSummary.report("Test", 33, "SM8550", "v73", true, s, ZeroLive(), emptyMap())
     val plain = report(ZeroPreset.PAIRED_60.settings())
-    // Keep the original report snapshot apart from the three new worker results.
+    // Keep the original report snapshot apart from the new worker results and selection details.
     val extra = "NPU SR only · Not checked\nNeuron+ 720p only · Not checked\nNeuron+ 1080p only · Not checked\n"
-    check(extra in plain && sha256(plain.replaceFirst(extra, "")) == "2118f48f6f6f3a93d4542b1a6281b92b58ce0ae999739f2b36e9ce645c11ae52")
+    val details = " · RGSS 4 · queue wait ≤25 ms"
+    check(extra in plain && details in plain)
+    check(sha256(plain.replaceFirst(extra, "").replaceFirst(details, "")) == "2118f48f6f6f3a93d4542b1a6281b92b58ce0ae999739f2b36e9ce645c11ae52")
     check(report(paired) == plain.replace("require_depth_state=1\n", "require_depth_state=1 layer_log=1\n"))
     check(report(paired) != plain && "layer_log" !in plain)
     for (preset in ZeroPreset.entries) {
@@ -1494,6 +1496,23 @@ private fun sampleReportTest() {
     println("PASS report names the layer log in a sample only where it is on, cases=$cases")
 }
 
+private fun comparisonLabelsTest() {
+    fun label(s: ZeroSettings) = ZeroSummary.selection(s)
+    val lite = ZeroPreset.GPU_UPSCALE.settings()
+    check("jitter off" in label(lite))
+    check("RGSS 4" in label(lite.with(ZeroKey.PATTERN, "rgss4")))
+    check("Grid 2 × 2" in label(lite.with(ZeroKey.PATTERN, "grid2x2")))
+    val pair = ZeroPreset.PAIRED_60.settings()
+    check("queue wait ≤25 ms" in label(pair))
+    check("queue wait off" in label(pair.with(ZeroKey.WAIT, "0")))
+    val omitted = label(pair.with(ZeroKey.LAYER, "never"))
+    check("layer omitted" in omitted && "queue wait off" in omitted && "RGSS 4" !in omitted)
+    val gpu = ZeroPreset.GPU.settings().with(ZeroKey.WAIT, "4000")
+    check("queue wait" !in label(gpu))
+    check("queue wait ≤25 ms" in label(gpu.with(ZeroKey.CAP, "60")))
+    println("PASS A/B labels distinguish jitter and effective queue waits")
+}
+
 private fun litePacingTest() {
     val option = ZeroKey.LITE_PACING
     val off = ZeroPreset.LITE_NEURON.settings().with(ZeroKey.MULTIPLIER, "3").with(ZeroKey.CAP, "40")
@@ -1502,6 +1521,7 @@ private fun litePacingTest() {
     check("pacing" !in ZeroSummary.selection(off))
     check("Fixed pacing requested" in ZeroSummary.selection(on))
     check("Adaptive pacing requested" in ZeroSummary.selection(adaptive))
+    check("queue wait ≤25 ms" in ZeroSummary.selection(adaptive))
     val paused = adaptive.with(ZeroKey.CAP, "60")
     check("Adaptive pacing paused" in ZeroSummary.selection(paused))
     check("queue_feedback" !in paused.encode().layer)
@@ -1629,6 +1649,7 @@ private fun neuronFitTest() {
 fun main() {
     neuronFitTest()
     mixedProfilesTest()
+    comparisonLabelsTest()
     sampleReportTest()
     launchTest()
     probeTest()

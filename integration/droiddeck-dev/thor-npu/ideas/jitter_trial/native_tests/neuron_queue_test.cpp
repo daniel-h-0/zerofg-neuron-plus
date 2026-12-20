@@ -543,6 +543,15 @@ int main() {
     assert(!g_ready && !fge_neuron_start());
     fge_neuron_device_ready(vkGetInstanceProcAddr, instance, pd, device, queue, 0);
     install_emulation();
+    assert(fge_neuron_accepts_size(1280,720) && fge_neuron_accepts_size(1920,1080));
+    assert(!fge_neuron_accepts_size(2048,1152));
+    g_conf_fit = nfit::kAuto;
+    assert(fge_neuron_accepts_size(2048,1152));
+    const auto blit = g_nvk.CmdBlitImage;
+    g_nvk.CmdBlitImage = nullptr;
+    assert(!fge_neuron_accepts_size(2048,1152) && fge_neuron_accepts_size(1920,1080));
+    g_nvk.CmdBlitImage = blit;
+    g_conf_fit = nfit::kOff;
     VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     OK(vkCreateCommandPool(device, &pi, nullptr, &pool));
 

@@ -85,6 +85,9 @@ enum {
     FGE_NEURON_UNSUPPORTED = 4
 };
 int  fge_neuron_session_state(void);
+/* Does this geometry have an eligible Neuron+ canvas? Does not open a
+ * session or predict worker readiness. Call on the presenter thread. */
+int  fge_neuron_accepts_size(uint32_t width, uint32_t height);
 /* Presenter only. Skip a paired fold until HVX can claim its exact ticket. */
 int  fge_neuron_can_pair(void);
 int  fge_neuron_unavailable(void);

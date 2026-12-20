@@ -1,4 +1,4 @@
-"""Extract a private 120 Hz reference plus alternate 540p or 720p inputs. No invented frames."""
+"""Extract a private 120 Hz reference plus alternate SR inputs. No invented frames."""
 import argparse
 from fractions import Fraction
 import json
@@ -9,9 +9,11 @@ import numpy as np
 from PIL import Image
 
 
-def extract(video, output, start, frames, height=720):
-    if height not in (540, 720):
-        raise ValueError("expected 540p or 720p inputs")
+def extract(video, output, start, frames, height=720, width=None):
+    if width is None:
+        width = height * 16 // 9
+    if not 64 <= width <= 1920 or not 64 <= height <= 1080 or (width, height) == (1920, 1080):
+        raise ValueError("expected an upscale from at least 64x64 to 1920x1080")
     raw = subprocess.check_output([
         "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
         "stream=avg_frame_rate,color_transfer", "-of", "json", str(video)])
@@ -33,7 +35,7 @@ def extract(video, output, start, frames, height=720):
     if min(diffs) < 0.5:
         print("Check for duplicate frames before scoring this segment.")
     for i, rgba in enumerate(images[::2]):
-        small = Image.fromarray(rgba).resize((height*16//9, height), Image.Resampling.BILINEAR)
+        small = Image.fromarray(rgba).resize((width, height), Image.Resampling.BILINEAR)
         np.asarray(small).tofile(output / f"in_{i:02d}.rgba")
 
 
@@ -43,6 +45,7 @@ if __name__ == "__main__":
     ap.add_argument("output", type=Path)
     ap.add_argument("--start", type=float, required=True)
     ap.add_argument("--frames", type=int, choices=range(9, 129), default=32)
-    ap.add_argument("--height", type=int, choices=(540, 720), default=720)
+    ap.add_argument("--height", type=int, default=720)
+    ap.add_argument("--width", type=int, help="defaults to floor(height * 16 / 9)")
     args = ap.parse_args()
-    extract(args.video, args.output, args.start, args.frames, args.height)
+    extract(args.video, args.output, args.start, args.frames, args.height, args.width)

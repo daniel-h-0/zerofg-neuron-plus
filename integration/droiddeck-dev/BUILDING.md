@@ -51,6 +51,11 @@ Keep `../zero-lab/staging/Zero-Lab-02-8283f43.zip` intact. The matching installe
 
 Keep the signed APK and its checksum with the measurements. Use the [frontend export](thor-npu/ideas/jitter_trial/suite/droiddeck/frontend/frontend.md) to reuse those exact native files.
 
+The compositor and the Neuron+ worker launchers use different Android NDKs.
+The candidate script passes the launcher NDK as `ZERO_OWNER_NDK` so the
+APK includes both notice sets. Set that variable for a manual phone build
+when the launchers came from another NDK.
+
 The development and standalone worker builds serialize the Hexagon link. With Tools 19.0.04 this kept the procedure linkage table in the same order in all 48 relinks of fixed objects across two builds, two resolutions and both DSP targets. Fresh compiles can still reorder vector loads. Compare the source, generated interfaces and results when rebuilding from scratch.
 
 ## What you need

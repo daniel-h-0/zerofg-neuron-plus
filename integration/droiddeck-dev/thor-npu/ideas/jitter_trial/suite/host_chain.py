@@ -54,6 +54,8 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None):
         if any(not re.search(rf'^PASS visible phase rotation={i} verified draws=[1-9]\d*$', result.stdout, re.M)
                for i in range(4)):
             raise ValueError("missing visible phase coverage")
+        if result.stdout.count("PASS packed current and ") != 3:
+            raise ValueError("missing same-source packed feature coverage")
         if direct_r8 and result.stdout.count("PASS direct cells ") != 2:
             raise ValueError("missing direct R8 coverage")
         if (not re.search(r'^PASS submission receipts written=[1-9]\d* withheld=[1-9]\d*$', result.stdout, re.M) or

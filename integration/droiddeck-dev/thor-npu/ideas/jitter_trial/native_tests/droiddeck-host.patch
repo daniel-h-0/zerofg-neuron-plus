@@ -23,12 +23,13 @@ index 45df95c..3a396bb 100644
 
  static unsigned views, sets, freed_views, freed_sets;
  static VkImageView bound_view;
-@@ -298,3 +307,11 @@ int main(int argc, char **argv) {
+@@ -298,3 +307,12 @@ int main(int argc, char **argv) {
      puts("PASS");
      return 0;
  }
 +
 +void fge_dsp_retire(int fd) { (void)fd; assert(0); }
++int fge_neuron_accepts_size(uint32_t w, uint32_t h) { (void)w; (void)h; return 1; }
 +int fge_neuron_can_pair(void) { return 0; }
 +VkCommandBuffer vkp_pass_fold(VkCommandBuffer cmd) { (void)cmd; assert(0); return 0; }
 +VkFence vkp_pass_fold_now(VkCommandBuffer tail, void (*motion)(VkCommandBuffer)) { (void)tail; (void)motion; assert(0); return 0; }

@@ -217,7 +217,8 @@ static void source_mock_start(void) {
     g_async.counter = source_value;
     for (int i = 0; i < 2; ++i) {
         g_async.slot[i].buffer = (VkBuffer)(uintptr_t)(i + 1);
-        g_async.slot[i].map = calloc(JSR_SOURCE_OFFSET + 1920 * 1080, 1);
+        g_async.slot[i].map = calloc(JSR_SOURCE_OFFSET +
+            zsr_raw_bytes(g_npu_buf_iw, g_npu_buf_ih, g_npu_buf_ow, g_npu_buf_oh), 1);
         assert(g_async.slot[i].map);
     }
     assert(!pthread_create(&g_async.thread, NULL, jsr_source_observer, NULL));
@@ -255,7 +256,7 @@ static void check_draw(int used) {
     assert(!g_async_pending.source);
 }
 
-static void exercise_timeline(uint8_t *cells) {
+static void exercise_timeline(uint8_t *cells, size_t bytes) {
     const uint64_t second = 1000000000ull;
     source_mock_start();
     const uint64_t before = g_jsr_frames_grid;
@@ -266,13 +267,13 @@ static void exercise_timeline(uint8_t *cells) {
         }
         assert(source_schedule(ticket, second));
         struct zsr_npu_msg request = next_message(ZSR_MSG_RUN);
-        memset(cells, (int)ticket, 1920 * 1080);
+        memset(cells, (int)ticket, bytes);
         request.type = ZSR_MSG_DONE;
         assert(write(sockets[1], &request, sizeof(request)) == sizeof(request));
         assert(vkp_effects_source_drain() == VK_SUCCESS);
         assert(test_signaled == ticket - 25 && g_async.issued == test_signaled);
         check_draw(1);
-        assert(g_async.slot[g_async_slot].map[JSR_SOURCE_OFFSET + 1920 * 1080 - 1] == ticket);
+        assert(!memcmp(g_async.slot[g_async_slot].map + JSR_SOURCE_OFFSET, cells, bytes));
         assert(g_npu_uploaded == ticket && g_npu_out_source == 22);
     }
     assert(g_jsr_frames_grid == before + 2);
@@ -285,6 +286,25 @@ static void exercise_timeline(uint8_t *cells) {
     check_draw(0);
     assert(g_npu_uploaded == 27 && g_async.slot[0].reader == 3 && !g_npu_claimed[0]);
     assert(g_async.applied == 2 && g_async.missed == 1);
+
+    /* The DSP can return after expiry but before the observer wakes.
+     * Expire only the copy reservation to force that order without
+     * racing a timer. Slot 1 must retain its bytes from ticket 27. */
+    test_retired = 2;
+    test_fence_error = VK_SUCCESS;
+    assert(source_schedule(29, second));
+    struct zsr_npu_msg late = next_message(ZSR_MSG_RUN);
+    pthread_mutex_lock(&g_npu_mu);
+    assert(g_async.open && g_async.loan == 29 && g_async.job.output == 1);
+    g_async.job.deadline = 1;
+    pthread_mutex_unlock(&g_npu_mu);
+    memset(cells, 29, bytes);
+    late.type = ZSR_MSG_DONE;
+    assert(write(sockets[1], &late, sizeof(late)) == sizeof(late));
+    assert(vkp_effects_source_drain() == VK_SUCCESS && test_signaled == 4);
+    assert(g_async.slot[1].map[JSR_SOURCE_OFFSET + bytes - 1] == 27);
+    check_draw(0);
+    assert(!g_async.loan && !g_npu_claimed[1] && g_npu_uploaded == 27 && g_npu_out_source == 22);
     source_mock_finish();
 
     for (int lost = 0; lost < 2; ++lost) {
@@ -554,7 +574,7 @@ static void exercise(int side, int timeline) {
     // Shut down while a paired job still owns the buffer, withhold DONE
     // and restart immediately at another geometry.
     if (timeline) {
-        exercise_timeline(shared + m.raw_out_off);
+        exercise_timeline(shared + m.raw_out_off, total);
         blocked_timeline();
     } else {
         reserve(24);
@@ -594,7 +614,7 @@ int main(void) {
     g_npu_direct = VK_NULL_HANDLE;
     exercise(3, 0);
     assert(atomic_load(&retired) == 1);
-    if (!JSR_DIRECT_R8) exercise(ZSR_FEATURES, 0);
+    if (!JSR_DIRECT_R8) exercise(ZSR_FEATURES, 1);
     exercise(4, 0);
     assert(atomic_load(&retired) == (JSR_DIRECT_R8 ? 2 : 3));
     if (!JSR_DIRECT_R8) {

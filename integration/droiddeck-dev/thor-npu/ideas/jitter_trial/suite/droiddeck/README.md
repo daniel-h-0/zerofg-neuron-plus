@@ -48,7 +48,10 @@ in **Checks**. A game can keep its previous resolution after the desktop
 changes.
 
 Neuron+ takes 1280×720 or 1920×1080 RGBA8 directly. For other output
-sizes Zero 04 defaults to **Real frames only**. To experiment, choose
+sizes Zero 04 defaults to **Real frames only**. If the generator cannot
+use that size, a supported NPU scaler can still correct real frames.
+For example, at 1536×864 → 2048×1152 the scaler uses the original input
+and the generator needs fitting. To enable it, choose
 **Frames → Other output sizes → Fit to NPU** with Neuron+ selected.
 The GPU pads or scales a copy for generation, preserves aspect ratio
 and returns generated frames to the requested dimensions. Grid still
@@ -63,8 +66,9 @@ The default, **Normal**, buffers one source frame. **Early start** begins SR
 sooner with the same buffer. **Current frame** removes that buffer and
 waits up to 6.2 ms for detail. A miss leaves the base image. **Parallel**
 overlaps work on the current frame and uses Current frame when unsupported.
-The last two are experimental. Compare correction coverage, parallel counts
-and pacing. See [scheduling](../SCHEDULING.md) and [worker sharing](../PAIR.md).
+The last two are experimental. A saved choice is a request. Check the
+**Current source** and **Parallel** counters alongside detail coverage and
+pacing. Paired scheduling requires an accepted Neuron+ canvas. See [scheduling](../SCHEDULING.md) and [worker sharing](../PAIR.md).
 
 ## Frame pacing
 

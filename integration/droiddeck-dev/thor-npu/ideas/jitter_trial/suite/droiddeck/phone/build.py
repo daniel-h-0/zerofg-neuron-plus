@@ -23,6 +23,16 @@ def check(ok, message):
         raise ValueError(message)
 
 
+def ndk_notices(ndk, owner_ndk=None):
+    """Keep each distinct notice from the app and the static C++ worker launchers."""
+    files = {}
+    for name, suffix in (("NOTICE", "NOTICE.txt"), ("NOTICE.toolchain", "TOOLCHAIN-NOTICE.txt")):
+        files["assets/zero/NDK-" + suffix] = ndk / name
+        if owner_ndk and digest(ndk / name) != digest(owner_ndk / name):
+            files["assets/zero/OWNER-NDK-" + suffix] = owner_ndk / name
+    return files
+
+
 def validate_context(data, ratio, target="v81"):
     check(target in ("v73", "v81") and ratio in (15,20), "unexpected model")
     try:
@@ -74,13 +84,13 @@ def main():
     ndk_version = metadata["ndk"]
     ndk = (Path(os.environ["ANDROID_NDK_HOME"]) if os.environ.get("ANDROID_NDK_HOME")
            else Path(os.environ["ANDROID_HOME"])/"ndk"/ndk_version)
+    owner_ndk = os.environ.get("ZERO_OWNER_NDK")
     extra = {
         "assets/zero/CHANGES.txt":HERE/"CHANGES.txt",
         "assets/zero/LICENSE-ZeroFG.txt":dest/"native/zfg/LICENSE",
         "assets/zero/LICENSE-adrenotools.txt":adreno/"LICENSE",
         "assets/zero/LICENSE-linkernsbypass.txt":adreno/"lib/linkernsbypass/LICENSE",
-        "assets/zero/NDK-NOTICE.txt":ndk/"NOTICE",
-        "assets/zero/NDK-TOOLCHAIN-NOTICE.txt":ndk/"NOTICE.toolchain",
+        **ndk_notices(ndk, Path(owner_ndk) if owner_ndk else None),
         SO+"libQnnHtpV81Stub.so":sdk/"lib/aarch64-android/libQnnHtpV81Stub.so",
         "assets/zero/v81/workers/sr/libQnnHtpV81Skel.so":sdk/"lib/hexagon-v81/unsigned/libQnnHtpV81Skel.so",
         "assets/zero/TRAINING-NOTICE.txt":kit/"npu_sr/zerosr15/NOTICE.txt",

@@ -18,11 +18,11 @@ app="$suite/droiddeck"
 abi="$here/thor-npu/droiddeck/compare_lib.py"
 export HEX="$HEXAGON_SDK_ROOT" SDK="$QAIRT_ROOT"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
-owner_ndk="$ANDROID_HOME/ndk/30.0.16248370"
+export ZERO_OWNER_NDK="$ANDROID_HOME/ndk/30.0.16248370"
 export PATH="$ANDROID_HOME/build-tools/35.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
 for exe in pwsh cmake git python3 tar; do command -v "$exe" >/dev/null;done
-for path in "$DROIDDECK" "$ZEROFG" "$STOCK_APK" "$ANDROID_HOME" "$HEX" "$SDK" "$owner_ndk" "$ANDROID_NDK_HOME";do
+for path in "$DROIDDECK" "$ZEROFG" "$STOCK_APK" "$ANDROID_HOME" "$HEX" "$SDK" "$ZERO_OWNER_NDK" "$ANDROID_NDK_HOME";do
     [[ "$path" = /* && -e "$path" ]] || { echo 'Use existing absolute input paths.' >&2;exit 2; }
 done
 # Use the exact publisher commit and the same archive for patching the frontend.
@@ -51,7 +51,7 @@ bash "$out/engine/bench/resident/present/link/build_inline_checks.sh" "$B/neuron
 # The Android owners retain the NDK used by the existing worker package.
 # Use the same generated interface for v73 and v81.
 (
-    export ANDROID_NDK_HOME="$owner_ndk"
+    export ANDROID_NDK_HOME="$ZERO_OWNER_NDK"
     if [[ -n ${HEXAGON_HOST_LIBS:-} ]];then export LD_LIBRARY_PATH="$HEXAGON_HOST_LIBS";fi
     ARCHS="v73 v81" bash "$out/engine/integration/droiddeck-dev/build_workers.sh" "$out/workers"
 )

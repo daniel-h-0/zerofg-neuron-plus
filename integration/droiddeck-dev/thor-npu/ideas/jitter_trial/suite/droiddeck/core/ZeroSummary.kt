@@ -59,8 +59,8 @@ internal object ZeroSummary {
         val mult = if (s.forcedGeneration) " ×${s[ZeroKey.MULTIPLIER]}" else ""
         val cap = if (s.wantsLayer && s[ZeroKey.CAP] != "0") " · ${s[ZeroKey.CAP]} fps cap" else ""
         val timing = if (!s.paired) "" else when (s[ZeroKey.SCHEDULE]) {
-            "early" -> " · early start"
-            "current" -> " · current frame"
+            "early" -> " · early start requested"
+            "current" -> " · current frame requested"
             "parallel" -> " · parallel requested"
             else -> ""
         }
@@ -69,7 +69,18 @@ internal object ZeroSummary {
             " · ${litePacing(it)} pacing $state"
         }.orEmpty()
         val fit = if (s.fg == "neuron" && s[ZeroKey.NEURON_FIT] == "auto") " · auto fit requested" else ""
-        return "${sr(s.sr)} · ${fg(s.fg)}$mult$cap$timing$pacing$fit"
+        val jitter = when {
+            s.sr == "off" -> ""
+            s.effectivePattern == "rgss4" -> " · RGSS 4"
+            s.effectivePattern == "grid2x2" -> " · Grid 2 × 2"
+            s.requestsJitter -> " · jitter off (layer omitted)"
+            else -> " · jitter off"
+        }
+        val wait = when (val us = s.queueWaitUs) {
+            0 -> if (s.paired) " · queue wait off" else ""
+            else -> " · queue wait ≤${us / 1000} ms"
+        }
+        return "${sr(s.sr)} · ${fg(s.fg)}$mult$cap$jitter$wait$timing$pacing$fit"
     }
 
     fun timing(total: Int, split: Int, current: Int, timeline: Int): String? = when {

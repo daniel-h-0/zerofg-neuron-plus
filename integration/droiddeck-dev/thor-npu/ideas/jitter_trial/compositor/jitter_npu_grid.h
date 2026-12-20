@@ -340,7 +340,7 @@ static void *jsr_npu_worker_main(void *arg) {
 
         pthread_mutex_lock(&g_npu_mu);
         const int timeline = jsr_source_written_locked(ticket, ok && !g_npu_thr_stop &&
-            ow == 1920 && oh == 1080 && side == (unsigned)jsr_npu_want_side(iw, ih, ow, oh));
+            side == (unsigned)jsr_npu_want_side(iw, ih, ow, oh));
         if (ok && !g_npu_thr_stop) {
             if (!timeline) {
                 g_npu_out_source = ticket;
@@ -633,12 +633,12 @@ static int jsr_source_mode(int paired, VkCommandBuffer cmd) {
 }
 
 static int jsr_npu_step(VkCommandBuffer *recording, int head, int iw, int ih, int ow, int oh, int is_new, int npu_sync,
-                        struct jsr_sample *draw) {
+                        int real_only, struct jsr_sample *draw) {
     VkCommandBuffer cmd = *recording;
     if (g_npu_command) jsr_npu_discontinuity();
     const int want_side = jsr_npu_want_side(iw, ih, ow, oh);
     const int mode = fge_neuron_conf_mode();
-    const int paired = mode == FGE_FG_NEURON;
+    const int paired = mode == FGE_FG_NEURON && !real_only;
     if (!want_side || !g_fold_pipe || vkp_completion_unknown() ||
         (want_side == ZSR_FEATURES && (!g_q8_img.img || !g_hd_q8_pipe)) ||
         (paired && !vkp_pass_can_queue()) ||
@@ -656,9 +656,7 @@ static int jsr_npu_step(VkCommandBuffer *recording, int head, int iw, int ih, in
         return 0;
     }
 
-    /* Same-source timeline slots hold 1080p residuals only. Keep feature
-     * transport on the ordinary fence-qualified one-frame path. */
-    const int timing = want_side == ZSR_FEATURES ? 0 : jsr_source_mode(paired, cmd);
+    const int timing = jsr_source_mode(paired, cmd);
     const int same = timing != 0;
     if (timing == 2) jsr_source_ensure();
     if (same != g_npu_same) {
@@ -718,6 +716,8 @@ select_output:
     if (!is_new)
         return draw->source && draw->source == g_npu_uploaded && g_res_img.initialized ? want_side : 0;
     int ready_idx = -1, valid_side = 0;
+    VkBuffer upload = g_async_draw;
+    VkDeviceSize offset = JSR_SOURCE_OFFSET;
     uint64_t source = 0;
     if (g_async_draw) {
         valid_side = want_side;
@@ -758,7 +758,12 @@ select_output:
     if (g_r8_slot >= 0) return valid_side;
 #endif
 
+    upload = g_npu_out_buf[ready_idx];
+    offset = 0;
+
 upload:
+    /* The timeline slot starts with the two indirect draw commands.
+     * Ordinary staged results start at byte zero in either layout. */
     if (want_side == ZSR_FEATURES) {
         barrier(cmd, g_q8_img.img,
                 g_q8_img.initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
@@ -767,10 +772,11 @@ upload:
                 g_q8_img.initialized ? VK_ACCESS_SHADER_READ_BIT : 0,
                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
         const VkBufferImageCopy packed = {
+            .bufferOffset = offset,
             .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
             .imageExtent = {(uint32_t)iw*2, (uint32_t)ih, 1}
         };
-        g_vk.CmdCopyBufferToImage(cmd, g_npu_out_buf[ready_idx], g_q8_img.img,
+        g_vk.CmdCopyBufferToImage(cmd, upload, g_q8_img.img,
                                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &packed);
         barrier(cmd,g_q8_img.img,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -802,12 +808,12 @@ upload:
             g_res_img.initialized ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
             g_res_img.initialized ? VK_ACCESS_SHADER_READ_BIT : 0,
             VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
-    VkBufferImageCopy cp = {
+    const VkBufferImageCopy cp = {
+        .bufferOffset = offset,
         .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
         .imageExtent = {(uint32_t)ow, (uint32_t)oh, 1}
     };
-    if (g_async_draw) cp.bufferOffset = JSR_SOURCE_OFFSET;
-    g_vk.CmdCopyBufferToImage(cmd, g_async_draw ? g_async_draw : g_npu_out_buf[ready_idx], g_res_img.img,
+    g_vk.CmdCopyBufferToImage(cmd, upload, g_res_img.img,
                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &cp);
     barrier(cmd, g_res_img.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,

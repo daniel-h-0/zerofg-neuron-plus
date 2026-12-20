@@ -99,6 +99,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
      */
     val layerLog get() = wantsLayer && get(ZeroKey.LAYER_LOG) == "1"
 
+    val effectivePattern get() = if (wantsLayer && requestsJitter) get(ZeroKey.PATTERN) else "off"
     val forcedGeneration get() = fg == "neuron" || fg == "gpu"
     val paired get() = sr == "npu" && fg == "neuron"
 
@@ -108,7 +109,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
      * The layer cannot identify a paired route, so the choice is made here on every write.
      * It is derived, never stored: profiles and [decode] know nothing about it.
      */
-    private val deferredCap get() = wantsLayer && requestsJitter && !paired &&
+    private val deferredCap get() = effectivePattern != "off" && !paired &&
         sr == "lite" && forcedGeneration && get(ZeroKey.CAP) == "60"
 
     // t78 tested a post-present receipt at 40 fps. Deferring to the next
@@ -117,13 +118,20 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
         get(ZeroKey.PATTERN) == "rgss4" && get(ZeroKey.MULTIPLIER) == "3" &&
         get(ZeroKey.CAP) == "40" && get(ZeroKey.LAG) == "0"
 
+    /** Layer wait in microseconds, including the automatic Lite pacing policies. */
+    val queueWaitUs get() = when {
+        deferredCap || (supportsLitePacing && get(ZeroKey.LITE_PACING) != "0") -> 25000
+        paired && effectivePattern != "off" -> get(ZeroKey.WAIT).toInt()
+        else -> 0
+    }
+
     fun resolve(hasNpu: Boolean): ZeroSettings = if (usesNpu && !hasNpu) disabled else this
 
     /** Write only recognized native keys and values, one entry per line. */
     fun encode(): ZeroFiles {
-        val temporal = wantsLayer && requestsJitter
+        val pattern = effectivePattern
+        val temporal = pattern != "off"
         val grid = if (sr == "hybrid") "off" else sr
-        val pattern = if (temporal) get(ZeroKey.PATTERN) else "off"
         val comp = buildString {
             appendLine("enable=" + if (sr == "off") "0" else "1")
             appendLine("grid=$grid")
@@ -147,12 +155,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             appendLine("mode=" + if (temporal) "spirv" else "off")
             appendLine("pattern=$pattern")
             appendLine("pace_fps=" + if (wantsLayer) get(ZeroKey.CAP) else "0")
-            appendLine("queue_us=" + when {
-                deferredCap -> "25000"
-                supportsLitePacing && get(ZeroKey.LITE_PACING) != "0" -> "25000"
-                temporal && paired -> get(ZeroKey.WAIT)
-                else -> "0"
-            })
+            appendLine("queue_us=$queueWaitUs")
             for (key in layerKeys) appendLine(key.id + "=" + get(key))
             appendLine("log_every=" + if (layerLog) "5" else "0")
             // Last, which makes the file the one the device measurements used. Only the

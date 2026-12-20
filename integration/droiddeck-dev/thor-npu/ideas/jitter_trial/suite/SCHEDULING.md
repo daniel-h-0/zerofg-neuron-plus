@@ -9,6 +9,25 @@ remaining GPU work without waiting on the render thread for a reply.
 Compare both output cadence and correction coverage
 in Checks. The default is Normal. Presets reset the timing selection.
 
+## Which frames can use these timings?
+
+The two stages negotiate different sizes. ZeroSR uses the scene and panel
+sizes. Neuron+ uses the panel size or the fitted copy. If no Neuron+
+canvas can accept the output, supported SR runs on the direct presenter.
+It reads the fold after the presenter's fence. Only a successful input
+submission can acknowledge a waiting producer. No midpoint is generated.
+
+At an accepted output size, an opening or failed generation session
+keeps the paired route. The base picture can display while the generator
+is unavailable. A missed generation never selects GPU motion estimation.
+
+In the original Zero 04 test build, Current frame and Parallel worked only
+on fixed 540p and 720p inputs to 1080p. The updated worker path also accepts
+[continuous features](HTP.md#continuous-grid-lite-on-thor). Parallel uses
+two upload slots of eight bytes per input pixel each, plus draw commands.
+At 1440×810 the feature storage totals 17.8 MiB. The deadline limits which
+reply may contribute detail. An in-flight copy can still delay the frame.
+
 ## Dependencies
 
 On source N, the GPU packs the new input's luma into the layout expected

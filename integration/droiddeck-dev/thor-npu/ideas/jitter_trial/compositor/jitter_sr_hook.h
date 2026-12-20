@@ -487,7 +487,7 @@ static void jsr_probe_destroy(void) {
     g_verify.ring_n = 0;
 }
 
-/* Temporal routes without an NPU grid answer a producer's queue request
+/* Direct temporal routes that accept a producer's queue request answer
  * when the recording that carries the new source is submitted. The paired
  * route keeps g_jsr_receipt and its budget. Each recording starts empty. */
 static struct {
@@ -520,7 +520,7 @@ static void jsr_submit_begin(VkCommandBuffer cmd) {
 
 static void jsr_submit_record(VkCommandBuffer cmd, const struct jitter_shm_state *s,
                               int step, uint64_t frame) {
-    if (!g_jsr_cfg.temporal || g_jsr_cfg.grid_mode == JSR_GRID_NPU || g_jsr_cfg.phase_lag ||
+    if (!g_jsr_cfg.temporal || g_jsr_cfg.phase_lag ||
         strcmp(g_jsr_cfg.shm_path, JSR_SHM_DEFAULT)) return;
     struct jitter_queue_ack a;
     if (jsr_submit_offer(s, step, frame, jsr_now_ns(), &a) && cmd && cmd == g_jsr_submit.command)
@@ -1590,7 +1590,15 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         }
     }
 
-    jsr_submit_record(cmd, have_shm ? &shm : NULL, step, fidx);
+    /* A panel without a supported FG canvas still has a usable SR path.
+     * Its direct presenter owns the submission and completion fence. An
+     * opening or faulted session at a supported size stays on the paired
+     * path, so it cannot mix source ages when generation resumes. */
+    const int real_only = g_jsr_cfg.grid_mode == JSR_GRID_NPU &&
+        fge_neuron_conf_mode() == FGE_FG_NEURON && cmd && cmd == g_npu_direct &&
+        !fge_neuron_accepts_size(cw, ch);
+    if (g_jsr_cfg.grid_mode != JSR_GRID_NPU || real_only)
+        jsr_submit_record(cmd, have_shm ? &shm : NULL, step, fidx);
     int shm_active = step != JSR_INACTIVE;
     if (step == JSR_RESTART || !shm_active) {
         g_verify.ring_n = 0;
@@ -1751,7 +1759,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     struct jsr_sample draw = {.frame=fidx, .phase=pid, .head=g_jsr_head, .locked=locked};
     if (g_jsr_cfg.grid_mode == JSR_GRID_NPU) {
         g_jsr_receipt = (struct jitter_queue_ack){0};
-        if (is_new && fge_neuron_conf_mode() == FGE_FG_NEURON &&
+        if (is_new && !real_only && fge_neuron_conf_mode() == FGE_FG_NEURON &&
             have_shm && shm.pad0 == JITTER_QUEUE_REQUEST &&
             !strcmp(g_jsr_cfg.shm_path, JSR_SHM_DEFAULT) &&
             jitter_queue_request(&shm, shm_active, fidx, jsr_now_ns())) {
@@ -1762,7 +1770,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
              * No inactive phase is admitted to the history. */
             draw.frame = head;
         }
-        gside = jsr_npu_step(recording, g_jsr_head, scene_w, scene_h, cw, ch, is_new, g_jsr_cfg.npu_sync, &draw);
+        gside = jsr_npu_step(recording, g_jsr_head, scene_w, scene_h, cw, ch, is_new, g_jsr_cfg.npu_sync, real_only, &draw);
         cmd = *recording;
         if (gside > 0 && !g_async_draw) g_jsr_frames_grid++;
         /* Keep set 0 valid on a direct resolve even when HTP never uploads

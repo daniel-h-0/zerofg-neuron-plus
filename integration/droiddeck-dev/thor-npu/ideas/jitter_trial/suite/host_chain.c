@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <time.h>
+#include "zsr_npu_proto.h"
 
 #define JSR_CONF_PATH "compositor.conf"
 /* The standard private ledger. The older cases keep shm=ledger.bin. */
@@ -20,7 +21,10 @@ static int simulated_time(clockid_t id, struct timespec *ts) {
     return 0;
 }
 #define clock_gettime simulated_time
+static struct zsr_npu_client *feature_client(uint32_t, uint32_t, uint32_t, uint32_t);
+#define zsr_npu_open_cells feature_client
 #include "effects_chain.c"
+#undef zsr_npu_open_cells
 #undef clock_gettime
 #include "zero_fold.h"
 #include "../npu_sr/grid_q8.h"
@@ -65,22 +69,35 @@ int vkp_framegen_queues(void) { return 0; }
 int vkp_framegen_lsfg_npu(void) { return 0; }
 int vkp_pass_can_queue(void) { return fg_mode == FGE_FG_NEURON; }
 int fge_neuron_conf_mode(void) { return fg_mode; }
+static int accept_canvas = 1;
+int fge_neuron_accepts_size(uint32_t w, uint32_t h) {
+    assert(w && h);
+    return accept_canvas;
+}
 int fge_neuron_can_pair(void) { return can_pair; }
-/* The test owns the published residual below. No socket or SDK is used. */
-int fge_dsp_begin(void) { return 0; }
+/* Only the packed current-source fixture has a private socket pair. */
+static atomic_int feature_lease;
+int fge_dsp_begin(void) { return atomic_load(&feature_lease); }
 void fge_dsp_retire(int fd) { (void)fd; abort(); }
-void fge_dsp_end(void) { abort(); }
+void fge_dsp_end(void) { assert(atomic_load(&feature_lease)); }
 
 int vkp_pass_wait_source(VkCommandBuffer cmd, VkSemaphore sem, uint64_t value, uint64_t *reader) {
-    (void)cmd; (void)sem; (void)value; (void)reader; return 0;
+    /* draw() retires each tail before recording the next one. */
+    return zero_fold_wait(&split,cmd,sem,value,value,reader);
 }
 VkFence vkp_pass_fold_now(VkCommandBuffer cmd, void (*motion)(VkCommandBuffer)) {
-    (void)cmd; (void)motion; abort();
+    int submitted=0;
+    assert(cmd==split.tail && split.first==single);
+    OK(zero_fold_kick(g_dev,queue,fold_pool,&fold_slot,&split,&submitted,motion));
+    /* Freeze the simulated clock while software Vulkan runs the prefix. */
+    OK(vkWaitForFences(g_dev,1,&split.ready,VK_TRUE,1000000000ull));
+    return split.ready;
 }
 VkCommandBuffer vkp_pass_fold(VkCommandBuffer cmd) {
     assert(cmd == single && !split.first);
     VkCommandBuffer tail = zero_fold_begin(g_dev,fold_pool,&fold_slot,full,&split,cmd);
     assert(split.first == cmd && tail == split.tail && tail != cmd);
+    if (g_jsr_cfg.same_source) return tail;
     OK(vkResetEvent(g_dev,hold_resolve));
     vkCmdWaitEvents(tail,1,&hold_resolve,VK_PIPELINE_STAGE_HOST_BIT,
                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,NULL,0,NULL,0,NULL);
@@ -155,7 +172,7 @@ static void record(VkCommandBuffer cmd, int w, int h, int ow, int oh, int value,
     VkImage real=vkp_effects_run(cmd,scene.img,w,h,ow,oh,&rw,&rh);
     if (split.tail) cmd = split.tail;
     assert(real && rw==ow && rh==oh && g_jsr_frames_run==prior+1);
-    assert(g_jsr_frames_grid==uses+expected_grid);
+    assert(g_jsr_frames_grid==uses+(g_async_draw ? 0 : expected_grid));
     VkBufferImageCopy cp={.bufferOffset=offset,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
         .imageExtent={ow,oh,1}};
     vkCmdCopyImageToBuffer(cmd,real,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback,1,&cp);
@@ -194,7 +211,19 @@ static int draw(int w, int h, int ow, int oh, int value, int expected_grid) {
     assert(!split.first);
     record(single,w,h,ow,oh,value,expected_grid,VK_NULL_HANDLE,0);
     uint64_t display = 0;
-    if (split.tail) {
+    if (split.sent) {
+        assert(g_npu_same && split.sent==1 && !!split.host_signal==!!g_async_draw);
+        int unsettled=0;
+        OK(zero_fold_submit(g_dev,queue,&split,full,&unsettled));
+        vkp_effects_input_submitted(single);
+        assert(!jsr_pair_claim(split.tail,&display) && display==g_npu_source);
+        OK(vkWaitForFences(g_dev,1,&full,VK_TRUE,1000000000ull));
+        OK(vkp_effects_source_drain());
+        jsr_source_collect();
+        assert((g_npu_uploaded==display)==expected_grid);
+        complete(split.tail,0);
+        split=(struct zero_fold_pass){0};
+    } else if (split.tail) {
         int unsettled = 0;
         OK(zero_fold_submit(g_dev,queue,&split,full,&unsettled));
         vkp_effects_input_submitted(single); /* As vkp_pass_queue_neuron does. */
@@ -226,6 +255,12 @@ static int draw(int w, int h, int ow, int oh, int value, int expected_grid) {
     return output[(oh/2*ow + ow/2)*4];
 }
 
+static void fill_features(uint8_t *dest,int w,int h) {
+    /* Distinguish both channel banks and every row including odd tails. */
+    for (int y=0; y<h; ++y) for (int x=0; x<w; ++x)
+        for (int c=0; c<8; ++c) dest[8*(y*w+x)+c] = 10+(83*x+37*y+53*c)%89;
+}
+
 /* Use the exact CPU publication format to check the source selected by
  * the shader. A real network's correction would vary with the scene. */
 static void publish_correction(int wrong_source, int wrong_time) {
@@ -236,11 +271,8 @@ static void publish_correction(int wrong_source, int wrong_time) {
     g_npu_out_ow = g_npu_buf_ow; g_npu_out_oh = g_npu_buf_oh;
     g_npu_out_side = zsr_side(g_npu_out_iw, g_npu_out_ih, g_npu_out_ow, g_npu_out_oh);
     uint8_t *dest = g_npu_out_ptr[g_npu_out_ready_idx];
-    if (g_npu_out_side == ZSR_FEATURES) {
-        /* Distinguish both channel banks and every row including odd tails. */
-        for (int y=0; y<g_npu_out_ih; ++y) for (int x=0; x<g_npu_out_iw; ++x)
-            for (int c=0; c<8; ++c) dest[8*(y*g_npu_out_iw+x)+c] = 10+(83*x+37*y+53*c)%89;
-    } else memset(dest, 160, 1920*1080);
+    if (g_npu_out_side == ZSR_FEATURES) fill_features(dest,g_npu_out_iw,g_npu_out_ih);
+    else memset(dest, 160, 1920*1080);
     g_npu_out_source = g_npu_delay.pending.source - wrong_source;
     g_npu_out_ns = g_npu_delay.pending.time - wrong_time;
     g_npu_out_valid = 1;
@@ -414,8 +446,19 @@ static int packed_luma(const uint8_t *data, int w, int h, int ow, int oh, int x,
     return (int)round(128+correction*255*.46/127);
 }
 
+static void check_packed_pixels(const uint8_t *features,int w,int h,int ow,int oh) {
+    int changed=0;
+    for (int j=0;j<=16;j++) for (int i=0;i<=16;i++) {
+        int x=i*(ow-1)/16, y=j*(oh-1)/16;
+        int expected=packed_luma(features,w,h,ow,oh,x,y);
+        for (int c=0;c<3;c++) assert(abs(output[4*(y*ow+x)+c]-expected)<=2);
+        changed+=abs(expected-128)>2;
+    }
+    assert(changed>10);
+}
+
 static void test_packed(int w,int h,int ow,int oh,int paired) {
-    fg_mode=paired ? FGE_FG_NEURON : FGE_FG_OFF;
+    fg_mode=paired || !accept_canvas ? FGE_FG_NEURON : FGE_FG_OFF;
     settings("npu","temporal=0");
     assert(abs(draw(w,h,ow,oh,128,0)-128)<=1);
     assert(g_q8_img.w==2*w && g_q8_img.h==h && !g_grid_fb[0]);
@@ -426,17 +469,82 @@ static void test_packed(int w,int h,int ow,int oh,int paired) {
     const uint8_t *features=g_npu_out_ptr[g_npu_out_ready_idx];
     draw(w,h,ow,oh,190,1);
     assert(g_npu_uploaded==token && g_q8_img.initialized && g_res_img.initialized);
-    int changed=0;
-    for (int j=0;j<=16;j++) for (int i=0;i<=16;i++) {
-        int x=i*(ow-1)/16, y=j*(oh-1)/16;
-        int expected=packed_luma(features,w,h,ow,oh,x,y);
-        for (int c=0;c<3;c++) assert(abs(output[4*(y*ow+x)+c]-expected)<=2);
-        changed+=abs(expected-128)>2;
-    }
-    assert(changed>10);
+    check_packed_pixels(features,w,h,ow,oh);
     publish_correction(1,0);
     assert(abs(draw(w,h,ow,oh,200,0)-190)<=1); // Ignore stale response.
     fg_mode=FGE_FG_OFF;
+}
+
+/* The real SR thread submits and reads DONE as usual. Stand in for the
+ * model only, with the packed tensor used by the delayed-path test. */
+static int feature_peer=-1;
+static uint8_t *feature_plane;
+static struct zsr_npu_client *feature_client(uint32_t w,uint32_t h,uint32_t ow,uint32_t oh) {
+    assert(zsr_side(w,h,ow,oh)==ZSR_FEATURES && feature_peer==-1);
+    int fd[2];
+    assert(!socketpair(AF_UNIX,SOCK_SEQPACKET,0,fd));
+    feature_peer=fd[1];
+    struct zsr_npu_client *c=calloc(1,sizeof(*c));
+    assert(c);
+    c->ready=1;
+    c->fd=fd[0];
+    c->lay.side=ZSR_FEATURES;
+    c->lay.pad=ZSR_CELLS;
+    c->lay.raw_out_off=w*h;
+    c->mem=feature_plane;
+    for (int i=1;i<=3;++i) {
+        struct zsr_npu_msg done={.magic=ZSR_NPU_MAGIC,.version=ZSR_NPU_VERSION,
+            .type=ZSR_MSG_DONE,.pad=ZSR_CELLS,.seq=i};
+        assert(write(feature_peer,&done,sizeof(done))==sizeof(done));
+    }
+    return c;
+}
+
+static void test_feature_timing(int w,int h,int ow,int oh,int parallel) {
+    jsr_npu_stop();
+    struct timespec now;
+    assert(!clock_gettime(CLOCK_MONOTONIC,&now));
+    /* Keep the real pthread deadline in the future. The clock in the
+     * compositor is simulated, so this is an ownership and pixel test. */
+    test_time=(uint64_t)now.tv_sec*1000000000ull+now.tv_nsec+5000000000ull;
+    feature_plane=malloc((size_t)w*h*9);
+    assert(feature_plane);
+    uint8_t *features=feature_plane+w*h;
+    fill_features(features,w,h);
+    fg_mode=FGE_FG_NEURON;
+    atomic_store(&feature_lease,1);
+    settings("npu","temporal=0\nearly_fold=1\nsame_source=1");
+    draw(w,h,ow,oh,128,1);
+    assert(g_npu_same && !g_async_draw);
+    check_packed_pixels(features,w,h,ow,oh);
+    settings("npu","temporal=0\nearly_fold=1\nsame_source=1\nasync_source=1");
+    for (int i=0;i<3;++i) {
+        /* A refused lease must select the base, even when the slot
+         * contains an earlier valid neural answer. */
+        atomic_store(&feature_lease,i!=2);
+        int v=draw(w,h,ow,oh,i==2?171:128,i!=2);
+        assert(g_npu_same && !!g_async_draw==parallel);
+        if (i==2) {
+            assert(abs(v-171)<=1);
+            for (int p=0;p<ow*oh;++p)
+                for (int c=0;c<3;++c) assert(abs(output[4*p+c]-171)<=1);
+        } else {
+            for (int p=0;p<w*h;++p) assert(abs(feature_plane[p]-128)<=1);
+            check_packed_pixels(features,w,h,ow,oh);
+        }
+    }
+    if (parallel) assert(g_async.applied==2 && g_async.missed==1);
+    jsr_npu_stop();
+    for (int i=1;i<=3;++i) {
+        struct zsr_npu_msg run;
+        assert(read(feature_peer,&run,sizeof(run))==sizeof(run));
+        assert(run.type==ZSR_MSG_RUN && run.pad==ZSR_CELLS && run.seq==(unsigned)i);
+    }
+    assert(!close(feature_peer));
+    feature_peer=-1;
+    free(feature_plane);
+    fg_mode=FGE_FG_OFF;
+    printf("PASS packed current and %s %dx%d->%dx%d\n",parallel?"parallel":"fallback",w,h,ow,oh);
 }
 
 static void test_continuous(int grid_supported) {
@@ -463,6 +571,14 @@ static void test_continuous(int grid_supported) {
     const char *modes[]={"off","lite","full"};
     for (unsigned k=0;k<sizeof(sizes)/sizeof(sizes[0]);k++) {
         const int w=sizes[k][0], h=sizes[k][1], ow=sizes[k][2], oh=sizes[k][3];
+        if (k==0) {
+            /* NPU pair on a 1152p panel, fitting disabled. Only direct SR
+             * may consume the fold. Opting in to a canvas must pair again. */
+            accept_canvas=can_pair=0;
+            test_packed(w,h,ow,oh,0);
+            accept_canvas=can_pair=1;
+            test_packed(w,h,ow,oh,1);
+        }
         test_packed(w,h,ow,oh,k%2);
         VkDeviceMemory mem;
         unsigned char *src=host_buffer(w*h*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&patterned,&mem);
@@ -831,7 +947,20 @@ static void test_submit_receipt(int grid_supported) {
     request_next();
     assert(receipt_draw(NULL,grid_supported));
 
-    /* The NPU grid never offers one: with GPU generation no receipt at all. */
+    /* A refused canvas has no FG ticket. Its direct receipt follows the
+     * actual input submission, including the producer identity check. */
+    settings("npu","shm=" JSR_SHM_DEFAULT "\ntemporal=1");
+    fg_mode = FGE_FG_NEURON;
+    accept_canvas=can_pair=0;
+    request_at(JSR_SHM_DEFAULT,requested.head_frame_idx+1,128,80);
+    assert(receipt_draw(NULL,0));
+    if (grid_supported) assert(g_npu_thr_alive && !g_npu_paired);
+    else assert(!g_npu_thr_alive);
+    request_next();
+    assert(!receipt_draw(supersede,0));
+    accept_canvas=can_pair=1;
+
+    /* NPU SR with GPU generation offers no receipt. */
     settings("npu","shm=" JSR_SHM_DEFAULT "\ntemporal=1");
     fg_mode = FGE_FG_GPU;
     for (int i=0;i<3;i++) {
@@ -930,11 +1059,17 @@ static void test_visible_phase(void) {
 static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported) {
     VkPhysicalDeviceFeatures2 f={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     f.features.shaderStorageImageExtendedFormats = grid_supported;
+    VkPhysicalDeviceVulkan12Features v12={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
+    f.pNext=&v12;
+    struct zero_fold_features features;
+    int timeline=grid_supported && zero_fold_timeline(&features,&f,pd,
+        vkGetPhysicalDeviceProperties,vkGetPhysicalDeviceFeatures2);
+    if (!timeline) f.pNext=NULL;
     float priority=1;
     VkDeviceQueueCreateInfo qi={.sType=VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,.queueFamilyIndex=0,
         .queueCount=1,.pQueuePriorities=&priority};
     VkDeviceCreateInfo di={.sType=VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,.queueCreateInfoCount=1,
-        .pQueueCreateInfos=&qi,.pNext=grid_supported?&f:NULL};
+        .pQueueCreateInfos=&qi,.pNext=timeline?&features.root:grid_supported?&f:NULL};
     VkDevice dev;
     OK(vkCreateDevice(pd,&di,NULL,&dev));
     vkGetDeviceQueue(dev,0,0,&queue);
@@ -971,7 +1106,13 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     run_cells(pool,grid_supported);
 #endif
     test_submit_receipt(grid_supported);
-    if (grid_supported) test_visible_phase();
+    if (grid_supported) {
+        test_visible_phase();
+        const int parallel=timeline && !JSR_DIRECT_R8;
+        test_feature_timing(1079,607,1440,900,parallel);
+        test_feature_timing(1440,810,1920,1080,parallel);
+        test_feature_timing(1536,864,2048,1152,parallel);
+    }
     jsr_img_destroy(&scene);
     vkUnmapMemory(dev,readback_mem);
     vkDestroyBuffer(dev,readback,NULL);

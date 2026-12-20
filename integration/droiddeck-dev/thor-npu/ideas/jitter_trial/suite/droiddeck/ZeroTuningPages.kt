@@ -111,7 +111,9 @@ internal fun ZeroFramesPage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) ->
             ZeroNote("Neuron+ uses 1280×720 or 1920×1080 RGBA8 directly. A missed pair leaves only the real frame.")
             edit.field("Other output sizes", NEURON_FIT) { if (it == "auto") "Fit to NPU" else "Real frames only" }
             if (s[NEURON_FIT] == "auto") {
-                ZeroNote("Experimental. The GPU pads or scales a copy for the NPU, then returns generated frames to the original size. Scaling can soften motion. Unsupported images stay real. Presets reset this option.")
+                ZeroNote("Experimental. The GPU pads or scales a copy for the NPU and returns generated frames at the original size. Scaling can soften detail. Presets reset this option.")
+            } else if (s.paired) {
+                ZeroNote("At other output sizes, NPU upscaling can still run on real frames. Choose Fit to NPU to try generation and paired timing.")
             }
         } else if (s.fg == "ui") {
             ZeroNote("The regular DroidDeck menu chooses the engine and multiplier.")
@@ -135,7 +137,7 @@ internal fun ZeroFramesPage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) ->
                     ZeroNote(when (s[SCHEDULE]) {
                         "normal" -> "Buffers one source frame so the upscaler has time to finish."
                         "early" -> "Starts upscaling sooner and keeps the one-frame buffer. Compare pacing in Checks."
-                        "current" -> "Experimental. Removes one buffered frame. Waits up to 6.2 ms for detail, then displays the base image if needed. Compare correction coverage in Checks."
+                        "current" -> "Experimental. Requests detail for the current frame. The input and worker share a 6.2 ms deadline. Late detail is skipped. Compare correction coverage in Checks."
                         else -> "Experimental. Overlaps work on the current frame. Uses Current frame if the driver lacks support. Check the parallel count and detail coverage in Checks."
                     })
                 }

@@ -130,11 +130,15 @@ struct result {
     unsigned long long source,residual,display;
     int async_slot;
 };
-int compositor_replay(const char *driver,int frames,int runs,const char*profile,int height,int sequence){
-    REQUIRE(height==720 || height==540);
-    const int width=height*16/9;
+int compositor_replay(const char *driver,int frames,int runs,const char*profile,int width,int height,int sequence){
+    const unsigned side=zsr_side(width,height,1920,1080);
+    REQUIRE(side);
+    const int continuous=side==ZSR_FEATURES;
     const int direct=!strncmp(profile,"sr",2), single_htp=!strncmp(profile,"srnpu",5);
     const int grid=!strncmp(profile,"lite",4) || !strncmp(profile,"srlite",6) || !strncmp(profile,"srfull",6);
+    const int htp=single_htp || !strncmp(profile,"npu",3);
+    const int packed=htp && continuous;
+    const int extended=grid || packed;
     const int limited=!strncmp(profile,"srlimited",9);
     const int paced=strstr(profile,"60")!=NULL, pipeline=!direct && (paced || strstr(profile,"queue"));
     const int jitter=strstr(profile,"60j")!=NULL;
@@ -160,7 +164,7 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
     const char *extensions[]={"VK_KHR_external_memory_fd","VK_EXT_external_memory_dma_buf",
         "VK_EXT_image_drm_format_modifier","VK_EXT_queue_family_foreign"};
     VkPhysicalDeviceFeatures2 features = {.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-    if(grid) {
+    if(extended) {
         PFN_vkGetPhysicalDeviceFeatures2 query=(PFN_vkGetPhysicalDeviceFeatures2)
             vk_loader_gipa()(instance,"vkGetPhysicalDeviceFeatures2");
         VkPhysicalDeviceFeatures2 supported={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
@@ -171,7 +175,7 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
     }
     VkDeviceCreateInfo di={.sType=VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,.queueCreateInfoCount=1,
         .pQueueCreateInfos=&qi,.enabledExtensionCount=4,.ppEnabledExtensionNames=extensions,
-        .pNext=grid ? &features : NULL};
+        .pNext=extended ? &features : NULL};
     jsr_poll_conf();
     const int timeline=g_jsr_cfg.async_source;
     REQUIRE(!timeline || (g_jsr_cfg.same_source && g_jsr_cfg.early_fold && !strncmp(profile,"npu",3)));
@@ -183,11 +187,13 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
             vk_loader_gipa()(instance,"vkGetPhysicalDeviceFeatures2");
         if(zero_fold_timeline(&optional,&features,pd,g_vk.GetPhysicalDeviceProperties,query))
             di.pNext=&optional.root;
+        features.pNext=NULL;
     }
     VkDevice device;
     VkResult rc=g_vk.CreateDevice(pd,&di,NULL,&device);
     if(rc!=VK_SUCCESS && di.pNext==&optional.root){
-        di.pNext=NULL;
+        /* Retain the packed decoder if only the timeline was refused. */
+        di.pNext=extended ? &features : NULL;
         rc=g_vk.CreateDevice(pd,&di,NULL,&device);
     }
     OK(rc);vk_loader_load_device(device);
@@ -288,12 +294,13 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         if(pending_fold.tail)input=pending_fold.tail;
         REQUIRE(resolved && rw==1920 && rh==1080 && g_jsr_frames_run==(uint64_t)i+1);
         if(!i) {
-            const int htp=single_htp || !strncmp(profile,"npu",3);
             REQUIRE(g_jsr_slots==(jitter?8:1)+htp);
             REQUIRE(g_spatial_pipe && !g_detail_pipe);
-            REQUIRE(!!g_grid_first_pipe==grid && !!g_hd15_pipe==(grid && height==720));
-            REQUIRE(!!g_hd20_pipe==(grid && height==540));
-            REQUIRE(!!g_grid_ubo_buf==grid && !!g_grid_fb[0]==grid && !!g_grid_fb[1]==grid);
+            REQUIRE(!!g_grid_first_pipe==extended && !!g_grid_ubo_buf==extended);
+            REQUIRE(!!g_hd15_pipe==(grid && side==3) && !!g_hd20_pipe==(grid && side==4));
+            REQUIRE(!!g_hd_cont_pipe==(grid && continuous) && !!g_hd_q8_pipe==packed);
+            REQUIRE(!!g_grid_fb[0]==grid && !!g_grid_fb[1]==grid && !!g_q8_img.img==packed);
+            REQUIRE(!packed || (g_q8_img.w==2*width && g_q8_img.h==height));
             REQUIRE(!!g_fold_pipe==htp && g_res_img.w==(grid||htp ? 1920 : 1));
             REQUIRE(!limited || (g_grid_state < 0 && !g_grid_extended));
         }
@@ -407,8 +414,18 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
                g_async.alive,(unsigned long long)g_async.issued,(unsigned long long)g_async.applied,
                (unsigned long long)g_async.missed);
     }
+    if(packed){
+        /* Include warmup. Distinguish slow responses from a worker that
+         * never served the requested feature geometry. */
+        pthread_mutex_lock(&g_npu_mu);
+        const uint64_t completed=g_npu_frames_ok;
+        pthread_mutex_unlock(&g_npu_mu);
+        printf("packed_completed=%llu\n",(unsigned long long)completed);
+        REQUIRE(completed && completed>=applied && completed<=(uint64_t)warm+runs);
+    }
     printf("early_fold requested=%d submitted=%d\n",g_jsr_cfg.early_fold,fold_submissions);
-    printf("input=%dx%d output=1920x1080 temporal_detail=%d\n",width,height,!!g_detail_pipe);
+    printf("input=%dx%d output=1920x1080 temporal_detail=%d%s\n",
+           width,height,!!g_detail_pipe,continuous?" continuous=1":"");
     printf("grid=%llu drains=%d skips_including_warmup=%llu\n",applied,drains,(unsigned long long)g_npu_skips);
     printf("probe_done=%d clean_votes=%d low_votes=%d\n",g_verify.verdict!=JSR_VERIFY_NONE,g_verify.ok,g_verify.low);
     REQUIRE(captured==(1u<<samples)-1);

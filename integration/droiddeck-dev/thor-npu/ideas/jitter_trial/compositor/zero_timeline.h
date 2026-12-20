@@ -59,6 +59,9 @@ static struct {
 static uint8_t *jsr_source_copy_locked(uint64_t ticket, uint8_t *ordinary) {
     if (g_async.loan != ticket) return ordinary;
     if (!g_async.active || !g_async.open || g_async.job.source != ticket) return NULL;
+    /* The worker can reacquire the mutex before the observer wakes on
+     * timeout. Do not start a multi-megabyte copy the draw cannot use. */
+    if (jsr_now_ns() >= g_async.job.deadline) return NULL;
     g_async.writing = 1;
     return g_async.slot[g_async.job.output].map + JSR_SOURCE_OFFSET;
 }
@@ -214,7 +217,12 @@ static int jsr_source_ensure(void) {
         VkSemaphore timeline;
         if (g_vk.CreateSemaphore(g_dev, &info, NULL, &timeline) != VK_SUCCESS) goto disable;
         g_async.semaphore = timeline;
-        const VkDeviceSize bytes = JSR_SOURCE_OFFSET + 1920u * 1080u;
+        /* These slots share the worker geometry. A resize retires their GPU
+         * readers and joins the worker before jsr_npu_buffers_destroy frees
+         * them. Features occupy eight bytes per source pixel, including on
+         * panels where a fixed model would return a smaller R8 plane. */
+        const VkDeviceSize bytes = JSR_SOURCE_OFFSET +
+            zsr_raw_bytes(g_npu_buf_iw, g_npu_buf_ih, g_npu_buf_ow, g_npu_buf_oh);
         for (int i = 0; i < JSR_SOURCE_SLOTS; ++i) {
             struct jsr_source_buffer *s = &g_async.slot[i];
             s->map = jsr_readback_buffer(&s->buffer, &s->memory, bytes,

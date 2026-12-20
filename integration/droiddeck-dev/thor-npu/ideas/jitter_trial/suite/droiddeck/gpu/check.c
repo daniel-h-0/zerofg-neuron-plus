@@ -77,6 +77,7 @@ VkFence vkp_pass_fold_now(VkCommandBuffer cmd, void (*motion)(VkCommandBuffer)) 
 }
 VkCommandBuffer vkp_pass_fold(VkCommandBuffer cmd) { return cmd; }
 int fge_neuron_conf_mode(void) { return FGE_FG_GPU; }
+int fge_neuron_accepts_size(uint32_t w, uint32_t h) { (void)w; (void)h; return 1; }
 int fge_neuron_can_pair(void) { return 1; }
 int fge_dsp_begin(void) { finish(GRID_UNSUPPORTED); }
 void fge_dsp_retire(int fd) { (void)fd; finish(GRID_UNSUPPORTED); }

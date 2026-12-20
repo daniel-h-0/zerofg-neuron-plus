@@ -1156,7 +1156,7 @@ bool open_session(uint32_t w, uint32_t h) {
 
     /* width x height is the canvas: the game size at the native sizes, the fitted canvas when
      * neuron_fit places this size, else the game size again, which the gate refuses as before. */
-    if (!((width == 1280 && height == 720) || (width == 1920 && height == 1080))) {
+    if (!nfit::native(width, height)) {
         cancel_open();
         g_session_state = FGE_NEURON_UNSUPPORTED;
         // Once per size, and again when the fit settings change at the same size.
@@ -1652,6 +1652,12 @@ int fge_neuron_session_state(void) {
     if (state == FGE_NEURON_READY && g_session_faulted.load(std::memory_order_acquire))
         return FGE_NEURON_UNAVAILABLE;
     return state;
+}
+
+int fge_neuron_accepts_size(uint32_t width, uint32_t height) {
+    if (nfit::native(width, height)) return 1;
+    const auto spec = wanted_session(width, height);
+    return nfit::native(spec.width, spec.height);
 }
 
 int fge_neuron_can_pair(void) {

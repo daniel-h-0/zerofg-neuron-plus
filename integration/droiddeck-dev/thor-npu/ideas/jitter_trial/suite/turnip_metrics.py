@@ -24,10 +24,15 @@ def summarize(path):
         r"^profile=((?:npu|lite|off)(?:60j?|queue)?(?:m69)?|sr(?:npu(?:wait)?|off|lite|full|limited)(?:60j?)?) "
         r"frames=(\d+) paced=([01]) depth=([12]) phase_fixture=([01])$")
     # Existing receipts predate 2x support and only used 1280x720.
-    geometry, temporal_detail = "1280x720", "0"
+    geometry, temporal_detail, continuous = "1280x720", "0", ""
     if re.search(r"^input=", text, re.M):
-        geometry, temporal_detail = one(
-            r"^input=(960x540|1280x720) output=1920x1080 temporal_detail=([01])$")
+        geometry, temporal_detail, continuous = one(
+            r"^input=([1-9]\d{1,3}x[1-9]\d{1,3}) output=1920x1080 temporal_detail=([01])( continuous=1)?$")
+        width, height = map(int, geometry.split("x"))
+        fixed = geometry in ("960x540", "1280x720")
+        if (not 64 <= width <= 1920 or not 64 <= height <= 1080 or
+                geometry == "1920x1080" or bool(continuous) == fixed):
+            raise ValueError("unexpected fixed or continuous input")
         if len(re.findall(r"^input=", text, re.M)) != 1 or int(temporal_detail) > int(locked):
             raise ValueError("geometry or detail mismatch")
     direct = profile.startswith("sr")
@@ -47,6 +52,13 @@ def summarize(path):
     if not 4 <= int(frames) <= 128 or sample != 15 % int(frames) or lock != int(locked):
         raise ValueError("invalid warm-up sample")
     capture = {}
+    if continuous and htp:
+        completed = int(one(r"^packed_completed=([1-9]\d*)$"))
+        if len(re.findall(r"^packed_completed=", text, re.M)) != 1 or not grid <= completed <= count + 32:
+            raise ValueError("packed completion count mismatch")
+        capture["packed_completed"] = completed
+    elif re.search(r"^packed_completed=", text, re.M):
+        raise ValueError("unexpected packed response")
     if re.search(r"^sequence=", text, re.M):
         length, first, mask = map(int, one(r"^sequence=(\d+) first=(\d+) grid_bits=(\d+)$"))
         if (len(re.findall(r"^sequence=", text, re.M)) != 1 or int(locked) or
@@ -54,7 +66,7 @@ def summarize(path):
                 or mask >= 1 << length or ((mask >> (sample-first)) & 1) != detail
                 or (not htp and mask != ((1 << length)-1 if gpu else 0))):
             raise ValueError("invalid quality sequence")
-        capture = dict(sequence=length, first=first, grid_bits=mask)
+        capture.update(sequence=length, first=first, grid_bits=mask)
     delay = 1
     if re.search(r"^same_source\b", text, re.M):
         current = one(r"^same_source requested=1 submitted=([1-9]\d*)$")
@@ -69,7 +81,8 @@ def summarize(path):
             r"^async_source requested=1 enabled=([01]) submitted=(\d+) applied=(\d+) missed=(\d+)$"))
         if (delay or len(re.findall(r"^async_source\b", text, re.M)) != 1
                 or enabled != int(submitted > 0) or submitted > capture["current_prefixes"]
-                or hits + misses != submitted or (enabled and not grid <= hits <= grid + 32)):
+                or hits + misses != submitted or (enabled and not grid <= hits <= grid + 32)
+                or hits > capture.get("packed_completed", count + 32)):
             raise ValueError("wrong timeline receipt")
         capture.update(async_source=enabled, timeline_submissions=submitted,
                        timeline_applied=hits, timeline_missed=misses)
