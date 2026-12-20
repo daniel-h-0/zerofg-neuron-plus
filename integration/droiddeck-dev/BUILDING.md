@@ -180,7 +180,7 @@ for profile in lines4 lines; do
 done
 ```
 
-Use [ZeroSR `19f771e`](https://github.com/daniel-h-0/ZeroSR/commit/19f771e) or later for the
+Use [ZeroSR `19f771e`](https://github.com/daniel-h-0/ZeroSR/commit/19f771e7b0a5351dfa4242355e80dfd0b481e153) or later for the
 [visibility test](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#color-coverage-on-newly-visible-edges).
 It covers five base clips, ten color cases and eight textured backgrounds.
 On each clip, both shared modes must beat independent Lines 4 on exposed
