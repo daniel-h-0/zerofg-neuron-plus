@@ -206,6 +206,16 @@ for profile in lines4 lines; do
 done
 ```
 
+With ZeroSR at `a47fdb4` or later, the same publisher can also exercise
+five additional silhouettes and six color sequences. The command
+checks exposed pixels against independent Lines 4 and covered pixels
+against spatial on each clip. Omit `--color` for the five grayscale cases.
+
+```bash
+python3 -I "$SR/vulkan/check_visibility.py" "$out/pub/new/test" \
+    "$SR/build/zsr" "$SR/build/shaders" --check --color
+```
+
 The host matrix compares the original, unarmed and armed workers. All 30
 720p cases and 11 unsupported 1080p cases kept identical pictures. This
 does not measure FastRPC latency, actual overlap or image quality in games.
@@ -233,3 +243,7 @@ and other motion patterns can still favor independent search.
 The [Thor comparison](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#thor-shared-motion-results-20-december-2026)
 used records captured from a 720p mode 70 worker. It covers the sign,
 five additional clips and two controller precision variants.
+The [follow-up search](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#thor-follow-up-with-foreground-search)
+beat independent Lines 4 on newly exposed pixels in all six Thor clips.
+Covered pixels still favor independent motion in some scenes. These
+changes are in the consumer. The worker and record format are unchanged.
