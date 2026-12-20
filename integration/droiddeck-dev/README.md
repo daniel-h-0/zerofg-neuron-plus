@@ -116,7 +116,9 @@ Read these before building from this source or relying on its measurements.
    That includes the faster symmetric-padding contexts described below.
    The lab built the HVX workers from this source and ran them on an SM8850 on 19 December: both sizes
    open and generate there (section 7 of its notes; [LAB-ANSWERS.md](LAB-ANSWERS.md) has our reply). The
-   HTP contexts have not run on v81 that we know of.
+   lab also tried the **released Zero 02 app** twice on the same chip. Both attempts exited before
+   confirming the SR output layout. The HTP startup stage remains unknown. See the
+   [phone result and next check](LAB-ANSWERS.md#reply-to-sections-8-through-11).
 5. **Two proposals are not in this source.** One checks that the picture really moves with the injected
    positions before the resolve trusts them. The other lets the app capture the layer's log. Both exist as
    local branches. The log capture ran on the Thor in both Gloomwood sessions of 18 December, and it is how the

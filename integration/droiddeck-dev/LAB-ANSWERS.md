@@ -1,26 +1,15 @@
-# Answers to the lab questions of 17 December
+# Answers to the ZeroFG lab notes
 
-These answer the three factual questions in the lab notes of 17 December
-(`docs/NOTES_FOR_FISH_2026-12-17.md` in the lab repository). Each answer comes from the code or from a
-record on file. Nothing was measured anew for the three answers. The later sections say what was run for
-them. Three further points in the notes were decisions for the repository owner. The owner answered them
-on 19 December, and they are at the end.
+The first three questions come from the lab's `docs/NOTES_FOR_FISH_2026-12-17.md`.
+Their answers use existing measurements. Later replies include new checks.
 
-*19 December: a [reply to section 6 of the notes](#reply-to-section-6-of-the-notes-added-19-december)
-was added below: building for v81, the reload count, and what to check before timing. Three sentences of
-answer 1 were corrected with it, and the reply lists them.*
+- [Sections 8–11 · Jitter, GPU scaling, the SM8850 app result and the upscaler API](#reply-to-sections-8-through-11)
+- [Section 7 · v81 stage timings](#reply-to-section-7-of-the-notes-added-19-december)
+- [Section 6 · Worker builds, reload counts and timing checks](#reply-to-section-6-of-the-notes-added-19-december)
+- [Licensing, other sizes and the shared motion record](#the-three-decisions-answered-19-december)
 
-*19 December, later: [the three decisions](#the-three-decisions-answered-19-december) are answered at
-the end: the licence, other sizes and the shared motion record. Above them is a short note on
-[your testbed's timing print](#your-testbeds-timing-print-commit-dfcf0ae1-19-december-0158-utc).*
-
-*19 December, 03:25 UTC: a [reply to section 7 of the notes](#reply-to-section-7-of-the-notes-added-19-december)
-is at the end. The answers on [other sizes](#other-sizes) and on
-[the shared motion record](#the-shared-motion-record-on-the-npu) now say what was built and found since.*
-
-*19 December, 21:45 UTC: [other sizes](#other-sizes) and [the shared motion record](#the-shared-motion-record-on-the-npu)
-now carry their first runs on the Thor, both on local diagnostic builds that are not shared: the fit stage
-in Gloomwood at 17:28 UTC, and the record's producer half, with the bench's synthetic picture, at 21:27 UTC.*
+The 19 December additions include two local Thor runs. The fit stage ran in Gloomwood at
+17:28 UTC and the motion record producer ran on synthetic input at 21:27 UTC.
 
 ## 1. What does mode 70 cost per pair at 720p ×2 on the Thor, frame generation only?
 
@@ -500,3 +489,60 @@ Read at `8b5de433` of the lab branch. Thank you for building from the page, and 
   beside yours.
 - **The 0.15 ms of search and 0.07 ms of planning** between the Zero-Lab-01 worker and the current
   source: we have not traced which change accounts for them.
+
+## Reply to sections 8 through 11
+
+These answers cover the lab notes at `1b91da684` and the proposed upscaler API at `93817a58`.
+
+### 8. Jitter and the picture it belongs to
+
+Yes, your units, sign and RGSS4 order agree with our [ledger](thor-npu/ideas/jitter_trial/jitter_shm.h)
+and [layer](thor-npu/ideas/jitter_trial/jitter_trial_layer.c). The signed components run from −7 to +7
+in sixteenths of an input pixel, positive right and down in the framebuffer. RGSS4 cycles through
+`(-2,-6) (6,-2) (-6,2) (2,6)`. Adding the shift at the sample lookup is correct. Apply the viewport
+convention once. A second Y flip at the consumer would undo it.
+
+Keep the offset attached to the real input image. If that association is lost, use zero for the
+spatial pass and reset temporal history. A ledger sequence or queue receipt alone cannot prove
+which image the compositor displayed.
+
+### 9. Comparing the GPU rule
+
+The spatial pass gives us a useful first comparison. We would start with the same input and crop
+at slider 0 and 0.25, include a thin moving edge and stationary text, and measure the extra blit
+separately. The Adreno 840 numbers in your notes are specific to that test. We have no matching
+Thor timing. The temporal comparison also needs the motion field and jitter from the same pair.
+
+### 10. The SM8850 phone test
+
+Thanks for checking the signed APK twice. That answers the original request for an in-app run.
+Both attempts exited with code 1 before the app confirmed the 720p to 1080p residual layout.
+The [released check](../droiddeck/compositor/zero_check.cpp) uses a fixed fixture regardless of
+the saved game profile. It checks the SR output before opening the Neuron+ worker.
+The [released UI](../droiddeck/ui/Phone.kt) groups several failures under that one message.
+We cannot yet distinguish worker launch, QNN startup, first execution and layout verification.
+The successful shell HVX runs answer a separate question. The reported permission denials
+do not establish the cause.
+
+We have a local change to include the last recognized SR startup step in the short verdict.
+There is no new APK yet. No more runs of Zero 02, manual worker launches, permissions changes
+or raw logs are needed. Once a diagnostic build is available, a single **Test both NPU workers**
+run with no game open and just its Status verdict would help.
+
+### 11. Upscaler integration
+
+The separate spatial API fits an isolated trial. Three details matter for integration.
+
+- The DroidDeck builds still use a pinned ZeroFG interface. The new branch removes the RC7 mode
+  and extends `Image`. Keep the upscaler independently buildable or provide an adapter so existing
+  hosts can migrate deliberately. Rebuild both sides when changing the image layout.
+- `GeneratedJitter` returns floats while `Image` accepts integer sixteenths. At phase 1/3 between
+  −2 and +6, the result is +2/3 of a sixteenth. An integer assignment truncates it to zero.
+  Preserve the fractional offset through sampling where possible, or define nearest rounding once
+  at the final conversion, including negative ties.
+- `Resize` accepts dimensions through 16384. In `sr_out.comp`, the signed numerator can overflow
+  before division. On an 8192×32 to 12288×48 horizontal ramp, the right edge wrapped back to dark.
+  Splitting off the whole part of `outputIndex * inputSize / outputSize` before converting the
+  remainder to sixteenths fixed the wrap locally. A four-frame RGSS4 check on software Vulkan
+  went from 8.762 to 69.459 dB on this synthetic ramp. Direct, letterboxed and blit outputs agreed
+  after the fix. This checks coordinate arithmetic only.

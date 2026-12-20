@@ -2,7 +2,7 @@
 
 **[DroidDeck Zero 02 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Phone test](integration/droiddeck/TESTING.md) · [Source and measurements](integration/droiddeck/README.md)
 
-Install alongside DroidDeck and open **Zero Lab → Status**. The phone test checks ZeroSR and Neuron+ together without root or a game. SM8850 support is experimental. Use **Lite + GPU** for the Vulkan comparison.
+Install alongside DroidDeck and open **Zero Lab → Status**. The phone test checks ZeroSR and Neuron+ together without root or a game. SM8850 support is experimental. [Two app checks on one SM8850 failed before the SR layout was verified](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11). Use **Lite + GPU** for the Vulkan comparison.
 
 **Development since Zero 02:** [status, known issues and source](integration/droiddeck-dev/README.md) · [answers to the lab questions of 17 December](integration/droiddeck-dev/LAB-ANSWERS.md). No newer build has been released.
 
