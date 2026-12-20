@@ -361,7 +361,7 @@
   "thor-npu/zerofg/bench/resident/adaptive/stack/publish_stream.py": "74ca2109447206ead3466eba2cb9d748eef36e653cedcbac4b15f3131278cdce",
   "thor-npu/zerofg/bench/resident/adaptive/stack/publish_test.cpp": "1a3a77783cbf7140cd22b054c8c25d0e79a4945e765b90a3a080933592f79f71",
   "thor-npu/zerofg/bench/resident/adaptive/stack/publish_test.sh": "396c64490bab6a74b2301a856af46b89989f066344abccf72b8410b32ba1f7a4",
-  "thor-npu/zerofg/bench/resident/adaptive/stack/replay_publication.py": "8efbaedf633be87dcd03ade1d7f6e45fb62740efa6b5fd11af8618d225840592",
+  "thor-npu/zerofg/bench/resident/adaptive/stack/replay_publication.py": "87c1e7177fe2fa28b4db800f7404727feab3633ab7f0c553668f6a1d6fd82df5",
   "thor-npu/zerofg/bench/resident/present/link/published.hpp": "6e0f595c91055067e379fe203fb4084131392b7ea630ec0703bbbdda4a767e73",
   "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39"
  },
@@ -602,6 +602,6 @@
  ],
  "motion_source": "2aa02dcabfdd2f789b645be407f544d44e3af2a7",
  "motion_adaptations": {
-  "thor-npu/zerofg/bench/resident/adaptive/stack/replay_publication.py": "Optional --check-only for software Vulkan regression runs without timing."
+  "thor-npu/zerofg/bench/resident/adaptive/stack/replay_publication.py": "Optional --check-only skips timing and --check-visibility checks exposed and covered pixels against controls."
  }
 }

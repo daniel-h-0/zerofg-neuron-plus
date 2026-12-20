@@ -202,7 +202,7 @@ of a mismatched pair. Omit `--check-only` for repeated timing passes on a GPU.
 ```bash
 for profile in lines4 lines; do
     python3 -B "$lab/replay_publication.py" "$out/pub/new/test" \
-        "$SR/build/zsr" "$SR/build/shaders" --profile "$profile" --check-only
+        "$SR/build/zsr" "$SR/build/shaders" --profile "$profile" --check-only --check-visibility
 done
 ```
 
@@ -210,16 +210,22 @@ The host matrix compares the original, unarmed and armed workers. All 30
 720p cases and 11 unsupported 1080p cases kept identical pictures. This
 does not measure FastRPC latency, actual overlap or image quality in games.
 
-On the synthetic moving-sign replay, publication helped on newly covered
-pixels and hurt on newly exposed ones. RGB mean squared error on llvmpipe
-with ZeroSR at `9b9975a` was as follows. Lower is better.
+The visibility check requires shared motion to beat spatial reconstruction
+on both sides of the moving sign and match or beat independent motion on
+newly exposed pixels. It uses the 1080p mask only for scoring. The older
+ZeroSR at `9b9975a` fails on exposed pixels. Omit `--check-visibility` to
+measure older builds. The table gives RGB mean squared error on llvmpipe
+in 8-bit levels squared. Lower is better.
 
 | Profile | Newly covered | Newly exposed |
 | --- | ---: | ---: |
 | Lines 4 | 235.53 | 24.09 |
-| Lines 4 with shared motion | 228.63 | 30.70 |
+| Lines 4 Bridge, original | 228.63 | 30.70 |
+| Lines 4 Bridge, guarded | 229.27 | 20.23 |
 | Lines | 235.08 | 24.03 |
-| Lines with checked motion | 234.58 | 24.07 |
+| Lines Checked, original | 234.58 | 24.07 |
+| Lines Checked, guarded | 235.16 | 20.70 |
 
 Both consumers reset history on the cut and rejected stale pairs. Keep this
-bench experimental until the visibility decision protects newly exposed pixels.
+path experimental. The guard gives up some of the covered-pixel improvement,
+and other motion patterns can still favor independent search.

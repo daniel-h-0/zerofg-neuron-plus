@@ -108,10 +108,22 @@ def replay(a, clip, roll):
         previous = np.roll(sign, 1, axis=0)
         regions = {"moving": moving, "revealed": moving[:,None,None] & previous & ~sign,
                    "covered": moving[:,None,None] & ~previous & sign}
+    scores = {}
     for name, mask in regions.items():
         for m, result in images.items():
             delta = result[mask, :3].astype("f") - target[mask, :3]
-            print(name, m, "RGB MSE", round(float(np.mean(delta**2)), 4))
+            scores[name, m] = float(np.mean(delta**2))
+            print(name, m, "RGB MSE", round(scores[name, m], 4))
+    if a.check_visibility and not roll:
+        # The real pair reveals background and covers different pixels at
+        # the leading edge. A spatial-only fallback could hide the first
+        # failure while giving up the foreground improvement.
+        for region in ("revealed", "covered"):
+            if not scores[region, shared] < scores[region, "spatial"]:
+                raise AssertionError(f"{shared}: no gain over spatial on {region} pixels")
+        if not scores["revealed", shared] <= scores["revealed", a.profile]:
+            raise AssertionError(f"{shared}: exposed pixels regressed versus independent motion")
+        print("moving-sign visibility passed")
     # Change only the identity of A, keeping a correctly sized record.
     data = bytearray(motion.read_bytes())
     data[20] ^= 1
@@ -130,6 +142,8 @@ if __name__ == "__main__":
     parser.add_argument("--profile", choices=PROFILES, default="lines4")
     parser.add_argument("--check-only", action="store_true",
                         help="keep pixel, cut and pair checks but skip repeated timing passes")
+    parser.add_argument("--check-visibility", action="store_true",
+                        help="require independent or better reveal error and both regions better than spatial")
     args = parser.parse_args()
     for rotation in (True, False):
         with tempfile.TemporaryDirectory() as tmp:
