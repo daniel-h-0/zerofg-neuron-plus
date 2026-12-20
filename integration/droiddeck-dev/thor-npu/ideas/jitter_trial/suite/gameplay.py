@@ -189,6 +189,9 @@ def summarize_receipts(receipts):
         if len(n[0]) == 12:
             results["neuron"]["fit"] = fit(n[0][0], n[0][7:])
     if p:
+        # Preserve the P2 field names. "real" counts output groups and
+        # "generated" counts their extra slots. Older builds could count
+        # failed endpoints. Neither field measures panel scanout.
         results["output"] = {"samples": len(p), "state": p[0][0], "elapsed_ms": total(p, 1),
                              "real": total(p, 2), "generated": total(p, 3)}
     return results

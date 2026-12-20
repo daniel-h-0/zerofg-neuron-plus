@@ -22,7 +22,8 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
                 ZeroNote("Waiting for DroidDeck to confirm an active game.")
             } else if (ui.live.hasFrames) {
                 for (line in ZeroSummary.lines(ui.live)) Text(line, fontSize = 15.sp, lineHeight = 20.sp)
-                ZeroNote("DroidDeck counts generated frames before display. The screen can skip or repeat them.")
+                if (ui.live.output != null)
+                    ZeroNote("Submitted fps counts frames in complete groups. Each group includes one real frame and any extras. The screen can skip or repeat frames.")
                 if (ui.live.sr?.temporal == true) ZeroNote("Jitter history counts consecutive offsets. It cannot confirm which image reached the screen.")
             } else if (snapshot.session.running) {
                 ZeroNote("No recent Zero samples. Check the game's output size and the selected profile.")

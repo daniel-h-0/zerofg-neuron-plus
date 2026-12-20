@@ -742,18 +742,27 @@ diff --git a/app/src/main/cpp/waylandcomp/src/framegen_bridge.c b/app/src/main/c
      if (g_engine_ok) fge_idle();
  }
  
-@@ -928,6 +1033,11 @@ void vkp_framegen_presented(int generated) {
+@@ -925,6 +1030,20 @@
+     fge_frame_done();
+     vkp_framegen_queue_shown(generated);
+ }
++
++#ifdef DD_ZERO_PRIVATE
++/* Keep P2 separate from the engine's own planning and callback statistics. */
++int vkp_zero_output_route(void) {
++    if (!g_engine_ok || g_engine_kind != VKP_FG_ENGINE_ZEROFG) return 0;
++    const int mode = g_engine_neuron ? FGE_FG_NEURON : FGE_FG_GPU;
++    return fge_neuron_conf_mode() == mode ? mode : 0;
++}
++
++void vkp_zero_output_group(unsigned extras) {
++    if (vkp_zero_output_route())
++        zero_live_output(g_engine_neuron ? 1 + fge_neuron_session_state() : 0, extras);
++}
++#endif
 
  void vkp_framegen_queue_shown(int generated) {
      if (generated < 0) generated = 0;
-+#ifdef DD_ZERO_PRIVATE
-+    if (g_engine_ok && g_engine_kind == VKP_FG_ENGINE_ZEROFG &&
-+        (g_engine_neuron || fge_neuron_conf_mode() == FGE_FG_GPU))
-+        zero_live_output(g_engine_neuron ? 1 + fge_neuron_session_state() : 0, (unsigned)generated);
-+#endif
-     int64_t now = now_ns();
-     if (!g_window_start_ns) { g_window_start_ns = now; g_present_accum = 0; g_source_accum = 0; }
-     g_present_accum += (uint32_t)generated + 1u;
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
 --- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
@@ -1203,12 +1212,35 @@ diff --git a/app/src/main/cpp/waylandcomp/src/vk_present.c b/app/src/main/cpp/wa
 +    vkp_effects_input_begin(cmd, fg);
      blendp_begin_frame();
      stage_linear_dmabufs(cmd, draws, n);
+@@ -3294,6 +3325,9 @@
+     g_vk.EndCommandBuffer(cmd);
+
+     const int presents = 1 + ngen;
++#ifdef DD_ZERO_PRIVATE
++    int accepted = 0;
++#endif
+     int fence_submitted = 0, presented_gen = 0;
+     VkResult pr = VK_SUCCESS;
+     g_vk.ResetFences(g_dev, 1, &g_fence);
 @@ -3320,4 +3351,5 @@
          }
          fence_submitted = last;
 +        if (k == 0) vkp_effects_input_submitted(cmd);
          if (k == 0 && history_staged) {
              vkp_framegen_timing_submitted();
+@@ -3383,6 +3418,12 @@
+         pr = g_vk.QueuePresentKHR(g_queue, &pi);
+         perf_add(&g_perf.present_ns, &g_perf.present_max_ns, &g_perf.presents, perf_now() - t_pres);
+         if (k < ngen) presented_gen++;
++#ifdef DD_ZERO_PRIVATE
++        /* Include the endpoint and every extra. An early present failure
++         * can otherwise disappear behind a later successful result. */
++        if (fg && (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) && ++accepted == presents)
++            vkp_zero_output_group((unsigned)ngen);
++#endif
+         if (pr == VK_ERROR_DEVICE_LOST) {
+             if (history_staged || timing_submitted) vkp_framegen_timing_aborted();
+             if (history_staged) zfg_discard_history_update();
 @@ -3372,4 +3404,5 @@
          return -1;
      }
@@ -1400,3 +1432,126 @@ diff --git a/app/src/main/cpp/waylandcomp/src/vk_present.c b/app/src/main/cpp/wa
 +    g_pending_fold = (struct zero_fold_pass){0};
      vkp_framegen_timing_aborted();
      zfg_discard_history_update();
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_bridge.h b/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
+--- a/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
++++ b/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
+@@ -65,6 +65,11 @@
+ int vkp_framegen_queue_ready(int make_room);
+ int vkp_framegen_queue_out(VkCommandBuffer cmd, VkImage gens[VKP_FG_MAX_GENERATIONS], VkImage *real, int *w, int *h);
+ void vkp_framegen_queue_shown(int generated);
++#ifdef DD_ZERO_PRIVATE
++/* Route zero is ineligible. Report a complete output group only once. */
++__attribute__((visibility("hidden"))) int vkp_zero_output_route(void);
++__attribute__((visibility("hidden"))) void vkp_zero_output_group(unsigned extras);
++#endif
+ void vkp_framegen_queue_drop(void);
+ int vkp_framegen_answer_fd(void);
+
+diff --git a/app/src/main/cpp/waylandcomp/src/sc_layer.c b/app/src/main/cpp/waylandcomp/src/sc_layer.c
+--- a/app/src/main/cpp/waylandcomp/src/sc_layer.c
++++ b/app/src/main/cpp/waylandcomp/src/sc_layer.c
+@@ -214,7 +214,23 @@
+ static int g_game_clipped;
+ static int g_game_queued;
+
+-void sc_layer_begin_scene(void) { g_game_clipped = g_game_queued = 0; }
++#ifdef DD_ZERO_PRIVATE
++/* With no composed real image, the same scene may submit it separately
++ * through AHB or the layer copy. A geometry update has no new buffer. */
++static int g_zero_external = -1;
++static void zero_external_endpoint(void) {
++    if (g_zero_external < 0) return;
++    vkp_zero_output_group((unsigned)g_zero_external);
++    g_zero_external = -1;
++}
++#endif
++
++void sc_layer_begin_scene(void) {
++    g_game_clipped = g_game_queued = 0;
++#ifdef DD_ZERO_PRIVATE
++    g_zero_external = -1;
++#endif
++}
+ int sc_layer_scene_queued(void) { return g_game_queued; }
+ int sc_layer_needs_backdrop(void) { return g_layers[SC_LAYER_GAME].shown || g_game_clipped; }
+
+@@ -1300,6 +1316,9 @@
+     l->cur_t2_in_slot = -1;
+     pthread_mutex_unlock(&g_lock);
+     l->cur_token = token;
++#ifdef DD_ZERO_PRIVATE
++    zero_external_endpoint();
++#endif
+     if (!l->shown) { l->shown = 1; droiddeck_log("layer", "%s: layer shown", l->name); }
+     if (!l->first_logged) l->first_logged = 1;
+     vkp_signal_first_frame();
+@@ -1347,6 +1366,9 @@
+     }
+     if (vkp_blit_images(blits, over_idx >= 0 ? 2 : 1) != 0) return -1;
+     if (present_slot(l, idx, r, color, 0) != 0) return -1;
++#ifdef DD_ZERO_PRIVATE
++    zero_external_endpoint();
++#endif
+     if (color && color->dataspace) droiddeck_color_frame_shown(color, DROIDDECK_HDR_LAYER_COPY, AHB_RGBA8);
+     if (!l->first_logged) {
+         l->first_logged = 1;
+@@ -1440,7 +1462,12 @@
+
+ /* The pictures of queued frames, the oldest first. They go to the display when the GPU has finished them and not before:
+  * one layer with an unfinished buffer can hold up the whole screen. */
+-static struct queued { int idx[VKP_FG_MAX_GENERATIONS + 1], m, r[8], fd; } g_queued[VKP_QUEUE_FRAMES];
++static struct queued {
++    int idx[VKP_FG_MAX_GENERATIONS + 1], m, r[8], fd;
++#ifdef DD_ZERO_PRIVATE
++    int zero_route;
++#endif
++} g_queued[VKP_QUEUE_FRAMES];
+ static int g_queued_n;
+ static int g_queue_w, g_queue_h;
+ /* Presents the display has not reported back yet. Above this a game frame leaves one generated image out, and a game faster
+@@ -1483,7 +1510,14 @@
+     }
+     g_showing_queued = 1;
+     g_group_cut = cut;
+-    show_generated(l, q.idx, q.m, 1, q.r, NULL);
++    const int rc = show_generated(l, q.idx, q.m, 1, q.r, NULL);
++#ifdef DD_ZERO_PRIVATE
++    /* Count the surviving slots only. A delayed group can outlive its engine. */
++    if (rc == 0 && q.zero_route && q.zero_route == vkp_zero_output_route())
++        vkp_zero_output_group((unsigned)q.m);
++#else
++    (void)rc;
++#endif
+     g_group_cut = 0;
+     g_showing_queued = 0;
+ }
+@@ -1984,12 +2018,19 @@
+         memcpy(q->idx, idx, sizeof(idx));
+         memcpy(q->r, r, sizeof(r));
+         q->m = m;
++#ifdef DD_ZERO_PRIVATE
++        q->zero_route = vkp_zero_output_route();
++#endif
+         q->fd = finished;
+         return m;
+     }
+     /* This pass was waited for, and so is everything sent before it. */
+     while (g_queued_n) queued_next(l, 100);
+     if (show_generated(l, idx, m, real != NULL, r, color) != 0) return -1;
++#ifdef DD_ZERO_PRIVATE
++    if (real) vkp_zero_output_group((unsigned)m);
++    else if (!composed) g_zero_external = m;
++#endif
+     if (hf && hf->color && hf->color->dataspace)
+         droiddeck_color_frame_shown(hf->color, deep ? DROIDDECK_HDR_COMPOSED : DROIDDECK_HDR_TONEMAPPED,
+                                     deep ? g_hdr_pool_fmt : AHB_RGBA8);
+@@ -2069,6 +2110,9 @@
+         memcpy(q->idx, idx, sizeof(idx));
+         memcpy(q->r, r, sizeof(r));
+         q->m = use_m;
++#ifdef DD_ZERO_PRIVATE
++        q->zero_route = 0; /* LSFG direct generation */
++#endif
+         q->fd = finished;
+         return 1;
+     }

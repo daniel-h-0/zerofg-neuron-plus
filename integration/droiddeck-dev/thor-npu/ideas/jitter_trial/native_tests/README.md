@@ -423,7 +423,14 @@ and a successful source drain.
 The route tests exercise the real bridge with stub engine calls, including a
 failed configuration followed by retry, a rejected Tier 2 check, and a stopped
 Neuron session with an allocated ring. The extracted engine checks use
-asymmetric GPU and NPU capabilities. Device performance and driver behavior
+asymmetric GPU and NPU capabilities.
+
+The P2 tests use fake Vulkan and SurfaceControl calls. They check both Zero
+engines, failed submissions, queue cuts and a real frame sent separately
+from its extras. A group counts only when the compositor applies all its
+buffer transactions or every Vulkan present returns success or suboptimal.
+Run the [counter test](../suite/droiddeck/test/metrics_test.c) separately
+to check interval and reset behavior. Device performance and display timing
 require separate measurements.
 
 ## Neuron+ sizes

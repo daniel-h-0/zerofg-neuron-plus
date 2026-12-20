@@ -115,9 +115,9 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
             if (coveredMs > 0) {
                 val seconds = coveredMs / 1000.0
                 val partial = if (coveredMs < DURATION_MS - 2_000) "Partial " else ""
-                add("${partial}DroidDeck · ${decimal(sources / seconds)} source → " +
+                add("${partial}DroidDeck · ${decimal(sources / seconds)} groups/s · " +
                     "${decimal((sources + generated) / seconds)} submitted fps over ${decimal(seconds)} s")
-                add("$generated generated for $sources sources")
+                add("$sources real + $generated extra frames")
                 if (inactiveMs > 0) add("Neuron+ was unavailable or starting for ${decimal(inactiveMs / 1000.0)} s")
             }
             upscale?.takeIf { total > 0 }?.let { r ->

@@ -39,6 +39,8 @@ internal data class ZeroLive(
         val fit: Fit? = null,
     )
     enum class Engine { GPU, STOPPED, READY, OPENING, UNAVAILABLE, UNSUPPORTED }
+    /** Each P2 group has one real endpoint. [sources] counts complete groups
+     * and [generated] their extra slots. Neither counts distinct images. */
     data class Output(val engine: Engine, val periodMs: Int, val sources: Int, val generated: Int, val endMs: Long) {
         val neuron get() = engine != Engine.GPU
         val sourceRate get() = (sources * 1000 + periodMs / 2) / periodMs

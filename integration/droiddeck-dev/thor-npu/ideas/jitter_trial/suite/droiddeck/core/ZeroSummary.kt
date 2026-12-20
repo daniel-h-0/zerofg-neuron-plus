@@ -38,7 +38,7 @@ internal object ZeroSummary {
         else -> error("Invalid FG choice")
     }
 
-    /** Reports ownership of the configured engine. Only the live counters prove delivery. */
+    /** Reports ownership of the configured engine. The live counters report work and submissions. */
     fun sessionEngine(actual: ZeroSettings, paused: Boolean, available: Boolean): String? = when {
         actual.fg == "ui" -> null
         !available -> "Off · NPU unavailable"
@@ -190,8 +190,8 @@ internal object ZeroSummary {
                 ZeroLive.Engine.UNAVAILABLE -> "Neuron+ unavailable"
                 ZeroLive.Engine.UNSUPPORTED -> "Neuron+ cannot use this size or format"
             }
-            add("$engine · ${p.sourceRate} source → ${p.outputRate} submitted fps")
-            add("${p.generated} generated for ${p.sources} sources in ${p.periodMs} ms")
+            add("$engine · ${p.sourceRate} groups/s · ${p.outputRate} submitted fps")
+            add("${p.sources} real + ${p.generated} extra frames in ${p.periodMs} ms")
         }
         live.sr?.let { r ->
             val model = listOf("Reconstruction", "Grid Lite", "Grid Full", "NPU SR")[r.route]

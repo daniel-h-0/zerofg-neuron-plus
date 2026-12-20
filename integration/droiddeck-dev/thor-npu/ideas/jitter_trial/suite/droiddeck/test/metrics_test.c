@@ -150,6 +150,39 @@ int main(void) {
         zero_live_job(720, 70, 3, 3, 6, 1280, 720, 0, 1280, 720);
     }
     expect("fg.live", "N2 18000 720 70 2 2 6 6 6000");
+    /* P2 counts complete groups. The reset sample sets time zero and carries no slots. */
+    tick = 19000;
+    zero_live_output(0, 3);
+    tick = 19499;
+    zero_live_output(0, 2);
+    expect("output.live", "P2 1600 2 500 5 5");
+    tick = 19500;
+    zero_live_output(0, 0);
+    expect("output.live", "P2 19500 0 500 2 2");
+    tick = 20000;
+    zero_live_output(0, 1);
+    expect("output.live", "P2 20000 0 500 1 1");
+    tick = 20100;
+    zero_live_output(0, 3);
+    tick = 20200;
+    zero_live_output(2, 3); /* Switching engines drops the partial window. */
+    tick = 20700;
+    zero_live_output(2, 2);
+    expect("output.live", "P2 20700 2 500 1 2");
+    tick = 22200;
+    zero_live_output(2, 0);
+    expect("output.live", "P2 22200 2 1500 1 0");
+    tick = 23701;
+    zero_live_output(2, 3); /* More than 1500 ms starts a new baseline. */
+    tick += 500;
+    zero_live_output(2, 1);
+    expect("output.live", "P2 24201 2 500 1 1");
+    tick = 23000;
+    zero_live_output(2, 3); /* A clock rollback also clears the interval. */
+    tick += 500;
+    zero_live_output(2, 0);
+    expect("output.live", "P2 23500 2 500 1 0");
+
     puts("PASS Zero live counters, expiry, configuration changes and private publication");
     return 0;
 }

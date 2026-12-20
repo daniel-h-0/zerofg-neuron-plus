@@ -22,8 +22,9 @@ the Zero 04 candidate apply to the tested builds and settings only.
    The paired NPU path [shares the DSP](suite/PAIR.md) between HTP
    scaling and HVX generation.
 4. **Submission.** The [pacing controls](suite/PACING.md) can wait for a
-   compositor receipt. Submitted frames include originals and generated
-   frames. A receipt does not tell us when the panel showed the image.
+   compositor receipt. The separate P2 counter reports complete output
+   groups. Each contains a real frame and any extra frames submitted with
+   it. The panel may skip or repeat frames.
 
 Use the [gameplay checklist](suite/droiddeck/TESTING.md) to compare two
 profiles. Record the input and panel sizes, game frame rate, generated

@@ -31,7 +31,7 @@ internal fun ZeroProfilesPage(
         if (running) {
             if (readable) ZeroNote("Changes apply on selection. A newly enabled Vulkan layer needs a game restart.")
             val rates = ui.live.output
-            if (rates != null) ZeroNote("${rates.sourceRate} source → ${rates.outputRate} submitted fps · compositor", true)
+            if (rates != null) ZeroNote("${rates.sourceRate} groups/s · ${rates.outputRate} submitted fps · compositor", true)
         } else {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -56,7 +56,7 @@ internal fun ZeroProfilesPage(
             profile(ZeroPreset.UNCAPPED, "Uncapped")
         }
         ZeroNote("Choose a render percentage the game can sustain. For Neuron+ outside 720p or 1080p, try Fit to NPU under Frames.")
-        ZeroNote("Targets include generated frames. Normal timing buffers one source frame. If generation misses, the real frame still displays.")
+        ZeroNote("Targets include generated frames. Normal timing buffers one source frame. If generation misses, DroidDeck can still submit the real frame.")
     }
     if (settings.same(ZeroPreset.PAIRED_120.settings(settings)) ||
         settings.same(ZeroPreset.LITE_120.settings(settings))) {

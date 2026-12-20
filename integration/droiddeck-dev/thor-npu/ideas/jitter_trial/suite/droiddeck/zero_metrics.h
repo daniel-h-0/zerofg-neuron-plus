@@ -1,8 +1,8 @@
 #pragma once
 /* Each writer runs on its own compositor callback. No frame IDs, package names,
  * filenames or arbitrary strings cross into the UI. A sample is a command
- * recorded (SR), a completed accelerator job (Neuron+) or a DD presentation
- * callback (output). None of these measure display scanout. */
+ * recorded (SR), a completed accelerator job (Neuron+) or a complete output group
+ * submitted by DD. None of these measure display scanout. */
 #include "zero_app_config.h"
 #include <fcntl.h>
 #include <stdint.h>
@@ -141,8 +141,11 @@ static inline void zero_live_job(unsigned height, unsigned mode, unsigned reques
     zero_live_next(&w);
 }
 
-/* 0 GPU, otherwise 1 + fge_neuron_session_state(). Count intervals.
- * The first callback establishes the baseline, it is not a whole interval. */
+/* P2 counts one real endpoint and its extra slots per complete group.
+ * The presenter has applied all buffer transactions or received successful
+ * or suboptimal results for every Vulkan present. The first group after a
+ * reset starts the clock. Each later group closes one interval.
+ * State is 0 for GPU, otherwise 1 + fge_neuron_session_state(). */
 static inline void zero_live_output(int state, unsigned generated) {
     static struct zero_live_window w;
     static int last;
