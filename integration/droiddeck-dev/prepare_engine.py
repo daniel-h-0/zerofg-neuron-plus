@@ -11,12 +11,15 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
-def prepare(output):
+def prepare(output, *, motion=False):
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"choose a new directory: {output}")
     manifest = json.loads((HERE / "EXPORT.json").read_text())
     base = manifest["private_repo_main"]
-    for name in manifest["engine_new_files"]:
+    overlays = list(manifest["engine_new_files"])
+    if motion:
+        overlays.extend(manifest["motion_new_files"])
+    for name in overlays:
         path = Path(name)
         if not path.is_relative_to("bench") or ".." in path.parts or f"thor-npu/zerofg/{name}" not in manifest["files"]:
             raise ValueError(f"unverified overlay: {name}")
@@ -40,7 +43,11 @@ def prepare(output):
         for patch in (stage / "integration/droiddeck/neuron.patch", HERE / "engine-since-zero-02.patch"):
             subprocess.run(["git", "apply", "--no-index", str(patch.resolve())],
                            cwd=stage, env=env, check=True)
-        for name in manifest["engine_new_files"]:
+        if motion:
+            shutil.copy(stage / "bench/resident/worker.cpp", stage / "worker-baseline.cpp")
+            subprocess.run(["git", "apply", "--no-index", str(HERE / "motion.patch")],
+                           cwd=stage, env=env, check=True)
+        for name in overlays:
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(HERE / "thor-npu/zerofg" / name, target)

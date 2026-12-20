@@ -113,6 +113,21 @@ limiters can introduce long gaps.
 - `paired` omits both controls. Missing or out-of-range values disable each
   control. If both are set, the fixed rate overrides the advised rate and
   the queue wait still applies. Avoid an additional external limiter.
+- No profile here sets `queue_next`. With a fixed rate and a queue wait,
+  `queue_next=2` asks a game layer that knows the key to move the receipt
+  check and the cap to the entry of the next present. The DroidDeck panel
+  writes it, with `pace_fps=60` and `queue_us=25000`, for Grid Lite with
+  Neuron+ or ZeroFG GPU generation, jitter on and a source cap of exactly
+  60. It writes it in no other case. The game layer cannot identify a
+  paired route. Never add this key to a paired profile. A game layer that
+  predates the key ignores that line and still applies `queue_us` after
+  each present. Either wait needs a compositor that writes a receipt on
+  the Grid Lite route. The measurements on this page predate the key.
+  A deferred present takes the submitted work and advances the phase before
+  it waits. The previous receipt can arrive during the wait. If another
+  presenter closes a newer frame meanwhile, the older frame is discarded
+  to keep the shared ledger in order. A pass already recorded before the
+  present call may still have the old phase.
 
 ### Feedback protocol
 
@@ -123,6 +138,20 @@ Vulkan submission succeeds, the compositor associates the incoming fold
 with its ticket and replies with the process, frame index, monotonic stamp,
 sequence and suggested period. The delayed display ticket stays separate.
 The receipt says that work was queued. GPU completion is measured later.
+
+Temporal routes without the NPU grid (Grid Lite, Grid Full or no grid)
+have no fold to associate. With a phase lag of zero, each new active source
+gets its own receipt. The compositor writes it after the Vulkan
+submission of the recording that carries that source. A repeated draw
+of the same source gets none. Immediately before writing, it reads
+the ledger again. If the game has published another frame, the stamp or
+process has changed, the record is inactive or more than 100 ms have
+passed, no receipt is written. The game's own deadline then applies.
+These receipts suggest the protocol's shortest period, 16.667 ms. A fixed
+`pace_fps` still sets the rate. Without one, a matching receipt lets the
+game present at up to 60 FPS. Unlike the paired route, these routes
+do not acknowledge an inactive record. This includes the period after
+jitter auto-skip.
 
 The game checks after a successful single-swapchain present. A missing,
 malformed, mismatched or stale receipt gives no rate advice. A recent

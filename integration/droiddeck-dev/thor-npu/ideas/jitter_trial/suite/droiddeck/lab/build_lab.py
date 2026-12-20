@@ -163,6 +163,7 @@ def build():
         for name in ("libc++_shared.so", "libhook_impl.so", "libmain_hook.so"):
             files[SO+name] = publisher.read(SO+name)
             require(standalone.read(SO+name) == files[SO+name], "standalone built for a different base")
+    require(SO+"libQnnHtpPrepare.so" in files, "missing QNN graph preparation library")
     require(SO+"libzerogpucheck.so" in files, "missing Vulkan diagnostic")
     files[WAYLAND] = wayland.read_bytes()
     files[SO+"libzerocheck.so"] = (native/"libzerocheck.so").read_bytes()

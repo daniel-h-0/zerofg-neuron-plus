@@ -36,7 +36,8 @@ if ($spec.directRgba8 -isnot [string] -or $spec.directRgba8 -cne $pin.directRgba
 }
 $src = "$root/dd/app/src/main/cpp/waylandcomp/src"
 foreach ($name in 'grid_weights.h','grid_first_frag.h','grid_hidden_frag.h','grid_head15_comp.h','grid_head20_comp.h',
-                   'jitter_sr_hook.h','jitter_npu_grid.h','zero_timeline.h','jitter_spatial_frag.h','jitter_sequence.h','jitter_shm.h',
+                   'grid_continuous.h','grid_continuous_comp.h',
+                   'jitter_sr_hook.h','jitter_npu_grid.h','zero_timeline.h','jitter_spatial_frag.h','jitter_sequence.h','jitter_verify.h','jitter_shm.h',
                    'jitter_rolling_frag.h','jsr_motion.h','jitter_cam_frag.h','jitter_detail_frag.h',
                    'jitter_motion_frag.h','jitter_sr_frag.h','jitter_scene_frag.h','zero_transport.h') {
     if ((Get-GpuProbeHash "$src/$name") -cne $spec.overlay.$name) {

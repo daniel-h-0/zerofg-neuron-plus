@@ -10,6 +10,8 @@
 #include <time.h>
 
 #define JSR_CONF_PATH "compositor.conf"
+/* The standard private ledger. The older cases keep shm=ledger.bin. */
+#define JSR_SHM_DEFAULT "receipt.bin"
 static _Atomic uint64_t test_time = 1000000000ull;
 static int simulated_time(clockid_t id, struct timespec *ts) {
     if (id != CLOCK_MONOTONIC) return clock_gettime(id, ts);
@@ -32,11 +34,13 @@ static struct zero_fold_pass split;
 static VkFence full;
 static VkEvent hold_resolve;
 static unsigned early_reads, early_logs;
-static VkBuffer readback;
+static VkBuffer readback, patterned;
 static VkDeviceMemory readback_mem;
 static unsigned char *output;
 static struct jsr_img scene;
 static unsigned checks;
+static VkBuffer phase_pixels;
+static VkDeviceSize phase_offset;
 
 #define OK(call) do { VkResult result_=(call); if (result_ != VK_SUCCESS) { \
     fprintf(stderr, "Vulkan error %d at line %d\n", result_, __LINE__); abort(); } } while(0)
@@ -138,7 +142,13 @@ static void record(VkCommandBuffer cmd, int w, int h, int ow, int oh, int value,
     const float v = (float)value / 255.f;
     VkClearColorValue color = {.float32 = {v,v,v,1.f}};
     VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
-    vkCmdClearColorImage(cmd,scene.img,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&color,1,&all);
+    if (phase_pixels || patterned) {
+        assert(!(phase_pixels && patterned));
+        VkBufferImageCopy upload = {.bufferOffset=phase_pixels ? phase_offset : 0,
+            .imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1}, .imageExtent={w,h,1}};
+        vkCmdCopyBufferToImage(cmd,phase_pixels ? phase_pixels : patterned,scene.img,
+                               VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&upload);
+    } else vkCmdClearColorImage(cmd,scene.img,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&color,1,&all);
     int rw=0,rh=0;
     uint64_t prior = g_jsr_frames_run, uses = g_jsr_frames_grid;
     VkImage real=vkp_effects_run(cmd,scene.img,w,h,ow,oh,&rw,&rh);
@@ -163,6 +173,9 @@ static void complete(VkCommandBuffer cmd, uint64_t ticket) {
     pthread_mutex_unlock(&g_npu_mu);
 }
 
+/* Runs between a successful queue submission and the presenter's call. */
+static void (*before_submitted)(void);
+
 static int draw(int w, int h, int ow, int oh, int value, int expected_grid) {
     assert(!split.first);
     record(single,w,h,ow,oh,value,expected_grid,VK_NULL_HANDLE,0);
@@ -170,6 +183,7 @@ static int draw(int w, int h, int ow, int oh, int value, int expected_grid) {
     if (split.tail) {
         int unsettled = 0;
         OK(zero_fold_submit(g_dev,queue,&split,full,&unsettled));
+        vkp_effects_input_submitted(single); /* As vkp_pass_queue_neuron does. */
         assert(unsettled && !jsr_pair_claim(single,&display));
         uint64_t ticket = jsr_pair_claim(split.tail,&display);
         assert(ticket && !jsr_pair_claim(split.tail,&display));
@@ -196,6 +210,8 @@ static int draw(int w, int h, int ow, int oh, int value, int expected_grid) {
         VkSubmitInfo si={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,
             .commandBufferCount=1,.pCommandBuffers=&single};
         OK(vkQueueSubmit(queue,1,&si,VK_NULL_HANDLE));
+        if (before_submitted) before_submitted();
+        vkp_effects_input_submitted(single);
         uint64_t ticket = fg_mode == FGE_FG_NEURON ? jsr_pair_claim(single,&display) : 0;
         OK(vkQueueWaitIdle(queue));
         complete(single,ticket);
@@ -345,6 +361,100 @@ static void test_scene(int grid_supported) {
     g_vk.CmdBlitImage = vkCmdBlitImage;
 }
 
+/* Check the actual shader blocks against the unfused model on both the
+ * packed HTP path and the GPU path, including refreshes after a resize. */
+static void check_projection(int w, int h, int ow, int oh) {
+    assert(g_grid_continuous);
+    double x=(double)w/ow, y=(double)h/oh;
+    for (unsigned m=0;m<2;m++) {
+        float block[72];
+        memcpy(block,g_grid_continuous+m*GRID_UBO_HEAD_BYTES,sizeof(block));
+        const float *a=kGridContinuous[m];
+        for (unsigned i=0;i<72;i++) {
+            double ref=a[i]+(1-fmax(.0625,x*x))*a[i+72]+(1-fmax(.0625,y*y))*a[i+144];
+            assert(fabs(block[i]-ref)<1e-5*(1+fabs(ref)));
+        }
+    }
+}
+
+static void test_continuous(int grid_supported) {
+    assert(!g_hd_cont_pipe);
+    assert(jsr_select_grid_model(128,80,128,80)<0 && jsr_select_grid_model(128,80,160,70)<0);
+    assert(jsr_select_grid_model(128,80,192,120)==GRID_MODEL_15_FULL);
+    assert(jsr_select_grid_model(128,80,256,160)==GRID_MODEL_20_FULL);
+    assert(jsr_select_grid_model(128,80,200,120)==JSR_CONT_FULL);
+    assert(abs(draw(128,80,200,120,75,grid_supported)-75)<=1);
+    assert(!!g_hd_cont_pipe==grid_supported && !!g_grid_fb[0]==grid_supported);
+    assert(g_res_img.w==(grid_supported?200:1));
+    settings("npu","temporal=0");
+    assert(jsr_select_grid_model(1536,864,2048,1152)<0 && jsr_npu_want_side(1536,864,2048,1152)==ZSR_FEATURES);
+    assert(abs(draw(128,80,200,120,75,0)-75)<=1);
+    assert(g_res_img.w==(grid_supported?200:1) && !!g_q8_img.img==grid_supported && !g_grid_fb[0]);
+    if (!grid_supported) return;
+
+    check_projection(128,80,200,120);
+
+    /* Resolve the same nonuniform scene with and without each learned head.
+     * Include irregular edges, a panel larger than 1080p and a one-axis change. */
+    const int sizes[][4]={{1536,864,2048,1152},{1440,810,1920,1080},{131,219,197,327},
+                          {129,81,129,151},{97,67,486,353},{197,109,201,110}};
+    const char *modes[]={"off","lite","full"};
+    for (unsigned k=0;k<sizeof(sizes)/sizeof(sizes[0]);k++) {
+        const int w=sizes[k][0], h=sizes[k][1], ow=sizes[k][2], oh=sizes[k][3];
+        VkDeviceMemory mem;
+        unsigned char *src=host_buffer(w*h*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&patterned,&mem);
+        assert(src);
+        for (int y=0;y<h;y++) for (int x=0;x<w;x++) {
+            unsigned char *p=src+(y*w+x)*4;
+            p[0]=p[1]=p[2]=24+((17*x+31*y+(x*y)%103)%208);
+            p[3]=255;
+        }
+        unsigned char *base=malloc(ow*oh);
+        assert(base);
+        for (int m=0;m<3;m++) {
+            settings(modes[m],"temporal=0");
+            draw(w,h,ow,oh,0,m!=0);
+            int changed=0;
+            for (int i=0;i<ow*oh;i++) {
+                if (!m) base[i]=output[4*i];
+                else changed+=abs(base[i]-output[4*i])>1;
+            }
+            if (m) {
+                check_projection(w,h,ow,oh);
+                assert(g_jsr_grid_cached==(m==1?JSR_CONT_LITE:JSR_CONT_FULL));
+                assert(g_res_img.w==ow && g_res_img.h==oh && g_jsr_hist_w==w && g_jsr_hist_h==h);
+                assert(changed>ow*oh/30);
+            }
+            if (getenv("ZERO_CHECK_GRID")) {
+                char name[128];
+                snprintf(name,sizeof(name),"grid-%d-%d-%d-%d-%s.rgba",w,h,ow,oh,modes[m]);
+                FILE *f=fopen(name,"wb");
+                assert(f && fwrite(output,4,ow*oh,f)==(size_t)(ow*oh) && !fclose(f));
+            }
+        }
+        free(base);
+        vkUnmapMemory(g_dev,mem);
+        vkDestroyBuffer(g_dev,patterned,NULL);
+        vkFreeMemory(g_dev,mem,NULL);
+        patterned=VK_NULL_HANDLE;
+    }
+    /* A repeated temporal source reuses its residual. A head or output
+     * change must not reuse it, even if the source did not advance. */
+    settings("lite","temporal=1");
+    for (int f=0;f<10;f++) {
+        phase(f);
+        assert(abs(draw(128,80,171,107,75,1)-75)<=1);
+    }
+    assert(g_jsr_history.count==8 && g_jsr_grid_cached==JSR_CONT_LITE);
+    assert(abs(draw(128,80,171,107,75,0)-75)<=1);
+    settings("full","temporal=1");
+    assert(abs(draw(128,80,171,107,75,1)-75)<=1);
+    assert(g_jsr_grid_cached==JSR_CONT_FULL);
+    assert(abs(draw(128,80,177,111,75,1)-75)<=1);
+    assert(g_res_img.w==177 && g_res_img.h==111);
+    puts("PASS continuous Grid Lite/Full");
+}
+
 static void run(int grid_supported) {
     assert(!g_grid_ubo_buf && !g_grid_first_pipe && !g_fold_pipe);
     settings("off","temporal=0\ntemporal_detail=1");
@@ -392,8 +502,7 @@ static void run(int grid_supported) {
     draw(128,80,192,120,75,0);
     assert(g_jsr_history.count==1);
     test_scene(grid_supported);
-    draw(128,80,200,120,75,0);
-    assert(g_res_img.w==1 && !g_grid_fb[0]);
+    test_continuous(grid_supported);
     for (int i=0;i<2;i++) {
         settings("npu",i?"temporal=1":"temporal=0");
         const int w=i?960:1280, h=i?540:720;
@@ -443,6 +552,311 @@ static void run(int grid_supported) {
 #define READBACK_COPIES 1
 #endif
 
+/* A queue request on a temporal route without an NPU grid is answered after
+ * the submission that carries the new source, never on a repeat. */
+static struct jitter_shm_state requested;
+
+static void write_ledger(const char *path) {
+    FILE *file = fopen(path,"wb");
+    assert(file && fwrite(&requested,1,sizeof(requested),file)==sizeof(requested) && !fclose(file));
+}
+
+static void request_at(const char *path, uint64_t frame, int width, int height) {
+    const int x[]={-2,6,-6,2}, y[]={-6,-2,2,6};
+    requested.magic = JITTER_SHM_MAGIC;
+    requested.version = JITTER_SHM_VERSION;
+    requested.mode = 2;
+    requested.pattern = 1;
+    requested.game_pid = 83;
+    requested.target_w = width;
+    requested.target_h = height;
+    requested.flags = JITTER_SHM_FLAG_ACTIVE;
+    requested.pad0 = JITTER_QUEUE_REQUEST;
+    requested.head_frame_idx = frame;
+    requested.seq_begin = requested.seq_end = 2*(uint32_t)(frame+1);
+    requested.slots[frame % JITTER_SHM_RING] = (struct jitter_shm_slot){frame, test_time, frame%4,
+        4, x[frame%4], y[frame%4], 1, 80};
+    write_ledger(path);
+}
+
+static void request_next(void) {
+    request_at(JSR_SHM_DEFAULT,requested.head_frame_idx+1,128,80);
+}
+
+static long ledger_size(const char *path) {
+    struct stat st;
+    return stat(path,&st) ? -1 : (long)st.st_size;
+}
+
+/* Checked through the producer's own predicate for its last present. */
+static unsigned receipts_written, receipts_withheld;
+static int receipt_written(void) {
+    const long size = ledger_size(JSR_SHM_DEFAULT);
+    assert(size == (long)sizeof(struct jitter_shm_state) ||
+           size == (long)(sizeof(struct jitter_shm_state) + sizeof(struct jitter_queue_ack)));
+    if (size == (long)sizeof(struct jitter_shm_state)) { ++receipts_withheld; return 0; }
+    ++receipts_written;
+    struct jitter_queue_ack got;
+    FILE *file = fopen(JSR_SHM_DEFAULT,"rb");
+    assert(file && !fseek(file,sizeof(struct jitter_shm_state),SEEK_SET) &&
+           fread(&got,1,sizeof(got),file)==sizeof(got) && !fclose(file));
+    const uint64_t head = requested.head_frame_idx;
+    const struct jitter_queue_ack want = {requested.slots[head % JITTER_SHM_RING].timestamp_ns, head,
+        requested.game_pid, requested.seq_begin, 0, requested.seq_end};
+    assert(jitter_queue_state(want,got) == 1 && got.interval_us == 16667);
+    return 1;
+}
+
+static int receipt_draw(void (*hook)(void), int expected_grid) {
+    before_submitted = hook;
+    draw(128,80,192,120,75,expected_grid);
+    before_submitted = NULL;
+    return receipt_written();
+}
+
+static void supersede(void) { request_next(); }
+static void expire(void) { test_time += 100000000; }
+static void other_process(void) { ++requested.game_pid; write_ledger(JSR_SHM_DEFAULT); }
+static void deactivate(void) { requested.flags = 0; write_ledger(JSR_SHM_DEFAULT); }
+static void rerecord(void) { vkp_effects_input_begin(single,0); }
+static void other_command(void) {
+    vkp_effects_input_submitted((VkCommandBuffer)(uintptr_t)0x123);
+    assert(!receipt_written());
+}
+static void none_offered(void) {
+    assert(!g_jsr_submit.receipt.seq);
+    assert(ledger_size(JSR_SHM_DEFAULT) == (long)sizeof(struct jitter_shm_state));
+}
+
+/* Exercise the actual file exchange with a simulated worker and clock. */
+static void test_feedback_receipt(void) {
+    for (int i = 0; i < 5; ++i) {
+        test_time += 25000000;
+        request_at(JSR_SHM_DEFAULT,500+i,1280,720);
+        if (i != 3) requested.flags |= JITTER_SHM_FLAG_FEEDBACK;
+        if (i == 4) requested.game_pid++;
+        write_ledger(JSR_SHM_DEFAULT);
+        jsr_submit_begin(single);
+        jsr_submit_record(single,&requested,JSR_ADVANCE,requested.head_frame_idx);
+        assert(!jsr_feedback_arm(single));
+        g_jsr_submit.eligible = 1;
+        assert(!jsr_feedback_arm((VkCommandBuffer)(uintptr_t)0x123));
+        assert(jsr_feedback_arm(single));
+        jsr_feedback_ready(test_time-12000000,test_time);
+        vkp_effects_input_submitted(single);
+        FILE *file = fopen(JSR_SHM_DEFAULT,"rb");
+        struct jitter_queue_ack got;
+        assert(file && !fseek(file,sizeof(requested),SEEK_SET) &&
+            fread(&got,1,sizeof(got),file)==sizeof(got) && !fclose(file));
+        assert(got.seq == requested.seq_begin && got.game_pid == requested.game_pid);
+        assert(got.interval_us == (i == 3 ? 16667 : (i == 0 || i == 4) ? 25000 : 25750));
+        assert(!jsr_feedback_arm(single));
+    }
+}
+
+static int feedback_armed;
+static void simulate_lite_worker(void) {
+    if (jsr_feedback_arm(single)) {
+        ++feedback_armed;
+        jsr_feedback_ready(test_time-12000000,test_time);
+    }
+}
+
+static void test_lite_path(void) {
+    /* Let the real 720p Grid Lite recording decide when it can arm. */
+    feedback_armed = 0;
+    fg_mode = FGE_FG_NEURON;
+    before_submitted = simulate_lite_worker;
+    for (int i = 0; i < 10; ++i) {
+        request_at(JSR_SHM_DEFAULT,600+i,1280,720);
+        requested.flags |= JITTER_SHM_FLAG_FEEDBACK;
+        write_ledger(JSR_SHM_DEFAULT);
+        draw(1280,720,1920,1080,75,1);
+    }
+    before_submitted = NULL;
+    fg_mode = FGE_FG_OFF;
+    assert(feedback_armed >= 2);
+    FILE *file = fopen(JSR_SHM_DEFAULT,"rb");
+    struct jitter_queue_ack got;
+    assert(file && !fseek(file,sizeof(requested),SEEK_SET) &&
+        fread(&got,1,sizeof(got),file)==sizeof(got) && !fclose(file));
+    assert(got.seq == requested.seq_begin && got.interval_us == 25750);
+    printf("PASS adaptive Lite receipts armed=%d\n", feedback_armed);
+}
+
+static void test_submit_receipt(int grid_supported) {
+    fg_mode = FGE_FG_OFF;
+    settings("off","shm=" JSR_SHM_DEFAULT);
+    test_feedback_receipt();
+    request_at(JSR_SHM_DEFAULT,300,128,80);
+    assert(receipt_draw(NULL,0) && g_jsr_history.count==1);      /* restart */
+    request_next();
+    assert(receipt_draw(NULL,0) && g_jsr_history.count==2);      /* advance */
+    write_ledger(JSR_SHM_DEFAULT);
+    assert(!receipt_draw(NULL,0) && g_jsr_history.count==2);     /* repeat */
+    request_next();
+    assert(!receipt_draw(supersede,0));
+    request_next();
+    assert(!receipt_draw(expire,0));
+    request_next();
+    assert(!receipt_draw(other_process,0));
+    request_next();
+    assert(!receipt_draw(deactivate,0));
+    request_next();
+    assert(!receipt_draw(rerecord,0));
+    request_next();
+    assert(receipt_draw(other_command,0));
+    /* One receipt per submission. */
+    write_ledger(JSR_SHM_DEFAULT);
+    vkp_effects_input_submitted(single);
+    assert(!receipt_written());
+    request_next();
+    requested.flags = 0;
+    write_ledger(JSR_SHM_DEFAULT);
+    assert(!receipt_draw(none_offered,0) && !g_jsr_history.count); /* inactive ledger */
+    request_next();
+    requested.pad0 = 0;
+    write_ledger(JSR_SHM_DEFAULT);
+    assert(!receipt_draw(none_offered,0) && g_jsr_history.count);  /* no request */
+    request_next();
+    assert(receipt_draw(NULL,0));
+
+    /* Only the recording armed by vkp_effects_input_begin can carry one. */
+    request_next();
+    jsr_submit_begin((VkCommandBuffer)(uintptr_t)0x456);
+    jsr_submit_record(single,&requested,JSR_ADVANCE,requested.head_frame_idx);
+    assert(!g_jsr_submit.receipt.seq);
+    vkp_effects_input_submitted((VkCommandBuffer)(uintptr_t)0x456);
+    assert(!receipt_written());
+
+    settings("off","shm=" JSR_SHM_DEFAULT "\nphase_lag=1");
+    /* Below the lag the ring lookup falls back to the head itself. */
+    request_at(JSR_SHM_DEFAULT,0,128,80);
+    assert(!receipt_draw(none_offered,0) && g_jsr_history.count==1);
+    for (int i=0;i<3;i++) {
+        request_next();
+        assert(!receipt_draw(none_offered,0) && g_jsr_history.count);
+    }
+    settings("off","shm=" JSR_SHM_DEFAULT "\ntemporal=0");
+    request_next();
+    assert(!receipt_draw(none_offered,0));
+
+    /* Another ledger path never writes the standard one, or its own. */
+    settings("off","");
+    for (int i=0;i<2;i++) {
+        request_next();
+        request_at("ledger.bin",requested.head_frame_idx,128,80);
+        assert(!receipt_draw(none_offered,0) && g_jsr_history.count);
+        assert(ledger_size("ledger.bin") == (long)sizeof(struct jitter_shm_state));
+    }
+
+    /* Grid Lite and Full temporal routes. */
+    settings("lite","shm=" JSR_SHM_DEFAULT);
+    for (int i=0;i<3;i++) {
+        request_next();
+        assert(receipt_draw(NULL,grid_supported));
+    }
+    if (grid_supported) test_lite_path();
+    settings("full","shm=" JSR_SHM_DEFAULT);
+    request_next();
+    assert(receipt_draw(NULL,grid_supported));
+
+    /* The NPU grid never offers one: with GPU generation no receipt at all. */
+    settings("npu","shm=" JSR_SHM_DEFAULT "\ntemporal=1");
+    fg_mode = FGE_FG_GPU;
+    for (int i=0;i<3;i++) {
+        request_at(JSR_SHM_DEFAULT,requested.head_frame_idx+1,960,540);
+        before_submitted = none_offered;
+        draw(960,540,1920,1080,40,0);
+        before_submitted = NULL;
+        assert(!receipt_written() && g_jsr_history.count==(uint32_t)i+1);
+    }
+    /* Paired: only the claim of the incoming fold writes, with its budget. */
+    fg_mode = FGE_FG_NEURON;
+    can_pair = 1;
+    settings("npu","shm=" JSR_SHM_DEFAULT "\ntemporal=1\nearly_fold=0");
+    unsigned paired = 0;
+    for (int i=0;i<4;i++) {
+        request_at(JSR_SHM_DEFAULT,requested.head_frame_idx+1,960,540);
+        before_submitted = none_offered;
+        draw(960,540,1920,1080,40,0);
+        before_submitted = NULL;
+        if (ledger_size(JSR_SHM_DEFAULT) == (long)sizeof(struct jitter_shm_state)) continue;
+        struct jitter_queue_ack got;
+        FILE *file = fopen(JSR_SHM_DEFAULT,"rb");
+        assert(file && !fseek(file,sizeof(struct jitter_shm_state),SEEK_SET) &&
+               fread(&got,1,sizeof(got),file)==sizeof(got) && !fclose(file));
+        const uint64_t head = requested.head_frame_idx;
+        const struct jitter_queue_ack want = {requested.slots[head % JITTER_SHM_RING].timestamp_ns, head,
+            requested.game_pid, requested.seq_begin, 0, requested.seq_end};
+        /* The paired budget starts at 20.833 ms for a new process, then adapts. */
+        assert(jitter_queue_state(want,got) == 1 && (paired || got.interval_us == 20833));
+        ++paired;
+    }
+    assert(paired);
+    printf("PASS paired receipts unchanged=%u\n",paired);
+    fg_mode = FGE_FG_OFF;
+    settings("off","temporal=0");
+    draw(128,80,192,120,75,0);
+    assert(!g_npu_thr_alive);
+}
+
+/* The ledger and camera have different clocks. Present the same four
+ * textured pictures with each possible starting rotation. Check the actual
+ * sampling constants, including all historical taps, after GPU readback. */
+static const int jitter[4][2] = {{-2,-6},{6,-2},{-6,2},{2,6}};
+static unsigned sample_phase, aligned;
+static void VKAPI_CALL trace_phase(VkCommandBuffer cmd, VkPipelineLayout layout,
+        VkShaderStageFlags stages, uint32_t offset, uint32_t size, const void *data) {
+    if (layout == g_jsr_pl) {
+        const struct pc_jsr *pc = data;
+        assert(!offset && size == sizeof(*pc));
+        if (pc->gates[3]) {
+            assert(g_verify.verdict == JSR_VERIFY_PASS);
+            const float *taps[] = {pc->j0,pc->j1,pc->j2,pc->j3};
+            for (unsigned n=0;n<4;n++)
+                for (int axis=0;axis<2;axis++)
+                    assert(taps[n][axis] == jitter[(sample_phase+4-n)%4][axis]/16.f);
+            ++aligned;
+        }
+    }
+    trace_motion(cmd,layout,stages,offset,size,data);
+}
+
+static void test_visible_phase(void) {
+    enum { W=256, H=160, bytes=W*H*4 };
+    VkDeviceMemory mem;
+    uint8_t *pixels=host_buffer(4*bytes,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&phase_pixels,&mem);
+    assert(pixels);
+    for (int p=0;p<4;p++) for (int y=0;y<H;y++) for (int x=0;x<W;x++) {
+        double u=x-jitter[p][0]/16., v=y-jitter[p][1]/16.;
+        int value=(int)lround(128.+52.*sin(.65*u+.42*v)+47.*sin(.31*u-.77*v));
+        uint8_t *q=pixels+p*bytes+4*(y*W+x);
+        q[0]=q[1]=q[2]=(uint8_t)value;
+        q[3]=255;
+    }
+    g_vk.CmdPushConstants = trace_phase;
+    for (unsigned rotation=0;rotation<4;rotation++) {
+        settings("off","temporal=0");
+        settings("off","temporal=1\nverify_jitter=2\nauto_skip_taa=1");
+        unsigned prior=aligned;
+        for (int i=0;i<58;i++) {
+            phase_at(i,W,H);
+            sample_phase=(i+rotation)%4;
+            phase_offset=sample_phase*bytes;
+            draw(W,H,384,240,0,0);
+            assert(g_verify.verdict != JSR_VERIFY_SKIP);
+        }
+        assert(g_verify.rotation==(int)rotation && aligned>prior);
+        printf("PASS visible phase rotation=%u verified draws=%u\n",rotation,aligned-prior);
+    }
+    g_vk.CmdPushConstants = trace_motion;
+    vkUnmapMemory(g_dev,mem);
+    vkDestroyBuffer(g_dev,phase_pixels,NULL);
+    vkFreeMemory(g_dev,mem,NULL);
+    phase_pixels=VK_NULL_HANDLE;
+}
+
 static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported) {
     VkPhysicalDeviceFeatures2 f={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     f.features.shaderStorageImageExtendedFormats = grid_supported;
@@ -477,7 +891,7 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     VkEventCreateInfo ei={.sType=VK_STRUCTURE_TYPE_EVENT_CREATE_INFO};
     OK(vkCreateFence(dev,&fi,NULL,&full));
     OK(vkCreateEvent(dev,&ei,NULL,&hold_resolve));
-    output=host_buffer(READBACK_COPIES*1920*1080*4,VK_BUFFER_USAGE_TRANSFER_DST_BIT,&readback,&readback_mem);
+    output=host_buffer(READBACK_COPIES*2048*1152*4,VK_BUFFER_USAGE_TRANSFER_DST_BIT,&readback,&readback_mem);
     assert(output);
     g_vk.CmdPushConstants = trace_motion;
     run(grid_supported);
@@ -486,6 +900,8 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
 #if defined(ZERO_HTP_DIRECT_R8) && ZERO_HTP_DIRECT_R8
     run_cells(pool,grid_supported);
 #endif
+    test_submit_receipt(grid_supported);
+    if (grid_supported) test_visible_phase();
     jsr_img_destroy(&scene);
     vkUnmapMemory(dev,readback_mem);
     vkDestroyBuffer(dev,readback,NULL);
@@ -519,5 +935,6 @@ int main(void) {
     session(instance,pd,0);
     vkDestroyInstance(instance,NULL);
     printf("PASS early folds read behind blocked resolves=%u\n",early_reads);
+    printf("PASS submission receipts written=%u withheld=%u\n",receipts_written,receipts_withheld);
     printf("PASS effects_chain frames=%u devices=2\n",checks);
 }

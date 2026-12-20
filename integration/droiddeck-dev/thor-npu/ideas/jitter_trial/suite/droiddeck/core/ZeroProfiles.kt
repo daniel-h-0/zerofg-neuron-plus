@@ -64,6 +64,7 @@ internal data class ZeroSnapshot(
 internal object ZeroEnvironment {
     private const val name = "VK_LAYER_THOR_jitter_trial"
     private const val config = "JITTER_TRIAL_CONFIG"
+    private const val output = "JITTER_TRIAL_LOG"
     private const val paths = "VK_ADD_LAYER_PATH"
     private const val explicit = "VK_LAYER_PATH"
     private const val layers = "VK_LOADER_LAYERS_ENABLE"
@@ -87,16 +88,29 @@ internal object ZeroEnvironment {
         return app.takeIf { it in 1uL..0xffffffffuL }?.toString()
     }
 
-    private fun files(directory: String) = mapOf(
+    /**
+     * The layer only appends to this file. Whoever publishes the environment with the log on
+     * removes it once it is longer than [LOG_LIMIT], so it can hold several launches.
+     */
+    const val LOG_FILE = "jitter-trial.log"
+    const val LOG_LIMIT = 1L shl 20
+
+    private fun files(directory: String, log: Boolean = false) = mapOf(
         config to "$directory/jitter-trial.conf",
-        "JITTER_TRIAL_LOG" to "/dev/null",
+        output to if (log) "$directory/$LOG_FILE" else "/dev/null",
         "JITTER_TRIAL_SHM" to "$directory/jitter-state.bin",
         "JITTER_TRIAL_AUTOSKIP" to "$directory/auto-skip.state",
     )
 
     private fun clean(base: Map<String, String?>, previous: List<String>): Map<String, String?> {
-        val old = previous.firstOrNull { base[config] == "$it/jitter-trial.conf" } ?: return base
-        val out = base.toMutableMap()
+        // A file inside an earlier directory is ours, even after that install's config entry is gone.
+        val left = files("").keys.filter { key ->
+            val value = base[key]
+            value != null && "/../" !in "$value/" && previous.any { value.startsWith("$it/") }
+        }
+        val old = previous.firstOrNull { base[config] == "$it/jitter-trial.conf" }
+            ?: return if (left.isEmpty()) base else base - left
+        val out = (base - left).toMutableMap()
         fun remove(key: String, item: String, separator: String) {
             val tokens = out[key]?.split(separator) ?: return
             if (item !in tokens) return
@@ -114,18 +128,25 @@ internal object ZeroEnvironment {
      * The guest overlays games[id] on shared, including nulls. For a list override,
      * prepend only Zero to that game's value. A null clears all inherited entries.
      * Preserve the original maps on conflicts so stock launch remains possible.
+     * With log, the layer writes to LOG_FILE in directory instead of /dev/null.
      */
     fun merge(shared: Map<String, String?>, games: Map<String, Map<String, String?>>,
               directory: String, attach: Boolean, previous: List<String> = emptyList(),
-              game: String? = null): Merged {
+              game: String? = null, log: Boolean = false): Merged {
         val sharedBase = clean(shared, previous)
         val gameBase = games.mapValues { (id, values) ->
             if (game == null || id == game) clean(values, previous) else values
         }
         val base = Merged(sharedBase, gameBase)
         if (!attach) return base
-        val owned = files(directory)
-        fun add(input: Map<String, String?>, global: Boolean): Map<String, String?>? {
+        val owned = files(directory, log)
+        // The log has two values of ours in this directory. The one for the other position of
+        // the switch, beside this directory's config entry, is an earlier launch of this
+        // install. clean() cannot remove it when the caller does not list this directory.
+        val other = files(directory, !log).getValue(output)
+        fun add(given: Map<String, String?>, global: Boolean): Map<String, String?>? {
+            val input = if (given[config] == owned[config] && given[output] == other)
+                given + (output to owned[output]) else given
             if (owned.any { (k, v) -> k in input && input[k] != v }) return null
             if (input[disable]?.split(',')?.any { it.trim() in blocked } == true)
                 return null

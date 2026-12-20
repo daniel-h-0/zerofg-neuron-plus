@@ -1,0 +1,51 @@
+#version 450
+
+// Evaluate the learned luma correction at the actual destination pixel center.
+// Each corner's contribution vanishes continuously when it leaves the footprint.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(push_constant) uniform PC { ivec2 in_size; ivec2 out_size; } pc;
+layout(set = 0, binding = 0) uniform sampler2D u_f0;
+layout(set = 0, binding = 1) uniform sampler2D u_f1;
+layout(set = 0, binding = 2, r8) writeonly uniform image2D u_res;
+layout(set = 1, binding = 0) uniform GridHeadUBO {
+    vec4 w[18]; // y moment, x moment, channel bank. Footprint folded at resize.
+} head;
+
+float column(vec4 a, vec4 b, float f, int i) {
+    float t = f*(1.-f);
+    return dot(mix(a,b,f), head.w[i])
+         + t*(dot(a-b, head.w[i+6]) + dot(mix(b,a,f), head.w[i+12]));
+}
+
+// Two adjacent RGBA8 texels per pixel hold the HTP's final eight activations.
+// Encoding is GRID_ACT1 in the generated grid_q8.h.
+layout(constant_id = 0) const bool packed_q8 = false;
+vec4 feature(sampler2D tex, ivec2 p, int bank) {
+    if (packed_q8)
+        return (texelFetch(tex, ivec2(2*p.x+bank,p.y), 0)*255.-33.)*4.448991488e-03;
+    return texelFetch(tex, p, 0);
+}
+
+float predict(sampler2D features, int bank, ivec2 lo, ivec2 hi, vec2 f) {
+    vec4 a = feature(features, lo, bank);
+    vec4 b = feature(features, ivec2(hi.x,lo.y), bank);
+    vec4 c = feature(features, ivec2(lo.x,hi.y), bank);
+    vec4 d = feature(features, hi, bank);
+    float t = f.x*(1.-f.x);
+    return column(mix(a,b,f.x), mix(c,d,f.x), f.y, bank)
+         + t*(column(a-b, c-d, f.y, bank+2)
+         + column(mix(b,a,f.x), mix(d,c,f.x), f.y, bank+4));
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, pc.out_size))) return;
+    vec2 q = vec2(pc.in_size)/vec2(pc.out_size);
+    vec2 p = (vec2(pixel)+.5)*q-.5;
+    ivec2 base = ivec2(floor(p));
+    ivec2 lo = clamp(base, ivec2(0), pc.in_size-1);
+    ivec2 hi = clamp(base+1, ivec2(0), pc.in_size-1);
+    float delta = predict(u_f0, 0, lo, hi, fract(p))
+                + predict(u_f1, 1, lo, hi, fract(p));
+    imageStore(u_res, pixel, vec4(clamp(128./255. + delta*(127./(255.*.46)), 0., 1.)));
+}

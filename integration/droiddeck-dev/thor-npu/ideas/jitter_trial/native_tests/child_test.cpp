@@ -58,16 +58,17 @@ int worker(int argc, char **argv) {
                              : (sr ? ";/vendor/dsp/cdsp;" : "/1080;/vendor/dsp/cdsp;");
     assert(strstr(dsp, suffix));
     char request = 0;
-    assert(recv(fd, &request, 1, 0) == 1 && request == '?');
+    assert(recv(fd, &request, 1, 0) == 1 && (request == '?' || request == 'S'));
+    assert(bool(getenv("ZERO_SR_REPORT")) == (request == 'S'));
     const pid_t id = getpid();
     assert(send(fd, &id, sizeof(id), MSG_NOSIGNAL) == sizeof(id));
     close(fd);
     return 0;
 }
 
-pid_t query(int fd) {
+pid_t query(int fd, bool report = false) {
     assert(fd >= 0 && fcntl(fd, F_GETFD) == FD_CLOEXEC);
-    assert(send(fd, "?", 1, MSG_NOSIGNAL) == 1);
+    assert(send(fd, report ? "S" : "?", 1, MSG_NOSIGNAL) == 1);
     pid_t pid = 0;
     assert(recv(fd, &pid, sizeof(pid), 0) == sizeof(pid) && pid > 0);
     close(fd);
@@ -106,7 +107,7 @@ int main(int argc, char **argv) {
     for (int height : {0, 720, 1080}) {
         pid_t pid = -1;
         const int fd = zero_spawn(height, &pid);
-        assert(pid > 0 && query(fd) == pid);
+        assert(pid > 0 && query(fd, height == 0) == pid);
         int status;
         assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status));
         pid = query(zero_spawn(height, nullptr));

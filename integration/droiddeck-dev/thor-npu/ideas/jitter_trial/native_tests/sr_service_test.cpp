@@ -87,9 +87,20 @@ static void packets() {
 
 int main() {
     for (uint32_t side : {3, 4}) {
+        assert(run_idle_ms(true, side) == 20000);
         layouts(side);
         tensors(1080 / side, 1920 / side, 4);
         tensors(1080 / side, 1920 / side, side * side);
     }
+    assert(run_idle_ms(true, ZSR_FEATURES) == 90000);
+    assert(run_idle_ms(false, ZSR_FEATURES) == 20000);
+    ZsrNet n;
+    n.side = ZSR_FEATURES;
+    n.in_w = 1535;
+    n.in_h = 863;
+    auto align4k = [](size_t bytes) { return ((bytes + 4095) / 4096) * 4096; };
+    net_layout(n, true);
+    assert(!n.lin_out_off && n.raw_out_off == align4k(1535 * 863));
+    assert(n.mem_size == n.raw_out_off + align4k(1535 * 863 * 8));
     packets();
 }

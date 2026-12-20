@@ -40,6 +40,19 @@ is a ceiling. Paired SR uses one extra source frame. For heavier games try
 **Paired 40** or **Adaptive**. Start at ×2. Treat higher factors, other
 Neuron modes and Grid Full as experiments.
 
+**Development source only (after Zero 02).** One cap changes more than the rate. With Grid Lite, Neuron+ or ZeroFG GPU
+generation, jitter on and the source cap at exactly 60, the app also writes
+`queue_us=25000` and `queue_next=2` for the game layer. **Lite + N+ with
+a 60 FPS cap** is such a run. What the two lines do depends on the rest of
+the build. They ask the layer to wait up to 25 ms for the compositor's
+receipt of the previous frame. A layer that knows `queue_next` applies
+that wait and the cap on entry to the next frame. A layer that predates it
+ignores the line and keeps both after the present. Either wait needs a
+compositor that writes a receipt on the Grid Lite route. The panel has no
+switch for this and the copied report lists saved settings only, so name
+the cap and the build with the result. Other caps, other routes and every
+paired preset are written as before.
+
 **Status** separates the game's Vulkan activity, the compositor's last
 30 new inputs, and a completed Neuron+ pair. A lock means the phase was
 matched. Check HTP coverage, too. A missed NPU frame never selects GPU
@@ -65,5 +78,5 @@ details, full logs or saves.
 
 The v73 workers target Android 13 or newer. The test build includes
 DroidDeck and the required runtime components. See the bundled
-`assets/zero/COPYING`, `LICENSE.pdf` and `NOTICE.txt` for notices.
+`assets/zero/COPYING` and `NOTICE.txt` for notices.
 Keep this build within the private test group.

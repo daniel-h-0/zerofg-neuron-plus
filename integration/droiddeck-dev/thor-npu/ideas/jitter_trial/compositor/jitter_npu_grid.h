@@ -1,9 +1,9 @@
 /*
- * jitter_npu_grid.h â€” Asynchronous Hexagon HTP ZeroSR15/ZeroSR20 spatial residual lane
+ * Asynchronous Hexagon HTP features or fixed ZeroSR15/ZeroSR20 cells
  * (`grid=npu`) feeding an R8 image or a direct R8 texel buffer.
  *
  * The GPU folds BT.709 luma into two host-visible buffers. The SR thread
- * reads a buffer after GPU completion and publishes the R8 correction
+ * reads a buffer after GPU completion and publishes features or a correction
  * through a staging VkBuffer. Missing and late jobs leave the correction
  * disabled. Qualcomm libraries are loaded only in the worker process.
  */
@@ -19,6 +19,7 @@
 
 struct pc_luma_fold {
     int32_t in_size[2];
+    int32_t linear_luma;
 };
 
 static VkDescriptorSetLayout g_fold_dsl = VK_NULL_HANDLE;
@@ -215,9 +216,7 @@ void jsr_pair_complete(uint64_t ticket, int success, uint64_t period_ns) {
 }
 
 static int jsr_npu_want_side(int iw, int ih, int ow, int oh) {
-    if (iw == 1280 && ih == 720 && ow == 1920 && oh == 1080) return 3;
-    if (iw == 960 && ih == 540 && ow == 1920 && oh == 1080) return 4;
-    return 0;
+    return (int)zsr_side(iw, ih, ow, oh);
 }
 
 /* The thread and its connection are scoped to one set of buffers. Geometry
@@ -261,7 +260,8 @@ static void *jsr_npu_worker_main(void *arg) {
         int out_wr = 1 - g_npu_out_ready_idx;
         uint8_t *dst_out = g_npu_out_ptr[out_wr];
         size_t in_bytes = (size_t)iw * (size_t)ih;
-        size_t out_bytes = (size_t)ow * (size_t)oh;
+        size_t out_bytes = jsr_npu_want_side(iw,ih,ow,oh) == ZSR_FEATURES ?
+            in_bytes * 8 : (size_t)ow * (size_t)oh;
         int slot = g_npu_req_slot;
         uint64_t ticket = g_npu_req_source, timestamp = g_npu_req_ns;
         const uint8_t *input = g_npu_in_ptr[slot];
@@ -326,7 +326,8 @@ static void *jsr_npu_worker_main(void *arg) {
                 if (g_r8.active) memcpy(dst_out, cells, out_bytes);
                 else
 #endif
-                if (side == 3) unfold_zsr15(cells, ih/2, iw/2, dst_out);
+                if (side == ZSR_FEATURES) memcpy(dst_out, cells, out_bytes);
+                else if (side == 3) unfold_zsr15(cells, ih/2, iw/2, dst_out);
                 else unfold_zsr20(cells, ih/2, iw/2, dst_out);
             } else if (dst_out) {
                 memcpy(dst_out, zsr_npu_out_ptr(cli), out_bytes);
@@ -477,9 +478,11 @@ static int jsr_npu_buffers_ensure(int iw, int ih, int ow, int oh, int paired) {
         ? (PFN_vkInvalidateMappedMemoryRanges)g_vk.GetDeviceProcAddr(g_dev, "vkInvalidateMappedMemoryRanges")
         : NULL;
     VkDeviceSize in_sz = (VkDeviceSize)iw * (VkDeviceSize)ih;
-    VkDeviceSize out_sz = (VkDeviceSize)ow * (VkDeviceSize)oh;
+    const int features = jsr_npu_want_side(iw,ih,ow,oh) == ZSR_FEATURES;
+    VkDeviceSize out_sz = features ? in_sz * 8 : (VkDeviceSize)ow * (VkDeviceSize)oh;
+    if (features) in_sz = (in_sz + 3) & ~(VkDeviceSize)3;
 #if JSR_DIRECT_R8
-    int texel = jsr_r8_supported(out_sz);
+    int texel = !features && jsr_r8_supported(out_sz);
 retry_output:
 #endif
     for (int i = 0; i < 2; i++) {
@@ -532,6 +535,7 @@ retry_output:
 /* The two direct presenters wait for their own fence. A failed or aborted
  * recording must never launch a readback when its handle is reused. */
 void vkp_effects_input_begin(VkCommandBuffer cmd, int generating) {
+    jsr_submit_begin(cmd);
     if (g_npu_command) {
         jsr_npu_discontinuity();
         g_jsr_reset_pending = 1;
@@ -637,6 +641,7 @@ static int jsr_npu_step(VkCommandBuffer *recording, int head, int iw, int ih, in
     const int mode = fge_neuron_conf_mode();
     const int paired = mode == FGE_FG_NEURON;
     if (!want_side || !g_fold_pipe || vkp_completion_unknown() ||
+        (want_side == ZSR_FEATURES && (!g_q8_img.img || !g_hd_q8_pipe)) ||
         (paired && !vkp_pass_can_queue()) ||
         (!paired && (g_npu_direct != cmd || (g_npu_direct_fg && mode == FGE_FG_UI &&
             (vkp_framegen_lsfg_npu() || vkp_framegen_queues()))))) {
@@ -652,7 +657,9 @@ static int jsr_npu_step(VkCommandBuffer *recording, int head, int iw, int ih, in
         return 0;
     }
 
-    const int timing = jsr_source_mode(paired, cmd);
+    /* Same-source timeline slots hold 1080p residuals only. Keep feature
+     * transport on the ordinary fence-qualified one-frame path. */
+    const int timing = want_side == ZSR_FEATURES ? 0 : jsr_source_mode(paired, cmd);
     const int same = timing != 0;
     if (timing == 2) jsr_source_ensure();
     if (same != g_npu_same) {
@@ -678,12 +685,12 @@ static int jsr_npu_step(VkCommandBuffer *recording, int head, int iw, int ih, in
         pthread_mutex_unlock(&g_npu_mu);
         if (busy) goto select_output;
         g_npu_recorded = g_npu_source;
-        struct pc_luma_fold pcf = {{iw, ih}};
+        struct pc_luma_fold pcf = {{iw, ih}, want_side == ZSR_FEATURES};
         g_vk.CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_fold_pipe);
         g_vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, g_fold_pl, 0, 1, &g_fold_ds[head][wr], 0, NULL);
         g_vk.CmdPushConstants(cmd, g_fold_pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pcf), &pcf);
-        uint32_t gx = (uint32_t)((iw / 2 + 7) / 8);
-        uint32_t gy = (uint32_t)((ih / 2 + 7) / 8);
+        uint32_t gx = (uint32_t)(((pcf.linear_luma ? (iw+3)/4 : iw/2) + 7) / 8);
+        uint32_t gy = (uint32_t)(((pcf.linear_luma ? ih : ih/2) + 7) / 8);
         g_vk_cmd_dispatch(cmd, gx, gy, 1);
         VkMemoryBarrier host = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
             .srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
@@ -753,6 +760,42 @@ select_output:
 #endif
 
 upload:
+    if (want_side == ZSR_FEATURES) {
+        barrier(cmd, g_q8_img.img,
+                g_q8_img.initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                g_q8_img.initialized ? VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                g_q8_img.initialized ? VK_ACCESS_SHADER_READ_BIT : 0,
+                VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
+        const VkBufferImageCopy packed = {
+            .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+            .imageExtent = {(uint32_t)iw*2, (uint32_t)ih, 1}
+        };
+        g_vk.CmdCopyBufferToImage(cmd, g_npu_out_buf[ready_idx], g_q8_img.img,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &packed);
+        barrier(cmd,g_q8_img.img,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_READ_BIT);
+        g_q8_img.initialized = 1;
+        barrier(cmd,g_res_img.img,
+                g_res_img.initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                VK_IMAGE_LAYOUT_GENERAL,
+                g_res_img.initialized ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                g_res_img.initialized ? VK_ACCESS_SHADER_READ_BIT : 0,
+                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT);
+        const uint32_t off = GRID_UBO_TOTAL_BYTES; /* continuous Lite */
+        const struct pc_grid_head pc = {{iw,ih},{ow,oh}};
+        g_vk.CmdBindPipeline(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,g_hd_q8_pipe);
+        g_vk.CmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,g_hd_pl,0,1,&g_hd_ds[0],0,NULL);
+        g_vk.CmdBindDescriptorSets(cmd,VK_PIPELINE_BIND_POINT_COMPUTE,g_hd_pl,1,1,&g_grid_ubo_head_ds,1,&off);
+        g_vk.CmdPushConstants(cmd,g_hd_pl,VK_SHADER_STAGE_COMPUTE_BIT,0,sizeof(pc),&pc);
+        g_vk_cmd_dispatch(cmd,(ow+7)/8,(oh+7)/8,1);
+        barrier(cmd,g_res_img.img,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_ACCESS_SHADER_WRITE_BIT,
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,VK_ACCESS_SHADER_READ_BIT);
+        g_res_img.initialized = 1;
+        return valid_side;
+    }
     /* Copy 1920x1080 R8_UNORM NPU residual (~0.08 ms) into unified g_res_img */
     barrier(cmd, g_res_img.img,
             g_res_img.initialized ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,

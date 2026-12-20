@@ -33,6 +33,35 @@ internal data class ZeroHistory(
 
 /** Convert native results to a bounded, human-readable subset. No raw logs or paths. */
 internal object ZeroVerdict {
+    // Keep the last known checkpoint, never a path, vendor message or arbitrary suffix.
+    // A checkpoint identifies progress only. It is never proof of a successful operation.
+    private val startup = mapOf(
+        "loader" to "QNN loader", "provider" to "QNN provider", "backend" to "QNN backend",
+        "device" to "QNN device", "rpc" to "RPC memory interface", "hello" to "client handshake",
+        "context_file" to "model file or system library", "metadata" to "model metadata",
+        "restore" to "restore cached model", "graph" to "graph lookup", "tensor" to "tensor layout",
+        "allocate" to "buffer allocation", "register" to "buffer registration", "ready" to "ready handshake",
+    )
+
+    private fun lastStep(lines: List<String>): String {
+        if ("residual_layout_verified=2073600" in lines) return ""
+        val step = lines.lastOrNull { it.startsWith("zero_sr_stage=") }
+            ?.removePrefix("zero_sr_stage=")?.let(startup::get) ?: return ""
+        return " · Last SR step: $step"
+    }
+
+    // A timeout or oversized report is always a failure. Inspect only complete
+    // lines at the start of the file so a truncated log cannot invent a tag.
+    fun interrupted(reason: String, log: java.io.File): ZeroResult {
+        val step = runCatching {
+            val bytes = ByteArray(65536)
+            val size = log.inputStream().use { it.read(bytes) }
+            if (size <= 0) "" else lastStep(String(bytes, 0, size, Charsets.UTF_8)
+                .substringBeforeLast('\n', "").lines())
+        }.getOrDefault("")
+        return ZeroResult(ZeroProbe.NPU, false, reason + step)
+    }
+
     fun npu(code: Int, lines: List<String>): ZeroResult {
         val layout = lines.singleOrNull { it.startsWith("residual_layout_verified=") } == "residual_layout_verified=2073600"
         val htp = lines.singleOrNull { it.startsWith("HTP ready ") }
@@ -44,11 +73,14 @@ internal object ZeroVerdict {
             it.matches(Regex("""local calls=\d{1,8} reloads=\d{1,8} losses=\d{1,8}"""))
         }
         val error = when {
+            has("FAIL: HTP adoption") -> "Could not attach the SR client"
+            has("FAIL: HTP input") -> "No SR input buffer"
+            has("FAIL: fixture open") || has("FAIL: fixture size") -> "Could not load the test frames"
             has("FAIL: HTP submit") -> "Could not submit the SR input"
             has("FAIL: HTP completion") -> "No completed SR response"
             has("FAIL: HTP output is not packed") || has("FAIL: residual layout mismatch") ->
                 "Unexpected SR output layout"
-            has("FAIL: HTP ready") -> "Could not load the SR model"
+            has("FAIL: HTP ready") -> "SR worker did not become ready"
             has("FAIL: worker launch") -> "Could not start the NPU worker"
             has("FAIL: stale or empty SR output") -> "The SR output was empty or did not change"
             has("FAIL: unexpected midpoint pixels") -> "A generated frame did not match the moving test pattern"
@@ -61,7 +93,8 @@ internal object ZeroVerdict {
                 pass != "PASS pairs=6" || lines.indexOf(proof) > lines.indexOf(pass) -> "Incomplete image verification"
             else -> null
         }
-        val report = if (error == null) "Verified 6 pairs at 720p → 1080p across both output buffers" else "$error (exit $code)"
+        val stage = if (error != null) lastStep(lines) else ""
+        val report = if (error == null) "Verified 6 pairs at 720p → 1080p across both output buffers" else "$error (exit $code)$stage"
         return ZeroResult(ZeroProbe.NPU, error == null, listOfNotNull(report, counts).joinToString("\n"))
     }
 

@@ -259,6 +259,26 @@ class ZeroControlsTest {
         assertEquals("stale callback after $text", 0, conflicts)
     }
 
+    @Test fun changingTheCapPausesFeedbackAndAllowsClearingItBeforeReturning() {
+        val base = ZeroPreset.LITE_NEURON.settings().with(ZeroKey.MULTIPLIER, "3").with(ZeroKey.CAP, "40")
+        state.value = ZeroSnapshot(state.value.session, mapOf(ZeroTarget.GENERAL to base))
+        show()
+        tap("Frames")
+        tap("Adaptive")
+        fun settings() = state.value.selection(ZeroTarget.GENERAL)
+        assertTrue("queue_feedback=1" in settings().encode().layer)
+        tap("60")
+        compose.onNodeWithText("Adaptive").assertDoesNotExist()
+        assertTrue("queue_feedback" !in settings().encode().layer)
+        tap("Clear saved pacing")
+        assertTrue("lite_pacing" !in settings().profile())
+        tap("40")
+        assertEquals(base, settings())
+        tap("Fixed")
+        assertTrue("queue_feedback" !in settings().encode().layer)
+        assertTrue("queue_us=25000" in settings().encode().layer)
+    }
+
     @Test fun repeatedSelectionsUseTheDisplayedProfile() {
         show()
         val sequence = listOf(
@@ -417,5 +437,55 @@ class ZeroControlsTest {
         assertEquals(ZeroPreset.GPU_UPSCALE.settings(), state.value.selection(ZeroTarget.GENERAL))
         tap("Checks")
         compose.onNodeWithText("Test Grid Lite + ZeroFG on system GPU").assertExists()
+    }
+}
+
+class ZeroScaleTest {
+    @Test fun everySelectablePercentageSurvivesBothSettings() {
+        val display = com.droiddeck.launcher.session.SessionDisplay
+        val game = com.droiddeck.launcher.core.GameResolution
+        val panels = listOf(1366 to 768, 1920 to 1080, 2048 to 1152, 2400 to 1080, 2560 to 1600, 3840 to 2160)
+        for (panel in panels) {
+            var previous = 0 to 0
+            for (step in 1250..9999) {
+                val percent = step / 100f
+                val scale = requireNotNull(display.percentScale(percent.toString()))
+                val saved = display.percentText(scale)
+                assertEquals(step, Math.round(saved.toFloat() * 100f))
+                val follow = "follow/$saved%"
+                val size = display.resolveChoice(panel, follow)
+                assertEquals(size, display.followSize(panel.first, panel.second, scale = scale))
+                assertEquals(size.second to size.first, display.resolveChoice(panel, follow, portrait = true))
+                assertTrue(size.first >= previous.first && size.second >= previous.second)
+                assertTrue(size.first % 2 == 0 && size.second % 2 == 0)
+                val choice = com.droiddeck.launcher.core.GameResolution.Scaled(scale)
+                val restored = requireNotNull(game.parse(game.format(choice)))
+                assertEquals(choice, restored)
+                assertEquals(maxOf(game.MIN_WIDTH, size.first) to maxOf(game.MIN_HEIGHT, size.second),
+                    game.resolve(restored, panel))
+                previous = size
+            }
+        }
+    }
+
+    @Test fun percentageFollowsTheActualPanelAndSurvivesSaving() {
+        val display = com.droiddeck.launcher.session.SessionDisplay
+        val game = com.droiddeck.launcher.core.GameResolution
+        for ((panel, expected) in listOf((2048 to 1152) to (1536 to 864), (1920 to 1080) to (1440 to 810),
+            (2560 to 1600) to (1920 to 1200), (2400 to 1080) to (1800 to 810))) {
+            val scale = requireNotNull(display.percentScale("75"))
+            val saved = "follow/" + display.percentText(scale) + "%"
+            assertEquals("follow/75%", saved)
+            assertEquals(expected, display.resolveChoice(panel, saved))
+            assertEquals(expected.second to expected.first, display.resolveChoice(panel, saved, portrait = true))
+            assertEquals(expected, display.followSize(panel.first, panel.second, scale = requireNotNull(display.followScale(saved))))
+            val choice = com.droiddeck.launcher.core.GameResolution.Scaled(scale)
+            assertEquals(choice, game.parse(game.format(choice)))
+            assertEquals(expected, game.resolve(requireNotNull(game.parse(game.format(choice))), panel))
+        }
+        assertEquals("71.25", display.percentText(requireNotNull(display.percentScale("71,25"))))
+        assertEquals(1.3f, display.followScale("follow/1.26"))
+        for (invalid in listOf("0", "12.49", "100", "NaN", "Infinity", "", "75%"))
+            assertEquals(null, display.followScale("follow/$invalid%"))
     }
 }

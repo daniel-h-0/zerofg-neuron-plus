@@ -47,9 +47,15 @@ internal object ZeroSummary {
         else -> "${fg(actual.fg)} ×${actual[ZeroKey.MULTIPLIER]}"
     }
 
+    fun litePacing(value: String) = when (value) {
+        "adaptive" -> "Adaptive"
+        "1" -> "Fixed"
+        else -> "Off"
+    }
+
     fun selection(s: ZeroSettings): String {
-        if (s == ZeroSettings.defaults) return "DroidDeck settings"
-        if (s == ZeroSettings.disabled) return "Zero off · frame generation off"
+        if (s.same(ZeroSettings.defaults)) return "DroidDeck settings"
+        if (s.same(ZeroSettings.disabled)) return "Zero off · frame generation off"
         val mult = if (s.forcedGeneration) " ×${s[ZeroKey.MULTIPLIER]}" else ""
         val cap = if (s.wantsLayer && s[ZeroKey.CAP] != "0") " · ${s[ZeroKey.CAP]} fps cap" else ""
         val timing = if (!s.paired) "" else when (s[ZeroKey.SCHEDULE]) {
@@ -58,7 +64,11 @@ internal object ZeroSummary {
             "parallel" -> " · parallel requested"
             else -> ""
         }
-        return "${sr(s.sr)} · ${fg(s.fg)}$mult$cap$timing"
+        val pacing = s[ZeroKey.LITE_PACING].takeUnless { it == "0" }?.let {
+            val state = if (s.supportsLitePacing) "requested" else "paused"
+            " · ${litePacing(it)} pacing $state"
+        }.orEmpty()
+        return "${sr(s.sr)} · ${fg(s.fg)}$mult$cap$timing$pacing"
     }
 
     fun timing(total: Int, split: Int, current: Int, timeline: Int): String? = when {
@@ -66,6 +76,72 @@ internal object ZeroSummary {
             if (timeline > 0) " · parallel $timeline/$total" else ""
         split > 0 -> "Early start $split/$total"
         else -> null
+    }
+
+    const val WAITING = "Waiting for layer activity. A game already running without the layer needs a restart."
+    private const val SKIPPED = "The picture did not follow the jitter. Jitter paused."
+
+    /** The layer's reason for not jittering, by its number (jitter_trial_layer.c, JT_WHY_*). */
+    private fun layerReason(code: Int): String? = when (code) {
+        2, 3, 4 -> "Jitter is off: this game's graphics setup does not allow it (reason $code)."
+        1, 5, 6, 10 -> "Jitter is off: the graphics driver lacks a feature it needs (reason $code)."
+        7 -> "Jitter is off: the graphics driver refused the layer's request (reason $code)."
+        8, 9 -> "Jitter is off: the layer could not set itself up (reason $code)."
+        11, 12 -> "Jitter is off: the game started without it. Restart the game (reason $code)."
+        20 -> "Jitter is off: the layer's settings have it off (reason $code)."
+        21 -> "Jitter is off: an upscaler is already on for this game (reason $code)."
+        22 -> SKIPPED
+        in 1 until ZeroLive.State.ACTIVE -> "Jitter is off (reason $code)."
+        else -> null
+    }
+
+    /** The compositor's hold on frames the layer did jitter. The first bit that applies. */
+    private fun holdReason(mask: Int): String? = when {
+        mask and ZeroLive.Hold.NOPROBE != 0 -> "The picture cannot be checked at this size or format. Jitter history is off."
+        mask and ZeroLive.Hold.DEAD != 0 -> "The jitter does not show in the picture. Jitter history is off."
+        mask and ZeroLive.Hold.SCREEN != 0 -> "The jitter does not show on this screen. Jitter history is off here."
+        mask and ZeroLive.Hold.DRAWS != 0 -> "This screen draws too little for jitter history. It is paused here."
+        mask and ZeroLive.Hold.UNVERIFIED != 0 -> "Checking that the picture follows the jitter."
+        else -> null
+    }
+
+    /**
+     * One line for a jitter history that is asked for and is not running, or null: when it
+     * runs, when it is not asked for, and when nothing says why. The layer comes first, since
+     * the compositor has nothing to check without jitter. Then the compositor's hold, which
+     * names its game: a verdict left by another process says nothing about this one. A
+     * compositor without that record has only one flag, and no game for it.
+     * Every sentence is chosen by a number or a bit. No log text and no process id reaches it.
+     */
+    fun reason(live: ZeroLive): String? {
+        val sr = live.sr
+        if (sr != null && (!sr.temporal || sr.locked > 0)) return null
+        live.state?.let { s -> layerReason(s.code)?.let { return it } }
+        val hold = live.hold
+        if (hold == null) {
+            if (sr?.taaSkip == true) return SKIPPED
+        } else if (hold.mine) {
+            if (hold.skipped) return SKIPPED
+            holdReason(hold.mask)?.let { return it }
+        }
+        if (live.state?.active == true && live.layer?.active == false)
+            return "Jitter is ready, but nothing in this picture is being jittered."
+        return null
+    }
+
+    /**
+     * The note under the readings of a session that wants the layer. With a known [reason]
+     * for a jitter the settings ask for ([jitter]): that reason, unless [lines] carries it
+     * already, which needs the compositor's record. Without one: the wait, while the layer
+     * shows no frames.
+     */
+    fun note(live: ZeroLive, jitter: Boolean): String? {
+        val why = if (jitter) reason(live) else null
+        return when {
+            why == null -> WAITING.takeIf { live.layer == null }
+            live.sr == null -> why
+            else -> null
+        }
     }
 
     fun lines(live: ZeroLive): List<String> = buildList {
@@ -95,7 +171,7 @@ internal object ZeroSummary {
             if (r.temporal) {
                 val extra = if (r.wantsDetail) " · Detail ${r.detail}/${r.total}" else ""
                 add("Four-step jitter history on ${r.locked}/${r.total} frames$extra")
-                if (r.taaSkip) add("The game appears to use temporal anti-aliasing. Jitter paused.")
+                reason(live)?.let { add(it) }
             }
         }
         live.npu?.let { n ->
@@ -121,7 +197,7 @@ internal object ZeroSummary {
         if (status == ZeroNotice.PROFILE_ERROR) appendLine("Saved profile unreadable")
         else {
             appendLine("Saved · ${selection(settings)}")
-            appendLine(settings.entries().map { (k, v) -> "$k=$v" }.joinToString(" "))
+            appendLine(settings.listed().map { (k, v) -> "$k=$v" }.joinToString(" "))
         }
         val state = when {
             status == ZeroNotice.ASSET_ERROR -> "Setup failed"
@@ -143,11 +219,12 @@ internal object ZeroSummary {
         for ((index, sample) in samples.take(2).withIndex()) {
             val label = if (index == 0) "Latest" else "Previous"
             appendLine("$label 15 s · ${selection(sample.settings)}")
-            appendLine(sample.settings.entries().map { (k, v) -> "$k=$v" }.joinToString(" "))
+            appendLine(sample.settings.listed().map { (k, v) -> "$k=$v" }.joinToString(" "))
             sample.lines.forEach { appendLine(it) }
         }
         appendLine("Recent compositor activity")
-        val recent = if (running && !paused && status == ZeroNotice.READY) lines(live) else emptyList()
+        val apart = if (settings.wantsLayer && settings.requestsJitter && live.sr == null) reason(live) else null
+        val recent = if (running && !paused && status == ZeroNotice.READY) lines(live) + listOfNotNull(apart) else emptyList()
         if (recent.isEmpty()) append("No recent samples")
         else append(recent.joinToString("\n"))
     }

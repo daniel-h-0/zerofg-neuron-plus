@@ -45,7 +45,8 @@ static int zero_spawn(int height, pid_t *child) {
     }
     snprintf(fd,sizeof(fd),"%d",s[1]);
     const char *env[] = {ld, adsp, "PATH=/system/bin:/vendor/bin", "ANDROID_ROOT=/system",
-                        "ANDROID_DATA=/data", "ANDROID_ART_ROOT=/apex/com.android.art", NULL};
+                        "ANDROID_DATA=/data", "ANDROID_ART_ROOT=/apex/com.android.art",
+                        child && !height ? "ZERO_SR_REPORT=1" : NULL, NULL};
     const char *sr[] = {path, "--client-fd", fd, "--dir", ZERO_WORK "sr", "--opt", "3", NULL};
     const char *fg[] = {path, fd, NULL};
     pid_t pid = fork();

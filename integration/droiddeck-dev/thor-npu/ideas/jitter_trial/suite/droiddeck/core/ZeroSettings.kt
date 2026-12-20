@@ -36,7 +36,11 @@ internal enum class ZeroKey(
     SKIP_SCALED("auto_skip_scaled", "1"),
     GUARD_W("w_guard", "1"),
     DEPTH("require_depth", "1"),
-    DEPTH_STATE("require_depth_state", "1");
+    DEPTH_STATE("require_depth_state", "1"),
+    // Opt in separately. WAIT may contain an old paired-path value.
+    LITE_PACING("lite_pacing", "0", "0", "1", "adaptive"),
+    // Diagnostic. Neither native reader knows this name. See ZeroSettings.layerLog.
+    LAYER_LOG("layer_log", "0");
 
     val values = choices.toList().ifEmpty { listOf("0", "1") }
 }
@@ -55,14 +59,25 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
 
     fun entries(): Map<String, String> = values.mapKeys { it.key.id }
 
+    /** Keep existing reports and profiles byte-compatible until the user opts in. */
+    fun listed(): Map<String, String> =
+        entries().filterNot { (id, value) -> id in optionalKeys && value == "0" }
+
     /** Keep normal and early profiles readable by builds that predate the current-frame path. */
     fun profile(): Map<String, String> = when (val mode = get(ZeroKey.SCHEDULE)) {
-        "normal", "early" -> entries() - ZeroKey.SCHEDULE.id + ("early_fold" to if (mode == "early") "1" else "0")
-        else -> entries()
+        "normal", "early" -> listed() - ZeroKey.SCHEDULE.id + ("early_fold" to if (mode == "early") "1" else "0")
+        else -> listed()
     }
 
     override fun equals(other: Any?): Boolean = other is ZeroSettings && values == other.values
     override fun hashCode() = values.hashCode()
+
+    /**
+     * The same choices, whatever the layer log. That switch is a diagnostic. It does not make
+     * DroidDeck's own settings, Zero off or a preset into something else.
+     */
+    fun same(other: ZeroSettings): Boolean =
+        with(ZeroKey.LAYER_LOG, "0") == other.with(ZeroKey.LAYER_LOG, "0")
 
     val sr get() = get(ZeroKey.SR)
     val fg get() = get(ZeroKey.FG)
@@ -73,8 +88,32 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
         "never" -> false
         else -> requestsJitter || get(ZeroKey.CAP) != "0"
     }
+
+    /**
+     * The layer's log goes to a file in Zero's directory instead of nowhere: its settings,
+     * device and swapchain lines, and its counters every five seconds. One answer for both
+     * halves: [encode] turns the counters on and ZeroEnvironment.merge names the file.
+     * A launch without the layer has neither.
+     */
+    val layerLog get() = wantsLayer && get(ZeroKey.LAYER_LOG) == "1"
+
     val forcedGeneration get() = fg == "neuron" || fg == "gpu"
     val paired get() = sr == "npu" && fg == "neuron"
+
+    /**
+     * The layer can wait for the previous receipt and apply the cap on entry to the next
+     * present. That was measured on Grid Lite with forced generation at an explicit 60 only.
+     * The layer cannot identify a paired route, so the choice is made here on every write.
+     * It is derived, never stored: profiles and [decode] know nothing about it.
+     */
+    private val deferredCap get() = wantsLayer && requestsJitter && !paired &&
+        sr == "lite" && forcedGeneration && get(ZeroKey.CAP) == "60"
+
+    // t78 tested a post-present receipt at 40 fps. Deferring to the next
+    // present lost temporal lock here. Keep the 60 fps path independent.
+    val supportsLitePacing get() = wantsLayer && sr == "lite" && fg == "neuron" &&
+        get(ZeroKey.PATTERN) == "rgss4" && get(ZeroKey.MULTIPLIER) == "3" &&
+        get(ZeroKey.CAP) == "40" && get(ZeroKey.LAG) == "0"
 
     fun resolve(hasNpu: Boolean): ZeroSettings = if (usesNpu && !hasNpu) disabled else this
 
@@ -105,14 +144,24 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             appendLine("mode=" + if (temporal) "spirv" else "off")
             appendLine("pattern=$pattern")
             appendLine("pace_fps=" + if (wantsLayer) get(ZeroKey.CAP) else "0")
-            appendLine("queue_us=" + if (temporal && paired) get(ZeroKey.WAIT) else "0")
+            appendLine("queue_us=" + when {
+                deferredCap -> "25000"
+                supportsLitePacing && get(ZeroKey.LITE_PACING) != "0" -> "25000"
+                temporal && paired -> get(ZeroKey.WAIT)
+                else -> "0"
+            })
             for (key in layerKeys) appendLine(key.id + "=" + get(key))
-            appendLine("log_every=0")
+            appendLine("log_every=" + if (layerLog) "5" else "0")
+            // Last, which makes the file the one the device measurements used. Only the
+            // literal 2 exists. Every other case omits the line.
+            if (supportsLitePacing && get(ZeroKey.LITE_PACING) == "adaptive") appendLine("queue_feedback=1")
+            if (deferredCap) appendLine("queue_next=2")
         }
         return ZeroFiles(comp, layer)
     }
 
     companion object {
+        private val optionalKeys = setOf(ZeroKey.LAYER_LOG.id, ZeroKey.LITE_PACING.id)
         val defaults = ZeroSettings(ZeroKey.entries.associateWith { it.initial })
         val disabled = defaults.with(ZeroKey.FG, "off")
         private val compositorKeys = listOf(ZeroKey.FG, ZeroKey.MODE, ZeroKey.WORKERS, ZeroKey.POWER, ZeroKey.VIEW, ZeroKey.SHARP,
@@ -123,10 +172,11 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
 
         fun decode(raw: Map<String, String>, legacy: Boolean = false, oldInject: Boolean? = null): ZeroSettings {
             if (!legacy) {
-                val expected = defaults.entries().keys
+                val keys = raw.keys - optionalKeys
+                val expected = defaults.entries().keys - optionalKeys
                 val older = expected - ZeroKey.SCHEDULE.id
-                require(raw.keys == expected || raw.keys == older ||
-                    (raw.keys == older + "early_fold" && raw["early_fold"] in setOf("0", "1"))) {
+                require(keys == expected || keys == older ||
+                    (keys == older + "early_fold" && raw["early_fold"] in setOf("0", "1"))) {
                     "Unknown or incomplete Zero settings"
                 }
             }

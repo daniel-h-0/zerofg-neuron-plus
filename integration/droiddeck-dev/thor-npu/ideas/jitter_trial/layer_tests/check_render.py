@@ -28,6 +28,13 @@ LAYOUTS = [
     ("--viewport-count", "--submit2", "--secondary"),
     ("--viewport-count", "--submit2", "--reuse-vp"),
 ]
+# The application declares VkPhysicalDeviceVulkan12Features with
+# bufferDeviceAddress off, after a run of extension feature structures, as
+# DXVK does. spirv mode must still activate, through the layer's private copy.
+DXVK_LAYOUTS = [
+    ("--dxvk-features",),
+    ("--dxvk-features", "--dynamic", "--viewport-count", "--submit2", "--secondary"),
+]
 
 
 def check(ok, message):
@@ -89,6 +96,10 @@ def render(args, folder, mode, scene, layout, flipped, pinned, pattern):
     active = [scene != "menu2d" and (mode == "viewport" or i > 0 or pinned) for i in range(FRAMES)]
     if mode != "plain":
         check(f"ACTIVE mode={mode}" in log and state.exists(), "jitter layer missing or inactive\n" + log)
+        if "--dxvk-features" in layout:
+            check("harness dxvk-features:" in log, "harness did not declare DXVK-style features\n" + log)
+            if mode == "spirv":
+                check("bda-feature=private-copy" in log, "spirv mode did not use the private feature copy\n" + log)
         verify_ledger(state.read_bytes(), mode, pattern, flipped, active)
     else:
         check("jitter-trial[" not in log, "plain reference loaded the injection layer")
@@ -127,6 +138,7 @@ def main():
         runs += compare(args, folder, "menu2d", [LAYOUTS[-1]])
         runs += compare(args, folder, "pan_slow", [LAYOUTS[1]], flipped=False, pinned=True)
         runs += compare(args, folder, "turn_fast", [LAYOUTS[-2]], pattern="grid2x2")
+        runs += compare(args, folder, "still", DXVK_LAYOUTS)
     print(f"PASS GPU {args.gpu}, {runs} Vulkan runs, {runs * FRAMES} readbacks, validation={args.validation}")
 
 

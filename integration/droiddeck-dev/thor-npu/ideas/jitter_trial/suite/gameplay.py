@@ -66,6 +66,13 @@ def settings(text):
                 values["fg"] == "neuron", "current source requires paired early submission")
     if values.get("async_source") == "1":
         require(values.get("same_source") == "1", "parallel submission requires current source")
+    # Record the game layer's queue_next line when a trace has one, so that a deferred
+    # receipt and cap is never read as an ordinary queue wait. Diagnostic layers also
+    # took 1. Which routes may carry the line is the writer's decision, not this record's.
+    deferred = re.findall(r"^queue_next=(.*)$", text, re.M)
+    if deferred:
+        require(len(deferred) == 1, "repeated queue_next")
+        values["queue_next"] = integer(deferred[0], 100000)
     return values, int(accepted[0])
 
 

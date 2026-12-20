@@ -17,6 +17,10 @@
 #define JITTER_SHM_FLAG_ACTIVE (1u << 0)
 #define JITTER_SHM_FLAG_FLIP_Y (1u << 1)
 #define JITTER_SHM_FLAG_WGUARD (1u << 2)
+/* Producer accepts a bounded extension on the ordinary queue receipt.
+ * Older consumers ignore the bit and respond with the original period. */
+#define JITTER_SHM_FLAG_FEEDBACK (1u << 3)
+#define JITTER_FEEDBACK_MAX_US 26250u
 
 struct jitter_shm_slot {
     uint64_t frame_idx;      /* game frame index that just completed & presented */

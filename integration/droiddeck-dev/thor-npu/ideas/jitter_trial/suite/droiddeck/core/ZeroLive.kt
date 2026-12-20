@@ -9,6 +9,8 @@ internal data class ZeroLive(
     val sr: Upscale? = null,
     val npu: Neuron? = null,
     val output: Output? = null,
+    val state: State? = null,
+    val hold: Hold? = null,
 ) {
     data class Layer(
         val w: Int, val h: Int, val active: Boolean, val draws: Int, val pattern: Int,
@@ -38,10 +40,40 @@ internal data class ZeroLive(
         val sourceRate get() = (sources * 1000 + periodMs / 2) / periodMs
         val outputRate get() = ((sources + generated) * 1000 + periodMs / 2) / periodMs
     }
+    /**
+     * The layer's own word on the game's process: [ACTIVE], or the number of the reason it does
+     * not jitter. A number from the layer's fixed list, never its log text. Written once a
+     * change, so it is no sample: [at] is when that state began.
+     */
+    data class State(val code: Int, val at: Long) {
+        val active get() = code == ACTIVE
+        companion object { const val ACTIVE = 100 }
+    }
+    /**
+     * What held the temporal resolve in the compositor's last half second: its hold bits, and
+     * the verdict of its check on the picture for each draw class. [mine] says they belong to
+     * the process whose frames the ledger carries now. A verdict outlives its game.
+     */
+    data class Hold(val mask: Int, val verdict: Int, val low: Int, val mine: Boolean, val endMs: Long) {
+        val skipped get() = verdict == VERDICT_SKIP || mask and SKIP != 0
+        companion object {
+            const val VERDICT_SKIP = 2
+            /** The hold bits, as jitter_verify.h has them. */
+            const val UNVERIFIED = 1
+            const val DRAWS = 2
+            const val DEAD = 4
+            const val SKIP = 8
+            const val NOPROBE = 16
+            const val SCREEN = 32
+        }
+    }
+    /** [state] and [hold] explain missing frames. They are not frames. */
     val hasFrames get() = layer != null || sr != null || npu != null || output != null
 
     companion object {
         const val MAX_MS = 2200L
+        /** layer.state holds eight short lines at most. */
+        const val STATE_BYTES = 1024
 
         private fun dimensions(vararg values: Int) = values.all { it in 1..32768 }
 
@@ -94,6 +126,72 @@ internal data class ZeroLive(
             val f = fields(raw, "P2", 4, now, since) ?: return null
             if (f[0] !in Engine.entries.indices || f[1] !in 500..2000 || f[2] !in 1..4096 || f[3] > f[2] * 3) return null
             return Output(Engine.entries[f[0]], f[1], f[2], f[3], f.at)
+        }
+
+        fun hold(raw: String?, now: Long, since: Long = 0L, producer: Int = 0): Hold? {
+            val f = fields(raw, "H1", 4, now, since) ?: return null
+            if (f[0] !in 0..63 || f[1] !in 0..2 || f[2] !in 0..1) return null
+            return Hold(f[0], f[1], f[2], f[3] != 0 && f[3] == producer, f.at)
+        }
+
+        private class Record(val at: Long, val process: Int, val code: Int)
+
+        /** One "L1 <ms> <process> <code>" line per process. Any other text and the file says nothing. */
+        private fun records(raw: String?): List<Record>? {
+            if (raw == null || raw.length !in 1..STATE_BYTES || !raw.endsWith('\n')) return null
+            val lines = raw.dropLast(1).split('\n')
+            if (lines.size > 16) return null
+            val all = lines.map { line ->
+                val parts = line.split(' ')
+                if (parts.size != 4 || parts[0] != "L1") return null
+                if (parts.drop(1).any { it.isEmpty() || it.any { c -> c !in '0'..'9' } }) return null
+                val at = parts[1].toLongOrNull() ?: return null
+                val process = parts[2].toIntOrNull() ?: return null
+                val code = parts[3].toIntOrNull() ?: return null
+                if (at <= 0 || process <= 0 || code !in 1..999) return null
+                Record(at, process, code)
+            }
+            return all.takeIf { it.map { r -> r.process }.distinct().size == it.size }
+        }
+
+        /**
+         * The game's line in layer.state. Helper processes load the layer too, so the file has a
+         * line for each. The game is the process whose frames the ledger carries ([producer]):
+         * only its line counts, if it was written in this session ([session], 0 when unknown).
+         * Without a ledger no process presents through the layer, so a line that says its process
+         * can jitter explains nothing. The game is then the process that last gave a reason
+         * since this launch began ([launch], 0 when unknown: no line counts).
+         * Times are CLOCK_BOOTTIME milliseconds.
+         */
+        fun state(raw: String?, producer: Int, now: Long, session: Long = 0L, launch: Long = 0L): State? {
+            val all = records(raw) ?: return null
+            if (producer > 0) {
+                val own = all.firstOrNull { it.process == producer } ?: return null
+                return if (own.at in session..now) State(own.code, own.at) else null
+            }
+            if (launch <= 0) return null
+            val last = all.filter { it.at in launch..now && it.code < State.ACTIVE }.maxByOrNull { it.at }
+            return last?.let { State(it.code, it.at) }
+        }
+
+        /**
+         * The process whose frames the ledger carries now, or 0. Unlike [layer] this accepts a
+         * device the layer could not jitter on: it has no swapchain size and no jitter, but the
+         * layer still stamps each of its presents. Only the identity leaves this function.
+         */
+        fun producer(bytes: ByteArray, nowNs: Long): Int {
+            if (bytes.size < 384) return 0
+            val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            val seq = buf.getInt(0)
+            val frame = buf.getLong(48)
+            val process = buf.getInt(40)
+            if (seq == 0 || seq and 1 != 0 || seq != buf.getInt(376) ||
+                buf.getInt(4) != 0x544a4954 || buf.getInt(8) != 1 || frame < 0 || process <= 0) return 0
+            val at = 56 + (frame and 7L).toInt() * 40
+            val stamp = buf.getLong(at + 8)
+            if (buf.getLong(at) != frame || stamp <= 0 || stamp > nowNs ||
+                nowNs - stamp > MAX_MS * 1_000_000) return 0
+            return process
         }
 
         /** The shared ledger uses CLOCK_MONOTONIC. The records above use CLOCK_BOOTTIME. */

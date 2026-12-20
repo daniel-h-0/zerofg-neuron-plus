@@ -1,0 +1,291 @@
+--- /dev/null
++++ b/order_bench.h
+@@ -0,0 +1,25 @@
++#include <vulkan/vulkan_core.h>
++/* Single compositor thread. Carry the ingress record with the matching
++ * Neuron job, then the layer fence. All times in CLOCK_MONOTONIC us. */
++#pragma once
++#include <time.h>
++#define ORDER_BENCH 1
++struct order_trace {
++    long long start, taken, input_submit, input_ready, done, copying;
++    int bypass, linear, variant, receipt, armed;
++    unsigned serial, wanted, made, dsp_us;
++    int iw, ih, ow, oh, grid, temporal, locked, after;
++};
++static inline long long order_now(void) {
++    struct timespec t;
++    clock_gettime(CLOCK_MONOTONIC, &t);
++    return t.tv_sec * 1000000LL + t.tv_nsec / 1000;
++}
++#ifdef __cplusplus
++extern "C" {
++#endif
++extern struct order_trace order_in, order_out;
++
++#ifdef __cplusplus
++}
++#endif
+--- a/effects_chain.c
++++ b/effects_chain.c
+@@ -1,3 +1,4 @@
++#include "order_bench.h"
+ #define _POSIX_C_SOURCE 200809L
+ #include "effects_chain.h"
+ #include "blend_pass.h"
+@@ -900,6 +901,7 @@
+ };
+
+ #include "jitter_sr_hook.h"
++struct order_trace order_in,order_out;
+
+ /* NIS here is the SDR implementation and is documented for <=2x upscales: other outputs run FSR instead. */
+ static int nis_falls_back(int scene_w, int scene_h, int cw, int ch) {
+@@ -990,6 +992,11 @@
+                         &jsr_locked, &jsr_gside, &jsr_fidx, &jsr_pid, &jsr_jx, &jsr_jy) == 0) {
+                 cur = dst; cur_ds = dst->ds;
+                 jsr_did_run = 1;
++                order_in.temporal=g_jsr_cfg.temporal;
++                order_in.locked=jsr_locked;
++                order_in.variant=g_jsr_cfg.bench;
++                order_in.grid=jsr_gside==3 && g_jsr_cfg.grid_mode==JSR_GRID_LITE &&
++                    scene_w==1280 && scene_h==720 && cw==1920 && ch==1080;
+             }
+         }
+         if (jsr_did_run) {
+--- a/framegen_neuron.cpp
++++ b/framegen_neuron.cpp
+@@ -1,3 +1,4 @@
++#include "order_bench.h"
+ /*
+  * framegen_neuron.cpp — Async queued ZeroFG Neuron+ (Hexagon v73 HVX) frame-generation
+  * backend for DroidDeck (commit c83d4bc).
+@@ -179,6 +180,7 @@
+ };
+
+ struct Job {
++    order_trace bench{};
+     uint64_t input_start_ns = 0;
+     uint64_t sr_ticket = 0;
+     uint64_t period_ns = 0;
+@@ -718,6 +720,7 @@
+             fence_ok = false;
+         }
+         const int sample = g_fit_check_next.load(std::memory_order_relaxed);
++        const auto ready=order_now();
+         if (job.input_start_ns) jsr_feedback_ready(job.input_start_ns, fence_ok ? now_ns() : 0);
+         if (sample && fence_ok && job.in_slot >= 0) {
+             g_fit_check_next.store(sample == kLastFitSample ? 0 : sample + 1, std::memory_order_relaxed);
+@@ -750,6 +753,8 @@
+             if (idx >= g_head && idx < g_tail) {
+                 g_jobs[idx % kFlights].out_ngen = out_ngen;
+                 g_jobs[idx % kFlights].dsp_ms = dsp_ms;
++                g_jobs[idx % kFlights].bench.input_ready=ready;
++                g_jobs[idx % kFlights].bench.done=order_now();
+                 g_jobs[idx % kFlights].done = true;
+             }
+             if (g_work == idx) g_work++;
+@@ -1811,6 +1816,12 @@
+
+     Job job{};
+     if (feedback && do_gen && want_gen == 2) job.input_start_ns = now_ns();
++    job.bench=order_in;
++    job.bench.serial=serial;
++    job.bench.input_submit=order_now();
++    job.bench.wanted=want_gen;
++    job.bench.iw=g_sess_w;
++    job.bench.ih=g_sess_h;
+     job.flight_idx = flight_idx;
+     job.gpu_fence  = fence;
+     job.sr_ticket  = ticket;
+@@ -1884,6 +1895,10 @@
+         return 0;
+     }
+
++    order_out=job.bench;
++    order_out.taken=order_now();
++    order_out.dsp_us=static_cast<unsigned>(job.dsp_ms*1000+.5);
++    order_out.made=job.out_ngen;
+     uint32_t gn = job.out_ngen;
+     if (!images || gn > capacity || gn > ZFN_OUTPUTS || !g_sess ||
+         g_session_faulted.load(std::memory_order_acquire)) gn = 0;
+--- a/jitter_sr_hook.h
++++ b/jitter_sr_hook.h
+@@ -115,6 +115,7 @@
+
+ struct jsr_conf {
+     int enable;
++    int bench;
+     int temporal;     /* consume the phase ledger and allocate motion history */
+     int temporal_detail; /* opt-in, only while a full phase cycle is available */
+     int mode;         /* 0=stock+dump, 1=Hybrid, 2=split, 3=statemap */
+@@ -328,6 +329,7 @@
+             *eq = '\0';
+             char *k = line, *v = eq + 1;
+             if (!strcmp(k, "enable")) c.enable = atoi(v) != 0;
++            else if (!strcmp(k,"bench82")) c.bench=atoi(v);
+             else if (!strcmp(k, "temporal")) c.temporal = atoi(v) != 0;
+             else if (!strcmp(k, "temporal_detail")) c.temporal_detail = !strcmp(v, "1");
+             else if (!strcmp(k, "mode")) c.mode = atoi(v);
+@@ -529,10 +531,35 @@
+ /* The presenter calls this after a successful queue submission. Recheck
+  * the ledger through the descriptor used for the write. Anything else is
+  * fail-open: the producer keeps its own deadline. */
++static unsigned bench_period(int mode,uint64_t sample,unsigned base,uint64_t now) {
++    static uint64_t prev;
++    static int last;
++    unsigned us=sample&65535u;
++    int slope=0;
++    if(last==mode && (prev>>16)<(sample>>16) && (sample>>16)-(prev>>16)<40000)
++        slope=(int)us-(int)(prev&65535u);
++    prev=sample;
++    last=mode;
++    if(base<=25000) return base;
++    int x=(int)us, extra=0;
++    switch(mode) {
++      case 1: extra=(x-11000)/2; break;
++      case 2: extra=x-12000; break;
++      case 3: extra=x-10500; break;
++      case 4: extra=x-13000; break;
++      case 5: extra=(x-12000+(slope>0?slope:0))/2; break;
++      case 6: extra=x>=11500 ? 1250 : 0; break;
++      case 7: extra=(x-10000)/4; break;
++      case 8: extra=(x-10500+(slope>0?slope/2:0))/2; break;
++      default: return base;
++    }
++    return 25000+(extra>1250?1250:extra<0?0:extra);
++}
+ void vkp_effects_input_submitted(VkCommandBuffer cmd) {
+     if (!cmd || cmd != g_jsr_submit.command) return;
+     struct jitter_queue_ack a = g_jsr_submit.receipt;
+     const int feedback = g_jsr_submit.armed;
++    order_in.armed=feedback;
+     if (!feedback) g_jsr_feedback_pid = 0;
+     jsr_submit_begin(VK_NULL_HANDLE);
+     if (!a.seq) return;
+@@ -546,10 +573,13 @@
+                 g_jsr_feedback_since = now;
+                 g_jsr_feedback_pid = a.game_pid;
+             }
+-            a.interval_us = jsr_feedback_period(
+-                __atomic_load_n(&g_jsr_feedback_sample, __ATOMIC_RELAXED), g_jsr_feedback_since, now);
++            uint64_t sample=__atomic_load_n(&g_jsr_feedback_sample,__ATOMIC_RELAXED);
++            a.interval_us = jsr_feedback_period(sample, g_jsr_feedback_since, now);
++            if (g_jsr_cfg.bench)
++                a.interval_us=bench_period(g_jsr_cfg.bench,sample,a.interval_us,now);
+         }
+         ssize_t n = pwrite(fd, &a, sizeof(a), sizeof(s));
++        if (n==sizeof(a)) order_in.receipt=a.interval_us;
+         (void)n;
+     }
+     close(fd);
+--- a/sc_layer.c
++++ b/sc_layer.c
+@@ -1,3 +1,6 @@
++#include "order_bench.h"
++#include <linux/sync_file.h>
++#include <sys/ioctl.h>
+ #define _GNU_SOURCE
+ #include "sc_layer.h"
+ #include "ahb_swapchain.h"
+@@ -1440,7 +1443,7 @@
+
+ /* The pictures of queued frames, the oldest first. They go to the display when the GPU has finished them and not before:
+  * one layer with an unfinished buffer can hold up the whole screen. */
+-static struct queued { int idx[VKP_FG_MAX_GENERATIONS + 1], m, r[8], fd; } g_queued[VKP_QUEUE_FRAMES];
++static struct queued { struct order_trace bench; int idx[VKP_FG_MAX_GENERATIONS + 1], m, r[8], fd; } g_queued[VKP_QUEUE_FRAMES];
+ static int g_queued_n;
+ static int g_queue_w, g_queue_h;
+ /* Presents the display has not reported back yet. Above this a game frame leaves one generated image out, and a game faster
+@@ -1468,6 +1471,17 @@
+ static void queued_next(struct layer *l, int wait_ms) {
+     struct queued q = queued_pop();
+     if (fence_wait(q.fd, wait_ms) <= 0) { queued_discard(l, &q); return; }
++    const long long observed = order_now();
++    long long signal_us = 0;
++    if (q.bench.start) {
++        struct sync_fence_info fi[8] = {0};
++        struct sync_file_info info = {.num_fences = 8, .sync_fence_info = (uintptr_t)fi};
++        if (ioctl(q.fd, SYNC_IOC_FILE_INFO, &info) == 0 && info.status == 1 && info.num_fences <= 8)
++            for (unsigned i = 0; i < info.num_fences; ++i) {
++                long long t = fi[i].timestamp_ns / 1000;
++                if (fi[i].status == 1 && t > signal_us) signal_us = t;
++            }
++    }
+     close(q.fd);
+     pthread_mutex_lock(&g_lock);
+     const int waiting = l->pending_callbacks;
+@@ -1483,7 +1497,15 @@
+     }
+     g_showing_queued = 1;
+     g_group_cut = cut;
+-    show_generated(l, q.idx, q.m, 1, q.r, NULL);
++    int shown = show_generated(l, q.idx, q.m, 1, q.r, NULL);
++    struct order_trace b = q.bench;
++    if (b.start) {
++        long long submitted = order_now();
++        droiddeck_log("order","V82 %u %d %d %d",b.serial,b.variant,b.armed,b.receipt);
++        droiddeck_log("order", "O78 %u %lld %lld %lld %lld %lld %u %u %u %d %d %d %d %d %d %d %d %d %d %lld %lld %lld %lld %d %d",
++            b.serial,b.start,b.taken,signal_us,observed,submitted,b.dsp_us,b.wanted,b.made,
++            shown ? -1 : q.m,cut,b.iw,b.ih,b.ow,b.oh,b.grid,b.temporal,b.locked,b.after,b.input_submit,b.input_ready,b.done,b.copying,b.bypass,b.linear);
++    }
+     g_group_cut = 0;
+     g_showing_queued = 0;
+ }
+@@ -1984,6 +2006,9 @@
+         memcpy(q->idx, idx, sizeof(idx));
+         memcpy(q->r, r, sizeof(r));
+         q->m = m;
++        q->bench = order_out;
++        q->bench.ow = rw;
++        q->bench.oh = rh;
+         q->fd = finished;
+         return m;
+     }
+@@ -2068,6 +2093,7 @@
+         struct queued *q = &g_queued[g_queued_n++];
+         memcpy(q->idx, idx, sizeof(idx));
+         memcpy(q->r, r, sizeof(r));
++        q->bench = (struct order_trace){0};
+         q->m = use_m;
+         q->fd = finished;
+         return 1;
+@@ -2140,6 +2166,7 @@
+             if (dr < 0) break;
+             if (dr > 0) continue;
+         }
++        order_out = (struct order_trace){0};
+         if ((n = vkp_pass_begin_queued(make_room, &rw, &rh)) < 0) break;
+         if (!ready) vkp_pass_abort();
+         else place_generated(l, n, rw, rh, NULL, g_queue_w, g_queue_h, 1, NULL);
+@@ -2150,6 +2177,7 @@
+                                int scene_w, int scene_h, int composed, const struct droiddeck_color *color) {
+     struct layer *l = layer_of(SC_LAYER_GAME);
+     int rw = 0, rh = 0;
++    long long arrival = order_now();
+     sc_layer_queue_pump(1);
+     g_group_index = 0;
+     g_group_frames = 1;
+@@ -2221,6 +2249,7 @@
+         t2_in_clear_npu_refs();
+     }
+
++    order_in = (struct order_trace){.start = arrival};
+     int n = vkp_pass_begin_generate(scene_w, scene_h, draws, n_draws, hf, &rw, &rh);
+     if (n < 0) return -1;
+     if (n == VKP_PASS_QUEUED) {
+--- a/vk_present.c
++++ b/vk_present.c
+@@ -1,3 +1,4 @@
++#include "order_bench.h"
+ #define _POSIX_C_SOURCE 200809L
+ #include "vk_present.h"
+ #include "vk_loader.h"
+@@ -4618,6 +4619,7 @@
+                       (sw == dst->w && sh == dst->h) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+     }
+     if (from_queue) {
++        order_out.copying=order_now();
+         const int r = send_queued_pass(cmd, gpu_wait);
+         g_pass.direct_gens = 0;
+         return r;

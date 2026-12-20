@@ -110,7 +110,96 @@ def patch_focus(source):
 """ + anchor)
 
 
+def patch_scale(edit):
+    """Panel-relative input. Preserve legacy divider choices and the even-size policy."""
+    def display(s):
+        s = once(s, '    fun isFollow(choice:', '''    // Persist the percentage, not a rounded reciprocal such as 1.3.
+    fun percentScale(text: String): Float? = text.trim().replace(',', '.').toFloatOrNull()
+        ?.takeIf { it >= 100f / FOLLOW_SCALE_MAX && it < 100f }?.let { 100f / it }
+
+    fun percentText(scale: Float): String =
+        (Math.round(10000f / scale) / 100f).toString().removeSuffix(".0")
+
+    fun isFollow(choice:''')
+        return once(s, '        choice == FOLLOW_SCREEN -> 1f', '''        choice == FOLLOW_SCREEN -> 1f
+        choice.startsWith(FOLLOW_SCALED_PREFIX) && choice.endsWith("%") ->
+            percentScale(choice.removePrefix(FOLLOW_SCALED_PREFIX).dropLast(1))''')
+
+    def row(s):
+        s = once(s, 'val presets = SessionDisplay.resolutionOptions(panel)',
+                 '''val percent = choice.startsWith("follow/") && choice.endsWith("%") && SessionDisplay.isFollow(choice)
+    val presets = SessionDisplay.resolutionOptions(panel) + "follow/75%" +
+        if (percent && choice != "follow/75%") listOf(choice) else emptyList()''')
+        s = once(s, '    var editFollow by', '    var editPercent by remember { mutableStateOf(false) }\n    var editFollow by')
+        s = once(s, '        else if (SessionDisplay.isFollow(value))', '''        else if (value.endsWith("%")) value.removePrefix("follow/") + " (${dimensions.first}×${dimensions.second})"
+        else if (SessionDisplay.isFollow(value))''')
+        s = once(s, '} + listOf(SessionDisplay.FOLLOW_CUSTOM to',
+                 '} + listOf("percent" to "Custom %", SessionDisplay.FOLLOW_CUSTOM to')
+        s = once(s, '            if (value == custom)', '''            if (value == "percent") editPercent = true
+            else if (value == custom)''')
+        return once(s, '    if (editFollow) CustomFollowScaleDialog', '''    if (editPercent) CustomFollowScaleDialog(if (percent) SessionDisplay.followScale(choice) else null,
+        onSave = { editPercent = false; onPick("follow/" + SessionDisplay.percentText(it) + "%") },
+        onDismiss = { editPercent = false }, percent = true)
+    if (editFollow) CustomFollowScaleDialog''')
+
+    def dialog(s):
+        return once(s, '''internal fun CustomFollowScaleDialog(initial: Float?, onSave: (Float) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initial?.let(com.droiddeck.launcher.session.SessionDisplay::formatScale) ?: "") }
+    val parsed = com.droiddeck.launcher.session.SessionDisplay.parseFollowScale(text)
+    com.droiddeck.launcher.ui.GlideAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.display_follow_screen_scaled, "…")) },
+        text = {
+            androidx.compose.material3.OutlinedTextField(
+                text, { v -> text = v.filter { it.isDigit() || it == '.' || it == ',' }.take(4) },
+                label = { Text("÷") },''', '''internal fun CustomFollowScaleDialog(initial: Float?, onSave: (Float) -> Unit, onDismiss: () -> Unit, percent: Boolean = false) {
+    val display = com.droiddeck.launcher.session.SessionDisplay
+    var text by remember { mutableStateOf(initial?.let { if (percent) display.percentText(it) else display.formatScale(it) } ?: "") }
+    val parsed = if (percent) display.percentScale(text) else display.parseFollowScale(text)
+    com.droiddeck.launcher.ui.GlideAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (percent) "Render resolution" else stringResource(R.string.display_follow_screen_scaled, "…")) },
+        text = {
+            androidx.compose.material3.OutlinedTextField(
+                text, { v ->
+                    val number = v.replace(',', '.')
+                    if (!percent) text = v.filter { it.isDigit() || it == '.' || it == ',' }.take(4)
+                    else if (number.matches(Regex("[0-9]{0,2}([.][0-9]{0,2})?"))) text = number
+                },
+                label = { Text(if (percent) "12.5–99.99%" else "÷") },''')
+
+    def game(s):
+        s = once(s, 'val scales = listOf(1.5f, 2f, 3f)', 'val scales = listOf(100f / 75f, 1.5f, 2f, 3f)')
+        return once(s, 'is Scaled -> SCALED_PREFIX + formatScale(choice.scale)',
+                    'is Scaled -> SCALED_PREFIX + choice.scale.toString().removeSuffix(".0")')
+
+    def setup(s):
+        s = once(s, '        stringResource(R.string.display_follow_screen_scaled, com.droiddeck.launcher.core.GameResolution.formatScale(it))',
+                 '''        if (it == 100f / 75f) "75%" else stringResource(R.string.display_follow_screen_scaled, com.droiddeck.launcher.core.GameResolution.formatScale(it))''')
+        s = once(s, '?: "÷" + com.droiddeck.launcher.core.GameResolution.formatScale(choice.scale)',
+                 '?: com.droiddeck.launcher.session.SessionDisplay.percentText(choice.scale) + "%"')
+        s = once(s, '    var editResolution by', '''    var editPercent by remember(scope) { mutableStateOf(false) }
+    var editResolution by''')
+        s = once(s, '        com.droiddeck.launcher.core.GameResolution.aspects.forEach { aspect ->\n            val sizes =',
+                 '''        MenuItem("Custom %", checked = resolution is com.droiddeck.launcher.core.GameResolution.Scaled &&
+            resolution.scale !in scaledLabels, enabled = ready) { editPercent = true }
+        com.droiddeck.launcher.core.GameResolution.aspects.forEach { aspect ->
+            val sizes =''')
+        return once(s, '    if (editResolution) CustomResolutionDialog(', '''    if (editPercent) CustomFollowScaleDialog(
+        (resolution as? com.droiddeck.launcher.core.GameResolution.Scaled)?.scale,
+        onSave = { editPercent = false; pickResolution(com.droiddeck.launcher.core.GameResolution.Scaled(it)) },
+        onDismiss = { editPercent = false }, percent = true)
+    if (editResolution) CustomResolutionDialog(''')
+
+    edit(JAVA+"session/SessionDisplay.kt", display)
+    edit(JAVA+"ui/ResolutionRow.kt", row)
+    edit(JAVA+"ui/ModeSettingsDialog.kt", dialog)
+    edit(JAVA+"core/GameResolution.kt", game)
+    edit(JAVA+"ui/FrontEndSetup.kt", setup)
+
+
 def patch_controls(edit):
+    patch_scale(edit)
     edit(JAVA+"SessionActivity.kt", patch_focus)
     edit(JAVA+"ui/FrameGenMenu.kt", lambda s: once(s, "    val sessionEngineAnchor =",
          "    ZeroLabEntry(engine = if (sessionHost != null) ZeroSessionEngine() else null)\n    val sessionEngineAnchor ="))
@@ -270,7 +359,6 @@ def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
         SO+"libzerocheck.so": native / "libzerocheck.so",
         SO+"libzerosr.so": (release or kit) / "npu_sr/zsr_npud",
         "assets/zero/NOTICE.txt": sdk / "QNN_NOTICE.txt",
-        "assets/zero/LICENSE.pdf": sdk / "LICENSE.pdf",
         "assets/zero/COPYING": src / "LICENSE",
     }
     if release:
@@ -282,6 +370,10 @@ def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
         extra[f"assets/zero/workers/{h}/libresident_skel.so"] = kit / f"neuron_fg/{h}/libresident_skel.so"
     for name in ("libQnnHtp.so", "libQnnHtpV73Stub.so", "libQnnSystem.so"):
         extra[SO+name] = payload / name
+    backend = sdk / "lib/aarch64-android"
+    if digest(payload / "libQnnHtp.so") != digest(backend / "libQnnHtp.so"):
+        raise ValueError("QNN graph preparation requires the matching backend SDK")
+    extra[SO+"libQnnHtpPrepare.so"] = backend / "libQnnHtpPrepare.so"
     for name in ("libQnnHtpV73Skel.so", "ctx/zerosr15_opt3.ctx", "ctx/zerosr20_opt3.ctx"):
         extra["assets/zero/workers/sr/"+name] = payload / name
     for name in ("libVkLayer_thor_jitter_trial.so", "VkLayer_thor_jitter_trial.json"):

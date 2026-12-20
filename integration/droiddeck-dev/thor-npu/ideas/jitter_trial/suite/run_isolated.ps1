@@ -82,7 +82,11 @@ if($Turnip){
         if($EarlyFold){$conf+='early_fold=1'}
         if($SameSource){$conf+='same_source=1'}
         if($AsyncSource){$conf+='async_source=1'}
-        [IO.File]::WriteAllLines("$bundle/$case.conf",($conf+"temporal=$temporal"+"temporal_detail=$detail"))
+        $conf+=@("temporal=$temporal","temporal_detail=$detail")
+        # The 60j phase fixture labels clips that were never jittered, to test
+        # the lock plumbing. The jitter check would rightly hold them spatial.
+        if($temporal){$conf+='verify_jitter=0'}
+        [IO.File]::WriteAllLines("$bundle/$case.conf",$conf)
     }
     "$driver $digest"|Set-Content "$base/driver.txt"
 }

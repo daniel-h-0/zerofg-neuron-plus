@@ -2,7 +2,7 @@
 
 **Private integration review · arm64 · December 2026**
 
-For the side-by-side **DroidDeck Zero** APK see [DroidDeck Zero 02](droiddeck/phone/README.md)
+For the side-by-side **DroidDeck Zero** APK see [DroidDeck Zero 03](droiddeck/phone/README.md)
 (no-root, with experimental SM8850/v81), the [Zero 01 tester instructions](droiddeck/TESTING.md)
 and [build notes](droiddeck/README.md). To keep an existing Steam library on regular DroidDeck
 `0.8.0085` (`c83d4bc` or `8283f43`), see the reversible [Zero Lab 02 overlay](droiddeck/lab/README.md).

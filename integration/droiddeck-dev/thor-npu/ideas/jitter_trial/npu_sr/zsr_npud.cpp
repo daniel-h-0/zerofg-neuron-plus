@@ -35,6 +35,7 @@
 #include "HTP/QnnHtpMem.h"
 #include "HTP/QnnHtpPerfInfrastructure.h"
 #include "QnnInterface.h"
+#include "QnnOpDef.h"
 #include "QnnMem.h"
 #include "QnnModel.hpp"
 #include "System/QnnSystemInterface.h"
@@ -119,9 +120,18 @@ struct Qnn {
     int (*rpc_to_fd)(void*) = nullptr;
 };
 
+// The app check inherits stderr. Only fixed tags may reach its shareable
+// report. Record the last operation even if a vendor call terminates the worker.
+bool report_startup = false;
+void startup(const char* stage) {
+    if (report_startup) fprintf(stderr, "zero_sr_stage=%s\n", stage);
+}
+
 bool qnn_open(Qnn& q) {
+    startup("loader");
     void* lib = dlopen("libQnnHtp.so", RTLD_NOW | RTLD_GLOBAL);
     if (!lib) { say("libQnnHtp.so: %s", dlerror()); return false; }
+    startup("provider");
     typedef Qnn_ErrorHandle_t (*GetProv)(const QnnInterface_t***, uint32_t*);
     GetProv get = (GetProv)dlsym(lib, "QnnInterface_getProviders");
     const QnnInterface_t** prov = nullptr; uint32_t n = 0;
@@ -137,8 +147,10 @@ bool qnn_open(Qnn& q) {
             q.has_sys = true;
         }
     }
+    startup("backend");
     if (q.api.logCreate(qnn_log, QNN_LOG_LEVEL_WARN, &q.log) != QNN_SUCCESS) q.log = nullptr;
     if (q.api.backendCreate(q.log, nullptr, &q.backend) != QNN_SUCCESS) { say("backendCreate failed"); return false; }
+    startup("device");
     Qnn_ErrorHandle_t e = q.api.deviceCreate(q.log, nullptr, &q.device);
     if (e != QNN_SUCCESS) { say("deviceCreate failed %lu (is Kit cDSP running?)", (unsigned long)e); return false; }
 
@@ -172,6 +184,7 @@ bool qnn_open(Qnn& q) {
     }
     if (!q.power) say("warn: HTP performance power vote refused; running at default clocks");
 
+    startup("rpc");
     void* rpc = dlopen("libcdsprpc.so", RTLD_NOW);
     if (rpc) {
         q.rpc_alloc = (void* (*)(int, uint32_t, int))dlsym(rpc, "rpcmem_alloc");
@@ -207,7 +220,10 @@ bool cell_tensor(const Qnn_Tensor_t& t, uint32_t rows, uint32_t cols, uint32_t c
     return true;
 }
 
+#include "grid_graph.h"
+
 struct ZsrNet {
+    GridGraph continuous;
     uint32_t in_w = 0, in_h = 0, out_w = 0, out_h = 0, side = 0;
     Qnn_ContextHandle_t ctx = nullptr;
     std::vector<uint8_t> ctxbin;
@@ -239,15 +255,19 @@ void net_free(Qnn& q, ZsrNet& n) {
 }
 
 bool load_cached(Qnn& q, ZsrNet& n, const std::string& path) {
+    startup("context_file");
     if (!q.has_sys || !read_file(path, n.ctxbin)) return false;
     const QnnSystemContext_BinaryInfo_t* bi = nullptr; Qnn_ContextBinarySize_t isz = 0;
+    startup("metadata");
     bool ok = q.sys.systemContextCreate(&n.sysctx) == QNN_SUCCESS &&
               q.sys.systemContextGetBinaryInfo(n.sysctx, n.ctxbin.data(), n.ctxbin.size(), &bi, &isz) == QNN_SUCCESS && bi;
+    if (ok) startup("restore");
     if (ok && q.api.contextCreateFromBinary(q.backend, q.device, nullptr, n.ctxbin.data(), n.ctxbin.size(), &n.ctx, nullptr) != QNN_SUCCESS) {
         ok = false;
     }
     bool found = false;
     if (ok) {
+        startup("graph");
         uint32_t ng = 0; const QnnSystemContext_GraphInfo_t* gs = nullptr;
         if (bi->version == QNN_SYSTEM_CONTEXT_BINARY_INFO_VERSION_1) { ng = bi->contextBinaryInfoV1.numGraphs; gs = bi->contextBinaryInfoV1.graphs; }
         else if (bi->version == QNN_SYSTEM_CONTEXT_BINARY_INFO_VERSION_2) { ng = bi->contextBinaryInfoV2.numGraphs; gs = bi->contextBinaryInfoV2.graphs; }
@@ -282,7 +302,8 @@ bool load_cached(Qnn& q, ZsrNet& n, const std::string& path) {
 
 void net_layout(ZsrNet& n, bool cells_only) {
     auto align4k = [](size_t v) { return (v + 4095u) & ~(size_t)4095u; };
-    const size_t output = align4k((size_t)n.out_w * n.out_h);
+    const size_t output = align4k(n.side == ZSR_FEATURES ? (size_t)n.in_w * n.in_h * 8 :
+                                  (size_t)n.out_w * n.out_h);
     n.in_off = 0;
     n.raw_out_off = align4k((size_t)n.in_w * n.in_h);
     n.lin_out_off = cells_only ? 0 : n.raw_out_off + output;
@@ -296,12 +317,19 @@ bool net_build(Qnn& q, ZsrNet& n, const std::string& dir, uint32_t in_w, uint32_
     std::string sub;
     if (in_w == 1280 && in_h == 720 && out_w == 1920 && out_h == 1080) { side = 3; sub = "zerosr15"; }
     else if (in_w == 960 && in_h == 540 && out_w == 1920 && out_h == 1080) { side = 4; sub = "zerosr20"; }
+    else if (cells_only && zsr_side(in_w, in_h, out_w, out_h) == ZSR_FEATURES) {
+        side = ZSR_FEATURES; sub = "continuous_grid_lite";
+    }
     else { say("unsupported geometry %ux%u -> %ux%u", in_w, in_h, out_w, out_h); return false; }
 
     n.in_w = in_w; n.in_h = in_h; n.out_w = out_w; n.out_h = out_h; n.side = side;
     std::string ctx_path = dir + "/ctx/" + sub + "_opt" + std::to_string(opt) + ".ctx";
 
-    if (!no_cache && load_cached(q, n, ctx_path)) {
+    if (side == ZSR_FEATURES) {
+        if (q.api.contextCreate(q.backend, q.device, nullptr, &n.ctx) != QNN_SUCCESS ||
+            !n.continuous.build(q, n.ctx, in_w, in_h, n.in, n.out)) return false;
+        n.graph = n.continuous.graph;
+    } else if (!no_cache && load_cached(q, n, ctx_path)) {
         n.from_cache = true;
     } else {
         if (q.api.contextCreate(q.backend, q.device, nullptr, &n.ctx) != QNN_SUCCESS) { say("contextCreate failed"); return false; }
@@ -365,18 +393,23 @@ bool net_build(Qnn& q, ZsrNet& n, const std::string& dir, uint32_t in_w, uint32_
         }
     }
 
+    startup("tensor");
     if (n.in.size() != 1 || n.out.size() != 1 ||
-        !cell_tensor(n.in[0], in_h/2, in_w/2, 4) || !cell_tensor(n.out[0], in_h/2, in_w/2, side*side)) {
+        (side == ZSR_FEATURES ?
+          (!cell_tensor(n.in[0], in_h, in_w, 1) || !cell_tensor(n.out[0], in_h, in_w, 8)) :
+          (!cell_tensor(n.in[0], in_h/2, in_w/2, 4) || !cell_tensor(n.out[0], in_h/2, in_w/2, side*side)))) {
         say("unexpected tensor layout for %s", sub.c_str());
         return false;
     }
 
     net_layout(n, cells_only);
+    startup("allocate");
     n.mem = (uint8_t*)q.rpc_alloc(25, 1, (int)n.mem_size);
     n.fd = n.mem ? q.rpc_to_fd(n.mem) : -1;
     if (!n.mem || n.fd < 0) { say("rpcmem_alloc failed (%zu B)", n.mem_size); return false; }
     memset(n.mem, 128, n.mem_size);
 
+    startup("register");
     for (int k = 0; k < 2; k++) {
         Qnn_Tensor_t& t = k ? n.out[0] : n.in[0];
         QnnMemHtp_Descriptor_t hd{};
@@ -458,8 +491,16 @@ bool receive_msg(int fd, zsr_npu_msg& m, uint32_t type, int timeout_ms) {
     return false;
 }
 
-int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache) {
+// A private continuous graph can sit idle through a long game load. A
+// closed socket still releases it immediately. Keep shared service slots
+// and the original fixed-size workers on their previous timeout.
+int run_idle_ms(bool dedicated, uint32_t side) {
+    return dedicated && side == ZSR_FEATURES ? 90000 : 20000;
+}
+
+int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache, bool dedicated) {
     zsr_npu_msg m{};
+    startup("hello");
     if (!receive_msg(cfd, m, ZSR_MSG_HELLO, 5000)) {
         zsr_npu_msg f{}; f.magic = ZSR_NPU_MAGIC; f.version = ZSR_NPU_VERSION; f.type = ZSR_MSG_FAIL; f.status = ZSR_ERR_PROTO;
         send_msg(cfd, f, -1);
@@ -467,7 +508,8 @@ int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache
     }
     ZsrNet net;
     const bool cells_only = m.pad == ZSR_CELLS;
-    if (!net_build(q, net, dir, m.in_w, m.in_h, m.out_w, m.out_h, opt, no_cache, cells_only)) {
+    if ((zsr_side(m.in_w,m.in_h,m.out_w,m.out_h) == ZSR_FEATURES && m.side != ZSR_FEATURES) ||
+        !net_build(q, net, dir, m.in_w, m.in_h, m.out_w, m.out_h, opt, no_cache, cells_only)) {
         zsr_npu_msg f{}; f.magic = ZSR_NPU_MAGIC; f.version = ZSR_NPU_VERSION; f.type = ZSR_MSG_FAIL; f.status = ZSR_ERR_PREPARE;
         send_msg(cfd, f, -1);
         net_free(q, net);
@@ -482,10 +524,11 @@ int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache
     r.lin_out_off = (uint32_t)net.lin_out_off;
     if (cells_only) r.pad = ZSR_CELLS;
     r.mem_size = net.mem_size;
+    startup("ready");
     if (!send_msg(cfd, r, net.fd)) { net_free(q, net); return 1; }
 
     uint64_t frames = 0; double sum_exec = 0, sum_unf = 0;
-    while (receive_msg(cfd, m, ZSR_MSG_RUN, 20000)) {
+    while (receive_msg(cfd, m, ZSR_MSG_RUN, run_idle_ms(dedicated, net.side))) {
         zsr_npu_msg d{}; d.magic = ZSR_NPU_MAGIC; d.version = ZSR_NPU_VERSION; d.type = ZSR_MSG_DONE; d.seq = m.seq;
         if ((cells_only || m.pad) && m.pad != ZSR_CELLS) {
             d.type = ZSR_MSG_FAIL; d.status = ZSR_ERR_PROTO;
@@ -524,7 +567,7 @@ int run_serve(Qnn& q, const std::string& dir, int opt, bool no_cache) {
         if (poll(&p, 1, 500) <= 0) continue;
         int cfd = accept(lfd, nullptr, nullptr);
         if (cfd < 0) continue;
-        serve_client(q, dir, cfd, opt, no_cache);
+        serve_client(q, dir, cfd, opt, no_cache, false);
         close(cfd);
     }
     close(lfd);
@@ -636,8 +679,9 @@ int main(int argc, char** argv) {
         return 2;
     }
     Qnn q;
+    report_startup = client_fd >= 0 && getenv("ZERO_SR_REPORT") != nullptr;
     if (!qnn_open(q)) { qnn_close(q); return 1; }
-    int rc = client_fd >= 0 ? serve_client(q, dir, client_fd, opt, no_cache) :
+    int rc = client_fd >= 0 ? serve_client(q, dir, client_fd, opt, no_cache, true) :
              serve ? run_serve(q, dir, opt, no_cache) : run_bench(q, dir, bench_which, in_rgba, out_r8, runs, opt, no_cache);
     if (client_fd >= 0) close(client_fd);
     alarm(8);

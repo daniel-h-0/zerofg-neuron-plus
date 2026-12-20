@@ -3,7 +3,9 @@
  * between DroidDeck's jitter_sr_hook.h (grid=npu) and Thor's Hexagon HTP ZeroSR15/20 daemon
  * (zsr_npud). Plain Unix sockets + rpcmem DMA-BUF SCM_RIGHTS: zero Qualcomm libs in compositor.
  *
- * Unified residual contract (identical to GPU grid_head15/20.comp and jitter_sr.frag):
+ * Continuous Grid: compact linear input [1,H,W,1], output [1,H,W,8].
+ * The compositor evaluates the continuous head before resolving the image.
+ * Fixed-size residual contract (identical to GPU grid_head15/20.comp and jitter_sr.frag):
  *   out_r8[y * out_w + x] = clamp(round(128 + dy * 127 / 0.46), 0, 255)
  *   - ZeroSR15: 1280x720 -> 1920x1080 (in = [1, 360, 640, 4] luma, out = [1, 360, 640, 9] -> 1920x1080 R8)
  *   - ZeroSR20:  960x540 -> 1920x1080 (in = [1, 270, 480, 4] luma, out = [1, 270, 480, 16] -> 1920x1080 R8)
@@ -22,6 +24,19 @@
  * then select cells per request, with linear replies allowed only when
  * the READY mapping actually contains a linear plane. */
 #define ZSR_CELLS 0x43454c4cu
+
+/* Side 5 negotiates linear luma and eight feature bytes per source
+ * pixel. It has no unfolded output. Old clients never request side 5. */
+#define ZSR_FEATURES 5u
+static inline unsigned zsr_side(uint32_t w, uint32_t h, uint32_t ow, uint32_t oh) {
+    if (w < 64 || h < 64 || ow > 4096 || oh > 4096 || ow < w || oh < h ||
+        (ow == w && oh == h)) return 0;
+    if (ow == 1920 && oh == 1080) {
+        if (w == 1280 && h == 720) return 3;
+        if (w == 960 && h == 540) return 4;
+    }
+    return ZSR_FEATURES;
+}
 
 enum {
     ZSR_MSG_HELLO = 1,
@@ -46,12 +61,12 @@ struct zsr_npu_msg {
     uint32_t seq;
     uint32_t in_w, in_h;
     uint32_t out_w, out_h;
-    uint32_t side;        /* 3 = ZeroSR15 (1.5x), 4 = ZeroSR20 (2.0x) */
+    uint32_t side;        /* 3 = ZeroSR15 (1.5x), 4 = ZeroSR20 (2.0x), 5 = features */
     uint32_t status;      /* ZSR_ERR_* on FAIL */
     uint32_t exec_us;     /* Hexagon HTP graphExecute time */
     uint32_t unfold_us;   /* NEON unfold time */
-    uint32_t in_off;      /* offset of folded [in_h/2, in_w/2, 4] uint8 BT.709 luma */
-    uint32_t raw_out_off; /* offset of folded [in_h/2, in_w/2, side*side] uint8 HTP output */
+    uint32_t in_off;      /* BT.709 luma, folded 2x2 except linear on side 5 */
+    uint32_t raw_out_off; /* folded residuals or eight bytes per input pixel on side 5 */
     uint32_t lin_out_off; /* unfolded R8 offset, zero for a cells-only READY */
     uint32_t pad;
     uint64_t mem_size;
@@ -98,6 +113,7 @@ static inline struct zsr_npu_client *zsr_npu_adopt_layout(int fd, uint32_t in_w,
     m.version = ZSR_NPU_VERSION;
     m.type = ZSR_MSG_HELLO;
     if (cells_only) m.pad = ZSR_CELLS;
+    if (cells_only && zsr_side(in_w, in_h, out_w, out_h) == ZSR_FEATURES) m.side = ZSR_FEATURES;
     m.in_w = in_w; m.in_h = in_h;
     m.out_w = out_w; m.out_h = out_h;
     if (send(fd, &m, sizeof(m), MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)sizeof(m)) {
@@ -199,18 +215,22 @@ static inline int zsr_npu_poll_ready(struct zsr_npu_client *c) {
     int fd = -1;
     int r = zsr_npu_recv_one(c, &m, &fd, 0);
     if (r == -1) return 0;
-    if (r == 0 && m.type == ZSR_MSG_READY && m.status == 0 && fd >= 0 && m.mem_size > 0 && m.mem_size <= (32u << 20)) {
+    // At most 4096² pixels, one luma byte and eight feature bytes, plus alignment.
+    const uint64_t limit = c->lay.side == ZSR_FEATURES ? (145u << 20) : (32u << 20);
+    if (r == 0 && m.type == ZSR_MSG_READY && m.status == 0 && fd >= 0 &&
+        m.mem_size > 0 && m.mem_size <= limit) {
         uint64_t in_b = (uint64_t)m.in_w * m.in_h;
         uint64_t out_b = (uint64_t)m.out_w * m.out_h;
         int cells_only = m.pad == ZSR_CELLS && c->lay.pad == ZSR_CELLS && !m.lin_out_off;
+        int features = c->lay.side == ZSR_FEATURES && m.side == ZSR_FEATURES && cells_only;
+        if (features) out_b = 8 * in_b;
         int linear = !m.pad && (uint64_t)m.raw_out_off + out_b <= m.lin_out_off &&
                      (uint64_t)m.lin_out_off + out_b <= m.mem_size;
         struct stat st;
         if (m.in_w == c->lay.in_w && m.in_h == c->lay.in_h &&
             m.out_w == c->lay.out_w && m.out_h == c->lay.out_h &&
-            ((m.in_w == 1280 && m.in_h == 720 && m.side == 3) ||
-             (m.in_w == 960 && m.in_h == 540 && m.side == 4)) &&
-            m.out_w == 1920 && m.out_h == 1080 &&
+            m.side && m.side == zsr_side(m.in_w, m.in_h, m.out_w, m.out_h) &&
+            (m.side != ZSR_FEATURES || features) &&
             (uint64_t)m.in_off + in_b <= m.raw_out_off &&
             (uint64_t)m.raw_out_off + out_b <= m.mem_size && (cells_only || linear) &&
             !fstat(fd, &st) && st.st_size >= (off_t)m.mem_size) {

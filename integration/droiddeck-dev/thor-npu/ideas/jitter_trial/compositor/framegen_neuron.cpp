@@ -30,6 +30,7 @@
 #include <string>
 
 #include "inline.h"
+#include "neuron_fit.h"
 #include "zero_transport.h"
 
 extern "C" {
@@ -94,6 +95,12 @@ std::atomic<int> g_conf_neuron_mode{70};
 std::atomic<int> g_conf_neuron_corner{1};
 std::atomic<int> g_conf_neuron_workers{4};
 std::atomic<int> g_conf_pair{0};
+/* Fit stage (neuron_fit.h). Off by default: other sizes pass real frames through, as before. */
+std::atomic<int> g_conf_fit{nfit::kOff};         // neuron_fit=off|pad|scale|auto
+std::atomic<int> g_conf_fit_canvas{0};           // neuron_fit_canvas=auto|720|1080
+std::atomic<int> g_conf_fit_route{1};            // neuron_fit_route=direct|staged (0, 1)
+std::atomic<int> g_conf_fit_time{0};             // neuron_fit_time=1: GPU timestamps, see fit_query_ms
+std::atomic<int> g_conf_fit_check{0};            // neuron_fit_check=1: CPU checks at startup and after warm-up
 std::mutex g_dsp;
 
 uint64_t g_conf_last_poll_ns = 0;
@@ -132,6 +139,17 @@ struct NeuronVk {
     PFN_vkBeginCommandBuffer                      BeginCommandBuffer = nullptr;
     PFN_vkEndCommandBuffer                        EndCommandBuffer = nullptr;
     PFN_vkQueueSubmit                             QueueSubmit = nullptr;
+    /* Fit stage only. None of these is part of the g_ready condition: a driver without them
+     * keeps the native path and refuses the fit. */
+    PFN_vkGetPhysicalDeviceFormatProperties2      GetPhysicalDeviceFormatProperties2 = nullptr;
+    PFN_vkGetPhysicalDeviceProperties             GetPhysicalDeviceProperties = nullptr;
+    PFN_vkGetPhysicalDeviceQueueFamilyProperties  GetPhysicalDeviceQueueFamilyProperties = nullptr;
+    PFN_vkCmdBlitImage                            CmdBlitImage = nullptr;
+    PFN_vkCreateQueryPool                         CreateQueryPool = nullptr;
+    PFN_vkDestroyQueryPool                        DestroyQueryPool = nullptr;
+    PFN_vkCmdResetQueryPool                       CmdResetQueryPool = nullptr;
+    PFN_vkCmdWriteTimestamp                       CmdWriteTimestamp = nullptr;
+    PFN_vkGetQueryPoolResults                     GetQueryPoolResults = nullptr;
 };
 
 VkInstance       g_inst   = VK_NULL_HANDLE;
@@ -161,6 +179,7 @@ struct TiledSlot {
 };
 
 struct Job {
+    uint64_t input_start_ns = 0;
     uint64_t sr_ticket = 0;
     uint64_t period_ns = 0;
     uint32_t flight_idx = 0;
@@ -171,6 +190,8 @@ struct Job {
     bool     done       = false;
     uint32_t out_ngen   = 0;
     double   dsp_ms     = 0.0;
+    uint32_t qslot      = 0;  // fit timestamps: queries 4*qslot .. 4*qslot+3
+    int32_t  in_slot    = -1; // the linear plane this job's input was written to
 };
 
 bool          g_started = false;
@@ -189,8 +210,32 @@ LinearSlot    g_linear[ZFN_SLOTS]{};
 // in the FIFO need distinct real images. DD keeps all its flight fences.
 TiledSlot     g_real[kMaxPending]{};
 
+/* Fit stage. g_sess_w/h is the worker's canvas (what the linear planes hold); g_game_w/h is the
+ * game frame's size (source, g_real and DD's ring). They differ only when g_fit.fitted. */
+uint32_t      g_game_w = 0, g_game_h = 0;
+nfit::Plan    g_fit{};
+int           g_fit_route = 0;                      // 0 direct to the linear planes, 1 staged
+TiledSlot     g_fit_in[kMaxPending]{};              // staged route: canvas per input flight
+TiledSlot     g_fit_out[ZFN_OUTPUTS]{};             // staged route: canvas per generated frame
+VkFormatFeatureFlags g_fit_linear_features = 0;    // RGBA8 at DRM_FORMAT_MOD_LINEAR
+bool          g_fit_features_known = false;
+VkQueryPool   g_fit_qp = VK_NULL_HANDLE;           // neuron_fit_time=1 only
+double        g_fit_ts_ns = 0.0;                   // nanoseconds per timestamp tick
+uint64_t      g_fit_ts_mask = 0;
+// Arm only on a fitted session. One worker consumes fenced inputs in order.
+std::atomic<int> g_fit_check_next{0};
+constexpr int kLastFitSample = 300;
+constexpr bool fit_sample_due(int n) {
+    return (n >= 1 && n <= 3) || n == 30 || n == 120 || n == kLastFitSample;
+}
+uint32_t      g_fit_q_reset = 0;                    // bit q/2: pair q, q+1 has a reset recorded
+static_assert(2 * kFlights <= 32, "one bit per timestamp pair");
+uint32_t      g_fit_t_in_n = 0, g_fit_t_out_n = 0;
+double        g_fit_t_in_sum = 0.0, g_fit_t_in_max = 0.0, g_fit_t_out_sum = 0.0, g_fit_t_out_max = 0.0;
+
 double        g_last_try_ms = 0.0;
 uint32_t      g_unsupported_w = 0, g_unsupported_h = 0;
+int           g_unsupported_fit = 0;
 int           g_connect_fail_logged = 0;
 
 /* Producer continuity tracking (compositor thread only). */
@@ -278,6 +323,48 @@ bool probe_linear_import_support() {
     return true;
 }
 
+/* Fit stage: what the driver says RGBA8 can do at DRM_FORMAT_MOD_LINEAR. The direct route blits
+ * into the linear planes (BLIT_DST) and, when it resamples, back out of them with a linear filter
+ * (BLIT_SRC, SAMPLED_IMAGE_FILTER_LINEAR). The staged route needs none of these: it blits only
+ * between optimal-tiling RGBA8 images, whose blit and linear-filter support the Vulkan spec
+ * requires, and copies to and from the planes as today. */
+void probe_fit_features() {
+    g_fit_linear_features = 0;
+    g_fit_features_known = false;
+    if (!g_nvk.GetPhysicalDeviceFormatProperties2 || !g_pd) return;
+    VkDrmFormatModifierPropertiesListEXT list{};
+    list.sType = VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT;
+    VkFormatProperties2 props{};
+    props.sType = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2;
+    props.pNext = &list;
+    g_nvk.GetPhysicalDeviceFormatProperties2(g_pd, VK_FORMAT_R8G8B8A8_UNORM, &props);
+    VkDrmFormatModifierPropertiesEXT mods[32]{};
+    list.drmFormatModifierCount = std::min<uint32_t>(list.drmFormatModifierCount, 32u);
+    list.pDrmFormatModifierProperties = mods;
+    if (list.drmFormatModifierCount) g_nvk.GetPhysicalDeviceFormatProperties2(g_pd, VK_FORMAT_R8G8B8A8_UNORM, &props);
+    for (uint32_t i = 0; i < list.drmFormatModifierCount; ++i) {
+        if (mods[i].drmFormatModifier == 0 /* DRM_FORMAT_MOD_LINEAR */) {
+            g_fit_linear_features = mods[i].drmFormatModifierTilingFeatures;
+            g_fit_features_known = true;
+        }
+    }
+}
+
+/* Null when the plan can run on this device with this route, else the reason it cannot. */
+const char *fit_device_refusal(const nfit::Plan &p, int route) {
+    if (!p.fitted) return nullptr;
+    if (!g_nvk.CmdBlitImage) return "vkCmdBlitImage unavailable";
+    if (route == 1) return nullptr;
+    if (!g_fit_features_known) return "driver lists no RGBA8 DRM_FORMAT_MOD_LINEAR features";
+    const VkFormatFeatureFlags f = g_fit_linear_features;
+    if (p.bordered() && !(f & VK_FORMAT_FEATURE_BLIT_DST_BIT))
+        return "linear RGBA8 lacks BLIT_DST (try neuron_fit_route=staged)";
+    if (p.resample() && (!(f & VK_FORMAT_FEATURE_BLIT_DST_BIT) || !(f & VK_FORMAT_FEATURE_BLIT_SRC_BIT) ||
+                         !(f & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)))
+        return "linear RGBA8 lacks BLIT_SRC/BLIT_DST/linear filter (try neuron_fit_route=staged)";
+    return nullptr;
+}
+
 int extract_ahb_dmabuf_fd(AHardwareBuffer *buffer, off_t minimum, off_t maximum, size_t *out_size) {
     int sockets[2] = {-1, -1};
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sockets) != 0) return -1;
@@ -359,17 +446,40 @@ void signal_answer_fd() {
 
 // The presenter owns Vulkan. The existing Neuron worker opens the transport,
 // negotiates the buffers and disposes any session the presenter never takes.
+/* width x height is the worker's canvas. The game size and the fit settings are part of the
+ * spec, so a new game size or a fit change reopens the session. At the two native sizes the fit
+ * fields are always zero, so a neuron_fit change never touches a native session. */
 struct SessionSpec {
     uint32_t width, height;
     int mode, corner, workers, paired;
+    uint32_t game_w = 0, game_h = 0;
+    int fit = 0, fit_canvas = 0, fit_route = 0, fit_time = 0, fit_check = 0;
     bool operator==(const SessionSpec &) const = default;
 };
 
+nfit::Plan spec_plan(const SessionSpec &s) {
+    return nfit::plan(s.game_w, s.game_h, s.fit, s.fit_canvas);
+}
+
 SessionSpec wanted_session(uint32_t w, uint32_t h) {
-    return {w, h, g_conf_neuron_mode.load(std::memory_order_relaxed),
-            g_conf_neuron_corner.load(std::memory_order_relaxed),
-            g_conf_neuron_workers.load(std::memory_order_relaxed),
-            g_conf_pair.load(std::memory_order_relaxed)};
+    SessionSpec s{w, h, g_conf_neuron_mode.load(std::memory_order_relaxed),
+                  g_conf_neuron_corner.load(std::memory_order_relaxed),
+                  g_conf_neuron_workers.load(std::memory_order_relaxed),
+                  g_conf_pair.load(std::memory_order_relaxed)};
+    s.game_w = w;
+    s.game_h = h;
+    s.fit_time = g_conf_fit_time.load(std::memory_order_relaxed);
+    if (nfit::native(w, h)) return s;
+    s.fit = g_conf_fit.load(std::memory_order_relaxed);
+    s.fit_canvas = g_conf_fit_canvas.load(std::memory_order_relaxed);
+    s.fit_check = g_conf_fit_check.load(std::memory_order_relaxed);
+    s.fit_route = g_conf_fit_route.load(std::memory_order_relaxed);
+    const nfit::Plan p = spec_plan(s);
+    if (p.ok() && p.fitted && !fit_device_refusal(p, s.fit_route)) {
+        s.width = p.canvas_w;
+        s.height = p.canvas_h;
+    }
+    return s;
 }
 
 enum class OpenStep { idle, queued, connecting, done, discard };
@@ -526,6 +636,44 @@ bool wait_input(VkFence fence) {
     return rc == VK_SUCCESS;
 }
 
+/* neuron_fit_check=1 (worker thread, after the input fence): read a fitted input plane on the
+ * CPU and log whether its border keeps the edge fill. The planes are allocated with
+ * CPU_READ_RARELY (zerofg planes.hpp). This is the device's own answer to "did the blit into the
+ * linear plane write the right pixels" (report item M4); it reads no game frame out of the
+ * process, only counts. g_fit and g_sess do not change while jobs are queued: a session change
+ * drains the worker first. */
+void fit_cpu_check(int32_t slot, int sample) {
+#ifdef __ANDROID__
+    if (!g_sess || !g_fit.fitted) return;
+    AHardwareBuffer *ahb = zfn_image(g_sess, slot);
+    if (!ahb) return;
+    AHardwareBuffer_Desc d{};
+    AHardwareBuffer_describe(ahb, &d);
+    void *ptr = nullptr;
+    if (AHardwareBuffer_lock(ahb, AHARDWAREBUFFER_USAGE_CPU_READ_RARELY, -1, nullptr, &ptr) != 0 || !ptr) {
+        NLOG("fit check slot %d: CPU lock failed at input %d", slot, sample);
+        return;
+    }
+    const auto *px = static_cast<const uint32_t *>(ptr);
+    uint32_t checked = 0;
+    const uint32_t bad = nfit::border_mismatches(g_fit, px, d.stride, &checked);
+    uint32_t nonzero = 0, opaque = 0;
+    for (uint32_t y = g_fit.pic.y; y < g_fit.pic.y + g_fit.pic.h; ++y)
+        for (uint32_t x = g_fit.pic.x; x < g_fit.pic.x + g_fit.pic.w; ++x) {
+            const uint32_t rgba = px[size_t(y) * d.stride + x];
+            nonzero += (rgba & 0xFFFFFFu) != 0;
+            opaque += (rgba >> 24) == 255;
+        }
+    AHardwareBuffer_unlock(ahb, nullptr);
+    NLOG("fit check slot %d: %ux%u stride %u, border %u px, %u break the edge fill; picture %u of %u px non-black; "
+         "input %d, opaque %u", slot, d.width, d.height, d.stride, checked, bad, nonzero,
+         g_fit.pic.w * g_fit.pic.h, sample, opaque);
+#else
+    (void)sample;
+    (void)slot;
+#endif
+}
+
 void *worker_loop(void *) {
     for (;;) {
         uint64_t idx = 0;
@@ -568,6 +716,12 @@ void *worker_loop(void *) {
         if (early && !wait_input(job.gpu_fence)) {
             g_session_faulted.store(true, std::memory_order_release);
             fence_ok = false;
+        }
+        const int sample = g_fit_check_next.load(std::memory_order_relaxed);
+        if (job.input_start_ns) jsr_feedback_ready(job.input_start_ns, fence_ok ? now_ns() : 0);
+        if (sample && fence_ok && job.in_slot >= 0) {
+            g_fit_check_next.store(sample == kLastFitSample ? 0 : sample + 1, std::memory_order_relaxed);
+            if (fit_sample_due(sample)) fit_cpu_check(job.in_slot, sample);
         }
         if (fence_ok && job.do_gen && g_sess && !g_session_faulted.load(std::memory_order_acquire)) {
             const double t0 = now_ms();
@@ -651,9 +805,20 @@ void destroy_vulkan_resources(bool can_destroy) {
             }
             if (g_real[i].mem && g_nvk.FreeMemory) g_nvk.FreeMemory(g_dev, g_real[i].mem, nullptr);
         }
+        // Fit stage images never reach DD, so DD has no view of them to forget.
+        auto drop = [](TiledSlot &s) {
+            if (s.img && g_nvk.DestroyImage) g_nvk.DestroyImage(g_dev, s.img, nullptr);
+            if (s.mem && g_nvk.FreeMemory) g_nvk.FreeMemory(g_dev, s.mem, nullptr);
+        };
+        for (auto &s : g_fit_in) drop(s);
+        for (auto &s : g_fit_out) drop(s);
+        if (g_fit_qp && g_nvk.DestroyQueryPool) g_nvk.DestroyQueryPool(g_dev, g_fit_qp, nullptr);
     }
     for (auto &slot : g_linear) slot = {};
     for (auto &slot : g_real) slot = {};
+    for (auto &slot : g_fit_in) slot = {};
+    for (auto &slot : g_fit_out) slot = {};
+    g_fit_qp = VK_NULL_HANDLE;
 }
 
 // Queue submission is serialized by DroidDeck on the compositor thread.
@@ -681,6 +846,11 @@ bool close_session(bool settle_gpu) {
         NLOG("session closed (%ux%u, rc=%d)", g_sess_w, g_sess_h, rc);
     }
     g_sess_w = g_sess_h = 0;
+    g_game_w = g_game_h = 0;
+    g_fit = {};
+    g_fit_route = 0;
+    g_fit_t_in_n = g_fit_t_out_n = 0;
+    g_fit_t_in_sum = g_fit_t_in_max = g_fit_t_out_sum = g_fit_t_out_max = 0.0;
     g_sess_mode = 0;
     g_session_faulted.store(false, std::memory_order_release);
     g_in_seq = 0;
@@ -808,24 +978,202 @@ bool create_real_ring(uint32_t w, uint32_t h) {
     return true;
 }
 
+/* Staged fit route: optimal-tiling canvases the backend owns. Transfer use only. */
+bool create_fit_canvases(TiledSlot *slots, int n, uint32_t w, uint32_t h) {
+    VkImageCreateInfo ici{};
+    ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    ici.imageType = VK_IMAGE_TYPE_2D;
+    ici.format = VK_FORMAT_R8G8B8A8_UNORM;
+    ici.extent = {w, h, 1};
+    ici.mipLevels = 1;
+    ici.arrayLayers = 1;
+    ici.samples = VK_SAMPLE_COUNT_1_BIT;
+    ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ici.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    for (int i = 0; i < n; ++i) {
+        if (g_nvk.CreateImage(g_dev, &ici, nullptr, &slots[i].img) != VK_SUCCESS) {
+            slots[i].img = VK_NULL_HANDLE;
+            return false;
+        }
+        VkMemoryRequirements mr{};
+        g_nvk.GetImageMemoryRequirements(g_dev, slots[i].img, &mr);
+        uint32_t idx = find_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (idx == UINT32_MAX) idx = find_mem_type(mr.memoryTypeBits, 0);
+        if (idx == UINT32_MAX) return false;
+        VkMemoryAllocateInfo mai{};
+        mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+        mai.allocationSize = mr.size;
+        mai.memoryTypeIndex = idx;
+        if (g_nvk.AllocateMemory(g_dev, &mai, nullptr, &slots[i].mem) != VK_SUCCESS) {
+            slots[i].mem = VK_NULL_HANDLE;
+            return false;
+        }
+        if (g_nvk.BindImageMemory(g_dev, slots[i].img, slots[i].mem, 0) != VK_SUCCESS) return false;
+        slots[i].defined = false;
+    }
+    return true;
+}
+
+/* neuron_fit_time=1: four timestamps per flight (input begin/end, output begin/end). Without
+ * timestamp support on DD's queue family the session runs untimed. */
+void create_fit_queries() {
+    if (!g_nvk.CreateQueryPool || !g_nvk.CmdResetQueryPool || !g_nvk.CmdWriteTimestamp ||
+        !g_nvk.GetQueryPoolResults || !g_nvk.GetPhysicalDeviceProperties ||
+        !g_nvk.GetPhysicalDeviceQueueFamilyProperties) {
+        NLOG("fit timing unavailable: timestamp entrypoints missing");
+        return;
+    }
+    VkPhysicalDeviceProperties pp{};
+    g_nvk.GetPhysicalDeviceProperties(g_pd, &pp);
+    uint32_t nq = 0;
+    g_nvk.GetPhysicalDeviceQueueFamilyProperties(g_pd, &nq, nullptr);
+    VkQueueFamilyProperties qf[16]{};
+    nq = std::min<uint32_t>(nq, 16u);
+    g_nvk.GetPhysicalDeviceQueueFamilyProperties(g_pd, &nq, qf);
+    const uint32_t bits = g_qfam < nq ? qf[g_qfam].timestampValidBits : 0;
+    if (!bits || pp.limits.timestampPeriod <= 0.0f) {
+        NLOG("fit timing unavailable: queue family %u has no timestamps", g_qfam);
+        return;
+    }
+    VkQueryPoolCreateInfo qi{};
+    qi.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    qi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qi.queryCount = 4 * kFlights;
+    if (g_nvk.CreateQueryPool(g_dev, &qi, nullptr, &g_fit_qp) != VK_SUCCESS) {
+        g_fit_qp = VK_NULL_HANDLE;
+        return;
+    }
+    g_fit_q_reset = 0;
+    g_fit_ts_ns = pp.limits.timestampPeriod;
+    g_fit_ts_mask = bits >= 64 ? ~0ULL : ((1ULL << bits) - 1);
+}
+
+/* Milliseconds between queries first and first+1, or a negative value when either is not yet
+ * available. A slot's values come only from its last write: the next reset of that slot is
+ * recorded kFlights jobs later, after this read. */
+double fit_query_ms(uint32_t first) {
+    uint64_t v[4]{};
+    // A query that was never reset may not be read (VUID-vkGetQueryPoolResults-None-09401).
+    if (!g_fit_qp || !(g_fit_q_reset & (1u << (first / 2)))) return -1.0;
+    if (g_nvk.GetQueryPoolResults(g_dev, g_fit_qp, first, 2, sizeof(v), v, 2 * sizeof(uint64_t),
+            VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT) != VK_SUCCESS || !v[1] || !v[3])
+        return -1.0;
+    return static_cast<double>((v[2] - v[0]) & g_fit_ts_mask) * g_fit_ts_ns * 1e-6;
+}
+
+void fit_stamp(VkCommandBuffer cmd, uint32_t query, bool begin) {
+    if (!g_fit_qp) return;
+    if (begin) {
+        g_nvk.CmdResetQueryPool(cmd, g_fit_qp, query, 2);
+        g_fit_q_reset |= 1u << (query / 2);
+    }
+    g_nvk.CmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, g_fit_qp, query + (begin ? 0 : 1));
+}
+
+VkImageBlit to_blit(const nfit::Region &r) {
+    VkImageBlit b{};
+    b.srcSubresource = b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    b.srcOffsets[0] = {r.sx0, r.sy0, 0};
+    b.srcOffsets[1] = {r.sx1, r.sy1, 1};
+    b.dstOffsets[0] = {r.dx0, r.dy0, 0};
+    b.dstOffsets[1] = {r.dx1, r.dy1, 1};
+    return b;
+}
+
+VkImageCopy to_copy(const nfit::Region &r) {
+    VkImageCopy c{};
+    c.srcSubresource = c.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    c.srcOffset = {r.sx0, r.sy0, 0};
+    c.dstOffset = {r.dx0, r.dy0, 0};
+    c.extent = {static_cast<uint32_t>(r.sx1 - r.sx0), static_cast<uint32_t>(r.sy1 - r.sy0), 1};
+    return c;
+}
+
+/* The picture and its edge fill, from the game frame onto a canvas (the linear plane on the
+ * direct route, a staging canvas on the staged one). Both images are in GENERAL layout and
+ * ready for transfer; every region reads the source and writes disjoint canvas pixels, so no
+ * barrier is needed between them. */
+void record_fit_picture(VkCommandBuffer cmd, VkImage source, VkImage canvas) {
+    const nfit::Region pic = g_fit.picture_in();
+    if (g_fit.resample()) {
+        const VkImageBlit b = to_blit(pic);
+        g_nvk.CmdBlitImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, canvas, VK_IMAGE_LAYOUT_GENERAL, 1, &b,
+                           VK_FILTER_LINEAR);
+    } else {
+        const VkImageCopy c = to_copy(pic);
+        g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, canvas, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    }
+    nfit::Region bars[8];
+    const int n = g_fit.border(bars);
+    VkImageBlit b[8];
+    for (int i = 0; i < n; ++i) b[i] = to_blit(bars[i]);
+    if (n) g_nvk.CmdBlitImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, canvas, VK_IMAGE_LAYOUT_GENERAL,
+                              static_cast<uint32_t>(n), b, VK_FILTER_NEAREST);
+}
+
+/* The picture rectangle of a generated canvas back onto a frame of the game's size: a copy when
+ * the fit did not resample, otherwise a bilinear blit, the exact inverse of picture_in. */
+void record_fit_back(VkCommandBuffer cmd, VkImage canvas, VkImage frame) {
+    const nfit::Region back = g_fit.picture_out();
+    if (g_fit.resample()) {
+        const VkImageBlit b = to_blit(back);
+        g_nvk.CmdBlitImage(cmd, canvas, VK_IMAGE_LAYOUT_GENERAL, frame, VK_IMAGE_LAYOUT_GENERAL, 1, &b,
+                           VK_FILTER_LINEAR);
+    } else {
+        const VkImageCopy c = to_copy(back);
+        g_nvk.CmdCopyImage(cmd, canvas, VK_IMAGE_LAYOUT_GENERAL, frame, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    }
+}
+
+/* A staging canvas is overwritten whole on every use (picture plus border, or a full-canvas
+ * copy), so it is always taken from UNDEFINED: nothing to track across a refused submission.
+ * The barrier's stages still order the write after the previous use's read. */
+VkImageMemoryBarrier staging_barrier(VkImage img, bool discard, VkAccessFlags src, VkAccessFlags dst) {
+    VkImageMemoryBarrier b{};
+    b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    b.image = img;
+    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    b.oldLayout = discard ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL;
+    b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    b.srcAccessMask = discard ? 0 : src;
+    b.dstAccessMask = dst;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    return b;
+}
+
 bool open_session(uint32_t w, uint32_t h) {
     if (g_wait_failed || vkp_completion_unknown()) return false;
     const auto spec = wanted_session(w, h);
-    const auto &[width, height, mode, corner, workers, paired] = spec;
+    const uint32_t width = spec.width, height = spec.height;
+    const int mode = spec.mode, corner = spec.corner, workers = spec.workers, paired = spec.paired;
 
     if (g_sess) {
         if (spec == g_last_spec && !g_session_faulted.load(std::memory_order_acquire)) return true;
         if (!close_session(true)) return false;
     }
 
+    /* width x height is the canvas: the game size at the native sizes, the fitted canvas when
+     * neuron_fit places this size, else the game size again, which the gate refuses as before. */
     if (!((width == 1280 && height == 720) || (width == 1920 && height == 1080))) {
         cancel_open();
         g_session_state = FGE_NEURON_UNSUPPORTED;
-        if (g_unsupported_w != w || g_unsupported_h != h) {
+        // Once per size, and again when the fit settings change at the same size.
+        const int fit_key = spec.fit | (spec.fit_canvas << 4) | (spec.fit_route << 16);
+        if (g_unsupported_w != w || g_unsupported_h != h || g_unsupported_fit != fit_key) {
             g_unsupported_w = w;
             g_unsupported_h = h;
+            g_unsupported_fit = fit_key;
             NLOG("geometry %ux%u unsupported (Neuron+ supports 1280x720 and 1920x1080); passing through real frames",
                  w, h);
+            if (spec.fit != nfit::kOff) {
+                const nfit::Plan p = spec_plan(spec);
+                const char *why = p.ok() ? fit_device_refusal(p, spec.fit_route) : nfit::refusal_name(p.refusal);
+                NLOG("fit refused for %ux%u (neuron_fit=%s canvas=%d route=%s): %s", w, h,
+                     nfit::mode_name(spec.fit), spec.fit_canvas, spec.fit_route ? "staged" : "direct",
+                     why ? why : "unknown");
+            }
         }
         return false;
     }
@@ -873,12 +1221,18 @@ bool open_session(uint32_t w, uint32_t h) {
         return false;
     }
     g_sess = result.session;
-    g_sess_w = w;
-    g_sess_h = h;
+    /* The worker's planes have the canvas size; g_real and DD's ring keep the game size. At the
+     * native sizes the plan is the identity, so width == w and height == h as before. */
+    g_fit = spec_plan(spec);
+    g_fit_route = spec.fit_route;
+    g_game_w = w;
+    g_game_h = h;
+    g_sess_w = width;
+    g_sess_h = height;
     g_sess_mode = mode;
 
-    const uint32_t row_bytes = w * 4u;
-    const off_t min_bytes = static_cast<off_t>(row_bytes) * static_cast<off_t>(h);
+    const uint32_t row_bytes = width * 4u;
+    const off_t min_bytes = static_cast<off_t>(row_bytes) * static_cast<off_t>(height);
     const off_t max_bytes = min_bytes + static_cast<off_t>(row_bytes) * 128;
 
     VkSubresourceLayout row{};
@@ -899,7 +1253,7 @@ bool open_session(uint32_t w, uint32_t h) {
     ici.pNext = &ext_img;
     ici.imageType = VK_IMAGE_TYPE_2D;
     ici.format = VK_FORMAT_R8G8B8A8_UNORM;
-    ici.extent = {w, h, 1};
+    ici.extent = {width, height, 1};
     ici.mipLevels = 1;
     ici.arrayLayers = 1;
     ici.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -982,6 +1336,10 @@ bool open_session(uint32_t w, uint32_t h) {
 
     if (ok) ok = init_linear_slot_ownership();
     if (ok) ok = create_real_ring(w, h);
+    if (ok && g_fit.fitted && g_fit_route == 1)
+        ok = create_fit_canvases(g_fit_in, kMaxPending, width, height) &&
+             create_fit_canvases(g_fit_out, ZFN_OUTPUTS, width, height);
+    if (ok && spec.fit_time) create_fit_queries();
 
     if (!ok) {
         NLOG("Vulkan linear DMA-BUF import failed for %ux%u; closing session", w, h);
@@ -996,7 +1354,14 @@ bool open_session(uint32_t w, uint32_t h) {
     snprintf(g_build_info, sizeof(g_build_info),
              "ZeroFG Neuron+ HVX (%ux%u mode %d, %dw c%d)", w, h, mode, workers, corner);
     NLOG("ready: %ux%u mode=%d workers=%d corner=%d VTCM=%s (9 linear DMA-BUF slots, async queued)",
-         w, h, mode, workers, corner, paired ? "pair" : "session");
+         width, height, mode, workers, corner, paired ? "pair" : "session");
+    g_fit_check_next.store(g_fit.fitted && spec.fit_check ? 1 : 0, std::memory_order_relaxed);
+    if (g_fit.fitted)
+        NLOG("fit active: game %ux%u -> canvas %ux%u, neuron_fit=%s (%s), rect %u,%u %ux%u, scale %.4f x %.4f, "
+             "border %s, route %s, GPU resize only (generation stays on the NPU)",
+             w, h, width, height, nfit::mode_name(spec.fit), nfit::mode_name(g_fit.method),
+             g_fit.pic.x, g_fit.pic.y, g_fit.pic.w, g_fit.pic.h, g_fit.sx(), g_fit.sy(),
+             g_fit.bordered() ? "edge" : "none", g_fit_route ? "staged" : "direct");
     return true;
 }
 
@@ -1035,6 +1400,11 @@ void fge_neuron_poll_conf(void) {
             g_conf_neuron_corner.store(1, std::memory_order_relaxed);
             g_conf_neuron_workers.store(4, std::memory_order_relaxed);
             g_conf_pair.store(0, std::memory_order_relaxed);
+            g_conf_fit.store(nfit::kOff, std::memory_order_relaxed);
+            g_conf_fit_canvas.store(0, std::memory_order_relaxed);
+            g_conf_fit_route.store(1, std::memory_order_relaxed);
+            g_conf_fit_time.store(0, std::memory_order_relaxed);
+            g_conf_fit_check.store(0, std::memory_order_relaxed);
         }
         return;
     }
@@ -1050,6 +1420,7 @@ void fge_neuron_poll_conf(void) {
     int n_corner = 1;
     int n_workers = 4;
     int htp = 0;
+    int fit = nfit::kOff, fit_canvas = 0, fit_route = 1, fit_time = 0, fit_check = 0;
 
     char line[384];
     while (fgets(line, sizeof(line), f)) {
@@ -1080,9 +1451,30 @@ void fge_neuron_poll_conf(void) {
         } else if (strcmp(k, "neuron_workers") == 0) {
             int nw = atoi(v);
             if (nw >= 1 && nw <= 4) n_workers = nw;
+        } else if (strcmp(k, "neuron_fit") == 0) {
+            fit = nfit::parse_mode(v);
+        } else if (strcmp(k, "neuron_fit_canvas") == 0) {
+            fit_canvas = nfit::parse_canvas(v);
+        } else if (strcmp(k, "neuron_fit_route") == 0) {
+            fit_route = strcmp(v, "direct") == 0 ? 0 : 1;
+        } else if (strcmp(k, "neuron_fit_time") == 0) {
+            fit_time = strcmp(v, "1") == 0 ? 1 : 0;
+        } else if (strcmp(k, "neuron_fit_check") == 0) {
+            fit_check = strcmp(v, "1") == 0 ? 1 : 0;
         }
     }
     fclose(f);
+
+    const int prev_fit = g_conf_fit.exchange(fit, std::memory_order_relaxed);
+    const int prev_fit_canvas = g_conf_fit_canvas.exchange(fit_canvas, std::memory_order_relaxed);
+    const int prev_fit_route = g_conf_fit_route.exchange(fit_route, std::memory_order_relaxed);
+    const int prev_fit_time = g_conf_fit_time.exchange(fit_time, std::memory_order_relaxed);
+    const int prev_fit_check = g_conf_fit_check.exchange(fit_check, std::memory_order_relaxed);
+    if (prev_fit != fit || prev_fit_canvas != fit_canvas || prev_fit_route != fit_route || prev_fit_time != fit_time ||
+        prev_fit_check != fit_check)
+        NLOG("config reload: neuron_fit=%s canvas=%s route=%s time=%d check=%d", nfit::mode_name(fit),
+             fit_canvas ? (fit_canvas == 720 ? "720" : "1080") : "auto", fit_route ? "staged" : "direct", fit_time,
+             fit_check);
 
     g_conf_pair.store(htp && mode == FGE_FG_NEURON, std::memory_order_relaxed);
     const int prev_mode = g_conf_mode.exchange(mode, std::memory_order_relaxed);
@@ -1151,6 +1543,14 @@ void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
         g_nvk.GetPhysicalDeviceImageFormatProperties2 =
             reinterpret_cast<PFN_vkGetPhysicalDeviceImageFormatProperties2>(
                 gipa(inst, "vkGetPhysicalDeviceImageFormatProperties2"));
+        g_nvk.GetPhysicalDeviceFormatProperties2 =
+            reinterpret_cast<PFN_vkGetPhysicalDeviceFormatProperties2>(
+                gipa(inst, "vkGetPhysicalDeviceFormatProperties2"));
+        g_nvk.GetPhysicalDeviceProperties =
+            reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(gipa(inst, "vkGetPhysicalDeviceProperties"));
+        g_nvk.GetPhysicalDeviceQueueFamilyProperties =
+            reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(
+                gipa(inst, "vkGetPhysicalDeviceQueueFamilyProperties"));
         auto gdpa = reinterpret_cast<PFN_vkGetDeviceProcAddr>(gipa(inst, "vkGetDeviceProcAddr"));
         if (gdpa && dev) {
 #define NLOAD(n) g_nvk.n = reinterpret_cast<PFN_vk##n>(gdpa(dev, "vk" #n))
@@ -1173,6 +1573,12 @@ void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
             NLOAD(BeginCommandBuffer);
             NLOAD(EndCommandBuffer);
             NLOAD(QueueSubmit);
+            NLOAD(CmdBlitImage);
+            NLOAD(CreateQueryPool);
+            NLOAD(DestroyQueryPool);
+            NLOAD(CmdResetQueryPool);
+            NLOAD(CmdWriteTimestamp);
+            NLOAD(GetQueryPoolResults);
 #undef NLOAD
         }
     }
@@ -1187,6 +1593,14 @@ void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
               g_nvk.CreateFence && g_nvk.DestroyFence;
     if (!g_ready) snprintf(g_caps_reason, sizeof(g_caps_reason), "missing Vulkan queue, memory or commands");
     g_caps_ok = g_ready && probe_linear_import_support();
+    if (g_caps_ok) {
+        probe_fit_features();
+        const VkFormatFeatureFlags f = g_fit_linear_features;
+        NLOG("fit: linear RGBA8 features %s0x%x (blit src %d, blit dst %d, linear filter %d), vkCmdBlitImage %s",
+             g_fit_features_known ? "" : "not listed, ", static_cast<unsigned>(f),
+             !!(f & VK_FORMAT_FEATURE_BLIT_SRC_BIT), !!(f & VK_FORMAT_FEATURE_BLIT_DST_BIT),
+             !!(f & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT), g_nvk.CmdBlitImage ? "loaded" : "missing");
+    }
 }
 
 void fge_neuron_device_lost(void) {
@@ -1338,11 +1752,38 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
     g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                              0, 1, &order, 0, nullptr, 2, images);
 
+    const uint32_t qslot = static_cast<uint32_t>(seq % kFlights);
+    fit_stamp(cmd, 4 * qslot, true);
+    if (!g_fit.fitted) {
     VkImageCopy region{};
     region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.extent = {g_sess_w, g_sess_h, 1};
     g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, real.img, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
     g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, linear, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+    } else {
+        /* Fit stage: the real frame keeps the game's size; the worker's plane gets the canvas. */
+        VkImageCopy whole{};
+        whole.srcSubresource = whole.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        whole.extent = {g_game_w, g_game_h, 1};
+        g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, real.img, VK_IMAGE_LAYOUT_GENERAL, 1, &whole);
+        if (g_fit_route == 0) {
+            record_fit_picture(cmd, source, linear);
+        } else {
+            const VkImage stage = g_fit_in[flight_idx].img;
+            VkImageMemoryBarrier b = staging_barrier(stage, true, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
+            g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                     0, 0, nullptr, 0, nullptr, 1, &b);
+            record_fit_picture(cmd, source, stage);
+            b = staging_barrier(stage, false, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+            g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                     0, 0, nullptr, 0, nullptr, 1, &b);
+            VkImageCopy canvas{};
+            canvas.srcSubresource = canvas.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            canvas.extent = {g_sess_w, g_sess_h, 1};
+            g_nvk.CmdCopyImage(cmd, stage, VK_IMAGE_LAYOUT_GENERAL, linear, VK_IMAGE_LAYOUT_GENERAL, 1, &canvas);
+        }
+    }
+    fit_stamp(cmd, 4 * qslot, false);
 
     tiled.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
     tiled.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -1353,6 +1794,7 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
 
     /* Submit without waiting and hand the input fence to the Neuron+ worker. */
     VkFence fold = VK_NULL_HANDLE;
+    const bool feedback = g_mult == 3 && jsr_feedback_arm(cmd);
     const VkFence fence = vkp_pass_queue_neuron(&fold);
     if (fence == VK_NULL_HANDLE) return 0;
 
@@ -1368,6 +1810,7 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
     const bool do_gen = consecutive && want_gen >= 1 && (g_prev_slot != b_slot) && (g_prev_id != 0);
 
     Job job{};
+    if (feedback && do_gen && want_gen == 2) job.input_start_ns = now_ns();
     job.flight_idx = flight_idx;
     job.gpu_fence  = fence;
     job.sr_ticket  = ticket;
@@ -1376,6 +1819,8 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
     job.do_gen     = do_gen;
     job.done       = false;
     job.out_ngen   = 0;
+    job.qslot      = qslot;
+    job.in_slot    = g_fit.fitted ? b_slot : -1;
     if (do_gen) {
         const int bank = static_cast<int>((g_pair_seq++) & 1u);
         const int base = ZFN_INPUTS + bank * ZFN_OUTPUTS; /* 3..5 or 6..8 */
@@ -1443,7 +1888,90 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
     if (!images || gn > capacity || gn > ZFN_OUTPUTS || !g_sess ||
         g_session_faulted.load(std::memory_order_acquire)) gn = 0;
 
-    if (gn > 0) {
+    /* neuron_fit_time=1: this job's input stamps completed with its fence; the output pair of
+     * this slot is read before its reset is recorded again below. */
+    if (g_fit_qp) {
+        const double in_ms = fit_query_ms(4 * job.qslot);
+        const double out_ms = fit_query_ms(4 * job.qslot + 2);
+        if (in_ms >= 0.0) {
+            g_fit_t_in_n++;
+            g_fit_t_in_sum += in_ms;
+            g_fit_t_in_max = std::max(g_fit_t_in_max, in_ms);
+        }
+        if (out_ms >= 0.0) {
+            g_fit_t_out_n++;
+            g_fit_t_out_sum += out_ms;
+            g_fit_t_out_max = std::max(g_fit_t_out_max, out_ms);
+        }
+        if (g_fit_t_in_n >= 120) {
+            NLOG("fit timing %ux%u -> %ux%u %s %s: input avg %.3f max %.3f ms (%u), output avg %.3f max %.3f ms (%u)",
+                 g_game_w, g_game_h, g_sess_w, g_sess_h, g_fit.fitted ? nfit::mode_name(g_fit.method) : "native",
+                 g_fit.fitted ? (g_fit_route ? "staged" : "direct") : "copy",
+                 g_fit_t_in_sum / g_fit_t_in_n, g_fit_t_in_max, g_fit_t_in_n,
+                 g_fit_t_out_n ? g_fit_t_out_sum / g_fit_t_out_n : 0.0, g_fit_t_out_max, g_fit_t_out_n);
+            g_fit_t_in_n = g_fit_t_out_n = 0;
+            g_fit_t_in_sum = g_fit_t_in_max = g_fit_t_out_sum = g_fit_t_out_max = 0.0;
+        }
+    }
+
+    if (gn > 0 && g_fit.fitted) {
+        fit_stamp(cmd, 4 * job.qslot + 2, true);
+        const bool staged = g_fit_route == 1;
+        VkImageMemoryBarrier barriers[3 * ZFN_OUTPUTS]{};
+        uint32_t nb = 0;
+        for (uint32_t g = 0; g < gn; ++g) {
+            barriers[nb++] = linear_owner_barrier(g_linear[job.pair.output[g]].img, true, VK_ACCESS_TRANSFER_READ_BIT);
+            auto &dst = barriers[nb++];
+            dst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            dst.image = images[g];
+            dst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            dst.oldLayout = dst.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            dst.srcAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+            dst.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            dst.srcQueueFamilyIndex = dst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            if (staged) barriers[nb++] = staging_barrier(g_fit_out[g].img, true, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
+        }
+        g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, nullptr, 0, nullptr, nb, barriers);
+        nb = 0;
+        if (staged) {
+            // The whole generated canvas to a tiled copy, then the picture back from there.
+            VkImageCopy canvas{};
+            canvas.srcSubresource = canvas.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            canvas.extent = {g_sess_w, g_sess_h, 1};
+            for (uint32_t g = 0; g < gn; ++g) {
+                const VkImage src = g_linear[job.pair.output[g]].img;
+                g_nvk.CmdCopyImage(cmd, src, VK_IMAGE_LAYOUT_GENERAL, g_fit_out[g].img, VK_IMAGE_LAYOUT_GENERAL,
+                                   1, &canvas);
+                barriers[nb++] = linear_owner_barrier(src, false, VK_ACCESS_TRANSFER_READ_BIT);
+                barriers[nb++] = staging_barrier(g_fit_out[g].img, false, VK_ACCESS_TRANSFER_WRITE_BIT,
+                                                 VK_ACCESS_TRANSFER_READ_BIT);
+            }
+            g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                     0, 0, nullptr, 0, nullptr, nb, barriers);
+            nb = 0;
+        }
+        for (uint32_t g = 0; g < gn; ++g) {
+            const VkImage src = g_linear[job.pair.output[g]].img;
+            record_fit_back(cmd, staged ? g_fit_out[g].img : src, images[g]);
+            if (!staged) barriers[nb++] = linear_owner_barrier(src, false, VK_ACCESS_TRANSFER_READ_BIT);
+            auto &dst = barriers[nb++];
+            dst = {};
+            dst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+            dst.image = images[g];
+            dst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            dst.oldLayout = dst.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+            dst.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            dst.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+            dst.srcQueueFamilyIndex = dst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        }
+        g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                                 0, 0, nullptr, 0, nullptr, nb, barriers);
+        fit_stamp(cmd, 4 * job.qslot + 2, false);
+    }
+
+    if (gn > 0 && !g_fit.fitted) {
+        fit_stamp(cmd, 4 * job.qslot + 2, true);
         VkImageCopy region{};
         region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -1476,7 +2004,10 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
         }
         g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                                  0, 0, nullptr, 0, nullptr, 2 * gn, barriers);
+        fit_stamp(cmd, 4 * job.qslot + 2, false);
+    }
 
+    if (gn > 0) {
         g_stat_pairs++;
         g_stat_ms_sum += job.dsp_ms;
         if (job.dsp_ms > g_stat_ms_max) g_stat_ms_max = job.dsp_ms;
@@ -1493,9 +2024,10 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
 #ifdef DD_ZERO_PRIVATE
     if (job.do_gen) zero_live_job(g_sess_h, g_sess_mode, job.pair.count, gn, job.dsp_ms);
 #endif
+    // The real frame and DD's ring have the game's size; the canvas never leaves this file.
     if (real) *real = g_real[job.flight_idx].img;
-    if (w) *w = g_sess_w;
-    if (h) *h = g_sess_h;
+    if (w) *w = g_game_w;
+    if (h) *h = g_game_h;
     return gn;
 }
 

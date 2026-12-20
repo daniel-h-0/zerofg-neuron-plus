@@ -1,5 +1,16 @@
 # DroidDeck jitter injection and reconstruction
 
+For arbitrary input and panel sizes, see [continuous Grid](https://github.com/daniel-h-0/ZeroSR/blob/main/direct15/CONTINUOUS.md).
+
+The development compositor projects the Lite and Full weights once when the input
+or output geometry changes. The continuous shader reads 18 vectors per head
+instead of 54. Both the GPU and packed NPU feature paths use the same projection.
+The NDK 28 shader shrank from 11,444 to 7,824 bytes. Six software Vulkan comparisons
+including 1536×864 → 2048×1152 matched the prior output exactly across 4,710,462
+pixels per head. This checks the math on the host. Device timing remains open.
+Use `suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr ZEROSR_CHECKOUT`
+to check the model bytes, both projected blocks and the rendered output.
+
 Start with the [combined FG/SR integration guide](suite/README.md) for current profiles,
 packaging, and benchmarks:
 - **Dual-NPU & HTP speedup:** [per-pair VTCM leasing](suite/PAIR.md),
@@ -7,7 +18,7 @@ packaging, and benchmarks:
   [Turnip replay](suite/TURNIP.md).
 - **Live Thor 120 Hz gameplay:** [Skyrim presentation & queue pacing](suite/PRESENTATION.md)
   ([queue study](suite/QUEUE.md)) and [Pathogenic 29-window comparison](suite/PATHOGENIC.md).
-- **Android packaging (no root & Lab overlays):** side-by-side [DroidDeck Zero 02](suite/droiddeck/phone/README.md)
+- **Android packaging (no root & Lab overlays):** side-by-side [DroidDeck Zero 03](suite/droiddeck/phone/README.md)
   ([Zero 01 guide](suite/droiddeck/TESTING.md), [build notes](suite/droiddeck/README.md)),
   reversible [Zero Lab 02 overlay](suite/droiddeck/lab/README.md) for regular DroidDeck `0.8.0085`
   (`c83d4bc` and `8283f43`), and [offscreen GPU probe / ReallyZero direct RGBA8](suite/droiddeck/gpu/README.md)
@@ -72,7 +83,7 @@ frames, and animated foreground objects artifact-free.
 | `harness/` | Zero-cooperation 5-pass 3D Vulkan stress renderer (`jitter_harness.c` + 7 GLSL shaders: shadow map, depth prepass, `EQUAL` G-buffer, deferred lighting, 3 HUD types, `--flip-y`, `--secondary`, `--static-vp`, `--ssaa`) |
 | `run_matrix.py` | Multi-GPU (RTX 5080 + AMD Radeon) & 11-topology verification runner |
 | `run_zerosr_bench.py` | Real ZeroSR Lines 4 (`live.exe`) 540p/720p + `pan_stop` benchmark runner |
-| `compositor/` | Fused DroidDeck Wayland compositor hook (`jitter_sr_hook.h`, `jitter_npu_grid.h`, `jitter_sequence.h`, `zsr_unfold.h`, `zero_fold.h`, `zero_transport.h`), async ZeroFG `Neuron+` HVX backend (`framegen_neuron.h/.cpp`), shared-memory/constant-tap compute Grid heads (`grid_head15.comp`, `grid_head20.comp`), `luma_fold.comp`, rolling 8-frame periodicity + `g_cam` gate (`jitter_motion.frag`, `jitter_rolling.frag`, `jitter_cam.frag`), and Standard / Spatial / Temporal Detail / Direct-R8 `jitter_sr.frag` variants |
+| `compositor/` | Fused DroidDeck Wayland compositor hook (`jitter_sr_hook.h`, `jitter_npu_grid.h`, `jitter_sequence.h`, `jitter_verify.h` (probe and lock gate, host-tested by `suite/verify_test.cpp`), `zsr_unfold.h`, `zero_fold.h`, `zero_transport.h`), async ZeroFG `Neuron+` HVX backend (`framegen_neuron.h/.cpp`), shared-memory/constant-tap compute Grid heads (`grid_head15.comp`, `grid_head20.comp`), `luma_fold.comp`, rolling 8-frame periodicity + `g_cam` gate (`jitter_motion.frag`, `jitter_rolling.frag`, `jitter_cam.frag`), and Standard / Spatial / Temporal Detail / Direct-R8 `jitter_sr.frag` variants |
 | `npu_sr/` | Hexagon QNN HTP `ZeroSR15`/`ZeroSR20` worker (`zsr_npud.cpp`), `rpcmem` `SCM_RIGHTS` protocol (`zsr_npu_proto.h`, linear and cells-only layouts), build (`build_npu_sr.ps1`), and legacy daemon helper (`thor_zsr_npud.ps1`) for `grid=npu` |
 | `neuron_fg/` | Hexagon HVX `ZeroFG Neuron+` worker (`neuron_npud.cpp`, session-resident and per-pair `ZFN_CACHE_PAIR` VTCM lease), 128 KiB FastRPC RPC stack initializer (`owner_stack_init.cpp`), benchmarker (`neuron_fg_bench.cpp`), build (`build_neuron_fg.ps1` from `zerofg/bench/resident/`), and legacy daemon helper (`thor_neuron_npud.ps1`) for `fg=neuron` |
 | `npu_hvx/` | Pure-integer 4-thread Hexagon v73 HVX Jitter-SR prototype (`hvx_jitter_core.h`) + `40×23` `ZSM1` jitter-aware `Neuron+` motion bridge (`jitter_neuron_bridge.h`), FastRPC skeleton (`worker.cpp`, `jitter_hvx.idl`), bench/bit-exact verifier (`jitter_hvx_bench.cpp`), and WSL+NDK build (`build_hvx.ps1`) |
@@ -121,8 +132,127 @@ overrides them live:
 - `step_on=present|submit` (`JITTER_TRIAL_STEP_ON`, default `present`; use `submit` for headless offscreen tests)
 - `pace_fps=<30..120>` (optional game-side present rate cap; e.g. `40` for `paired-40`, `60` for `paired-60`)
 - `queue_us=<µs>` (optional bounded wait for compositor submission receipt after present; e.g. `25000` for `paired-adaptive` / `paired-60`)
+- `queue_next=2` (optional, non-paired SPIR-V test profiles only, with a positive `pace_fps` and `queue_us`; Linux/Android):
+  the previous present's receipt is awaited and the cap applied on entry to the next present instead of after the current one.
+  With exactly `pace_fps=60` and `queue_us=25000`, each entry into this mode first spaces four publications 25 ms apart
+  (40 fps) to drain a compositor backlog, then resumes 60 fps. A changed `queue_next`, `pace_fps`, `queue_us`, `mode`, `pattern` or `step_on` counts as a new entry; rereading
+  an unchanged file does not. Once 5 s have passed since the last drain, a new swapchain, or a gap of at least 33.3 ms
+  after 120 stable periods, re-arms it. Only the literal value `2` is recognised; any other value, or no key, keeps the
+  post-present receipt and cap. The layer cannot detect a paired route, so leave this key out of paired configs.
 - `log_every=<sec>` (`JITTER_TRIAL_LOG_EVERY`, default `5`), `dump=<token>` (dumps one frame's passes/draws),
   `JITTER_TRIAL_LOG` (log file, else stderr), `JITTER_TRIAL_PHASE_LOG` (optional per-frame phase ledger).
+
+The compositor reads `compositor.conf` (all keys in the header of `compositor/jitter_sr_hook.h`). Three of
+them decide whether and how the temporal resolve may trust the labels:
+
+- `auto_skip_taa=0|1` (default `1`): when the probe finds the game's own TAA damping the jitter (gain
+  below `0.35`, fifteen windows at 50 or more draws), write `auto-skip.state` so the layer stops
+  jittering that process. With `0` (DroidDeck writes it for any pattern but `rgss4`, or when the user
+  turns TAA detection off) a LOW vote counts for nothing: no file and no hold.
+- `verify_jitter=0|1|2` (default `1`): the lock gate in `compositor/jitter_verify.h`. The layer credits a
+  draw when it patched it, not when it moved pixels, and one draw per draw call whatever its instance
+  count, so labels alone can name jitter that is not in the picture. `0` locks on admitted labels alone
+  (the behaviour before this key). `1` locks provisionally while each of the last 8 frames had at least
+  50 jittered draws, as perspective play does, until the probe refutes it (DEAD: at rest, fewer than
+  10 % of the textured pixels move with the labels and their median gain is below `0.10`, in four
+  windows the former probe left without a vote; or AUTO-SKIP); a PASS confirms it. Below 50 draws
+  nothing locks until the probe passes windows at that level. After any PASS the lock needs, in each
+  of the last 8 frames, at least half the fewest draws seen in the passing windows (between 2 and
+  50), so a batched renderer locks, a game verified at 60 draws still locks at 40, and a one-draw
+  menu does not. `2` locks only after a PASS. With `1` or `2` the probe runs even when
+  `auto_skip_taa=0`. Windows below 50 draws (by their fewest) have their own verdict, PASS or DEAD,
+  never AUTO-SKIP, so a menu cannot write the skip file for play nor end play's probe. Verdicts hold
+  for the game process and the layer's mode, pattern and flags. After DEAD the probe copies one
+  5-frame window per 245 eligible frames, or at once when the draws more than double. Each reason
+  for resolving spatially is logged once, for example `no jitter in this game's picture: temporal
+  resolve off` (at 50 draws or more) or `no jitter in the picture on this screen (menu or 2D game)`.
+- **Automatic RGSS4 phase alignment** runs with verification enabled, at least 50 credited
+  draws per frame and the default `phase_lag=0`. The layer publishes before calling present.
+  A coherent ledger head can run ahead of the image arriving through the compositor.
+  Using the same three measured shifts, the probe compares all rotations with both vertical
+  signs. The winning positive gain must fall within 0.55–1.45, leave at most 15% unexplained
+  and beat the next fit by 25 percentage points. Four distinct starting phases must agree.
+  `TAA probe PHASE` records the rotation added modulo four. This determines sample positions
+  only. Producer indices, receipts, frame pacing and the layer stay unchanged.
+  The hook discards old history and requires a fresh high-draw PASS before accumulating.
+  After PASS it periodically checks another window and checks again after a sequence break.
+  Changing game identity or rebuilding the history clears calibration. Explicit nonzero
+  `phase_lag` keeps manual control. GRID2X2 retains its direction test because a two-position
+  rotation there is indistinguishable from reversing the vertical axis.
+
+  In the Thor Skyrim SE outdoor test (t76, 2026-12-20 UTC), the same game process
+  at 1280×720 with TAA off and auto-skip on followed **2 → 0 → 2** as the layer
+  changed from ordinary delivery (~40 fps) to 30 fps and back. Verification stayed
+  enabled throughout. The two recalibrations passed on fresh windows after 600 and
+  450 ms respectively, measured from the PHASE events. Detection can take longer
+  because checks run after 240 eligible frames and need stationary texture.
+  Rotation counts positions in a repeating pattern. It cannot measure latency or
+  identify the responsible buffer queue. Keep the default lag at zero.
+- `auto_flip_y=0|1` (default `1`): the direction try in `compositor/jitter_verify.h`. The layer picks the
+  vertical direction of the jitter from the viewport of the scene pass. It cannot see whether the game
+  turns its picture over afterwards (a scene drawn upside down into a render texture and turned in
+  the final copy), and then the picture moves as labelled in x and opposite in y. The probe sees
+  this in the three shifts it already solves for each window: they fit the labels with the vertical
+  inverted (gain in the PASS range, at most 15 % of the shift unexplained) and do not fit the labels
+  as given. Four such windows in a row, over all four start phases, log `TAA probe FLIP-Y` and
+  negate the vertical label the compositor uses for that game: in the probe, in the history and in
+  the resolve. The layer is left as it is. The first twelve such windows of a run count neither as
+  LOW nor as DEAD, so a game with a working jitter is not switched off or held for the direction
+  alone; a run that goes on longer without covering all four start phases votes as before. A PASS
+  at 50 draws or more ends the try. The try is
+  part of the probe, so it does not run with `auto_skip_taa=0` and `verify_jitter=0` together. The
+  resolve takes its sample positions from the labels it is given (`pc.j0..j3`), not from a phase
+  table, so it follows the inverted labels. Frame dumps end their record with `yflip=1` when the
+  label in it is the inverted one. After DEAD the probe looks at one window per 245 frames, so a
+  game that turns from a still picture to an inverted one waits about 1000 frames for the flip.
+  Status: host-tested in `suite/verify_test.cpp` on synthetic pictures (the other 31 arrangements
+  of lag, exchange and signs never invert); the hook compiles and runs in the host chain, where
+  the scene is too small for the probe, so its flip has not run there; not yet run on a device.
+
+### Why the temporal resolve is not running
+
+Two small files beside the ledger carry the reason to the app as numbers. No log text is involved,
+and neither changes the ledger or the `S3` line.
+
+- `layer.state` (Linux and Android builds of the layer; `JITTER_TRIAL_SHM`'s folder). One line per
+  process that loaded the layer: `L1 <CLOCK_BOOTTIME ms> <process id> <code>`, the time being when
+  that process first gave that code. Written after `vkCreateDevice` and from the 500 ms settings
+  tick of the present hook, when the code changed or the line is no longer in the file. A process
+  rewrites the file through its own temporary file (`layer.state.<pid>.tmp`, mode 0600) and a
+  rename, keeping the other processes' lines, the newest seven. A failed write is tried again at
+  the next tick and never reaches the game.
+
+  | Code | Meaning |
+  |---:|---|
+  | 1 | the device lacks `bufferDeviceAddress` |
+  | 2 | the application declared `bufferDeviceAddress` off and its feature list cannot be copied |
+  | 3 | protected queue requested |
+  | 4 | legacy buffer address extension enabled |
+  | 5 | sample locations: no 1x count, or no variable locations |
+  | 6 | the device lacks `VK_EXT_sample_locations` |
+  | 7 | `vkCreateDevice` rejected the injected features |
+  | 8 | the feature list could not be allocated |
+  | 9 | the uniform buffer could not be allocated |
+  | 10 | `vkCmdSetSampleLocationsEXT` missing |
+  | 11 | the device was not prepared for the mode now asked for |
+  | 12 | created with `mode=off` and unarmed: no hooks, so it cannot follow the settings |
+  | 20 | settings: `mode=off` |
+  | 21 | in-game upscaler active |
+  | 22 | the compositor's check named this process in `auto-skip.state` |
+  | 100 | the device can jitter in the mode asked for |
+
+  The process-wide states (21, 22, 20) come first. A device that is off and unarmed has no hooks:
+  its line is written once, at `vkCreateDevice`. A process with several devices has one line,
+  which follows the device that presented last.
+- `hold.live` (the compositor's private build, beside `sr.live`, same publishing and mode):
+  `H1 <CLOCK_BOOTTIME ms> <hold> <verdict> <low> <process id>`. `hold` is the OR of the
+  `JSR_HOLD_*` bits of the frames since the last 500 ms boundary (1 UNVERIFIED, 2 DRAWS, 4 DEAD,
+  8 SKIP, 16 NOPROBE, 32 SCREEN); `verdict` and `low` are the check's verdicts for the two draw
+  classes (0 none, 1 PASS, 2 SKIP) and the process they belong to (0 when none is bound). It is
+  written at each 500 ms boundary while frames arrive and, at most once in 100 ms, when a bit, a
+  verdict or the process is new.
+  A verdict outlives its game: after AUTO-SKIP the layer stops jittering, no frame is admitted,
+  and the line keeps `verdict` 2 for that process.
 
 ## Summary of thorless benchmark results
 

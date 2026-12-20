@@ -1,4 +1,18 @@
-# DroidDeck Zero 02 for Android
+# DroidDeck Zero 03 for Android
+
+Use the [private Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
+for the signed APK and matching source. Install alongside DroidDeck. In **Zero Lab → Checks**,
+run **Test Grid Lite + ZeroFG on system GPU**, then **Test NPU SR + Neuron+**.
+Use **Copy test report** even if a test stops early. See the
+[phone test request](https://github.com/daniel-h-0/zerofg-neuron-plus/issues/1#issuecomment-7878419750)
+for the comparison. SM8850 support remains experimental.
+
+Zero 03 includes the Skyrim phase verification fix. This development tree also has
+[optional Lite pacing](../README.md) and the updated continuous Grid shader.
+The packaging scripts retain the release version. Use the release archive to
+reproduce Zero 03 and assign a fresh version before distributing a new build.
+
+## Archived Zero 02 instructions
 
 **[Download the arm64 APK](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Source and measurements](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/main/integration/droiddeck)
 

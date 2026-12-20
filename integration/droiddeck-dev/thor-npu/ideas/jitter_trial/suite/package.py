@@ -28,6 +28,7 @@ PROFILES = {
     "htp-gpu": ("npu", "gpu", "lab"),
     "stock": ("off", "ui", "restore"),
 }
+PACE = {"paired-40": 40, "paired-60": 60}
 
 
 def configs(name):
@@ -38,10 +39,14 @@ def configs(name):
                  auto_skip_upscale=1, auto_skip_scaled=1)
     if name in ("paired-adaptive", "paired-60"):
         layer["queue_us"] = 25000
-    if name == "paired-40":
-        layer["pace_fps"] = 40
-    elif name == "paired-60":
-        layer["pace_fps"] = 60
+    if name in PACE:
+        layer["pace_fps"] = PACE[name]
+    # The layer can wait for the previous receipt and apply the cap on entry to the next
+    # present. That was measured on Grid Lite with generation at 60 only, and the layer
+    # cannot identify a paired route. No profile above qualifies.
+    if active and layer.get("pace_fps") == 60 and grid == "lite" and fg in ("neuron", "gpu"):
+        layer["queue_us"] = 25000
+        layer["queue_next"] = 2
     compositor = dict(enable=int(active), mode=int(active), grid=grid, npu_sync=0,
                       auto_skip_taa=1, phase_lag=0, sign=1, dump_frames=0, fg=fg,
                       fg_force_mult=2 if fg in ("neuron", "gpu") else 0,
@@ -122,11 +127,11 @@ def assemble(root, dest):
     sources = [c / "framegen_neuron.cpp", TRIAL / "jitter_shm.h",
                TRIAL / "npu_sr/zsr_npu_proto.h", RESIDENT / "present/link/inline.h"]
     sources.extend(c / (name + ".h") for name in (
-        "framegen_neuron", "grid_first_frag", "grid_head15_comp", "grid_head20_comp",
+        "framegen_neuron", "grid_first_frag", "grid_head15_comp", "grid_head20_comp", "grid_continuous", "grid_continuous_comp",
         "grid_hidden_frag", "grid_weights", "jitter_cam_frag", "jitter_motion_frag", "jitter_detail_frag",
         "jitter_rolling_frag", "jsr_motion", "zero_fold", "zero_timeline",
         "jitter_cell_frag", "jitter_cell_spatial_frag", "jitter_cell_detail_frag", "jsr_r8",
-        "jitter_npu_grid", "jitter_sequence", "jitter_scene_frag", "jitter_sr_frag", "jitter_spatial_frag", "jitter_sr_hook", "luma_fold_comp", "zsr_unfold", "zero_transport"))
+        "jitter_npu_grid", "jitter_sequence", "jitter_verify", "jitter_scene_frag", "jitter_sr_frag", "jitter_spatial_frag", "jitter_sr_hook", "luma_fold_comp", "zsr_unfold", "zero_transport"))
     expected = receipt["overlay"]
     if set(expected) != {p.name for p in sources} | {PATCH, "libzfn.a"}:
         raise ValueError("unexpected compositor inputs")
@@ -139,13 +144,13 @@ def assemble(root, dest):
         "droiddeck.patch": patch,
         FG_PATCH: checked(file_data(HERE / "droiddeck/gpu" / FG_PATCH), receipt["zeroFgPatch"], FG_PATCH),
     }
-    for name in ("jitter_trial_layer.c", "jitter_shm.h", "spirv_jitter.h", "test_spirv_patch.c",
-                 "stub_libc.c", "npu_sr/zsr_npud.cpp", "npu_sr/zsr_npu_proto.h",
+    for name in ("jitter_trial_layer.c", "jitter_dci_sizes.h", "gen_dci_sizes.py", "jitter_shm.h", "spirv_jitter.h", "test_spirv_patch.c",
+                 "stub_libc.c", "npu_sr/zsr_npud.cpp", "npu_sr/zsr_npu_proto.h", "npu_sr/grid_graph.h", "npu_sr/grid_q8.h",
                  "neuron_fg/neuron_npud.cpp", "neuron_fg/owner_stack_init.cpp",
-                 "compositor/jitter_sequence.h", "compositor/zsr_unfold.h"):
+                 "compositor/jitter_sequence.h", "compositor/jitter_verify.h", "compositor/zsr_unfold.h"):
         review["source/" + name] = file_data(TRIAL / name)
     for name in ("jitter_sr.frag", "jitter_cam.frag", "jitter_motion.frag", "jitter_rolling.frag", "luma_fold.comp",
-                 "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp"):
+                 "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp", "grid_continuous.comp"):
         review["source/compositor/" + name] = file_data(c / name)
     # The core already exists in the workspace. Carry the exact incremental changes.
     paths = ("adaptive/schedule.h", "adaptive/bank.h", "adaptive/turn.h",
@@ -168,7 +173,7 @@ def assemble(root, dest):
                  "presentation.py", "presentation.sh", "presentation.patch", "evidence/presentation.json",
                  "gameplay.py", "evidence/lab-gameplay.json",
                  "evidence/queue.json", "evidence/pathogenic.json", "evidence/turnip/f1-window.json",
-                 "pair_probe.cpp", "pair_check.hpp", "sequence_test.cpp",
+                 "pair_probe.cpp", "pair_check.hpp", "sequence_test.cpp", "verify_test.cpp",
                  "protocol_test.cpp", "private_child.hpp", "turnip_replay.cpp", "turnip_replay.c",
                  "evidence/f1/1-1-70.txt", "evidence/f1/3-2-70.txt",
                  "evidence/f1/binaries.sha256", "evidence/turnip/baseline.txt"):

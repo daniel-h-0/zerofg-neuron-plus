@@ -102,6 +102,15 @@ int vkp_queue_supported() { return 1; }
 int vkp_pass_can_queue() { return 1; }
 void vkp_effects_forget_image(VkImage) { views++; }
 void droiddeck_log(const char *, const char *, ...) {}
+static std::atomic<unsigned> feedbacks;
+int jsr_feedback_arm(VkCommandBuffer cmd) {
+    assert(cmd && g_mult == 3);
+    return 1;
+}
+void jsr_feedback_ready(uint64_t start, uint64_t ready) {
+    assert(start && ready >= start);
+    ++feedbacks;
+}
 uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display) {
     assert(cmd == input);
     *display = current;
@@ -459,6 +468,10 @@ static void exercise_queue() {
         consume(i - 1, i == 2 || i == 18 ? 0 : planned(i - 1));
     }
     consume(32, planned(32));
+    unsigned expected_feedbacks = 0;
+    for (unsigned i = 2; i <= 32; ++i)
+        if (i != 17 && planned(i) == 2) ++expected_feedbacks;
+    assert(feedbacks == expected_feedbacks);
     printf("barrier_calls_input=%u output_x2=%u output_x3=%u output_x4=%u\n",
            counts[0], counts[1], counts[2], counts[3]);
     for (const auto count : counts) assert(count == 2);

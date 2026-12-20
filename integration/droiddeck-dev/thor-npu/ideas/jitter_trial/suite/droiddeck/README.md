@@ -1,8 +1,16 @@
-# DroidDeck Zero 01 build notes
+# DroidDeck Zero development and original Zero 01 build notes
 
-For no-root testers, use [DroidDeck Zero 02](phone/README.md). The phone
+For no-root testers, use [DroidDeck Zero 03](phone/README.md). The phone
 edition retains the separate package and adds an SM8850 / v81 path with
 explicit worker selection and a copyable diagnostic summary.
+
+In Zero 03, **Test NPU SR + Neuron+** can include a
+**Last SR step** in the Checks verdict and copied report if the pair stops
+before proving the residual layout. The app asks only the fixture's SR child
+to emit fixed startup tags. Older workers omit the tags. The UI translates
+known values and drops unrecognized text. A step records progress and may
+precede a timeout, a loader failure or a failed fallback. Use it to pick
+the next check. It cannot establish the cause by itself.
 
 To keep an existing Steam library, see [Zero Lab for regular DroidDeck](lab/README.md).
 The side-by-side build below is independent. It supplies the pinned worker payload
@@ -23,9 +31,84 @@ JNI. The regular app's data, signer and binaries are independent.
   Allow time for a new history to settle when comparing modes.
 - The Vulkan manifest is published via the session's game environment.
   The app preserves the stored DD environment and the other layer names.
-  Selecting Omit leaves the game environment untouched on the next launch.
+  Selecting Omit leaves the game environment untouched on the next launch,
+  apart from entries left by an earlier Zero or jitter trial install. The
+  launch copy drops those and the stored file keeps them.
   Per-game overrides and games that bypass the configured loader can prevent
   injection. Check for an advancing Vulkan frame index before trusting a cap.
+- `ZeroSettings.encode()` derives the layer's queue lines on every write.
+  `queue_us` carries the saved maximum wait on a paired route only. For
+  Grid Lite with Neuron+ or ZeroFG GPU generation, jitter on and a source
+  cap of exactly 60, it writes `queue_us=25000` and `queue_next=2`. A layer
+  that knows `queue_next` then moves the receipt check and the cap to the
+  entry of the next present. An older layer ignores that line and applies
+  `queue_us` after each present. Either wait needs a compositor that writes
+  a receipt on the Grid Lite route. No other case has a `queue_next` line.
+  A paired route never gets one, because the layer cannot identify it. The
+  choice is not a saved setting, so profiles stay
+  readable across builds. Device tests of those two routes at 60
+  used diagnostic builds, RGSS 4 and ×2. For the two
+  presets at 60 the writer reproduces the files of those runs. Their hashes
+  are in `test/ZeroCoreTest.kt`. The same lines are written for Grid 2 × 2
+  and for ×3 and ×4, which were not measured.
+- **Frame pacing at 40 fps** is experimental. Select temporal Grid Lite,
+  RGSS4, Neuron+ ×3, phase lag 0 and a source cap of 40 with the layer enabled.
+  Off is the default. Fixed preserves the earlier switch (`lite_pacing=1`).
+  Both Fixed and Adaptive request a post-present submission receipt with a
+  25 ms deadline including present time. Neither emits `queue_next`.
+  Changing route suspends the option. Choosing a preset clears it. Older
+  builds may reject profiles with this key. Select Off and save before
+  downgrading. Paired wait settings and the 60 fps policy stay independent.
+
+  Adaptive (`lite_pacing=adaptive`) adds only `queue_feedback=1` in the layer.
+  It advertises support with a flag in the existing phase record. A locked,
+  ordinary 1280×720 to 1920×1080 Lite recording can then arm the actual ×3
+  Neuron submission. The worker times its existing input fence. For a fresh
+  observation above 9 ms the compositor suggests an extra quarter of the
+  excess up to 1.25 ms. The layer applies this once to a matching receipt.
+  Misses retain the source cap. Other sizes retain Fixed behavior. Old
+  layers never advertise the flag and old compositors never extend the
+  period. Both the receipt and ledger sizes are unchanged.
+
+  In the private t78 Skyrim SE orbit test (720p to 1080p, game capped at 40,
+  four 30 s samples per arm), completion p95 fell from 68.09 to 43.38 ms
+  vs the game cap alone. Median rose from 28.26 to 29.20 ms and throughput
+  fell from 40.00 to 39.86 groups/s. One paced window reached 69.82 ms p95.
+  These are compositor entry to output fence times. They exclude scanout
+  and any extra wait inside the game. The diagnostic build exercised the
+  settings via native files. The UI switch itself was tested offline.
+
+  In t80, five 30 s windows per setting on the same Skyrim SE save
+  measured Fixed at 39.80 groups/s and Adaptive at 39.11. The median
+  rose from 25.82 to 33.52 ms. The p95 fell from 64.16 to 44.06 ms,
+  and groups above 60 ms fell from 348 of 5,972 to zero of 5,869.
+  The p95 interval between group submissions rose from 26.55 to 28.36 ms,
+  while intervals above 33⅓ ms fell from 64 to 12. The GPU timestamps
+  and logs can perturb timing. The private diagnostic selected the
+  policy directly. The integrated option adds the capability flag,
+  route checks and a fresh sample requirement on game changes.
+
+  In t82 the app wrote the predicted files on Thor. The diagnostic
+  overlay used the integrated layer, compositor and Zero 03 workers.
+  Keep these results separate from t80. The build logged offer identity
+  and sync fences without the GPU timestamp commands. Measured on the
+  same save and 40 fps limit in interleaved 30 s outdoor orbit windows.
+
+  | Policy | Windows | Groups/s | Fence median / p95 (ms) | Over 60 ms | Submit gaps over 33⅓ ms |
+  |---|---:|---:|---:|---:|---:|
+  | Fixed | 5 | 39.89 | 28.53 / 65.30 | 344 of 5,987 | 52 |
+  | Adaptive | 8 | 38.98 | 35.72 / 44.68 | 0 of 9,359 | 13 |
+  | Trial at 10 ms | 8 | 39.16 | 33.68 / 44.31 | 0 of 9,401 | 29 |
+
+  Keep the 9 ms threshold. At 10 ms the median advantage reversed in
+  the final three windows. Three gaps exceeded 60 ms in one window.
+  The longest was 77.18 ms after a 74.94 ms gap at entry, even though
+  the group took just 23.91 ms to reach the fence. Both adaptive policies
+  had zero cuts. The [trace patch and scorer](../PACING.md) include
+  the 10 ms trial as variant 7. The
+  experiment covers one scene and excludes scanout and the game’s own
+  wait. A receipt written by the compositor can still miss the producer's
+  deadline. No settings or defaults changed.
 - `native.py` modifies only disposable copies of the pinned native sources.
   It switches the path and replaces the external listeners with private
   socket pairs. `zero_child.h` runs signed APK executables next to the
@@ -37,6 +120,35 @@ JNI. The regular app's data, signer and binaries are independent.
   `pair_probe.cpp`, supplies four deterministic in-memory patterns and
   discards its sample after range checks. The result is in the app's
   cache as `zero-test.txt`. No game captures or personal data are packaged.
+- **Log layer counters from the next game start** on the Frames page
+  (`layer_log=1`, off by default) is a diagnostic for finding out why a
+  game's draws are or are not shifted. On, a game started with the Vulkan
+  layer writes the layer's log to `jitter-trial.log` in Zero's directory
+  (`files/jitter-trial`, or `files/zero-lab-02` for the Lab), which is
+  app-private. The file can hold several launches: each process prints its
+  own `settings:` line and every line carries the process id. The app
+  removes the file only when it is longer than 1 MiB at a publish of the
+  game environment with the switch on. The layer adds one line every 5 s,
+  about 140 KiB an hour, with totals since the line before, and a second
+  `queue cap=` line each time while the layer's file sets `queue_us` above
+  0, which adds to that size. In
+  `draws N (M jit)`, N is the number of draw calls inside render passes and
+  M the number of them the layer shifted. A call counts once whatever its
+  instance or indirect draw count, and M leaves out frames whose shifted
+  passes did not all use the offset expected for that frame.
+- When a jitter history is asked for and none is running, the readings give one
+  line that says why (`ZeroSummary.reason`). It is chosen by numbers only: the
+  layer's `layer.state` and the compositor's `hold.live` (formats and codes in
+  the [layer's readme](../../README.md)). The layer's line is no sample, so the
+  2.2 s limit does not apply to it. Helper processes write lines too. The game
+  is the process whose frames the ledger carries, and its line counts if it was
+  written since the session began. Without a recent ledger no process presents
+  through the layer, and the game is the process that last gave a reason since
+  the launch began (the session's start, or the last profile change). The
+  compositor's hold counts when it names the ledger's process. A compositor
+  without `hold.live` has only the skip flag of `sr.live`, and a layer without
+  `layer.state` gives the former wait line. The process ids select and are not
+  shown or reported.
 
 ## Build inputs
 

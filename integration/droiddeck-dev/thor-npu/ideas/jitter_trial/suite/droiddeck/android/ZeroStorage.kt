@@ -158,7 +158,7 @@ internal class ZeroStorage(private val context: Context) {
     fun publish(settings: ZeroSettings, paused: Boolean = false) {
         val compositor = File(directory, "compositor.conf")
         val layer = File(directory, "jitter-trial.conf")
-        if (settings == ZeroSettings.defaults && !exists(compositor) && !exists(layer)) return
+        if (settings.same(ZeroSettings.defaults) && !exists(compositor) && !exists(layer)) return
         val files = ZeroFocus.files(settings, paused)
         write(compositor, files.compositor.toByteArray())
         write(layer, files.layer.toByteArray())

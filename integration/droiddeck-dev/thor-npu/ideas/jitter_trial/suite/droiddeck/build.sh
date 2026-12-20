@@ -6,7 +6,7 @@ set -euo pipefail
 : "${ANDROID_HOME:?Android SDK}"
 : "${KIT:?qualified native suite}"
 : "${PAYLOAD:?matching v73 runtime and ctx directory}"
-: "${SDK:?QAIRT 2.52 SDK root containing QNN_NOTICE.txt and LICENSE.pdf}"
+: "${SDK:?QAIRT 2.52 SDK root containing QNN_NOTICE.txt}"
 : "${KEY_STORE:?private PKCS12 file outside the source tree}"
 : "${KEY_PASSWORD_FILE:?private password file}"
 umask 077

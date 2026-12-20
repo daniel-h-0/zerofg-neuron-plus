@@ -1,0 +1,16 @@
+DroidDeck Zero 03 · private development build · 2026-12-20
+Changes to DroidDeck 0.8.0085 (8283f43) include the Zero controls and checks,
+compositor integration, render scaling and jitter processing. See COPYING.
+
+ZeroFG — frame generation for mobile GPUs
+https://github.com/ZeroFGLabs/ZeroFG
+Copyright 2026 hy300leosquizz and the ZeroFG contributors
+Version 1.3.0, commit 1e4b887c535d68d94051a9603026d04f60994e0b
+Changes include a direct RGBA8 backport from 40eee73942ec8f8e3ab3e6401cb4a1e2a1391873
+and the synchronization fix in zerofg-1e4b887c-clean-sync.patch.
+
+Copyright 2026 the ZeroFG Neuron+ contributors.
+Copyright 2026 the ZeroSR contributors.
+See LICENSE-ZeroFG.txt for the Apache 2.0 terms for ZeroFG and original
+Neuron+ and ZeroSR source. Separate terms apply to models and vendor binaries.
+See TRAINING-NOTICE.txt for model credits and NOTICE.txt for QAIRT notices.

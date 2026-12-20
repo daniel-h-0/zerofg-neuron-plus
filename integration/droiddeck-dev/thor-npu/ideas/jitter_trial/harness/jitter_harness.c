@@ -76,6 +76,7 @@ DECL_G(vkDestroyInstance);
 DECL_G(vkEnumeratePhysicalDevices);
 DECL_G(vkGetPhysicalDeviceProperties);
 DECL_G(vkGetPhysicalDeviceFeatures2);
+DECL_G(vkEnumerateDeviceExtensionProperties);
 DECL_G(vkGetPhysicalDeviceMemoryProperties);
 DECL_G(vkGetPhysicalDeviceQueueFamilyProperties);
 DECL_G(vkCreateDevice);
@@ -169,7 +170,7 @@ static void load_inst_vk(VkInstance inst) {
 #define L_I(fn) p_##fn = (PFN_##fn)p_vkGetInstanceProcAddr(inst, #fn)
     L_I(vkDestroyInstance); L_I(vkEnumeratePhysicalDevices); L_I(vkGetPhysicalDeviceProperties);
     L_I(vkGetPhysicalDeviceMemoryProperties); L_I(vkGetPhysicalDeviceQueueFamilyProperties);
-    L_I(vkGetPhysicalDeviceFeatures2);
+    L_I(vkGetPhysicalDeviceFeatures2); L_I(vkEnumerateDeviceExtensionProperties);
     L_I(vkCreateDevice); L_I(vkGetDeviceProcAddr);
 #undef L_I
 }
@@ -487,12 +488,103 @@ static void end_gbuffer(VkCommandBuffer cb, const struct img_res *colors[2], con
                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
 }
 
+/* ---------------------------------------------------------------- DXVK-shaped device features */
+
+/* --dxvk-features declares the device's features the way DXVK does for a
+ * Direct3D 11 game: VkPhysicalDeviceFeatures2, then the extension feature
+ * structures DXVK inserts right after it (only those whose extension the
+ * device offers, each with that extension enabled and every feature off),
+ * then the Vulkan 1.1, 1.2 and 1.3 structures. The 1.2 structure leaves
+ * bufferDeviceAddress off explicitly while other 1.2 features are on. */
+struct dxvk_ext { const char *name; VkStructureType type; size_t size; };
+static const struct dxvk_ext DXVK_EXTS[] = {
+    { VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT, sizeof(VkPhysicalDeviceCustomBorderColorFeaturesEXT) },
+    { VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_ENABLE_FEATURES_EXT, sizeof(VkPhysicalDeviceDepthClipEnableFeaturesEXT) },
+    { VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT, sizeof(VkPhysicalDeviceExtendedDynamicState3FeaturesEXT) },
+    { VK_EXT_LINE_RASTERIZATION_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_LINE_RASTERIZATION_FEATURES_EXT, sizeof(VkPhysicalDeviceLineRasterizationFeaturesEXT) },
+    { VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PRIORITY_FEATURES_EXT, sizeof(VkPhysicalDeviceMemoryPriorityFeaturesEXT) },
+    { VK_EXT_NON_SEAMLESS_CUBE_MAP_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_NON_SEAMLESS_CUBE_MAP_FEATURES_EXT, sizeof(VkPhysicalDeviceNonSeamlessCubeMapFeaturesEXT) },
+    { VK_EXT_ROBUSTNESS_2_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT, sizeof(VkPhysicalDeviceRobustness2FeaturesEXT) },
+    { VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TRANSFORM_FEEDBACK_FEATURES_EXT, sizeof(VkPhysicalDeviceTransformFeedbackFeaturesEXT) },
+    { VK_EXT_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VERTEX_ATTRIBUTE_DIVISOR_FEATURES_EXT, sizeof(VkPhysicalDeviceVertexAttributeDivisorFeaturesEXT) },
+};
+#define DXVK_EXT_COUNT (sizeof(DXVK_EXTS) / sizeof(DXVK_EXTS[0]))
+struct dxvk_chain {
+    VkPhysicalDeviceFeatures2 f2;
+    VkPhysicalDeviceVulkan11Features v11;
+    VkPhysicalDeviceVulkan12Features v12;
+    VkPhysicalDeviceVulkan13Features v13;
+    VkBaseOutStructure *ext[DXVK_EXT_COUNT];
+    const char *exts[DXVK_EXT_COUNT];
+    uint32_t n_exts;
+};
+static int dxvk_feature_chain(VkPhysicalDevice pd, struct dxvk_chain *c, int submit2, int dynamic) {
+    memset(c, 0, sizeof(*c));
+    VkPhysicalDeviceFeatures2 qf = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+    VkPhysicalDeviceVulkan11Features q11 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES };
+    VkPhysicalDeviceVulkan12Features q12 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES };
+    VkPhysicalDeviceVulkan13Features q13 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES };
+    qf.pNext = &q11; q11.pNext = &q12; q12.pNext = &q13;
+    p_vkGetPhysicalDeviceFeatures2(pd, &qf);
+    if ((submit2 && !q13.synchronization2) || (dynamic && !q13.dynamicRendering)) return 0;
+
+    uint32_t n = 0;
+    p_vkEnumerateDeviceExtensionProperties(pd, NULL, &n, NULL);
+    VkExtensionProperties *list = (VkExtensionProperties *)calloc(n ? n : 1, sizeof(*list));
+    if (list) p_vkEnumerateDeviceExtensionProperties(pd, NULL, &n, list);
+    void *head = NULL;
+    for (size_t i = 0; list && i < DXVK_EXT_COUNT; i++) {
+        int found = 0;
+        for (uint32_t k = 0; k < n && !found; k++) found = !strcmp(list[k].extensionName, DXVK_EXTS[i].name);
+        if (!found) continue;
+        VkBaseOutStructure *s = (VkBaseOutStructure *)calloc(1, DXVK_EXTS[i].size);
+        if (!s) continue;
+        s->sType = DXVK_EXTS[i].type;
+        s->pNext = (VkBaseOutStructure *)head; /* DXVK inserts each one right after Features2 */
+        head = s;
+        c->ext[c->n_exts] = s;
+        c->exts[c->n_exts++] = DXVK_EXTS[i].name;
+    }
+    free(list);
+
+    c->f2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    c->f2.features.independentBlend = qf.features.independentBlend;
+    c->f2.features.depthClamp = qf.features.depthClamp;
+    c->f2.features.depthBiasClamp = qf.features.depthBiasClamp;
+    c->f2.features.fillModeNonSolid = qf.features.fillModeNonSolid;
+    c->f2.features.shaderClipDistance = qf.features.shaderClipDistance;
+    c->v11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    c->v11.shaderDrawParameters = q11.shaderDrawParameters;
+    c->v12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+    c->v12.timelineSemaphore = q12.timelineSemaphore;
+    c->v12.hostQueryReset = q12.hostQueryReset;
+    c->v12.samplerMirrorClampToEdge = q12.samplerMirrorClampToEdge;
+    c->v12.descriptorIndexing = q12.descriptorIndexing;
+    c->v12.shaderOutputViewportIndex = q12.shaderOutputViewportIndex;
+    c->v12.shaderOutputLayer = q12.shaderOutputLayer;
+    c->v12.vulkanMemoryModel = q12.vulkanMemoryModel;
+    c->v12.bufferDeviceAddress = VK_FALSE; /* declared and left off, as DXVK does */
+    c->v13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    c->v13.synchronization2 = q13.synchronization2 && submit2;
+    c->v13.dynamicRendering = q13.dynamicRendering && dynamic;
+    c->v13.maintenance4 = q13.maintenance4;
+    c->f2.pNext = head ? head : (void *)&c->v11;
+    if (head) c->ext[0]->pNext = (VkBaseOutStructure *)&c->v11; /* first inserted is last before 1.1 */
+    c->v11.pNext = &c->v12;
+    c->v12.pNext = &c->v13;
+    printf("harness dxvk-features: %u extension feature structures before Vulkan 1.1/1.2/1.3, bufferDeviceAddress=VK_FALSE\n", c->n_exts);
+    return 1;
+}
+static void dxvk_feature_free(struct dxvk_chain *c) {
+    for (uint32_t i = 0; i < c->n_exts; i++) free(c->ext[i]);
+}
+
 /* ---------------------------------------------------------------- main */
 
 int main(int argc, char **argv) {
     uint32_t gpu_idx = 0, out_w = 960, out_h = 540, frames = 24, ssaa = 1;
     int flip_y = 0, use_secondary = 0, use_static_vp = 0;
-    int with_count = 0, submit2 = 0, reuse_vp = 0, dynamic = 0;
+    int with_count = 0, submit2 = 0, reuse_vp = 0, dynamic = 0, dxvk_features = 0;
     const char *scene = "still";
     const char *out_path = NULL;
     for (int i = 1; i < argc; i++) {
@@ -509,6 +601,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--submit2")) submit2 = 1;
         else if (!strcmp(argv[i], "--reuse-vp")) reuse_vp = 1;
         else if (!strcmp(argv[i], "--dynamic")) dynamic = 1;
+        else if (!strcmp(argv[i], "--dxvk-features")) dxvk_features = 1;
         else if (!strcmp(argv[i], "--out") && i + 1 < argc) out_path = argv[++i];
     }
     if (with_count && use_static_vp) {
@@ -528,7 +621,7 @@ int main(int argc, char **argv) {
 
     load_global_vk();
     VkApplicationInfo ai = { VK_STRUCTURE_TYPE_APPLICATION_INFO, NULL, "jitter_harness", 1, "thor", 1, VK_API_VERSION_1_2 };
-    if (with_count || submit2 || dynamic) ai.apiVersion = VK_API_VERSION_1_3;
+    if (with_count || submit2 || dynamic || dxvk_features) ai.apiVersion = VK_API_VERSION_1_3;
     VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, 0, &ai, 0, NULL, 0, NULL };
     VkInstance inst = VK_NULL_HANDLE;
     VK_CHECK(p_vkCreateInstance(&ici, NULL, &inst));
@@ -541,7 +634,7 @@ int main(int argc, char **argv) {
     if (gpu_idx >= ndev) { fprintf(stderr, "gpu %u out of range (%u)\n", gpu_idx, ndev); return 1; }
     VkPhysicalDevice pd = pds[gpu_idx];
     VkPhysicalDeviceProperties props; p_vkGetPhysicalDeviceProperties(pd, &props);
-    if ((with_count || submit2 || dynamic) && props.apiVersion < ai.apiVersion) {
+    if ((with_count || submit2 || dynamic || dxvk_features) && props.apiVersion < ai.apiVersion) {
         fprintf(stderr, "GPU does not support the requested Vulkan version\n");
         free(pds); p_vkDestroyInstance(inst, NULL); return 1;
     }
@@ -566,7 +659,16 @@ int main(int argc, char **argv) {
     VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, NULL, 0, 1, &qci, 0, NULL, 0, NULL, NULL };
     VkPhysicalDeviceSynchronization2Features sync2 = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES };
     VkPhysicalDeviceDynamicRenderingFeatures dr = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES };
-    if (submit2 || dynamic) {
+    struct dxvk_chain dxvk = { 0 };
+    if (dxvk_features) {
+        if (!dxvk_feature_chain(pd, &dxvk, submit2, dynamic)) {
+            fprintf(stderr, "requested synchronization2 or dynamic rendering feature missing\n");
+            free(qps); free(pds); p_vkDestroyInstance(inst, NULL); return 1;
+        }
+        dci.pNext = &dxvk.f2;
+        dci.enabledExtensionCount = dxvk.n_exts;
+        dci.ppEnabledExtensionNames = dxvk.exts;
+    } else if (submit2 || dynamic) {
         VkPhysicalDeviceFeatures2 features = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
         if (submit2) features.pNext = &sync2;
         if (dynamic) { dr.pNext = features.pNext; features.pNext = &dr; }
@@ -579,6 +681,7 @@ int main(int argc, char **argv) {
     }
     VkDevice dev = VK_NULL_HANDLE;
     VK_CHECK(p_vkCreateDevice(pd, &dci, NULL, &dev));
+    dxvk_feature_free(&dxvk);
     load_dev_vk(dev);
     if ((submit2 && !p_vkQueueSubmit2) || (with_count && (!p_vkCmdSetViewportWithCount || !p_vkCmdSetScissorWithCount)) ||
         (dynamic && (!p_vkCmdBeginRendering || !p_vkCmdEndRendering))) {

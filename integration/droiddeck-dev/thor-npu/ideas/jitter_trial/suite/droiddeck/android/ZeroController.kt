@@ -46,6 +46,10 @@ internal object ZeroController {
     @Volatile private var focus: ZeroFocus? = null
     @Volatile private var since = 0L
     @Volatile private var phaseSince = 0L
+    // The layer states its condition once, when it changes. Those lines are tied to the
+    // session and to the game launch instead of to [since], which every focus change moves.
+    @Volatile private var sessionSince = 0L
+    @Volatile private var launchSince = 0L
 
     private fun session(c: Context): ZeroSession {
         val running = SessionState.running && !SessionState.stopRequested
@@ -115,6 +119,8 @@ internal object ZeroController {
         drawer.value = null
         gate.reset()
         invalidate()
+        sessionSince = since
+        launchSince = since
         try {
             ZeroStorage(c).parkPreviousCompositor()
         } catch (_: Exception) {
@@ -132,7 +138,7 @@ internal object ZeroController {
     private fun prepare(storage: ZeroStorage, settings: ZeroSettings) {
         // Even Off is an override. A stock compositor ignores Zero's config.
         check(storage.issue() == null)
-        if (settings == ZeroSettings.defaults || settings == ZeroSettings.disabled) return
+        if (settings.same(ZeroSettings.defaults) || settings.same(ZeroSettings.disabled)) return
         val wanted = ZeroPayload.select(settings, ZeroDevice.target, ZeroAssets.hashes.keys)
         val missing = wanted - installed
         if (missing.isNotEmpty()) {
@@ -223,26 +229,39 @@ internal object ZeroController {
         if (SessionState.running) ZeroChecks.cancelForSession()
         val storage = ZeroStorage(c)
         val profile = if (token.session.running) SessionPrefs.activeScreenEffectsProfileId(c) else null
-        val attach = try {
+        val actual = try {
             val snapshot = state(c, storage, slots = false)
             if (snapshot.session != token.session || ZeroScope.from(profile) != token.session.scope || !current())
                 throw ZeroConflict()
             publish(storage, snapshot) {
                 // Asset extraction can outlive a title switch or the Steam launch window.
                 if (!current()) throw ZeroConflict()
-            }.wantsLayer
+            }
         } catch (_: ZeroConflict) {
             gate.complete(token, SystemClock.elapsedRealtime(), ZeroLaunchGate.Status.FAILED)
             return@synchronized null
         } catch (_: Exception) {
             if (!current()) return@synchronized null
             disable(storage)
-            false
+            null
         }
+        val attach = actual?.wantsLayer == true
+        val log = actual?.layerLog == true
         val dir = storage.directory.absolutePath
+        // LAYER-LOG: the layer only appends, and nothing in core/ can touch a file. This is the
+        // nearest place to a launch that can. Nothing here tells a publish that starts a game
+        // from any other, and removing the file at each one would lose a finished session's
+        // log, or the lines a running process wrote once. So the file stays until it is longer
+        // than LOG_LIMIT and can hold several launches. Each process writes its own
+        // "settings:" line and every line carries the process id.
+        if (log) runCatching {
+            val file = File(dir, ZeroEnvironment.LOG_FILE)
+            if (file.length() > ZeroEnvironment.LOG_LIMIT) file.delete()
+        }
         val prior = if (ZeroPlatform.lab)
             listOf("zero-lab", "jitter-trial").map { File(c.filesDir, it).absolutePath } else listOf(dir)
-        val merged = ZeroEnvironment.merge(base.shared, base.games, dir, attach, prior, ZeroEnvironment.game(profile))
+        val merged = ZeroEnvironment.merge(base.shared, base.games, dir, attach, prior,
+            ZeroEnvironment.game(profile), log)
         val status = when {
             merged.conflict -> ZeroLaunchGate.Status.FAILED
             attach -> ZeroLaunchGate.Status.PUBLISHED
@@ -256,6 +275,7 @@ internal object ZeroController {
     /** A Steam session can switch games without restarting the launcher. */
     fun profileChanged(c: Context) {
         invalidate()
+        launchSince = since
         val who = session(c)
         if (!who.running) return gate.reset()
         val app = c.applicationContext
@@ -290,5 +310,5 @@ internal object ZeroController {
     fun launchPending(): Boolean = gate.waiting(SystemClock.elapsedRealtime())
 
     fun live(c: Context): ZeroLive =
-        ZeroReadings.read(ZeroStorage(c).directory, since, phaseSince)
+        ZeroReadings.read(ZeroStorage(c).directory, since, phaseSince, sessionSince, launchSince)
 }

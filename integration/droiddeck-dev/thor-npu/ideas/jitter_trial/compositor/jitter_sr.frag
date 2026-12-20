@@ -21,7 +21,7 @@ layout(push_constant) uniform PC {
     highp vec2 j3;       // jitter offset of u_h3
     highp vec4 params;   // x: mode (1=Hybrid, 2=split A/B, 3=state map), y: sharp, z: sigma_inv, w: sign (+1/-1)
     highp vec4 gates;    // x: static_thresh, y: motion_lo, z: motion_hi, w: hist_ready (0 or 1)
-    highp vec4 grid_cfg; // x: grid_side (0=off, 3=Grid15/ZSR1, 4=Grid20/ZSR2), y: grid_strength, z: unused, w: unused
+    highp vec4 grid_cfg; // x: grid_side (0=off, 3=Grid15/ZSR1, 4=Grid20/ZSR2, 5=continuous), y: grid_strength, z: unused, w: unused
 } pc;
 
 #ifdef JSR_SCENE
@@ -147,7 +147,7 @@ vec3 sample_catmull5(sampler2D tex, highp vec2 p_src, highp vec2 inv_in) {
 }
 
 vec3 sample_detail_grid(highp ivec2 op, highp vec2 pos, highp vec2 inv_in, int gside, bool aligned) {
-    float delta = (gside == 3 || gside == 4) ? fetch_grid_residual(op) : 0.0;
+    float delta = (gside == 3 || gside == 4 || gside == 5) ? fetch_grid_residual(op) : 0.0;
     return clamp(sample_cell5(u_h0, pos, inv_in, delta, aligned), 0.0, 1.0);
 }
 #else
@@ -157,7 +157,7 @@ vec3 sample_detail_grid(highp ivec2 op, highp vec2 pos, highp vec2 inv_in, int g
 
 vec3 sample_spatial_grid(highp ivec2 op, highp vec2 p_src, highp vec2 inv_in, int gside) {
     vec3 base_rgb = sample_catmull5(u_h0, p_src, inv_in);
-    if (gside == 3 || gside == 4) {
+    if (gside == 3 || gside == 4 || gside == 5) {
         base_rgb = clamp(base_rgb + vec3(fetch_grid_residual(op)), 0.0, 1.0);
     }
     return base_rgb;
@@ -198,7 +198,8 @@ void accum_frame_fast(sampler2D tex, highp vec2 p, highp vec2 jk, highp vec2 inv
 void main() {
     highp vec2 one2 = vec2(1.0);
     highp vec2 inv_in = one2 / max(pc.in_size, one2);
-    highp vec2 p = fragTexCoord * pc.in_size - 0.5;
+    // Match the compute head, including exact pixel centers on an unchanged axis.
+    highp vec2 p = gl_FragCoord.xy * (pc.in_size / pc.out_size) - 0.5;
     highp ivec2 in_max = ivec2(pc.in_size) - 1;
     highp ivec2 out_max = ivec2(pc.out_size) - 1;
     highp ivec2 op = clamp(ivec2(gl_FragCoord.xy), ivec2(0), out_max);
@@ -257,7 +258,7 @@ void main() {
         vec3 col = sample_detail_grid(op_u, p_use, inv_in, gside, aligned);
 #else
         vec3 col = sample_catmull5(u_h0, p_use, inv_in);
-        if (gside == 3 || gside == 4) {
+        if (gside == 3 || gside == 4 || gside == 5) {
             highp ivec2 op_u = (w_static > 0.5) ? op : clamp(ivec2(round((p_use + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
             col = clamp(col + vec3(fetch_grid_residual(op_u)), 0.0, 1.0);
         }
@@ -363,7 +364,7 @@ void main() {
         highp vec2 pm = p + phase_scale * pc.j0;
 #endif
         vec3 bm = sample_catmull5(u_h0, pm, inv_in);
-        if (gside == 3 || gside == 4) {
+        if (gside == 3 || gside == 4 || gside == 5) {
             highp ivec2 op_m = clamp(ivec2(round((pm + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
             bm = clamp(bm + vec3(fetch_grid_residual(op_m)), 0.0, 1.0);
         }

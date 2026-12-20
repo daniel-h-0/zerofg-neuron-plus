@@ -410,7 +410,7 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
     printf("early_fold requested=%d submitted=%d\n",g_jsr_cfg.early_fold,fold_submissions);
     printf("input=%dx%d output=1920x1080 temporal_detail=%d\n",width,height,!!g_detail_pipe);
     printf("grid=%llu drains=%d skips_including_warmup=%llu\n",applied,drains,(unsigned long long)g_npu_skips);
-    printf("probe_done=%d clean_votes=%d low_votes=%d\n",g_probe_done,g_probe_ok_cnt,g_probe_low_cnt);
+    printf("probe_done=%d clean_votes=%d low_votes=%d\n",g_verify.verdict!=JSR_VERIFY_NONE,g_verify.ok,g_verify.low);
     REQUIRE(captured==(1u<<samples)-1);
     if(sequence) printf("sequence=%zu first=%d grid_bits=%u\n",samples,SEQ_START,corrected);
     sample_file("real.rgba",dst+large,samples);

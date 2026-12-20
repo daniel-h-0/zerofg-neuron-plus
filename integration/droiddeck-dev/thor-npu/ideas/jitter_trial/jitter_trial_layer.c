@@ -22,11 +22,19 @@
  *   flip_y=auto|0|1                        env JITTER_TRIAL_FLIP_Y   (default auto: infer from viewport.height < 0)
  *   step_on=present|submit                 env JITTER_TRIAL_STEP_ON  (default present; submit for headless tests)
  *   queue_us=0..25000                     paired adaptive pacing deadline (Linux/Android, default off)
+ *   queue_next=2                         defer receipt and explicit cap until next publish (non-paired SPIR-V only);
+ *                                        with pace_fps=60 and queue_us=25000, each entry first spaces four
+ *                                        publications 25 ms apart to drain a compositor backlog. Any other
+ *                                        value, or no key, keeps the post-present receipt and cap.
+ *   queue_feedback=1                     opt in to a matched period up to 26250 us with RGSS4,
+ *                                        post-present pacing, pace_fps=40 and queue_us=25000
  *   pace_fps=30..120                      explicit game cap, overrides adaptive rate (default off)
  *   log_every=5                            env JITTER_TRIAL_LOG_EVERY
  *   dump=1                                 (list every pass and draw class of next frame)
  *   phase_log=<path>                       env JITTER_TRIAL_PHASE_LOG (optional per-frame phase ledger)
  *   Log: JITTER_TRIAL_LOG, else stderr.
+ *   State for the app: layer.state beside JITTER_TRIAL_SHM, one line per process (Linux/Android,
+ *   see "state for the app" below). It says whether the process can jitter and, when not, why.
  */
 #include "vulkan/vk_layer.h"
 #include <stdarg.h>
@@ -101,12 +109,22 @@ struct jt_timespec { long tv_sec; long tv_nsec; };
 int clock_gettime(int, struct jt_timespec *);
 int nanosleep(const struct jt_timespec *, struct jt_timespec *);
 int getpid(void);
+int rename(const char *, const char *);
+int unlink(const char *);
 #define JT_O_RDONLY  0
 #define JT_O_WRONLY  01
 #define JT_O_CREAT   0100
+#define JT_O_TRUNC   01000
 #define JT_O_APPEND  02000
 #define JT_O_CLOEXEC 02000000
+/* The one flag here whose value depends on the architecture. */
+#if defined(__aarch64__) || defined(__arm__)
+#define JT_O_NOFOLLOW 0100000
+#else
+#define JT_O_NOFOLLOW 0400000
+#endif
 #define JT_CLOCK_MONOTONIC 1
+#define JT_CLOCK_BOOTTIME 7
 #define EXPORT __attribute__((visibility("default")))
 typedef volatile long jt_atomic;
 static long at_get(jt_atomic *v) { return __atomic_load_n(v, __ATOMIC_ACQUIRE); }
@@ -202,10 +220,17 @@ static struct {
     jt_atomic auto_skip_upscale, auto_skip_scaled, pid_autoskipped;
     jt_atomic res_mode, res_w, res_h;
     jt_atomic flip_y, step_on, log_every, dump;
-    jt_atomic queue_us, pace_fps;
+    jt_atomic queue_us, pace_fps, queue_next, queue_feedback;
     jt_atomic queue_hits, queue_late, queue_time;
+    uint32_t prime_config; /* Guarded by lock. Counts reloads that change the pacing policy. */
     uint32_t dump_hash;
     char config[512], log[512], phase_log[512], shm_path[512], autoskip_path[512];
+    /* The state file for the app (see "state for the app"). Guarded by lock.
+     * An empty path means none: no call is made for it. */
+    char state_path[512], state_tmp[544];
+    int state_code;      /* what this process last published, 0 before the first */
+    uint64_t state_at;   /* CLOCK_BOOTTIME ms of that state's first publication */
+    int upscaler;        /* the in-game upscaler switched the jitter off at the last reload */
     int shm_fd;
     uint32_t shm_seq;
     struct jitter_shm_state shm_buf;
@@ -213,6 +238,28 @@ static struct {
     uint64_t last_reload, last_log;
     int ready;
 } cfg;
+
+/* Why this process is not jittering, as published in the state file. The
+ * numbers are read by the app and never change meaning. 1 to 19: this device
+ * cannot run the requested mode. 20 to 39: the process has the jitter off. */
+enum {
+    JT_WHY_NO_BDA = 1,          /* device lacks bufferDeviceAddress */
+    JT_WHY_APP_FEATURES = 2,    /* the application declared it off and its feature list is not copyable */
+    JT_WHY_PROTECTED = 3,       /* protected queue requested */
+    JT_WHY_LEGACY_BDA = 4,      /* legacy buffer address extension enabled */
+    JT_WHY_NO_SL_1X = 5,        /* sample locations: no 1x count or no variable locations */
+    JT_WHY_NO_SL_EXT = 6,       /* device lacks VK_EXT_sample_locations */
+    JT_WHY_REJECTED = 7,        /* vkCreateDevice rejected the injected features */
+    JT_WHY_NO_MEMORY = 8,       /* feature list allocation failed */
+    JT_WHY_NO_BUFFER = 9,       /* the BDA uniform buffer could not be allocated */
+    JT_WHY_NO_SL_CALL = 10,     /* vkCmdSetSampleLocationsEXT missing */
+    JT_WHY_UNPREPARED = 11,     /* created unarmed, or for a mode other than the requested one */
+    JT_WHY_BORN_OFF = 12,       /* created with mode=off and unarmed: no hooks, so it stays off */
+    JT_WHY_SETTINGS = 20,       /* settings: mode=off */
+    JT_WHY_UPSCALER = 21,       /* in-game upscaler active */
+    JT_WHY_AUTOSKIP = 22,       /* the compositor's check named this process in the skip file */
+    JT_STATE_ACTIVE = 100       /* this device can jitter in the requested mode */
+};
 
 static struct {
     jt_atomic frames, passes, passes_jit, draws, draws_jit, draws_skipped_fs, draws_skipped_dstate;
@@ -403,7 +450,7 @@ static void reload(int first) {
     int skip = SKIP_SWAPCHAIN | SKIP_LDR | SKIP_FULLSCREEN | SKIP_SMALL;
     int req_depth = 1, req_dstate = 1, w_guard = 1;
     int auto_up = 1, auto_sc = 1;
-    int queue_us = 0, pace_fps = 0;
+    int queue_us = 0, pace_fps = 0, queue_next = 0, feedback = 0;
     int rmode = RES_AUTO, rw = 0, rh = 0, flip_y = FLIP_AUTO, step_on = STEP_PRESENT, every = 5;
     const char *e; int tmp;
     if ((e = getenv("JITTER_TRIAL_MODE")) && (tmp = parse_mode(e, (int)strlen(e))) >= 0) mode = tmp;
@@ -443,6 +490,10 @@ static void reload(int first) {
                 else if (word_is(key, kl, "arm") && parse_int(val, vl, &tmp)) arm = tmp != 0;
                 else if (word_is(key, kl, "queue_us") && parse_int(val, vl, &tmp))
                     queue_us = tmp > 0 && tmp <= 25000 ? tmp : 0;
+                else if (word_is(key, kl, "queue_feedback"))
+                    feedback = word_is(val, vl, "1");
+                else if (word_is(key, kl, "queue_next"))
+                    queue_next = word_is(val, vl, "2");
                 else if (word_is(key, kl, "pace_fps") && parse_int(val, vl, &tmp))
                     pace_fps = tmp >= 30 && tmp <= 120 ? tmp : 0;
                 else if (word_is(key, kl, "fixed_x") && parse_int(val, vl, &tmp)) fx = tmp;
@@ -471,7 +522,8 @@ static void reload(int first) {
         }
     }
     const char *up_why = NULL;
-    if (auto_up && env_upscaler_active(&up_why)) {
+    cfg.upscaler = auto_up && env_upscaler_active(&up_why);
+    if (cfg.upscaler) {
         if (first) jlog("auto-skip: in-game upscaler active (%s); jitter disabled", up_why);
         mode = MODE_OFF;
         arm = 0;
@@ -492,6 +544,14 @@ static void reload(int first) {
     at_set(&cfg.skip, skip); at_set(&cfg.req_depth, req_depth);
     at_set(&cfg.req_dstate, req_dstate); at_set(&cfg.w_guard, w_guard);
     at_set(&cfg.auto_skip_upscale, auto_up); at_set(&cfg.auto_skip_scaled, auto_sc);
+    /* A changed pacing policy asks for a fresh drain on the next deferred
+     * present. Rereading an unchanged file does not. */
+    if (at_get(&cfg.queue_next) != queue_next || at_get(&cfg.pace_fps) != pace_fps ||
+        at_get(&cfg.queue_us) != queue_us || old_mode != mode || old_pat != pat ||
+        at_get(&cfg.step_on) != step_on) ++cfg.prime_config;
+    at_set(&cfg.queue_feedback, feedback && !queue_next && pace_fps == 40 && queue_us == 25000 &&
+           mode == MODE_SPIRV && pat == PAT_RGSS4 && step_on == STEP_PRESENT);
+    at_set(&cfg.queue_next, queue_next);
     at_set(&cfg.queue_us, queue_us); at_set(&cfg.pace_fps, pace_fps);
     at_set(&cfg.res_mode, rmode); at_set(&cfg.res_w, rw); at_set(&cfg.res_h, rh);
     at_set(&cfg.flip_y, flip_y); at_set(&cfg.step_on, step_on); at_set(&cfg.log_every, every);
@@ -521,6 +581,18 @@ static void settings_init(void) {
                 memcpy(cfg.autoskip_path + sl, "auto-skip.state", 16);
             }
         }
+#ifndef _WIN32
+        if (cfg.shm_path[0]) {
+            /* layer.state beside jitter-state.bin, and this process's own temporary name. */
+            size_t sl = strlen(cfg.shm_path);
+            while (sl > 0 && cfg.shm_path[sl - 1] != '/') sl--;
+            if (sl > 0 && sl + 12 < sizeof(cfg.state_path)) {
+                memcpy(cfg.state_path, cfg.shm_path, sl);
+                memcpy(cfg.state_path + sl, "layer.state", 12);
+                jt_snprintf(cfg.state_tmp, sizeof(cfg.state_tmp), "%s.%lu.tmp", cfg.state_path, proc_id());
+            }
+        }
+#endif
         cfg.shm_fd = -1;
         reload(1);
         cfg.last_reload = cfg.last_log = now_ms();
@@ -746,6 +818,7 @@ struct dev {
     VkDevice handle;
     int active_mode;     /* actual initialized mode (may downgrade to MODE_OFF if unsupported) */
     int armed;           /* 1 if initialized with live mode switching enabled */
+    int why, why_mode;   /* JT_WHY_* and the mode it was found for, which this device cannot run; 0 when there is none */
     int has_bda;
     int has_sampleloc_1x;
     float vp_min, vp_max;
@@ -759,6 +832,21 @@ struct dev {
     jt_atomic inferred_flip_y;  /* 0 unknown, 1 normal (h>0), 2 flipped (h<0) */
     jt_atomic latched_flip_y;   /* latched at frame boundary so flip_y never changes mid-frame! */
     jt_atomic submit_lock, pace_last_ns;
+#ifndef _WIN32
+    /* Guarded by cfg.lock. A pending receipt belongs to one live swapchain. */
+    struct jitter_queue_ack next_ack;
+    VkQueue next_queue;
+    VkSwapchainKHR next_sc;
+    long next_fps, next_budget;
+    /* Queue drain state, also guarded by cfg.lock. prime_sc is the
+     * swapchain of the last present that passed jt_prime_step's envelope
+     * check; destroying that swapchain clears it, so a recreated chain
+     * that reuses the handle still counts as a new chain. */
+    uint32_t prime_config;
+    VkSwapchainKHR prime_sc;
+    uint64_t prime_last, prime_started;
+    unsigned prime_stable, prime_remaining;
+#endif
     struct rendered submitted;
 
     PFN_vkGetDeviceProcAddr gdpa;
@@ -893,6 +981,142 @@ static int supports_mode(const struct dev *d, int mode) {
     if (mode == MODE_SAMPLELOC) return d->has_sampleloc_1x;
     return 0;
 }
+
+/* ---------------------------------------------------------------- state for the app
+ *
+ * layer.state, beside the ledger, says whether each process that loaded the
+ * layer can jitter and, when it cannot, why. One line per process:
+ *
+ *     L1 <CLOCK_BOOTTIME ms> <process id> <code>
+ *
+ * with a JT_WHY_* code or JT_STATE_ACTIVE, and the time this process first
+ * published that code. A process rewrites the whole file through its own
+ * temporary file and a rename: the other processes' lines, the newest
+ * JT_STATE_LINES - 1 of them, then its own. Lines stamped after now are from
+ * an earlier boot and are dropped.
+ *
+ * It is written after vkCreateDevice and from the settings tick of the
+ * present hook, when the code changed or the line is no longer in the file
+ * (two processes can rewrite at once, and the later one wins). Nothing here
+ * can fail towards the game: a file that cannot be written is tried again at
+ * the next change or tick. The ledger is not involved. */
+#ifndef _WIN32
+#define JT_STATE_LINES 8
+
+static uint64_t boot_ms(void) {
+    struct jt_timespec t;
+    if (clock_gettime(JT_CLOCK_BOOTTIME, &t)) return 0;
+    return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
+}
+
+/* The state of this process as seen from device d. Called with cfg.lock held. */
+static int state_code(const struct dev *d) {
+    int mode = (int)at_get(&cfg.mode);
+    if (cfg.upscaler) return JT_WHY_UPSCALER;
+    if (at_get(&cfg.pid_autoskipped)) return JT_WHY_AUTOSKIP;
+    /* A device that is off and unarmed has no hooks (jt_GetDeviceProcAddr): this
+     * is its only word, and the settings may change after it. */
+    if (mode == MODE_OFF) return d->active_mode == MODE_OFF && !d->armed ? JT_WHY_BORN_OFF : JT_WHY_SETTINGS;
+    if (!supports_mode(d, mode)) return d->why && d->why_mode == mode ? d->why : JT_WHY_UNPREPARED;
+    return JT_STATE_ACTIVE;
+}
+
+static int state_number(const char *s, int n, int *i, uint64_t *out) {
+    uint64_t v = 0;
+    int digits = 0;
+    while (*i < n && s[*i] >= '0' && s[*i] <= '9' && digits < 19) {
+        v = v * 10u + (uint64_t)(s[*i] - '0');
+        ++*i;
+        ++digits;
+    }
+    *out = v;
+    return digits > 0;
+}
+
+/* 1 when s[0..n) is one whole "L1 <ms> <pid> <code>" line without its newline. */
+static int state_line(const char *s, int n, uint64_t *at, uint64_t *pid, uint64_t *code) {
+    int i = 3;
+    if (n < 9 || s[0] != 'L' || s[1] != '1' || s[2] != ' ') return 0;
+    if (!state_number(s, n, &i, at) || i >= n || s[i++] != ' ') return 0;
+    if (!state_number(s, n, &i, pid) || i >= n || s[i++] != ' ') return 0;
+    return state_number(s, n, &i, code) && i == n;
+}
+
+/* 1 when the file holds this process's line with this code. */
+static int state_listed(int mine) {
+    char old[1024];
+    int n = read_small_file(cfg.state_path, old, sizeof(old));
+    for (int i = 0; i < n;) {
+        int j = i;
+        uint64_t at, pid, code;
+        while (j < n && old[j] != '\n') j++;
+        if (j < n && state_line(old + i, j - i, &at, &pid, &code) &&
+            pid == (uint64_t)proc_id() && code == (uint64_t)mine) return 1;
+        i = j + 1;
+    }
+    return 0;
+}
+
+static void state_write(void) {
+    char old[1024], text[JT_STATE_LINES * 64];
+    struct { uint64_t at; int from, size; } keep[JT_STATE_LINES - 1];
+    int kept = 0, size = 0;
+    const uint64_t now = boot_ms();
+    if (!now) return;
+    if (!cfg.state_at || cfg.state_at > now) cfg.state_at = now;
+    int n = read_small_file(cfg.state_path, old, sizeof(old));
+    for (int i = 0; i < n;) {
+        int j = i;
+        uint64_t at, pid, code;
+        while (j < n && old[j] != '\n') j++;
+        if (j < n && j - i < 63 && state_line(old + i, j - i, &at, &pid, &code) &&
+            at <= now && pid != (uint64_t)proc_id()) {
+            if (kept == JT_STATE_LINES - 1) {
+                /* Full: the oldest line goes, this one included. */
+                int oldest = 0;
+                for (int k = 1; k < kept; k++) if (keep[k].at < keep[oldest].at) oldest = k;
+                if (keep[oldest].at < at) {
+                    for (int k = oldest; k + 1 < kept; k++) keep[k] = keep[k + 1];
+                    kept--;
+                }
+            }
+            if (kept < JT_STATE_LINES - 1) {
+                keep[kept].at = at;
+                keep[kept].from = i;
+                keep[kept].size = j - i + 1;
+                kept++;
+            }
+        }
+        i = j + 1;
+    }
+    for (int k = 0; k < kept; k++) {
+        memcpy(text + size, old + keep[k].from, (size_t)keep[k].size);
+        size += keep[k].size;
+    }
+    int mine = jt_snprintf(text + size, sizeof(text) - (size_t)size, "L1 %llu %lu %d\n",
+                           (unsigned long long)cfg.state_at, proc_id(), cfg.state_code);
+    if (mine <= 0 || mine >= (int)sizeof(text) - size) return;
+    size += mine;
+    int fd = open(cfg.state_tmp, JT_O_WRONLY | JT_O_CREAT | JT_O_TRUNC | JT_O_CLOEXEC | JT_O_NOFOLLOW, 0600);
+    if (fd < 0) return;
+    int whole = write(fd, text, (size_t)size) == (long)size;
+    if (close(fd) == 0 && whole && rename(cfg.state_tmp, cfg.state_path) == 0) return;
+    unlink(cfg.state_tmp);
+}
+
+/* Publish this process's state as device d has it. Called with cfg.lock held. */
+static void state_note(const struct dev *d) {
+    if (!cfg.state_path[0]) return;
+    int code = state_code(d);
+    if (code != cfg.state_code) {
+        cfg.state_code = code;
+        cfg.state_at = 0;
+    } else if (state_listed(code)) {
+        return;
+    }
+    state_write();
+}
+#endif
 
 /* ---------------------------------------------------------------- format & pass rules */
 
@@ -1114,6 +1338,7 @@ static struct phase phase_at(struct dev *d, long frame, uint32_t w, uint32_t h) 
     phase.flip_known = fy != FLIP_AUTO || lat != 0;
     phase.flags = (fy == FLIP_ON || (fy == FLIP_AUTO && lat == 2)) ? JITTER_SHM_FLAG_FLIP_Y : 0u;
     if (at_get(&cfg.w_guard)) phase.flags |= JITTER_SHM_FLAG_WGUARD;
+    if (at_get(&cfg.queue_feedback)) phase.flags |= JITTER_SHM_FLAG_FEEDBACK;
     phase.w = w;
     phase.h = h;
     phase_of_q16(frame, phase.pattern, &phase.ix, &phase.iy, &phase.pid, &phase.period);
@@ -1996,6 +2221,12 @@ static VkResult VKAPI_CALL jt_GetSwapchainImagesKHR(VkDevice device, VkSwapchain
 }
 static void VKAPI_CALL jt_DestroySwapchainKHR(VkDevice device, VkSwapchainKHR sc, const VkAllocationCallbacks *alloc) {
     struct dev *d = dev_of(device);
+#ifndef _WIN32
+    lock_take(&cfg.lock);
+    if (d->next_sc == sc) d->next_ack.seq = 0;
+    if (d->prime_sc == sc) d->prime_sc = VK_NULL_HANDLE;
+    lock_give(&cfg.lock);
+#endif
     if (sc) map_del_value(&d->images, H(sc));
     d->destroy_sc(device, sc, alloc);
 }
@@ -2132,18 +2363,41 @@ static void publish_shm(struct dev *d, long completed, const struct phase *phase
     if (request && cfg.shm_fd < 0) request->seq = 0;
 }
 
-static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request, const struct rendered *batch) {
-    lock_take(&cfg.lock);
+/* A frame closes when its present (or submit) arrives: its submitted work is
+ * taken and frame_seq names the next frame, so a pass begun or a command
+ * buffer submitted from then on belongs to the next frame. The deferred
+ * present publishes the closed frame later, after its wait; every other
+ * boundary closes and publishes under one hold of cfg.lock. Both halves run
+ * with cfg.lock held. */
+/* The ledger is shared by all queues and devices. A presenter that
+ * resumes late must never overwrite a newer boundary. Guarded by cfg.lock. */
+static unsigned long boundary_serial;
+struct closed_frame {
+    unsigned long serial;
+    struct rendered frame;
+    struct phase expected;
+    long completed, inf;
+};
+
+static void close_frame_held(struct dev *d, const struct rendered *batch, struct closed_frame *c) {
     lock_take(&d->submit_lock);
-    struct rendered frame = d->submitted;
+    c->serial = ++boundary_serial;
+    c->frame = d->submitted;
     memset(&d->submitted, 0, sizeof(d->submitted));
-    if (batch) merge_recording(&frame, batch);
-    long completed = at_get(&d->frame_seq);
-    struct phase expected = phase_at(d, completed, 0, 0);
-    long inf = at_get(&d->inferred_flip_y);
-    if (inf != 0) at_set(&d->latched_flip_y, inf);
-    at_set(&d->frame_seq, (long)((unsigned long)completed + 1u));
+    if (batch) merge_recording(&c->frame, batch);
+    c->completed = at_get(&d->frame_seq);
+    c->expected = phase_at(d, c->completed, 0, 0);
+    c->inf = at_get(&d->inferred_flip_y);
+    if (c->inf != 0) at_set(&d->latched_flip_y, c->inf);
+    at_set(&d->frame_seq, (long)((unsigned long)c->completed + 1u));
     lock_give(&d->submit_lock);
+}
+
+static void publish_frame_held(struct dev *d, const struct closed_frame *c, struct jitter_queue_ack *request) {
+    if (c->serial != boundary_serial) return;
+    struct rendered frame = c->frame;
+    const long completed = c->completed, inf = c->inf;
+    const struct phase expected = c->expected;
 
     /* The consumer requires phase == frame % period. A stale replay, a
      * mixed target, or a generation transition gets no temporal history. */
@@ -2174,7 +2428,13 @@ static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request, c
     long dump = at_get(&cfg.dump);
     if (dump == 2) { at_set(&cfg.dump, 0); jlog("dump: end of frame %ld", completed); }
     else if (dump == 1) { at_set(&cfg.dump, 2); jlog("dump: frame %ld", completed + 1); }
-    if (t - cfg.last_reload >= 500) { cfg.last_reload = t; reload(0); }
+    if (t - cfg.last_reload >= 500) {
+        cfg.last_reload = t;
+        reload(0);
+#ifndef _WIN32
+        state_note(d);
+#endif
+    }
     long every = at_get(&cfg.log_every);
     if (every > 0 && t - cfg.last_log >= (uint64_t)every * 1000u) {
         double s = (double)(t - cfg.last_log) / 1000.0;
@@ -2196,6 +2456,13 @@ static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request, c
         at_set(&cfg.queue_hits, 0); at_set(&cfg.queue_late, 0); at_set(&cfg.queue_time, 0);
         cfg.last_log = t;
     }
+}
+
+static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request, const struct rendered *batch) {
+    struct closed_frame c;
+    lock_take(&cfg.lock);
+    close_frame_held(d, batch, &c);
+    publish_frame_held(d, &c, request);
     lock_give(&cfg.lock);
 }
 
@@ -2209,16 +2476,25 @@ static long wait_for_fold(struct jitter_queue_ack want) {
     long budget = at_get(&cfg.queue_us);
     if (!want.seq || !budget) return 0;
     uint64_t start = now_ns(), end = want.timestamp_ns + (uint64_t)budget * 1000;
+    if (start < want.timestamp_ns || end < want.timestamp_ns) return 0;
+    uint64_t last_poll = 0;
     int fd = open(cfg.shm_path, JT_O_RDONLY | JT_O_CLOEXEC);
     if (fd < 0) return 0;
     long interval = 0;
     for (;;) {
         struct jitter_queue_ack got;
         if (pread(fd, &got, sizeof(got), sizeof(struct jitter_shm_state)) != (long)sizeof(got)) break;
+        /* Validate identity and freshness exactly as for a normal receipt.
+         * The extended period applies once and never extends the wait budget. */
+        uint32_t period = got.interval_us;
+        if (at_get(&cfg.queue_feedback) && period > 25000 && period <= JITTER_FEEDBACK_MAX_US)
+            got.interval_us = 25000;
         int state = jitter_queue_state(want, got);
         if (state < 0) break;
-        if (state > 0) { at_add(&cfg.queue_hits, 1); interval = got.interval_us; break; }
+        if (state > 0) { at_add(&cfg.queue_hits, 1); interval = period; break; }
         uint64_t t = now_ns();
+        if (t < start || t <= last_poll) break; /* Clock stalled or regressed. */
+        last_poll = t;
         if (t >= end) {
             at_add(&cfg.queue_late, 1);
             interval = JT_RECEIPT_TIMEOUT;
@@ -2228,36 +2504,153 @@ static long wait_for_fold(struct jitter_queue_ack want) {
         if (nanosleep(&delay, NULL)) break;
     }
     close(fd);
-    at_add(&cfg.queue_time, (long)((now_ns() - start) / 1000));
+    uint64_t stopped = now_ns();
+    if (stopped >= start) at_add(&cfg.queue_time, (long)((stopped - start) / 1000));
     return interval;
+}
+
+static void jt_pace(struct dev *d, long fps, long advised) {
+    if (fps || advised > 0) {
+        uint64_t period = fps ? 1000000000ull / fps : (uint64_t)advised * 1000;
+        uint64_t last = (uint64_t)at_get(&d->pace_last_ns), t = now_ns();
+        uint64_t end = last + period;
+        if (t >= last && t < end && end - t < 34000000ull) {
+            struct jt_timespec delay = {0, (long)(end - t)};
+            nanosleep(&delay, NULL);
+        }
+        /* Carry small wakeup errors. Never catch up a multi-ms stall. */
+        t = now_ns();
+        at_set(&d->pace_last_ns, (long)(t >= end && t - end <= 250000 ? end : t));
+    } else if (advised == JT_RECEIPT_TIMEOUT) {
+        /* Return immediately. Measure the next matched period from this
+         * release so a late receipt cannot bunch two presents together. */
+        at_set(&d->pace_last_ns, (long)now_ns());
+    }
+}
+
+/* Schedule exactly four 25 ms periods on entry into capped non-paired
+ * SPIR-V presentation. Drain accumulated work by extending the existing
+ * limiter. No extra blocking operation or change to receipt ownership.
+ * A later multi-period hole can rearm only after a stable run and a
+ * cooldown. A consistently slow game must not receive continuous pulses.
+ *
+ * Only the measured envelope arms it: deferred mode, a 60 fps cap and a
+ * 25 ms receipt deadline. Times are publication timestamps of the matched
+ * previous present. Called with cfg.lock held. Returns 1 when this
+ * present's cap period is the 40 fps (25 ms) drain period. */
+enum { JT_PRIME_FPS = 40, JT_PRIME_PERIODS = 4, JT_PRIME_STABLE = 120 };
+static int jt_prime_step(struct dev *d, int enabled, VkSwapchainKHR sc,
+                         struct jitter_queue_ack prior) {
+    if (!enabled || !prior.seq || !prior.timestamp_ns || !sc ||
+        at_get(&cfg.pace_fps) != 60 || at_get(&cfg.queue_us) != 25000 ||
+        at_get(&cfg.mode) != MODE_SPIRV || !d->has_bda || d->active_mode == MODE_OFF) return 0;
+    uint64_t ts = prior.timestamp_ns;
+    uint64_t elapsed = ts >= d->prime_last ? ts - d->prime_last : 0;
+    int entered = d->prime_config != cfg.prime_config || !d->prime_last;
+    int changed = d->prime_sc != sc;
+    int gap = elapsed >= 33333333ull;                     /* Two 60 fps periods. */
+    int cooled = ts >= d->prime_started && ts - d->prime_started >= 5000000000ull;
+    if (ts < d->prime_last) {
+        d->prime_remaining = 0;
+        d->prime_started = ts;
+        d->prime_stable = 0;
+    } else if (entered || (cooled && (changed || (gap && d->prime_stable >= JT_PRIME_STABLE)))) {
+        d->prime_remaining = JT_PRIME_PERIODS;
+        d->prime_started = ts;
+        d->prime_stable = 0;
+    }
+    d->prime_last = ts;
+    d->prime_config = cfg.prime_config;
+    d->prime_sc = sc;
+    if (d->prime_remaining) {
+        --d->prime_remaining;
+        return 1;
+    }
+    /* Only periods near 60 fps (12.5 to 22 ms) count towards a stable run. */
+    if (elapsed < 12500000ull || elapsed > 22000000ull) d->prime_stable = 0;
+    else if (d->prime_stable < JT_PRIME_STABLE) ++d->prime_stable;
+    return 0;
+}
+
+/* Bounded producer pacing for explicitly capped, non-paired sources.
+ * Complete the preceding receipt before publishing a newer slot. The
+ * host can work on the next frame while the previous one is consumed.
+ * This is a scheduling hint, never evidence of buffer identity. */
+static int jt_before_publish(struct dev *d, VkQueue queue, const VkPresentInfoKHR *pi) {
+    if (!at_get(&cfg.queue_next) || !pi || pi->swapchainCount != 1 ||
+        !pi->pSwapchains || !pi->pSwapchains[0] || !pi->pImageIndices) return 0;
+    struct jitter_queue_ack prior = {0};
+    lock_take(&cfg.lock);
+    long fps = at_get(&cfg.pace_fps), budget = at_get(&cfg.queue_us);
+    int enabled = fps && budget && at_get(&cfg.queue_next) && !at_get(&cfg.pid_autoskipped) &&
+                  at_get(&cfg.mode) == MODE_SPIRV && d->has_bda && d->active_mode != MODE_OFF;
+    if (enabled && d->next_ack.seq && d->next_queue == queue && d->next_sc == pi->pSwapchains[0] &&
+        d->next_fps == fps && d->next_budget == budget &&
+        d->next_ack.seq == cfg.shm_seq && d->next_ack.frame == cfg.shm_buf.head_frame_idx &&
+        d->next_ack.game_pid == cfg.shm_buf.game_pid && (cfg.shm_buf.flags & JITTER_SHM_FLAG_ACTIVE))
+        prior = d->next_ack;
+    int prime = jt_prime_step(d, enabled, pi->pSwapchains[0], prior);
+    d->next_ack.seq = 0;
+    lock_give(&cfg.lock);
+    if (prior.seq) (void)wait_for_fold(prior);
+    if (enabled) jt_pace(d, prime ? JT_PRIME_FPS : fps, 0);
+    return enabled;
+}
+
+static void jt_defer(struct dev *d, VkQueue queue, const VkPresentInfoKHR *pi,
+                     struct jitter_queue_ack request) {
+    if (!request.seq || (pi->pResults && pi->pResults[0] != VK_SUCCESS &&
+                         pi->pResults[0] != VK_SUBOPTIMAL_KHR)) return;
+    lock_take(&cfg.lock);
+    if (at_get(&cfg.queue_next) && cfg.shm_seq == request.seq &&
+        cfg.shm_buf.head_frame_idx == request.frame && cfg.shm_buf.game_pid == request.game_pid &&
+        (cfg.shm_buf.flags & JITTER_SHM_FLAG_ACTIVE)) {
+        d->next_ack = request;
+        d->next_queue = queue;
+        d->next_sc = pi->pSwapchains[0];
+        d->next_fps = at_get(&cfg.pace_fps);
+        d->next_budget = at_get(&cfg.queue_us);
+    }
+    lock_give(&cfg.lock);
 }
 #endif
 
 static VkResult VKAPI_CALL jt_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *pi) {
     struct dev *d = dev_of(queue);
     struct jitter_queue_ack request = {0};
-    if (at_get(&cfg.step_on) == STEP_PRESENT)
-        on_frame_boundary(d, pi && pi->swapchainCount == 1 ? &request : NULL, NULL);
+    struct jitter_queue_ack *ack = pi && pi->swapchainCount == 1 ? &request : NULL;
+#ifndef _WIN32
+    int deferred = 0;
+#endif
+    if (at_get(&cfg.step_on) == STEP_PRESENT) {
+#ifndef _WIN32
+        if (at_get(&cfg.queue_next)) {
+            /* Work the game records or submits during the wait already
+             * belongs to its next frame. Do not hold a lock while pacing. */
+            struct closed_frame closed;
+            lock_take(&cfg.lock);
+            close_frame_held(d, NULL, &closed);
+            lock_give(&cfg.lock);
+            deferred = jt_before_publish(d, queue, pi);
+            lock_take(&cfg.lock);
+            publish_frame_held(d, &closed, ack);
+            lock_give(&cfg.lock);
+        } else
+#endif
+            on_frame_boundary(d, ack, NULL);
+    }
     VkResult r = d->present(queue, pi);
 #ifndef _WIN32
     if ((r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) && pi && pi->swapchainCount == 1 &&
         at_get(&cfg.step_on) == STEP_PRESENT) {
-        long advised = wait_for_fold(request);
-        long fps = at_get(&cfg.pace_fps);
-        if (fps || advised > 0) {
-            uint64_t period = fps ? 1000000000ull / fps : (uint64_t)advised * 1000;
-            uint64_t t = now_ns(), end = (uint64_t)at_get(&d->pace_last_ns) + period;
-            if (t < end && end - t < 34000000ull) {
-                struct jt_timespec delay = {0, (long)(end - t)};
-                nanosleep(&delay, NULL);
-            }
-            /* Carry small wakeup errors. Never catch up a multi-ms stall. */
-            t = now_ns();
-            at_set(&d->pace_last_ns, (long)(t >= end && t - end <= 250000 ? end : t));
-        } else if (advised == JT_RECEIPT_TIMEOUT) {
-            /* Return immediately. Measure the next matched period from this
-             * release so a late receipt cannot bunch two presents together. */
-            at_set(&d->pace_last_ns, (long)now_ns());
+        if (deferred) jt_defer(d, queue, pi, request);
+        else {
+            long advised = wait_for_fold(request);
+            long fps = at_get(&cfg.pace_fps);
+            if (fps == 40 && at_get(&cfg.queue_feedback) &&
+                advised > 25000 && advised <= JITTER_FEEDBACK_MAX_US)
+                fps = 0; /* Pace just this present at the matched period. */
+            jt_pace(d, fps, advised);
         }
     }
 #endif
@@ -2369,6 +2762,104 @@ struct requested_features {
     int bda_declared, bda_enabled, protected_queue;
 };
 
+/* ---- private copy of the application's feature list
+ *
+ * DXVK declares VkPhysicalDeviceVulkan12Features with bufferDeviceAddress
+ * off. The caller's chain may be const, read-only or shared with another
+ * thread's vkCreateDevice, so it is never written. Instead the chain up to
+ * and including the last structure that declares the feature is copied into
+ * one private block, the copies declaring the feature get it switched on,
+ * and the last copy keeps pointing at the caller's own tail. A second
+ * declaring structure cannot simply be prepended: a chain must not hold two
+ * structures of one sType, nor VkPhysicalDeviceBufferDeviceAddressFeatures
+ * beside VkPhysicalDeviceVulkan12Features (VUID-VkDeviceCreateInfo-pNext-02830).
+ *
+ * Copying a node needs its size, known only per sType: jitter_dci_sizes.h
+ * (generated by gen_dci_sizes.py) lists the structures that may extend
+ * VkDeviceCreateInfo: by sizeof where the NDK header defines them, and by
+ * number with the registry's 64-bit layout for newer ones a current DXVK may
+ * chain (maintenance7, Vulkan 1.4, ...). The loader's own nodes, which come first, are copied
+ * too; the link node's copy carries the already advanced pLayerInfo, so
+ * layers below advance the copy and the loader's node keeps pointing at the
+ * next layer for a pass-through retry. A node of unknown size is never
+ * guessed at: the copy is refused and the caller is told which sType. */
+#include "jitter_dci_sizes.h"
+
+#define DCI_ALIGN(n) (((n) + 15u) & ~(size_t)15u)
+
+/* Size of a node in a VkDeviceCreateInfo chain, 0 if it is not known. */
+static size_t dci_node_size(const VkBaseInStructure *s) {
+    if (s->sType == VK_STRUCTURE_TYPE_LOADER_DEVICE_CREATE_INFO) {
+        VkLayerFunction fn = ((const VkLayerDeviceCreateInfo *)s)->function;
+        return (fn == VK_LAYER_LINK_INFO || fn == VK_LOADER_DATA_CALLBACK) ? sizeof(VkLayerDeviceCreateInfo) : 0;
+    }
+    for (size_t i = 0; i < sizeof(jt_dci_sizes) / sizeof(jt_dci_sizes[0]); i++)
+        if (jt_dci_sizes[i].stype == (uint32_t)s->sType) return jt_dci_sizes[i].size;
+    return 0;
+}
+
+static int declares_bda(const VkBaseInStructure *s) {
+    return s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES ||
+           s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
+}
+
+struct bda_copy_plan {
+    const VkBaseInStructure *last; /* last node declaring bufferDeviceAddress */
+    size_t bytes;                  /* private block size, 0 if not copyable */
+    uint32_t bad_stype;            /* first node of unknown size */
+    int bad_function;              /* its loader function, or -1 */
+};
+
+/* Returns 1 when every node up to the last declaring one has a known size. */
+static int plan_bda_copy(const VkDeviceCreateInfo *ci, struct bda_copy_plan *p) {
+    p->last = NULL; p->bytes = 0; p->bad_stype = 0; p->bad_function = -1;
+    for (const VkBaseInStructure *s = (const VkBaseInStructure *)ci->pNext; s; s = s->pNext)
+        if (declares_bda(s)) p->last = s;
+    if (!p->last) return 0;
+    size_t bytes = 0;
+    for (const VkBaseInStructure *s = (const VkBaseInStructure *)ci->pNext;; s = s->pNext) {
+        size_t n = dci_node_size(s);
+        if (!n) {
+            p->bad_stype = (uint32_t)s->sType;
+            if (s->sType == VK_STRUCTURE_TYPE_LOADER_DEVICE_CREATE_INFO)
+                p->bad_function = (int)((const VkLayerDeviceCreateInfo *)s)->function;
+            return 0;
+        }
+        bytes += DCI_ALIGN(n);
+        if (s == p->last) break;
+    }
+    p->bytes = bytes;
+    return 1;
+}
+
+/* One malloc'd block holding the copied prefix; *head receives its first
+ * node. Only the block is written. NULL on allocation failure or if the
+ * chain no longer matches the plan. The caller frees the block once the
+ * downstream vkCreateDevice has returned. */
+static void *build_bda_copy(const VkDeviceCreateInfo *ci, const struct bda_copy_plan *p, const void **head) {
+    if (!p->last || !p->bytes) return NULL;
+    unsigned char *block = (unsigned char *)malloc(p->bytes);
+    if (!block) return NULL;
+    size_t at = 0;
+    VkBaseOutStructure *prev = NULL;
+    for (const VkBaseInStructure *s = (const VkBaseInStructure *)ci->pNext;; s = s->pNext) {
+        size_t n = s ? dci_node_size(s) : 0;
+        if (!n || at + DCI_ALIGN(n) > p->bytes) { free(block); return NULL; }
+        VkBaseOutStructure *c = (VkBaseOutStructure *)(void *)(block + at);
+        memcpy(c, s, n);
+        at += DCI_ALIGN(n);
+        if (c->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES)
+            ((VkPhysicalDeviceVulkan12Features *)(void *)c)->bufferDeviceAddress = VK_TRUE;
+        else if (c->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES)
+            ((VkPhysicalDeviceBufferDeviceAddressFeatures *)(void *)c)->bufferDeviceAddress = VK_TRUE;
+        if (prev) prev->pNext = c;
+        else *head = c;
+        prev = c;
+        if (s == p->last) break; /* c->pNext still holds the caller's tail */
+    }
+    return block;
+}
+
 static struct requested_features requested_features(const VkDeviceCreateInfo *ci) {
     struct requested_features f = {0};
     if (ci->pEnabledFeatures) f.tessellation = ci->pEnabledFeatures->tessellationShader;
@@ -2449,13 +2940,31 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     }
 
     /* The caller's pNext chain can be read-only or shared with another
-     * device. Do not cast away const, or override a disabled feature. */
+     * device. Never cast away const: a feature the application declared and
+     * left off is switched on only in a private copy of its feature list. */
     const char *bda_skip = NULL;
-    if (!dev_has_bda_feat) bda_skip = "device lacks bufferDeviceAddress";
-    else if (app.bda_declared && !app.bda_enabled) bda_skip = "bufferDeviceAddress disabled by application";
-    else if (app.protected_queue) bda_skip = "protected queue requested";
-    else if (has_name(ci->ppEnabledExtensionNames, ci->enabledExtensionCount, VK_EXT_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME))
+    char bda_why[160];
+    struct bda_copy_plan bda_plan = {0};
+    int bda_copy = 0;
+    /* Each reason has its number for the state file, beside its log text. */
+    int bda_code = 0, why_code = 0, why_mode = MODE_SPIRV;
+    if (!dev_has_bda_feat) { bda_skip = "device lacks bufferDeviceAddress"; bda_code = JT_WHY_NO_BDA; }
+    else if (app.bda_declared && !app.bda_enabled && !plan_bda_copy(ci, &bda_plan)) {
+        if (bda_plan.bad_function >= 0)
+            jt_snprintf(bda_why, sizeof(bda_why), "bufferDeviceAddress disabled by application; feature list not copyable "
+                        "(structure type %u, loader function %d)", (unsigned)bda_plan.bad_stype, bda_plan.bad_function);
+        else
+            jt_snprintf(bda_why, sizeof(bda_why), "bufferDeviceAddress disabled by application; feature list not copyable "
+                        "(structure type %u)", (unsigned)bda_plan.bad_stype);
+        bda_skip = bda_why;
+        bda_code = JT_WHY_APP_FEATURES;
+    }
+    else if (app.protected_queue) { bda_skip = "protected queue requested"; bda_code = JT_WHY_PROTECTED; }
+    else if (has_name(ci->ppEnabledExtensionNames, ci->enabledExtensionCount, VK_EXT_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME)) {
         bda_skip = "legacy buffer address extension enabled";
+        bda_code = JT_WHY_LEGACY_BDA;
+    }
+    if (!bda_skip && app.bda_declared && !app.bda_enabled) bda_copy = 1;
 
     int active_mode = req_mode;
     int armed = (int)at_get(&cfg.arm);
@@ -2466,19 +2975,26 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
         active_mode = MODE_OFF;
         why = dev_has_sl_ext ? "device sampleLocationSampleCounts omits VK_SAMPLE_COUNT_1_BIT (or variableSampleLocations=false)"
                              : "device lacks VK_EXT_sample_locations";
+        why_code = dev_has_sl_ext ? JT_WHY_NO_SL_1X : JT_WHY_NO_SL_EXT;
+        why_mode = MODE_SAMPLELOC;
     } else if (req_mode == MODE_SPIRV && bda_skip) {
         active_mode = MODE_OFF;
         why = bda_skip;
+        why_code = bda_code;
     }
     if (active_mode == MODE_SPIRV) armed = 1;
 
     /* Modify VkDeviceCreateInfo if needed for sampleloc or spirv */
     VkResult r = VK_ERROR_INITIALIZATION_FAILED;
-    int created = 0;
+    int created = 0, used_copy = 0;
     if (active_mode == MODE_SAMPLELOC || active_mode == MODE_SPIRV) {
         uint32_t n = ci->enabledExtensionCount;
         const char **names = (const char **)malloc((n + 2) * sizeof(char *));
-        if (names) {
+        const void *copy_head = NULL;
+        void *chain_copy = NULL;
+        int want_copy = active_mode == MODE_SPIRV && bda_copy;
+        if (names && want_copy) chain_copy = build_bda_copy(ci, &bda_plan, &copy_head);
+        if (names && (!want_copy || chain_copy)) {
             for (uint32_t i = 0; i < n; i++) names[i] = ci->ppEnabledExtensionNames[i];
             uint32_t m = n;
             VkDeviceCreateInfo mine = *ci;
@@ -2494,21 +3010,33 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
                 if (api < VK_API_VERSION_1_2 && !has_name(names, m, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME))
                     names[m++] = VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME;
                 if (!app.bda_declared) { add_bda.pNext = (void *)mine.pNext; mine.pNext = &add_bda; }
+                else if (chain_copy) mine.pNext = copy_head;
             }
             mine.enabledExtensionCount = m;
             mine.ppEnabledExtensionNames = names;
             r = next_create(pd, &mine, alloc, out);
+            int copied = chain_copy != NULL;
             free(names);
-            if (r == VK_SUCCESS) created = 1;
+            free(chain_copy);
+            if (r == VK_SUCCESS) { created = 1; used_copy = copied; }
             else {
                 jlog("%s: vkCreateDevice failed with mode=%s (VkResult %d); passing through", props.deviceName, mode_name(active_mode), (int)r);
+                /* Lower layers advanced only the link node they were given:
+                 * the private copy's, or the loader's own one. Either way the
+                 * loader's node must point at the next layer again. */
                 link->u.pLayerInfo = after;
+                why_mode = active_mode;
                 active_mode = MODE_OFF;
                 why = "vkCreateDevice rejected injected features";
+                why_code = JT_WHY_REJECTED;
             }
         } else {
+            free(names);
+            free(chain_copy);
+            why_mode = active_mode;
             active_mode = MODE_OFF;
             why = "feature list allocation failed";
+            why_code = JT_WHY_NO_MEMORY;
         }
     }
     if (!created) r = next_create(pd, ci, alloc, out);
@@ -2607,12 +3135,19 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
             d->has_bda = 0;
             d->active_mode = MODE_OFF;
             why = "failed to allocate BDA uniform buffer";
+            why_code = JT_WHY_NO_BUFFER;
         }
     } else if (d->active_mode == MODE_SAMPLELOC && !d->set_sl) {
         d->has_sampleloc_1x = 0;
         d->active_mode = MODE_OFF;
         why = "vkCmdSetSampleLocationsEXT missing";
+        why_code = JT_WHY_NO_SL_CALL;
+        why_mode = MODE_SAMPLELOC;
     }
+    /* A device that came up in the layer's viewport form because SPIR-V was
+     * refused keeps that reason for a later mode=spirv. */
+    d->why = why_code ? why_code : bda_code;
+    d->why_mode = why_mode;
 
     lock_take(&table_lock);
     int slot = -1;
@@ -2630,13 +3165,23 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     }
 
     if (d->active_mode != MODE_OFF) {
-        jlog("%s: ACTIVE mode=%s pat=%s (Vulkan %u.%u.%u, vpSubPixelBits=%u, sl1x=%d, bda=0x%llx)",
+        /* Say which way bufferDeviceAddress was obtained, or why the
+         * layer's own automatic form fell back from spirv to viewport. */
+        const char *note = "", *reason = "";
+        if (d->active_mode == MODE_SPIRV && used_copy) note = " bda-feature=private-copy";
+        else if (d->active_mode == MODE_VIEWPORT && req_mode == MODE_OFF && bda_skip) { note = " spirv-skipped: "; reason = bda_skip; }
+        jlog("%s: ACTIVE mode=%s pat=%s (Vulkan %u.%u.%u, vpSubPixelBits=%u, sl1x=%d, bda=0x%llx)%s%s",
              props.deviceName, mode_name(d->active_mode), pat_name((int)at_get(&cfg.pattern)),
              VK_API_VERSION_MAJOR(props.apiVersion), VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion),
-             props.limits.viewportSubPixelBits, d->has_sampleloc_1x, (unsigned long long)d->bda_addr);
+             props.limits.viewportSubPixelBits, d->has_sampleloc_1x, (unsigned long long)d->bda_addr, note, reason);
     } else {
         jlog("%s: OFF (%s)", props.deviceName, why ? why : "mode=off");
     }
+#ifndef _WIN32
+    lock_take(&cfg.lock);
+    state_note(d);
+    lock_give(&cfg.lock);
+#endif
     return r;
 }
 

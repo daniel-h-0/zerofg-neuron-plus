@@ -100,6 +100,8 @@ internal object ZeroChecks {
                 stage = "Could not launch the device check"
                 val exe = File(bin, if (neural) "libzerocheck.so" else "libzerogpucheck.so")
                 val out = File(work, "result")
+                fun interrupted(reason: String) =
+                    if (neural) ZeroVerdict.interrupted(reason, out) else failed(reason)
                 val builder = ProcessBuilder(listOf(exe.absolutePath) + args)
                     .directory(work).redirectErrorStream(true).redirectOutput(out)
                 builder.environment().apply {
@@ -119,10 +121,10 @@ internal object ZeroChecks {
                 while (!p.waitFor(100, TimeUnit.MILLISECONDS)) {
                     currentCoroutineContext().ensureActive()
                     if (SessionState.running) return@withContext failed("Stopped for a game session")
-                    if (SystemClock.elapsedRealtime() > deadline) return@withContext failed("Check timed out")
+                    if (SystemClock.elapsedRealtime() > deadline) return@withContext interrupted("Check timed out")
                 }
                 if (SessionState.running) return@withContext failed("Stopped for a game session")
-                if (out.length() !in 1..65536L) return@withContext failed("No usable result (exit ${p.exitValue()})")
+                if (out.length() !in 1..65536L) return@withContext interrupted("No usable result (exit ${p.exitValue()})")
                 stage = "Invalid device check report"
                 val lines = out.readLines()
                 if (neural) ZeroVerdict.npu(p.exitValue(), lines) else {

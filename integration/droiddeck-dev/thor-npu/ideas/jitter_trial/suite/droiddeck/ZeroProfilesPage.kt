@@ -24,7 +24,7 @@ internal fun ZeroProfilesPage(
     @Composable fun profile(preset: ZeroPreset, label: String) {
         val values = preset.settings(settings)
         val enabled = !ui.busy && (!preset.usesNpu || ready)
-        ZeroButton(label, chosen = readable && values == settings, enabled = enabled) { save(values) }
+        ZeroButton(label, chosen = readable && values.same(settings), enabled = enabled) { save(values) }
     }
 
     ZeroSection(if (running) "Live settings" else "Quick settings") {
@@ -54,7 +54,7 @@ internal fun ZeroProfilesPage(
             profile(ZeroPreset.PAIRED_30, "30 → 60")
             profile(ZeroPreset.UNCAPPED, "Uncapped")
         }
-        ZeroNote("Use 720p or 540p input and 1080p output. Pick a source rate the game can sustain.")
+        ZeroNote("Choose a render percentage the game can sustain. Neuron+ needs 720p or 1080p output.")
         ZeroNote("Targets include generated frames. The pair adds one source frame of delay. If generation misses, the real frame still displays.")
     }
     ZeroSection("Other profiles") {

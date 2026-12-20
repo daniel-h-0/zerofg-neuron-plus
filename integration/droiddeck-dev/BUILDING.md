@@ -152,3 +152,74 @@ Read in the code; not measured on v81.
 
 - Nothing here has run on a device of ours. Everything on v81 is built, never run by us; the lab's run is
   in section 7 of its notes. The v73 binaries from this build have not run on the Thor either.
+
+## Cross-repository checks
+
+Run from the Neuron+ repository root on Linux. Set `DD` to a clean DroidDeck
+checkout at `8283f43`, `PATCHED_DD` to the disposable native tree prepared
+using this export, and `SR` to a [ZeroSR checkout](https://github.com/daniel-h-0/ZeroSR)
+(tested at `9b9975a`). Use absolute paths. The host needs the Vulkan headers,
+Mesa lavapipe, Khronos validation layers, NumPy and the C/C++ toolchain.
+Set `FIT_VK_VALIDATION` to a local validation-layer prefix if needed.
+
+```bash
+dev=integration/droiddeck-dev
+j="$dev/thor-npu/ideas/jitter_trial"
+out=$(mktemp -d)
+python3 -B "$dev/test_prepare_engine.py"
+python3 -B "$dev/prepare_engine.py" "$out/engine"
+export ZERO_NEURON_LINK_DIR="$out/engine/bench/resident/present/link"
+bash "$j/native_tests/droiddeck_routes.sh" "$DD"
+bash "$j/suite/fit_host_checks.sh"
+python3 -B "$j/suite/host_chain.py" "$PATCHED_DD" --continuous --direct-r8 --zerosr "$SR"
+```
+
+The last check rejects different trained weights before rendering. It also
+compares both projected weight blocks and the reconstructed pictures.
+
+## Shared motion bench
+
+The optional mode 70 experiment publishes motion and the cut decision for
+a real pair before drawing generated pictures. Only the 720p path supports
+publication. The 1080p worker must refuse the request and leave its buffer
+untouched. Neither test requires changing the phone or installing an APK.
+
+Use the same paths as above. The temporary tree has a symbolic link to
+ZeroSR and its own patched copy of the worker. Do not use it for packaging.
+The include path points the ZeroSR adapter at that same engine.
+
+```bash
+python3 -B "$dev/prepare_motion.py" "$out/motion" "$SR"
+fg="$out/motion/zerofg"
+lab="$fg/bench/resident/adaptive/stack"
+CPLUS_INCLUDE_PATH="$fg" bash "$lab/publish_test.sh" "$out/pub" "$fg/worker-baseline.cpp"
+```
+
+For both Vulkan consumers, first [build ZeroSR and its shaders](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md)
+in `$SR/build`. Replay checks rotating and cut sequences and verifies rejection
+of a mismatched pair. Omit `--check-only` for repeated timing passes on a GPU.
+
+```bash
+for profile in lines4 lines; do
+    python3 -B "$lab/replay_publication.py" "$out/pub/new/test" \
+        "$SR/build/zsr" "$SR/build/shaders" --profile "$profile" --check-only
+done
+```
+
+The host matrix compares the original, unarmed and armed workers. All 30
+720p cases and 11 unsupported 1080p cases kept identical pictures. This
+does not measure FastRPC latency, actual overlap or image quality in games.
+
+On the synthetic moving-sign replay, publication helped on newly covered
+pixels and hurt on newly exposed ones. RGB mean squared error on llvmpipe
+with ZeroSR at `9b9975a` was as follows. Lower is better.
+
+| Profile | Newly covered | Newly exposed |
+| --- | ---: | ---: |
+| Lines 4 | 235.53 | 24.09 |
+| Lines 4 with shared motion | 228.63 | 30.70 |
+| Lines | 235.08 | 24.03 |
+| Lines with checked motion | 234.58 | 24.07 |
+
+Both consumers reset history on the cut and rejected stale pairs. Keep this
+bench experimental until the visibility decision protects newly exposed pixels.

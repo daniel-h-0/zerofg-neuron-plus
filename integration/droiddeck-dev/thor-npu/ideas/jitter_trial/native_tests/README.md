@@ -27,7 +27,8 @@ c++ -std=c++17 -pthread -Wall -Wextra -Werror suite/protocol_test.cpp -o "$out/p
 "$out/protocol"
 ```
 
-The 26 socket cases include truncated files, extra descriptors, legacy
+The 30 socket cases include odd-sized feature planes, invalid side or layout,
+short buffers, truncated files, extra descriptors, legacy
 linear output, unexpected layouts and a signal during a pending completion.
 The descriptor count must return to its initial value after each session.
 After a timeout, the client stops using its mappings and the connection
@@ -300,9 +301,15 @@ Use a fresh directory under the test output. Each copy of the test program
 plays one of the worker roles. It checks argument and library paths, sends
 its process ID through the inherited socket and exits.
 
+`zero_child.h` includes `zero_app_config.h`, which only a build writes
+(`suite/droiddeck/native.py` and `suite/droiddeck/lab/build_lab.py`). Write
+the same one-line header into the output first:
+
 ```sh
-mkdir "$out/launch"
-c++ -std=c++20 -O2 -pthread native_tests/child_test.cpp -ldl -o "$out/launch/child-test"
+mkdir "$out/launch" "$out/cfg"
+printf '#pragma once\n#define ZERO_ROOT "/data/user/0/com.droiddeck.launcher.zero/files/jitter-trial/"\n' \
+  > "$out/cfg/zero_app_config.h"
+c++ -std=c++20 -O2 -pthread -I"$out/cfg" native_tests/child_test.cpp -ldl -o "$out/launch/child-test"
 (
   cd "$out/launch" || exit 1
   for worker in owner1080 zsr_npud libzero720.so libzero1080.so libzerosr.so
@@ -373,3 +380,37 @@ Run `unfold_compare` on the target CPU. The comparison alternates the
 reference and current code. The original four-way run also timed two
 experimental layouts. Repeat on the same logical CPU and report the
 number of migrations alongside the timings.
+
+## DroidDeck route regression suite
+
+Run `bash native_tests/droiddeck_routes.sh /path/to/clean/DroidDeck` on Linux
+with GCC, Python, Git and Vulkan headers. The reference base is 8283f43.
+The runner patches a disposable copy of the compositor and upstream tests.
+The test adapters model inactive async work and a successful source drain.
+The route tests exercise the real bridge with stub engine calls, including a
+failed configuration followed by retry, a rejected Tier 2 check, and a stopped
+Neuron session with an allocated ring. The extracted engine checks use
+asymmetric GPU and NPU capabilities. Device performance and driver behavior
+require separate measurements.
+
+## Neuron+ sizes
+
+Fitting is opt-in. Set `neuron_fit=auto` for the staged GPU resize and
+edge fill. The default is `off`. Native 720p and 1080p keep their original
+transfer path. The NPU generates the extra pictures. Unsupported fits
+pass the real pictures through. The experimental `pad` and `scale` modes
+and `neuron_fit_canvas=720|1080` override the automatic geometry.
+Only `neuron_fit_route=direct` requests partial writes to linear planes.
+
+For a diagnostic run use `neuron_fit_check=1`. At fenced inputs 1, 2, 3,
+30, 120 and 300 it counts nonblack RGB, opaque pixels and border mismatches
+on the imported plane. Changing this setting on a fitted input reopens
+the session. Alpha is only a clue. Compare against a known nonblack source
+and reverse route order across launches before attributing black pixels
+to a copy. Measure `neuron_fit_time=1` separately with CPU checks disabled.
+
+Run `bash suite/fit_host_checks.sh` with GCC, Clang, Vulkan development
+headers, Lavapipe and Khronos validation installed. Set FIT_ICD for a
+different Lavapipe manifest and FIT_VK_VALIDATION for a local layer prefix.
+The synthetic Vulkan round trip repeats with optimal and linear local images in place of DMA-BUF
+imports. Only a driver test can verify foreign ownership and linear writes.

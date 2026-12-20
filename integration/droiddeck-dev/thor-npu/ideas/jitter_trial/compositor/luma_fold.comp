@@ -8,7 +8,8 @@
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
 layout(push_constant) uniform PC {
-    ivec2 in_size; // (in_w, in_h), both even
+    ivec2 in_size;
+    int linear_luma;
 } pc;
 
 layout(set = 0, binding = 0) uniform sampler2D u_src;
@@ -23,6 +24,23 @@ uint luma_u8(vec3 c) {
 }
 
 void main() {
+    if (pc.linear_luma != 0) {
+        // Four consecutive source bytes per word, including partial rows.
+        int stride = (pc.in_size.x+3)/4;
+        ivec2 id = ivec2(gl_GlobalInvocationID.xy);
+        if (id.x >= stride || id.y >= pc.in_size.y) return;
+        int index = id.y*stride + id.x;
+        int count = pc.in_size.x*pc.in_size.y;
+        if (4*index >= count) return;
+        uint data = 0;
+        for (int i=0; i<4; ++i) {
+            int k = min(4*index+i,count-1);
+            ivec2 p = ivec2(k % pc.in_size.x, k / pc.in_size.x);
+            data |= luma_u8(texelFetch(u_src,p,0).rgb) << (8*i);
+        }
+        out_buf.packed[index] = data;
+        return;
+    }
     int cw = pc.in_size.x >> 1;
     int ch = pc.in_size.y >> 1;
     int cx = int(gl_GlobalInvocationID.x);

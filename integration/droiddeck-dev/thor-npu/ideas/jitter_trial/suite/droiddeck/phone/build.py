@@ -10,6 +10,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+from native import ROOT, LAB_ROOT
 from prepare import BASES, install_controls, prepare, verify, SO, digest
 from lab.build_lab import focus_guard, signer, CERT
 sys.path.insert(0, str(HERE.parents[1]))
@@ -43,6 +44,19 @@ def inspect_contexts(assets, sdk, work):
                 validate_context(json.loads(report.read_text()),ratio,target)
 
 
+def verify_diagnostics(binary):
+    """Reject a Lab overlay or pre-checkpoint native build even if its own hashes match."""
+    required = {
+        "libdroiddeckwayland.so": (ROOT.encode(),),
+        "libzerocheck.so": (ROOT.encode(), b"ZERO_SR_REPORT=1"),
+        "libzerosr.so": (b"ZERO_SR_REPORT", b"zero_sr_stage=%s"),
+    }
+    for name, markers in required.items():
+        data = (binary/SO/name).read_bytes()
+        check(LAB_ROOT.encode() not in data and all(tag in data for tag in markers),
+              "wrong phone runtime or missing startup diagnostics in " + name)
+
+
 def main():
     v, kit, sdk, out, old, payload, dest = [Path(os.environ[k]).resolve() for k in
         ("V","KIT","SDK","OUT","OLD","PAYLOAD","B")]
@@ -53,13 +67,30 @@ def main():
     prepare(v,old,kit,payload,sdk,Path(shutil.which("apkanalyzer")),release=dest)
     expected = json.loads((v/"expected.json").read_text())
     objcopy = Path(os.environ["HEX"])/"tools/HEXAGON_Tools/19.0.04/Tools/bin/hexagon-llvm-objcopy"
+    adreno = dd/"app/src/main/cpp/adrenotools"
+    ndk_version = json.loads((dest/"native/build.json").read_text(encoding="utf-8-sig"))["ndk"]
+    ndk = (Path(os.environ["ANDROID_NDK_HOME"]) if os.environ.get("ANDROID_NDK_HOME")
+           else Path(os.environ["ANDROID_HOME"])/"ndk"/ndk_version)
     extra = {
+        "assets/zero/CHANGES.txt":HERE/"CHANGES.txt",
+        "assets/zero/LICENSE-ZeroFG.txt":dest/"native/zfg/LICENSE",
+        "assets/zero/LICENSE-adrenotools.txt":adreno/"LICENSE",
+        "assets/zero/LICENSE-linkernsbypass.txt":adreno/"lib/linkernsbypass/LICENSE",
+        "assets/zero/NDK-NOTICE.txt":ndk/"NOTICE",
+        "assets/zero/NDK-TOOLCHAIN-NOTICE.txt":ndk/"NOTICE.toolchain",
         SO+"libQnnHtpV81Stub.so":sdk/"lib/aarch64-android/libQnnHtpV81Stub.so",
         "assets/zero/v81/workers/sr/libQnnHtpV81Skel.so":sdk/"lib/hexagon-v81/unsigned/libQnnHtpV81Skel.so",
         "assets/zero/TRAINING-NOTICE.txt":kit/"npu_sr/zerosr15/NOTICE.txt",
     }
-    for name in ("libQnnHtp.so","libQnnSystem.so"):
+    check(digest(sdk/"lib/hexagon-v73/unsigned/libQnnHtpV73Skel.so") ==
+          expected["assets/zero/workers/sr/libQnnHtpV73Skel.so"], "QAIRT v73 skeleton mismatch")
+    for name in ("libQnnHtp.so","libQnnSystem.so","libQnnHtpPrepare.so","libQnnHtpV73Stub.so"):
         check(digest(sdk/"lib/aarch64-android"/name) == expected[SO+name], "QAIRT mismatch")
+    # Keep the host C++ runtime local to Qualcomm tools. Android zipalign
+    # loads an incompatible linker script if that directory leaks into its path.
+    env = os.environ.copy()
+    if env.get("QNN_HOST_LIBS"):
+        env["LD_LIBRARY_PATH"] = env["QNN_HOST_LIBS"]
     for h in ("720","1080"):
         check((out/h/"resident_stub.c").read_bytes() == (kit/"neuron_fg"/h/"resident_stub.c").read_bytes(),
               "FastRPC interface changed")
@@ -71,7 +102,7 @@ def main():
         extra[SO+f"libzero{h}.so"] = kit/"neuron_fg"/f"owner{h}"
         for arch, original_skel in (("v81/",f), ("",kit/"neuron_fg"/h/f.name)):
             clean = out/h/("phone81.so" if arch else "phone73.so")
-            subprocess.run([objcopy,"--remove-section=.comment",original_skel,clean],check=True)
+            subprocess.run([objcopy,"--remove-section=.comment",original_skel,clean],check=True,env=env)
             extra[f"assets/zero/{arch}workers/{h}/{f.name}"] = clean
     for ratio in (15,20):
         f = out/f"zerosr{ratio}_opt3.ctx"
@@ -84,6 +115,7 @@ def main():
         binary.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path,binary)
         expected[name] = digest(path)
+    verify_diagnostics(v/"binary")
     inspect_contexts(v/"binary/assets/zero", sdk, out)
     (v/"expected.json").write_text(json.dumps(expected,indent=2))
     with tarfile.open(old/"pinned.tar") as tar:
@@ -94,8 +126,9 @@ def main():
                if n.startswith("assets/zero/") and n.endswith((".so",".ctx",".json"))}
     install_controls(dd, workers, revision=revision, programs=expected)
     subprocess.run(["./gradlew","--offline","--no-configuration-cache","--max-workers=5","-PskipRust=true",
-                    ":app:assembleRelease","-x","lintVitalRelease","-x","buildVkBridgeServer","-x","verifyRuntimeInputs"],
-                   cwd=dd, env=dict(os.environ, DROIDDECK_SOURCE_COMMIT=revision), check=True)
+                    "-PsgdbApiKey=",":app:assembleRelease","-x","stageShortcuts","-x","lintVitalRelease",
+                    "-x","buildVkBridgeServer","-x","verifyRuntimeInputs"],
+                   cwd=dd, env=dict(os.environ, DROIDDECK_SOURCE_COMMIT=revision, SGDB_API_KEY=""), check=True)
     result = dest/"DroidDeck-Zero-03-arm64.apk"
     subprocess.run(["apksigner","sign","--ks",os.environ["KEY_STORE"],
                     "--ks-pass","file:"+os.environ["KEY_PASSWORD_FILE"],"--v4-signing-enabled","false",

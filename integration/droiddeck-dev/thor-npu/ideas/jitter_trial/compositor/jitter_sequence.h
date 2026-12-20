@@ -51,6 +51,53 @@ static inline int jsr_sequence(struct jsr_history *h, const struct jitter_shm_st
     return next ? JSR_ADVANCE : JSR_RESTART;
 }
 
+/* Routes without an NPU grid have no fold for the paired claim to
+ * acknowledge. They offer the producer a receipt for each new active
+ * source and write it only after that source's queue submission. The
+ * period is the protocol's minimum: a fixed producer cap still wins. */
+static inline int jsr_submit_offer(const struct jitter_shm_state *s, int step, uint64_t frame,
+                                   uint64_t now, struct jitter_queue_ack *out) {
+    if (!s || s->pad0 != JITTER_QUEUE_REQUEST || (step != JSR_RESTART && step != JSR_ADVANCE) ||
+        !jitter_queue_request(s, 1, frame, now)) return 0;
+    out->timestamp_ns = s->slots[frame % JITTER_SHM_RING].timestamp_ns;
+    out->frame = frame;
+    out->game_pid = s->game_pid;
+    out->seq = s->seq_begin;
+    out->interval_us = 16667;
+    out->seq_end = s->seq_end;
+    return 1;
+}
+
+/* Recheck the ledger just before writing an offered receipt. A newer,
+ * older, inactive or foreign record leaves the producer to its deadline. */
+static inline int jsr_submit_current(const struct jitter_shm_state *s, struct jitter_queue_ack a,
+                                     uint64_t now) {
+    return s->magic == JITTER_SHM_MAGIC && s->version == JITTER_SHM_VERSION &&
+           (s->flags & JITTER_SHM_FLAG_ACTIVE) && a.seq && !(a.seq & 1u) &&
+           s->seq_begin == a.seq && s->seq_end == a.seq && a.seq_end == a.seq &&
+           s->game_pid == a.game_pid && jitter_queue_request(s, 1, a.frame, now) &&
+           s->slots[a.frame % JITTER_SHM_RING].timestamp_ns == a.timestamp_ns;
+}
+
+/* One atomic sample. Pack the observation clock and elapsed microseconds
+ * together so a consumer cannot combine two worker completions. */
+static inline uint64_t jsr_feedback_pack(uint64_t start_ns, uint64_t ready_ns) {
+    if (!start_ns || ready_ns < start_ns) return 0;
+    uint64_t us = ready_ns / 1000;
+    uint64_t delay = us - start_ns / 1000;
+    if (delay > 65535) return 0;
+    return (us << 16) | delay;
+}
+
+static inline uint32_t jsr_feedback_period(uint64_t sample, uint64_t since_ns, uint64_t now_ns) {
+    uint64_t us = sample >> 16, now = now_ns / 1000;
+    uint32_t wait = sample & 65535u;
+    if (!us || us > now || now - us > 50000 || us < wait ||
+        us - wait < since_ns / 1000 || wait <= 9000) return 25000;
+    uint32_t period = 25000 + (wait - 9000) / 4;
+    return period > JITTER_FEEDBACK_MAX_US ? JITTER_FEEDBACK_MAX_US : period;
+}
+
 /* All HTP paths hold one source interval. A repeat must keep the same
  * image, phase and residual even after the next worker completion. */
 struct jsr_sample {

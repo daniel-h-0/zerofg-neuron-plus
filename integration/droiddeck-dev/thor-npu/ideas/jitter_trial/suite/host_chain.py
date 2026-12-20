@@ -5,12 +5,24 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import sys
 
 
-def check(source, includes, cc, direct_r8=False):
+def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None):
     src = source.resolve() / 'app/src/main/cpp/waylandcomp/src'
     if not (src / 'jitter_sr_hook.h').is_file():
         raise ValueError("expected the patched DroidDeck source directory")
+    if zerosr is not None and not continuous:
+        raise ValueError("--zerosr requires --continuous")
+    if continuous:
+        direct = (zerosr / 'direct15' if zerosr is not None else
+                  Path(__file__).resolve().parents[2] / 'neural_upscale/direct15')
+        script = direct / 'check_continuous.py'
+        if not script.is_file():
+            raise ValueError("use --zerosr with a ZeroSR checkout containing direct15/check_continuous.py")
+        header = direct / 'grid_continuous.h' if zerosr is not None else Path(__file__).resolve().parents[1] / 'compositor/grid_continuous.h'
+        if header.read_bytes() != (src / 'grid_continuous.h').read_bytes():
+            raise ValueError("ZeroSR decoder weights differ from the compositor under test")
     with tempfile.TemporaryDirectory(prefix='zero-chain-') as work:
         tmp = Path(work)
         # The desktop host never constructs either Android object.
@@ -31,12 +43,24 @@ def check(source, includes, cc, direct_r8=False):
         env = dict(os.environ, ZERO_TEMP_TEST='1', VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation',
                    VK_LAYER_ENABLES='VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT',
                    VK_LOADER_DEBUG='layer')
+        if continuous:
+            env['ZERO_CHECK_GRID'] = '1'
         result = subprocess.run([str(tmp/'test')], cwd=tmp, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, timeout=180 if direct_r8 else 90)
         print(result.stdout, end='')
         result.check_returncode()
+        if continuous:
+            subprocess.run([sys.executable, '-B', script, '--readback', tmp], check=True)
+        if any(not re.search(rf'^PASS visible phase rotation={i} verified draws=[1-9]\d*$', result.stdout, re.M)
+               for i in range(4)):
+            raise ValueError("missing visible phase coverage")
         if direct_r8 and result.stdout.count("PASS direct cells ") != 2:
             raise ValueError("missing direct R8 coverage")
+        if (not re.search(r'^PASS submission receipts written=[1-9]\d* withheld=[1-9]\d*$', result.stdout, re.M) or
+                result.stdout.count("PASS paired receipts unchanged=") != 2):
+            raise ValueError("missing submission receipt coverage")
+        if not re.search(r'^PASS adaptive Lite receipts armed=[1-9]\d*$', result.stdout, re.M):
+            raise ValueError("missing adaptive Lite receipt coverage")
         if (result.stdout.count('Inserted device layer "VK_LAYER_KHRONOS_validation"') < 2 or
                 re.search('VUID-|SYNC-HAZARD|Validation Error|UNASSIGNED-|error:', result.stdout, re.I) or
                 not re.search(r'^PASS effects_chain frames=[1-9]\d* devices=2$', result.stdout, re.M)):
@@ -50,5 +74,7 @@ if __name__ == '__main__':
     ap.add_argument('--cc', default=os.environ.get('CC', 'cc'))
     ap.add_argument('--direct-r8', action='store_true',
                     help='test HTP cell addressing, fallback and two outstanding Vulkan submissions')
+    ap.add_argument('--continuous', action='store_true', help='compare GPU pixels to NumPy Grid reference')
+    ap.add_argument('--zerosr', type=Path, help='standalone ZeroSR reference checkout for --continuous')
     args = ap.parse_args()
-    check(args.source, args.I, args.cc, args.direct_r8)
+    check(args.source, args.I, args.cc, args.direct_r8, args.continuous, args.zerosr)

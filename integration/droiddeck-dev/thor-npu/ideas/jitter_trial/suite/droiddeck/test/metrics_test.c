@@ -60,6 +60,75 @@ int main(void) {
     tick += 500;
     zero_live_sr(1280, 720, 1920, 1080, 3, 23, 0, 0, 0);
     expect("fg.live", "N2 4200 1080 70 2 0 2 0 0");
+
+    /* What holds the temporal resolve: hold bits, both verdicts and their process.
+     * The first call writes. */
+    tick = 10000;
+    assert(access("hold.live", F_OK) < 0 && errno == ENOENT);
+    zero_live_hold(0, 0, 0, 0);
+    expect("hold.live", "H1 10000 0 0 0 0");
+    /* Something new is written at once, but not within 100 ms of the last record. */
+    tick = 10016;
+    zero_live_hold(1, 0, 0, 4321);
+    expect("hold.live", "H1 10000 0 0 0 0");
+    tick = 10100;
+    zero_live_hold(1, 0, 0, 4321);
+    expect("hold.live", "H1 10100 1 0 0 4321");
+    /* The bits add up within the half second. */
+    tick = 10200;
+    zero_live_hold(16, 0, 0, 4321);
+    expect("hold.live", "H1 10200 17 0 0 4321");
+    tick = 10300;
+    zero_live_hold(1, 0, 0, 4321);
+    expect("hold.live", "H1 10200 17 0 0 4321");
+    /* The end of the half second writes, new or not, and the bits start again. */
+    tick = 10500;
+    zero_live_hold(1, 0, 0, 4321);
+    expect("hold.live", "H1 10500 17 0 0 4321");
+    tick = 10600;
+    zero_live_hold(1, 0, 0, 4321);
+    expect("hold.live", "H1 10500 17 0 0 4321");
+    tick = 11000;
+    zero_live_hold(1, 0, 0, 4321);
+    expect("hold.live", "H1 11000 1 0 0 4321");
+    /* A verdict is news as a bit is. After AUTO-SKIP no frame is held: the bits go, the verdict stays. */
+    tick = 11100;
+    zero_live_hold(8, 2, 0, 4321);
+    expect("hold.live", "H1 11100 8 2 0 4321");
+    tick = 11500;
+    zero_live_hold(0, 2, 0, 4321);
+    expect("hold.live", "H1 11500 8 2 0 4321");
+    tick = 12000;
+    zero_live_hold(0, 2, 0, 4321);
+    expect("hold.live", "H1 12000 0 2 0 4321");
+    /* Another process is news too. */
+    tick = 12100;
+    zero_live_hold(0, 0, 0, 77);
+    expect("hold.live", "H1 12100 0 0 0 77");
+    /* More than 1.5 s without a frame, or a clock that went back: the next call writes. */
+    tick = 13700;
+    zero_live_hold(0, 0, 0, 77);
+    expect("hold.live", "H1 13700 0 0 0 77");
+    tick = 13000;
+    zero_live_hold(0, 0, 0, 77);
+    expect("hold.live", "H1 13000 0 0 0 77");
+    /* Bits that are no hold reason never leave. */
+    tick = 13500;
+    zero_live_hold(64 | 128 | 32, 1, 1, 77);
+    expect("hold.live", "H1 13500 32 1 1 77");
+    assert(access("hold.live.tmp", F_OK) < 0 && errno == ENOENT);
+    /* A link in place of the temporary file is not followed. The record stays and the caller goes on. */
+    assert(!symlink("fg.live", "hold.live.tmp"));
+    tick = 14000;
+    zero_live_hold(4, 1, 1, 77);
+    tick = 14500;
+    zero_live_hold(4, 1, 1, 77);
+    expect("hold.live", "H1 13500 32 1 1 77");
+    expect("fg.live", "N2 4200 1080 70 2 0 2 0 0");
+    assert(!unlink("hold.live.tmp"));
+    tick = 15000;
+    zero_live_hold(4, 1, 1, 77);
+    expect("hold.live", "H1 15000 4 1 1 77");
     puts("PASS Zero live counters, expiry, configuration changes and private publication");
     return 0;
 }

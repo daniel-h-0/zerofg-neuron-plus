@@ -57,6 +57,9 @@ __attribute__((visibility("hidden"))) int vkp_pass_wait_source(
     VkCommandBuffer tail, VkSemaphore semaphore, uint64_t value, uint64_t *reader);
 __attribute__((visibility("hidden"))) VkResult vkp_effects_source_drain(void);
 __attribute__((visibility("hidden"))) VkFence vkp_pass_queue_neuron(VkFence *fold);
+/* Submit thread and worker respectively. No extra fence or wait. */
+__attribute__((visibility("hidden"))) int jsr_feedback_arm(VkCommandBuffer cmd);
+__attribute__((visibility("hidden"))) void jsr_feedback_ready(uint64_t start_ns, uint64_t ready_ns);
 /* A claim is issued only after successful submission. Consume it exactly
  * once, after the fence covering the submitted input's luma fold. */
 __attribute__((visibility("hidden"))) uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display);

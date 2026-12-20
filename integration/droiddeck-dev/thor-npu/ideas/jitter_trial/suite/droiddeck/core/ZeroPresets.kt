@@ -1,6 +1,6 @@
 package com.droiddeck.launcher.session.zero
 
-/** A preset resets engine tuning. The user's choice to omit or preload the layer survives. */
+/** A preset resets engine tuning. The user's choices to omit, preload or log the layer survive. */
 internal enum class ZeroPreset(
     val sr: String,
     val fg: String,
@@ -33,5 +33,6 @@ internal enum class ZeroPreset(
             .with(ZeroKey.PATTERN, if (temporal) "rgss4" else "off")
             .with(ZeroKey.CAP, cap).with(ZeroKey.WAIT, wait)
             .with(ZeroKey.LAYER, previous[ZeroKey.LAYER])
+            .with(ZeroKey.LAYER_LOG, previous[ZeroKey.LAYER_LOG])
     }
 }

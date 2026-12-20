@@ -1,16 +1,16 @@
 # ZeroFG Neuron+
 
-**[DroidDeck Zero 02 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Phone test](integration/droiddeck/TESTING.md) · [Source and measurements](integration/droiddeck/README.md)
+**[DroidDeck Zero 03 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)** · [Phone test](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) · [Development sources](integration/droiddeck-dev/README.md)
 
-Install alongside DroidDeck and open **Zero Lab → Status**. The phone test checks ZeroSR and Neuron+ together without root or a game. SM8850 support is experimental. [Two app checks on one SM8850 failed before the SR layout was verified](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11). Use **Lite + GPU** for the Vulkan comparison.
+Install alongside DroidDeck and open **Zero Lab → Checks**. Run the system GPU and NPU tests without a game and copy the report. The signed release includes the Skyrim jitter verification fix. SM8850 still needs a physical test of this build. [Earlier test results](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11) explain the extra startup diagnostics.
 
-**Development since Zero 02:** [status, known issues and source](integration/droiddeck-dev/README.md) · [answers to the lab questions of 17 December](integration/droiddeck-dev/LAB-ANSWERS.md). No newer build has been released.
+The [development tree](integration/droiddeck-dev/README.md) adds opt-in Lite pacing and faster continuous Grid weight preparation. The [shared motion experiment](integration/droiddeck-dev/BUILDING.md#shared-motion-bench) runs separately. [Zero 02 sources](integration/droiddeck/README.md) remain available for comparisons.
 
 ## Standalone release candidate
 
 [**RC1 packages and test instructions**](distribution/README.md) · [Windows CLI](distribution/windows.md) · [Android integration kit](distribution/android.md) · [Mode 71 results](docs/progress/scroll/README.md)
 
-The Windows reference can stream a complete sequence at ×2, ×3 or ×4. The Android kit includes a C client and matching v73 workers for 720p and 1080p. Start with mode 69 for general footage. Mode 71 reduced severe misses on seven scrolling levels but increased them in a broader recording sweep. Both Android builds still need hardware acceptance.
+The Windows reference can stream a complete sequence at ×2, ×3 or ×4. The Android source builds separate v73 and v81 kits with a C client and matching 720p and 1080p workers. See [validation](docs/validation.md) for the optimized HVX search and simulator results. Start with mode 69 for general footage. Mode 71 reduced severe misses on seven scrolling levels but increased them in a broader recording sweep. Both Android builds still need hardware acceptance.
 
 These are private test kits. The [source license](LICENSE.md) excludes release downloads.
 

@@ -40,9 +40,9 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
         edit.field("Reconstruction", SR) { if (it == "off") "Off" else ZeroSummary.sr(it) }
         ZeroNote(when (s.sr) {
             "off" -> "DroidDeck controls the image. Choose Reconstruct to try temporal filtering without a neural correction."
-            "npu" -> "NPU SR accepts 1280 × 720 or 960 × 540 for 1920 × 1080 output. Check correction coverage under Checks."
+            "npu" -> "NPU SR uses the game resolution and targets the output size. For custom ratios the NPU extracts features and the GPU reconstructs the image. Check correction coverage under Checks."
             "hybrid" -> "Reconstruct combines four matching views when jitter is active. It skips the neural correction."
-            else -> "Grid uses the GPU at 1.5× and 2×. Full needs more GPU time than Lite."
+            else -> "Grid uses the GPU at any upscale ratio. Use the panel resolution for output. Full needs more GPU time than Lite."
         })
         if (s.sr != "off") {
             edit.field("Sharpening", SHARP)
@@ -152,11 +152,22 @@ internal fun ZeroFramesPage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) ->
         if (s[LAYER] != "never") {
             edit.field("Source frame cap", CAP) { if (it == "0") "Off" else it }
             ZeroNote("Other frame limiters keep their own settings. Use one limiter for a clean comparison.")
+            if (s.supportsLitePacing) {
+                edit.field("Frame pacing at 40 fps (experimental)", LITE_PACING, ZeroSummary::litePacing)
+                ZeroNote("Fixed and Adaptive wait up to 25 ms for compositor submission. At 720p to 1080p, Adaptive can add up to 1.25 ms between source frames when the GPU falls behind. This can reduce source fps.")
+            }
             if (s.paired && s.requestsJitter) {
                 edit.field("Max wait for compositor submission", WAIT) {
                     if (it == "0") "Off" else "${it.toInt() / 1000} ms"
                 }
                 ZeroNote("This limits queue depth on the paired path. With the cap off, the compositor can suggest a pace.")
+            }
+            edit.toggle("Log layer counters from the next game start", LAYER_LOG)
+        }
+        if (!s.supportsLitePacing && s[LITE_PACING] != "0") {
+            ZeroNote("${ZeroSummary.litePacing(s[LITE_PACING])} pacing is paused. It resumes with the Vulkan layer, Grid Lite, RGSS4, zero phase lag, Neuron+ ×3 and a 40 fps cap.")
+            ZeroButton("Clear saved pacing", enabled = !ui.busy && (!s.usesNpu || ui.view.ready)) {
+                save(s.with(LITE_PACING, "0"))
             }
         }
     }

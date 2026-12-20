@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import prepare_engine
+import prepare_motion
 
 
 class EngineTest(unittest.TestCase):
@@ -34,6 +35,30 @@ class EngineTest(unittest.TestCase):
                                      "--check"], capture_output=True)
             self.assertEqual(result.returncode, 2)
             self.assertIn(b"mode 70", result.stderr)
+
+    def test_optional_motion_isolated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sr, output = root / "ZeroSR", root / "motion sources"
+            with self.assertRaises(FileNotFoundError):
+                prepare_motion.stage_motion(output, sr)
+            self.assertFalse(output.exists())
+            (sr / "vulkan").mkdir(parents=True)
+            for name in ("motion_pair.h", "neuron_pair.h", "neuron_motion.cpp", "vulkan/verify.py"):
+                (sr / name).touch()
+            prepare_motion.stage_motion(output, sr)
+            self.assertTrue((output / "ideas/neural_upscale").samefile(sr))
+            with self.assertRaises(FileExistsError):
+                prepare_motion.stage_motion(output, sr)
+            fg = output / "zerofg"
+            prepare_engine.prepare(root / "normal")
+            worker = Path("bench/resident/worker.cpp")
+            self.assertEqual((fg / "worker-baseline.cpp").read_bytes(),
+                             (root / "normal" / worker).read_bytes())
+            self.assertNotEqual((fg / worker).read_bytes(), (fg / "worker-baseline.cpp").read_bytes())
+            header = Path("bench/resident/adaptive/stack/publication.h")
+            self.assertTrue((fg / header).is_file())
+            self.assertFalse((root / "normal" / header).exists())
 
     def test_bad_export(self):
         with tempfile.TemporaryDirectory() as tmp:

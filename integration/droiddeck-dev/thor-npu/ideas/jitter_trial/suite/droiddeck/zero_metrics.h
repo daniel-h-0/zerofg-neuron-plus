@@ -77,6 +77,47 @@ static inline void zero_live_sr(unsigned iw, unsigned ih, unsigned ow, unsigned 
     zero_live_next(&w);
 }
 
+/* What holds the temporal resolve back, for the one line the app shows then:
+ *
+ *     H1 <CLOCK_BOOTTIME ms> <hold> <verdict> <low> <game>
+ *
+ * hold is every JSR_HOLD_* bit (jitter_verify.h) of the frames since the half
+ * second began, 0 when none was held. verdict and low are the verdicts of the
+ * two draw classes (JSR_VERIFY_*), game the process they belong to, 0 for none.
+ * Called once a frame that is new to the resolve. Written when a bit, a verdict
+ * or the process is new, at most once in 100 ms, and at the end of each half
+ * second, so that the reader's age limit holds while frames arrive. */
+static inline void zero_live_hold(unsigned hold, unsigned verdict, unsigned low, unsigned game) {
+    static uint64_t from, last, wrote;
+    static unsigned bits, sent[4];
+    static int any;
+    const uint64_t now = zero_live_ms();
+    if (!now) return;
+    if (!any || now < last || now - last > 1500u) {
+        any = 0;
+        bits = 0;
+        from = now;
+    }
+    last = now;
+    bits |= hold & 63u;
+    const int news = !any || (bits & ~sent[0]) || verdict != sent[1] || low != sent[2] || game != sent[3];
+    const int end = now - from >= 500u;
+    if (!end && !(news && (!any || now - wrote >= 100u))) return;
+    char msg[96];
+    snprintf(msg, sizeof(msg), "H1 %llu %u %u %u %u", (unsigned long long)now, bits, verdict, low, game);
+    zero_live_publish(ZERO_ROOT "hold.live", ZERO_ROOT "hold.live.tmp", msg);
+    sent[0] = bits;
+    sent[1] = verdict;
+    sent[2] = low;
+    sent[3] = game;
+    any = 1;
+    wrote = now;
+    if (end) {
+        from = now;
+        bits = 0;
+    }
+}
+
 static inline void zero_live_job(unsigned height, unsigned mode, unsigned requested, unsigned generated, double ms) {
     static struct zero_live_window w;
     static unsigned last_height, last_mode;

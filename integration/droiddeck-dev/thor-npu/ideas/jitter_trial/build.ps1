@@ -46,7 +46,7 @@ function Invoke-Tool([string]$Exe, [string[]]$Arguments) {
 }
 
 # ---- 1. DroidDeck aarch64 glibc shared object
-$imports = 'malloc', 'calloc', 'realloc', 'free', 'getenv', 'memcpy', 'memset', 'strlen', 'strcmp', 'strncmp', 'vsnprintf', 'open', 'read', 'write', 'pwrite', 'pread', 'nanosleep', 'close', 'clock_gettime', 'getpid'
+$imports = 'malloc', 'calloc', 'realloc', 'free', 'getenv', 'memcpy', 'memset', 'strlen', 'strcmp', 'strncmp', 'vsnprintf', 'open', 'read', 'write', 'pwrite', 'pread', 'nanosleep', 'close', 'clock_gettime', 'getpid', 'rename', 'unlink'
 $exports = 'vkGetInstanceProcAddr', 'vkGetDeviceProcAddr', 'vkNegotiateLoaderLayerInterfaceVersion'
 Set-Content -LiteralPath (Join-Path $build 'stub.map') -Value "GLIBC_2.17 { global: $(($imports | ForEach-Object { "$_;" }) -join ' ') local: *; };"
 Set-Content -LiteralPath (Join-Path $build 'layer.map') -Value "{ global: $(($exports | ForEach-Object { "$_;" }) -join ' ') local: *; };"

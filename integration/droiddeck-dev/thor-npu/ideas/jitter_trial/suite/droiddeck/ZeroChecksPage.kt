@@ -29,8 +29,8 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
             } else {
                 ZeroNote("Open this panel during play to see corrections, jitter and generated frames.")
             }
-            if (!ui.view.paused && active.wantsLayer && snapshot.session.running && ui.live.layer == null) {
-                ZeroNote("Waiting for layer activity. A game already running without the layer needs a restart.")
+            if (!ui.view.paused && active.wantsLayer && snapshot.session.running) {
+                ZeroSummary.note(ui.live, active.requestsJitter)?.let { ZeroNote(it) }
             }
         }
     }

@@ -10,6 +10,7 @@
 #include "jitter_sequence.h"
 #include "framegen_neuron.h"
 #include "zsr_npu_proto.h"
+#include "grid_weights.h"
 
 #define JSR_HIST_N 9
 static int g_jsr_slots = JSR_HIST_N;
@@ -61,7 +62,11 @@ static PFN_vkCmdDispatch g_vk_cmd_dispatch;
 static VkDevice g_dev;
 static VkPhysicalDeviceMemoryProperties g_mp;
 static VkSampler g_sampler;
-static struct { int initialized; VkImage img; VkImageView view; } g_jsr_hist[JSR_HIST_N], g_res_img;
+static struct { int initialized; VkImage img; VkImageView view; } g_jsr_hist[JSR_HIST_N], g_res_img, g_q8_img;
+struct pc_grid_head { int in_size[2], out_size[2]; };
+static VkPipeline g_hd_q8_pipe;
+static VkPipelineLayout g_hd_pl;
+static VkDescriptorSet g_hd_ds[1], g_grid_ubo_head_ds;
 extern int memtype(uint32_t mask, VkMemoryPropertyFlags flags);
 extern void *host_buffer(VkDeviceSize, VkBufferUsageFlags, VkBuffer *, VkDeviceMemory *);
 extern int vkp_pass_can_queue(void);
@@ -101,6 +106,7 @@ static struct zsr_npu_client *adopt(uint32_t iw, uint32_t ih, uint32_t ow, uint3
     return zsr_npu_adopt_cells(fd, iw, ih, ow, oh);
 }
 #define zsr_npu_open_cells adopt
+static void jsr_submit_begin(VkCommandBuffer cmd) { (void)cmd; }
 #include "jitter_npu_grid.h"
 static void jsr_same_motion(VkCommandBuffer cmd) { (void)cmd; abort(); }
 VkFence vkp_pass_fold_now(VkCommandBuffer cmd, void (*motion)(VkCommandBuffer)) {

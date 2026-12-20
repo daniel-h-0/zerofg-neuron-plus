@@ -9,7 +9,7 @@ import tempfile
 
 SHADERS = (
     "jitter_sr.frag", "jitter_motion.frag", "jitter_cam.frag", "luma_fold.comp",
-    "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp",
+    "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp", "grid_continuous.comp",
 )
 VARIANTS = {
     "jitter_detail.frag": ("JSR_TEMPORAL_DETAIL",),
@@ -32,6 +32,15 @@ def header(shader, binary):
             origin = "jitter_sr.frag with " + " ".join(f"{flag}=1" for flag in VARIANTS[shader])
         lines.insert(0, f"/* Auto-generated from {origin} ({len(binary)} bytes) */")
     return "\n".join(lines)
+
+
+def compiler_version(compiler):
+    """First line of `glslc --version`, so a mismatch names the compiler that made it."""
+    try:
+        result = subprocess.run([compiler, "--version"], capture_output=True, text=True, timeout=30)
+    except OSError as error:
+        return f"version unknown: {error}"
+    return (result.stdout or result.stderr).strip().splitlines()[0] if (result.stdout or result.stderr).strip() else "version unknown"
 
 
 def check(src, tools, out, update, replay="jitter_sr.frag"):
@@ -65,7 +74,13 @@ def check(src, tools, out, update, replay="jitter_sr.frag"):
                 if dest.is_file() and expected == dest.read_text(encoding="ascii"):
                     continue
                 if name not in update:
-                    raise ValueError(f"{dest.name} differs. Verify the NDK, then use --update {name} if intended.")
+                    # The embedded arrays come from the NDK's glslc. Another glslc (a distribution's
+                    # 2026.5 on the Linux host, 2026-12-19) emits other SPIR-V words from the same
+                    # source, so name the compiler before anyone reads this as stale headers.
+                    raise ValueError(
+                        f"{dest.name} differs from what {compiler} ({compiler_version(compiler)}) makes. "
+                        "If that is not the NDK's glslc, rerun with --tools <ndk>/shader-tools/<host> "
+                        f"first; otherwise verify the source, then use --update {name} if intended.")
                 generated[dest] = expected.encode("ascii")
         if replay != "jitter_sr.frag":
             (Path(tmp) / "jitter_sr.frag.spv").write_bytes((Path(tmp) / (replay + ".spv")).read_bytes())

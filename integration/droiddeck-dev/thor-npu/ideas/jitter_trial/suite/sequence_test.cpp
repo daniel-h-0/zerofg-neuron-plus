@@ -2,6 +2,25 @@
 #include "../compositor/jitter_sequence.h"
 
 int main() {
+    const uint64_t start = 100000000;
+    auto period = [=](uint64_t delay, uint64_t age) {
+        return jsr_feedback_period(jsr_feedback_pack(start, start+delay), start, start+delay+age);
+    };
+    // All encodable waits, including quantization at both boundaries.
+    // A stale observation must never slow the next present.
+    for (uint64_t us = 0; us <= 65535; ++us) {
+        const auto expected = us <= 9000 ? 25000 : us >= 14000 ? 26250 :
+                              25000 + (us - 9000) / 4;
+        assert(period(us * 1000, 0) == expected);
+        assert(period(us * 1000, 50001000) == 25000);
+    }
+    assert(period(20000000, 50000000) == 26250);
+    assert(period(20000000, 50001000) == 25000);
+    assert(period(65536000, 0) == 25000);
+    assert(!jsr_feedback_pack(start, start-1));
+    auto sample = jsr_feedback_pack(start, start+12000000);
+    assert(jsr_feedback_period(sample, start, start) == 25000);
+    assert(jsr_feedback_period(sample, start+1000, start+12000000) == 25000);
     static_assert(sizeof(jitter_shm_state) == 384);
     static_assert(sizeof(jitter_queue_ack) == 32);
     const jitter_queue_ack want{500000000, 88, 17, 178, 0, 178};
@@ -129,4 +148,64 @@ int main() {
     assert(!jsr_pair_too_late(42,40,0,10000000,16666667));
     assert(!jsr_pair_too_late(42,40,1,6000000,16666667));
     assert(!jsr_pair_too_late(42,40,1,10000000,33333333));
+
+    // Submission receipt for temporal routes without an NPU grid.
+    jitter_shm_state r{};
+    r.magic = JITTER_SHM_MAGIC; r.version = JITTER_SHM_VERSION;
+    r.flags = JITTER_SHM_FLAG_ACTIVE; r.game_pid = 52; r.pad0 = JITTER_QUEUE_REQUEST;
+    r.head_frame_idx = 40; r.seq_begin = r.seq_end = 82;
+    const uint64_t t = 7000000000ull, soon = t + 5000000;
+    r.slots[40%8].frame_idx = 40; r.slots[40%8].timestamp_ns = t;
+    const jitter_queue_ack untouched{1,2,3,4,5,6};
+    auto same = [](const jitter_queue_ack& x, const jitter_queue_ack& y) {
+        return x.timestamp_ns==y.timestamp_ns && x.frame==y.frame && x.game_pid==y.game_pid &&
+               x.seq==y.seq && x.interval_us==y.interval_us && x.seq_end==y.seq_end;
+    };
+    jitter_queue_ack a = untouched;
+    assert(jsr_submit_offer(&r, JSR_RESTART, 40, soon, &a));
+    assert(same(a, {t, 40, 52, 82, 16667, 82}));
+    // The producer reads it as the matching receipt for frame 40.
+    assert(jitter_queue_state({t, 40, 52, 82, 0, 82}, a) == 1);
+    a = untouched;
+    assert(jsr_submit_offer(&r, JSR_ADVANCE, 40, soon, &a) && same(a, {t, 40, 52, 82, 16667, 82}));
+    for (int i=0; i<9; ++i) {
+        jitter_shm_state v = r;
+        int step = JSR_ADVANCE;
+        uint64_t frame = 40, now = soon;
+        if (i == 0) step = JSR_INACTIVE;
+        if (i == 1) step = JSR_REPEAT;
+        if (i == 2) frame = 39;             // a lagged phase is never the head
+        if (i == 3) now = t + 100000000;    // stale
+        if (i == 4) now = t - 1;
+        if (i == 5) v.pad0 = 0;             // no request
+        if (i == 6) v.game_pid = 0;
+        if (i == 7) v.slots[40%8].frame_idx = 32; // overwritten head slot
+        jitter_queue_ack b = untouched;
+        assert(!jsr_submit_offer(i == 8 ? nullptr : &v, step, frame, now, &b));
+        assert(same(b, untouched));
+    }
+    a = {t, 40, 52, 82, 16667, 82};
+    assert(jsr_submit_current(&r, a, t + 20000000));
+    for (int i=0; i<12; ++i) {
+        jitter_shm_state v = r;
+        jitter_queue_ack c = a;
+        uint64_t now = t + 20000000;
+        if (i == 0) v.flags = 0;                           // inactive
+        if (i == 1) v.seq_begin = v.seq_end = 84;          // superseded
+        if (i == 2) {                                      // newer frame
+            v.head_frame_idx = 41;
+            v.slots[41%8].frame_idx = 41; v.slots[41%8].timestamp_ns = t + 1000;
+            v.seq_begin = v.seq_end = 84;
+        }
+        if (i == 3) ++v.game_pid;                          // another process
+        if (i == 4) now = t + 100000000;                   // stale
+        if (i == 5) v.magic = 0;
+        if (i == 6) ++v.version;
+        if (i == 7) ++v.slots[40%8].timestamp_ns;          // republished slot
+        if (i == 8) v.seq_end = 84;                        // torn
+        if (i == 9) c.seq = 0;
+        if (i == 10) { v.seq_begin = v.seq_end = 83; c.seq = c.seq_end = 83; }
+        if (i == 11) c.seq_end = 84;
+        assert(!jsr_submit_current(&v, c, now));
+    }
 }

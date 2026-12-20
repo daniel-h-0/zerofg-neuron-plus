@@ -24,18 +24,22 @@ static void interrupt(int) { interrupted = 1; }
 enum CompactCase {
     CompactOK = 17, LegacyLinear, UnrequestedCompact, ConflictingOffset,
     ShortRawPlane, UnexpectedLinearReply, UnknownLayout, LegacyCells, MissingPlane,
+    FeaturesOK, ShortFeatures, WrongFeatures, FeaturesAsLinear,
 };
 
 static void exercise(int fault) {
     int sv[2];
     assert(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv) == 0);
     const bool compact = fault >= CompactOK && fault != UnrequestedCompact;
-    auto* c = compact ? zsr_npu_adopt_cells(sv[0], 1280, 720, 1920, 1080)
+    const bool features = fault >= FeaturesOK;
+    auto* c = features ? zsr_npu_adopt_cells(sv[0], 1535, 863, 2048, 1152)
+                      : compact ? zsr_npu_adopt_cells(sv[0], 1280, 720, 1920, 1080)
                       : zsr_npu_adopt(sv[0], 1280, 720, 1920, 1080);
     assert(c && !zsr_npu_submit(c) && !zsr_npu_poll_ready(c));
     zsr_npu_msg m{};
     assert(read(sv[1], &m, sizeof(m)) == sizeof(m) && m.type == ZSR_MSG_HELLO);
     assert(m.pad == (compact ? ZSR_CELLS : 0));
+    assert(m.side == (features ? ZSR_FEATURES : 0));
     m.type = ZSR_MSG_READY;
     m.side = fault == 1 ? 4 : 3;
     m.raw_out_off = 1280*720 - (fault == 2);
@@ -46,6 +50,17 @@ static void exercise(int fault) {
         m.pad = fault == UnknownLayout ? 42 : fault == MissingPlane ? 0 : ZSR_CELLS;
         m.mem_size = m.lin_out_off - (fault == ShortRawPlane);
         m.lin_out_off = fault == ConflictingOffset ? 1280*720 : 0;
+    }
+    if (features) {
+        assert(m.in_w == 1535 && m.in_h == 863 && m.out_w == 2048 && m.out_h == 1152);
+        m.side = fault == WrongFeatures ? 3 : ZSR_FEATURES;
+        m.raw_out_off = m.in_w * m.in_h;
+        m.mem_size = 9 * m.raw_out_off - (fault == ShortFeatures);
+        if (fault == FeaturesAsLinear) {
+            m.pad = 0;
+            m.lin_out_off = 9 * m.raw_out_off;
+            m.mem_size += 8 * m.raw_out_off;
+        }
     }
     FILE* mem = tmpfile();
     // Mapping succeeds even for a short file. Touching its last page would SIGBUS.
@@ -65,7 +80,7 @@ static void exercise(int fault) {
     assert(sendmsg(sv[1], &h, 0) == sizeof(m));
     if ((fault > 0 && fault <= 3) || fault == 13 || fault == 14 ||
         fault == UnrequestedCompact || fault == ConflictingOffset || fault == ShortRawPlane ||
-        fault == UnknownLayout || fault == MissingPlane) {
+        fault == UnknownLayout || fault == MissingPlane || fault > FeaturesOK) {
         assert(zsr_npu_poll_ready(c) == -1 && !zsr_npu_submit(c));
     } else {
         assert(zsr_npu_poll_ready(c) == 1 && zsr_npu_in_ptr(c));
@@ -112,7 +127,7 @@ static void exercise(int fault) {
         } else if (cells) {
             const bool linear = fault == 10 || fault == LegacyLinear;
             assert(ok && c->returned_cells == !linear && !!zsr_npu_out_ptr(c) == linear);
-            if (fault == CompactOK) {
+            if (fault == CompactOK || fault == FeaturesOK) {
                 assert(!zsr_npu_submit(c) && zsr_npu_submit_layout(c, 1));
             } else assert(zsr_npu_submit(c) && !c->returned_cells);
         } else if (fault) assert(!ok && !us && !zsr_npu_submit(c) && !zsr_npu_out_ptr(c));
@@ -123,8 +138,13 @@ static void exercise(int fault) {
     zsr_npu_close(c);
 }
 int main() {
+    assert(zsr_side(960,540,1920,1080) == 4 && zsr_side(1280,720,1920,1080) == 3);
+    assert(zsr_side(1536,864,2048,1152) == ZSR_FEATURES);
+    assert(zsr_side(1080,1784,1080,2376) == ZSR_FEATURES);
+    assert(!zsr_side(1440,810,1440,810) && !zsr_side(1440,810,1280,1080));
+    assert(!zsr_side(64,63,128,126) && !zsr_side(512,512,4097,4096));
     const int initial = open_fds();
-    for (int i=0; i<=MissingPlane; ++i) {
+    for (int i=0; i<=FeaturesAsLinear; ++i) {
         exercise(i);
         assert(open_fds() == initial);
     }

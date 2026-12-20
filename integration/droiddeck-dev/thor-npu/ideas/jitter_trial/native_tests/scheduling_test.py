@@ -41,7 +41,9 @@ def check_config(path, early):
         "autoskip_file=skip.state", "npu_sync=0", "auto_skip_taa=1",
         *(["early_fold=1"] if early else []), f"temporal={int(name.endswith('j'))}", "temporal_detail=0",
     ]
-    require(path.read_text(encoding="utf8").splitlines() == expected, "unexpected configuration")
+    # Bundles made after the jitter check add verify_jitter=0 to the synthetic phase fixture.
+    allowed = [expected] + ([expected + ["verify_jitter=0"]] if name.endswith("j") else [])
+    require(path.read_text(encoding="utf8").splitlines() in allowed, "unexpected configuration")
 
 
 def case(folder, names, size, frames):

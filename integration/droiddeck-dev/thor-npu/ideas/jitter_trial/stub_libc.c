@@ -20,3 +20,5 @@ int clock_gettime(int id, void *ts) { (void)id; (void)ts; return 0; }
 int getpid(void) { return 0; }
 long pread(int fd, void *b, size_t n, long off) { (void)fd; (void)b; (void)n; (void)off; return -1; }
 int nanosleep(const void *t, void *r) { (void)t; (void)r; return 0; }
+int rename(const char *a, const char *b) { (void)a; (void)b; return -1; }
+int unlink(const char *p) { (void)p; return -1; }

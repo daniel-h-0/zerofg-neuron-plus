@@ -4,10 +4,17 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 temp=$(mktemp -d)
 cd "$temp"
-trap 'rm -f Build.kt SocNames.kt UpscaleComponent.kt Test.kt tests.jar; rmdir "$temp"' EXIT
+trap 'rm -f Build.kt SystemClock.kt SocNames.kt UpscaleComponent.kt Test.kt tests.jar; rmdir "$temp"' EXIT
 cat > Build.kt <<'END'
 package android.os
 object Build { object VERSION { val SDK_INT = System.getenv("API").toInt() } }
+END
+cat > SystemClock.kt <<'END'
+package android.os
+object SystemClock {
+    var now = 0L
+    fun elapsedRealtime() = now
+}
 END
 cat > SocNames.kt <<'END'
 package com.droiddeck.launcher.gpu
@@ -46,7 +53,8 @@ for name in kotlin-compiler-embeddable-2.1.0 kotlin-stdlib-2.1.0 kotlin-script-r
 done
 java -Xmx1g -cp "$(IFS=:; echo "${libs[*]}")" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
     -no-reflect -no-stdlib -jvm-target 17 -Werror -classpath "${libs[1]}:${libs[6]}" -d tests.jar \
-    "$here"/../core/*.kt "$here/../android/ZeroDevice.kt" "$here/../test/ZeroCoreTest.kt" ./*.kt
+    "$here"/../core/*.kt "$here/../android/ZeroDevice.kt" "$here/../android/ZeroReadings.kt" \
+    "$here/../test/ZeroCoreTest.kt" ./*.kt
 package=com.droiddeck.launcher.session.zero
 java -cp "tests.jar:${libs[1]}" "$package.ZeroCoreTestKt"
 test_route() {
