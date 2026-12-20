@@ -1000,7 +1000,8 @@ private fun reasonTest() {
     check(ZeroLive.hold("H1 6900 0 0 0 0", 7000)?.mine == false)             // no game bound, no ledger
     check(ZeroLive.hold(held, 9101, 0, game) == null && ZeroLive.hold(held, 6899, 0, game) == null)
     check(ZeroLive.hold(held, 7000, 6901, game) == null)                     // from before the last change
-    for (bad in listOf(null, "", "H1 6900 64 0 0 1", "H1 6900 0 3 0 1", "H1 6900 0 0 2 1", "H1 6900 0 0 0",
+    for (bad in listOf(null, "", "H1 6900 65 0 0 1", "H1 6900 64 1 0 1", "H1 6900 64 0 1 1",
+            "H1 6900 64 0 0 0", "H1 6900 0 3 0 1", "H1 6900 0 0 2 1", "H1 6900 0 0 0",
             "H1 6900 0 0 0 1 1", "H2 6900 0 0 0 1", "H1 6900 0 0 0 -1", "H1 6900 0 0 0 game", "$held\n",
             "S3 6900 9 2 0 1", "H1 6900 0 0 0 ${"9".repeat(12)}")) {
         check(ZeroLive.hold(bad, 7000, 0, game) == null) { "accepted: $bad" }
@@ -1016,6 +1017,13 @@ private fun reasonTest() {
     val refusedLine = "Jitter is off: this game's graphics setup does not allow it (reason 2)."
     val none = ZeroLive.Hold(0, 0, 0, false, 6900)
     check(!ZeroLive(state = off, hold = none).hasFrames)
+    val unmatched = "H1 6900 64 0 0 $game"
+    val waiting = ZeroLive(sr = sr(7, 0), hold = ZeroLive.hold(unmatched, 7000, 0, game))
+    check(ZeroSummary.reason(waiting)?.contains("try Fixed pacing") == true)
+    check(ZeroSummary.reason(waiting.copy(hold = ZeroLive.hold(unmatched, 7000, 0, game + 1))) == null)
+    check(ZeroSummary.reason(waiting.copy(sr = sr(7, 1))) == null)
+    check(ZeroSummary.reason(waiting.copy(sr = sr(5, 0))) == null)
+    check(ZeroSummary.reason(waiting.copy(state = off)) == refusedLine)
 
     // A. The layer is refused in the game's process. A new layer, with a new or an old compositor.
     for (hold in listOf(none, null)) {

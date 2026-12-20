@@ -11,19 +11,48 @@
 
 The [Linux build](BUILDING.md#complete-android-candidate) produces the app first. The optional overlay reuses its signed worker payload and has its own installer. The overlay version is independent of the app version.
 
-## Development changes
+## What to try
 
-- [Independent checks](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#zero-04-independent-checks) isolate fixed SR, 75% Lite features and each Neuron+ size. The pair combines a 720p correction with a base image for the 1080p Neuron+ worker. It runs even if the 720p generator fails.
-- [Profiles](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#development-profiles) include GPU-only generation. For a 120 Hz panel, try **30 → 120** or **Lite + N+ 30 → 120**. Both held [about 120 submissions/s on Thor](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#skyrim-at-75-input) at 75% input in Skyrim. **Fit to NPU** resizes or pads only the frame generation copy. If the NPU is unavailable, Neuron+ skips generation.
-- [Continuous Grid](thor-npu/ideas/jitter_trial/README.md) handles fractional input and output sizes directly. The GPU projects Lite and Full weights once per geometry. The fractional NPU route extracts Lite features at the source size for GPU reconstruction. [Host checks](BUILDING.md#cross-repository-checks) compare the model and rendered pixels with ZeroSR.
-- [Grid Lite on Thor](thor-npu/ideas/jitter_trial/suite/HTP.md#continuous-grid-lite-on-thor) now mirrors the outer pixel at the borders of both convolutions. At 1440×810 → 1920×1080, median graph execution fell from 6.95 to 2.02 ms. The final packed feature planes matched at all 11 tested sizes, including portrait and 4K output.
-- [Camera fitting](../../docs/validation.md#shared-search-and-camera-scratch) reuses one worker buffer to reduce stack use. The original motion search arithmetic stays in place.
-- [Temporal Lite pacing](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#frame-pacing) defaults to Off. Against Fixed in the recorded 40 fps Skyrim scene, Adaptive reduced the fence p95 from 65.30 to 44.68 ms but raised the median from 28.53 to 35.72 ms. The [pacing study](thor-npu/ideas/jitter_trial/suite/PACING.md) separates output fence waits from delivery gaps.
-- [Shared motion](BUILDING.md#shared-motion-bench) is a separate mode 70 experiment with ZeroSR. The Android app and standalone mode 71 engine leave it disabled.
+- With the game closed, run [Checks](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#zero-04-independent-checks).
+  Test system GPU and Turnip separately. The NPU checks isolate fixed SR,
+  fractional SR and each Neuron+ size. The pair uses a 720p correction
+  and 1080p generation. It can run even if 720p generation failed.
+- In [Profiles](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#development-profiles)
+  choose GPU or NPU independently for scaling and generation.
+  **Fit to NPU** pads or resizes only the generation copy.
+  If the NPU is unavailable, choose a GPU profile explicitly.
+- For [Skyrim SE at 75% on Thor](thor-npu/ideas/jitter_trial/suite/SKYRIM.md),
+  start with **30 → 120** or **Lite + N+ 30 → 120**. Both recorded about
+  120 output slots/s with Grid correction and four-step jitter history
+  each above 99%. Check both percentages. A high rate can hide lost detail.
+  These runs did not measure how many frames reached the panel.
 
 ## Known issues
 
-The paired check still needs confirmation on SM8850. Missing NPU access suspends the selected NPU profile, including any GPU stage. Select a GPU profile explicitly to continue with Zero. A startup step records progress and cannot establish the cause of a failure. See the [lab answers](LAB-ANSWERS.md) and [December 19 snapshot](HISTORY-02.md) for the earlier buffer-device-address refusal and vertical direction investigation.
+- The paired check still needs confirmation on SM8850. For a startup
+  failure, send the last completed check and the copied report. See the
+  [lab answers](LAB-ANSWERS.md) and [Zero 02 history](HISTORY-02.md).
+- [Lite pacing at 40 fps](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#frame-pacing)
+  defaults to Off. Adaptive can stay on spatial reconstruction at 720p
+  after launch or a settings change. If four-step history stays at zero,
+  use Fixed. See the [pacing tests](thor-npu/ideas/jitter_trial/suite/PACING.md).
+- With NPU SR and Neuron+, choose Normal or Early first. Current and
+  Parallel can miss the correction deadline even at 30 fps.
+
+## Engine changes
+
+[Continuous Grid](thor-npu/ideas/jitter_trial/README.md) handles fractional
+input and output sizes. The GPU projects Lite or Full weights once per
+geometry. The fractional NPU path extracts Lite features at source
+resolution for GPU reconstruction. At 1440×810 → 1920×1080 on Thor,
+[median graph time](thor-npu/ideas/jitter_trial/suite/HTP.md#continuous-grid-lite-on-thor)
+fell from 6.95 to 2.02 ms. That excludes transfers and rendering.
+[Host checks](BUILDING.md#cross-repository-checks) compare models and pixels with ZeroSR.
+
+[Camera fitting](../../docs/validation.md#shared-search-and-camera-scratch)
+uses one worker buffer to reduce stack use. [Shared motion](BUILDING.md#shared-motion-bench)
+is a separate mode 70 experiment. It stays off in the Android app and
+the standalone mode 71 engine.
 
 ## What is here
 

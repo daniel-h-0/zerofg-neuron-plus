@@ -9,6 +9,10 @@ remaining GPU work without waiting on the render thread for a reply.
 Compare both output cadence and correction coverage
 in Checks. The default is Normal. Presets reset the timing selection.
 
+For a live comparison, see [Skyrim on Thor](SKYRIM.md). High generation
+throughput can coincide with few Grid corrections. Compare the share of
+corrected frames before choosing a mode for its shorter queue.
+
 ## Which frames can use these timings?
 
 The two stages negotiate different sizes. ZeroSR uses the scene and panel

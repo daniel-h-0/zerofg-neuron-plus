@@ -1,0 +1,4590 @@
+{
+  "game": "Skyrim SE",
+  "trial": "t94",
+  "date_utc": "2026-12-20",
+  "target": "AYN Thor",
+  "scene": "Outdoor idle camera orbit, TAA off",
+  "geometry": [
+    1440,
+    810,
+    1920,
+    1080
+  ],
+  "base": "8283f43c2b4d7b720fcc297f1aaa44441c1db517",
+  "integration": "35be15a071608827f0b3ba13761f21f3e9c3bef5",
+  "sha256": {
+    "apk": "e61a005e01a44d4e3355825d528b08ee8a868f5d320d9aa3f75b27da0dcc9c03",
+    "overlay": "b4dc233daadaa67d8610ea219f65c40a3acabfb69c4cbced7890314565c0a141",
+    "compositor": "c6a79ecc8651fd984e246b89f6fe5168bcf844b02f3fbefd34214165ecdb48bf"
+  },
+  "runs": [
+    {
+      "name": "A3N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f2c3447ee91b5033107cfed0fd0728f302fa29f58e5d3806444b6f010257d1dd",
+      "ledger": {
+        "count": 1003,
+        "span_ns": 25089062438,
+        "p95_ms": 26.33,
+        "p99_ms": 30.27,
+        "max_ms": 50.98
+      },
+      "trace_sha256_lf": "6851df4c3428c9ce994bd85126bdf92b28eba89c0585b36b5db100eb76f44db6",
+      "window_us": 25129179,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 981,
+          "grid": 563,
+          "locked": 945,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 966,
+          "completed": 966,
+          "requested": 1932,
+          "generated": 1932,
+          "mean_us": 12247.2
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25059,
+          "real": 1000,
+          "generated": 1955
+        }
+      }
+    },
+    {
+      "name": "A3E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "4f96c74b2fac20d5f3853e1a7878d9d83f9c9348e1489ea6c3117619fbc7a597",
+      "ledger": {
+        "count": 1000,
+        "span_ns": 25126497386,
+        "p95_ms": 29.02,
+        "p99_ms": 39.04,
+        "max_ms": 45.64
+      },
+      "trace_sha256_lf": "ba35b778a7a36956038ef47ff7b5b206f634aef58499907a9a9bd25bf0e04895",
+      "window_us": 25159864,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 970,
+          "grid": 537,
+          "locked": 888,
+          "detail": 0,
+          "early": 968,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 942,
+          "completed": 942,
+          "requested": 1884,
+          "generated": 1884,
+          "mean_us": 12405.4
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24551,
+          "real": 978,
+          "generated": 1856
+        }
+      }
+    },
+    {
+      "name": "A3C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "cad9b1aab619e4ec3842ee88e61a30acd72f7c4cc7aa1aee564296e00374e952",
+      "ledger": {
+        "count": 1004,
+        "span_ns": 25134995616,
+        "p95_ms": 28.79,
+        "p99_ms": 34.87,
+        "max_ms": 41.84
+      },
+      "trace_sha256_lf": "0bf791c2dd4d5e30bae952293473c6e28935f583c8cf22ab7529cbc3d8c11e07",
+      "window_us": 25165765,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 968,
+          "grid": 5,
+          "locked": 833,
+          "detail": 0,
+          "early": 968,
+          "current": 968,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 924,
+          "completed": 924,
+          "requested": 1848,
+          "generated": 1848,
+          "mean_us": 12186.4
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24458,
+          "real": 975,
+          "generated": 1849
+        }
+      }
+    },
+    {
+      "name": "A3P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f49a971685c4ba26e639212dce1ca293bf9f256f43714e547f5d9a5a12cc346c",
+      "ledger": {
+        "count": 999,
+        "span_ns": 25119963532,
+        "p95_ms": 30.69,
+        "p99_ms": 40.24,
+        "max_ms": 43.3
+      },
+      "trace_sha256_lf": "e2390032865c9830852497f7faf9842fe3b55bbea9d5e714a0a94324f5bece8f",
+      "window_us": 25147861,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 920,
+          "grid": 1,
+          "locked": 652,
+          "detail": 0,
+          "early": 920,
+          "current": 920,
+          "parallel": 918
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 866,
+          "completed": 866,
+          "requested": 1732,
+          "generated": 1732,
+          "mean_us": 12378.0
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24641,
+          "real": 972,
+          "generated": 1755
+        }
+      }
+    },
+    {
+      "name": "B3P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f49a971685c4ba26e639212dce1ca293bf9f256f43714e547f5d9a5a12cc346c",
+      "ledger": {
+        "count": 1001,
+        "span_ns": 25113604469,
+        "p95_ms": 28.71,
+        "p99_ms": 35.67,
+        "max_ms": 45.12
+      },
+      "trace_sha256_lf": "b050eaa7a68164367bc0f5643cb6a130dbec21a434f0eeefc5310342a2d49d26",
+      "window_us": 25145581,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 924,
+          "grid": 1,
+          "locked": 695,
+          "detail": 0,
+          "early": 924,
+          "current": 924,
+          "parallel": 924
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 888,
+          "completed": 888,
+          "requested": 1776,
+          "generated": 1776,
+          "mean_us": 12254.3
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24627,
+          "real": 968,
+          "generated": 1766
+        }
+      }
+    },
+    {
+      "name": "B3C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "cad9b1aab619e4ec3842ee88e61a30acd72f7c4cc7aa1aee564296e00374e952",
+      "ledger": {
+        "count": 1005,
+        "span_ns": 25115995980,
+        "p95_ms": 26.12,
+        "p99_ms": 28.35,
+        "max_ms": 32.84
+      },
+      "trace_sha256_lf": "f5483feb56f13064a4af6c9cf3152d3350c061afb6f7ad8ba109103634afa9a6",
+      "window_us": 25148686,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 955,
+          "grid": 15,
+          "locked": 782,
+          "detail": 0,
+          "early": 955,
+          "current": 955,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 921,
+          "completed": 921,
+          "requested": 1842,
+          "generated": 1842,
+          "mean_us": 12312.6
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24454,
+          "real": 978,
+          "generated": 1830
+        }
+      }
+    },
+    {
+      "name": "B3E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "4f96c74b2fac20d5f3853e1a7878d9d83f9c9348e1489ea6c3117619fbc7a597",
+      "ledger": {
+        "count": 1005,
+        "span_ns": 25137353792,
+        "p95_ms": 28.72,
+        "p99_ms": 35.93,
+        "max_ms": 42.84
+      },
+      "trace_sha256_lf": "410fc2873f2aa9a80b0cb7a42112573dc9633b95c521676d223c735d2c8f5b63",
+      "window_us": 25157973,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 969,
+          "grid": 558,
+          "locked": 844,
+          "detail": 0,
+          "early": 969,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 930,
+          "completed": 930,
+          "requested": 1860,
+          "generated": 1860,
+          "mean_us": 11995.1
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24612,
+          "real": 981,
+          "generated": 1860
+        }
+      }
+    },
+    {
+      "name": "B3N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f2c3447ee91b5033107cfed0fd0728f302fa29f58e5d3806444b6f010257d1dd",
+      "ledger": {
+        "count": 1005,
+        "span_ns": 25113173792,
+        "p95_ms": 26.04,
+        "p99_ms": 28.42,
+        "max_ms": 41.82
+      },
+      "trace_sha256_lf": "72ca9a6abf2ddb04cc5d724720ee8c7a545b8111ee6889f5c7bab865860a172a",
+      "window_us": 25146053,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 937,
+          "grid": 220,
+          "locked": 697,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 856,
+          "completed": 856,
+          "requested": 1712,
+          "generated": 1712,
+          "mean_us": 12124.8
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24963,
+          "real": 998,
+          "generated": 1726
+        }
+      }
+    },
+    {
+      "name": "A4P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "ce9e13fbbfc4a450cec13cb8196bb2c1c58ed44c8aae4f991bc6f7530c97ad7e",
+      "ledger": {
+        "count": 754,
+        "span_ns": 25100112750,
+        "p95_ms": 33.96,
+        "p99_ms": 34.36,
+        "max_ms": 36.2
+      },
+      "trace_sha256_lf": "21de7c5b2549acecc834c726bb52f11c25650bdd4ec9d62b16fc958a9fc87447",
+      "window_us": 25149950,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 752,
+          "grid": 0,
+          "locked": 752,
+          "detail": 0,
+          "early": 752,
+          "current": 752,
+          "parallel": 752
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 748,
+          "completed": 748,
+          "requested": 2244,
+          "generated": 2244,
+          "mean_us": 13690.3
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24582,
+          "real": 737,
+          "generated": 2211
+        }
+      }
+    },
+    {
+      "name": "A4C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "aad6b24e19a6ef61718a464cb30a5fd09291b376ea629809c1f945bb1a493e0d",
+      "ledger": {
+        "count": 754,
+        "span_ns": 25101098064,
+        "p95_ms": 33.99,
+        "p99_ms": 34.36,
+        "max_ms": 39.05
+      },
+      "trace_sha256_lf": "2f039627a1ef6c972b710b89b5bf6ab9908497f8ddf8973edf62dadf25da67b9",
+      "window_us": 25149531,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 733,
+          "grid": 1,
+          "locked": 733,
+          "detail": 0,
+          "early": 733,
+          "current": 733,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 743,
+          "completed": 743,
+          "requested": 2229,
+          "generated": 2229,
+          "mean_us": 13934.9
+        },
+        "output": {
+          "samples": 47,
+          "state": 2,
+          "elapsed_ms": 24301,
+          "real": 729,
+          "generated": 2187
+        }
+      }
+    },
+    {
+      "name": "A4E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "7b1921086504036e9892c91dd468380c3e5d2ec45ec3a53a99a0f3cb7e295068",
+      "ledger": {
+        "count": 754,
+        "span_ns": 25100882855,
+        "p95_ms": 34.01,
+        "p99_ms": 34.48,
+        "max_ms": 37.42
+      },
+      "trace_sha256_lf": "ea54470f2f163210b2520d267f4cad364887dc4f99613663535021426b0c6b9e",
+      "window_us": 25156448,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 739,
+          "grid": 739,
+          "locked": 739,
+          "detail": 0,
+          "early": 739,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 749,
+          "completed": 749,
+          "requested": 2247,
+          "generated": 2247,
+          "mean_us": 14036.6
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24732,
+          "real": 742,
+          "generated": 2226
+        }
+      }
+    },
+    {
+      "name": "A4N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "391f427738ba076133d8a394c0d4c0bb71371e0f9eee838243587342eaccf51b",
+      "ledger": {
+        "count": 755,
+        "span_ns": 25147719105,
+        "p95_ms": 34.04,
+        "p99_ms": 35.27,
+        "max_ms": 68.25
+      },
+      "trace_sha256_lf": "26382cf72f89028401b565f02413c297c9753e1fb34e254d17227f7eb66de39a",
+      "window_us": 25174316,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 738,
+          "grid": 737,
+          "locked": 730,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 741,
+          "completed": 741,
+          "requested": 2223,
+          "generated": 2223,
+          "mean_us": 14073.6
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24716,
+          "real": 741,
+          "generated": 2214
+        }
+      }
+    },
+    {
+      "name": "B4N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "391f427738ba076133d8a394c0d4c0bb71371e0f9eee838243587342eaccf51b",
+      "ledger": {
+        "count": 755,
+        "span_ns": 25134673688,
+        "p95_ms": 33.95,
+        "p99_ms": 34.24,
+        "max_ms": 35.18
+      },
+      "trace_sha256_lf": "6a111474cdb14fe4d130cb080ff378c2f37b92ac76125ac348905a9af1f237cf",
+      "window_us": 25158837,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 737,
+          "grid": 737,
+          "locked": 737,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 753,
+          "completed": 753,
+          "requested": 2259,
+          "generated": 2259,
+          "mean_us": 13876.6
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24605,
+          "real": 738,
+          "generated": 2214
+        }
+      }
+    },
+    {
+      "name": "B4E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "7b1921086504036e9892c91dd468380c3e5d2ec45ec3a53a99a0f3cb7e295068",
+      "ledger": {
+        "count": 755,
+        "span_ns": 25133496345,
+        "p95_ms": 34.1,
+        "p99_ms": 34.44,
+        "max_ms": 41.0
+      },
+      "trace_sha256_lf": "6d5829c19a385e010635775762f586aa174bfc0d5904c2d635e1c22bd5c2e419",
+      "window_us": 25162348,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 741,
+          "grid": 741,
+          "locked": 741,
+          "detail": 0,
+          "early": 741,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 750,
+          "completed": 750,
+          "requested": 2250,
+          "generated": 2250,
+          "mean_us": 14001.3
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24670,
+          "real": 740,
+          "generated": 2220
+        }
+      }
+    },
+    {
+      "name": "B4C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "aad6b24e19a6ef61718a464cb30a5fd09291b376ea629809c1f945bb1a493e0d",
+      "ledger": {
+        "count": 755,
+        "span_ns": 25133572959,
+        "p95_ms": 34.01,
+        "p99_ms": 34.46,
+        "max_ms": 36.24
+      },
+      "trace_sha256_lf": "9ee8691ddbfa01a8b6fc1d2716a2881fa96e967721e716bc8281958cb54ef448",
+      "window_us": 25167847,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 742,
+          "grid": 0,
+          "locked": 742,
+          "detail": 0,
+          "early": 742,
+          "current": 742,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 729,
+          "completed": 729,
+          "requested": 2187,
+          "generated": 2187,
+          "mean_us": 13937.3
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24699,
+          "real": 741,
+          "generated": 2223
+        }
+      }
+    },
+    {
+      "name": "B4P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "ce9e13fbbfc4a450cec13cb8196bb2c1c58ed44c8aae4f991bc6f7530c97ad7e",
+      "ledger": {
+        "count": 755,
+        "span_ns": 25134061137,
+        "p95_ms": 34.02,
+        "p99_ms": 34.37,
+        "max_ms": 35.55
+      },
+      "trace_sha256_lf": "9850214692f8582f1fcbaf8062a4ed7c9de3a7f2beaa26c5dda69ad1d811d4c5",
+      "window_us": 25163900,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 739,
+          "grid": 1,
+          "locked": 739,
+          "detail": 0,
+          "early": 739,
+          "current": 739,
+          "parallel": 739
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 747,
+          "completed": 747,
+          "requested": 2241,
+          "generated": 2241,
+          "mean_us": 13787.2
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24601,
+          "real": 738,
+          "generated": 2214
+        }
+      }
+    },
+    {
+      "name": "QN",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "6dcddde64e389dafcbc7ca5ec40af8e9336e28cf6def06d4296a3c1b23e21382",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25144998168,
+        "p95_ms": 25.88,
+        "p99_ms": 28.52,
+        "max_ms": 42.39
+      },
+      "trace_sha256_lf": "aee4a9fa3214e3b0331c6e7b03b6d7a6535c9ad81b2ee22114aee9d9e80c3125",
+      "window_us": 25185056,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 983,
+          "grid": 692,
+          "locked": 966,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 993,
+          "completed": 993,
+          "requested": 1986,
+          "generated": 1986,
+          "mean_us": 12199.5
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24462,
+          "real": 976,
+          "generated": 1931
+        }
+      }
+    },
+    {
+      "name": "QE",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "early",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "7b7bf20dc1566424ee100ab9583a4b08216bba82e8293700e215aaa9c9c1e1db",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25148519886,
+        "p95_ms": 26.19,
+        "p99_ms": 29.58,
+        "max_ms": 33.13
+      },
+      "trace_sha256_lf": "27a688224cb76513a94bc41ec99b6e135b07ab7cab248bcb9baf87150e6e9d1f",
+      "window_us": 25180994,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 981,
+          "grid": 685,
+          "locked": 981,
+          "detail": 0,
+          "early": 981,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 979,
+          "completed": 979,
+          "requested": 1958,
+          "generated": 1958,
+          "mean_us": 11863.2
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24479,
+          "real": 978,
+          "generated": 1951
+        }
+      }
+    },
+    {
+      "name": "QC",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "current",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "eec4b02823ffceca496df60e2ad7a90c0a71c4562fedee02436de93e7e545e39",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25156010407,
+        "p95_ms": 26.12,
+        "p99_ms": 29.56,
+        "max_ms": 40.38
+      },
+      "trace_sha256_lf": "67c4add975a288fe7f8efffff1d361abba4fcc746b2c1ad23270ee8e48df3d63",
+      "window_us": 25176453,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 985,
+          "grid": 3,
+          "locked": 985,
+          "detail": 0,
+          "early": 985,
+          "current": 985,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 978,
+          "completed": 978,
+          "requested": 1956,
+          "generated": 1956,
+          "mean_us": 12234.1
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24936,
+          "real": 996,
+          "generated": 1987
+        }
+      }
+    },
+    {
+      "name": "QP",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "parallel",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "74c6fec120efa08530233ef99a9c542475c4d30cd8a17c6c160c3c6a27ba096a",
+      "ledger": {
+        "count": 1003,
+        "span_ns": 25172026969,
+        "p95_ms": 26.33,
+        "p99_ms": 31.66,
+        "max_ms": 47.86
+      },
+      "trace_sha256_lf": "5a1188a3d459c7452faaf5702c1d02974f3dc0f77d4cfbc7be703f8bafbaa759",
+      "window_us": 25201529,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 958,
+          "grid": 6,
+          "locked": 790,
+          "detail": 0,
+          "early": 958,
+          "current": 958,
+          "parallel": 958
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 919,
+          "completed": 919,
+          "requested": 1838,
+          "generated": 1838,
+          "mean_us": 11996.0
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24349,
+          "real": 968,
+          "generated": 1823
+        }
+      }
+    },
+    {
+      "name": "A2N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "0c280b7189db161147e43fc9b2cc1b530451b035d656f330a51486f86e1195b6",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25180776709,
+        "p95_ms": 27.79,
+        "p99_ms": 33.21,
+        "max_ms": 41.96
+      },
+      "trace_sha256_lf": "18ebadb47c1ed662b236c1ec46ac5d170e663de6df2d2306659a953d33f50a90",
+      "window_us": 25222859,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 967,
+          "grid": 795,
+          "locked": 873,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 962,
+          "completed": 962,
+          "requested": 962,
+          "generated": 962,
+          "mean_us": 10118.2
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24424,
+          "real": 974,
+          "generated": 937
+        }
+      }
+    },
+    {
+      "name": "A2C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "d1694d998b9002915dd1cf633706dd93aff2f5dac828da060706a2c600a0eec0",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25157478636,
+        "p95_ms": 25.76,
+        "p99_ms": 27.88,
+        "max_ms": 35.4
+      },
+      "trace_sha256_lf": "226c710f7a0f58d18a6c834a395b85a747d94327674ba8cf02d4fd4c67fa18d1",
+      "window_us": 25185733,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 959,
+          "grid": 7,
+          "locked": 821,
+          "detail": 0,
+          "early": 959,
+          "current": 959,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 938,
+          "completed": 938,
+          "requested": 938,
+          "generated": 938,
+          "mean_us": 9987.0
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24908,
+          "real": 996,
+          "generated": 937
+        }
+      }
+    },
+    {
+      "name": "A2P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "2f686d0ce732cc428072baa3132cfb993314db4316eb1c3968e027f72cfa85b8",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25155506814,
+        "p95_ms": 25.81,
+        "p99_ms": 27.42,
+        "max_ms": 31.27
+      },
+      "trace_sha256_lf": "e23bd466369a5ccc1082c3ebea451df33fe0a3fcb95e9a64221cb9ea2b5b0b6f",
+      "window_us": 25183868,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 956,
+          "grid": 1,
+          "locked": 830,
+          "detail": 0,
+          "early": 956,
+          "current": 956,
+          "parallel": 956
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 929,
+          "completed": 929,
+          "requested": 929,
+          "generated": 929,
+          "mean_us": 10357.2
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24635,
+          "real": 985,
+          "generated": 923
+        }
+      }
+    },
+    {
+      "name": "A2E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "106645edf2aa68efec6026ab3f1f3981494b520d320abffd0ce576a34d8d9af8",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25134771344,
+        "p95_ms": 25.98,
+        "p99_ms": 27.42,
+        "max_ms": 38.54
+      },
+      "trace_sha256_lf": "99663a8a87780b9ea2e29647ec598409f79656588cad1b8d0138789c5dd8be67",
+      "window_us": 25192677,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 983,
+          "grid": 754,
+          "locked": 975,
+          "detail": 0,
+          "early": 983,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 996,
+          "completed": 996,
+          "requested": 996,
+          "generated": 996,
+          "mean_us": 10223.2
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24463,
+          "real": 977,
+          "generated": 974
+        }
+      }
+    },
+    {
+      "name": "B2E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "106645edf2aa68efec6026ab3f1f3981494b520d320abffd0ce576a34d8d9af8",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25132725772,
+        "p95_ms": 26.05,
+        "p99_ms": 28.44,
+        "max_ms": 37.35
+      },
+      "trace_sha256_lf": "60d7b248ba58950ca90815f737b8a6973c761e91e6c0b82d86e2e8333120f684",
+      "window_us": 25195641,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 934,
+          "grid": 682,
+          "locked": 653,
+          "detail": 0,
+          "early": 931,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 843,
+          "completed": 843,
+          "requested": 843,
+          "generated": 843,
+          "mean_us": 10310.2
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24631,
+          "real": 984,
+          "generated": 837
+        }
+      }
+    },
+    {
+      "name": "B2P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "2f686d0ce732cc428072baa3132cfb993314db4316eb1c3968e027f72cfa85b8",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25172233688,
+        "p95_ms": 26.31,
+        "p99_ms": 33.64,
+        "max_ms": 43.11
+      },
+      "trace_sha256_lf": "14376c2f39c3fb1d254b1ed20c3a75eae694041603c97797a38906fc007e16a9",
+      "window_us": 25199828,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 983,
+          "grid": 0,
+          "locked": 945,
+          "detail": 0,
+          "early": 983,
+          "current": 983,
+          "parallel": 983
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 969,
+          "completed": 969,
+          "requested": 969,
+          "generated": 969,
+          "mean_us": 9944.0
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24420,
+          "real": 973,
+          "generated": 965
+        }
+      }
+    },
+    {
+      "name": "B2C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "d1694d998b9002915dd1cf633706dd93aff2f5dac828da060706a2c600a0eec0",
+      "ledger": {
+        "count": 989,
+        "span_ns": 25173036084,
+        "p95_ms": 29.06,
+        "p99_ms": 42.89,
+        "max_ms": 100.67
+      },
+      "trace_sha256_lf": "a3781f2648f6589e69ef1713207824c76b371df16c36569caa51979474ab9af1",
+      "window_us": 25224846,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 928,
+          "grid": 32,
+          "locked": 777,
+          "detail": 0,
+          "early": 928,
+          "current": 928,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 912,
+          "completed": 912,
+          "requested": 912,
+          "generated": 912,
+          "mean_us": 9849.2
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24374,
+          "real": 957,
+          "generated": 901
+        }
+      }
+    },
+    {
+      "name": "B2N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "0c280b7189db161147e43fc9b2cc1b530451b035d656f330a51486f86e1195b6",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25159363011,
+        "p95_ms": 26.08,
+        "p99_ms": 28.7,
+        "max_ms": 32.27
+      },
+      "trace_sha256_lf": "d536e8139dc3de3764582ada6bc2e8d2f9432d23bbcaa5f43023da13979b648d",
+      "window_us": 25199398,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 971,
+          "grid": 576,
+          "locked": 910,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 963,
+          "completed": 963,
+          "requested": 963,
+          "generated": 963,
+          "mean_us": 10021.9
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24762,
+          "real": 989,
+          "generated": 958
+        }
+      }
+    },
+    {
+      "name": "C3C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "cad9b1aab619e4ec3842ee88e61a30acd72f7c4cc7aa1aee564296e00374e952",
+      "ledger": {
+        "count": 1008,
+        "span_ns": 25179719886,
+        "p95_ms": 25.92,
+        "p99_ms": 29.48,
+        "max_ms": 35.52
+      },
+      "trace_sha256_lf": "97c8cbd9dec36e1d92bc6d7a505027ab9f3ed4f7968c04f498acc49ad8190d7f",
+      "window_us": 25222743,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 979,
+          "grid": 2,
+          "locked": 931,
+          "detail": 0,
+          "early": 979,
+          "current": 979,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 983,
+          "completed": 983,
+          "requested": 1966,
+          "generated": 1966,
+          "mean_us": 12592.9
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24848,
+          "real": 994,
+          "generated": 1952
+        }
+      }
+    },
+    {
+      "name": "C3N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f2c3447ee91b5033107cfed0fd0728f302fa29f58e5d3806444b6f010257d1dd",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25138917490,
+        "p95_ms": 26.06,
+        "p99_ms": 30.31,
+        "max_ms": 38.31
+      },
+      "trace_sha256_lf": "147a0c875ac3bd25347b3c3a79dfa71358521c26ca2659eeb4577441d1cab471",
+      "window_us": 25217807,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 944,
+          "grid": 451,
+          "locked": 739,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 875,
+          "completed": 875,
+          "requested": 1750,
+          "generated": 1750,
+          "mean_us": 12220.5
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24584,
+          "real": 981,
+          "generated": 1730
+        }
+      }
+    },
+    {
+      "name": "C3P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f49a971685c4ba26e639212dce1ca293bf9f256f43714e547f5d9a5a12cc346c",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25164731188,
+        "p95_ms": 25.93,
+        "p99_ms": 28.88,
+        "max_ms": 36.14
+      },
+      "trace_sha256_lf": "d38c8415beb005bf6636011505978ad4afd270e0ad390d5fd34fe1a0ea3a9f04",
+      "window_us": 25220375,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 871,
+          "grid": 15,
+          "locked": 411,
+          "detail": 0,
+          "early": 871,
+          "current": 871,
+          "parallel": 871
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 765,
+          "completed": 765,
+          "requested": 1530,
+          "generated": 1530,
+          "mean_us": 12124.3
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24635,
+          "real": 983,
+          "generated": 1548
+        }
+      }
+    },
+    {
+      "name": "C3E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "4f96c74b2fac20d5f3853e1a7878d9d83f9c9348e1489ea6c3117619fbc7a597",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25172640667,
+        "p95_ms": 27.22,
+        "p99_ms": 33.71,
+        "max_ms": 44.19
+      },
+      "trace_sha256_lf": "c198812a2abc4b5967b5425b7bd76b149f1cdeeb258a69da61c533594204f2ec",
+      "window_us": 25245442,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 983,
+          "grid": 472,
+          "locked": 947,
+          "detail": 0,
+          "early": 983,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 965,
+          "completed": 965,
+          "requested": 1930,
+          "generated": 1930,
+          "mean_us": 12377.2
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24932,
+          "real": 996,
+          "generated": 1942
+        }
+      }
+    },
+    {
+      "name": "C4N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "391f427738ba076133d8a394c0d4c0bb71371e0f9eee838243587342eaccf51b",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25202885875,
+        "p95_ms": 34.02,
+        "p99_ms": 34.29,
+        "max_ms": 36.52
+      },
+      "trace_sha256_lf": "96d5c783fb2354b69ae747935657e897026d4c3e3a00858963f0196a8474e5c0",
+      "window_us": 25220329,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 739,
+          "grid": 739,
+          "locked": 739,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 738,
+          "completed": 738,
+          "requested": 2214,
+          "generated": 2214,
+          "mean_us": 13987.0
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24635,
+          "real": 739,
+          "generated": 2217
+        }
+      }
+    },
+    {
+      "name": "C4P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "ce9e13fbbfc4a450cec13cb8196bb2c1c58ed44c8aae4f991bc6f7530c97ad7e",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25200069626,
+        "p95_ms": 34.03,
+        "p99_ms": 34.33,
+        "max_ms": 34.82
+      },
+      "trace_sha256_lf": "9c6f9f186231b67aa0133f374b90dc16ac1d7d5314222cf3c8cbef5ac04f3930",
+      "window_us": 25219193,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 751,
+          "grid": 0,
+          "locked": 751,
+          "detail": 0,
+          "early": 751,
+          "current": 751,
+          "parallel": 751
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 731,
+          "completed": 731,
+          "requested": 2193,
+          "generated": 2193,
+          "mean_us": 13666.4
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24568,
+          "real": 737,
+          "generated": 2211
+        }
+      }
+    },
+    {
+      "name": "C4E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "7b1921086504036e9892c91dd468380c3e5d2ec45ec3a53a99a0f3cb7e295068",
+      "ledger": {
+        "count": 756,
+        "span_ns": 25173328376,
+        "p95_ms": 34.12,
+        "p99_ms": 39.18,
+        "max_ms": 59.08
+      },
+      "trace_sha256_lf": "8df2b63ae1477af0a10bfc32d7c5bb180ba734b19d6b5bff77c3bf186eef98cc",
+      "window_us": 25237682,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 741,
+          "grid": 740,
+          "locked": 733,
+          "detail": 0,
+          "early": 741,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 729,
+          "completed": 729,
+          "requested": 2187,
+          "generated": 2187,
+          "mean_us": 14041.6
+        },
+        "output": {
+          "samples": 47,
+          "state": 2,
+          "elapsed_ms": 24275,
+          "real": 728,
+          "generated": 2175
+        }
+      }
+    },
+    {
+      "name": "C4C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "aad6b24e19a6ef61718a464cb30a5fd09291b376ea629809c1f945bb1a493e0d",
+      "ledger": {
+        "count": 756,
+        "span_ns": 25166986866,
+        "p95_ms": 33.94,
+        "p99_ms": 34.23,
+        "max_ms": 35.29
+      },
+      "trace_sha256_lf": "35825e8c3cf7b384e16d5cca135f3434fed3220383b93803934905e970fcf05f",
+      "window_us": 25222755,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 734,
+          "grid": 0,
+          "locked": 734,
+          "detail": 0,
+          "early": 734,
+          "current": 734,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 731,
+          "completed": 731,
+          "requested": 2193,
+          "generated": 2193,
+          "mean_us": 13847.1
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24733,
+          "real": 742,
+          "generated": 2226
+        }
+      }
+    },
+    {
+      "name": "C2P",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "2f686d0ce732cc428072baa3132cfb993314db4316eb1c3968e027f72cfa85b8",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25151011553,
+        "p95_ms": 25.71,
+        "p99_ms": 26.13,
+        "max_ms": 28.98
+      },
+      "trace_sha256_lf": "c5f65cc81e0c64cb5f779361ea7a5785efd10fb711139db0cfca79ca55a4ab1e",
+      "window_us": 25227364,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 932,
+          "grid": 7,
+          "locked": 678,
+          "detail": 0,
+          "early": 932,
+          "current": 932,
+          "parallel": 932
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 871,
+          "completed": 871,
+          "requested": 871,
+          "generated": 871,
+          "mean_us": 9764.0
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24543,
+          "real": 981,
+          "generated": 867
+        }
+      }
+    },
+    {
+      "name": "C2E",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "106645edf2aa68efec6026ab3f1f3981494b520d320abffd0ce576a34d8d9af8",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25155024887,
+        "p95_ms": 25.98,
+        "p99_ms": 27.18,
+        "max_ms": 33.33
+      },
+      "trace_sha256_lf": "9df9e5d03c0002d886a47000607f5d90568b3025408ee9513ba522a806a2a382",
+      "window_us": 25238290,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 932,
+          "grid": 509,
+          "locked": 627,
+          "detail": 0,
+          "early": 932,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 829,
+          "completed": 829,
+          "requested": 829,
+          "generated": 829,
+          "mean_us": 9862.4
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24551,
+          "real": 982,
+          "generated": 823
+        }
+      }
+    },
+    {
+      "name": "C2N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "0c280b7189db161147e43fc9b2cc1b530451b035d656f330a51486f86e1195b6",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25140146448,
+        "p95_ms": 25.94,
+        "p99_ms": 28.21,
+        "max_ms": 34.18
+      },
+      "trace_sha256_lf": "b3018f85b218ab040f18677b19a636602a307f656946032a40b4224714d0bd4b",
+      "window_us": 25234012,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 974,
+          "grid": 653,
+          "locked": 925,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 963,
+          "completed": 963,
+          "requested": 963,
+          "generated": 963,
+          "mean_us": 9788.7
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24508,
+          "real": 980,
+          "generated": 960
+        }
+      }
+    },
+    {
+      "name": "C2C",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 2,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "d1694d998b9002915dd1cf633706dd93aff2f5dac828da060706a2c600a0eec0",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25130886137,
+        "p95_ms": 25.9,
+        "p99_ms": 29.89,
+        "max_ms": 39.14
+      },
+      "trace_sha256_lf": "23bbb28e5e0cfe657a7b52816378edad92fb5f262cd4215752b804411b3bd774",
+      "window_us": 25234892,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 985,
+          "grid": 2,
+          "locked": 929,
+          "detail": 0,
+          "early": 985,
+          "current": 985,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 986,
+          "completed": 986,
+          "requested": 986,
+          "generated": 986,
+          "mean_us": 9626.4
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24850,
+          "real": 994,
+          "generated": 979
+        }
+      }
+    },
+    {
+      "name": "DP",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 3,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "5b8c5de8edf2684365185203b7b4ca23bb38e49047ee4e351596dcef40cfedf0",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25200690511,
+        "p95_ms": 33.92,
+        "p99_ms": 34.14,
+        "max_ms": 34.93
+      },
+      "trace_sha256_lf": "8633a83d3e349c6d658fe050a6d836d7b9a00d8a6022c4a30922bf8f99b28781",
+      "window_us": 25244702,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 752,
+          "grid": 0,
+          "locked": 752,
+          "detail": 0,
+          "early": 752,
+          "current": 752,
+          "parallel": 752
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 736,
+          "completed": 736,
+          "requested": 1472,
+          "generated": 1472,
+          "mean_us": 11301.2
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24698,
+          "real": 741,
+          "generated": 1482
+        }
+      }
+    },
+    {
+      "name": "DC",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 3,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "943436891f476367b655166f104b0f749acb7400e5c583acd3d5b5309e7f9123",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25203784730,
+        "p95_ms": 34.08,
+        "p99_ms": 34.67,
+        "max_ms": 42.85
+      },
+      "trace_sha256_lf": "c79bf559eec847b1b291c1ed8674a50cf57e74052de3c8f0ccef7d7cd78e25e7",
+      "window_us": 25243668,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 747,
+          "grid": 2,
+          "locked": 747,
+          "detail": 0,
+          "early": 747,
+          "current": 747,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 47,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 740,
+          "completed": 740,
+          "requested": 1480,
+          "generated": 1480,
+          "mean_us": 11435.1
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25104,
+          "real": 753,
+          "generated": 1506
+        }
+      }
+    },
+    {
+      "name": "DE",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 3,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "86a0fd815fe0dadd26a758762ef6817633f5e3ace61bea78b67aa7ba25b4fa69",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25203076292,
+        "p95_ms": 34.03,
+        "p99_ms": 34.41,
+        "max_ms": 37.91
+      },
+      "trace_sha256_lf": "53982f589d60a16e9a947478c02726c879b854c2c2448a7a976d30e71bc02f92",
+      "window_us": 25256973,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 751,
+          "grid": 751,
+          "locked": 751,
+          "detail": 0,
+          "early": 751,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 751,
+          "completed": 751,
+          "requested": 1502,
+          "generated": 1502,
+          "mean_us": 11620.0
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24570,
+          "real": 737,
+          "generated": 1474
+        }
+      }
+    },
+    {
+      "name": "DN",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f1fddcb7027e56f92f65a159abee21e7506b6e5985a5bb00ab66fb2f61550904",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25202223897,
+        "p95_ms": 33.95,
+        "p99_ms": 34.34,
+        "max_ms": 34.94
+      },
+      "trace_sha256_lf": "56b3ac3eea99f800844595503ade47a8c0d21846cb778da826a48b65f1209e0a",
+      "window_us": 25251697,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 751,
+          "grid": 751,
+          "locked": 751,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 746,
+          "completed": 746,
+          "requested": 1492,
+          "generated": 1492,
+          "mean_us": 11788.1
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25134,
+          "real": 754,
+          "generated": 1508
+        }
+      }
+    },
+    {
+      "name": "UN",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "b1fae72f56da3583bc61c7b7e33d1fc721955f4fa914b6186a5a0874ac01ec8b",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25158111136,
+        "p95_ms": 26.09,
+        "p99_ms": 28.7,
+        "max_ms": 35.16
+      },
+      "trace_sha256_lf": "7fbde9205d22109e7d1efd3d0f0da731c0d8885ecc9642a4c5368202ef6644a5",
+      "window_us": 25250567,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 1000,
+          "grid": 671,
+          "locked": 992,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 995,
+          "completed": 995,
+          "requested": 995,
+          "generated": 995,
+          "mean_us": 10261.3
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24480,
+          "real": 979,
+          "generated": 976
+        }
+      }
+    },
+    {
+      "name": "UE",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "early",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f0e6f1f416d4be3ef9ec975dd2fd88e59033095a740d4659d7b88fb59b56e445",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25169847750,
+        "p95_ms": 26.26,
+        "p99_ms": 32.11,
+        "max_ms": 39.6
+      },
+      "trace_sha256_lf": "d7eb3d594dc8336fec0a60366f97a1416961ee7d4092fb153593deb659e5d604",
+      "window_us": 25264594,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 999,
+          "grid": 675,
+          "locked": 991,
+          "detail": 0,
+          "early": 999,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 977,
+          "completed": 977,
+          "requested": 977,
+          "generated": 977,
+          "mean_us": 10332.5
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24916,
+          "real": 996,
+          "generated": 993
+        }
+      }
+    },
+    {
+      "name": "UC",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "current",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "2cc808c68c229a45043833934bb7289a40fd018e575734585832b9c633755d23",
+      "ledger": {
+        "count": 1008,
+        "span_ns": 25159708220,
+        "p95_ms": 26.04,
+        "p99_ms": 33.66,
+        "max_ms": 49.87
+      },
+      "trace_sha256_lf": "c8b93bf901788548bd5bf5cfe72e4ab3f7ed78fb6b0bb68a3488f9a7fc036c21",
+      "window_us": 25255451,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 984,
+          "grid": 3,
+          "locked": 963,
+          "detail": 0,
+          "early": 984,
+          "current": 984,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 967,
+          "completed": 967,
+          "requested": 967,
+          "generated": 967,
+          "mean_us": 10080.1
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24911,
+          "real": 996,
+          "generated": 991
+        }
+      }
+    },
+    {
+      "name": "UP",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "parallel",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "40e6491151d404094cf4296a98bce2ffb4c0c810e7b36d3d851e86a3d8ba2bb6",
+      "ledger": {
+        "count": 1002,
+        "span_ns": 25134345927,
+        "p95_ms": 29.97,
+        "p99_ms": 37.01,
+        "max_ms": 43.09
+      },
+      "trace_sha256_lf": "fa91922b54a45f1f5c1f6f33b1771bd9cfedd73dcd8e107fffb032b4e1660092",
+      "window_us": 25260198,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 969,
+          "grid": 2,
+          "locked": 853,
+          "detail": 0,
+          "early": 969,
+          "current": 969,
+          "parallel": 969
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 961,
+          "completed": 961,
+          "requested": 961,
+          "generated": 961,
+          "mean_us": 10272.1
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24499,
+          "real": 960,
+          "generated": 938
+        }
+      }
+    },
+    {
+      "name": "OFF60",
+      "sr": "off",
+      "fg": "off",
+      "cap": 60,
+      "factor": 1,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f5feff2ab8d48178a466c37036d48f689b5bc2b8233b1b04d51618f9b034b76a",
+      "ledger": {
+        "count": 1003,
+        "span_ns": 25138240095,
+        "p95_ms": 28.23,
+        "p99_ms": 36.4,
+        "max_ms": 57.02
+      },
+      "trace_sha256_lf": "bf3f5a5a585a5006993bd532cd110e0d108afa1aff0265830f0b9dc3f8b6a62a",
+      "window_us": 25263347,
+      "samples": {}
+    },
+    {
+      "name": "PL60",
+      "sr": "lite",
+      "fg": "off",
+      "cap": 60,
+      "factor": 1,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "33f6b00b247492f3337d52ba00dc7a43c5b849be497057ccdf27661743973b29",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25153083324,
+        "p95_ms": 32.41,
+        "p99_ms": 34.45,
+        "max_ms": 42.33
+      },
+      "trace_sha256_lf": "9ff1c35ec50613b7f75c8bd1dab3cd98fa69fbc766490379453ad2a44443059d",
+      "window_us": 25269536,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 860,
+          "grid": 860,
+          "locked": 468,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        }
+      }
+    },
+    {
+      "name": "PS60",
+      "sr": "npu",
+      "fg": "off",
+      "cap": 60,
+      "factor": 1,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "0882308b30bd35e388d89bc45b8c976598a1fa03d3cee5351ba7eeb8cf9b1263",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25147794574,
+        "p95_ms": 26.3,
+        "p99_ms": 28.68,
+        "max_ms": 35.0
+      },
+      "trace_sha256_lf": "3ad7df9c476b593ac8121e810a6a98a08a1127dc5798e0dff907445a9ef238de",
+      "window_us": 25267799,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 979,
+          "grid": 827,
+          "locked": 925,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        }
+      }
+    },
+    {
+      "name": "H60",
+      "sr": "hybrid",
+      "fg": "off",
+      "cap": 60,
+      "factor": 1,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "c847cd5fd1b0deb5985dd4b858e2db0d2f912fe681f4a7e06d2b3c0a4630a563",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25142486240,
+        "p95_ms": 26.21,
+        "p99_ms": 28.32,
+        "max_ms": 34.22
+      },
+      "trace_sha256_lf": "e5670355fd697f4849463cce49f46d99f493cd16b5bfa6fa95020f7eac093254",
+      "window_us": 25263278,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 0,
+          "flags": 6,
+          "frames": 983,
+          "grid": 0,
+          "locked": 976,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        }
+      }
+    },
+    {
+      "name": "GO60",
+      "sr": "off",
+      "fg": "gpu",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "20c09ce1b14f1f05c9303f858e77b2c616631756dfdc7eaeb4e1905436162f00",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25153827803,
+        "p95_ms": 26.6,
+        "p99_ms": 30.39,
+        "max_ms": 39.68
+      },
+      "trace_sha256_lf": "7b4d758f8778fcea3a5298454e2c5fe504028559f58bf4839d201a1d31cf28c7",
+      "window_us": 25274125,
+      "samples": {
+        "output": {
+          "samples": 48,
+          "state": 0,
+          "elapsed_ms": 24417,
+          "real": 971,
+          "generated": 963
+        }
+      }
+    },
+    {
+      "name": "NO60",
+      "sr": "off",
+      "fg": "neuron",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "467560916b704310051dc00ba1d4b363a58a08faa03daefa56da74d219e45d4f",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25152475719,
+        "p95_ms": 26.93,
+        "p99_ms": 29.85,
+        "max_ms": 33.86
+      },
+      "trace_sha256_lf": "019a2cbd1575d047076537a79e44dca72e7e5ff4fb833a93e233ae3e2be954d9",
+      "window_us": 25276488,
+      "samples": {
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 999,
+          "completed": 999,
+          "requested": 999,
+          "generated": 999,
+          "mean_us": 8678.0,
+          "fit": {
+            "input": [
+              1440,
+              810
+            ],
+            "method": "pad",
+            "picture": [
+              1440,
+              810
+            ]
+          }
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24679,
+          "real": 987,
+          "generated": 987
+        }
+      }
+    },
+    {
+      "name": "G30",
+      "sr": "lite",
+      "fg": "gpu",
+      "cap": 30,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "5d18c7bb07662eac05a57ef32f14b45021c5b89ad3c12b1d9e3ffc54d49bf544",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25200554574,
+        "p95_ms": 33.93,
+        "p99_ms": 34.24,
+        "max_ms": 34.95
+      },
+      "trace_sha256_lf": "370f463a2b75b4c588f7507b6718a02bf09a5f500aed6b412bd92357f66be4f5",
+      "window_us": 25272017,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 738,
+          "grid": 738,
+          "locked": 738,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 49,
+          "state": 0,
+          "elapsed_ms": 25000,
+          "real": 750,
+          "generated": 1500
+        }
+      }
+    },
+    {
+      "name": "PG30",
+      "sr": "npu",
+      "fg": "gpu",
+      "cap": 30,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "051afd5fef4071be72c7947b05e6f5e421331b0f52d9337a8ed5dee7b8b60159",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25201629574,
+        "p95_ms": 34.06,
+        "p99_ms": 34.61,
+        "max_ms": 35.97
+      },
+      "trace_sha256_lf": "2ec8773a124bd0b245d152c34e5cffc43a66c6e27b2c1bf372b2ff12498190bf",
+      "window_us": 25276934,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 738,
+          "grid": 738,
+          "locked": 738,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 49,
+          "state": 0,
+          "elapsed_ms": 25066,
+          "real": 752,
+          "generated": 1504
+        }
+      }
+    },
+    {
+      "name": "L30",
+      "sr": "lite",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "fd15e8b15704b5c84d35bd83c76f9cdbc85bce8e9b26c2d253d24440bf140fce",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25202349678,
+        "p95_ms": 33.99,
+        "p99_ms": 34.29,
+        "max_ms": 36.69
+      },
+      "trace_sha256_lf": "000e94fb33a9b3fa751768857ee49a06c555f8d23abf5598c49227afcddfa373",
+      "window_us": 25282796,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 737,
+          "grid": 737,
+          "locked": 737,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 743,
+          "completed": 743,
+          "requested": 2229,
+          "generated": 2229,
+          "mean_us": 14538.7
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25063,
+          "real": 752,
+          "generated": 2256
+        }
+      }
+    },
+    {
+      "name": "NO30",
+      "sr": "off",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "52090bb0a766c43c60c7b67c35797c1e3745f24f3ca8527d2eb9ae126e0c5405",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25203208897,
+        "p95_ms": 34.04,
+        "p99_ms": 34.59,
+        "max_ms": 34.84
+      },
+      "trace_sha256_lf": "a98c64ad63066f78400e21cc1ae5518cd5350a4ad48a02db105c98adfcc834e9",
+      "window_us": 25288671,
+      "samples": {
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 752,
+          "completed": 752,
+          "requested": 2256,
+          "generated": 2256,
+          "mean_us": 12971.5,
+          "fit": {
+            "input": [
+              1440,
+              810
+            ],
+            "method": "pad",
+            "picture": [
+              1440,
+              810
+            ]
+          }
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25099,
+          "real": 753,
+          "generated": 2259
+        }
+      }
+    },
+    {
+      "name": "GO30",
+      "sr": "off",
+      "fg": "gpu",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "ddced48417899ebab1f7ac07a90ce0844a6ba03cda6f19c3968f64421be31378",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25201385563,
+        "p95_ms": 33.99,
+        "p99_ms": 34.36,
+        "max_ms": 34.98
+      },
+      "trace_sha256_lf": "5ebb1cadb8c9089f3639b11091ac9201d5483a756386d7e97db9c54543bc380a",
+      "window_us": 25283390,
+      "samples": {
+        "output": {
+          "samples": 48,
+          "state": 0,
+          "elapsed_ms": 24599,
+          "real": 738,
+          "generated": 2190
+        }
+      }
+    },
+    {
+      "name": "L40",
+      "sr": "lite",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "58931f7bc15f112dabac03ea001f83b931d2a9831650c9946e4240b5fde63b87",
+      "ledger": {
+        "count": 980,
+        "span_ns": 25170175303,
+        "p95_ms": 28.74,
+        "p99_ms": 32.7,
+        "max_ms": 71.54
+      },
+      "trace_sha256_lf": "4e91a977c23b3ef10e330bc357d271ad3caba62c2ccde90d8f8c18709271b220",
+      "window_us": 25295817,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 906,
+          "grid": 906,
+          "locked": 586,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 914,
+          "completed": 914,
+          "requested": 1828,
+          "generated": 1828,
+          "mean_us": 12245.3
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24748,
+          "real": 918,
+          "generated": 1828
+        }
+      }
+    },
+    {
+      "name": "launch",
+      "sr": "lite",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": true,
+      "config_sha256_lf": "715bbc408776552720435ce26c030e53c45b7f67e20e8db1a2a184657eee68d8",
+      "ledger": {
+        "count": 975,
+        "span_ns": 25138935147,
+        "p95_ms": 29.32,
+        "p99_ms": 31.82,
+        "max_ms": 64.33
+      },
+      "trace_sha256_lf": "c12a8162eb99de02f3afe9af8f91b951f4af090ebe5ff8acc55dff6c40c89f78",
+      "window_us": 25316846,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 889,
+          "grid": 889,
+          "locked": 589,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 918,
+          "completed": 918,
+          "requested": 1836,
+          "generated": 1836,
+          "mean_us": 12214.8
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24805,
+          "real": 922,
+          "generated": 1833
+        }
+      }
+    },
+    {
+      "name": "L",
+      "sr": "lite",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "58931f7bc15f112dabac03ea001f83b931d2a9831650c9946e4240b5fde63b87",
+      "ledger": {
+        "count": 976,
+        "span_ns": 25163377855,
+        "p95_ms": 29.86,
+        "p99_ms": 35.28,
+        "max_ms": 63.12
+      },
+      "trace_sha256_lf": "cc56568b9858f27001cb26cc8a21f7174880429eb359914a049c0df854f952ad",
+      "window_us": 25310559,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 921,
+          "grid": 921,
+          "locked": 612,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 932,
+          "completed": 932,
+          "requested": 1864,
+          "generated": 1864,
+          "mean_us": 12354.4
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24691,
+          "real": 915,
+          "generated": 1827
+        }
+      }
+    },
+    {
+      "name": "LL",
+      "sr": "lite",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "fd15e8b15704b5c84d35bd83c76f9cdbc85bce8e9b26c2d253d24440bf140fce",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25202539365,
+        "p95_ms": 33.96,
+        "p99_ms": 34.39,
+        "max_ms": 35.13
+      },
+      "trace_sha256_lf": "bfec633cf5eba0b1f76b6dc43a7850b67ddf127b7a5f204484b71980d297918d",
+      "window_us": 25304935,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 736,
+          "grid": 736,
+          "locked": 736,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 754,
+          "completed": 754,
+          "requested": 2262,
+          "generated": 2262,
+          "mean_us": 14628.1
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25104,
+          "real": 753,
+          "generated": 2259
+        }
+      }
+    },
+    {
+      "name": "Q",
+      "sr": "lite",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 25000,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "8ac74189e40efb616f02e716432faeb3570823ac1c0fe3605619af3ccd021b48",
+      "ledger": {
+        "count": 976,
+        "span_ns": 25165532751,
+        "p95_ms": 29.68,
+        "p99_ms": 34.72,
+        "max_ms": 65.61
+      },
+      "trace_sha256_lf": "10a0bf7f7f4fb25d7228e4ce96c0455bd7f00154d574467146d4fd1c275f0eb1",
+      "window_us": 25328237,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 885,
+          "grid": 885,
+          "locked": 623,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 925,
+          "completed": 925,
+          "requested": 1850,
+          "generated": 1850,
+          "mean_us": 12000.6
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24816,
+          "real": 930,
+          "generated": 1848
+        }
+      }
+    },
+    {
+      "name": "LG",
+      "sr": "lite",
+      "fg": "gpu",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "0e9f138d425835622c9c33e07cb076ebfafb25d7a80dff79097f7f6b3c8142a9",
+      "ledger": {
+        "count": 998,
+        "span_ns": 25167184157,
+        "p95_ms": 32.42,
+        "p99_ms": 35.29,
+        "max_ms": 39.45
+      },
+      "trace_sha256_lf": "a0fe23d4d8acb8f06b24ba7f4155199148b1e5aadfaa316b8178f08440ce0761",
+      "window_us": 25306688,
+      "samples": {
+        "sr": {
+          "samples": 47,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 477,
+          "grid": 477,
+          "locked": 0,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 47,
+          "state": 0,
+          "elapsed_ms": 24941,
+          "real": 483,
+          "generated": 915
+        }
+      }
+    },
+    {
+      "name": "L2",
+      "sr": "lite",
+      "fg": "gpu",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 25000,
+      "queue_next": 2,
+      "feedback": false,
+      "config_sha256_lf": "6a59fa6aad44cf975b0924ebbb8cdce17cc811edc7f1c5e864413d63f927f598",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25150443740,
+        "p95_ms": 40.01,
+        "p99_ms": 48.01,
+        "max_ms": 61.38
+      },
+      "trace_sha256_lf": "78b821dc82d11378e2582d000587fc6eb0f39bb47e340a35e6bc67c94b33f42d",
+      "window_us": 25305527,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 664,
+          "grid": 664,
+          "locked": 72,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 48,
+          "state": 0,
+          "elapsed_ms": 24820,
+          "real": 654,
+          "generated": 650
+        }
+      }
+    },
+    {
+      "name": "L4",
+      "sr": "lite",
+      "fg": "gpu",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f2747e53c5a0b7ae614105910812909c8a0ee4cab05109bc7b7a4709c7b461c7",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25205956032,
+        "p95_ms": 34.05,
+        "p99_ms": 34.46,
+        "max_ms": 35.11
+      },
+      "trace_sha256_lf": "fbe275ab2b26d4c0ae81a90c786f5058f74311831262db9c335b615361d94156",
+      "window_us": 25312285,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 726,
+          "grid": 726,
+          "locked": 688,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 48,
+          "state": 0,
+          "elapsed_ms": 24574,
+          "real": 726,
+          "generated": 1958
+        }
+      }
+    },
+    {
+      "name": "F",
+      "sr": "full",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "eb6bd3ed3f0bcc46ff29419e83cc19166f61350abe552b8904530629b454b6f5",
+      "ledger": {
+        "count": 917,
+        "span_ns": 25156416449,
+        "p95_ms": 31.38,
+        "p99_ms": 35.29,
+        "max_ms": 69.38
+      },
+      "trace_sha256_lf": "c8081ddd5845ad2690dd53db6114e5fff8fdf3ad06df857746ebfa984bd9706f",
+      "window_us": 25324652,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 2,
+          "flags": 7,
+          "frames": 781,
+          "grid": 781,
+          "locked": 130,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 802,
+          "completed": 802,
+          "requested": 1604,
+          "generated": 1604,
+          "mean_us": 12283.8
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24901,
+          "real": 807,
+          "generated": 1611
+        }
+      }
+    },
+    {
+      "name": "FG",
+      "sr": "full",
+      "fg": "gpu",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "4e455b68fb7e4f46eea9efcd259f2da719ea259a8532a0a214d2fcae0ae01480",
+      "ledger": {
+        "count": 980,
+        "span_ns": 25151208688,
+        "p95_ms": 35.09,
+        "p99_ms": 37.1,
+        "max_ms": 43.12
+      },
+      "trace_sha256_lf": "d1f35c2f4619892a737adc4270fa2409dda42cece1f656c6a8599e8afcd7a46d",
+      "window_us": 25318600,
+      "samples": {
+        "sr": {
+          "samples": 47,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 2,
+          "flags": 7,
+          "frames": 414,
+          "grid": 414,
+          "locked": 0,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 47,
+          "state": 0,
+          "elapsed_ms": 24970,
+          "real": 417,
+          "generated": 829
+        }
+      }
+    },
+    {
+      "name": "H",
+      "sr": "hybrid",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "2201d947aabd37aa53d39ad88f3ef565deeaeb0f6a978106fe2f2e724f85f705",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25160043116,
+        "p95_ms": 25.87,
+        "p99_ms": 26.76,
+        "max_ms": 32.33
+      },
+      "trace_sha256_lf": "31f4b821d451cd4726995cb4cad663bb2fe39071ee8797639456d10af2d1d5bc",
+      "window_us": 25349779,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 0,
+          "flags": 6,
+          "frames": 962,
+          "grid": 0,
+          "locked": 805,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 997,
+          "completed": 997,
+          "requested": 1994,
+          "generated": 1994,
+          "mean_us": 12108.5
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25014,
+          "real": 999,
+          "generated": 1994
+        }
+      }
+    },
+    {
+      "name": "HG",
+      "sr": "hybrid",
+      "fg": "gpu",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "440b188be9be67cf31a287c89df4dd67de82a3e9efcf85901b446db19d9178e2",
+      "ledger": {
+        "count": 999,
+        "span_ns": 25188286918,
+        "p95_ms": 29.54,
+        "p99_ms": 37.28,
+        "max_ms": 63.72
+      },
+      "trace_sha256_lf": "dc12eefbc9828e4ad7e1de19fbdb01a853b7dca3ca24d2b8394af221cc3a651e",
+      "window_us": 25352458,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 0,
+          "flags": 6,
+          "frames": 691,
+          "grid": 0,
+          "locked": 128,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 48,
+          "state": 0,
+          "elapsed_ms": 24821,
+          "real": 687,
+          "generated": 1136
+        }
+      }
+    },
+    {
+      "name": "PS",
+      "sr": "npu",
+      "fg": "off",
+      "cap": 40,
+      "factor": 1,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "ea13f13e54d63c493e30c80a30e1ced627306368f4cf5508ed9de8378e359d3d",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25152505459,
+        "p95_ms": 25.7,
+        "p99_ms": 26.32,
+        "max_ms": 30.22
+      },
+      "trace_sha256_lf": "c8b4f5bf370c2a82e2436a807c2d98e50d7df5392a941f4c441aa6d5c7214352",
+      "window_us": 25328793,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 1004,
+          "grid": 1003,
+          "locked": 996,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        }
+      }
+    },
+    {
+      "name": "PL",
+      "sr": "lite",
+      "fg": "off",
+      "cap": 40,
+      "factor": 1,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "1eb748d5a42709caa387f06a0a64bc8fd3ed84a637a99eaf957cc2a5fd31fb0b",
+      "ledger": {
+        "count": 1005,
+        "span_ns": 25152375615,
+        "p95_ms": 26.92,
+        "p99_ms": 31.38,
+        "max_ms": 42.34
+      },
+      "trace_sha256_lf": "cfed90be0a1c3662c53ca20bb7389ae5a4089dbdc3c13e4b3a77d06c96c3dc98",
+      "window_us": 25325227,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 1,
+          "flags": 7,
+          "frames": 955,
+          "grid": 955,
+          "locked": 768,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        }
+      }
+    },
+    {
+      "name": "PG",
+      "sr": "npu",
+      "fg": "gpu",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "9bac4b8481c524ec870c204c86e3a72d0928eea7dd4b0b3ae598f99779865134",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25166462022,
+        "p95_ms": 28.83,
+        "p99_ms": 32.71,
+        "max_ms": 39.53
+      },
+      "trace_sha256_lf": "c7e32bbd7c39ed5b2646a8bb7853b219c4958924c0ea734c364ceb8f5f465aeb",
+      "window_us": 25337611,
+      "samples": {
+        "sr": {
+          "samples": 48,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 667,
+          "grid": 95,
+          "locked": 64,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 48,
+          "state": 0,
+          "elapsed_ms": 24812,
+          "real": 676,
+          "generated": 1103
+        }
+      }
+    },
+    {
+      "name": "PG4",
+      "sr": "npu",
+      "fg": "gpu",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "c5c2f623832328b3bf57b14ac207f524c77c4d6bd257b77a3e42a15321100d55",
+      "ledger": {
+        "count": 758,
+        "span_ns": 25238525147,
+        "p95_ms": 34.07,
+        "p99_ms": 34.62,
+        "max_ms": 36.44
+      },
+      "trace_sha256_lf": "44241ffca853270e61b7531bdaadd9d9bc871f6275102d876aed6933f4f96472",
+      "window_us": 25365075,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 732,
+          "grid": 714,
+          "locked": 696,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 49,
+          "state": 0,
+          "elapsed_ms": 24971,
+          "real": 744,
+          "generated": 2120
+        }
+      }
+    },
+    {
+      "name": "PG2",
+      "sr": "npu",
+      "fg": "gpu",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "0dee12df1d7a82897a313336a8e80a7212394decd244b79c3fe3323fa4ec4901",
+      "ledger": {
+        "count": 1006,
+        "span_ns": 25158831345,
+        "p95_ms": 37.11,
+        "p99_ms": 42.11,
+        "max_ms": 49.12
+      },
+      "trace_sha256_lf": "e2de167dd2f63a8ee24ae687a28ef9e72cf332ca8a2ef02c69d4ae747bfb449c",
+      "window_us": 25342194,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 872,
+          "grid": 352,
+          "locked": 460,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "output": {
+          "samples": 48,
+          "state": 0,
+          "elapsed_ms": 24575,
+          "real": 869,
+          "generated": 869
+        }
+      }
+    },
+    {
+      "name": "N",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f2c3447ee91b5033107cfed0fd0728f302fa29f58e5d3806444b6f010257d1dd",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25156868845,
+        "p95_ms": 26.09,
+        "p99_ms": 29.03,
+        "max_ms": 33.09
+      },
+      "trace_sha256_lf": "0a8e86fdfabb5257514a82b655ba697c6ff3f23635ac6fe2823bfa3c1d123bad",
+      "window_us": 25384567,
+      "samples": {
+        "sr": {
+          "samples": 50,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 990,
+          "grid": 631,
+          "locked": 925,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 952,
+          "completed": 952,
+          "requested": 1904,
+          "generated": 1904,
+          "mean_us": 12199.6
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24565,
+          "real": 982,
+          "generated": 1895
+        }
+      }
+    },
+    {
+      "name": "N4",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 30,
+      "factor": 4,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "391f427738ba076133d8a394c0d4c0bb71371e0f9eee838243587342eaccf51b",
+      "ledger": {
+        "count": 757,
+        "span_ns": 25238788845,
+        "p95_ms": 34.26,
+        "p99_ms": 41.92,
+        "max_ms": 67.47
+      },
+      "trace_sha256_lf": "cd0499a109f9e25a9ce4878e059870923817302700c77733ef5c31021b116ddc",
+      "window_us": 25364001,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 738,
+          "grid": 736,
+          "locked": 730,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 751,
+          "completed": 751,
+          "requested": 2253,
+          "generated": 2253,
+          "mean_us": 14069.5
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24667,
+          "real": 739,
+          "generated": 2207
+        }
+      }
+    },
+    {
+      "name": "N2",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 60,
+      "factor": 2,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "1e20a55513267079b05ae144553a157a8279a410235417ff0314d3ddc58dcef1",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25173119990,
+        "p95_ms": 28.9,
+        "p99_ms": 33.62,
+        "max_ms": 43.7
+      },
+      "trace_sha256_lf": "0ec98bccfd985553fddc47db05e7e73eeed7241d462f91fc9939e4f9bd9baf44",
+      "window_us": 25353074,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 972,
+          "grid": 856,
+          "locked": 875,
+          "detail": 0,
+          "early": 0,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 965,
+          "completed": 965,
+          "requested": 965,
+          "generated": 965,
+          "mean_us": 10238.4
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 24953,
+          "real": 997,
+          "generated": 959
+        }
+      }
+    },
+    {
+      "name": "NC",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "current",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "cad9b1aab619e4ec3842ee88e61a30acd72f7c4cc7aa1aee564296e00374e952",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25162619365,
+        "p95_ms": 27.06,
+        "p99_ms": 31.07,
+        "max_ms": 36.56
+      },
+      "trace_sha256_lf": "3fbaeab6d8d3f04adc9d7120649456fa8412adaf226a1d1483d4559a34e3f8bf",
+      "window_us": 25363569,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 981,
+          "grid": 0,
+          "locked": 909,
+          "detail": 0,
+          "early": 981,
+          "current": 981,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 49,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 969,
+          "completed": 969,
+          "requested": 1938,
+          "generated": 1938,
+          "mean_us": 12083.5
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24562,
+          "real": 982,
+          "generated": 1916
+        }
+      }
+    },
+    {
+      "name": "NE",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "early",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "4f96c74b2fac20d5f3853e1a7878d9d83f9c9348e1489ea6c3117619fbc7a597",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25163172022,
+        "p95_ms": 26.11,
+        "p99_ms": 31.4,
+        "max_ms": 45.92
+      },
+      "trace_sha256_lf": "c6eef7a7694b393475065f9d1a8af7c9de975298b2ba2ea0121ccd710996f5e4",
+      "window_us": 25378723,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 981,
+          "grid": 614,
+          "locked": 918,
+          "detail": 0,
+          "early": 978,
+          "current": 0,
+          "parallel": 0
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 959,
+          "completed": 959,
+          "requested": 1918,
+          "generated": 1918,
+          "mean_us": 12081.4
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25016,
+          "real": 999,
+          "generated": 1925
+        }
+      }
+    },
+    {
+      "name": "NP",
+      "sr": "npu",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "parallel",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "f49a971685c4ba26e639212dce1ca293bf9f256f43714e547f5d9a5a12cc346c",
+      "ledger": {
+        "count": 1004,
+        "span_ns": 25155037803,
+        "p95_ms": 28.53,
+        "p99_ms": 36.58,
+        "max_ms": 45.58
+      },
+      "trace_sha256_lf": "18141ae282a9f45356836a45d0ecfa16eb26855e2853d003520752f2745c5caf",
+      "window_us": 25381428,
+      "samples": {
+        "sr": {
+          "samples": 49,
+          "size": [
+            1440,
+            810,
+            1920,
+            1080
+          ],
+          "grid_route": 3,
+          "flags": 7,
+          "frames": 887,
+          "grid": 10,
+          "locked": 388,
+          "detail": 0,
+          "early": 887,
+          "current": 887,
+          "parallel": 885
+        },
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 782,
+          "completed": 782,
+          "requested": 1564,
+          "generated": 1564,
+          "mean_us": 12382.6
+        },
+        "output": {
+          "samples": 49,
+          "state": 2,
+          "elapsed_ms": 25038,
+          "real": 987,
+          "generated": 1557
+        }
+      }
+    },
+    {
+      "name": "GO",
+      "sr": "off",
+      "fg": "gpu",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "cc9b7648ef0f274506f9e9ade51ef549db743dbc1743de7c9672962b9155032c",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25152947386,
+        "p95_ms": 25.76,
+        "p99_ms": 26.39,
+        "max_ms": 41.78
+      },
+      "trace_sha256_lf": "33b1fdfd29f7fa345bc60a569226372227a3bd3fecd0d3d253d4dcc506e2c628",
+      "window_us": 25371891,
+      "samples": {
+        "output": {
+          "samples": 49,
+          "state": 0,
+          "elapsed_ms": 25032,
+          "real": 953,
+          "generated": 1765
+        }
+      }
+    },
+    {
+      "name": "NO",
+      "sr": "off",
+      "fg": "neuron",
+      "cap": 40,
+      "factor": 3,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "d9484f8e9fa35014737a6b27e3f8c935b17099e6fa865a235c48b70c8a821c7e",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25156026501,
+        "p95_ms": 25.85,
+        "p99_ms": 28.78,
+        "max_ms": 35.54
+      },
+      "trace_sha256_lf": "d6956f012b19072ce869634ea69699dd7828e2044b38f651785a42da47fac2b2",
+      "window_us": 25376113,
+      "samples": {
+        "neuron": {
+          "samples": 48,
+          "height": 1080,
+          "mode": 70,
+          "jobs": 981,
+          "completed": 981,
+          "requested": 1962,
+          "generated": 1962,
+          "mean_us": 11466.4,
+          "fit": {
+            "input": [
+              1440,
+              810
+            ],
+            "method": "pad",
+            "picture": [
+              1440,
+              810
+            ]
+          }
+        },
+        "output": {
+          "samples": 48,
+          "state": 2,
+          "elapsed_ms": 24481,
+          "real": 980,
+          "generated": 1960
+        }
+      }
+    },
+    {
+      "name": "OFF",
+      "sr": "off",
+      "fg": "off",
+      "cap": 40,
+      "factor": 1,
+      "schedule": "normal",
+      "queue_us": 0,
+      "queue_next": 0,
+      "feedback": false,
+      "config_sha256_lf": "875bd5eb7f4afa40e4df8c9aedf97b743567eadd7cfa75c3298bf185c3750e2c",
+      "ledger": {
+        "count": 1007,
+        "span_ns": 25155754313,
+        "p95_ms": 25.7,
+        "p99_ms": 26.09,
+        "max_ms": 26.99
+      },
+      "trace_sha256_lf": "e638f8385ac1b7a289c867306e08eb1a0a228bcfe6d297f662b460914bd8f207",
+      "window_us": 25364972,
+      "samples": {}
+    }
+  ]
+}

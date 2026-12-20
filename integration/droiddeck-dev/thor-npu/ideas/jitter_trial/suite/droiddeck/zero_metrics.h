@@ -81,26 +81,33 @@ static inline void zero_live_sr(unsigned iw, unsigned ih, unsigned ow, unsigned 
  *
  *     H1 <CLOCK_BOOTTIME ms> <hold> <verdict> <low> <game>
  *
- * hold is every JSR_HOLD_* bit (jitter_verify.h) of the frames since the half
- * second began, 0 when none was held. verdict and low are the verdicts of the
- * two draw classes (JSR_VERIFY_*), game the process they belong to, 0 for none.
+ * Normal holds collect JSR_HOLD_* bits for one game over half a second.
+ * The two draw classes have separate verdicts. Before frame identity is
+ * established, report the ledger producer and code 64 alone. Old readers
+ * ignore this code. Never attach a previous game's verdict to it.
  * Called once a frame that is new to the resolve. Written when a bit, a verdict
  * or the process is new, at most once in 100 ms, and at the end of each half
  * second, so that the reader's age limit holds while frames arrive. */
+enum { ZERO_HOLD_UNMATCHED = 64 };
 static inline void zero_live_hold(unsigned hold, unsigned verdict, unsigned low, unsigned game) {
     static uint64_t from, last, wrote;
-    static unsigned bits, sent[4];
+    static unsigned owner, bits, sent[4];
     static int any;
     const uint64_t now = zero_live_ms();
     if (!now) return;
-    if (!any || now < last || now - last > 1500u) {
-        any = 0;
-        bits = 0;
-        from = now;
+    const int unmatched = hold == ZERO_HOLD_UNMATCHED;
+    if (unmatched) {
+        if (!game) return;
+        verdict = low = 0;
     }
+    if (!any || now < last || now - last > 1500u) any = 0;
+    if (!any) from = now;
+    if (!any || owner != game || unmatched != (bits == ZERO_HOLD_UNMATCHED)) bits = 0;
+    owner = game;
     last = now;
-    bits |= hold & 63u;
-    const int news = !any || (bits & ~sent[0]) || verdict != sent[1] || low != sent[2] || game != sent[3];
+    bits |= unmatched ? ZERO_HOLD_UNMATCHED : hold & 63u;
+    const int news = !any || (bits & ~sent[0]) || unmatched != (sent[0] == ZERO_HOLD_UNMATCHED) ||
+                     verdict != sent[1] || low != sent[2] || game != sent[3];
     const int end = now - from >= 500u;
     if (!end && !(news && (!any || now - wrote >= 100u))) return;
     char msg[96];

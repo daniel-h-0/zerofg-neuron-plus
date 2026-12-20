@@ -73,10 +73,19 @@ and Neuron+ batches, whose start times are unknown. It keeps a compositor
 batch only if its whole interval fits. Duplicate polls count once.
 
 The result separates SR corrections and temporal lock (S2/S3), worker
-jobs (N2/N3) and compositor submissions (P2). N3 also records the frame
+jobs (N2/N3) and compositor groups (P2). N3 records the actual frame
 size, fit method and picture rectangle. A saved setting alone cannot
-establish that a frame was fitted. Omit `--counters` for a
-[Pathogenic display trace](../PATHOGENIC.md).
+establish that a frame was fitted.
+
+Current P2 adds a group after submission of the real frame and all
+surviving extras. The [Skyrim runs](../SKYRIM.md#method-and-evidence)
+used an earlier counter that could record slots before the real frame
+was submitted. Check the source revision when comparing logs. Neither
+counter measures presentation on the panel.
+
+Omit `--counters` for a
+[Pathogenic display trace](../PATHOGENIC.md). For comparisons based on
+source and compositor counters, see [Skyrim](../SKYRIM.md).
 
 ## Historical builds
 

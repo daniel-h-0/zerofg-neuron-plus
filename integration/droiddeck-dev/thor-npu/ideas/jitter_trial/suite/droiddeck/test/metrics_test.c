@@ -183,6 +183,26 @@ int main(void) {
     zero_live_output(2, 0);
     expect("output.live", "P2 23500 2 500 1 0");
 
+    /* A producer may be waiting before the verifier binds its first frame.
+     * Throttled updates must not combine two producers or two hold kinds. */
+    tick = 24000;
+    zero_live_hold(4, 1, 1, 44);
+    expect("hold.live", "H1 24000 4 1 1 44");
+    tick += 50;
+    zero_live_hold(8, 2, 0, 45);
+    tick += 50;
+    zero_live_hold(2, 0, 0, 46);
+    expect("hold.live", "H1 24100 2 0 0 46");
+    tick += 100;
+    zero_live_hold(ZERO_HOLD_UNMATCHED, 2, 1, 46);
+    expect("hold.live", "H1 24200 64 0 0 46");
+    tick += 100;
+    zero_live_hold(0, 0, 0, 46);
+    expect("hold.live", "H1 24300 0 0 0 46");
+    tick += 100;
+    zero_live_hold(ZERO_HOLD_UNMATCHED, 0, 0, 0);
+    expect("hold.live", "H1 24300 0 0 0 46");
+
     puts("PASS Zero live counters, expiry, configuration changes and private publication");
     return 0;
 }

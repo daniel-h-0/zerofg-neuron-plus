@@ -71,6 +71,8 @@ internal data class ZeroLive(
             const val SKIP = 8
             const val NOPROBE = 16
             const val SCREEN = 32
+            /** Separate from the verifier bits. No verdict exists for an unmatched tag. */
+            const val UNMATCHED = 64
         }
     }
     /** [state] and [hold] explain missing frames. They are not frames. */
@@ -164,7 +166,8 @@ internal data class ZeroLive(
 
         fun hold(raw: String?, now: Long, since: Long = 0L, producer: Int = 0): Hold? {
             val f = fields(raw, "H1", 4, now, since) ?: return null
-            if (f[0] !in 0..63 || f[1] !in 0..2 || f[2] !in 0..1) return null
+            if (f[0] !in 0..Hold.UNMATCHED || f[1] !in 0..2 || f[2] !in 0..1) return null
+            if (f[0] == Hold.UNMATCHED && (f[1] != 0 || f[2] != 0 || f[3] == 0)) return null
             return Hold(f[0], f[1], f[2], f[3] != 0 && f[3] == producer, f.at)
         }
 

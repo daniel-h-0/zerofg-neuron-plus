@@ -180,29 +180,31 @@ for profile in lines4 lines; do
 done
 ```
 
-Use [ZeroSR `d473feb`](https://github.com/daniel-h-0/ZeroSR/commit/d473febe9139ca4156a101262d797084504da3d5) or later for the
-[visibility tests](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#checking-more-than-one-silhouette).
-Use a fresh shader build. Run the 31-clip comparison first. Bridge and
-Checked must beat independent Lines 4 on exposed pixels, covered pixels
-and whole moving frames. Covered pixels must also beat spatial reconstruction.
-The moving sign is a separate replay.
+Use [current ZeroSR](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#checking-more-than-one-silhouette)
+and rebuild the shaders with the executable. The moving sign above uses
+a separate fixture. For generated clips, run
 
 ```bash
 check_zero_visibility() {
     python3 -I "$SR/vulkan/check_visibility.py" "$out/pub/new/test" \
         "$SR/build/zsr" "$SR/build/shaders" "$@"
 }
-check_zero_visibility --color --stress --variants --check --temporal
-check_zero_visibility --color --stress --variants --transfer --temporal
+check_zero_visibility --color --stress --variants --transfer --transitions --check
+check_zero_visibility --emblem --saturation --temporal --check
 check_zero_visibility --sampling --detail --temporal
+check_zero_visibility --hard --temporal
 ```
 
-The second and third commands report wider comparisons. Adding
-`--check` exposes known losses on gray triangles and a soft rolling
-triangle. Temporal columns measure changes in RGB error between warm
-frames and are outside that assertion. On the [50-clip Thor replay](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#thor-coverage-on-fifty-clips)
-both profiles improved whole-frame spatial error in 49 cases and exposed
-temporal error in 26. Shared motion remains experimental.
+With `--check`, Bridge and Checked must beat independent Lines 4 in
+RGB error on newly exposed pixels, newly covered pixels and whole moving
+frames. They must also beat spatial on covered pixels. `--transitions`
+adds a check on mean temporal error across seven clips. The last two commands
+report Detail and 48 harder cases. The `hard-whole` rows use unrounded
+sums of squared errors. Both profiles still lose on some of these clips.
+
+See [shared motion results](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#shared-motion-results)
+for the remaining losses. The [earlier Thor replay](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-coverage-on-fifty-clips)
+used a different shader revision. Shared motion remains experimental.
 
 The original, unarmed and armed producers gave identical pictures in all 30 cases at 720p and 11 unsupported cases at 1080p. Both consumers reset history on the cut and rejected stale pairs.
 
@@ -221,6 +223,6 @@ The moving-sign replay checks that shared motion beats spatial reconstruction on
 
 The original Bridge fails the exposed-pixel check. Omit `--check-visibility` to measure older builds. These synthetic replays leave FastRPC latency, overlap and image quality in games open.
 
-The [first Thor comparison](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#thor-shared-motion-results-20-december-2026) used motion from the 720p mode 70 worker. The [foreground search](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#thor-follow-up-with-foreground-search) improved exposed pixels on all six clips against independent Lines 4.
+The [first Thor comparison](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-shared-motion-results-20-december-2026) used motion from the 720p mode 70 worker. The [foreground search](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-follow-up-with-foreground-search) improved exposed pixels on all six clips against independent Lines 4.
 
-In the [diagonal coverage replay](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#thor-diagonal-coverage-replay-20-december-2026) on Adreno 740 with DD-Turnip 1.7.0, the sign used captured DSP motion and the five other clips used host records. Bridge beat independent Lines 4 on exposed pixels, covered pixels and whole moving frames in all six clips. Median GPU time on the sign rose from 18.455 to 18.555 ms. Checked still trailed on three clips. Keep shared motion experimental. The worker record format is unchanged.
+In the [diagonal coverage replay](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-diagonal-coverage-replay-20-december-2026) on Adreno 740 with DD-Turnip 1.7.0, the sign used captured DSP motion and the five other clips used host records. Bridge beat independent Lines 4 on exposed pixels, covered pixels and whole moving frames in all six clips. Median GPU time on the sign rose from 18.455 to 18.555 ms. Checked still trailed on three clips. Keep shared motion experimental. The worker record format is unchanged.

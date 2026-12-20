@@ -1578,6 +1578,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     uint32_t pid = 0, game_pid = 0, applied_draws = 0;
     float jx = 0.0f, jy = 0.0f;
     int was_active = g_jsr_history.count != 0;
+#ifdef DD_ZERO_PRIVATE
+    uint32_t unmatched_game = 0;
+#endif
     const int tagged = have_shm && (shm.pad1 & JITTER_IMAGES_PRESENT) &&
         (shm.flags & JITTER_SHM_FLAG_FEEDBACK) && (shm.flags & JITTER_SHM_FLAG_ACTIVE) &&
         !g_jsr_cfg.phase_lag && g_jsr_cfg.grid_mode == JSR_GRID_LITE &&
@@ -1593,6 +1596,11 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
             ? jsr_identify(&g_jsr_identity, &g_jsr_source, &shm, now, &use_f)
             : JSR_LATEST;
         const struct jitter_shm_slot *sl = &shm.slots[use_f % JITTER_SHM_RING];
+#ifdef DD_ZERO_PRIVATE
+        /* A refused tag has no verified game or phase. Report the waiting
+         * producer separately without binding it or issuing a receipt. */
+        if (tagged && match == JSR_NO_MATCH) unmatched_game = shm.game_pid;
+#endif
         if (match != JSR_NO_MATCH)
             step = jsr_source_sequence(&g_jsr_history, &shm, use_f, now, tagged ? &g_jsr_identity : NULL);
         if (step == JSR_REPEAT && scene != g_jsr_last_scene) step = JSR_INACTIVE;
@@ -2014,8 +2022,12 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         }
         /* Why this frame was held, for the one line the app shows when the
          * temporal resolve is not running (hold.live, zero_metrics.h). */
-        const struct jsr_hold_state held = jsr_verify_state(&g_verify, hold);
-        zero_live_hold(held.hold, held.verdict, held.low, held.game);
+        if (unmatched_game) {
+            zero_live_hold(ZERO_HOLD_UNMATCHED, 0, 0, unmatched_game);
+        } else {
+            const struct jsr_hold_state held = jsr_verify_state(&g_verify, hold);
+            zero_live_hold(held.hold, held.verdict, held.low, held.game);
+        }
     }
 #endif
     if (cmd == g_jsr_submit.command && locked && have_shm &&

@@ -1,8 +1,7 @@
-# Integrated pacing (O78 and V82)
+# Matching delayed frames and measuring pacing
 
-See the [Skyrim measurements and tradeoffs](droiddeck/README.md). The scorer
-was checked against all 37 recorded windows (43,625 groups). The 9 ms setting
-is the Adaptive policy. Pacing defaults to Off.
+For setup see [Frame pacing](droiddeck/README.md#frame-pacing).
+For route selection see [Skyrim gameplay](SKYRIM.md).
 
 ## Delayed frames
 
@@ -34,10 +33,42 @@ In 13 more pairs (t91), both variants identified all 229 late reads.
 An experimental progress signal reduced handoffs over 60 ms from
 220 to 32, with 197 control events in a single window. Handoff gaps
 over 37.5 ms increased from 43 to 50. The progress signal is excluded.
-These tests predate the subsequent repeat, surface and cold-start
-checks. The latter were tested offline. Neither test measured scanout.
+These tests predate the repeat, surface and cold-start checks.
+
+The guarded matcher in [t98](SKYRIM.md#frame-pacing-on-lite) exposed
+a startup problem. The ledger filled before any frame was matched.
+Every draw waited for an anchor, while a receipt required a match.
+The result was persistent spatial reconstruction. It also occurred
+after switching modes in play. Fixed does not require this match.
+None of these tests measured scanout.
+
+## Earlier Skyrim timing comparisons
+
+These private Thor diagnostics cover a single Skyrim SE outdoor orbit,
+720p → 1080p at 40 fps, in 30-second windows. Fence times measure
+compositor entry to output completion. They exclude scanout and any
+extra wait inside the game. Compare settings within each build only.
+
+| Build and timing policy | Windows | Groups/s | Fence median / p95 (ms) | Over 60 ms | Submit gaps over 33⅓ ms |
+|---|---:|---:|---:|---:|---:|
+| t78 game cap alone | 4 | 40.00 | 28.26 / 68.09 | — | — |
+| t78 receipt wait | 4 | 39.86 | 29.20 / 43.38 | — | — |
+| t80 Fixed | 5 | 39.80 | 25.82 / 64.16 | 348 of 5,972 | 64 |
+| t80 Adaptive | 5 | 39.11 | 33.52 / 44.06 | 0 of 5,869 | 12 |
+| t82 Fixed | 5 | 39.89 | 28.53 / 65.30 | 344 of 5,987 | 52 |
+| t82 Adaptive | 8 | 38.98 | 35.72 / 44.68 | 0 of 9,359 | 13 |
+| t82 trial at 10 ms | 8 | 39.16 | 33.68 / 44.31 | 0 of 9,401 | 29 |
+
+Adaptive reduced the longest waits at the cost of median time and
+throughput. t78 and t80 used diagnostic settings. t82 used app-written
+settings, the integrated layer and compositor, Zero 03 workers and no
+GPU timestamp commands. The 10 ms trial had three submit gaps over
+60 ms in one window. The threshold remains 9 ms. See the
+[trace patch and scorer](#reproducing-the-original-timing-study).
 
 ## Reproducing the original timing study
+
+The scorer was checked against all 37 recorded windows (43,625 groups).
 
 Use a disposable copy of the 8283f43 compositor with this integration
 and the lab headers applied. Keep its matching game layer unchanged.

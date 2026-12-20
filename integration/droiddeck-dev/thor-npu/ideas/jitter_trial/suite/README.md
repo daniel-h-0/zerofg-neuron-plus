@@ -8,6 +8,10 @@ and [build notes](droiddeck/README.md). To keep an existing Steam library on reg
 `0.8.0085` (`c83d4bc` or `8283f43`), see the reversible [Zero Lab 02 overlay](droiddeck/lab/README.md).
 Its private workers run under the app UID. The standalone suite below uses a different service setup.
 
+For Skyrim SE on Thor, see the [private gameplay results](SKYRIM.md).
+At 75% input, try **30 → 120** for NPU SR or **Lite + N+ 30 → 120**
+for GPU reconstruction. The presets below belong to the standalone suite.
+
 Start with **Neuron Light** for GPU-heavy games at 720p to 1080p ×2. Try
 **Neuron** for Grid Lite detail with GPU headroom. Both leave motion
 estimation and frame generation on Hexagon. **Paired** moves the spatial
@@ -30,7 +34,7 @@ with 1,914 of 1,920 matching spatial corrections across two movement tests; movi
 the game layer accounted for most of the gain in coverage. Two game processes exited unexpectedly on
 Godot's default rendering thread during the earlier tests, so keep this profile experimental.
 
-For [Skyrim outdoors](QUEUE.md), try **paired-40** first. It produced
+For the [standalone 720p ×2 test in Skyrim](QUEUE.md), **paired-40** produced
 79.94 presentations/s through four turns, kept every measured correction
 and never left more than two refreshes between pictures. **paired-adaptive**
 uses GPU timing to change the input rate as the view changes. It reached

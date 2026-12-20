@@ -102,8 +102,11 @@ The last two are experimental. While playing, open **Checks**.
   current-source path lack corrections, compare with **Normal**.
 - **Four-step jitter history** tracks temporal lock. The optional **Detail**
   filter has its own counter. Neither measures Grid coverage.
-- **Submitted fps** includes generated frames. The panel can skip or
-  repeat them. Each counter covers its own intervals.
+- **Groups/s** counts complete groups submitted by the compositor. Each
+  has one real frame and any extras. **Submitted fps** counts the frames
+  in those groups. A group with no extras still counts. Neither measure
+  tells you how many distinct frames reached the panel. Each counter
+  covers its own intervals.
 
 Paired scheduling needs a supported canvas and a ready generation queue.
 A worker still opening or a failed queue can leave only base reconstruction.
@@ -134,66 +137,24 @@ above 9 ms can extend one source period by a quarter of the excess, up to
 1.25 ms. Other sizes retain Fixed behavior. Changing route suspends this
 option. A preset clears it. Save with Off for older profile readers.
 
-After an Adaptive timeout, the newest jitter offset can belong to the
-next frame. At 720p → 1080p with the Standard filter, Zero now checks
-which buffer the compositor drew. An ambiguous match uses spatial
-reconstruction and sends no receipt. See [delayed frames](../PACING.md#delayed-frames).
-
-### Skyrim measurements
-
-These private Thor diagnostics cover a single Skyrim SE outdoor orbit,
-720p → 1080p at 40 fps, in 30-second windows. Fence times measure
-compositor entry to output completion. They exclude scanout and any
-extra wait inside the game. Compare settings within each build only.
-
-| Build and timing policy | Windows | Groups/s | Fence median / p95 (ms) | Over 60 ms | Submit gaps over 33⅓ ms |
-|---|---:|---:|---:|---:|---:|
-| t78 game cap alone | 4 | 40.00 | 28.26 / 68.09 | — | — |
-| t78 receipt wait | 4 | 39.86 | 29.20 / 43.38 | — | — |
-| t80 Fixed | 5 | 39.80 | 25.82 / 64.16 | 348 of 5,972 | 64 |
-| t80 Adaptive | 5 | 39.11 | 33.52 / 44.06 | 0 of 5,869 | 12 |
-| t82 Fixed | 5 | 39.89 | 28.53 / 65.30 | 344 of 5,987 | 52 |
-| t82 Adaptive | 8 | 38.98 | 35.72 / 44.68 | 0 of 9,359 | 13 |
-| t82 trial at 10 ms | 8 | 39.16 | 33.68 / 44.31 | 0 of 9,401 | 29 |
-
-Adaptive reduced the longest waits at the cost of median time and
-throughput. t78 and t80 used diagnostic settings. t82 used app-written
-settings, the integrated layer and compositor, Zero 03 workers and no
-GPU timestamp commands. The 10 ms trial had three submit gaps over
-60 ms in one window. The threshold remains 9 ms. See the
-[trace patch and scorer](../PACING.md).
-
-Separately, two 30-second Thor Skyrim orbits at 1440×810 → 1920×1080
-with **Lite + N+ 30 → 120** held temporal lock. The compositor delivered
-5,402 of 5,403 requested extra frames. Panel presentation was unmeasured.
+At 720p → 1080p with Standard, Adaptive checks which frame the compositor
+drew. If Zero cannot match the frame to a jitter offset, it uses spatial
+reconstruction and sends no receipt. This can persist after startup or a
+mode change. If **Checks** shows “Waiting for a matching game frame” and
+four-step history stays at zero, switch to **Fixed**. See
+[delayed frames](../PACING.md#delayed-frames).
 
 ### Skyrim at 75% input
 
-For a 120 Hz target, start with **30 → 120** or **Lite + N+ 30 → 120**
-if the game can hold 30 fps. On Thor, both submitted 119.98–120.01 fps
-with Grid detail on every measured SR frame. The compositor reports
-submissions. Panel delivery and input latency were unmeasured.
+Try **30 → 120** or **Lite + N+ 30 → 120** if the game can sustain
+30 fps. With TAA off at 1440×810 → 1920×1080 on Thor, both held
+four-step history and applied Grid correction on over 99% of measured
+frames. The compositor counted about 120 output slots per second.
+The panel, unique frames and input latency were unmeasured.
 
-| 30 fps, RGSS 4, Neuron+ ×4 | Real frames | Generated | Temporal lock |
-|---|---:|---:|---:|
-| NPU SR + Neuron+ | 2,261 | 6,783 | 2,274 / 2,275 |
-| Grid Lite + Neuron+ | 2,257 | 6,771 | 2,258 / 2,258 |
-
-Each row combines three 25-second windows. The last four used
-NPU, Lite, Lite, NPU. Temporal lock counts SR frames aligned to the
-jitter sequence. SR and submission counters sample separate intervals.
-
-With ZeroFG GPU, both scalers held lock at 30 ×2 and ×3 (60 and 90
-submissions/s). At ×4, Lite reached 111.66 and NPU SR 113.77 in one
-window each. At 40 ×3, the NPU pair used Grid detail on only 33–51%
-of SR frames across two windows. A 60 fps cap yielded about 40 real
-frames/s, so this run cannot validate 60 → 120.
-
-These are selected results from 46 windows in one outdoor Skyrim SE
-orbit on 20 December 2026 (t89). The private Lab overlay used
-`zerofg-neuron-plus` build `5fcb27e`, 1440×810 → 1920×1080 and game
-TAA off. The paired rows used Normal scheduling and no queue wait.
-The **30 → 120** preset was added later with the same settings.
+For [other routes and frame rates](../SKYRIM.md), compare lock,
+correction coverage and throughput together. See also the
+[earlier pacing comparisons](../PACING.md#earlier-skyrim-timing-comparisons).
 
 ## Runtime and diagnostics
 

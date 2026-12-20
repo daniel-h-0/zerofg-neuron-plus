@@ -109,6 +109,7 @@ internal object ZeroSummary {
 
     /** The compositor's hold on frames the layer did jitter. The first bit that applies. */
     private fun holdReason(mask: Int): String? = when {
+        mask == ZeroLive.Hold.UNMATCHED -> "Waiting for a matching game frame. If history stays at zero, try Fixed pacing."
         mask and ZeroLive.Hold.NOPROBE != 0 -> "The picture cannot be checked at this size or format. Jitter history is off."
         mask and ZeroLive.Hold.DEAD != 0 -> "The jitter does not show in the picture. Jitter history is off."
         mask and ZeroLive.Hold.SCREEN != 0 -> "The jitter does not show on this screen. Jitter history is off here."

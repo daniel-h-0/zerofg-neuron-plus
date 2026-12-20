@@ -6,7 +6,14 @@
 
 The private Zero 03 APK installs alongside DroidDeck without root and includes the Skyrim jitter verification fix. With the game closed, open **Zero Lab → Checks**. Run **Test Grid Lite + ZeroFG on system GPU**, then **Test NPU SR + Neuron+**. Use **Copy test report** even if a check stops early. The paired test still needs confirmation on SM8850.
 
-The [Zero 04 candidate](integration/droiddeck-dev/README.md) adds separate NPU checks, faster fractional scaling on Thor and optional Lite pacing. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) produces a side-by-side APK and an optional rooted overlay for regular DroidDeck. Use the release archive to reproduce Zero 03. [Zero 02 sources](integration/droiddeck/README.md) remain available.
+The [Zero 04 candidate](integration/droiddeck-dev/README.md) adds
+separate NPU checks, faster fractional scaling on Thor and optional
+Lite pacing. See the [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md)
+for GPU and NPU profiles and their limits. The
+[Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate)
+produces a side-by-side APK and an optional rooted overlay for regular
+DroidDeck. Use the release archive to reproduce Zero 03.
+[Zero 02 sources](integration/droiddeck/README.md) remain available.
 
 ## Standalone release candidate
 
