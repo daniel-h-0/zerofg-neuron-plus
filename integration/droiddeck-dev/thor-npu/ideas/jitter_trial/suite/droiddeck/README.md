@@ -37,18 +37,41 @@ which reset both. A and B are shared across games. A session can override
   stage. **More pairs** offers **Reconstruct + N+**, **Lite + N+** and
   **NPU SR + GPU**.
 
-When Neuron+ misses a generation, only the real frame displays. If NPU
-access is unavailable, Zero pauses the saved NPU profile. Switching
-to GPU motion estimation requires choosing a GPU profile explicitly.
+### Combining the processors
+
+| Reconstruction | Frames off | ZeroFG GPU | Neuron+ |
+|---|---|---|---|
+| Off | Zero off | ZeroFG GPU only | Neuron+ only |
+| Reconstruct | Select Reconstruct and Off | Select Reconstruct and ZeroFG GPU | Reconstruct + N+ |
+| Grid Lite | Grid Lite only | Lite + GPU | Lite + N+ |
+| Grid Full | Select Full under Image | Select Full and ZeroFG GPU | Select Full and Neuron+ |
+| NPU SR | NPU SR only | NPU SR + GPU | NPU pair |
+
+The named profiles are starting points. Select **Image → Reconstruction**
+and **Frames → Engine** independently to keep your other settings.
+**DroidDeck** delegates generation to the regular menu. Its queued or
+LSFG NPU path can omit NPU SR correction. For NPU SR use one of the
+three explicit choices in the table.
+
+If NPU access is unavailable, Zero suspends the entire saved NPU profile,
+including any GPU half. A missed Neuron+ job leaves the real frame on
+screen. Zero never switches motion estimation to the GPU automatically.
 
 ### Render size and Neuron+ fitting
 
-The resolution picker offers **75%** and **Custom %**. Each panel
-dimension scales by the selected percentage, rounds to the nearest
-pixel and drops an odd pixel to keep the size even. At 75%, 1920×1080
-gives 1440×810 and 2048×1152 gives 1536×864. Check the actual input
-in **Checks**. A game can keep its previous resolution after the desktop
-changes.
+Set the render size separately in **Follow** or **Game resolution**.
+Use **75%** or **Custom %** (12.50–99.99%). Each dimension rounds to
+the nearest pixel and then drops an odd pixel. Game resolution has a
+320×240 minimum. At 75%, a 1920×1080 panel gives 1440×810 and a
+2048×1152 panel gives 1536×864. Verify the actual input in **Checks**.
+A game may keep its old resolution after a desktop change.
+
+A near-native percentage can round to native size. NPU detail needs
+at least one growing axis and no shrinking axis, a source of at least
+64 pixels per side and output sides up to 4096. At 960×540 or 1280×720
+to 1920×1080, Hexagon produces the correction directly. For other
+supported ratios it extracts Lite features at the original size and
+the GPU reconstructs the output. GPU Grid offers both Lite and Full.
 
 Neuron+ takes 1280×720 or 1920×1080 RGBA8 directly. For other output
 sizes Zero 04 defaults to **Real frames only**. If the generator cannot
@@ -64,14 +87,18 @@ padding or scale, and worker size before comparing runs.
 
 ### NPU scheduling
 
-For paired operation use **Frames → Processor options → NPU frame timing**.
+The 12 ms wait in **Image** applies to NPU SR without Neuron+.
+For NPU SR with Neuron+, use **Frames → Processor options → NPU frame timing**.
 The default, **Normal**, buffers one source frame. **Early start** begins SR
 sooner with the same buffer. **Current frame** removes that buffer and
 waits up to 6.2 ms for detail. A miss leaves the base image. **Parallel**
 overlaps work on the current frame and uses Current frame when unsupported.
 The last two are experimental. A saved choice is a request. Check the
 **Current source** and **Parallel** counters alongside detail coverage and
-pacing. Paired scheduling requires an accepted Neuron+ canvas. See [scheduling](../SCHEDULING.md) and [worker sharing](../PAIR.md).
+pacing. Paired scheduling needs a supported canvas and a ready generation
+queue. A worker still opening or a failed queue can leave only base
+reconstruction. A rejected size uses the separate real-frame path.
+See [scheduling](../SCHEDULING.md) and [worker sharing](../PAIR.md).
 
 ## Frame pacing
 
@@ -96,6 +123,11 @@ For locked 720p → 1080p reconstruction, a fresh worker input fence time
 above 9 ms can extend one source period by a quarter of the excess, up to
 1.25 ms. Other sizes retain Fixed behavior. Changing route suspends this
 option. A preset clears it. Save with Off for older profile readers.
+
+After an Adaptive timeout, the newest jitter offset can belong to the
+next frame. At 720p → 1080p with the Standard filter, Zero now checks
+which buffer the compositor drew. An ambiguous match uses spatial
+reconstruction and sends no receipt. See [delayed frames](../PACING.md#delayed-frames).
 
 ### Skyrim measurements
 

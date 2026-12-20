@@ -694,7 +694,8 @@ private fun layerLogSettingsTest() {
     fun report(s: ZeroSettings) = ZeroSummary.report("Test", 33, "SM8550", "v73", true, s, ZeroLive(), emptyMap())
     val plain = report(ZeroPreset.PAIRED_60.settings())
     // Keep the original report snapshot apart from the new worker results and selection details.
-    val extra = "NPU SR only · Not checked\nNeuron+ 720p only · Not checked\nNeuron+ 1080p only · Not checked\n"
+    val extra = "NPU SR only · Not checked\nNPU SR features at 75% · Not checked\n" +
+        "Neuron+ 720p only · Not checked\nNeuron+ 1080p only · Not checked\n"
     val details = " · RGSS 4 · queue wait ≤25 ms"
     check(extra in plain && details in plain)
     check(sha256(plain.replaceFirst(extra, "").replaceFirst(details, "")) == "2118f48f6f6f3a93d4542b1a6281b92b58ce0ae999739f2b36e9ce645c11ae52")
@@ -1324,6 +1325,7 @@ private fun launchTest() {
         val small = setOf("$prefix/720/libresident_skel.so")
         val full = setOf("$prefix/1080/libresident_skel.so")
         for ((probe, assets) in mapOf(ZeroProbe.NPU to sr + full, ZeroProbe.SR to sr,
+                ZeroProbe.FEATURES to sr.filterNot { "/ctx/" in it }.toSet(),
                 ZeroProbe.NEURON_720 to small, ZeroProbe.NEURON_1080 to full)) {
             check(ZeroPayload.select(probe, arch, all) == assets)
             check(ZeroPayload.select(probe, arch, assets) == assets)
@@ -1336,6 +1338,7 @@ private fun launchTest() {
     check(ZeroPayload.select(ZeroProbe.SYSTEM, null, emptySet()).isEmpty())
     check(ZeroProbe.NPU.neuralArgs() == listOf("720", "3", "2", "6", "70"))
     check(ZeroProbe.SR.neuralArgs() == listOf("--sr"))
+    check(ZeroProbe.FEATURES.neuralArgs() == listOf("--features"))
     check(ZeroProbe.NEURON_720.neuralArgs() == listOf("--neuron", "720"))
     check(ZeroProbe.NEURON_1080.neuralArgs() == listOf("--neuron", "1080"))
     println("PASS launch gate and scoped payloads")
@@ -1374,6 +1377,8 @@ private fun probeTest() {
     }
     val receipts = mapOf(
         ZeroProbe.NPU to ok,
+        ZeroProbe.FEATURES to listOf("feature_layout_verified=9331200", ok[1],
+            "feature_check=1 samples=4608 verified=6", "PASS features=810"),
         ZeroProbe.SR to ok.take(2) + listOf("sr_check=1 samples=13299 verified=6", "PASS sr=720"),
         ZeroProbe.NEURON_720 to listOf("neuron_check=1 samples=5640 verified=6 slot3=3 slot6=3", "PASS neuron=720"),
         ZeroProbe.NEURON_1080 to listOf("neuron_check=1 samples=13299 verified=6 slot3=3 slot6=3", "PASS neuron=1080"),
@@ -1391,6 +1396,16 @@ private fun probeTest() {
             check(!result(lines).passed && !result(receipt + lines).passed)
         }
     }
+    val features = receipts.getValue(ZeroProbe.FEATURES)
+    for ((index, replacement) in listOf(0 to "feature_layout_verified=9331199", 0 to ok.first(),
+            2 to "feature_check=1 samples=4607 verified=6", 2 to "feature_check=1 samples=4608 verified=5",
+            3 to "PASS features=720")) {
+        check(!ZeroVerdict.npu(0, features.mapIndexed { i, s -> if (i == index) replacement else s }, ZeroProbe.FEATURES).passed)
+    }
+    for (wrong in listOf(features + ok.first(), features + "FAIL: stale or empty SR features",
+            features + "FAIL: feature layout mismatch", listOf(features[0], features[2], features[1], features[3]))) {
+        check(!ZeroVerdict.npu(0, wrong, ZeroProbe.FEATURES).passed)
+    }
     val checkpoint = "zero_sr_stage="
     val failed = ZeroVerdict.npu(1, listOf(privateLog, checkpoint + "device", checkpoint + "restore", "FAIL: HTP ready"))
     check(!failed.passed && "restore cached model" in failed.message && "QNN device" !in failed.message)
@@ -1400,6 +1415,7 @@ private fun probeTest() {
     val partialReport = ZeroSummary.report("Zero", 37, "SM8850", "v81", true, ZeroSettings.defaults,
         ZeroLive(), partial.results)
     check("NPU pair · Failed" in partialReport && "NPU SR only · Not checked" in partialReport &&
+        "NPU SR features at 75% · Not checked" in partialReport &&
         "Neuron+ 720p only · Passed" in partialReport && "Neuron+ 1080p only · Failed" in partialReport)
     check(privateLog !in partialReport && "could not open alongside SR" !in partialReport)
     val log = java.io.File.createTempFile("zero-sr", ".log")

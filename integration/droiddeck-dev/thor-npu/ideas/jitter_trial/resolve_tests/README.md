@@ -8,7 +8,10 @@ It accepts a prepared R8 residual. Grid and Hexagon inference are outside the ti
 See the [spatial Grid input check](SCENE.md) for the compositor path that reads
 the scene descriptor directly.
 
-For sequence admission and image quality, use the [phase tests](../../neural_upscale/comparison/phase/README.md).
+See [Temporal detail](#temporal-detail) for phase behavior and [the Thor
+comparison](#guard-comparison-on-thor) for image quality. The separate
+phase study lives in `tools/thor-npu/ideas/neural_upscale/comparison/phase/`
+in the full Thor workspace. The Android source export omits its fixtures.
 For command recording, routing and the full effects chain, use the [suite replay](../suite/README.md).
 
 ## Shader and pixel checks
@@ -213,7 +216,7 @@ SPIR-V modules. Testing both filters behind a uniform switch changed 1,551 outpu
 channels by one level on the repeated 720p cycle with Turnip 1.7.0, even with the
 option disabled. The separate build retains the original 27,700-byte standard module.
 
-The [phase study](../../neural_upscale/comparison/phase/README.md) showed that an
+The phase study showed that an
 unchanging pixel beside a wire can flicker as the spatial filter draws from its
 neighbors. The detail shader reads the phase response from the same five motion
 samples used to check movement. When the neighborhood responds to jitter but stays
@@ -221,7 +224,7 @@ stable across cycles, the resolve uses more history. It fades the change out dur
 camera movement.
 
 A fixed letter can share a 2×2 block with a slightly changing background. The
-[stroke guard](../../neural_upscale/comparison/phase/detail/README.md) reduces the
+[stroke guard](#guard-comparison-on-thor) reduces the
 extra history weight when contrast in that block substantially exceeds twice its
 phase variation. A stronger response in any of the four neighboring blocks can
 restore the weight. This distinction keeps a thin wire against the sky from
@@ -302,7 +305,7 @@ better. Lower mean absolute error (MAE) and smaller RGB jumps are better.
 | 720p lettering MAE | 7.354 | 7.532 | 7.326 |
 | 720p lettering jump | 0.673 | 0.980 | 0.686 |
 
-The [held-out lettering test](../../neural_upscale/comparison/phase/detail/qualify.py)
+The held-out lettering test (`detail/qualify.py` in the phase study)
 uses six native overlays on four backgrounds per scale. It approximates coverage
 from the difference between inked and clean images. Error measures how close
 the reconstructed difference is to the native 1080p difference. Jump measures

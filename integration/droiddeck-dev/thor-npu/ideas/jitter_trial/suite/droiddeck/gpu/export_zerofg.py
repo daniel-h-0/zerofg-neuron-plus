@@ -19,6 +19,17 @@ def check(path, expected):
         raise ValueError(f"Unexpected ZeroFG input {path}")
 
 
+def verify_tree(root: Path, pin: dict, *, patched: bool):
+    """Check both shader sets and the exact sources at either side of the patch."""
+    expected = {**pin["inputs"], **pin["baseSources"], **pin["baseShaders"]}
+    expected[SOURCE] = pin["denseFlow" if patched else "unpatched"]
+    expected[RC7] = pin["rc7" if patched else "rc7Unpatched"]
+    if patched:
+        expected["CMakeLists.txt"] = pin["cmake"]
+    for name, digest in expected.items():
+        check(root / name, digest)
+
+
 def export(repo: Path, target: Path) -> dict:
     """Write a fresh source directory and return its native build receipt fields."""
     if target.exists() or target.is_symlink():
@@ -31,8 +42,8 @@ def export(repo: Path, target: Path) -> dict:
     with tempfile.TemporaryDirectory(dir=target.parent) as folder:
         root = Path(folder) / "zfg"
         archive = Path(folder) / "inputs.tar"
-        # Only the six direct-output files come from PR 6. Later upstream
-        # trees no longer provide the RC7 symbols required by DroidDeck.
+        # Keep the RC7 ABI and engine. Import the reviewed DenseFlow, HUD,
+        # Vulkan helpers, shaders and build recipes from the newer tree.
         for revision, paths in ((pin["revision"], ["."]),
                                 (pin["directRgba8"], [*pin["inputs"], SOURCE])):
             try:
@@ -43,15 +54,11 @@ def export(repo: Path, target: Path) -> dict:
                                  "Supply both commits in zerofg.json. The build does not fetch them.") from exc
             with tarfile.open(archive) as tar:
                 tar.extractall(root, filter="data")
-        for name, expected in {**pin["inputs"], **pin["baseShaders"]}.items():
-            check(root / name, expected)
-        check(root / SOURCE, pin["unpatched"])
-        check(root / RC7, pin["rc7Unpatched"])
+        verify_tree(root, pin, patched=False)
         # Prevent an enclosing workspace checkout from rebasing the patch paths.
         subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "-C", root,
                         "--git-dir=.git", "--work-tree=.", "apply", "--no-index", PATCH], check=True)
-        check(root / SOURCE, pin["denseFlow"])
-        check(root / RC7, pin["rc7"])
+        verify_tree(root, pin, patched=True)
         root.rename(target)
     return {"zerofg": pin["revision"], "directRgba8": pin["directRgba8"],
             "denseFlow": pin["denseFlow"], "zeroFgPatch": pin["zeroFgPatch"]}

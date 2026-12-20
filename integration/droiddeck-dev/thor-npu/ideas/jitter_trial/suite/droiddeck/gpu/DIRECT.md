@@ -13,6 +13,10 @@ blit per generated frame on the masked route and zero on the direct route.
 
 ## Thor timings
 
+These measurements used the original PR 6 backport (`40eee739` on
+`1e4b887c`). The [current export](README.md#engine-and-abi) includes later
+DenseFlow and HUD changes.
+
 Adreno 740 with the listed DroidDeck Turnip drivers, 1920×1080 output.
 Vulkan timestamps cover spatial Grid and one ReallyZero generation.
 Savings are median paired differences in microseconds. Each pair uses
@@ -34,8 +38,7 @@ alternates ABBA or BAAB after warmup.
 All 320 paired FG measurements were faster. Across 36 scored generations,
 every real-frame hash matched and the largest RGB difference was 1/255.
 Mean absolute RGB difference was at most 0.040/255. Alpha matched exactly.
-The standard and lab exports retained the stock RC7 ABI. The patched input
-and three prebuilt shaders are identified in [the pin file](zerofg.json).
+The standard and lab exports retained the stock RC7 ABI.
 
 Image checks restart the motion estimator before each arm and score four
 outputs per case. The mixed sequence cycles 0.50, 0.25, 0.50 and 0.75.

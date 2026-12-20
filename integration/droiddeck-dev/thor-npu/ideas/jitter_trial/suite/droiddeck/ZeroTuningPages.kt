@@ -40,7 +40,7 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
         edit.field("Reconstruction", SR) { if (it == "off") "Off" else ZeroSummary.sr(it) }
         ZeroNote(when (s.sr) {
             "off" -> "DroidDeck controls the image. Choose Reconstruct to try temporal filtering without a neural correction."
-            "npu" -> "NPU SR uses the game resolution and targets the output size. For custom ratios the NPU extracts features and the GPU reconstructs the image. Check correction coverage under Checks."
+            "npu" -> "Set a smaller render size in DroidDeck. At fractional ratios such as 75%, the NPU extracts Lite features and the GPU reconstructs the output. See Checks for detail coverage."
             "hybrid" -> "Reconstruct combines four matching views when jitter is active. It skips the neural correction."
             else -> "Grid uses the GPU at any upscale ratio. Use the panel resolution for output. Full needs more GPU time than Lite."
         })
@@ -74,7 +74,7 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
         if (advanced) {
             if (s.sr == "npu" && !s.paired) {
                 edit.field("NPU completion", DIRECT_WAIT) { if (it == "0") "Asynchronous" else "Wait up to 12 ms" }
-                ZeroNote("Waiting can cause missed frames. Paired generation always uses asynchronous work.")
+                ZeroNote("Waiting can cause missed frames. With Neuron+, use Frames → Processor options to set the timing.")
             }
             edit.field("Edge weighting", RANGE)
             if (s.requestsJitter) {
@@ -117,6 +117,9 @@ internal fun ZeroFramesPage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) ->
             }
         } else if (s.fg == "ui") {
             ZeroNote("The regular DroidDeck menu chooses the engine and multiplier.")
+            if (s.sr == "npu") {
+                ZeroNote("DroidDeck’s NPU frame generation can skip SR detail. For NPU SR, choose Off, ZeroFG GPU or Neuron+ here.")
+            }
         }
         if (s.forcedGeneration) {
             edit.field("Multiplier", MULTIPLIER) { "×$it" }

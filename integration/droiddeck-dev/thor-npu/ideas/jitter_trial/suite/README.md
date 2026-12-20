@@ -239,11 +239,11 @@ contexts or a startup service. Check redistribution terms for each dependency
 and model before sharing beyond the private review.
 
 Apply `droiddeck.patch` to **c83d4bcec255bae98a2754b84294507ee485f8cd**.
-The build uses ZeroFG **1e4b887c535d68d94051a9603026d04f60994e0b** plus the six engine files from
-[ZeroFG PR 6 at 40eee739](https://github.com/ZeroFGLabs/ZeroFG/commit/40eee73942ec8f8e3ab3e6401cb4a1e2a1391873).
-The local ZeroFG checkout or bare mirror must include both commits and all
-their source blobs. Shallow history is fine. The build never fetches either
-revision. See the [output and compatibility checks](droiddeck/gpu/README.md).
+ZeroFG keeps the RC7 API from `1e4b887c` and takes the DenseFlow, HUD and
+Vulkan updates from [PR 8 at 61f264b](https://github.com/ZeroFGLabs/ZeroFG/commit/61f264b2e524675a5eeadbf21bab0f126060b6a3).
+The [GPU exporter](droiddeck/gpu/README.md#engine-and-abi) needs both trees
+in a local checkout or bare mirror. It never fetches. The review archive
+keeps the exporter, patch and pin together in `droiddeck/gpu/`.
 Place the matched `neuron_fg/libzfn.a` in `app/src/main/cpp/waylandcomp/src`.
 The second patch is relative to the workspace's `zerofg/bench/resident`
 at `6bd843f8`. It does not target Leo's upstream repository.

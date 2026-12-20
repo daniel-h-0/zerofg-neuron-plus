@@ -16,7 +16,7 @@ Export these variables as absolute paths.
 | --- | --- |
 | `DROIDDECK` | Git checkout containing `8283f43c2b4d7b720fcc297f1aaa44441c1db517` |
 | `STOCK_APK` | Matching publisher APK, SHA-256 `f59dee578df6c73144fdede1fc8e71c937f42872d1e663278d40b5f0b40c972e` |
-| `ZEROFG` | Git checkout containing both [pinned commits](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/zerofg.json) (`1e4b887` and `40eee73`). The builder applies the local RC7 patch. |
+| `ZEROFG` | Git checkout containing both [pinned commits](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/zerofg.json) (`1e4b887` and `61f264b`). The builder applies the local RC7 compatibility patch. The second commit includes the public split-dispatch and HUD fixes. |
 | `ANDROID_HOME` | SDK with API 34, Build Tools 35.0.0, `cmdline-tools/latest` and NDKs 28.2.13676358 (app and client) and 30.0.16248370 (FG owners) |
 | `HEXAGON_SDK_ROOT` | Hexagon SDK 6.4.0.2 with Tools 19.0.04, including `qaic` and QuRT headers for v73 and v81 |
 | `QAIRT_ROOT` | QAIRT 2.52.0.261104 with matching host, Android, v73 and v81 libraries |
@@ -180,17 +180,29 @@ for profile in lines4 lines; do
 done
 ```
 
-Use [ZeroSR `19f771e`](https://github.com/daniel-h-0/ZeroSR/commit/19f771e7b0a5351dfa4242355e80dfd0b481e153) or later for the
-[visibility test](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#color-coverage-on-newly-visible-edges).
-It covers five base clips, ten color cases and eight textured backgrounds.
-On each clip, both shared modes must beat independent Lines 4 on exposed
-pixels, covered pixels and whole moving frames. Covered pixels must also
-beat spatial reconstruction. The sign replay above is separate.
+Use [ZeroSR `d473feb`](https://github.com/daniel-h-0/ZeroSR/commit/d473febe9139ca4156a101262d797084504da3d5) or later for the
+[visibility tests](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#checking-more-than-one-silhouette).
+Use a fresh shader build. Run the 31-clip comparison first. Bridge and
+Checked must beat independent Lines 4 on exposed pixels, covered pixels
+and whole moving frames. Covered pixels must also beat spatial reconstruction.
+The moving sign is a separate replay.
 
 ```bash
-python3 -I "$SR/vulkan/check_visibility.py" "$out/pub/new/test" \
-    "$SR/build/zsr" "$SR/build/shaders" --check --color --stress
+check_zero_visibility() {
+    python3 -I "$SR/vulkan/check_visibility.py" "$out/pub/new/test" \
+        "$SR/build/zsr" "$SR/build/shaders" "$@"
+}
+check_zero_visibility --color --stress --variants --check --temporal
+check_zero_visibility --color --stress --variants --transfer --temporal
+check_zero_visibility --sampling --detail --temporal
 ```
+
+The second and third commands report wider comparisons. Adding
+`--check` exposes known losses on gray triangles and a soft rolling
+triangle. Temporal columns measure changes in RGB error between warm
+frames and are outside that assertion. On the [50-clip Thor replay](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#thor-coverage-on-fifty-clips)
+both profiles improved whole-frame spatial error in 49 cases and exposed
+temporal error in 26. Shared motion remains experimental.
 
 The original, unarmed and armed producers gave identical pictures in all 30 cases at 720p and 11 unsupported cases at 1080p. Both consumers reset history on the cut and rejected stale pairs.
 

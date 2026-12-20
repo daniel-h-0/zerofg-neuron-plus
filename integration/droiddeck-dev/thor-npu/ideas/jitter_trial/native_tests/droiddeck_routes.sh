@@ -19,6 +19,7 @@ src=app/src/main/cpp/waylandcomp/src
 cp "$j"/compositor/{*.h,framegen_neuron.cpp} "$j"/suite/droiddeck/{zero_child,zero_metrics}.h \
    "$j/npu_sr/zsr_npu_proto.h" "$j/jitter_shm.h" "$link/inline.h" "$src/"
 printf '#pragma once\n#define ZERO_ROOT "/tmp/zero/"\n' > "$src/zero_app_config.h"
+python3 -B "$j/native_tests/droiddeck_attachment.py" "$src"
 # Fail if a required module or a Vulkan compiler check was skipped.
 PYTHONPATH=tools/tests python3 -B - <<'PY'
 import unittest

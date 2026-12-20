@@ -190,6 +190,37 @@ zfn_pair midpoint(int i){
 }
 constexpr int warm=8;
 #ifdef ZERO_CHECK
+// Only the packed HTP stage. The continuous head runs in the compositor.
+void features(){
+    using Probe=zero_check::Features;
+    Pair p;
+    p.htp=zsr_npu_adopt_cells(p.sr.start_private(0),Probe::w,Probe::h,zero_check::width,zero_check::height);
+    check(p.htp,"HTP adoption");
+    for(int i=0;i<1000 && !zsr_npu_poll_ready(p.htp);i++)usleep(10000);
+    check(p.htp->ready==1,"HTP ready");
+    // poll_ready validated the requested dimensions and mapped range.
+    const auto& m=p.htp->lay;
+    check(m.side==ZSR_FEATURES && m.pad==ZSR_CELLS &&
+          zsr_raw_bytes(m.in_w,m.in_h,m.out_w,m.out_h)==Probe::bytes,"feature layout mismatch");
+    Probe probe;
+    for(int i=-1;i<Probe::runs;i++){
+        auto input=zsr_npu_in_ptr(p.htp);
+        check(input,"HTP input");
+        Probe::fill(input,i);
+        uint32_t exec=0,unfold=0;
+        check(zsr_npu_submit_layout(p.htp,1),"HTP submit");
+        check(zsr_npu_finish(p.htp,500,&exec,&unfold),"HTP completion");
+        check(p.htp->returned_cells!=0,"HTP output is not packed");
+        if(i<0){
+            printf("feature_layout_verified=%d\n",Probe::bytes);
+            printf("HTP ready %u us + %u us\n",exec,unfold);
+        }
+        check(probe.observe(p.htp->mem+m.raw_out_off,i),"stale or empty SR features");
+    }
+    check(p.close_pair(),"owner drain");
+    printf("feature_check=1 samples=%d verified=%d\n",Probe::samples,Probe::runs);
+    printf("PASS features=%d\n",Probe::h);
+}
 // A single private FG owner, no HTP context or SR worker. Use the
 // session lease that the app requests when Neuron+ runs by itself.
 void neuron(int h){
@@ -346,6 +377,10 @@ void run(const std::string& root,int height,int profile,int pipeline,int runs,in
 }
 int command(int argc,char** argv) {
 #ifdef ZERO_CHECK
+    if(argc==2 && !strcmp(argv[1],"--features")){
+        features();
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--sr")){
         run("",720,0,0,6,70,4,true);
         return 0;

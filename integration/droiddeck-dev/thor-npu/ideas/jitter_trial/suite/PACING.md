@@ -4,6 +4,41 @@ See the [Skyrim measurements and tradeoffs](droiddeck/README.md). The scorer
 was checked against all 37 recorded windows (43,625 groups). The 9 ms setting
 is the Adaptive policy. Pacing defaults to Off.
 
+## Delayed frames
+
+For Adaptive at 40 fps with 720p → 1080p Grid Lite and the Standard
+filter, the layer can tag the last eight publications. One swapchain
+with image indices 0–6 fits the reserved word in the v1 ledger. It
+contains indices, a generation and the previous receipt status. No
+buffer handle crosses processes. Untagged frames use the existing path.
+
+The compositor checks the drawn Wayland surface, attachment serial,
+buffer and monotonic commit time. Repeated buffers keep their serial.
+If timing admits multiple images, a unique buffer match needs two
+earlier, unambiguous observations with a matched preceding receipt.
+Ambiguity discards temporal history. At startup, the first plausible
+publication can bound the next search if it is still in the ring.
+A full ring without a reliable starting point stays spatial until a
+fresh chain or acknowledgment. Changing producer, swapchain or surface
+resets the match. Only the latest publication can get a receipt.
+
+### Evidence and limits
+
+In nine paired 30 s Skyrim windows (t90), matching selected the original
+frame on all 100 delayed reads. Premature receipts fell from 73 to zero
+and unlocked groups from 84 to zero. Median first submission to Android
+handoff stayed near 45.5 ms. Handoffs over 60 ms rose from 81 to 101,
+including one extended backlog.
+
+In 13 more pairs (t91), both variants identified all 229 late reads.
+An experimental progress signal reduced handoffs over 60 ms from
+220 to 32, with 197 control events in a single window. Handoff gaps
+over 37.5 ms increased from 43 to 50. The progress signal is excluded.
+These tests predate the subsequent repeat, surface and cold-start
+checks. The latter were tested offline. Neither test measured scanout.
+
+## Reproducing the original timing study
+
 Use a disposable copy of the 8283f43 compositor with this integration
 and the lab headers applied. Keep its matching game layer unchanged.
 The original run used workspace revision 4f54c13b. From `app/src/main/cpp/waylandcomp/src` apply

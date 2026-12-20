@@ -1,7 +1,143 @@
 #include <cassert>
 #include "../compositor/jitter_sequence.h"
 
+static void identity_test() {
+    jsr_identity id{};
+    jitter_shm_state s{};
+    s.game_pid = 616;
+    s.swap_w = 1280;
+    s.swap_h = 720;
+    s.pad1 = JITTER_IMAGES_PRESENT | (1u << 24);
+    const uint64_t ms = 1000000;
+    uint64_t use = 0;
+    auto publish = [&](uint64_t f) {
+        s.head_frame_idx = f;
+        auto &sl = s.slots[f % JITTER_SHM_RING];
+        sl.frame_idx = f;
+        sl.timestamp_ns = f * ms;
+        unsigned shift = 3 * (f % JITTER_SHM_RING);
+        s.pad1 = (s.pad1 & ~(7u << shift)) | ((1 + f % 3) << shift);
+    };
+    auto commit = [&](uint64_t f) {
+        return jitter_attachment{4, 77 + f, f * ms + 1, 50 + f % 3, 1280, 720};
+    };
+    auto identify = [&](jitter_attachment a) {
+        return jsr_identify(&id, &a, &s, s.head_frame_idx * ms + ms/2, &use);
+    };
+    publish(1);
+    publish(2);
+    auto cold = commit(1);
+    cold.commit_ns = 2 * ms + 1;
+    assert(identify(cold) == JSR_NO_MATCH && id.uncertain && !use);
+    assert(identify(cold) == JSR_NO_MATCH && !use);
+    auto caught_up = commit(2);
+    ++caught_up.commit_ns;
+    assert(identify(caught_up) == JSR_LATEST && use == 2 && !id.uncertain);
+    id = {};
+    assert(identify(commit(1)) == JSR_TIMED && use == 1);
+    id = {};
+    s.pad1 |= JITTER_PREVIOUS_ACK;
+    assert(identify(commit(2)) == JSR_LATEST && use == 2);
+    id = {};
+    s.pad1 = JITTER_IMAGES_PRESENT | (1u << 24);
+    for (uint64_t f = 1; f <= 12; ++f) {
+        publish(f);
+        assert(identify(commit(f)) == JSR_LATEST && use == f);
+        if (f == 4) {
+            for (auto &b : id.image) assert(!b.hits);
+            s.pad1 |= JITTER_PREVIOUS_ACK;
+        }
+    }
+    assert(id.image[1].hits == 2);
+    const auto trained = id;
+    publish(13);
+    publish(14);
+    // The callback already arrived, but the compositor hasn't read it yet.
+    assert(identify(commit(13)) == JSR_TIMED && use == 13);
+    assert(identify(commit(13)) == JSR_SAME && use == 13);
+    auto bad = commit(13);
+    ++bad.buffer;
+    assert(identify(bad) == JSR_NO_MATCH);
+    assert(identify(commit(14)) == JSR_LATEST && use == 14);
+
+    // Both publications already arrived at the callback. Match by buffer
+    // in either direction, or fail closed on missing/conflicting bindings.
+    id = trained;
+    auto late = commit(13);
+    late.commit_ns = 14 * ms + 1;
+    assert(identify(late) == JSR_BUFFER && use == 13);
+    id = trained;
+    late.buffer = commit(14).buffer;
+    assert(identify(late) == JSR_BUFFER && use == 14);
+    id = trained;
+    late.buffer = 99;
+    assert(identify(late) == JSR_NO_MATCH);
+    late.buffer = commit(13).buffer;
+    id.image[2].hits = 1;
+    assert(identify(late) == JSR_NO_MATCH);
+    id = trained;
+    auto backwards = commit(13);
+    backwards.serial -= 2;
+    assert(identify(backwards) == JSR_NO_MATCH);
+    assert(identify(commit(15)) == JSR_NO_MATCH);
+    bad = commit(14);
+    bad.width = 1;
+    assert(identify(bad) == JSR_NO_MATCH);
+    s.slots[13 % JITTER_SHM_RING].timestamp_ns = 11 * ms;
+    assert(identify(commit(14)) == JSR_NO_MATCH);
+    publish(13);
+    publish(14);
+    assert(identify(commit(14)) == JSR_LATEST && use == 14); // merged
+    id = trained;
+    publish(15);
+    publish(16);
+    // A backlog of three new publications is not a one-frame phase lag.
+    assert(identify(commit(13)) == JSR_TIMED && use == 13);
+    auto two_back = commit(14);
+    two_back.commit_ns = 16 * ms + 1;
+    assert(identify(two_back) == JSR_BUFFER && use == 14);
+    auto expired = commit(15);
+    assert(identify(expired) == JSR_NO_MATCH); // callback clock regressed
+    expired.commit_ns = 0;
+    assert(identify(expired) == JSR_NO_MATCH);
+    id = trained;
+    const uint32_t word = s.pad1;
+    s.pad1 &= ~(7u << (3u * (14 % JITTER_SHM_RING)));
+    assert(identify(commit(13)) == JSR_NO_MATCH);
+    s.pad1 = word;
+    id = trained;
+    late.commit_ns = 16 * ms + 1;
+    assert(identify(late) == JSR_NO_MATCH); // same image in two eligible slots
+    assert(id.uncertain && id.frame == 13 && identify(late) == JSR_NO_MATCH);
+    auto unknown = commit(14);
+    unknown.commit_ns = 16 * ms + 2;
+    unknown.buffer = 99;
+    assert(identify(unknown) == JSR_NO_MATCH && id.uncertain && id.frame == 14);
+    unknown = commit(15);
+    unknown.commit_ns = 16 * ms + 3;
+    assert(identify(unknown) == JSR_BUFFER && use == 15 && !id.uncertain);
+    id = trained;
+    for (int f = 17; f <= 20; ++f) publish(f);
+    assert(identify(commit(20)) == JSR_NO_MATCH); // anchor overwritten
+    for (int change = 0; change < 3; ++change) {
+        id = trained;
+        auto fresh = commit(20);
+        if (change == 0) ++fresh.surface;
+        if (change == 1) ++s.game_pid;
+        if (change == 2) s.pad1 ^= 2u << 24;
+        assert(identify(fresh) == JSR_LATEST && use == 20);
+        for (auto &b : id.image) assert(!b.hits);
+        s.game_pid = 616;
+    }
+    id = {};
+    s.pad1 &= ~JITTER_PREVIOUS_ACK;
+    assert(identify(commit(20)) == JSR_NO_MATCH && !id.serial); // full ring, no anchor
+    s.pad1 = 0;
+    assert(identify(commit(20)) == JSR_NO_MATCH);
+}
+
 int main() {
+    identity_test();
     const uint64_t start = 100000000;
     auto period = [=](uint64_t delay, uint64_t age) {
         return jsr_feedback_period(jsr_feedback_pack(start, start+delay), start, start+delay+age);
@@ -80,6 +216,22 @@ int main() {
     assert(!h.count);
     s.flags ^= JITTER_SHM_FLAG_ACTIVE;
     s.pad0 = 0;
+    // Consecutive frame IDs and identical dimensions cannot carry
+    // temporal history across a new surface, chain or untagged route.
+    jsr_identity source{};
+    source.surface = 8;
+    source.chain = 1u << 24;
+    auto tagged = [&](uint64_t f) {
+        put(f);
+        return jsr_source_sequence(&h, &s, f, time, &source);
+    };
+    assert(tagged(39) == JSR_RESTART && tagged(40) == JSR_ADVANCE);
+    ++source.surface;
+    assert(tagged(41) == JSR_RESTART && h.count == 1);
+    source.chain = 2u << 24;
+    assert(tagged(42) == JSR_RESTART && h.count == 1);
+    put(43); assert(step() == JSR_RESTART && h.count == 1);
+    assert(tagged(44) == JSR_RESTART && h.count == 1);
     // Use the frame order and phase metadata observed in the saved Gloomwood ledger.
     for (unsigned i=4105; i<=4112; ++i) {
         put(i);

@@ -20,35 +20,33 @@ Turnip drivers. Neuron+ keeps its own output path.
 
 ### Engine and ABI
 
-The compositor and the Android probe both select ReallyZero. They link
-the same library, which also provides the older Zero (RC7) mode.
-[The exporter](export_zerofg.py) keeps the original library and imports the
-six files from PR 6. The [local patch](zerofg-1e4b887c-clean-sync.patch)
-keeps the new shader arrays private and backports three upstream changes.
+The compositor and the Android probe select ReallyZero. The same library
+retains the layered Zero (RC7) mode. [The exporter](export_zerofg.py)
+combines two [pinned ZeroFG trees](zerofg.json).
 
-* `e3db5ae` decides scene cuts once per real pair. Later phases keep that
-  decision while resetting the generated picture's tile list and flags.
-* `1097789` clears the cleanup header and flags together before camera
-  search. The search can no longer race a second clear. The inactive
-  linear luma pyramid and optional per-pixel HUD history no longer consume
-  full-size buffers. The default HUD rule still uses its cell history.
-* `6d1be02` clears the header before patch search for RC7's base
-  picture as well. This path uses `DenseFlowSource` with cleanup on
-  by default. A flow-only request still skips picture cleanup.
+* `1e4b887c` supplies DroidDeck’s original public API, mode selection, RC7
+  engine and its 47 prebuilt shaders. Upstream removed RC7 in `974300d`.
+* [PR 8 at `61f264b`](https://github.com/ZeroFGLabs/ZeroFG/commit/61f264b2e524675a5eeadbf21bab0f126060b6a3)
+  supplies DenseFlow, HUD, Vulkan helpers, shader changes and build tools.
+  This retains direct RGBA8 output, per-pair scene cuts and ordered cleanup.
+  It checks image formats, tiling, working sizes and dispatch limits.
+  For split pictures, motion dimensions must equal the picture dimensions
+  divided by one integer scale and rounded down. Blits use the full picture.
+  The HUD hold uses per-pixel history when either cell count exceeds
+  12 bits or the picture scale exceeds 127. Unsuitable HUD planes fall back to ordinary interpolation.
 
-The local RC7 change orders the first HUD and front-cost buffer clears
-after the compute dispatches that bind the same buffer. Later pairs
-already had the required ordering. ReallyZero never runs these passes.
+The [local patch](zerofg-1e4b887c-clean-sync.patch) links RC7, keeps the new
+shader symbols private and orders RC7’s first HUD and front-cost clears.
+It passes the full picture’s actual format to DenseFlow, checks tiling and
+rejects oversized RC7 buffers or indirect render lists. It changes no shader
+bytes, app controls or Neuron+ routing.
 
-Upstream removed RC7 in `974300d`. The development API's image jitter fields
-are metadata for a downstream upscaler. This integration supplies resolved
-real pictures to the generator, so it keeps the host's existing phase
-handling and the pinned ABI. The patch leaves Neuron+ routing unchanged.
+The native receipts use `zerofg` for the ABI revision and `directRgba8` for
+the newer source revision. They also identify the patch and final DenseFlow
+source. The exporter and probe builder verify the source files, CMake recipe
+and all 68 prebuilt headers. Use the matching exporter, patch and pin from
+an archived release when reproducing an older build.
 
-Both native receipts bind the two upstream revisions, the patch digest
-and the resulting dense-flow source digest. The export and probe builds
-check both patched C++ files and the prebuilt dense-flow shaders against
-[the pins](zerofg.json).
 Use Git with `--no-lazy-fetch` support and a checkout, bare mirror or
 shallow clone containing both pinned trees. Missing objects fail offline.
 To prepare the same source independently on Linux or Windows, run from
@@ -82,14 +80,14 @@ NDK version and build receipt. Use a fresh `$Out/gpu`.
 
 Use Linux or Windows x86-64, Git, CMake 3.22+ and the pinned Android NDK.
 Rebuild the native export for this patch. A previous patch or a stale
-compositor receipt fails validation. A clean PR 6 source may be patched
-in a disposable probe copy for diagnostics. Such a probe has
+compositor receipt fails validation. An unpatched tree matching both current pins
+can receive the patch in a disposable probe copy for diagnostics. Such a probe has
 `compositorHasSyncFix=false` and cannot be packaged.
 
 Package **only libzerogpucheck.so** in lib/arm64-v8a, alongside the app's
 existing libhook_impl.so, libmain_hook.so and libc++_shared.so. The .so is a
 PIE executable. Launch it by its extracted path in nativeLibraryDir. Never
-load it with System.loadLibrary. The probe is about 1.5 MB stripped and uses
+load it with System.loadLibrary. The probe is about 1.6 MiB stripped and uses
 16 KiB ELF load alignment. It statically links ZeroFG, AdrenoTools and the
 NDK C++ runtime. The hooks already in the APK use its own shared C++ runtime.
 The -BuildHooks flag on android.ps1 is for an isolated shell test only.
@@ -254,29 +252,46 @@ pipelines and byte comparisons on both Lite and Full outputs. It also
 rejects failed pipeline pairs, checks teardown and reinitializes the
 renderer. Omit both Grid15 flags for exports predating this workaround.
 
-### Optional RC7 regression
+### Both engines and split pictures
 
-The Android check exercises only ReallyZero. To test both modes on Linux,
-use the host build above with the Vulkan loader development files and a
-ZeroFG repository containing `6d1be02`. This additional revision supplies
-only the four-frame test program. The library still uses the two pinned
-source revisions and local patch.
+The Android check runs ReallyZero. On Linux use the same local ZeroFG
+repository as the exporter and install Vulkan loader development files.
 
 ```sh
 python3 host_check.py --grid15 --engines "$ZEROFG_REPO" build
 ```
 
-This runs ReallyZero, RC7 and the internal dense-flow source with Auto and
-Compat. It writes one `.bin` per combination under `build/`. Compare each
-file against its counterpart on the same driver. The first three pictures
-share a pair at phases ¼, ½ and ¾. The last uses a new pair. The internal
-test also requests flow alone and checks that it issues no picture clears.
+This runs the pinned `tools/df_check.cc` against the app library. It checks
+ReallyZero and RC7 with and without HUD planes, and DenseFlowSource with
+equal and split picture sizes. Each case runs on Auto and Compat at
+641×361. The first three pictures share a pair at phases ¼, ½ and ¾.
+The split case repeats the midpoint through the blit path. It reports a
+skip on devices without a 10-bit blit destination.
 
-On Linux lavapipe (2026-12-20), synchronization validation reported five
-write-after-read hazards in RC7 Auto and three in Compat before these
-fixes. The dense-flow backport removed two in Auto. The RC7 change removed
-the remaining three on each backend. All six 641×361 streams matched their
-respective earlier pixels byte for byte. This test measures no device timing.
+The test compares ordinary and forced 2D cleanup byte for byte and checks
+rejections before unsupported work reaches a queue. RC7 must decline a
+device limit too small for a single render class. On Linux lavapipe
+(2026-12-20) all 12 cases passed synchronization validation. The six
+original no-HUD, equal-size streams matched the previous exporter byte for
+byte. This comparison measures no device timing.
+
+### Check the engine shaders
+
+With glslang 16.7.0 and SPIRV-Tools v2026.5, the 21 current shader headers
+reproduce byte for byte with either setting of `ZEROFG_DF_DIRECT_RGBA8`.
+The comparison target covers these shaders, including both output formats.
+
+```sh
+cmake -S "$FG" -B shader-check -DZEROFG_PREBUILT_SHADERS=OFF \
+  -DZEROFG_DF_DIRECT_RGBA8=ON -DZEROFG_VULKAN_HEADERS_DIR="$VK_INCLUDE"
+cmake --build shader-check --target zerofg_check_prebuilt_shaders zerofg
+```
+
+RC7 always uses the 47 pinned legacy headers, including in source builds.
+The exporter and `--engines` check their hashes. Recompiling the old RC7
+recipes with these tools changes IDs in `cons`, `gain` and `srefit`, and
+constant ordering in `gain`. All 68 shipped modules passed `spirv-val` for
+Vulkan 1.3.
 
 ## Source notices
 
@@ -290,7 +305,7 @@ ZeroFG — frame generation for mobile GPUs
 https://github.com/ZeroFGLabs/ZeroFG
 Copyright 2026 hy300leosquizz and the ZeroFG contributors
 Version 1.3.0, commit 1e4b887c535d68d94051a9603026d04f60994e0b
-Direct RGBA8 backport from 40eee73942ec8f8e3ab3e6401cb4a1e2a1391873
+DenseFlow, HUD and Vulkan updates from 61f264b2e524675a5eeadbf21bab0f126060b6a3
 Used under Apache-2.0. Retain the upstream LICENSE and attribution.
 Local change in zerofg-1e4b887c-clean-sync.patch.
 ```

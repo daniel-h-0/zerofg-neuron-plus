@@ -72,7 +72,7 @@ static void frame(void) {
 static void publish(void) {
     struct rendered r = {.passes = 25, .draws = 1000, .passes_jit = 12, .draws_jit = 480};
     r.phase = phase_at(&d, at_get(&d.frame_seq), 1280, 720);
-    on_frame_boundary(&d, &ticket, &r);
+    on_frame_boundary(&d, &ticket, &r, NULL);
     assert(ticket.seq && ticket.seq == cfg.shm_seq);
 }
 

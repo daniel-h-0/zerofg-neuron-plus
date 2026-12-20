@@ -43,13 +43,22 @@ Run one at a time. Continue after a failed verdict while the app stays open.
 | Button | What a pass verifies |
 |---|---|
 | **Test NPU SR only** | Six changing 720p → 1080p super-resolution outputs and their residual layout |
+| **Test NPU SR features at 75%** | Six packed feature maps from 1440×810 inputs targeting 1920×1080. Each map is sampled at the center, corners and edge midpoints. |
 | **Test Neuron+ 720p only** | Six 720p midpoints across both generation buffers |
 | **Test Neuron+ 1080p only** | Six 1080p midpoints across both generation buffers |
 
-Only **Test NPU SR + Neuron+** checks the two workers together. It passes
-the 1080p SR output to the 1080p Neuron+ worker, so a 720p Neuron+ failure
-does not block it. Copying the report includes separate verdicts and shows
-which tests were skipped. Results last until cleared or the app restarts.
+The 75% check builds the fractional Lite graph and samples 4,608 of
+9,331,200 feature bytes per response. It stops before GPU reconstruction.
+A device can pass the fixed 720p check and fail the fractional check.
+
+Only **Test NPU SR + Neuron+** runs both workers together. It combines
+the 720p SR correction with a synthetic base on the CPU, then checks
+six 1080p Neuron+ pairs at ×2. No 720p generation worker is required.
+
+The GPU checks use 720p → 1080p Grid Lite and ZeroFG ×2. Use a game
+to check the compositor, other ratios, Grid Full, Neuron+ fitting and
+×3 or ×4 pacing. Reports list each result, including skipped checks.
+Results last until cleared or the app restarts.
 
 ## Next steps
 

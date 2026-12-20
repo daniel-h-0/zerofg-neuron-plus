@@ -57,17 +57,16 @@ def verify_pair(native, metadata):
 
 
 def verify_probe(release, metadata):
-    """The in-app test and compositor must have the same engine and barrier fix."""
+    """Require the same pinned engine and local compatibility patch in both binaries."""
     gpu = release / "gpu"
     probe = json.loads((gpu/"probe.json").read_text(encoding="utf-8-sig"))
+    engine = dict(zerofg=FG_PIN["revision"], directRgba8=FG_PIN["directRgba8"],
+                  denseFlow=FLOW_SHA, zeroFgPatch=FG_PIN["zeroFgPatch"])
     if (probe["schema"] != 1 or probe["compositorHasSyncFix"] is not True or
             probe["abi"] != "arm64-v8a" or probe["probe"] != digest(gpu/"libzerogpucheck.so") or
-            probe.get("directRgba8") != FG_PIN["directRgba8"] or
-            metadata.get("directRgba8") != FG_PIN["directRgba8"] or
-            probe["zerofg"] != FG_PIN["revision"] or probe["zeroFgPatch"] != FG_PIN["zeroFgPatch"] or
-            probe["denseFlow"] != FLOW_SHA or probe["zeroFgPatch"] != digest(FG_PATCH) or
-            any(probe[k] != metadata[k] for k in
-                ("droiddeck","zerofg","ndk","runtime","compositor","denseFlow","zeroFgPatch"))):
+            digest(FG_PATCH) != engine["zeroFgPatch"] or
+            any(probe.get(k) != v or metadata.get(k) != v for k, v in engine.items()) or
+            any(probe[k] != metadata[k] for k in ("droiddeck","ndk","runtime","compositor"))):
         raise ValueError("probe and production inputs disagree")
 
 

@@ -837,6 +837,9 @@ struct dev {
     struct jitter_queue_ack next_ack;
     VkQueue next_queue;
     VkSwapchainKHR next_sc;
+    VkSwapchainKHR tagged_sc; /* cfg.lock */
+    uint64_t tagged_owner; /* full process-local generation, never truncated to the wire epoch */
+    jt_atomic tagged_ack;
     long next_fps, next_budget;
     /* Queue drain state, also guarded by cfg.lock. prime_sc is the
      * swapchain of the last present that passed jt_prime_step's envelope
@@ -2224,6 +2227,7 @@ static void VKAPI_CALL jt_DestroySwapchainKHR(VkDevice device, VkSwapchainKHR sc
 #ifndef _WIN32
     lock_take(&cfg.lock);
     if (d->next_sc == sc) d->next_ack.seq = 0;
+    if (d->tagged_sc == sc) d->tagged_sc = VK_NULL_HANDLE;
     if (d->prime_sc == sc) d->prime_sc = VK_NULL_HANDLE;
     lock_give(&cfg.lock);
 #endif
@@ -2310,9 +2314,35 @@ static void VKAPI_CALL jt_DestroyRenderPass(VkDevice device, VkRenderPass rp, co
 
 /* ---------------------------------------------------------------- frame boundary */
 
+#ifndef _WIN32
+/* Publish the Vulkan image index, never an address or an OS handle.
+ * One writer at a time under cfg.lock. Starting a chain or returning
+ * from another producer invalidates the entire old index map. */
+static unsigned image_epoch;
+static uint64_t image_owner;
+static uint32_t present_images(struct dev *d, const VkPresentInfoKHR *pi,
+                               const struct jitter_shm_state *s, uint64_t frame) {
+    if (!pi || pi->swapchainCount != 1 || !pi->pSwapchains || !pi->pSwapchains[0] ||
+        !pi->pImageIndices || pi->pImageIndices[0] >= 7) return 0;
+    uint32_t tag = s->pad1 & (JITTER_CHAIN_MASK | JITTER_IMAGES_MASK);
+    if (!tag || !d->tagged_owner || d->tagged_owner != image_owner ||
+        d->tagged_sc != pi->pSwapchains[0] || s->head_frame_idx + 1 != frame ||
+        (tag >> 24) != image_epoch) {
+        d->tagged_sc = pi->pSwapchains[0];
+        d->tagged_owner = ++image_owner;
+        image_epoch = image_epoch % 63 + 1;
+        tag = image_epoch << 24;
+    } else if (s->seq_begin && s->seq_begin == (uint32_t)at_get(&d->tagged_ack)) {
+        tag |= JITTER_PREVIOUS_ACK;
+    }
+    const unsigned shift = 3u * (frame % JITTER_SHM_RING);
+    return JITTER_IMAGES_PRESENT | (tag & ~(7u << shift)) | ((pi->pImageIndices[0] + 1u) << shift);
+}
+#endif
+
 /* cfg.lock serializes the ring, runtime reloads and publication. */
 static void publish_shm(struct dev *d, long completed, const struct phase *phase, uint32_t pj, uint32_t dj,
-                        struct jitter_queue_ack *request) {
+                        struct jitter_queue_ack *request, const VkPresentInfoKHR *pi) {
     if (!cfg.shm_path[0]) return;
     int active = pj && dj;
     cfg.shm_seq += 2;
@@ -2326,6 +2356,10 @@ static void publish_shm(struct dev *d, long completed, const struct phase *phase
         for (unsigned i = 0; i < JITTER_SHM_RING; ++i)
             if (s->slots[i].applied_draws) memset(&s->slots[i], 0, sizeof(s->slots[i]));
     }
+#ifndef _WIN32
+    s->pad1 = active && request && (phase->flags & JITTER_SHM_FLAG_FEEDBACK)
+                  ? present_images(d, pi, s, (uint64_t)completed) : 0;
+#endif
     s->seq_begin = cfg.shm_seq;
     s->magic = JITTER_SHM_MAGIC;
     s->version = JITTER_SHM_VERSION;
@@ -2376,12 +2410,14 @@ struct closed_frame {
     unsigned long serial;
     struct rendered frame;
     struct phase expected;
+    const VkPresentInfoKHR *present;
     long completed, inf;
 };
 
 static void close_frame_held(struct dev *d, const struct rendered *batch, struct closed_frame *c) {
     lock_take(&d->submit_lock);
     c->serial = ++boundary_serial;
+    c->present = NULL;
     c->frame = d->submitted;
     memset(&d->submitted, 0, sizeof(d->submitted));
     if (batch) merge_recording(&c->frame, batch);
@@ -2411,7 +2447,7 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
     const struct phase *phase = active ? &frame.phase : &expected;
     uint32_t pj = active ? frame.passes_jit : 0;
     uint32_t dj = active ? frame.draws_jit : 0;
-    publish_shm(d, completed, phase, pj, dj, request);
+    publish_shm(d, completed, phase, pj, dj, request, c->present);
     log_phase_entry(completed, phase->pid, active ? (float)phase->ix / 16.0f : 0.0f,
                     active ? (float)phase->iy / 16.0f : 0.0f, phase->mode, (int)pj, (int)dj);
 
@@ -2458,10 +2494,12 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
     }
 }
 
-static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request, const struct rendered *batch) {
+static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request,
+                              const struct rendered *batch, const VkPresentInfoKHR *pi) {
     struct closed_frame c;
     lock_take(&cfg.lock);
     close_frame_held(d, batch, &c);
+    c.present = pi;
     publish_frame_held(d, &c, request);
     lock_give(&cfg.lock);
 }
@@ -2637,7 +2675,7 @@ static VkResult VKAPI_CALL jt_QueuePresentKHR(VkQueue queue, const VkPresentInfo
             lock_give(&cfg.lock);
         } else
 #endif
-            on_frame_boundary(d, ack, NULL);
+            on_frame_boundary(d, ack, NULL, pi);
     }
     VkResult r = d->present(queue, pi);
 #ifndef _WIN32
@@ -2646,6 +2684,7 @@ static VkResult VKAPI_CALL jt_QueuePresentKHR(VkQueue queue, const VkPresentInfo
         if (deferred) jt_defer(d, queue, pi, request);
         else {
             long advised = wait_for_fold(request);
+            if (advised > 0) at_set(&d->tagged_ack, request.seq);
             long fps = at_get(&cfg.pace_fps);
             if (fps == 40 && at_get(&cfg.queue_feedback) &&
                 advised > 25000 && advised <= JITTER_FEEDBACK_MAX_US)
@@ -2663,7 +2702,7 @@ static void collect_commands(struct dev *d, struct rendered *batch, VkCommandBuf
 }
 
 static void submitted_commands(struct dev *d, const struct rendered *batch) {
-    if (at_get(&cfg.step_on) == STEP_SUBMIT) on_frame_boundary(d, NULL, batch);
+    if (at_get(&cfg.step_on) == STEP_SUBMIT) on_frame_boundary(d, NULL, batch, NULL);
     else if (batch->passes || batch->draws) {
         lock_take(&d->submit_lock);
         merge_recording(&d->submitted, batch);

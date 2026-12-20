@@ -79,7 +79,7 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
         } else if (running) {
             ZeroNote("End the session to run the independent checks.")
         } else {
-            ZeroNote("No game needed. These short tests use a moving pattern to check pixels and worker replies.")
+            ZeroNote("These checks use a moving pattern at fixed test sizes. Run them with the game closed.")
         }
         if (ui.gpuChecks && ui.drivers.isNotEmpty()) {
             Text("Turnip for this test", fontWeight = FontWeight.Medium, fontSize = 15.sp)
@@ -99,8 +99,9 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
         check(ZeroProbe.NPU, "Test NPU SR + Neuron+", ui.view.ready)
         if (ui.view.ready) {
             Text("Individual NPU checks", fontWeight = FontWeight.Medium, fontSize = 15.sp)
-            ZeroNote("Run one at a time. Each check uses only the named worker. If one fails, you can still test the others. Only the paired check confirms both can run together.")
-            for (probe in listOf(ZeroProbe.SR, ZeroProbe.NEURON_720, ZeroProbe.NEURON_1080)) {
+            ZeroNote("Run one at a time. If a check fails, try the other workers separately.")
+            ZeroNote("The 75% test checks features at 1440×810. Only the pair runs both workers together, with 720p SR and 1080p generation at ×2.")
+            for (probe in listOf(ZeroProbe.SR, ZeroProbe.FEATURES, ZeroProbe.NEURON_720, ZeroProbe.NEURON_1080)) {
                 check(probe, "Test ${probe.title}", true)
             }
         }
@@ -108,7 +109,7 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
             ZeroNote("Elapsed time includes setup and cleanup. Results stay until cleared or DroidDeck restarts. Changing Turnip drivers clears that result.")
             ZeroButton("Clear checks", enabled = !ui.busy) { send(ZeroAction.ClearChecks) }
         }
-        ZeroNote("Each check uses the selected route. A pass confirms this test only. It does not change your driver or game settings.")
+        ZeroNote("Use a game to check the active profile, final image and pacing. Tests leave your game settings unchanged.")
     }
     ZeroSection("Share results") {
         ZeroNote("Copies the chip, Android version, active settings, completed checks, gameplay samples and recent counters. No game titles, logs or images.")

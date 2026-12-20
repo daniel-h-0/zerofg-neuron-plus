@@ -80,7 +80,7 @@ These figures exclude Grid, generation and presentation.
 
 ## Desktop comparison with earlier Detail
 
-The [phase study](../../neural_upscale/comparison/phase/README.md) uses a
+The [phase study](README.md#temporal-detail) uses a
 historical audit requiring identical output during all turns. For the new
 camera behavior, compare the two Detail builds directly. The 41-case RTX 5080
 run had identical admission traces and 37 identical output hashes. The four

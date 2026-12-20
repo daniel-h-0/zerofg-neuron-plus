@@ -52,6 +52,26 @@ struct jitter_shm_state {
     uint32_t pad1;
 };
 
+/* Optional adaptive-present identity in the former v1 padding word.
+ * Bits 0..23 are eight 3-bit image indices plus one (zero = unknown).
+ * The upper byte identifies the chain generation and reports whether
+ * the preceding present received its own matching submission receipt.
+ * Older layers leave the whole word zero. No size or offset changes. */
+#define JITTER_IMAGES_PRESENT (1u << 31)
+#define JITTER_PREVIOUS_ACK   (1u << 30)
+#define JITTER_CHAIN_MASK     0x3f000000u
+#define JITTER_IMAGES_MASK    0x00ffffffu
+
+static inline uint32_t jitter_image_slot(uint32_t word, uint64_t frame) {
+    return (word >> (3u * (frame % JITTER_SHM_RING))) & 7u;
+}
+
+/* Compositor-local metadata. Never part of the shared file. */
+struct jitter_attachment {
+    uint64_t surface, serial, commit_ns, buffer;
+    uint32_t width, height;
+};
+
 /* Optional return channel immediately after the v1 ledger. Only the game
  * writes the ledger. Only the compositor writes this receipt, after queue
  * submission. Neither writer truncates the other record. */

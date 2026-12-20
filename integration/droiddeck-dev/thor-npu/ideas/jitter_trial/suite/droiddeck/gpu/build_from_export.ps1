@@ -28,11 +28,11 @@ $pin = Get-Content -LiteralPath "$PSScriptRoot/zerofg.json" -Raw | ConvertFrom-J
 if ($spec.zerofg -isnot [string] -or $spec.zerofg -cne $pin.revision) {
     throw 'Unreviewed ZeroFG revision. Check its camera/cleanup dependency before changing the pin.'
 }
-if ((Get-GpuProbeHash "$root/libdroiddeckwayland.so") -cne $spec.compositor) {
+if ($spec.compositor -isnot [string] -or (Get-GpuProbeHash "$root/libdroiddeckwayland.so") -cne $spec.compositor) {
     throw 'Native compositor and receipt disagree'
 }
 if ($spec.directRgba8 -isnot [string] -or $spec.directRgba8 -cne $pin.directRgba8) {
-    throw 'Compositor was not built with direct RGBA8 support'
+    throw 'Compositor was not built with direct RGBA8 support from the current ZeroFG pin'
 }
 $src = "$root/dd/app/src/main/cpp/waylandcomp/src"
 foreach ($name in 'grid_weights.h','grid_first_frag.h','grid_hidden_frag.h','grid_head15_comp.h','grid_head20_comp.h',
@@ -49,30 +49,33 @@ $file = 'src/df/df_context.cc'
 $rc7 = 'src/rc7/rc7_context.cc'
 $base = $pin.unpatched
 $fixed = $pin.denseFlow
-$inputs = @($pin.inputs.PSObject.Properties) + @($pin.baseShaders.PSObject.Properties)
+$hash = Get-GpuProbeHash "$fg/$file"
+$isPatched = $hash -ceq $fixed
+if (!$isPatched -and $hash -cne $base) { throw 'Unrecognized dense flow source' }
+$inputs = @($pin.inputs.PSObject.Properties) + @($pin.baseSources.PSObject.Properties) + @($pin.baseShaders.PSObject.Properties)
 foreach ($inputFile in $inputs) {
-    if ((Get-GpuProbeHash "$fg/$($inputFile.Name)") -cne $inputFile.Value) {
+    $expected = if ($isPatched -and $inputFile.Name -ceq 'CMakeLists.txt') { $pin.cmake } else { $inputFile.Value }
+    if ((Get-GpuProbeHash "$fg/$($inputFile.Name)") -cne $expected) {
         throw "Unexpected ZeroFG input $($inputFile.Name)"
     }
 }
-$hash = Get-GpuProbeHash "$fg/$file"
 $patch = "$PSScriptRoot/zerofg-1e4b887c-clean-sync.patch"
 $patchId = Get-GpuProbeHash $patch
 if ($patchId -cne $pin.zeroFgPatch) {
     throw 'Pinned ZeroFG patch changed'
 }
-if ($hash -cne $base -and $hash -cne $fixed) { throw 'Unrecognized dense flow source' }
-$expectedRc7 = if ($hash -ceq $fixed) { $pin.rc7 } else { $pin.rc7Unpatched }
+$expectedRc7 = if ($isPatched) { $pin.rc7 } else { $pin.rc7Unpatched }
 if ((Get-GpuProbeHash "$fg/$rc7") -cne $expectedRc7) {
     throw 'RC7 source does not match the dense flow export'
 }
-if ($hash -ceq $fixed -and ($spec.denseFlow -cne $fixed -or $spec.zeroFgPatch -cne $patchId)) {
+if ($isPatched -and ($spec.denseFlow -isnot [string] -or $spec.denseFlow -cne $fixed -or
+                          $spec.zeroFgPatch -isnot [string] -or $spec.zeroFgPatch -cne $patchId)) {
     throw 'Compositor receipt does not match the exported ZeroFG patch'
 }
-if ($hash -ceq $base) {
+if (!$isPatched) {
     $copy = "$out/source"
     New-Item -ItemType Directory -Path $copy | Out-Null
-    foreach ($part in 'CMakeLists.txt','src','include','shaders','LICENSE','LICENSE-GPL-2.0','ATTRIBUTION.md') {
+    foreach ($part in 'CMakeLists.txt','src','include','shaders','tools','LICENSE','LICENSE-GPL-2.0','ATTRIBUTION.md') {
         Copy-Item -LiteralPath "$fg/$part" -Destination $copy -Recurse
     }
     $opts = @('-c','core.autocrlf=false','-c','core.eol=lf','-C',$copy,'--git-dir=.git','--work-tree=.',
@@ -80,12 +83,13 @@ if ($hash -ceq $base) {
     & git @opts --check $patch
     if ($LASTEXITCODE) { throw 'ZeroFG sync patch preflight failed' }
     & git @opts $patch
-    if ($LASTEXITCODE -or (Get-GpuProbeHash "$copy/$file") -cne $fixed -or
+    if ($LASTEXITCODE -or (Get-GpuProbeHash "$copy/CMakeLists.txt") -cne $pin.cmake -or
+        (Get-GpuProbeHash "$copy/$file") -cne $fixed -or
         (Get-GpuProbeHash "$copy/$rc7") -cne $pin.rc7) {
         throw 'ZeroFG sync patch did not match the expected output'
     }
     $fg = $copy
-    Write-Warning 'Only the probe copy received the sync fix. Apply the same patch to the native build inputs before shipping.'
+    Write-Warning 'Only the probe copy received the RC7 compatibility patch. Apply the same patch to the native build inputs before shipping.'
 }
 & "$PSScriptRoot/android.ps1" -DroidDeck "$root/dd" -ZeroFG $fg -OutputRoot $out -Sdk $Sdk -Ndk $spec.ndk
 $binary = "$out/libzerogpucheck.so"
@@ -101,7 +105,7 @@ $binary = "$out/libzerogpucheck.so"
     runtime = $spec.runtime
     denseFlow = $fixed
     zeroFgPatch = $patchId
-    compositorHasSyncFix = [bool]($hash -ceq $fixed)
+    compositorHasSyncFix = $isPatched
     probe = Get-GpuProbeHash $binary
     bytes = (Get-Item -LiteralPath $binary).Length
 } | ConvertTo-Json | Set-Content -LiteralPath "$out/probe.json"

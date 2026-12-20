@@ -234,6 +234,13 @@ static int g_jsr_hist_w = 0, g_jsr_hist_h = 0;
 static int g_jsr_out_w = 0, g_jsr_out_h = 0;
 static int g_jsr_head = 0;
 static int g_jsr_slots;
+static struct jsr_identity g_jsr_identity;
+static struct jitter_attachment g_jsr_source;
+__attribute__((visibility("hidden"))) void jsr_attach_source(const struct jitter_attachment *source) {
+    if (source) g_jsr_source = *source;
+    else memset(&g_jsr_source, 0, sizeof(g_jsr_source));
+}
+
 static struct jsr_history g_jsr_history;
 static VkImage g_jsr_last_scene = VK_NULL_HANDLE;
 static int g_jsr_grid_cached = -1;
@@ -1571,14 +1578,23 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     uint32_t pid = 0, game_pid = 0, applied_draws = 0;
     float jx = 0.0f, jy = 0.0f;
     int was_active = g_jsr_history.count != 0;
+    const int tagged = have_shm && (shm.pad1 & JITTER_IMAGES_PRESENT) &&
+        (shm.flags & JITTER_SHM_FLAG_FEEDBACK) && (shm.flags & JITTER_SHM_FLAG_ACTIVE) &&
+        !g_jsr_cfg.phase_lag && g_jsr_cfg.grid_mode == JSR_GRID_LITE &&
+        !g_jsr_cfg.temporal_detail && scene_w == 1280 && scene_h == 720 && cw == 1920 && ch == 1080;
+    if (!tagged) g_jsr_identity.serial = 0;
     if (have_shm && (shm.flags & JITTER_SHM_FLAG_ACTIVE) &&
         shm.target_w > 0 && shm.target_h > 0 &&
         abs((int)shm.target_w - scene_w) <= 4 && abs((int)shm.target_h - scene_h) <= 4) {
         uint64_t head_f = shm.head_frame_idx;
         uint64_t use_f = (head_f >= (uint64_t)g_jsr_cfg.phase_lag) ? (head_f - (uint64_t)g_jsr_cfg.phase_lag) : head_f;
-        const struct jitter_shm_slot *sl = &shm.slots[use_f % JITTER_SHM_RING];
         uint64_t now = jsr_now_ns();
-        step = jsr_sequence(&g_jsr_history, &shm, use_f, now);
+        enum jsr_match match = tagged
+            ? jsr_identify(&g_jsr_identity, &g_jsr_source, &shm, now, &use_f)
+            : JSR_LATEST;
+        const struct jitter_shm_slot *sl = &shm.slots[use_f % JITTER_SHM_RING];
+        if (match != JSR_NO_MATCH)
+            step = jsr_source_sequence(&g_jsr_history, &shm, use_f, now, tagged ? &g_jsr_identity : NULL);
         if (step == JSR_REPEAT && scene != g_jsr_last_scene) step = JSR_INACTIVE;
         if (step != JSR_INACTIVE) {
             fidx = sl->frame_idx;

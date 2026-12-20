@@ -829,7 +829,61 @@ static void pressure_test(void) {
     puts("Opt-in bounded queue feedback passed");
 }
 
+/* The index is valid only for a single active chain. A late reply for
+ * another frame must not teach the compositor a new buffer binding. */
+static void present_images_test(void) {
+    live_start("queue_feedback=1\npace_fps=40");
+    interval_us = 25000;
+    struct jitter_shm_state *s = &cfg.shm_buf;
+    uint32_t epoch = 0;
+    for (unsigned i = 0; i < 20; ++i) {
+        chain_image = i % 7;
+        live_frame(4000, i == 13 ? -1 : 400);
+        assert(s->pad1 & JITTER_IMAGES_PRESENT);
+        if (!i) epoch = s->pad1 & JITTER_CHAIN_MASK;
+        assert(epoch && (s->pad1 & JITTER_CHAIN_MASK) == epoch);
+        assert(!!(s->pad1 & JITTER_PREVIOUS_ACK) == (i && i != 14));
+        for (unsigned j = 0; j <= i && j < JITTER_SHM_RING; ++j)
+            assert(jitter_image_slot(s->pad1, s->head_frame_idx - j) == 1 + (i - j) % 7);
+    }
+    jt_DestroySwapchainKHR((VkDevice)&handle, chain_sc, NULL);
+    live_frame(4000, 400);
+    assert((s->pad1 & JITTER_CHAIN_MASK) != epoch);
+    assert(!(s->pad1 & JITTER_PREVIOUS_ACK));
+    assert(!jitter_image_slot(s->pad1, s->head_frame_idx - 1));
+    chain_image = 7;
+    live_frame(4000, 400);
+    assert(!s->pad1);
+    chain_image = 1;
+    live_frame(4000, 400);
+    assert(s->pad1 && !(s->pad1 & JITTER_PREVIOUS_ACK));
+    configure("pace_fps=40", "");
+    live_frame(4000, 400);
+    assert(!s->pad1);
+    set_device_slot(0, NULL);
+}
+
+static void alternating_owner_test(void) {
+    static struct dev a, b;
+    chain_sc = (VkSwapchainKHR)(uintptr_t)41;
+    struct jitter_shm_state s = {0};
+    chain_image = 1;
+    s.pad1 = present_images(&a, &chain, &s, 1);
+    s.head_frame_idx = 1;
+    chain_image = 2;
+    s.pad1 = present_images(&b, &chain, &s, 1);
+    assert(jitter_image_slot(s.pad1, 1) == 3);
+    uint32_t other_epoch = s.pad1 & JITTER_CHAIN_MASK;
+    chain_image = 0;
+    uint32_t tag = present_images(&a, &chain, &s, 2);
+    assert((tag & JITTER_CHAIN_MASK) != other_epoch);
+    assert(!jitter_image_slot(tag, 1) && jitter_image_slot(tag, 2) == 1);
+    assert(!(tag & JITTER_PREVIOUS_ACK));
+}
+
 int main(void) {
+    alternating_owner_test();
+    present_images_test();
     pressure_test();
     unchanged_test();
     state_test();

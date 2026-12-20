@@ -40,26 +40,39 @@ On 2026-12-20 the private v73 worker ran in isolation with QAIRT
 2.52.0.261104. Each geometry used four fresh worker processes in
 EDGE, symmetric, symmetric, EDGE order with five warmups per process.
 The 60-run trial below pools 120 samples per variant per geometry.
-All times are microseconds. The round trip includes input copy, socket
+The table uses microseconds. The p95 is sample 115 of 120 in ascending
+order. The round trip includes input copy, socket
 handoff, inference and host output copy. It excludes GPU work, concurrent
 Neuron+ and gameplay.
 
 | Source → destination | HTP median | HTP p95 | Round trip median | Round trip p95 |
 |---|---:|---:|---:|---:|
-| 1440×810 → 1920×1080 | 6952 → 2027.5 | 7068 → 2150 | 8381 → 3257.5 | 9164 → 4014 |
-| 1536×864 → 2048×1152 | 7708.5 → 2309 | 7813 → 2412 | 9417.5 → 3818.5 | 10304 → 4617 |
-| 1079×607 → 1440×900 | 3883 → 1217 | 3963 → 1313 | 4803 → 1983 | 5379 → 2607 |
+| 1440×810 → 1920×1080 | 6951.5 → 2020.5 | 7038 → 2155 | 8462 → 3370.5 | 9128 → 4217 |
+| 1536×864 → 2048×1152 | 7710.5 → 2307 | 7793 → 2433 | 9365 → 3908 | 10063 → 4613 |
+| 1079×607 → 1440×900 | 3883 → 1223 | 4013 → 1302 | 4816.5 → 1956.5 | 5410 → 2625 |
+| 240×135 → 1920×1080 | 705.5 → 193 | 826 → 227 | 779.5 → 222 | 995 → 284 |
+| 64×64 → 512×512 | 376 → 137 | 416 → 150 | 396 → 153 | 455 → 166 |
+| 810×1800 → 1080×2400 | 10049 → 2523.5 | 10193 → 2630 | 11971.5 → 3671 | 13218 → 4800 |
+| 1918×1078 → 1920×1080 | 10969.5 → 3863.5 | 11061 → 3989 | 13494 → 6289 | 14564 → 7584 |
+| 1920×1200 → 2560×1600 | 12005 → 3686.5 | 12199 → 3792 | 14756 → 6295 | 16184 → 7317 |
+| 2880×1620 → 3840×2160 | 26716.5 → 9727.5 | 26893 → 9835 | 32969 → 14829.5 | 35002 → 17326 |
+| 1024×768 → 1024×960 | 4828 → 1420 | 4934 → 1496 | 5910 → 2399.5 | 6572 → 3022 |
+| 1365×767 → 1820×1023 | 6257 → 1726 | 6333 → 1811 | 7695.5 → 2986.5 | 8609 → 3653 |
 
-A separate 24-run trial measured HTP medians of 6950 → 2017,
-7703.5 → 2333 and 3880 → 1180 µs. Across both trials, each adjacent
-A/B pair's last feature plane matched exactly, covering 100,750,624
-bytes. Against the quantized CPU simulation, both variants had mean
-absolute error 0.271–0.272 and maximum error four levels. The fixed
-1280×720 → 1920×1080 control loaded the same cached model at both ends
-of the 60-run trial. It returned identical cells and measured 940.5
-and 949.5 µs. Continuous startup through READY took 344–436 ms.
-These results apply to v73. The v81 graph passed offline compilation
-and tensor metadata checks only.
+The top two rows are 75% of each panel dimension. The last two test
+growth on one axis and odd input and output sizes. These are offscreen
+graph tests. The Android resolution picker rounds to even dimensions.
+
+Across the 60-run trial and a separate 24-run trial, the last feature
+planes from both adjacent A/B comparisons matched exactly at all 11
+sizes (496,433,408 bytes compared). Against the quantized CPU model,
+mean absolute error was below 0.272 levels and the largest error was four.
+The fixed 1280×720 → 1920×1080 control loaded the same cached model
+before and after the continuous tests. Its output matched, with HTP
+medians of 946.5 and 944.5 µs in the 60-run trial. Continuous startup
+through READY took 276–708 ms in that trial. These results apply to
+v73. The v81 graph passed offline compilation and tensor metadata
+checks only.
 
 To reproduce the input after one flat warmup at 128, set
 `u = x % 32` and `v = y % 32`. Each linear luma byte is

@@ -476,12 +476,27 @@ class ZeroControlsTest {
         assertEquals(5, applied)
     }
 
+    @Test fun delegatedGenerationWarnsOnlyForNpuReconstruction() {
+        show()
+        tap("NPU pair")
+        tap("Frames")
+        val warning = compose.onNodeWithText("can skip SR detail", substring = true)
+        warning.assertDoesNotExist()
+        tap("DroidDeck")
+        warning.performScrollTo().assertIsDisplayed()
+        assertEquals("npu", state.value.selection(ZeroTarget.GENERAL).sr)
+        assertEquals("ui", state.value.selection(ZeroTarget.GENERAL).fg)
+        tap("Neuron+")
+        warning.assertDoesNotExist()
+    }
+
     @Test fun workerChecksSelectOneRouteAndStopForGames() {
         show()
         tap("Checks")
         val checks = mapOf(
             "Test NPU SR + Neuron+" to ZeroProbe.NPU,
             "Test NPU SR only" to ZeroProbe.SR,
+            "Test NPU SR features at 75%" to ZeroProbe.FEATURES,
             "Test Neuron+ 720p only" to ZeroProbe.NEURON_720,
             "Test Neuron+ 1080p only" to ZeroProbe.NEURON_1080,
         )
@@ -515,6 +530,7 @@ class ZeroControlsTest {
         tap("Checks")
         compose.onNodeWithText("Test Grid Lite + ZeroFG on system GPU").assertExists()
         compose.onNodeWithText("Individual NPU checks").assertDoesNotExist()
+        compose.onNodeWithText("Test NPU SR features at 75%").assertDoesNotExist()
     }
 }
 

@@ -17,7 +17,63 @@ static Bytes frame(int w,int a,int b,int output=width){
     },output);
     return data;
 }
+static void testFeatures(){
+    using F=Features;
+    static_assert(F::w==1440 && F::h==810 && width==1920 && height==1080);
+    static_assert(F::samples==4608 && F::bytes==9331200 && F::runs==6);
+    Bytes input(F::w*F::h),raw(F::bytes),last(F::bytes);
+    F probe;
+    for(int frame=-1;frame<F::runs;frame++){
+        F::fill(input.data(),frame);
+        // A synthetic NHWC response with lane offsets and 1 LSB noise.
+        for(int i=0;i<F::w*F::h;i++)for(int c=0;c<F::channels;c++)
+            raw[i*8+c]=uint8_t(input[i]/2+3*c+((i+c+frame+1)%3)-1);
+        if(frame>=0){
+            F stale=probe;
+            assert(!stale.observe(last.data(),frame));
+        }
+        if(frame==1){
+            // Bottom-right stays textured. A stale row there looks plausible.
+            Bytes stale=raw;
+            std::copy_n(last.end()-8*8,8*8,stale.end()-8*8);
+            F test=probe;
+            assert(!test.observe(stale.data(),frame));
+        }
+        if(frame==0){
+            auto rejected=[&](const Bytes& bad){
+                F test=probe;
+                assert(!test.observe(bad.data(),frame));
+            };
+            // The left third must stay quiet, and both far edges must retire.
+            Bytes bad=raw;
+            std::copy_n(raw.data()+8*(F::w-8),8*8,bad.data());
+            rejected(bad);
+            bad=raw;
+            std::copy_n(last.end()-F::w*8,F::w*8,bad.end()-F::w*8);
+            rejected(bad);
+            bad=raw;
+            std::fill(bad.end()-8*8,bad.end(),0);
+            rejected(bad);
+            bad=raw;
+            for(int i=F::w-1;i<F::w*F::h;i+=F::w)
+                std::copy_n(last.data()+8*i,8,bad.data()+8*i);
+            rejected(bad);
+            bad=raw;
+            for(int y=F::h/2-4;y<F::h/2+4;y++){
+                int offset=8*(y*F::w+F::w/2-4);
+                std::copy_n(last.data()+offset,8*8,bad.data()+offset);
+            }
+            rejected(bad);
+            bad=last;
+            for(int i=0;i<F::bytes;i+=8)bad[i]=raw[i];
+            rejected(bad);
+        }
+        assert(probe.observe(raw.data(),frame));
+        raw.swap(last);
+    }
+}
 int main(){
+    testFeatures();
     Residual sr;
     Bytes data(width*height,128);
     assert(!sr.observe(data.data(),true));

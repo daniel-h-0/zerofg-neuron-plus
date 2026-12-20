@@ -3,6 +3,7 @@ package com.droiddeck.launcher.session.zero
 internal enum class ZeroProbe(val title: String, val sr: Boolean = false, val fgHeight: Int? = null) {
     NPU("NPU pair", sr = true, fgHeight = 1080),
     SR("NPU SR only", sr = true),
+    FEATURES("NPU SR features at 75%", sr = true),
     NEURON_720("Neuron+ 720p only", fgHeight = 720),
     NEURON_1080("Neuron+ 1080p only", fgHeight = 1080),
     TURNIP("Turnip"),
@@ -21,6 +22,7 @@ internal enum class ZeroProbe(val title: String, val sr: Boolean = false, val fg
     fun neuralArgs(): List<String> = when (this) {
         NPU -> listOf("720", "3", "2", "6", "70")
         SR -> listOf("--sr")
+        FEATURES -> listOf("--features")
         NEURON_720, NEURON_1080 -> listOf("--neuron", fgHeight.toString())
         else -> error("GPU check")
     }
@@ -69,8 +71,11 @@ internal object ZeroVerdict {
         "allocate" to "buffer allocation", "register" to "buffer registration", "ready" to "ready handshake",
     )
 
+    private const val RESIDUAL = "residual_layout_verified=2073600"
+    private const val FEATURES = "feature_layout_verified=9331200"
+
     private fun lastStep(lines: List<String>): String {
-        if ("residual_layout_verified=2073600" in lines) return ""
+        if (RESIDUAL in lines || FEATURES in lines) return ""
         val step = lines.lastOrNull { it.startsWith("zero_sr_stage=") }
             ?.removePrefix("zero_sr_stage=")?.let(startup::get) ?: return ""
         return " · Last SR step: $step"
@@ -91,16 +96,21 @@ internal object ZeroVerdict {
 
     fun npu(code: Int, lines: List<String>, probe: ZeroProbe = ZeroProbe.NPU): ZeroResult {
         require(probe.neural)
-        val layout = lines.singleOrNull { it.startsWith("residual_layout_verified=") } == "residual_layout_verified=2073600"
+        val features = probe == ZeroProbe.FEATURES
+        val layout = lines.singleOrNull {
+            it.startsWith("residual_layout_verified=") || it.startsWith("feature_layout_verified=")
+        }
         val htp = lines.singleOrNull { it.startsWith("HTP ready ") }
-            ?.matches(Regex("""HTP ready \d{1,10} us \+ \d{1,10} us""")) == true
+            ?.takeIf { it.matches(Regex("""HTP ready \d{1,10} us \+ \d{1,10} us""")) }
         val proof = lines.singleOrNull {
-            it.startsWith("pair_check=") || it.startsWith("neuron_check=") || it.startsWith("sr_check=")
+            it.startsWith("pair_check=") || it.startsWith("neuron_check=") || it.startsWith("sr_check=") ||
+                it.startsWith("feature_check=")
         }
         val pass = lines.singleOrNull { it.startsWith("PASS ") }
         val expectedProof = when (probe) {
             ZeroProbe.NPU -> "pair_check=1 samples=13299 verified=6 slot3=3 slot6=3"
             ZeroProbe.SR -> "sr_check=1 samples=13299 verified=6"
+            ZeroProbe.FEATURES -> "feature_check=1 samples=4608 verified=6"
             else -> {
                 val samples = if (probe.fgHeight == 720) 5640 else 13299
                 "neuron_check=1 samples=$samples verified=6 slot3=3 slot6=3"
@@ -109,6 +119,7 @@ internal object ZeroVerdict {
         val expectedPass = when (probe) {
             ZeroProbe.NPU -> "PASS pairs=6"
             ZeroProbe.SR -> "PASS sr=720"
+            ZeroProbe.FEATURES -> "PASS features=810"
             else -> "PASS neuron=${probe.fgHeight}"
         }
         fun has(part: String) = lines.any { part in it }
@@ -123,17 +134,21 @@ internal object ZeroVerdict {
             has("FAIL: HTP completion") -> "No completed SR response"
             has("FAIL: HTP output is not packed") || has("FAIL: residual layout mismatch") ->
                 "Unexpected SR output layout"
+            has("FAIL: feature layout mismatch") -> "Unexpected SR feature layout"
+            has("FAIL: stale or empty SR features") -> "The SR features were empty or did not change"
             has("FAIL: HTP ready") -> "SR worker did not become ready"
             has("FAIL: worker launch") -> "Could not start the NPU worker"
             has("FAIL: stale or empty SR output") -> "The SR output was empty or did not change"
             has("FAIL: unexpected midpoint pixels") -> "A generated frame did not match the moving test pattern"
-            probe.sr && !layout -> "SR startup or residual layout failed"
-            probe.sr && !htp -> "No completed SR response"
+            features && layout != FEATURES -> "SR startup or feature layout failed"
+            probe.sr && !features && layout != RESIDUAL -> "SR startup or residual layout failed"
+            probe.sr && htp == null -> "No completed SR response"
             has("HVX handshake") -> if (probe.sr) "Neuron+ could not open alongside SR" else "Neuron+ could not open"
             has("HVX generation") -> "Neuron+ could not produce the midpoint"
             has("FAIL: owner drain") -> "The worker did not close cleanly"
             code != 0 || has("FAIL:") -> if (probe == ZeroProbe.NPU) "Paired output failed" else "Worker check failed"
-            proof != expectedProof || pass != expectedPass || lines.indexOf(proof) > lines.indexOf(pass) ->
+            proof != expectedProof || pass != expectedPass || lines.indexOf(proof) > lines.indexOf(pass) ||
+                (probe.sr && (lines.indexOf(layout) > lines.indexOf(htp) || lines.indexOf(htp) > lines.indexOf(proof))) ->
                 "Incomplete image verification"
             else -> null
         }
@@ -141,6 +156,7 @@ internal object ZeroVerdict {
         val report = if (error != null) "$error (exit $code)$stage" else when (probe) {
             ZeroProbe.NPU -> "Verified 6 pairs at 720p → 1080p across both output buffers"
             ZeroProbe.SR -> "Verified the 720p → 1080p layout and 6 changing SR outputs"
+            ZeroProbe.FEATURES -> "Verified 6 packed feature maps at 1440×810 for 1920×1080"
             else -> "Verified 6 midpoints at ${probe.fgHeight}p across both output buffers"
         }
         return ZeroResult(probe, error == null, listOfNotNull(report, counts).joinToString("\n"))

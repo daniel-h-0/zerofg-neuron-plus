@@ -126,12 +126,10 @@ def assemble(root, dest):
     patch = file_data(c / PATCH).replace(b"\r\n", b"\n")
     sources = [c / "framegen_neuron.cpp", TRIAL / "jitter_shm.h",
                TRIAL / "npu_sr/zsr_npu_proto.h", RESIDENT / "present/link/inline.h"]
-    sources.extend(c / (name + ".h") for name in (
-        "framegen_neuron", "grid_first_frag", "grid_head15_comp", "grid_head20_comp", "grid_continuous", "grid_continuous_comp",
-        "grid_hidden_frag", "grid_weights", "jitter_cam_frag", "jitter_motion_frag", "jitter_detail_frag",
-        "jitter_rolling_frag", "jsr_motion", "zero_fold", "zero_timeline",
-        "jitter_cell_frag", "jitter_cell_spatial_frag", "jitter_cell_detail_frag", "jsr_r8",
-        "jitter_npu_grid", "jitter_sequence", "jitter_verify", "jitter_scene_frag", "jitter_sr_frag", "jitter_spatial_frag", "jitter_sr_hook", "luma_fold_comp", "zsr_unfold", "zero_transport"))
+    # build_overlay copies every top-level header. Match its receipt, but
+    # never pick up untracked headers in the source archive.
+    headers = subprocess.check_output(["git", "-C", str(c), "ls-files", "-z", "--", ":(glob)*.h"])
+    sources.extend(c / name.decode("utf-8") for name in headers.split(b"\0") if name)
     expected = receipt["overlay"]
     if set(expected) != {p.name for p in sources} | {PATCH, "libzfn.a"}:
         raise ValueError("unexpected compositor inputs")
@@ -142,7 +140,10 @@ def assemble(root, dest):
         patch += addition(f"{CPP}/{src.name}", data)
     review = {
         "droiddeck.patch": patch,
-        FG_PATCH: checked(file_data(HERE / "droiddeck/gpu" / FG_PATCH), receipt["zeroFgPatch"], FG_PATCH),
+        # Keep the offline exporter, its patch and the shared manifest together.
+        "droiddeck/gpu/export_zerofg.py": file_data(HERE / "droiddeck/gpu/export_zerofg.py"),
+        "droiddeck/gpu/" + FG_PATCH: checked(file_data(HERE / "droiddeck/gpu" / FG_PATCH),
+                                           receipt["zeroFgPatch"], FG_PATCH),
     }
     for name in ("jitter_trial_layer.c", "jitter_dci_sizes.h", "gen_dci_sizes.py", "jitter_shm.h", "spirv_jitter.h", "test_spirv_patch.c",
                  "stub_libc.c", "npu_sr/zsr_npud.cpp", "npu_sr/zsr_npu_proto.h", "npu_sr/grid_graph.h", "npu_sr/grid_q8.h",

@@ -16,6 +16,9 @@ def run(binary, args, expected, validation):
         env.update(VK_LOADER_DEBUG='layer', VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation',
                    VK_LAYER_ENABLES='VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT')
     child=subprocess.run([binary, *args],env=env,capture_output=True,text=True,timeout=20)
+    if child.returncode==77 and '--split' in args and 'skip --split:' in child.stderr:
+        print(child.stderr.strip())
+        return None
     if validation:
         log=child.stdout+'\n'+child.stderr
         if 'Inserted device layer "VK_LAYER_KHRONOS_validation"' not in log:
@@ -38,36 +41,62 @@ def check(binary, args, expected, *, validation=False):
 
 
 def check_engines(folder, repo):
-    """Run the upstream test against this build's pinned headers and static library."""
+    """Run the pinned upstream fixture against this build's app library."""
     cache=(folder/'CMakeCache.txt').read_text()
     paths=dict(re.findall(r'^([A-Z_]+):(?:FILEPATH|PATH)=(.+)$',cache,re.M))
     fg=Path(paths['FG_DIR'])
-    # Only the fixture comes from this revision. Never fetch or compile its engine.
+    pin=json.loads(Path(__file__).with_name('zerofg.json').read_text())
+    from export_zerofg import verify_tree
+    verify_tree(fg,pin,patched=True)
+    test='tools/df_check.cc'
     fixture=subprocess.check_output(
         ['git','--no-lazy-fetch','--no-replace-objects','-C',repo,'cat-file','blob',
-         '6d1be02364d1bf5a2e7cd3c405f25303a92a5e13:tools/df_check.cc'],text=True)
-    # Upstream tests ReallyZero. Select each public mode explicitly and adapt
-    # the last pair's fill count for the layered engine. Keep all other checks.
+         pin['directRgba8']+':'+test])
+    if fixture!=(fg/test).read_bytes():
+        raise ValueError('ZeroFG fixture and exported sources disagree')
+
+    def adapt(code, old, new):
+        if code.count(old)!=1: raise ValueError('Unexpected ZeroFG fixture: '+old)
+        return code.replace(old,new)
+
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         src=Path(tmp)/'check.cc'
         for mode in ('ReallyZero','RC7'):
-            code=fixture.replace('info.vulkan =',f'info.mode = zerofg::Mode::k{mode}; info.vulkan =')
+            code=adapt(fixture.decode(),'info.vulkan =',f'info.mode = zerofg::Mode::k{mode}; info.vulkan =')
             if mode=='RC7':
-                code=code.replace('picture_fills == 1','picture_fills == (source ? 1u : 6u)')
+                # The layered engine also dispatches render lists and clears
+                # its own history. One render list may span the whole frame.
+                code=adapt(code,'limit = Limit::Format;', '''grid = true;
+  REQUIRE(resize(w, h) == zerofg::Status::kUnsupported);
+  REQUIRE(bytes == start);
+  grid = false;
+  limit = Limit::Format;''')
+                code=adapt(code,'indirect == (grid ? 0u : (hud ? 9u : 4u))','indirect > (hud ? 9u : 4u)')
+                code=adapt(code,'picture_fills == (hud ? 3u : 1u)','picture_fills == (hud ? 8u : 6u)')
+                code=adapt(code,'REQUIRE(fills == 1);','REQUIRE(fills == 6);')
             src.write_text(code)
             binary=Path(tmp)/mode
             subprocess.run([paths['CMAKE_CXX_COMPILER'],'-std=c++17','-O2','-I',fg/'include',
                             '-I',paths['ZEROFG_VULKAN_HEADERS_DIR'],src,folder/'zerofg/libzerofg.a',
                             '-lvulkan','-o',binary],check=True)
-        for name in ('ReallyZero','RC7','DenseFlowSource'):
-            binary=Path(tmp)/('RC7' if name=='DenseFlowSource' else name)
-            for backend in ('Auto','Compat'):
-                output=folder/f'{name}-{backend}.bin'
-                args=[output]
-                if backend=='Compat': args.append('--compat')
-                if name=='DenseFlowSource': args.append('--source')
-                run(binary,args,0,validation=True)
-                print('PASS',output)
+            cases=[(mode,[]),(mode+'-HUD',['--hud'])]
+            if mode=='ReallyZero':
+                cases.extend([('DenseFlowSource',['--source']),('Split',['--split'])])
+            for name,flags in cases:
+                for backend in ('Auto','Compat'):
+                    output=folder/f'{name}-{backend}.bin'
+                    args=flags+(['--compat'] if backend=='Compat' else [])
+                    grid=output.with_suffix('.grid.bin')
+                    if run(binary,[output,*args],0,validation=True) is None:
+                        # A skipped driver must not inherit a prior driver's results.
+                        output.unlink(missing_ok=True)
+                        grid.unlink(missing_ok=True)
+                        continue
+                    if mode=='ReallyZero':
+                        if run(binary,[grid,*args,'--grid'],0,validation=True) is None:
+                            raise ValueError('Inconsistent split blit support on one device')
+                        assert output.read_bytes()==grid.read_bytes(), f'cleanup mismatch: {output}'
+                    print('PASS',output)
 
 
 def verify(folder, grid15=False):
@@ -102,7 +131,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--grid15',action='store_true',help='require the ZERO_TEST_GRID15 checks')
     parser.add_argument('--engines',type=Path,metavar='ZEROFG_REPO',
-                        help='also test both pinned modes and DenseFlowSource with the 6d1be02 fixture')
+                        help='exercise both app modes, HUD and split pictures with the pinned upstream fixture')
     parser.add_argument('build',type=Path,nargs='+')
     args=parser.parse_args()
     for build in args.build:

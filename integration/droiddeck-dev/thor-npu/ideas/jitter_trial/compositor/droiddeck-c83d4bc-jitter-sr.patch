@@ -24,17 +24,96 @@ index cbd540f..013e632 100644
      message(STATUS "droiddeckwayland: frame-generation engines NOT built in (standalone build): stub")
      target_sources(droiddeckwayland PRIVATE src/framegen_engine_stub.c)
 diff --git a/app/src/main/cpp/waylandcomp/src/compositor.c b/app/src/main/cpp/waylandcomp/src/compositor.c
-index 9ea4d40..9105c4c 100644
 --- a/app/src/main/cpp/waylandcomp/src/compositor.c
 +++ b/app/src/main/cpp/waylandcomp/src/compositor.c
-@@ -3176,14 +3176,22 @@ static int64_t scene_next_due(int64_t now, int64_t due, int limit) {
+@@ -25,6 +25,10 @@
+ #include "sc_layer.h"
+ #include "ahb_swapchain.h"
+ #include "frame_acquire.h"
++#include "jitter_shm.h"
++
++__attribute__((visibility("hidden"))) void jsr_attach_source(const struct jitter_attachment *source);
++static uint64_t jitter_surface_count, jitter_buffer_count;
+ #ifdef DROIDDECK_FRAME_ACQUIRE_PROBE
+ #include "droiddeck-frame-acquire-v1-server-protocol.h"
+ #include <sys/syscall.h>
+@@ -237,6 +241,8 @@
+     struct wl_resource *resource;
+     struct wl_list link;
+
++    uint64_t jitter_surface, jitter_serial;
++    struct jitter_attachment jitter_source;
+     struct wl_resource *pending_buffer;
+     struct dd_frame_acquire pending_frame_acquire, frame_acquire;
+     struct wl_listener pending_buffer_destroy;
+@@ -910,6 +916,7 @@
  }
- 
+
+ struct surface_state {
++    uint64_t jitter_serial, jitter_commit_ns;
+     struct dd_frame_acquire frame_acquire;
+     struct wl_resource *buffer;
+     struct wl_listener buffer_destroy;
+@@ -931,6 +938,20 @@
+ }
+
+ static void surface_state_take(struct surface *s, struct surface_state *st) {
++    /* This may wait for a fence or be merged into a later state.
++     * Carry the original commit clock with the actual buffer. */
++    st->jitter_serial = st->jitter_commit_ns = 0;
++    if (s->pending_attach && s->pending_buffer) {
++        struct dmabuf_buffer *db = get_dmabuf(s->pending_buffer);
++        if (s->waiting && s->waiting->attach && s->waiting->buffer == s->pending_buffer) {
++            /* A duplicate can replace the waiting state before apply. */
++            st->jitter_commit_ns = s->waiting->jitter_commit_ns;
++            st->jitter_serial = s->waiting->jitter_serial;
++        } else if (db && (s->dmabuf != s->pending_buffer || s->dmabuf_buf != db)) {
++            st->jitter_commit_ns = (uint64_t)now_ns();
++            st->jitter_serial = ++s->jitter_serial;
++        }
++    }
+     st->attach = s->pending_attach;
+     st->frame_acquire = s->pending_frame_acquire;
+     s->pending_frame_acquire.fd_plus_one = 0;
+@@ -1524,6 +1545,7 @@
+         uint8_t pixel[4];
+
+         g_pace.replaced += feedback_discard_all(&s->feedback);
++        if (!db) s->jitter_source = (struct jitter_attachment){0};
+         if (!buffer) g_pace.null_attaches++;
+         else if (!db) s->last_dmabuf = NULL;
+
+@@ -1545,6 +1567,13 @@
+         } else if (s->role == ROLE_NONE) {
+             if (buffer) surface_hold_idle(s, buffer);
+         } else if (db) {
++            if (s->dmabuf != buffer || s->dmabuf_buf != db) {
++                if (!s->jitter_surface) s->jitter_surface = ++jitter_surface_count;
++                if (!db->jitter_id) db->jitter_id = ++jitter_buffer_count;
++                s->jitter_source = (struct jitter_attachment){
++                    s->jitter_surface, st->jitter_serial, st->jitter_commit_ns, db->jitter_id,
++                    (uint32_t)db->width, (uint32_t)db->height};
++            }
+             take_dmabuf(s, db, buffer);
+             s->frame_acquire = st->frame_acquire;
+             st->frame_acquire.fd_plus_one = 0;
+@@ -1637,6 +1666,8 @@
+     if (older->attach && !newer->attach) {
+         newer->attach = 1;
+         newer->buffer = older->buffer;
++        newer->jitter_serial = older->jitter_serial;
++        newer->jitter_commit_ns = older->jitter_commit_ns;
+         newer->frame_acquire = older->frame_acquire;
+         older->frame_acquire.fd_plus_one = 0;
+         wl_list_remove(&older->buffer_destroy.link);
+@@ -3228,14 +3259,22 @@
+ }
+
  static struct wl_event_source *g_answer_source, *g_pictures_source;
 +static int g_answer_source_fd = -1;
  static int on_engine_answer(int fd, uint32_t mask, void *data);
  static int on_pictures_finished(int fd, uint32_t mask, void *data);
- 
+
  static void watch_queued_frames(void) {
      struct wl_event_loop *loop = wl_display_get_event_loop(g_display);
      const int answer = vkp_framegen_answer_fd(), pictures = sc_layer_queue_fd();
@@ -51,6 +130,26 @@ index 9ea4d40..9105c4c 100644
      if (!g_pictures_source && pictures >= 0)
          g_pictures_source = wl_event_loop_add_fd(loop, pictures, WL_EVENT_READABLE, on_pictures_finished, NULL);
  }
+@@ -3303,6 +3342,8 @@
+         if (g_hide_shell && !strcmp(client_name(wl_resource_get_client(s->resource)), "explorer.exe")) continue;
+         add_tree(&dl, s, s->placed ? s->x : 0, s->placed ? s->y : 0, 0);
+     }
++    jsr_attach_source(g_hud_surface && g_hud_surface->drawn && g_hud_surface->dmabuf_buf &&
++                      !atomic_load(&g_stream_on) ? &g_hud_surface->jitter_source : NULL);
+     int vr_shown = 0;
+     wl_list_for_each(s, &g_toplevels, toplevel_link) vr_shown |= s->keep_on_top && s->drawn;
+     vkp_cardboard_set_vr_shown(vr_shown);
+diff --git a/app/src/main/cpp/waylandcomp/src/compositor_internal.h b/app/src/main/cpp/waylandcomp/src/compositor_internal.h
+--- a/app/src/main/cpp/waylandcomp/src/compositor_internal.h
++++ b/app/src/main/cpp/waylandcomp/src/compositor_internal.h
+@@ -40,6 +40,7 @@
+     int import_failed;
+     int refs;
+     void *ahb_state;
++    uint64_t jitter_id; /* local lifetime, independent of reusable wl_resource ids */
+ };
+
+ struct client_info {
 diff --git a/app/src/main/cpp/waylandcomp/src/effects_chain.c b/app/src/main/cpp/waylandcomp/src/effects_chain.c
 index 8820908..1da9f15 100644
 --- a/app/src/main/cpp/waylandcomp/src/effects_chain.c

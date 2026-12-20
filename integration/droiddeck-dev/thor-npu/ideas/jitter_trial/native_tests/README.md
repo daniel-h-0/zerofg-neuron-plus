@@ -416,7 +416,10 @@ number of migrations alongside the timings.
 Run `bash native_tests/droiddeck_routes.sh /path/to/clean/DroidDeck` on Linux
 with GCC, Python, Git and Vulkan headers. The reference base is 8283f43.
 The runner patches a disposable copy of the compositor and upstream tests.
-The test adapters model inactive async work and a successful source drain.
+The attachment harness compiles the patched commit and scene selection
+blocks with stand-in buffers. It checks repeats, replacements, hidden
+surfaces and streaming. The other adapters model inactive async work
+and a successful source drain.
 The route tests exercise the real bridge with stub engine calls, including a
 failed configuration followed by retry, a rejected Tier 2 check, and a stopped
 Neuron session with an allocated ring. The extracted engine checks use

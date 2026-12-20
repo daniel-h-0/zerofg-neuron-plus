@@ -111,6 +111,8 @@ Each row covers 12 offscreen settings across 720p and 1080p, ×2 through ×4 and
 
 With camera scratch alone, the median RPC time changed by −0.43% to +0.71% and the mean of the two leg p95s by −0.80% to +1.14%. All guard buffers remained intact and the workers reported zero losses. These measurements support a stack saving. Gameplay latency needs a separate test.
 
+A second offscreen run used the v73 workers extracted from the signed Zero 04 candidate (APK SHA-256 `d6a95058f286882c942c66d4002db5667a6a86cc8db3a8d45654641b03465193`). Across the same 12 settings, all 576 scalar image checks passed. Search and fit medians changed by −0.63% to +0.24%, RPC medians by −0.52% to +0.30% and p95s by −0.58% to +0.85% against Zero 03. These small mixed changes give no clear speed advantage.
+
 Both camera fits reuse one 20 KiB buffer per worker state. Compiling the mode 70 worker with `-fstack-usage` gave the same frame sizes for v73 and v81. For Compass the table shows the larger of the two specializations.
 
 | Function | Before | After |

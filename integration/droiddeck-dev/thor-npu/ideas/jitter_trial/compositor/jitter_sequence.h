@@ -2,11 +2,150 @@
 #ifndef THOR_JITTER_SEQUENCE_H
 #define THOR_JITTER_SEQUENCE_H
 #include <stddef.h>
+#include <string.h>
 #include "jitter_shm.h"
+
+/* One compositor dispatch thread owns these bindings. A Vulkan swapchain
+ * image and a Wayland buffer have different namespaces. Learn their
+ * correspondence only on consecutive, acknowledged, unambiguous frames.
+ * Neither a receipt nor a buffer by itself certifies temporal history. */
+struct jsr_binding {
+    uint64_t buffer;
+    unsigned hits;
+};
+struct jsr_identity {
+    uint64_t surface, serial, frame, stamp, committed, buffer;
+    uint32_t game, chain, uncertain;
+    struct jsr_binding image[8];
+};
+
+enum jsr_match { JSR_NO_MATCH, JSR_LATEST, JSR_TIMED, JSR_BUFFER, JSR_SAME };
+
+static inline void jsr_learn(struct jsr_identity *id, unsigned index, uint64_t buffer) {
+    for (unsigned i = 1; i < 8; ++i)
+        if (id->image[i].buffer == buffer && i != index)
+            id->image[i].hits = 0;
+    struct jsr_binding *b = &id->image[index];
+    if (b->buffer != buffer) {
+        b->buffer = buffer;
+        b->hits = 1;
+    } else if (b->hits < 2) ++b->hits;
+}
+
+/* The callback's stamp belongs to the original buffer-bearing commit,
+ * even after merging pending states. Present publishes before entering
+ * the driver. A later publication cannot describe an earlier commit.
+ * If multiple publications precede the commit, require a unique learned
+ * buffer match. Never turn a guessed frame into a new queue receipt. */
+static inline enum jsr_match jsr_identify(struct jsr_identity *id,
+        const struct jitter_attachment *a, const struct jitter_shm_state *s,
+        uint64_t now, uint64_t *selected) {
+    const uint64_t head = s->head_frame_idx;
+    const uint32_t chain = s->pad1 & JITTER_CHAIN_MASK;
+    const struct jitter_shm_slot *top = &s->slots[head % JITTER_SHM_RING];
+    if (!a->surface || !a->buffer || !a->serial || !a->commit_ns || now < a->commit_ns ||
+        now - a->commit_ns >= 100000000ull || a->width != s->swap_w || a->height != s->swap_h ||
+        !chain || !(s->pad1 & JITTER_IMAGES_PRESENT) || !s->game_pid ||
+        top->frame_idx != head || !top->timestamp_ns || top->timestamp_ns > now ||
+        now - top->timestamp_ns >= 100000000ull || !jitter_image_slot(s->pad1, head))
+        return JSR_NO_MATCH;
+
+    if (id->surface == a->surface && id->game == s->game_pid && id->chain == chain &&
+        id->serial && (a->serial < id->serial || a->commit_ns < id->committed))
+        return JSR_NO_MATCH;
+    if (id->surface != a->surface || id->game != s->game_pid || id->chain != chain ||
+        !id->serial || a->commit_ns - id->committed >= 100000000ull) {
+        memset(id, 0, sizeof(*id));
+        id->surface = a->surface;
+        id->game = s->game_pid;
+        id->chain = chain;
+    }
+    uint64_t pick = head;
+    enum jsr_match match = JSR_LATEST;
+    if (!id->serial) {
+        /* Until the first receipt, the head can hide an older attachment.
+         * Only consider an unacknowledged run if its beginning is still
+         * in the ring. Preserve a lower bound on ambiguity so the next
+         * serial can disambiguate when the producer stops running ahead. */
+        if (s->pad1 & JITTER_PREVIOUS_ACK) {
+            if (top->timestamp_ns > a->commit_ns) return JSR_NO_MATCH;
+        } else {
+            while (jitter_image_slot(s->pad1, pick - 1)) {
+                if (!pick || head - pick + 1 >= JITTER_SHM_RING) return JSR_NO_MATCH;
+                const struct jitter_shm_slot *v = &s->slots[(pick - 1) % JITTER_SHM_RING];
+                if (v->frame_idx != pick - 1 || !v->timestamp_ns ||
+                    v->timestamp_ns >= s->slots[pick % JITTER_SHM_RING].timestamp_ns ||
+                    now - v->timestamp_ns >= 100000000ull) return JSR_NO_MATCH;
+                --pick;
+            }
+            if (s->slots[pick % JITTER_SHM_RING].timestamp_ns > a->commit_ns)
+                return JSR_NO_MATCH;
+            if (pick != head)
+                match = s->slots[(pick + 1) % JITTER_SHM_RING].timestamp_ns <= a->commit_ns
+                            ? JSR_NO_MATCH : JSR_TIMED;
+        }
+    } else if (a->serial == id->serial) {
+        if (id->uncertain || a->buffer != id->buffer || a->commit_ns != id->committed ||
+            head < id->frame || head - id->frame >= JITTER_SHM_RING ||
+            s->slots[id->frame % JITTER_SHM_RING].frame_idx != id->frame ||
+            s->slots[id->frame % JITTER_SHM_RING].timestamp_ns != id->stamp)
+            return JSR_NO_MATCH;
+        pick = id->frame;
+        match = JSR_SAME;
+    } else {
+        if (head <= id->frame || head - id->frame >= JITTER_SHM_RING ||
+            a->serial - id->serial > head - id->frame ||
+            s->slots[id->frame % JITTER_SHM_RING].frame_idx != id->frame ||
+            s->slots[id->frame % JITTER_SHM_RING].timestamp_ns != id->stamp)
+            return JSR_NO_MATCH;
+        const uint64_t first = id->frame + (a->serial - id->serial);
+        uint64_t eligible = 0, hits = 0, stamp = id->stamp;
+        for (uint64_t i = id->frame + 1; ; ++i) {
+            const struct jitter_shm_slot *slot = &s->slots[i % JITTER_SHM_RING];
+            const unsigned index = jitter_image_slot(s->pad1, i);
+            if (!index || slot->frame_idx != i || slot->timestamp_ns <= stamp) return JSR_NO_MATCH;
+            stamp = slot->timestamp_ns;
+            if (i >= first && stamp <= a->commit_ns) {
+                if (!eligible++) pick = i;
+                const struct jsr_binding *b = &id->image[index];
+                if (b->hits >= 2 && b->buffer == a->buffer) {
+                    pick = i;
+                    ++hits;
+                }
+            }
+            if (i == head) break;
+        }
+        if (!eligible) return JSR_NO_MATCH;
+        if (eligible > 1) {
+            /* Keep a lower bound even when we cannot identify the frame.
+             * A cold restart on the next commit could incorrectly accept a
+             * newer publication for the rest of the backlog. The bound is
+             * never rendered, repeated, learned from or acknowledged. */
+            if (hits == 1) match = JSR_BUFFER;
+            else {
+                pick = first;
+                match = JSR_NO_MATCH;
+            }
+        } else if (pick != head) {
+            match = JSR_TIMED;
+        } else if (!id->uncertain && head == id->frame + 1 && (s->pad1 & JITTER_PREVIOUS_ACK)) {
+            jsr_learn(id, jitter_image_slot(s->pad1, head), a->buffer);
+        }
+    }
+    id->serial = a->serial;
+    id->buffer = a->buffer;
+    id->committed = a->commit_ns;
+    id->frame = pick;
+    id->stamp = s->slots[pick % JITTER_SHM_RING].timestamp_ns;
+    id->uncertain = match == JSR_NO_MATCH;
+    if (!id->uncertain) *selected = pick;
+    return match;
+}
 
 struct jsr_history {
     uint32_t game, mode, pattern, flags, width, height, count;
-    uint64_t frame, timestamp;
+    uint64_t frame, timestamp, surface;
+    uint32_t chain;
 };
 enum { JSR_INACTIVE, JSR_RESTART, JSR_ADVANCE, JSR_REPEAT };
 
@@ -20,8 +159,10 @@ static inline int jsr_history_slot(int slots, int head, int tap) {
     return (head + slots - tap % slots) % slots;
 }
 
-static inline int jsr_sequence(struct jsr_history *h, const struct jitter_shm_state *s,
-                               uint64_t wanted, uint64_t now) {
+static inline int jsr_source_sequence(struct jsr_history *h, const struct jitter_shm_state *s,
+                                      uint64_t wanted, uint64_t now, const struct jsr_identity *id) {
+    const uint64_t surface = id ? id->surface : 0;
+    const uint32_t chain = id ? id->chain : 0;
     static const int8_t rgss[4][2] = {{-2,-6},{6,-2},{-6,2},{2,6}};
     static const int8_t grid[4][2] = {{-4,-4},{4,-4},{-4,4},{4,4}};
     const uint32_t phase = (uint32_t)(wanted & 3);
@@ -37,18 +178,25 @@ static inline int jsr_sequence(struct jsr_history *h, const struct jitter_shm_st
         h->count = 0;
         return JSR_INACTIVE;
     }
-    int same = h->count && h->game == s->game_pid && h->mode == s->mode &&
+    int same = h->count && h->surface == surface && h->chain == chain &&
+               h->game == s->game_pid && h->mode == s->mode &&
                h->pattern == s->pattern && h->flags == s->flags &&
                h->width == s->target_w && h->height == s->target_h;
     if (same && h->frame == wanted && h->timestamp == v->timestamp_ns) return JSR_REPEAT;
     int next = same && wanted > h->frame && wanted - h->frame == 1 &&
                v->timestamp_ns > h->timestamp && v->timestamp_ns - h->timestamp < 500000000ull;
     h->game = s->game_pid; h->mode = s->mode; h->pattern = s->pattern; h->flags = s->flags;
+    h->surface = surface; h->chain = chain;
     h->width = s->target_w; h->height = s->target_h;
     h->frame = wanted; h->timestamp = v->timestamp_ns;
     if (!next) h->count = 1;
     else if (h->count < JITTER_SHM_RING) ++h->count;
     return next ? JSR_ADVANCE : JSR_RESTART;
+}
+
+static inline int jsr_sequence(struct jsr_history *h, const struct jitter_shm_state *s,
+                               uint64_t wanted, uint64_t now) {
+    return jsr_source_sequence(h, s, wanted, now, NULL);
 }
 
 /* Routes without an NPU grid have no fold for the paired claim to
