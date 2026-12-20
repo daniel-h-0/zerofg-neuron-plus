@@ -1,0 +1,39 @@
+"""Regression checks for a mode 70 build beside a newer standalone checkout."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import prepare_engine
+
+
+class EngineTest(unittest.TestCase):
+    def test_nested_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Exercise Git's repository-prefix handling without writing into the source.
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            dest = Path(tmp) / "worker sources"
+            prepare_engine.prepare(dest)
+            engine = dest / "bench/resident"
+            self.assertFalse((engine / "adaptive/scroll_layer.h").exists())
+            with self.assertRaises(FileExistsError):
+                prepare_engine.prepare(dest)
+            (engine / "adaptive/modes.h").write_text("inline constexpr int latest_mode=71;")
+            result = subprocess.run(["bash", dest / "integration/droiddeck-dev/build_workers.sh",
+                                     "--check"], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b"mode 70", result.stderr)
+
+    def test_bad_export(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "output"
+            with patch.object(prepare_engine.hashlib, "sha256") as sha:
+                sha.return_value.hexdigest.return_value = "stale"
+                with self.assertRaisesRegex(ValueError, "export mismatch"):
+                    prepare_engine.prepare(dest)
+            self.assertFalse(dest.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

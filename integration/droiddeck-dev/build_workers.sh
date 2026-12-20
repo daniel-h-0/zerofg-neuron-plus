@@ -2,22 +2,24 @@
 # build_workers.sh OUT
 # Build the Neuron+ owners and HVX workers in the form the development app packages them:
 # OUT/owner720, OUT/owner1080 (Android arm64) and OUT/v73|v81/720|1080/libresident_skel.so.
-# Run from a clean export after the three steps in README.md, "Applying the engine patch".
+# Run from a clean export created by prepare_engine.py.
 # Needs ANDROID_NDK_HOME (Linux NDK) and HEXAGON_SDK_ROOT (Linux Hexagon SDK 6.4.0.2).
 # ARCHS selects the DSP targets (default "v73 v81").
 set -euo pipefail
-[[ $# == 1 ]] || { echo "expected OUT" >&2; exit 2; }
+[[ $# == 1 ]] || { echo "expected OUT or --check" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 src="$root/bench/resident"
 rpc="$root/rpc"
 stack="$root/integration/droiddeck/workers/owner_stack_init.cpp"
 # One token from each recipe step: neuron.patch, engine-since-zero-02.patch and the copied files.
-if ! grep -q ZFN_CACHE_PAIR "$src/present/link/inline.h" || ! grep -q ZFN_PAIR_TIMING "$src/present/link/inline.cpp" ||
+if ! grep -q "latest_mode=70;" "$src/adaptive/modes.h" ||
+   ! grep -q ZFN_CACHE_PAIR "$src/present/link/inline.h" || ! grep -q ZFN_PAIR_TIMING "$src/present/link/inline.cpp" ||
    ! test -f "$src/present/link/timing.h"; then
-    echo "apply the engine patches first (README.md)" >&2
+    echo "use the mode 70 snapshot from prepare_engine.py (README.md)" >&2
     exit 2
 fi
+if [[ $1 == --check ]]; then exit 0; fi
 sdk=$(realpath "${HEXAGON_SDK_ROOT:?select the Hexagon SDK}")
 ndk="${ANDROID_NDK_HOME:?select the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)

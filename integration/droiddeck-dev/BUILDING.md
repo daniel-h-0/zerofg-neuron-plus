@@ -14,6 +14,7 @@ and NDK 30.0.16248370; by its account only the tool names differ.
 | Android NDK, Linux host | 30.0.16248370 (clang 21.0.0) | client, owners, probes |
 | Hexagon SDK, Linux | 6.4.0.2, Hexagon tools 19.0.04 | `qaic`, QuRT headers, `libcdsprpc.so` to link against, DSP compiler |
 | Bash, Git | 5.2, 2.43 | the scripts and the patches |
+| Python 3, tar | Python 3.10 or newer, GNU tar | prepare the pinned source tree |
 
 Set both paths as absolute Linux paths:
 
@@ -26,19 +27,21 @@ No QAIRT, model, ZeroFG checkout or device is needed for these targets.
 
 ## Commands
 
-From the root of a fresh clone:
+From a clone containing the [recorded engine base](README.md#applying-the-engine-patch),
+choose a new output directory with an existing parent.
 
 ```sh
-git apply integration/droiddeck/neuron.patch
-git apply integration/droiddeck-dev/engine-since-zero-02.patch
-cp -r integration/droiddeck-dev/thor-npu/zerofg/bench/. bench/
+python3 integration/droiddeck-dev/prepare_engine.py ../neuron-dev
+# Optional regression check for the source preparation step
+# python3 -B integration/droiddeck-dev/test_prepare_engine.py
+cd ../neuron-dev
 
 bash bench/resident/present/link/build_inline_checks.sh build/inline
 ARCHS=v81 bash integration/droiddeck-dev/build_workers.sh build/workers
 ```
 
-The first three lines are the recipe in [README.md](README.md). Run them once, on an unmodified tree.
-`build_workers.sh` refuses to run if one of the three is missing.
+Run the build commands inside the prepared tree. `build_workers.sh` checks for the mode 70 base
+and all three overlay steps.
 Without `ARCHS`, `build_workers.sh` builds the v73 and the v81 workers (about four minutes here).
 Both settings build the two owners.
 

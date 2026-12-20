@@ -149,14 +149,18 @@ All files are text. There are no game frames, captures or game logs here, and no
 
 ### Applying the engine patch
 
-The base of `engine-since-zero-02.patch` is this repository's `main` at `108f5eb4` with
-[integration/droiddeck/neuron.patch](../droiddeck/neuron.patch) applied first. It follows that patch and does
-not replace it. On that base it applies with no offsets:
+Use [prepare_engine.py](prepare_engine.py) from a clone containing commit `108f5eb4`. It verifies
+the [export hashes](EXPORT.json), extracts the engine base recorded there, applies
+[neuron.patch](../droiddeck/neuron.patch) followed by [engine-since-zero-02.patch](engine-since-zero-02.patch),
+and adds only the listed engine files and worker build script. It leaves the checkout untouched.
+
+**Do not apply the two patches directly to the standalone engine.** Both can apply without conflicts
+while silently including the mode 71 changes. The development snapshot uses mode 70.
 
 ```sh
-git apply integration/droiddeck/neuron.patch
-git apply integration/droiddeck-dev/engine-since-zero-02.patch
-cp -r integration/droiddeck-dev/thor-npu/zerofg/bench/. bench/    # the 61 new files
+python3 integration/droiddeck-dev/prepare_engine.py ../neuron-dev
+cd ../neuron-dev
+bash check.sh
 ```
 
 After both patches, 16 of the 18 files are identical to the workspace's copies. `bench/resident/adaptive/profile.sh`
