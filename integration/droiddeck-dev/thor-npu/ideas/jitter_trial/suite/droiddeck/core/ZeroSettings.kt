@@ -100,6 +100,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     val layerLog get() = wantsLayer && get(ZeroKey.LAYER_LOG) == "1"
 
     val effectivePattern get() = if (wantsLayer && requestsJitter) get(ZeroKey.PATTERN) else "off"
+    val detectTaa get() = effectivePattern == "rgss4" && get(ZeroKey.DETECT_TAA) == "1"
     val forcedGeneration get() = fg == "neuron" || fg == "gpu"
     val paired get() = sr == "npu" && fg == "neuron"
 
@@ -128,7 +129,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     fun resolve(hasNpu: Boolean): ZeroSettings = if (usesNpu && !hasNpu) disabled else this
 
     /** Write only recognized native keys and values, one entry per line. */
-    fun encode(): ZeroFiles {
+    fun encode(taaEpoch: Int? = null): ZeroFiles {
         val pattern = effectivePattern
         val temporal = pattern != "off"
         val grid = if (sr == "hybrid") "off" else sr
@@ -137,7 +138,8 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             appendLine("grid=$grid")
             appendLine("temporal=" + if (temporal) "1" else "0")
             appendLine("temporal_detail=" + if (temporal) get(ZeroKey.DETAIL) else "0")
-            appendLine("auto_skip_taa=" + if (pattern == "rgss4") get(ZeroKey.DETECT_TAA) else "0")
+            appendLine("auto_skip_taa=" + if (detectTaa) "1" else "0")
+            if (taaEpoch != null) appendLine("taa_epoch=$taaEpoch")
             appendLine("npu_sync=" + if (sr == "npu" && !paired) get(ZeroKey.DIRECT_WAIT) else "0")
             if (paired) {
                 val schedule = get(ZeroKey.SCHEDULE)
@@ -154,12 +156,12 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             appendLine("arm=" + if (wantsLayer) "1" else "0")
             appendLine("mode=" + if (temporal) "spirv" else "off")
             appendLine("pattern=$pattern")
+            if (taaEpoch != null) appendLine("taa_epoch=$taaEpoch")
             appendLine("pace_fps=" + if (wantsLayer) get(ZeroKey.CAP) else "0")
             appendLine("queue_us=$queueWaitUs")
             for (key in layerKeys) appendLine(key.id + "=" + get(key))
             appendLine("log_every=" + if (layerLog) "5" else "0")
-            // Last, which makes the file the one the device measurements used. Only the
-            // literal 2 exists. Every other case omits the line.
+            // Keep the measured pacing keys last. Only queue_next=2 enables deferral.
             if (supportsLitePacing && get(ZeroKey.LITE_PACING) == "adaptive") appendLine("queue_feedback=1")
             if (deferredCap) appendLine("queue_next=2")
         }
@@ -205,6 +207,19 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             }
             return ZeroSettings(fields)
         }
+    }
+}
+
+/** The Android writer reuses this sequence across writes and focus changes.
+ * A fresh process starts at a random offset to avoid inheriting old PID files. */
+internal class ZeroTaaEpoch {
+    private var last = kotlin.random.Random.nextInt(Int.MAX_VALUE)
+    private var armed = false
+
+    fun select(enabled: Boolean): Int {
+        if (enabled && !armed) last = if (last == Int.MAX_VALUE) 1 else last + 1
+        armed = enabled
+        return if (armed) last else 0
     }
 }
 

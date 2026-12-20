@@ -59,12 +59,23 @@ screen. Zero never switches motion estimation to the GPU automatically.
 
 ### Render size and Neuron+ fitting
 
-Set the render size separately in **Follow** or **Game resolution**.
-Use **75%** or **Custom %** (12.50–99.99%). Each dimension rounds to
-the nearest pixel and then drops an odd pixel. Game resolution has a
-320×240 minimum. At 75%, a 1920×1080 panel gives 1440×810 and a
-2048×1152 panel gives 1536×864. Verify the actual input in **Checks**.
-A game may keep its old resolution after a desktop change.
+Choose one percentage for the size you want to change.
+
+- **Session resolution** determines the output Zero sees. **Follow screen**
+  tracks the window. Choosing **75%** here reduces the session itself.
+- **Game resolution** is available with **Start without Steam**. It uses
+  the session output as its base. To upscale from 75% to the full panel,
+  set the session to **Match screen**, then choose **75%** for the game.
+  To render at the session resolution, choose **Session output** instead.
+
+At 75%, a 1920×1080 session requests 1440×810. A 2048×1152 session
+requests 1536×864. Setting *both* controls to 75% on that second panel
+first reduces the session to 1536×864, then the game to 1152×648.
+
+**Custom %** accepts 12.50–99.99%. Both dimensions round to the nearest
+pixel, then down to an even size. Game resolution has a 320×240 minimum.
+The ≈ labels estimate the next launch. Rotation, window changes or the
+game's saved settings can change the result. Verify both sizes in **Checks**.
 
 A near-native percentage can round to native size. NPU detail needs
 at least one growing axis and no shrinking axis, a source of at least

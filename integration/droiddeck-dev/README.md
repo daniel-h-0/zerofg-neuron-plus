@@ -26,6 +26,10 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
   120 output slots/s with Grid correction and four-step jitter history
   each above 99%. Check both percentages. A high rate can hide lost detail.
   These runs did not measure how many frames reached the panel.
+- For 75% game input and native output, set the session to **Match screen**.
+  With **Start without Steam**, set **Game resolution** to **75%**.
+  [Scaling both](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#render-size-and-neuron-fitting)
+  applies the second percentage to the smaller session.
 
 ## Known issues
 
@@ -36,6 +40,10 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
   defaults to Off. Adaptive can stay on spatial reconstruction at 720p
   after launch or a settings change. If four-step history stays at zero,
   use Fixed. See the [pacing tests](thor-npu/ideas/jitter_trial/suite/PACING.md).
+- With GPU generation in Skyrim at 810p, start at 30 ×3. A separate
+  [diagnostic run](thor-npu/ideas/jitter_trial/suite/SKYRIM.md#810p-diagnostic-follow-up)
+  lost history at 40 ×3 and ended with a GPU hang in the game's context.
+  The cause is unknown.
 - With NPU SR and Neuron+, choose Normal or Early first. Current and
   Parallel can miss the correction deadline even at 30 fps.
 

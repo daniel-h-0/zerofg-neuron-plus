@@ -9,9 +9,36 @@ remaining GPU work without waiting on the render thread for a reply.
 Compare both output cadence and correction coverage
 in Checks. The default is Normal. Presets reset the timing selection.
 
-For a live comparison, see [Skyrim on Thor](SKYRIM.md). High generation
-throughput can coincide with few Grid corrections. Compare the share of
-corrected frames before choosing a mode for its shorter queue.
+## Why check Grid coverage?
+
+In the [Skyrim timing trial](evidence/skyrim-timing-810.json), all four
+settings held four-step history throughout the 30 fps comparison. Only
+Normal and Early applied Grid. At 1440×810 → 1920×1080 with Neuron+ ×4,
+the frame count alone hid the difference.
+
+| Timing | Corrected / SR frames | Slots/s | Runs |
+| --- | ---: | ---: | --- |
+| Normal | 1,491 / 1,491 | 119.98 | A4N B4N |
+| Early | 1,485 / 1,485 | 119.99 | A4E B4E |
+| Current | 0 / 1,487 | 120.01 | A4C B4C |
+| Parallel | 0 / 1,474 | 119.98 | A4P B4P |
+
+The [measurement rules](SKYRIM.md#method-and-evidence) also apply to this
+diagnostic build. Slots include repeats. The panel was not timed.
+
+**Where the time went.** Nine more Parallel runs (X4) compared the stock
+decoder, indirect dispatch and direct texel reads. They applied Grid on
+3 of 6,617 SR frames combined. A separate trace classified 6,520 decisions.
+Of 6,517 misses, 6,499 had no successful GPU input fence wait recorded by
+the 6.2 ms cutoff. That includes unsuccessful waits. It does not isolate
+GPU execution time. Changing the decoder alone left the bottleneck intact.
+
+The decision trace retires entries eight frames later and drops incomplete
+intervals on a history break. Its counts and the SR counters cover different
+time spans. In the evidence file, decoder values 0, 1 and 2 follow the
+order above. Each timing record partitions its tickets by first missed stage
+or successful use. More demanding 40 fps and 60 fps requests include sparse
+intervals. Compare correction rates using the SR counters.
 
 ## Which frames can use these timings?
 

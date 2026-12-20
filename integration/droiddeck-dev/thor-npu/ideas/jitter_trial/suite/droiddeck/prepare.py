@@ -133,7 +133,7 @@ def patch_focus(source):
 
 
 def patch_scale(edit):
-    """Panel-relative input. Preserve legacy divider choices and the even-size policy."""
+    """Follow scales the window. Game resolution scales that session output."""
     def display(s):
         s = once(s, '    fun isFollow(choice:', '''    // Persist the percentage, not a rounded reciprocal such as 1.3.
     fun percentScale(text: String): Float? = text.trim().replace(',', '.').toFloatOrNull()
@@ -195,7 +195,41 @@ def patch_scale(edit):
         return once(s, 'is Scaled -> SCALED_PREFIX + formatScale(choice.scale)',
                     'is Scaled -> SCALED_PREFIX + choice.scale.toString().removeSuffix(".0")')
 
+    def preview(s):
+        return once(s, '''    /** The output a new session gets from the display settings (SessionActivity.outputSize, landscape). */
+    private fun launchOutput(context: Context, noSteam: Boolean): Pair<Int, Int> = runCatching {
+        val panel = SessionDisplay.panelSize(context)
+        val mode = SessionPrefs.displayMode(context, if (noSteam) SessionService.MODE_RUN else SessionService.MODE_STEAM,
+            if (noSteam) NoSteamLaunch.PROTON_RUN else null)
+        SessionDisplay.resolveChoice(panel, SessionPrefs.resolutionChoice(context, mode, panel, nativeSteamDefault = !noSteam))
+    }.getOrElse { SessionDisplay.screenSize(SessionDisplay.panelSize(context)) }''',
+                    '''    /** Estimate the next session. A live Follow window may resize after launch. */
+    internal fun launchOutput(context: Context, noSteam: Boolean,
+                             panel: Pair<Int, Int> = SessionDisplay.panelSize(context)): Pair<Int, Int> = runCatching {
+        val session = if (noSteam) SessionService.MODE_RUN else SessionService.MODE_STEAM
+        val mode = SessionPrefs.displayMode(context, session, if (noSteam) NoSteamLaunch.PROTON_RUN else null)
+        val portrait = SessionPrefs.portrait(context, session)
+        val choice = SessionPrefs.resolutionChoice(context, mode, panel, portrait, nativeSteamDefault = !noSteam)
+        SessionDisplay.resolveChoice(panel, choice, portrait)
+    }.getOrElse { SessionDisplay.screenSize(panel) }''')
+
     def setup(s):
+        s = once(s, '''    val screen = remember { com.droiddeck.launcher.session.SessionDisplay.screenSize(com.droiddeck.launcher.session.SessionDisplay.panelSize(appContext)) }
+    val matchScreen = stringResource(R.string.display_match_screen, screen.first, screen.second)''',
+                 '''    val context = androidx.compose.ui.platform.LocalContext.current
+    val screen = remember(context, androidx.compose.ui.platform.LocalConfiguration.current) {
+        com.droiddeck.launcher.session.SessionDisplay.panelSize(context)
+    }
+    // Fixed options are limited by the panel. Scale percentages use the session, as in NoSteamLaunch.
+    val output = if (noSteam) com.droiddeck.launcher.session.UpscaleComponent.launchOutput(context, true, screen) else screen
+    val matchScreen = "Session output (≈${output.first}×${output.second})"''')
+        # Reuse the same estimate for the selected value and every scaled menu option.
+        s = once(s, '    fun resolutionLabel(choice:', '''    fun scaledSize(choice: com.droiddeck.launcher.core.GameResolution.Scaled) =
+        "≈" + sizeLabel(com.droiddeck.launcher.core.GameResolution.resolve(choice, output))
+    fun resolutionLabel(choice:''')
+        size = 'sizeLabel(com.droiddeck.launcher.core.GameResolution.resolve(choice, screen))'
+        s = once(s, '" · " + ' + size, '" · " + scaledSize(choice)')
+        s = once(s, 'detail = ' + size, 'detail = scaledSize(choice)')
         s = once(s, '        stringResource(R.string.display_follow_screen_scaled, com.droiddeck.launcher.core.GameResolution.formatScale(it))',
                  '''        if (it == 100f / 75f) "75%" else stringResource(R.string.display_follow_screen_scaled, com.droiddeck.launcher.core.GameResolution.formatScale(it))''')
         s = once(s, '?: "÷" + com.droiddeck.launcher.core.GameResolution.formatScale(choice.scale)',
@@ -217,6 +251,7 @@ def patch_scale(edit):
     edit(JAVA+"ui/ResolutionRow.kt", row)
     edit(JAVA+"ui/ModeSettingsDialog.kt", dialog)
     edit(JAVA+"core/GameResolution.kt", game)
+    edit(JAVA+"session/UpscaleComponent.kt", preview)
     edit(JAVA+"ui/FrontEndSetup.kt", setup)
 
 

@@ -241,6 +241,32 @@ static void live_start(const char *line) {
     configure(line, "");
 }
 
+static void taa_epoch_test(void) {
+    live_start("");
+    char legacy[64], tagged[64];
+    snprintf(legacy, sizeof(legacy), "skip_pid=%d\n", (int)getpid());
+    snprintf(tagged, sizeof(tagged), "skip_pid=%d@25\n", (int)getpid());
+    skip_text = legacy;
+    configure("", "");
+    assert(at_get(&cfg.pid_autoskipped) && at_get(&cfg.mode) == MODE_OFF);
+    configure("", "pattern=grid2x2");
+    assert(!at_get(&cfg.pid_autoskipped) && at_get(&cfg.mode) == MODE_SPIRV);
+    configure("taa_epoch=25", "");
+    assert(!at_get(&cfg.pid_autoskipped)); /* Same PID from an earlier process or old writer. */
+    skip_text = tagged;
+    configure("taa_epoch=25", "");
+    assert(at_get(&cfg.pid_autoskipped) && at_get(&cfg.mode) == MODE_OFF);
+    configure("taa_epoch=25", "pattern=grid2x2");
+    assert(!at_get(&cfg.pid_autoskipped) && at_get(&cfg.mode) == MODE_SPIRV);
+    configure("taa_epoch=0", "");
+    assert(!at_get(&cfg.pid_autoskipped) && at_get(&cfg.mode) == MODE_SPIRV);
+    configure("taa_epoch=26", ""); /* Re-armed before a late write from epoch 25. */
+    assert(!at_get(&cfg.pid_autoskipped) && at_get(&cfg.mode) == MODE_SPIRV);
+    configure("", ""); /* Legacy config ignores a tagged file. */
+    assert(!at_get(&cfg.pid_autoskipped));
+    skip_text = NULL;
+}
+
 /* Present an active frame on the live chain after game work. */
 static void live_frame(int work_us, int after_us) {
     clock_ns += work_us * 1000ull;
@@ -888,6 +914,7 @@ int main(void) {
     unchanged_test();
     state_test();
     drain_test();
+    taa_epoch_test();
     envelope_test();
     deferred_test();
     const int budgets[] = {2000, 8000, 25000};

@@ -7,8 +7,8 @@ SR frames and held four-step history on over 99%.
 For GPU generation, try 30 ×3 first. A 60 fps cap with both effects off
 only reached about 40 game frames/s here.
 
-These private [Zero Lab 02](droiddeck/lab/README.md) runs used a single
-outdoor orbit per input size, game TAA off and a 1920×1080 target. The
+These private [Zero Lab 02](droiddeck/lab/README.md) runs used an outdoor
+orbit with game TAA off and a 1920×1080 target. The
 camera moved automatically. The results describe workload and timing
 on this device. They do not measure scanout, latency or image quality.
 
@@ -127,6 +127,46 @@ model, so its correction column shows a dash.
 | 720p | Reconstruct / GPU | 40 ×3 | 39.98 | 35.04 | 97.16 | — | 50.17 | HG |
 
 </details>
+
+## 810p diagnostic follow-up
+
+With Lite and GPU ×3, **30 fps** held history most often. At 32 fps
+the compositor counted more slots, then lost throughput at higher
+caps. Grid coverage stayed at 100%. Each row is one 25 s window in
+a single sweep, so order and load may matter.
+
+| Cap | Producer wait limit | Game/s | Slots/s | Lock % | Run |
+|---:|---:|---:|---:|---:|---|
+| 30 | Off | 29.98 | 89.76 | 98.12 | AG30 |
+| 32 | Off | 31.95 | 93.91 | 90.43 | AG32 |
+| 34 | Off | 34.00 | 90.31 | 72.97 | AG34 |
+| 36 | Off | 36.00 | 80.00 | 22.45 | AG36 |
+| 38 | Off | 37.98 | 68.16 | 7.93 | AG38 |
+| 40 | 25 ms | 39.15 | 63.88 | 0.71 | AG40W |
+| 40 | Off | 39.80 | 59.26 | 0.00 | AG40 |
+
+The GPU reported a hang in Skyrim's context after AG40, before the
+compositor logged the switch to NPU SR. No more scenes arrived.
+Testing stopped before AP40 could be measured. The cause is unknown.
+
+**Without frame generation**, four windows per setting at a 60 fps cap
+showed a different response. Allowing Lite to wait for submission
+improved lock. Synchronous NPU correction increased Grid coverage
+at the expense of lock. These were diagnostic settings. Neither test
+measured input latency.
+
+| SR | Game/s | Grid % | Lock % | Runs |
+|---|---:|---:|---:|---|
+| Lite | 39.92 | 100.00 | 59.03 | APL60 BPL60 CPL60 DPL60 |
+| Lite, 25 ms | 39.94 | 100.00 | 93.02 | APL60W BPL60W CPL60W DPL60W |
+| NPU | 39.99 | 87.54 | 88.77 | APS60 BPS60 CPS60 DPS60 |
+| NPU, synchronous | 39.75 | 96.26 | 77.99 | APS60S BPS60S CPS60S DPS60S |
+
+The [t97 evidence](evidence/skyrim-timing-810.json) covers all 77
+completed windows, including the [paired NPU timings](SCHEDULING.md#why-check-grid-coverage).
+It records 72,287 game publications. The reader missed two entries
+each in X2B2 and XQB1 and one in AG32. Elapsed time includes the gaps.
+The totals below cover the two earlier sessions only.
 
 ## Method and evidence
 

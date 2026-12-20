@@ -12,7 +12,9 @@ contains indices, a generation and the previous receipt status. No
 buffer handle crosses processes. Untagged frames use the existing path.
 
 The compositor checks the drawn Wayland surface, attachment serial,
-buffer and monotonic commit time. Repeated buffers keep their serial.
+buffer and monotonic commit time. Consecutive repeats keep their serial.
+A null or shared-memory attachment ends the DMA stream. Even a returning
+buffer must start a new match.
 If timing admits multiple images, a unique buffer match needs two
 earlier, unambiguous observations with a matched preceding receipt.
 Ambiguity discards temporal history. At startup, the first plausible

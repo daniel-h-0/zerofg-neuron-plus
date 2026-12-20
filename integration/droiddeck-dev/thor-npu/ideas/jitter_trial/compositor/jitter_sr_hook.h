@@ -125,6 +125,7 @@ struct jsr_conf {
     int early_fold;   /* Optional earlier HTP fence for queued Neuron+ only */
     float grid_str;   /* default 1.0 */
     int auto_skip_taa;/* default 1 */
+    int taa_epoch;   /* Android detector run. Absent on legacy configs. */
     int verify;       /* verify_jitter, default 1 */
     int auto_flip_y;  /* direction try, default 1 */
     int phase_lag;    /* 0..3 */
@@ -351,6 +352,7 @@ static void jsr_poll_conf(void) {
             else if (!strcmp(k, "early_fold")) c.early_fold = !strcmp(v, "1");
             else if (!strcmp(k, "grid_strength")) c.grid_str = (float)atof(v);
             else if (!strcmp(k, "auto_skip_taa")) c.auto_skip_taa = atoi(v) != 0;
+            else if (!strcmp(k, "taa_epoch")) c.taa_epoch = atoi(v);
             else if (!strcmp(k, "verify_jitter")) c.verify = atoi(v) <= 0 ? 0 : atoi(v) >= 2 ? 2 : 1;
             else if (!strcmp(k, "auto_flip_y")) c.auto_flip_y = atoi(v) != 0;
             else if (!strcmp(k, "phase_lag")) c.phase_lag = atoi(v) & 3;
@@ -377,7 +379,7 @@ static void jsr_poll_conf(void) {
     if (g_jsr_cfg.enable != c.enable || g_jsr_cfg.mode != c.mode || g_jsr_cfg.temporal != c.temporal ||
         g_jsr_cfg.grid_mode != c.grid_mode || g_jsr_cfg.phase_lag != c.phase_lag ||
         g_jsr_cfg.sign != c.sign || g_jsr_cfg.auto_skip_taa != c.auto_skip_taa ||
-        g_jsr_cfg.verify != c.verify || g_jsr_cfg.auto_flip_y != c.auto_flip_y ||
+        g_jsr_cfg.taa_epoch != c.taa_epoch || g_jsr_cfg.verify != c.verify || g_jsr_cfg.auto_flip_y != c.auto_flip_y ||
         strcmp(g_jsr_cfg.shm_path, c.shm_path) || strcmp(g_jsr_cfg.autoskip_path, c.autoskip_path)) {
         g_jsr_reset_pending = 1;
         jsr_verify_reset(&g_verify);
@@ -427,7 +429,9 @@ static void jsr_write_autoskip_pid(uint32_t pid) {
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", g_jsr_cfg.autoskip_path);
     FILE *f = fopen(tmp_path, "w");
     if (!f) return;
-    fprintf(f, "skip_pid=%u\n", pid);
+    /* An old layer parses only a plain integer, so it ignores tagged verdicts. */
+    if (g_jsr_cfg.taa_epoch > 0) fprintf(f, "skip_pid=%u@%d\n", pid, g_jsr_cfg.taa_epoch);
+    else fprintf(f, "skip_pid=%u\n", pid);
     fclose(f);
     rename(tmp_path, g_jsr_cfg.autoskip_path);
 }

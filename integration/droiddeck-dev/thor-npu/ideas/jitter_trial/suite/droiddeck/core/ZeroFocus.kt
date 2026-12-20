@@ -23,8 +23,8 @@ internal data class ZeroFocus(
             return session.scope != null && session.scope != active
         }
 
-        fun files(settings: ZeroSettings, paused: Boolean): ZeroFiles {
-            val files = settings.encode()
+        fun files(settings: ZeroSettings, paused: Boolean, taaEpoch: Int? = null): ZeroFiles {
+            val files = settings.encode(taaEpoch)
             if (!paused) return files
             // Preserve DroidDeck's own selection when it owns generation.
             // An explicitly selected Zero engine must never switch to it.

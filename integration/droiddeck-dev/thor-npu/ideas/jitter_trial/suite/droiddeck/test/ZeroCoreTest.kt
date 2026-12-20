@@ -237,6 +237,33 @@ private fun deferredCapTest() {
     println("PASS deferred cap on two measured routes at 60 only, routes=$routes paired=$paired")
 }
 
+private fun taaEpochTest() {
+    val detector = ZeroTaaEpoch()
+    val rgss = ZeroPreset.PAIRED_60.settings()
+    fun publish(s: ZeroSettings, paused: Boolean = false): Int {
+        val epoch = detector.select(s.detectTaa)
+        val files = ZeroFocus.files(s, paused, epoch)
+        check(files.layer.fields()["taa_epoch"] == epoch.toString())
+        if (!paused) {
+            check(files.compositor.fields()["taa_epoch"] == epoch.toString())
+            check(files.compositor.fields()["auto_skip_taa"] == if (epoch > 0) "1" else "0")
+        }
+        return epoch
+    }
+    var active = publish(rgss)
+    check(active > 0 && "taa_epoch" !in rgss.entries())
+    for (disabled in listOf(rgss.with(ZeroKey.DETECT_TAA, "0"), rgss.with(ZeroKey.PATTERN, "grid2x2"),
+                            rgss.with(ZeroKey.LAYER, "never"), ZeroSettings.disabled)) {
+        check(publish(rgss, paused = true) == active)
+        check(publish(rgss.with(ZeroKey.LAYER_LOG, "1")) == active)
+        check(publish(disabled) == 0)
+        val next = publish(rgss)
+        check(next > 0 && next != active)
+        active = next
+    }
+    println("PASS TAA detector opt-out, pattern changes, focus and fresh re-arming")
+}
+
 private fun focusTest() {
     val queued = ZeroSession(true, "new", ZeroScope.from("game:123"))
     val confirmed = ZeroFocus("new", 123, false)
@@ -1760,6 +1787,7 @@ fun main() {
     litePacingTest()
     deferredCapTest()
     profileTest()
+    taaEpochTest()
     focusTest()
     environmentTest()
     leftoverTest()

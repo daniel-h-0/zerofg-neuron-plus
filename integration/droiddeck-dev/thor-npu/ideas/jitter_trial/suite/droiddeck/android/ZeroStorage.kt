@@ -11,6 +11,10 @@ import java.security.MessageDigest
  * downgrade. New profiles are separate from DroidDeck's screen effect choices.
  */
 internal class ZeroStorage(private val context: Context) {
+    private companion object {
+        val taa = ZeroTaaEpoch()
+    }
+
     val directory = File(context.filesDir, ZeroPlatform.folder)
     fun issue() = ZeroInstallIssue.detect(directory.absolutePath == ZeroAssets.root, ZeroPlatform.lab) {
         ZeroPlatform.requireRuntime(context)
@@ -147,6 +151,7 @@ internal class ZeroStorage(private val context: Context) {
      * generated compositor settings here, never profiles, layer or assets.
      */
     fun parkPreviousCompositor() {
+        taa.select(false)
         val target = File(directory, "compositor.conf")
         if (!exists(target)) return
         val prior = runCatching { readSmall(target) }.getOrNull()
@@ -159,9 +164,10 @@ internal class ZeroStorage(private val context: Context) {
         val compositor = File(directory, "compositor.conf")
         val layer = File(directory, "jitter-trial.conf")
         if (settings.same(ZeroSettings.defaults) && !exists(compositor) && !exists(layer)) return
-        val files = ZeroFocus.files(settings, paused)
+        val epoch = taa.select(settings.detectTaa)
+        val files = ZeroFocus.files(settings, paused, epoch)
         write(compositor, files.compositor.toByteArray())
         write(layer, files.layer.toByteArray())
-        if (settings[ZeroKey.DETECT_TAA] == "0") File(directory, "auto-skip.state").delete()
+        if (epoch == 0) File(directory, "auto-skip.state").delete()
     }
 }

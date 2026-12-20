@@ -114,6 +114,12 @@ These `compositor.conf` settings control when the compositor trusts the labels.
   below `0.35`, fifteen windows at 50 or more draws), write `auto-skip.state` so the layer stops
   jittering that process. With `0` (DroidDeck writes it for any pattern but `rgss4`, or when the user
   turns TAA detection off) a LOW vote counts for nothing: no file and no hold.
+  Zero 04 also gives each run of RGSS 4 detection a positive `taa_epoch` in both
+  configuration files. The layer accepts only `skip_pid=PID@epoch` for its own process
+  and current run. Turning detection off or choosing another pattern disables the pause.
+  Turning it back on starts a new run, so a late write from the old one is ignored.
+  Ordinary settings writes and focus changes keep the same run. Legacy configurations
+  without an epoch still use `skip_pid=PID` with RGSS 4.
 - `verify_jitter=0|1|2` (default `1`): the lock gate in `compositor/jitter_verify.h`. The layer credits a
   draw when it patched it, not when it moved pixels, and one draw per draw call whatever its instance
   count, so labels alone can name jitter that is not in the picture. `0` locks on admitted labels alone

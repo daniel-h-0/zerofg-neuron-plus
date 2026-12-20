@@ -424,19 +424,25 @@ static int env_upscaler_active(const char **why_out) {
     return 0;
 }
 
-static int file_skips_my_pid(const char *path) {
-    if (!path || !path[0]) return 0;
+/* An unversioned config accepts only legacy decisions. A delayed verdict from
+ * the previous detector run must not pause a newly armed one for the same PID. */
+static int file_skips_my_pid(const char *path, int epoch) {
+    if (!epoch || !path || !path[0]) return 0;
     char text[1024];
     int n = read_small_file(path, text, sizeof(text));
     if (n <= 0) return 0;
     unsigned long me = proc_id();
+    char tagged[64];
+    if (epoch > 0) jt_snprintf(tagged, sizeof(tagged), "skip_pid=%lu@%d", me, epoch);
     int i = 0;
     while (i < n) {
         int j = i;
         while (j < n && text[j] != '\n' && text[j] != '\r') j++;
         int k = i;
         while (k < j && text[k] != '=') k++;
-        if (k < j && word_is(text + i, k - i, "skip_pid")) {
+        if (epoch > 0) {
+            if (word_is(text + i, j - i, tagged)) return 1;
+        } else if (k < j && word_is(text + i, k - i, "skip_pid")) {
             int p = 0;
             if (parse_int(text + k + 1, j - k - 1, &p) && (unsigned long)p == me) return 1;
         }
@@ -449,7 +455,7 @@ static void reload(int first) {
     int mode = MODE_VIEWPORT, pat = PAT_RGSS4, fx = 4, fy = -4, arm = 0;
     int skip = SKIP_SWAPCHAIN | SKIP_LDR | SKIP_FULLSCREEN | SKIP_SMALL;
     int req_depth = 1, req_dstate = 1, w_guard = 1;
-    int auto_up = 1, auto_sc = 1;
+    int auto_up = 1, auto_sc = 1, taa_epoch = -1;
     int queue_us = 0, pace_fps = 0, queue_next = 0, feedback = 0;
     int rmode = RES_AUTO, rw = 0, rh = 0, flip_y = FLIP_AUTO, step_on = STEP_PRESENT, every = 5;
     const char *e; int tmp;
@@ -502,6 +508,8 @@ static void reload(int first) {
                 else if (word_is(key, kl, "require_depth") && parse_int(val, vl, &tmp)) req_depth = tmp != 0;
                 else if (word_is(key, kl, "require_depth_state") && parse_int(val, vl, &tmp)) req_dstate = tmp != 0;
                 else if (word_is(key, kl, "w_guard") && parse_int(val, vl, &tmp)) w_guard = tmp != 0;
+                else if (word_is(key, kl, "taa_epoch"))
+                    taa_epoch = parse_int(val, vl, &tmp) && tmp > 0 ? tmp : 0;
                 else if (word_is(key, kl, "auto_skip_upscale") && parse_int(val, vl, &tmp)) auto_up = tmp != 0;
                 else if (word_is(key, kl, "auto_skip_scaled") && parse_int(val, vl, &tmp)) auto_sc = tmp != 0;
                 else if (word_is(key, kl, "match_res")) parse_res(val, vl, &rmode, &rw, &rh);
@@ -528,7 +536,7 @@ static void reload(int first) {
         mode = MODE_OFF;
         arm = 0;
     }
-    if (file_skips_my_pid(cfg.autoskip_path)) {
+    if (pat == PAT_RGSS4 && file_skips_my_pid(cfg.autoskip_path, taa_epoch)) {
         if (!at_get(&cfg.pid_autoskipped)) {
             at_set(&cfg.pid_autoskipped, 1);
             jlog("auto-skip: compositor detected native TAA / low shift gain for pid %lu; jitter disabled", proc_id());

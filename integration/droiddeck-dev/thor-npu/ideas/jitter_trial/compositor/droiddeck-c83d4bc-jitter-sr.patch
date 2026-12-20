@@ -75,15 +75,19 @@ diff --git a/app/src/main/cpp/waylandcomp/src/compositor.c b/app/src/main/cpp/wa
      st->attach = s->pending_attach;
      st->frame_acquire = s->pending_frame_acquire;
      s->pending_frame_acquire.fd_plus_one = 0;
-@@ -1524,6 +1545,7 @@
+@@ -1524,6 +1545,11 @@
          uint8_t pixel[4];
 
          g_pace.replaced += feedback_discard_all(&s->feedback);
-+        if (!db) s->jitter_source = (struct jitter_attachment){0};
++        if (!db) {
++            /* A game buffer can return after a detach with stale contents. */
++            s->jitter_surface = 0;
++            s->jitter_source = (struct jitter_attachment){0};
++        }
          if (!buffer) g_pace.null_attaches++;
          else if (!db) s->last_dmabuf = NULL;
 
-@@ -1545,6 +1567,13 @@
+@@ -1545,6 +1571,13 @@
          } else if (s->role == ROLE_NONE) {
              if (buffer) surface_hold_idle(s, buffer);
          } else if (db) {
@@ -97,7 +101,7 @@ diff --git a/app/src/main/cpp/waylandcomp/src/compositor.c b/app/src/main/cpp/wa
              take_dmabuf(s, db, buffer);
              s->frame_acquire = st->frame_acquire;
              st->frame_acquire.fd_plus_one = 0;
-@@ -1637,6 +1666,8 @@
+@@ -1637,6 +1670,8 @@
      if (older->attach && !newer->attach) {
          newer->attach = 1;
          newer->buffer = older->buffer;
@@ -106,7 +110,7 @@ diff --git a/app/src/main/cpp/waylandcomp/src/compositor.c b/app/src/main/cpp/wa
          newer->frame_acquire = older->frame_acquire;
          older->frame_acquire.fd_plus_one = 0;
          wl_list_remove(&older->buffer_destroy.link);
-@@ -3228,14 +3259,22 @@
+@@ -3228,14 +3263,22 @@
  }
 
  static struct wl_event_source *g_answer_source, *g_pictures_source;
@@ -130,7 +134,7 @@ diff --git a/app/src/main/cpp/waylandcomp/src/compositor.c b/app/src/main/cpp/wa
      if (!g_pictures_source && pictures >= 0)
          g_pictures_source = wl_event_loop_add_fd(loop, pictures, WL_EVENT_READABLE, on_pictures_finished, NULL);
  }
-@@ -3303,6 +3342,8 @@
+@@ -3303,6 +3346,8 @@
          if (g_hide_shell && !strcmp(client_name(wl_resource_get_client(s->resource)), "explorer.exe")) continue;
          add_tree(&dl, s, s->placed ? s->x : 0, s->placed ? s->y : 0, 0);
      }
