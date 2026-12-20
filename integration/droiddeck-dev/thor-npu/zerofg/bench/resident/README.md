@@ -1,12 +1,20 @@
-# Standalone resident interpolator
+# Resident interpolator replay notes
 
-[Measurements and limitations](../../../../../reports/zerofg-resident.md)
+[Prepare mode 70](../../../../README.md#applying-the-engine-patch) from
+`108f5eb4` and the two patches. Follow source links in the repository
+checkout. In the prepared engine use paths relative to `bench/resident/`.
+Its pipeline, scroll detector and profiling script differ from those in
+the standalone checkout.
 
-This is an experimental 720p or 1080p RGBA8 replay client for Hexagon v73 and Android Turnip. The GPU control uses ZeroFG. The other paths run an independent block matcher and synthesizer with four vector workers. No neural weights or LSFG sources are required. The portable part lives in [engine.h](engine.h). It expects opaque inputs. The DSP pool and power management come from this workspace's [flow/rpc](../../../flow/rpc). Review those dependencies separately before proposing code upstream.
+The historical replay commands assume the original Thor workbench,
+including its capture files, analysis scripts and
+`reports/zerofg-resident.md`. These inputs are outside the Android export.
+
+This is an experimental 720p or 1080p RGBA8 replay client for Hexagon v73 and Android Turnip. The GPU control uses ZeroFG. The other paths run an independent block matcher and synthesizer with four vector workers. No neural weights or LSFG sources are required. The portable part lives in [engine.h](../../../../../../bench/resident/engine.h). It expects opaque inputs. The [DSP pool](../../../../../../rpc/tf_pool.cpp) and [power management](../../../../../../rpc/tf_power.cpp) are in the prepared tree’s `rpc/` directory. Review those dependencies separately before proposing code upstream.
 
 ## Adaptive motion experiments
 
-[adaptive/pipeline.h](adaptive/pipeline.h) uses an eighth-size search in both directions, full-resolution matching and spatial consensus. A tile can supply two velocities. The synthesizer picks between them per pixel using agreement across the real frames and a short horizontal neighborhood. A stationary guard protects matching pixels. Modes 10 and 11 refine in eight directions using two or four sample rows. Mode 12 refines one axis at a time with four rows. Modes 13 and 14 add fractional sampling to 11 and 12. Mode numbers identify experiments, without implying a quality order.
+`adaptive/pipeline.h` uses an eighth-size search in both directions, full-resolution matching and spatial consensus. A tile can supply two velocities. The synthesizer picks between them per pixel using agreement across the real frames and a short horizontal neighborhood. A stationary guard protects matching pixels. Modes 10 and 11 refine in eight directions using two or four sample rows. Mode 12 refines one axis at a time with four rows. Modes 13 and 14 add fractional sampling to 11 and 12. Mode numbers identify experiments, without implying a quality order.
 
 Mode 15 filters the primary motion only. Mode 16 limits filtering to tiles with a single motion of at least four pixels on either axis. Both share the same scanline optimization. Integer tiles check all bounds once. Fractional tiles reuse horizontally filtered rows across adjacent output rows. A border path replicates edge pixels without loading outside the allocation.
 
@@ -27,14 +35,14 @@ The adaptive simulator uses frames 0 and 4 and compares both pyramid levels, bot
 
 ### Scrolling with multiple moving layers
 
-Mode 55 keeps the camera and [integer scrolling](adaptive/scroll.h) tests from mode 54. Where those and the flat-layer checks find no model, [translation.h](adaptive/translation.h) checks the coarse motion peaks on textured strips. A different, denser sample must confirm a substantial improvement over stationary pixels and a small tail of large errors. A recurring pattern of stationary lines can veto a proposal. The check along rows applies to vertical motion and the check along columns applies to horizontal motion.
+Mode 55 keeps the camera and integer scrolling (`adaptive/scroll.h`) tests from mode 54. Where those and the flat-layer checks find no model, [translation.h](../../../../../../bench/resident/adaptive/translation.h) checks the coarse motion peaks on textured strips. A different, denser sample must confirm a substantial improvement over stationary pixels and a small tail of large errors. A recurring pattern of stationary lines can veto a proposal. The check along rows applies to vertical motion and the check along columns applies to horizontal motion.
 
 An accepted shift competes in the existing local pipeline. It cannot select whole-frame projection or excuse a cut. When guidance is enabled, a half-speed candidate gets a spare vector lane for slower backgrounds. On tiles with two moving layers, if both explain a pixel exactly, prefer the local winner only when the verified shift also agrees. Otherwise keep the previous tie rule. This preserves the alternate when it is the only exact match.
 
 In `adaptive/footage.cpp`, `translation=1` identifies this proposal, `valid` includes it, and `guide` says whether it guided the fine search. `scroll=1` remains the separate exact integer path. `projected` means whole-frame projection. Use `adaptive/check_translation.cpp` at both heights for deterministic shift, overlay, alias, parallax, layer, rejection and error-path checks. The implementation is experimental. The default mode is unchanged.
 
 Mode 61 is opt-in. It separates real-pair motion from display timing.
-The [scroll detector](adaptive/scroll.h) first searches integer shifts
+The scroll detector in `adaptive/scroll.h` first searches integer shifts
 up to ±200 pixels horizontally and ±72 vertically. At least three of
 four neighborhoods must match. An independent check then demands
 95% exact agreement and a clear advantage over staying still. This
@@ -49,7 +57,7 @@ the same allowance gets one independent check. This recovers an exact
 
 Run `adaptive/check_scroll.cpp` at both heights for exact colors,
 diagonal motion, fixed panels, irregular phases and moving bands.
-The [ZeroSR handoff check](adaptive/stack/README.md) tests the same
+The ZeroSR handoff check in `adaptive/stack/README.md` tests the same
 endpoints against different display schedules. This remains an offline
 experiment. There is no change to the default mode.
 
@@ -58,14 +66,14 @@ experiment. There is no change to the default mode.
 When a weak initial fit leaves room for a steep turn, mode 61
 checks a wider range of vertical displacements. At 1080p the wider
 horizontal search uses both halves of the vector. A pair of patches
-beside the center can see past a fixed crosshair. The [solver](adaptive/orbit.h)
+beside the center can see past a fixed crosshair. The [solver](../../../../../../bench/resident/adaptive/orbit.h)
 fits the two components of central travel and one shared curvature
 directly to the quarter-resolution luma grids. A different sample
-pattern must confirm continuity. The [projector](adaptive/project.h)
+pattern must confirm continuity. The [projector](../../../../../../bench/resident/adaptive/project.h)
 shares angle coefficients across a tile group and samples the original
 images at each requested phase. It never needs an extra resampled frame.
 
-Build [oblique.cpp](adaptive/oblique.cpp) as C++17 with
+Build [oblique.cpp](../../../../../../bench/resident/adaptive/oblique.cpp) as C++17 with
 `-O3 -ffp-contract=off -DRESIDENT_HEIGHT=720` or `1080` and run
 `--stress`. This compares modes 60 and 61 over 180 continuous pairs
 at each height, cycling through ×2, ×3 and ×4. The test renders its
@@ -84,7 +92,7 @@ numbers use only the 90 images with that overlay per height. In total
 Clang 18 build with native instructions and contraction allowed
 improved 684 and regressed 21 by at most 0.005. The cut counts agreed.
 
-The wider [lens and scrolling sweep](adaptive/rotate.cpp) covers 60
+The wider lens and scrolling sweep (workbench `adaptive/rotate.cpp`) covers 60
 sequences per height, including curved projections and flat motion.
 Across 3,600 generated images per height, mean error went from 3.544
 to 3.541 at 720p and 3.134 to 3.118 at 1080p. Error increased on 38
@@ -100,21 +108,21 @@ The checks above give no device pacing result.
 ### Roll, layer boundaries and scene changes
 
 Mode 62 is an opt-in experiment. For a large turn, a level horizon
-is a poor assumption. The [camera retry](adaptive/bank.h) estimates
+is a poor assumption. The [camera retry](../../../../../../bench/resident/adaptive/bank.h) estimates
 roll and the squared ratio of half the image width to focal length.
 It starts from the existing two luminance pyramids. It tests a small
 number of shifts on rings around the image center, refines a rotation
-using both endpoints and checks it on separate samples. The [warp](adaptive/project.h)
+using both endpoints and checks it on separate samples. The [warp](../../../../../../bench/resident/adaptive/project.h)
 projects the requested time directly into the two sources. There is
 no extra image conversion. The earlier 2D scroll and independent
 layer paths still run first. A failed camera fit leaves local motion
 available. Fast turns with blur or large foregrounds can still break
 into blocks.
 
-For a two-layer tile, [alternate sampling](adaptive/warp.h) preserves
+For a two-layer tile, [alternate sampling](../../../../../../bench/resident/adaptive/warp.h) preserves
 the displacement across an exact half step. Two independent nearest
 roundings can otherwise turn a one-pixel movement into two. A
-[border pass](adaptive/stagger.h) tests a different trajectory from the
+[border pass](../../../../../../bench/resident/adaptive/stagger.h) tests a different trajectory from the
 adjacent tile within eight pixels of the join. The original task
 owns every output store. A neighbor never reads a generated pixel
 from another task. The windowed path finishes the next row of
@@ -132,7 +140,7 @@ million cycles to draw, down from 4.012 million. The Stars pair at
 two-run means with four workers and a sliding window. Host and DSP
 hashes agreed. The simulator cannot establish a speedup in play.
 
-The [scene check](adaptive/change.h) reconsiders weak motion using
+The [scene check](../../../../../../bench/resident/adaptive/change.h) reconsiders weak motion using
 brightness differences at more than one scale. A flash can preserve
 the order of light and dark surfaces. A fixed menu can survive a cut
 that replaces all the scenery. In a host replay of all ordered splices
@@ -149,7 +157,7 @@ motion matches away from zero and agreement in both directions across
 at least two fifths of the sliding regions. Neither rule requires a
 history of generated pixels.
 
-The [spherical test](adaptive/oblique.cpp) renders each camera ray at
+The [spherical test](../../../../../../bench/resident/adaptive/oblique.cpp) renders each camera ray at
 its own timestamp. Build with `g++ -std=c++17 -O3 -ffp-contract=off
 -DRESIDENT_HEIGHT=720 adaptive/oblique.cpp -o build/oblique720`
 and pass `--bank`. Repeat at 1080. The 72 pairs at each resolution
@@ -181,9 +189,9 @@ for this mode.
 
 ### Wide turns with a fixed display
 
-Mode 63 is opt-in. On a difficult turn the [spoke search](adaptive/meridian.h)
+Mode 63 is opt-in. On a difficult turn the [spoke search](../../../../../../bench/resident/adaptive/meridian.h)
 looks for a consistent shift along and across twelve directions. The
-[center search](adaptive/compass.h) tries nine roll offsets on three
+[center search](../../../../../../bench/resident/adaptive/compass.h) tries nine roll offsets on three
 rings. Each proposes a camera motion. The worker fits and checks it
 against the original luma pyramid. Repeated short translations with
 strong local matches can bypass these extra searches. An uncertain
@@ -202,7 +210,7 @@ remaining-slot checks above cover early release and irregular phases.
 
 ## Build and check
 
-For a renderer-only check, [adaptive/profile.sh](adaptive/profile.sh) can
+For a renderer-only check, `adaptive/profile.sh` can
 also target the v81 simulator. From this directory, use a 1080p RGBA8
 stream of at least 31 frames and the SDK root. The script extracts frames
 28 and 30, checks the midpoint against the scalar implementation separately
@@ -225,7 +233,7 @@ VTCM acquisition and display. It cannot predict phone access, speed,
 available scratch or quality against the withheld frame. Default counters
 come from functional simulation. Use `SIM_TIMING=1` for model cycles.
 
-Use Linux, Android NDK 30, Hexagon SDK 6.4.0.2, the SDK's QuRT v73 simulator, Python 3.11+ with NumPy and the [Android loader build](../hardware/README.md). Follow the [release build](../hardware/fusion/README.md) for ZeroFG `40eee73942ec8f8e3ab3e6401cb4a1e2a1391873` with direct RGBA8 and prebuilt shaders enabled. The comparator links the public static library, without the BacterIA patch. In this directory, with the NDK selected by `ANDROID_NDK_HOME`, run
+The historical comparison used Linux, Android NDK 30, Hexagon SDK 6.4.0.2, the SDK’s QuRT v73 simulator and Python 3.11+ with NumPy. The workbench notes `../hardware/README.md` and `../hardware/fusion/README.md` cover the Android loader and ZeroFG `40eee73942ec8f8e3ab3e6401cb4a1e2a1391873` with direct RGBA8 and prebuilt shaders enabled. The comparator links the public static library, without the BacterIA patch. In this directory, with the NDK selected by `ANDROID_NDK_HOME`, run
 
 ```sh
 bash build.sh "$out" "$sdk" "$pr" "$fusion/arm/libzerofg.a" "$adrenotools" "$base/loader"
@@ -237,7 +245,7 @@ Supply 33 consecutive tightly packed raw RGBA8 pictures per stream, 121,651,200 
 
 ## Android presenter callbacks
 
-The [portable kit experiment](present/README.md) accepts the public per-frame generation, poll, release and shutdown callbacks. It borrows the host's Device B, converts packed 10-bit or copies 8-bit sources, and publishes sampled linear views from a bounded pool. Enable the build explicitly. A host change is required before using this adapter.
+The [portable kit experiment](../../../../../../bench/resident/present/kit.hpp) accepts the public per-frame generation, poll, release and shutdown callbacks. It borrows the host's Device B, converts packed 10-bit or copies 8-bit sources, and publishes sampled linear views from a bounded pool. Enable the build explicitly. A host change is required before using this adapter.
 
 ## Direct Android output
 
@@ -295,7 +303,7 @@ On Hexagon, the 5×5 vote for each row runs across 40 halfword lanes. The vote k
 
 Mode 39 keeps the motion estimates from 38. It looks for an unchanged pixel beside a changing, high-contrast neighbor on four rows of a tile. When a moving trajectory would sample a stationary stroke in just one real frame, the other endpoint can still show the background. This applies to both grids. A single covered tap can contaminate a bilinear sample, so all taps on the other side must show change. The replacement keeps a quarter of the original disagreement when it enters the final guard. Tiles with an established second layer retain their own visibility test.
 
-The [implementation](adaptive/occlusion.h) uses the same real images as motion estimation. The repair is independent of training data and screen coordinates. It requires exact equality for the stationary pixel. Compression, opacity and animated text can all limit its reach. Compare with 38 on the same inputs and include moving textures that briefly appear stationary.
+The [implementation](../../../../../../bench/resident/adaptive/occlusion.h) uses the same real images as motion estimation. The repair is independent of training data and screen coordinates. It requires exact equality for the stationary pixel. Compression, opacity and animated text can all limit its reach. Compare with 38 on the same inputs and include moving textures that briefly appear stationary.
 
 ### Slow motion and fractional color
 
@@ -303,11 +311,11 @@ Mode 38 extends mode 37 in two places. On the shifted and main grids, a fraction
 
 Two similar integer velocities can also be two estimates of one surface. Where the sum of their horizontal and vertical differences is at most five, the estimator can keep just the dominant trajectory or the nearby corrected center. Even one strong original match (cost ≤640 in the local 5×5 neighborhood) vetoes that decision. This protects slow HUDs moving relative to the background. Classification and history still see the original field.
 
-Generate the additional slow controls into a fresh directory with `python adaptive/gentle.py "$scratch/slow"`. The ten streams use the same texture and HUD generator as the earlier exact pans. For a replay, place them under `data` alongside the other clips. The [paired checker](adaptive/filtered.py) uses the same input and trace schema as [the previous suite](adaptive/suite.py). It requires the original mode 37 case for every mode 38 comparison and checks the scores of repeated builds. The animation and camera motion in these controls are synthetic.
+Generate the additional slow controls into a fresh directory with `python adaptive/gentle.py "$scratch/slow"`. The ten streams use the same texture and HUD generator as the earlier exact pans. For a replay, place them under `data` alongside the other clips. The workbench checker `adaptive/filtered.py` uses the same input and trace schema as `adaptive/suite.py`. It requires the original mode 37 case for every mode 38 comparison and checks the scores of repeated builds. The animation and camera motion in these controls are synthetic.
 
 To exercise stationary strokes on top of previously rendered scenes, generate controls 901, 902 and 904 into a scratch directory. Run `python adaptive/strokes.py "$scratch/controls"` there for 920–931. Use `--out` to keep the two sets separate. Adding `--recorded "$streams"` requires s148 in that folder and s601 alongside the controls. It adds synthetic counters and a grid over two recorded clips (932 and 933). Each output contains 33 packed 1280×720 RGBA8 frames. The overlays are drawn before withholding intermediate images. Both paths get the same two complete source frames.
 
-For independent gameplay references, use [Aazar Jan’s Sunain Gameplay](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/tree/5143e0151144cb4eaba4f58b2bcc594408983292). The [extractor](adaptive/games.py) prints the 12 selected paths with `--list`. It checks the source hashes, takes the middle 33 frames of each capture and requires exact 60 Hz timestamps throughout that interval. It retains repeated and almost stationary frames. The 720p comparison scales the entire frame, including seven 16∶10 inputs. The 1080p comparison retains every native pixel in the central 1920×1080 rectangle. Keep source recordings, extracted frames and crops in scratch. Only the input manifest and derived metrics belong in the repository.
+For independent gameplay references, use [Aazar Jan’s Sunain Gameplay](https://huggingface.co/datasets/Sunain-Labs/sunain-gameplay/tree/5143e0151144cb4eaba4f58b2bcc594408983292). The workbench extractor `adaptive/games.py` prints the 12 selected paths with `--list`. It checks the source hashes, takes the middle 33 frames of each capture and requires exact 60 Hz timestamps throughout that interval. It retains repeated and almost stationary frames. The 720p comparison scales the entire frame, including seven 16∶10 inputs. The 1080p comparison retains every native pixel in the central 1920×1080 rectangle. Keep source recordings, extracted frames and crops in scratch. Only the input manifest and derived metrics belong in the repository.
 
 ```bash
 python -B adaptive/games.py "$dataset" "$current/../data" >"$scratch/mid720.csv"
@@ -369,9 +377,9 @@ For the load experiment, launch a second process `./resident load s148 12 >other
 
 ## Inspect the tile failures
 
-The offline [inspector](adaptive/inspect_tiles.py) checks the SHA-256 ledgers, withheld RGB totals and counts of large misses for all five scenes and sixteen pairs each. It requires five verified midpoint passes with `RESIDENT_PLANES=1 RESIDENT_VTCM=3 RESIDENT_DETAIL=1` and `RESIDENT_CROP=gauge` (or `menu` for s134), modes 29, 30, 35, 37 and 38, all sixteen pairs verified. The viewer uses capture folders `exacthud` and `exactmenu` with build `zoom` for 29, 30 and 35, `modexacthud` and `modexactmenu` with build `correct` for 37, and `lifehud` and `lifemenu` with build `future` for 38. Each midpoint mode records the shifted vectors in `corners.csv`. The mint outline is the original tile. The amber outline tracks the selected pixel on the shifted grid. The stated fraction is the maximum shifted contribution before per-pixel rejection. The original modes use locally reconstructed scalar crops. To reproduce, run the crop commands below again, this time with output `$current/../old/<clip>` and an extra final argument `$current/../old/<clip>.csv`. Create the directory first. Here `current` is the adjacent adaptive capture folder ending in `0857Z`. The original viewer and inputs stay untouched.
+The offline workbench inspector `adaptive/inspect_tiles.py` checks the SHA-256 ledgers, withheld RGB totals and counts of large misses for all five scenes and sixteen pairs each. It requires five verified midpoint passes with `RESIDENT_PLANES=1 RESIDENT_VTCM=3 RESIDENT_DETAIL=1` and `RESIDENT_CROP=gauge` (or `menu` for s134), modes 29, 30, 35, 37 and 38, all sixteen pairs verified. The viewer uses capture folders `exacthud` and `exactmenu` with build `zoom` for 29, 30 and 35, `modexacthud` and `modexactmenu` with build `correct` for 37, and `lifehud` and `lifemenu` with build `future` for 38. Each midpoint mode records the shifted vectors in `corners.csv`. The mint outline is the original tile. The amber outline tracks the selected pixel on the shifted grid. The stated fraction is the maximum shifted contribution before per-pixel rejection. The original modes use locally reconstructed scalar crops. To reproduce, run the crop commands below again, this time with output `$current/../old/<clip>` and an extra final argument `$current/../old/<clip>.csv`. Create the directory first. Here `current` is the adjacent adaptive capture folder ending in `0857Z`. The original viewer and inputs stay untouched.
 
-The [square error report](../../../../../reports/zerofg-adaptive.md) covers the complete 720p/1080p comparison. From this directory use the original private capture directory as `$current`. The case definitions in `adaptive/suite.py` include the build, multipliers, heights and verification counts. Mode 37 has a separate capture directory per group. Use the same source clips and GPU settings on both passes. The checker verifies every file used from the ledger, compares the GPU and blend controls, and flags changed repeats. Do not pool the repeated inspector runs with full-frame results.
+The workbench report `reports/zerofg-adaptive.md` covers the complete 720p/1080p comparison. From this directory use the original private capture directory as `$current`. The case definitions in `adaptive/suite.py` include the build, multipliers, heights and verification counts. Mode 37 has a separate capture directory per group. Use the same source clips and GPU settings on both passes. The checker verifies every file used from the ledger, compares the GPU and blend controls, and flags changed repeats. Do not pool the repeated inspector runs with full-frame results.
 
 ```sh
 python -B adaptive/test_metrics.py
@@ -385,7 +393,7 @@ python -B adaptive/continuity.py extract "$scratch/segments" "$first_capture" "$
 python -B adaptive/continuity.py score "$current" "$scratch/zerofg-stretches.csv"
 ```
 
-The [filtered replay](../../../../../reports/zerofg-filtered.md) adds a partial-pixel rounding change and merges weak, similar motion in mode 38. The extra slow sequences come from `adaptive/gentle.py`. The input cases and repeat controls are in `adaptive/filtered.py`. Use only `repeated=0` for the paired quality results and the matching recompiled `lifestream` and `lifewide` batches for timing.
+The filtered replay in `reports/zerofg-filtered.md` adds a partial-pixel rounding change and merges weak, similar motion in mode 38. The extra slow sequences come from `adaptive/gentle.py`. The input cases and repeat controls are in `adaptive/filtered.py`. Use only `repeated=0` for the paired quality results and the matching recompiled `lifestream` and `lifewide` batches for timing.
 
 ```sh
 python -B adaptive/gentle.py "$scratch/new-slow"
@@ -398,7 +406,7 @@ Open the generated HTML in a modern browser with DecompressionStream support. It
 
 ## Reproduce the report locally
 
-The capture is private. `root` below is `staging/zerofg-npu-20261212/resident/thor-20261213T0746Z`. Use the adjacent original builds and streams, with `paced` pointing at the [earlier capture](../hardware/fusion/paced/README.md) ending in `0540Z`. Use an empty destination for independent verification.
+The capture is private. `root` below is `staging/zerofg-npu-20261212/resident/thor-20261213T0746Z`. Use the adjacent original builds and streams, with `paced` pointing at the earlier capture ending in `0540Z` (workbench `../hardware/fusion/paced/README.md`). Use an empty destination for independent verification.
 
 ```sh
 python results.py "$root" "$destination"
@@ -412,4 +420,4 @@ done
 python preview.py "$root" "$paced"
 ```
 
-Each case directory records the Turnip capture ID, stream, multiplier, mode, rate, worker count and corner. `results.py` verifies the independent before-teardown file ledger, original host and skeleton builds, trace inputs, health and result files. Directory names are historical capture IDs. Version attribution uses [verified driver hashes](../turnip_builds.py). Batches `bench`, `bench7`, `bench9` are unpaced. `alone*` are paced without competition. `load*`, `slow7` and `extra9` have competition. `finalq`, `quality7` and `exact9` have scores. Exploratory runs, including two rejected repeated-slot trials, stay outside the reported matrix. The viewer checks the RGB error sums of all 80 crops on each path before packaging the examples. The original recording, crops, binary dependencies and device artifacts stay local.
+Each case directory records the Turnip capture ID, stream, multiplier, mode, rate, worker count and corner. `results.py` verifies the independent before-teardown file ledger, original host and skeleton builds, trace inputs, health and result files. Directory names are historical capture IDs. Version attribution uses driver hashes verified by the workbench script `../turnip_builds.py`. Batches `bench`, `bench7`, `bench9` are unpaced. `alone*` are paced without competition. `load*`, `slow7` and `extra9` have competition. `finalq`, `quality7` and `exact9` have scores. Exploratory runs, including two rejected repeated-slot trials, stay outside the reported matrix. The viewer checks the RGB error sums of all 80 crops on each path before packaging the examples. The original recording, crops, binary dependencies and device artifacts stay local.

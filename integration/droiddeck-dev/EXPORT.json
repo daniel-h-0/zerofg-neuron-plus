@@ -301,14 +301,14 @@
   "thor-npu/ideas/jitter_trial/suite/video_input.py": "23fd4987a4b5defe258a84a27e4bac965f70a37a20087767eff610f7390fab62",
   "thor-npu/ideas/jitter_trial/test_spirv_patch.c": "88d6d84a41c82e6563c4573c6c595e2f73dcdf02d11a99da440d4f09ce262747",
   "thor-npu/ideas/jitter_trial/thor_jitter_deploy.ps1": "b67020d6b81c593a88af8bdf926b56185fd988ddb49b74bfe80e108559c85cf2",
-  "thor-npu/zerofg/bench/resident/README.md": "48e018fbe3968e99c291c7b4750082c70b83ddf6c40ddf6468c04e661a86b023",
-  "thor-npu/zerofg/bench/resident/adaptive/joined/README.md": "d32c80b675739c4411b175f9542a9e5bafeac3c4f75a560dd16d57648818f9ec",
+  "thor-npu/zerofg/bench/resident/README.md": "455736a382df47bba6e440ed080f442c82fe4509a6798ad127e8eebb912afdab",
+  "thor-npu/zerofg/bench/resident/adaptive/joined/README.md": "84e8d242fc344738368b7564275ac2f66d6c86f90e5cc7917a07aeee4ae1e797",
   "thor-npu/zerofg/bench/resident/adaptive/joined/check.py": "3370f98834efa8b6d8160e4d52e89f9044bd05fa6ea67dc071866bce7c3b1f6c",
   "thor-npu/zerofg/bench/resident/adaptive/joined/control.py": "3b88ad2313df4465adad9f74d216c47621e223e3169e4a80661cba3d60ec209d",
   "thor-npu/zerofg/bench/resident/adaptive/joined/cycles.py": "f258f2665b4665c9e1c35493b9e6c3f3c67143c2ee12f190a524374a3e793fe4",
   "thor-npu/zerofg/bench/resident/adaptive/joined/edge.h": "85ad01645dbeab7bae95ef3d7a812666c0c2ce235a3d9140b85decd07c888b9d",
   "thor-npu/zerofg/bench/resident/adaptive/joined/motion.py": "3f8c24bb3201143e161f7bd4d2c99d94b4ad786cff376fda6efa124bf1c30524",
-  "thor-npu/zerofg/bench/resident/adaptive/joined/protect/README.md": "ca7e66995bd6a2dec0cd3dda555231b0e46e69ff3b2ece4e73472b95baa1dd14",
+  "thor-npu/zerofg/bench/resident/adaptive/joined/protect/README.md": "8bd1d1f980ce057617428294cea514b764a091d015b6cb1a88a06f423b150b2a",
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/audit.py": "4d5e1e70ec7f11f2af383f3c76bf9bf3420dfa6528f92d753dfc712fc9e52f32",
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/bench.cpp": "3b3b65ad874242ef6b185a1cbbcdb669ab30effdc7223ca5593bbf968f779aec",
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/check.py": "7abdbcc7dffc99643dd362a63087ae7c8487ffe22ec7f63e5da49b8d0f8ae5e9",
@@ -322,7 +322,7 @@
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/study.py": "a3ffa5e2cfb10bf58ed103144c0705ab8d1ef069e2f96eedd73bb3ed1c9938e7",
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/verify.cpp": "6cbfa5825e7ddaf77a80edc0e73248b9700ec05f078b6b2808baaff6f48efc34",
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/verify.py": "51617cc98dd593e8f46aeab1097cfe8b3ee033496895644c377c2b7a5907ae60",
-  "thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/README.md": "93b90a67f85061183928a3d9d8bb7ff07f6dff4f9c8d9f854c268560e9a9bbb4",
+  "thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/README.md": "8b04fe03907b0e8981db5e95ca1d2470d94a20ed62a825e480cf65522c64f231",
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/check.py": "df003b11ae3d268d61ce2b72742a8bc4b24cad94c2ac5380c3f232fa33949966",
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/measure.py": "9c1558e975e6fe7477d1ac0849d532a5364bc1be0bc758b37d039ad3d386ddd3",
   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/probe.cpp": "6664ecb9cde358e3a0e1b59552773d8fc7218ef6010e1d056a44eb443362ee1a",
@@ -491,6 +491,22 @@
    "sha256": "e610d9a6f3894fcdebae93537f6e063151d8d204a6d7a5da423cdce5b86f98a5",
    "source": "17 December synchronization fix for public ZeroFG c9c8f14. The Android development patch now clears before camera search and also changes allocation and cut handling.",
    "base": "src/df/df_context.cc at c9c8f14 of the public repository, blob a916200c71972c161c01ed96c5284b1f1bd65de8"
+  },
+  "thor-npu/zerofg/bench/resident/README.md": {
+   "sha256": "455736a382df47bba6e440ed080f442c82fe4509a6798ad127e8eebb912afdab",
+   "source": "Mode 70 workbench guide with links adapted for the staged engine and standalone repository."
+  },
+  "thor-npu/zerofg/bench/resident/adaptive/joined/README.md": {
+   "sha256": "84e8d242fc344738368b7564275ac2f66d6c86f90e5cc7917a07aeee4ae1e797",
+   "source": "Mode 70 workbench guide with links adapted for the staged engine and standalone repository."
+  },
+  "thor-npu/zerofg/bench/resident/adaptive/joined/protect/README.md": {
+   "sha256": "8bd1d1f980ce057617428294cea514b764a091d015b6cb1a88a06f423b150b2a",
+   "source": "Mode 70 workbench guide with links adapted for the staged engine and standalone repository."
+  },
+  "thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/README.md": {
+   "sha256": "8b04fe03907b0e8981db5e95ca1d2470d94a20ed62a825e480cf65522c64f231",
+   "source": "Mode 70 workbench guide with links adapted for the staged engine and standalone repository."
   }
  },
  "written_by_hand": [
@@ -594,7 +610,11 @@
    "thor-npu/ideas/jitter_trial/suite/turnip_metrics.py",
    "thor-npu/ideas/jitter_trial/suite/turnip_replay.c",
    "thor-npu/ideas/jitter_trial/suite/turnip_replay.cpp",
-   "thor-npu/ideas/jitter_trial/suite/video_input.py"
+   "thor-npu/ideas/jitter_trial/suite/video_input.py",
+   "thor-npu/zerofg/bench/resident/README.md",
+   "thor-npu/zerofg/bench/resident/adaptive/joined/README.md",
+   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/README.md",
+   "thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/README.md"
   ],
   "why": "Integrate the private Android candidate, GPU and HTP fixes, mode 70 search and geometry checks. Keep the shared-motion lab separate."
  },

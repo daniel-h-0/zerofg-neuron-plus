@@ -6,8 +6,9 @@ Keep mode 70 and the inline pair contract unchanged. The most useful opt-in
 candidate in these tests is the ZeroSR team's **cross** resolve on stationary
 detail. It uses both channels of the five existing motion reads. Its effect
 survives interpolation. Check stationary text separately before enabling it.
-A wrong phase can be extremely steady. Use the [order check](../../../../../ideas/neural_upscale/comparison/phase/identity/README.md)
-as advisory evidence only. Avoid the screen-edge override in this directory.
+A wrong phase can be extremely steady. Treat the phase lab’s order check
+(`identity/README.md`) as advisory evidence only. Avoid the screen-edge
+override in this directory.
 
 This is an offline renderer experiment. A desktop Vulkan compositor reconstructs
 the real images first. The scalar 1080p Neuron+ renderer receives only two
@@ -147,7 +148,9 @@ Do not port this override to the worker.
 
 ## Reproduce
 
-Use Python 3.11+ with NumPy, C++17 and the [phase lab build](../../../../../ideas/neural_upscale/comparison/phase/README.md).
+This replay needs Python 3.11+ with NumPy, C++17 and the original Thor
+workbench phase lab in `tools/thor-npu/ideas/neural_upscale/comparison/phase/`.
+Its build instructions and order check are outside this export.
 Build the baseline and cross binaries from separate include directories
 with `variants.py` at `cf50e359` or its equivalent. The measured binaries
 were frozen from the earlier phase lab at `e2ff9c8a`. Verified all four

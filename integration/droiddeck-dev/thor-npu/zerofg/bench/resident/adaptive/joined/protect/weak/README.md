@@ -8,9 +8,10 @@ here ran on the host. No worker, interface or rendering default changed.
 
 ## What reverses the outcome
 
-In [consensus.h](../../../consensus.h) fewer than seven identical
-displacements in a 5×5 window can send the decision to a median of the
-center and four axial neighbors. At the boundary a missing neighbor
+In [`consensus.h`](../../../../../../../../../../bench/resident/adaptive/consensus.h)
+(`bench/resident/adaptive/consensus.h` in the prepared engine), fewer than
+seven identical displacements in a 5×5 window can send the decision to
+a median of the center and four axial neighbors. At the boundary a missing neighbor
 repeats the center. The larger 7×7 window only overrides this if it finds
 two sufficiently supported motions. Its leading count alone is not
 enough. X and Y have separate medians, so a result can combine different

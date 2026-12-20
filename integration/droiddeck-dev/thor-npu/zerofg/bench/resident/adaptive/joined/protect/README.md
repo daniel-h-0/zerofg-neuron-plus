@@ -128,9 +128,10 @@ general image impact. The two processing paths share footage.
 
 ### Why the candidate skips the network
 
-The [run4 reference](../../../../hardware/hud.py) computes a recurrent
-quarter-resolution BacterIA response from the same endpoint pair. We
-initialized its four hidden channels to 128 and evaluated every real pair,
+The run4 reference from the original Thor workbench
+(`tools/thor-npu/zerofg/bench/hardware/hud.py`, outside this export)
+computes a recurrent quarter-resolution BacterIA response from the same
+endpoint pair. We initialized its four hidden channels to 128 and evaluated every real pair,
 using its integer convolutions and tanh feedback. We tested both the raw
 sigmoid and the pre-existing bias/deadband lookup, bilinear mask sampling,
 exponential RGB agreement and interpolation toward the endpoint mean.

@@ -1,16 +1,35 @@
 """Regression checks for a mode 70 build beside a newer standalone checkout."""
+import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import unquote, urlsplit
 
 import prepare_engine
 import prepare_motion
 
 
 class EngineTest(unittest.TestCase):
+    def test_document_paths(self):
+        """Follow relative file links in the source export, without the Thor workspace."""
+        root = Path(__file__).resolve().parent
+        files = json.loads((root / "EXPORT.json").read_text(encoding="utf-8"))["files"]
+        guides = [root / name for name in files if name.lower().endswith(".md")]
+        self.assertTrue(guides)
+        for guide in guides + sorted(root.glob("*.md")):
+            for target in re.findall(r"\]\(([^\s)]+)\)", guide.read_text(encoding="utf-8")):
+                url = urlsplit(target)
+                if url.scheme or url.netloc or not url.path:
+                    continue
+                with self.subTest(guide=str(guide.relative_to(root)), link=target):
+                    path = (guide.parent / unquote(url.path)).resolve()
+                    self.assertTrue(path.is_relative_to(root.parents[1]))
+                    self.assertTrue(path.exists())
+
     def test_nested_destination(self):
         with tempfile.TemporaryDirectory() as tmp:
             # Exercise Git's repository-prefix handling without writing into the source.
