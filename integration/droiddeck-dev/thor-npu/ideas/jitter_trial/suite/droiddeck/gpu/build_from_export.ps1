@@ -2,7 +2,7 @@
 <#
 Build the app's GPU check from an existing build_overlay export.
 The DD and ZeroFG trees in NativeRoot are read-only inputs. If necessary,
-apply the single reviewed ZeroFG fix to a copy under the fresh output.
+apply the reviewed ZeroFG patch to a copy under the fresh output.
 #>
 param(
     [Parameter(Mandatory)][string]$NativeRoot,
@@ -46,6 +46,7 @@ foreach ($name in 'grid_weights.h','grid_first_frag.h','grid_hidden_frag.h','gri
 }
 $fg = "$root/zfg"
 $file = 'src/df/df_context.cc'
+$rc7 = 'src/rc7/rc7_context.cc'
 $base = $pin.unpatched
 $fixed = $pin.denseFlow
 $inputs = @($pin.inputs.PSObject.Properties) + @($pin.baseShaders.PSObject.Properties)
@@ -61,6 +62,10 @@ if ($patchId -cne $pin.zeroFgPatch) {
     throw 'Pinned ZeroFG patch changed'
 }
 if ($hash -cne $base -and $hash -cne $fixed) { throw 'Unrecognized dense flow source' }
+$expectedRc7 = if ($hash -ceq $fixed) { $pin.rc7 } else { $pin.rc7Unpatched }
+if ((Get-GpuProbeHash "$fg/$rc7") -cne $expectedRc7) {
+    throw 'RC7 source does not match the dense flow export'
+}
 if ($hash -ceq $fixed -and ($spec.denseFlow -cne $fixed -or $spec.zeroFgPatch -cne $patchId)) {
     throw 'Compositor receipt does not match the exported ZeroFG patch'
 }
@@ -75,7 +80,8 @@ if ($hash -ceq $base) {
     & git @opts --check $patch
     if ($LASTEXITCODE) { throw 'ZeroFG sync patch preflight failed' }
     & git @opts $patch
-    if ($LASTEXITCODE -or (Get-GpuProbeHash "$copy/$file") -cne $fixed) {
+    if ($LASTEXITCODE -or (Get-GpuProbeHash "$copy/$file") -cne $fixed -or
+        (Get-GpuProbeHash "$copy/$rc7") -cne $pin.rc7) {
         throw 'ZeroFG sync patch did not match the expected output'
     }
     $fg = $copy

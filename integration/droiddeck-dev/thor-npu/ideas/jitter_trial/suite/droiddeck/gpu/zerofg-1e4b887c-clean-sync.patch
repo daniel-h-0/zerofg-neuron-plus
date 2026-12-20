@@ -1,5 +1,5 @@
 diff --git a/src/df/df_context.cc b/src/df/df_context.cc
-index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b325113c0fd0f 100644
+index db05d8004c80b6fc1d25c411b589236473b1a9c6..01f1ee20185a293e0b892dd3b0378c39c779e73e 100644
 --- a/src/df/df_context.cc
 +++ b/src/df/df_context.cc
 @@ -48,9 +48,11 @@
@@ -109,7 +109,7 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
        for (uint32_t set = 0; set < uint32_t(P(Stage::kFinal).sets.size()); ++set) BindBuffer(Stage::kFinal, set, 5, hud_runs_);
      // The HUD rule's cells are made by the pyramid's first level (df_down.comp) into binding 7.
      if (HudRule())
-@@ -900,6 +901,12 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -900,14 +901,20 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
      }
    }
 
@@ -121,7 +121,17 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
 +
    // The flow unless this is another phase of the pair just recorded, then the picture (RC6: only the flow).
    void RecordFrame(VkCommandBuffer cmd, const Image* output_or_null, bool write_direct, bool flow) {
-     if (flow) RecordFlowPart(cmd);
+-    if (flow) RecordFlowPart(cmd);
++    if (flow) RecordFlowPart(cmd, output_or_null != nullptr);
+     if (output_or_null) RecordPicturePart(cmd, *output_or_null, write_direct, flow);
+   }
+
+   // The pyramid and the flow: once per pair.
+-  void RecordFlowPart(VkCommandBuffer cmd) {
++  void RecordFlowPart(VkCommandBuffer cmd, bool picture) {
+     const VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+     // Normally every internal image is rewritten. On a cache hit, A is the exact
+     // former B and stays GENERAL; only the other pyramid bank is discarded.
 @@ -941,8 +948,8 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
        const Level& c = levels_[l];
        const Level& f = levels_[l - 1];
@@ -133,26 +143,30 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
        q.c[0] = l == 1 ? 2 : 1;
        if (l == 1 && HudRule() && rule_pair_ % kHudEvery == 0)   // the HUD rule's cells (df_down.comp)
          q.c[1] = int32_t(RuleCellsW() | (RuleCellsH() << 16) | (kHudEvery << 28));
-@@ -952,10 +959,15 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -952,11 +959,18 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
      if (HudRule()) ++rule_pair_;
      // Coarse to fine: the starting flow, the patch search and the densification, both directions at once.
      const int top = int(levels_.size()) - 1;
 -    // RZ+: the camera's shift on the coarsest level (shaders/df/df_cam.comp), one group per candidate shift, into c_pad[0] of the cleanup
 -    // buffer, which the picture part zeroes only after the search has read it.
-+    // Clear the first picture's flags and header together before camera search.
-+    // Camera only writes c_pad[0], which the patch search then reads. Clearing
-+    // the header again before the cut could race that read on the transfer stage.
-     if (product_) {
+-    if (product_) {
 -      dispatch_.cmd_fill_buffer(cmd, clean_.buffer(), 0, 64, 0);
++    // The patch search binds the camera header even in a DenseFlowSource
++    // picture without camera estimation. Clear before that compute read,
++    // never after it. A flow-only request needs no picture cleanup.
++    if (product_ || (picture && kBaseClean)) {
 +      dispatch_.cmd_fill_buffer(cmd, clean_.buffer(), 0, kHeaderBytes + TileFlagBytes(), 0);
 +      if (PerPixelHud() && !hud_runs_zeroed_) {
 +        dispatch_.cmd_fill_buffer(cmd, hud_runs_.buffer(), 0, VK_WHOLE_SIZE, 0);
 +        hud_runs_zeroed_ = true;
 +      }
        MemoryBarrier(cmd, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, kCompute, VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
++    }
++    if (product_) {
        Push cam;
        cam.a[0] = int32_t(levels_[size_t(top)].w); cam.a[1] = int32_t(levels_[size_t(top)].h);
-@@ -1027,7 +1039,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+       cam.a[2] = HudExcludeWord(); cam.a[3] = 1 << top;   // the HUD rule's exclusion (0: off)
+@@ -1027,7 +1041,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
    }
 
    // The picture at the record's phase from the pair's flow: once per generated frame.
@@ -161,7 +175,7 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
    void RecordPicturePart(VkCommandBuffer cmd, const Image& output, bool write_direct, bool first) {
      const VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
      // The output (or the internal image that is blitted to it): the final pass writes it, the cleanup goes back over the tiles with a doubt within reach.
-@@ -1042,15 +1054,18 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1042,15 +1056,18 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
      // The final pass writes every pixel; the cleanup then redoes the tiles with a doubt. Zero's base without it (kBaseClean) records neither
      // the tile list nor the cleanup: the doubt marks the final pass still sets go nowhere.
      const bool cleanup = product_ || kBaseClean;
@@ -170,7 +184,7 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
 -      if (product_ && !hud_runs_zeroed_) {
 -        dispatch_.cmd_fill_buffer(cmd, hud_runs_.buffer(), 0, VK_WHOLE_SIZE, 0);   // RZ+ HUD hold: every run starts at 0 pairs
 -        hud_runs_zeroed_ = true;
-+    if (cleanup && (!product_ || !first)) {
++    if (cleanup && !first) {
 +      if (product_) {
 +        // Preserve the pair's cut at word 14 on later phases. Reset only
 +        // the indirect arguments, count and tile flags for each picture.
@@ -186,7 +200,7 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
        uint32_t level = uint32_t(levels_.size()) - 1;
        for (uint32_t k = 1; k < uint32_t(levels_.size()); ++k) {
          if (levels_[k].w <= kCutLevelWidth) {
-@@ -1065,13 +1080,11 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1065,13 +1082,11 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
  #if defined(ZFG_DF_ALT_PASS) && !defined(ZFG_DF_ALT_PATCH)
        // Lab EDGE_CAND 6: the alternative motions beside the cut's first dispatch (both read only the pair's flow and pyramid), sharing its
        // barrier: a pass of its own cost its barrier (~0.13 ms on the 840) more than its work. Once per pair.
@@ -205,7 +219,7 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
  #endif
        ComputeBarrier(cmd);
        cut.a[2] = 1;
-@@ -1192,7 +1205,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1192,7 +1207,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
      for (OwnedImage* image : {&flow_image_[0], &flow_image_[1], &fallback_output_, &tight_[0], &tight_[1]}) {
        image->Destroy(vulkan_, dispatch_);
      }
@@ -214,7 +228,7 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
  #ifdef ZFG_DF_ALT_PASS
      alt_.Destroy(vulkan_, dispatch_);
  #endif
-@@ -1235,7 +1248,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1235,7 +1250,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
    VkFormat input_format_ = VK_FORMAT_UNDEFINED;
    VkFormat output_format_ = VK_FORMAT_UNDEFINED;
    std::vector<Level> levels_;
@@ -223,7 +237,7 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
 
    std::array<Pass, size_t(Stage::kCount)> passes_{};
    std::array<OwnedImage, kMaxLevels> pyr_a_, pyr_b_;  // the luma pyramid per level (level 0: a 1 x 1 stand-in)
-@@ -1245,7 +1258,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1245,7 +1260,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
    OwnedImage flow_image_[2];               // the finest solved flow per direction (RGBA16F: the flow, the guide luma)
    OwnedImage fallback_output_;             // the output when it cannot be written directly (then blitted)
    OwnedImage tight_[2];                    // cropped copies of A and B (allocated on first use)
@@ -232,3 +246,27 @@ index db05d8004c80b6fc1d25c411b589236473b1a9c6..b40b2798f8129b58519234f6e68b3251
    OwnedBuffer hud_runs_;      // RZ+ HUD hold: one run of pairs per picture pixel (product only)
    OwnedBuffer rule_cells_;    // RZ+ HUD rule: per 4 x 4 cell its run and its weight (ZFG_DF_HUD_RULE)
    bool hud_runs_zeroed_ = false;
+diff --git a/src/rc7/rc7_context.cc b/src/rc7/rc7_context.cc
+index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..430c3e553f2093cbfbcd9810a3afec17a1835c01 100644
+--- a/src/rc7/rc7_context.cc
++++ b/src/rc7/rc7_context.cc
+@@ -1176,6 +1176,8 @@ class Rc7Context final : public AlgorithmContext {
+     Run(kSGate, 32, 1, 0);
+     Barrier();
+     if (!hud_memory_) {
++      // The gate binds plan_ for reads. Order the initial HUD fills after its dispatch.
++      MemoryBarrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0);
+       const VkDeviceSize points = VkDeviceSize(lw_) * lh_;
+       dispatch_.cmd_fill_buffer(cmd_, plan_.buffer(), VkDeviceSize(P_HUD * 2 + 1) * points * 4, points * 4, 0);
+       // The cells' memory (kHudCells) starts empty too.
+@@ -1256,8 +1258,9 @@ class Rc7Context final : public AlgorithmContext {
+     // The front's field: both pictures in every round. Flips: first evaluation into 1, the rounds back to 1, two medians, the soft step into 0. Only the matte's points run; everywhere else it is cleared here.
+     // B of the last pair is A of this one when the host says so: its field, kept before it goes, is a candidate of the first evaluation; a field of another scene is just a candidate that loses.
+     const VkDeviceSize ln = VkDeviceSize(lw_) * lh_, field = ln * 8;
++    // Even on the first pair, finish the lattice's reads of plan_ before clearing front costs.
++    MemoryBarrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+     if (have_field_) {
+-      MemoryBarrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+       const VkBufferCopy last{field, field * 4, field};
+       dispatch_.cmd_copy_buffer(cmd_, front_.buffer(), front_.buffer(), 1, &last);
+       MemoryBarrier(VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);

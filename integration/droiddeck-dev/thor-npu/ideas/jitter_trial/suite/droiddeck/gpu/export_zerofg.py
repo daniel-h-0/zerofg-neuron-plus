@@ -1,4 +1,4 @@
-"""Export DroidDeck's RC7-compatible ZeroFG with the reviewed ReallyZero backports."""
+"""Export DroidDeck's RC7-compatible ZeroFG with the reviewed GPU fixes."""
 import argparse
 import hashlib
 import json
@@ -11,6 +11,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 PATCH = HERE / "zerofg-1e4b887c-clean-sync.patch"
 SOURCE = "src/df/df_context.cc"
+RC7 = "src/rc7/rc7_context.cc"
 
 
 def check(path, expected):
@@ -45,10 +46,12 @@ def export(repo: Path, target: Path) -> dict:
         for name, expected in {**pin["inputs"], **pin["baseShaders"]}.items():
             check(root / name, expected)
         check(root / SOURCE, pin["unpatched"])
+        check(root / RC7, pin["rc7Unpatched"])
         # Prevent an enclosing workspace checkout from rebasing the patch paths.
         subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "-C", root,
                         "--git-dir=.git", "--work-tree=.", "apply", "--no-index", PATCH], check=True)
         check(root / SOURCE, pin["denseFlow"])
+        check(root / RC7, pin["rc7"])
         root.rename(target)
     return {"zerofg": pin["revision"], "directRgba8": pin["directRgba8"],
             "denseFlow": pin["denseFlow"], "zeroFgPatch": pin["zeroFgPatch"]}

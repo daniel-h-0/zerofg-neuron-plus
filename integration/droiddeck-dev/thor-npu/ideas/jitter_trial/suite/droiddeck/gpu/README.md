@@ -20,10 +20,11 @@ Turnip drivers. Neuron+ keeps its own output path.
 
 ### Engine and ABI
 
-DroidDeck still exports the old RC7 API and explicitly selects ReallyZero.
+The compositor and the Android probe both select ReallyZero. They link
+the same library, which also provides the older Zero (RC7) mode.
 [The exporter](export_zerofg.py) keeps the original library and imports the
 six files from PR 6. The [local patch](zerofg-1e4b887c-clean-sync.patch)
-keeps the new shader arrays private and backports two upstream changes.
+keeps the new shader arrays private and backports three upstream changes.
 
 * `e3db5ae` decides scene cuts once per real pair. Later phases keep that
   decision while resetting the generated picture's tile list and flags.
@@ -31,15 +32,23 @@ keeps the new shader arrays private and backports two upstream changes.
   search. The search can no longer race a second clear. The inactive
   linear luma pyramid and optional per-pixel HUD history no longer consume
   full-size buffers. The default HUD rule still uses its cell history.
+* `6d1be02` clears the header before patch search for RC7's base
+  picture as well. This path uses `DenseFlowSource` with cleanup on
+  by default. A flow-only request still skips picture cleanup.
 
-A later public API removed RC7. The development API's image jitter fields
+The local RC7 change orders the first HUD and front-cost buffer clears
+after the compute dispatches that bind the same buffer. Later pairs
+already had the required ordering. ReallyZero never runs these passes.
+
+Upstream removed RC7 in `974300d`. The development API's image jitter fields
 are metadata for a downstream upscaler. This integration supplies resolved
 real pictures to the generator, so it keeps the host's existing phase
 handling and the pinned ABI. The patch leaves Neuron+ routing unchanged.
 
 Both native receipts bind the two upstream revisions, the patch digest
 and the resulting dense-flow source digest. The export and probe builds
-verify all prebuilt dense-flow shaders against [the pins](zerofg.json).
+check both patched C++ files and the prebuilt dense-flow shaders against
+[the pins](zerofg.json).
 Use Git with `--no-lazy-fetch` support and a checkout, bare mirror or
 shallow clone containing both pinned trees. Missing objects fail offline.
 To prepare the same source independently on Linux or Windows, run from
@@ -244,6 +253,30 @@ The optional Grid15 test uses simulated driver identities, real Vulkan
 pipelines and byte comparisons on both Lite and Full outputs. It also
 rejects failed pipeline pairs, checks teardown and reinitializes the
 renderer. Omit both Grid15 flags for exports predating this workaround.
+
+### Optional RC7 regression
+
+The Android check exercises only ReallyZero. To test both modes on Linux,
+use the host build above with the Vulkan loader development files and a
+ZeroFG repository containing `6d1be02`. This additional revision supplies
+only the four-frame test program. The library still uses the two pinned
+source revisions and local patch.
+
+```sh
+python3 host_check.py --grid15 --engines "$ZEROFG_REPO" build
+```
+
+This runs ReallyZero, RC7 and the internal dense-flow source with Auto and
+Compat. It writes one `.bin` per combination under `build/`. Compare each
+file against its counterpart on the same driver. The first three pictures
+share a pair at phases ¼, ½ and ¾. The last uses a new pair. The internal
+test also requests flow alone and checks that it issues no picture clears.
+
+On Linux lavapipe (2026-12-20), synchronization validation reported five
+write-after-read hazards in RC7 Auto and three in Compat before these
+fixes. The dense-flow backport removed two in Auto. The RC7 change removed
+the remaining three on each backend. All six 641×361 streams matched their
+respective earlier pixels byte for byte. This test measures no device timing.
 
 ## Source notices
 
