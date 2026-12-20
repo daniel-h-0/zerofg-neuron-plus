@@ -79,7 +79,7 @@ If a patch fails, check the exact kit commit and line endings first. Regenerate 
 
 ## Hexagon worker
 
-Set `HEXAGON_SDK_ROOT` to the SDK directory containing `incs`, `ipc`, `rtos` and `tools`. This build used Hexagon SDK 6.4.0.2 with the v73 toolchain and the same NDK as the client.
+Set `HEXAGON_SDK_ROOT` to the SDK directory containing `incs`, `ipc`, `rtos` and `tools`. The standalone build defaults to Hexagon v73. Select v81 with `RESIDENT_ARCH=v81` and use a separate output directory per target. The worker and adaptive simulator share that setting. Hexagon SDK 6.4.0.2 supplies the corresponding QuRT headers and tools. Set `HEXAGON_BIN` to an absolute compiler directory if the SDK command wrappers are installed separately. It must provide `hexagon-clang`, `hexagon-clang++` and their linker.
 
 ```sh
 for height in 720 1080; do

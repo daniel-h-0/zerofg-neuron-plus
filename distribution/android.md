@@ -1,6 +1,6 @@
 # Neuron+ RC1 · Android integration kit
 
-For private integration testing. Targets Android 13 arm64 and a Hexagon v73 worker. Both sizes are cross-compiled. Hardware acceptance for this build is pending. This kit contains no driver, firmware, boot service or installer.
+For private integration testing. Targets Android 13 arm64. Check `ARCH.txt` for the required Hexagon target. Use only the matching kit. Both sizes are cross-compiled. Hardware acceptance for this build is pending. This kit contains no driver, firmware, boot service or installer.
 
 ## Connect a host
 
@@ -14,4 +14,4 @@ For private integration testing. Targets Android 13 arm64 and a Hexagon v73 work
 
 In the selected directory, `./probe ./owner clip.rgba` exercises the client with at least 17 tightly packed opaque RGBA8 pictures at the matching size. Run only in a configured test environment. The probe uses CPU buffer access. Check phase order, output fences, cuts, source resets and a full compositor run separately. Validate both sizes, the intended Turnip build and contention with a game before making performance claims. The host owns pacing.
 
-Use `sha256sum -c SHA256SUMS.txt` at the archive root. Keep the worker and client from this build together. The upstream attribution file describes source materials. Redistribution terms for original Neuron+ code are undecided.
+Use `sha256sum -c SHA256SUMS.txt` at the archive root. Keep the worker and client from this build together. The upstream attribution file describes source materials. Original Neuron+ code is dual licensed under Apache-2.0 or GPL-2.0-or-later. Separate terms apply to SDKs and binaries.

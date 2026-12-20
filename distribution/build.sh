@@ -20,7 +20,9 @@ if [[ $1 == windows ]]; then
 else
     ndk="${ANDROID_NDK_HOME:?Select a Linux NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
     sdk="${HEXAGON_SDK_ROOT:?Select the Linux Hexagon SDK}"
-    dsp=("$sdk"/tools/HEXAGON_Tools/*/Tools/bin/hexagon-strip)
+    source bench/resident/hexagon.sh
+    objcopy="${tools[0]}/bin/hexagon-llvm-objcopy"
+    [[ -x "$objcopy" ]] || { echo "Missing $objcopy" >&2; exit 2; }
     link=bench/resident/present/link
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
@@ -34,11 +36,12 @@ else
         "$ndk/llvm-strip" --strip-unneeded -o "$dest/owner" "$work/$h/owner"
         # The Hexagon linker records the whole build command and local SDK
         # paths in .comment. This section has no runtime flags or image data.
-        "${dsp[0]}" --strip-unneeded --remove-section=.comment -o "$dest/libresident_skel.so" "$work/$h/libresident_skel.so"
+        "$objcopy" --strip-unneeded --remove-section=.comment "$work/$h/libresident_skel.so" "$dest/libresident_skel.so"
         "$ndk/llvm-readelf" -h "$dest/owner" | grep 'AArch64'
         "$ndk/llvm-readelf" -h "$dest/libresident_skel.so" | grep -i 'hexagon'
         "$ndk/llvm-nm" -D "$dest/libresident_skel.so" | grep 'resident_skel_.*invoke'
     done
+    printf '%s\n' "$arch" > "$out/ARCH.txt"
 fi
 cp distribution/"$1.md" "$out/README.md"
 cp NOTICE.md "$out/"

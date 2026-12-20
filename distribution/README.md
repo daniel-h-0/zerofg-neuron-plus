@@ -2,7 +2,7 @@
 
 [Windows replay](windows.md) · [Android integration](android.md) · [Mode 71 results](../docs/progress/scroll/README.md) · [Inline buffer contract](../bench/resident/present/link/INLINE.md)
 
-The two builds have different jobs. Windows renders the scalar reference and creates comparison reports. Android supplies an arm64 client and matched owner and Hexagon v73 workers for 720p and 1080p. Neither requires a ZeroSR checkout at runtime.
+The two builds have different jobs. Windows renders the scalar reference and creates comparison reports. Android supplies an arm64 client and matching owner and worker pairs for 720p and 1080p. Choose Hexagon v73 (default) or v81 for each kit. Neither requires a ZeroSR checkout at runtime.
 
 | Input | Starting configuration | Reason |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ The application still owns capture, buffer transitions, synchronization, schedul
 
 ## Build from a clean checkout
 
-Use Linux or WSL, Python 3.10+, Bash, GNU coreutils and a fresh destination. The Windows build uses MinGW-w64 with POSIX threads and a static runtime. Android requires the Linux NDK and Hexagon SDK described in [BUILD.md](../BUILD.md). Supply absolute SDK paths. Build each target independently.
+Use Linux or WSL, Python 3.10+, Bash, GNU coreutils and a fresh destination. The Windows build uses MinGW-w64 with POSIX threads and a static runtime. Android requires the Linux NDK and Hexagon SDK described in [BUILD.md](../BUILD.md#hexagon-worker). Supply absolute SDK paths. Build each target independently.
 
 ```sh
 mkdir -p build
@@ -24,9 +24,12 @@ python3 -I distribution/package.py windows build/windows build/NeuronPlus-RC1-Wi
 
 bash distribution/build.sh android build/android
 python3 -I distribution/package.py android build/android build/NeuronPlus-RC1-Android-arm64-v73.zip
+
+RESIDENT_ARCH=v81 bash distribution/build.sh android build/android-v81
+python3 -I distribution/package.py android build/android-v81 build/NeuronPlus-RC1-Android-arm64-v81.zip
 ```
 
-The packager checks each staged file against the build manifest, rewrites references to source-only documents as text and includes a fresh SHA-256 list. It refuses an existing ZIP. Raw clips and driver libraries stay outside both kits.
+The Android kit records the target in `ARCH.txt`. The packager checks both DSP ELF headers against that target. It checks each staged file against the build manifest, rewrites references to source-only documents as text and includes a fresh SHA-256 list. It refuses an existing ZIP. Raw clips and driver libraries stay outside both kits.
 
 ## Checks
 
@@ -43,6 +46,6 @@ The checks cover endpoint placement, ×2 through ×4, the final hold, source int
 
 After extraction, run `bash distribution/check_android.sh path/to/extracted-kit` with CMake 3.22+, Ninja and the NDK to check the consumer contract offline.
 
-The Android client linked into a separate arm64 API 33 shared library using the packaged CMake target. API 32 and x86-64 configurations were rejected. Both owner/worker pairs compiled and exported the FastRPC entry point. Neither worker has run on hardware in this build.
+The Android client linked into a separate arm64 API 33 shared library using the packaged CMake target. API 32 and x86-64 configurations were rejected. Both 720p and 1080p owner/worker pairs compiled for v73 and v81 and exported the FastRPC entry point. Hardware acceptance of these standalone workers is pending.
 
 On the target, start with the matching probe and independent input intervals. Then test the host compositor with real fences, a known Turnip version and normal GPU contention. Include cuts, skipped presents, progressive completion and recovery after a failed request. Measure time to first output, last output, missed deadlines and displayed cadence separately.

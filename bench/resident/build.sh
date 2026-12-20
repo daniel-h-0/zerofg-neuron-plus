@@ -6,22 +6,21 @@ mkdir -p "$1"
 out=$(realpath "$1")
 sdk=$(realpath "$2")
 rpc=$(realpath "$src/../../rpc")
-tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)
-bin=${tools[0]}/bin
+source "$src/hexagon.sh"
+[[ -x "$bin/hexagon-clang" ]] || { echo "Missing $bin/hexagon-clang" >&2; exit 2; }
 ndk="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-qurt="$sdk/rtos/qurt/computev73/include"
 height=${RESIDENT_HEIGHT:-720}
 case "$height" in 720|1080) ;; *) echo "unsupported resident height" >&2; exit 2;; esac
 inc=(-I"$sdk/incs" -I"$sdk/incs/stddef" -I"$out")
 "$sdk/ipc/fastrpc/qaic/Ubuntu/qaic" -mdll "${inc[@]}" -o "$out" "$src/resident.idl"
 inc+=("-DRESIDENT_HEIGHT=$height")
-dsp=(-mv73 -G0 -fpic -O3 -D__V_DYNAMIC__ -I"$qurt/qurt" -I"$qurt/posix" "${inc[@]}" -I"$rpc")
+dsp=(-m"$arch" -G0 -fpic -O3 -D__V_DYNAMIC__ -I"$qurt/include/qurt" -I"$qurt/include/posix" "${inc[@]}" -I"$rpc")
 "$bin/hexagon-clang" "${dsp[@]}" -c "$out/resident_skel.c" -o "$out/skel.o"
 for unit in "$src/worker" "$rpc/tf_pool" "$rpc/tf_power";do
     "$bin/hexagon-clang++" "${dsp[@]}" -std=c++17 -mhvx -mhvx-length=128B -fno-exceptions -fno-rtti \
         -c "$unit.cpp" -o "$out/$(basename "$unit").o"
 done
-"$bin/hexagon-clang++" -mv73 -G0 -fpic -shared -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
+"$bin/hexagon-clang++" -m"$arch" -G0 -fpic -shared -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
     "$out/"{skel,worker,tf_pool,tf_power}.o -nodefaultlibs -Wl,-Bstatic -lc++ -lc++abi -lc_eh -lgcc \
     -Wl,-Bdynamic -o "$out/libresident_skel.so"
 inc+=(-I"$sdk/ipc/fastrpc/rpcmem/inc")
