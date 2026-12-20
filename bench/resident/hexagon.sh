@@ -1,4 +1,4 @@
-# Shared by the standalone resident worker and adaptive simulator builds.
+# Select a matching DSP target, compiler and QuRT headers.
 # The caller sets sdk to the selected SDK root before sourcing this file.
 arch=${RESIDENT_ARCH:-v73}
 case "$arch" in v73|v81) ;; *) echo "unsupported RESIDENT_ARCH: $arch" >&2; exit 2;; esac

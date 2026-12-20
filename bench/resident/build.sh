@@ -20,7 +20,8 @@ for unit in "$src/worker" "$rpc/tf_pool" "$rpc/tf_power";do
     "$bin/hexagon-clang++" "${dsp[@]}" -std=c++17 -mhvx -mhvx-length=128B -fno-exceptions -fno-rtti \
         -c "$unit.cpp" -o "$out/$(basename "$unit").o"
 done
-"$bin/hexagon-clang++" -m"$arch" -G0 -fpic -shared -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
+# Keep the PLT order stable across links of the same object files.
+"$bin/hexagon-clang++" -m"$arch" -G0 -fpic -shared -Wl,-no-threads -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
     "$out/"{skel,worker,tf_pool,tf_power}.o -nodefaultlibs -Wl,-Bstatic -lc++ -lc++abi -lc_eh -lgcc \
     -Wl,-Bdynamic -o "$out/libresident_skel.so"
 inc+=(-I"$sdk/ipc/fastrpc/rpcmem/inc")

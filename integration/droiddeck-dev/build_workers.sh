@@ -50,7 +50,10 @@ for h in 720 1080; do
             "$bin/hexagon-clang++" "${dsp[@]}" -std=c++17 -mhvx -mhvx-length=128B -fno-exceptions -fno-rtti \
                 -c "$unit.cpp" -o "$d/$(basename "$unit").o"
         done
-        "$bin/hexagon-clang++" -m"$arch" -G0 -fpic -shared -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
+        # Tools 19.0.04 can reorder PLT entries when linking identical objects
+        # in parallel. Serialize just the host link. Fresh worker.o builds may
+        # still differ, so retain the packaged binaries used for device tests.
+        "$bin/hexagon-clang++" -m"$arch" -G0 -fpic -shared -Wl,-no-threads -Wl,-Bsymbolic -Wl,-soname=libresident_skel.so \
             "$d/"{skel,worker,tf_pool,tf_power}.o -nodefaultlibs -Wl,-Bstatic -lc++ -lc++abi -lc_eh -lgcc \
             -Wl,-Bdynamic -o "$d/libresident_skel.so"
     done

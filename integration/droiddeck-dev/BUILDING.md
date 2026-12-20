@@ -49,7 +49,9 @@ bash integration/droiddeck-dev/build_lab.sh ../zero-phone ../zero-lab
 
 Keep `../zero-lab/staging/Zero-Lab-02-8283f43.zip` intact. The matching installer, manifest and runtime APK are also extracted into `../zero-lab/dist/`. The runtime alone has no launcher.
 
-Keep checksums with each build's measurements. The Hexagon compiler can change code layout across builds from identical inputs. Compare source, generated interfaces and behavior across rebuilds. Use the exact signed files for deployment.
+Keep the signed APK and its checksum with the measurements. Use the [frontend export](thor-npu/ideas/jitter_trial/suite/droiddeck/frontend/frontend.md) to reuse those exact native files.
+
+The development and standalone worker builds serialize the Hexagon link. With Tools 19.0.04 this kept the procedure linkage table in the same order in all 48 relinks of fixed objects across two builds, two resolutions and both DSP targets. Fresh compiles can still reorder vector loads. Compare the source, generated interfaces and results when rebuilding from scratch.
 
 ## What you need
 
