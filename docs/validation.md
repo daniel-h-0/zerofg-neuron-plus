@@ -98,18 +98,28 @@ These counts cover isolated synthetic searches. They do not predict complete fra
 
 ### Shared search and camera scratch
 
-The standalone and pinned mode 70 engines now use an unrounded unsigned average followed by a shift-accumulate. Each direction sums 16 byte differences. Its maximum cost is 4,080, so averaging matches the scalar sum shifted right by one bit even on odd totals. Packing the bias and tie key leaves the same winner.
+The DroidDeck integration keeps the mode 70 search used by Zero 03 and moves camera fitting data off the dispatch stack. The [pinned search test](../integration/droiddeck-dev/BUILDING.md#check-shared-motion-search) checks scalar and HVX winners at both sizes, including odd costs, ties and borders. Both the app and standalone engine add the costs, shift right and pack the displacement key to break ties.
 
-The [pinned search test](../integration/droiddeck-dev/BUILDING.md#check-shared-motion-search) runs the fixture above using the integrated headers. The comparison below starts at the previous mode 70 export (`5c8bedd`) and uses SDK 6.4.0.2, Tools 19.0.04. The counts are for the simulator's main thread (T0), excluding other threads' startup variation. All eight runs reproduced the same scalar hashes at their respective resolutions.
+The Thor v73 tests on 20 December compared two changes against Zero 03. A fused vector average and shift-accumulate saved 2–3% of main-thread instructions in the simulator (SDK 6.4.0.2, Tools 19.0.04) but slowed search and fitting on hardware. **Only the stack change was retained.**
 
-| Target | T0 instructions before | T0 instructions after |
+| Candidate versus Zero 03 | Change in median search and fit ticks | Image checks passed |
 | --- | ---: | ---: |
-| v73 720p | 6,997,763 | 6,820,613 |
-| v81 720p | 7,056,023 | 6,877,738 |
-| v73 1080p | 8,873,475 | 8,667,179 |
-| v81 1080p | 8,931,891 | 8,725,625 |
+| Camera scratch and fused arithmetic | +0.85% to +2.60% | 576/576 |
+| Camera scratch only | −0.20% to +0.39% | 576/576 |
 
-The camera fits now reuse 20 KiB per state. With `-fstack-usage` on the mode 70 worker, both DSP targets reported Meridian's frame dropping from 18,960 to 280 bytes. The larger Compass frame went from 9,584 to 288 bytes at 720p and from 13,616 to 288 bytes at 1080p. These are individual frames. The dispatch thread also needs stack for its callers and any nested fits. Keep the 128 KiB stack request.
+Each row covers 12 offscreen settings across 720p and 1080p, ×2 through ×4 and session or per-pair cache leases. Each setting ran Zero 03, candidate, candidate, Zero 03. Each leg used 12 warmups, 72 timed calls and six scalar hash checks per generated phase. Percentages compare the means of the two leg medians per build and show the range across settings.
+
+With camera scratch alone, the median RPC time changed by −0.43% to +0.71% and the mean of the two leg p95s by −0.80% to +1.14%. All guard buffers remained intact and the workers reported zero losses. These measurements support a stack saving. Gameplay latency needs a separate test.
+
+Both camera fits reuse one 20 KiB buffer per worker state. Compiling the mode 70 worker with `-fstack-usage` gave the same frame sizes for v73 and v81. For Compass the table shows the larger of the two specializations.
+
+| Function | Before | After |
+| --- | ---: | ---: |
+| `Meridian::recover`, both sizes | 18,960 B | 280 B |
+| `Compass::attempt`, 720p | 9,584 B | 288 B |
+| `Compass::attempt`, 1080p | 13,616 B | 288 B |
+
+Keep the 128 KiB FastRPC stack request. Each figure covers one function frame and excludes its callers and nested fits.
 
 ## Optional HVX simulator
 

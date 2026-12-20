@@ -128,10 +128,8 @@ inline void anchored(const Eighth& a,const Eighth& b,Field& field,int row) {
                         forward=accumulate(forward,left[j],Q6_V_valign_VVR(q[j],p[j],sx+dx));
                         backward=accumulate(backward,right[j],Q6_V_valign_VVR(s[j],r[j],sx-dx));
                     }
-                    // Unrounded average is (forward+backward)>>1, including
-                    // odd sums. Keep the bias and raster tie key below the cost.
-                    V cost=Q6_Vuw_vavg_VuwVuw(forward,backward);
-                    V value=Q6_Vw_vaslacc_VwVwR(Q6_V_vsplat_R(key),cost,10);
+                    V cost=add(forward,backward);
+                    V value=add(Q6_Vw_vasl_VwR(Q6_Vuw_vlsr_VuwR(cost,1),10),Q6_V_vsplat_R(key));
                     low=Q6_Vw_vmin_VwVw(low,value);
                 }
             }
