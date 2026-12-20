@@ -1,4 +1,5 @@
 """Regression checks for a mode 70 build beside a newer standalone checkout."""
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -19,6 +20,15 @@ class EngineTest(unittest.TestCase):
             self.assertFalse((engine / "adaptive/scroll_layer.h").exists())
             with self.assertRaises(FileExistsError):
                 prepare_engine.prepare(dest)
+            # An explicit toolchain selection must never silently pick a different SDK.
+            out = Path(tmp) / "output"
+            env = dict(os.environ, HEXAGON_BIN=str(Path(tmp) / "missing tools"),
+                       HEXAGON_SDK_ROOT=tmp, ANDROID_NDK_HOME=tmp)
+            refused = subprocess.run(["bash", dest / "integration/droiddeck-dev/build_workers.sh", out],
+                                     env=env, text=True, capture_output=True)
+            self.assertEqual(refused.returncode, 2)
+            self.assertIn("missing tools/hexagon-clang", refused.stderr)
+            self.assertFalse(out.exists())
             (engine / "adaptive/modes.h").write_text("inline constexpr int latest_mode=71;")
             result = subprocess.run(["bash", dest / "integration/droiddeck-dev/build_workers.sh",
                                      "--check"], capture_output=True)

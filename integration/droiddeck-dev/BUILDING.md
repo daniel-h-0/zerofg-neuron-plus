@@ -23,6 +23,12 @@ export ANDROID_NDK_HOME=/path/to/ndk/30.0.16248370
 export HEXAGON_SDK_ROOT=/path/to/Hexagon_SDK/6.4.0.2    # holds incs, ipc, rtos and tools
 ```
 
+The script normally uses the compiler directory under `HEXAGON_SDK_ROOT/tools/HEXAGON_Tools`.
+If your SDK has multiple tool versions or its compiler symlinks live separately, set
+`HEXAGON_BIN` to the absolute directory containing `hexagon-clang`, `hexagon-clang++` and
+the matching linker. The build puts that directory first on its own PATH.
+The SDK root still supplies the headers, interface compiler and runtime libraries.
+
 No QAIRT, model, ZeroFG checkout or device is needed for these targets.
 
 ## Commands

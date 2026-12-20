@@ -23,7 +23,14 @@ if [[ $1 == --check ]]; then exit 0; fi
 sdk=$(realpath "${HEXAGON_SDK_ROOT:?select the Hexagon SDK}")
 ndk="${ANDROID_NDK_HOME:?select the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)
-bin=${tools[0]}/bin
+bin=${HEXAGON_BIN:-${tools[0]}/bin}
+for driver in hexagon-clang hexagon-clang++; do
+    if [[ ! -x "$bin/$driver" ]]; then
+        echo "Missing $bin/$driver. Set HEXAGON_BIN to the SDK compiler directory." >&2
+        exit 2
+    fi
+done
+export PATH="$bin:$PATH"
 mkdir -p "$1"
 out=$(realpath "$1")
 for h in 720 1080; do
