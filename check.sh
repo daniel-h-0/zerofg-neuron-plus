@@ -21,6 +21,7 @@ bash "$src/adaptive/check_profile.sh"
 mkdir "$out/capture"
 run 720 adaptive/check_capture "$out/capture"
 for height in 720 1080; do
+    run "$height" adaptive/check_search
     run "$height" adaptive/check_sheets
     run "$height" adaptive/check_view
     run "$height" adaptive/check_bank

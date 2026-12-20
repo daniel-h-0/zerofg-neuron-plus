@@ -46,6 +46,30 @@ A separate OpenArena test pairs HUD-off and HUD-on captures at the same fixed-or
 
 To distinguish tile seams from general blur, compare the squared changes in signed luma error across 32-pixel boundaries with those inside tiles. Keep both values. Smoother interiors can raise the ratio even when the seams stay unchanged. The capture harness depends on a separate game installation. The [portable rotation test](../RESULTS.md#mode-63-on-wide-turns) runs without it.
 
+## Motion search on v73 and v81
+
+The [search check](../bench/resident/adaptive/check_search.cpp) exercises nested camera windows, both directions of roll and the sparse coarse search through the padded image edges. A fully saturated pair forces ties at every displacement. A second pair uses seeded noise. The scalar scan and the vector reduction must pick the same displacement even when candidates tie. Run this without a recording.
+
+```sh
+for arch in v73 v81; do
+    for h in 720 1080; do
+        RESIDENT_ARCH=$arch RESIDENT_HEIGHT=$h bash bench/resident/adaptive/simulate.sh \
+            "$HEXAGON_SDK_ROOT" "build/search-$arch-$h" --search
+    done
+done
+```
+
+The worker now reuses overlapping HVX row loads, compares cost and displacement together, reuses an unchanged coarse fit seed and selects tile plans in place. The search fixture isolates the first two changes. On Hexagon SDK 6.4.0.2, Tools 19.0.04, all four simulations matched the scalar hashes before and after. The table gives full functional simulator instruction counts including startup. To reproduce the baseline, run the same fixture and scripts with the algorithm headers from `c2a0ead`.
+
+| Target | Baseline instructions | Optimized instructions |
+| --- | ---: | ---: |
+| v73 720p | 12,910,932 | 7,278,869 |
+| v81 720p | 12,969,871 | 7,337,411 |
+| v73 1080p | 16,732,112 | 9,095,597 |
+| v81 1080p | 16,767,389 | 9,213,120 |
+
+These counts cover isolated synthetic searches. They do not predict complete frame cost or on-device latency. The standalone mode range and the mode 71 scrolling policy are unchanged.
+
 ## Optional HVX simulator
 
 With the Linux Hexagon SDK and simulator installed, the [adaptive simulator](../bench/resident/adaptive/simulate.sh) compares the scalar and simulated vector implementations. Supply five consecutive, tightly packed RGBA8 images in a single file. The test uses frames 0 and 4 as inputs and reuses the space between them for generated images. It compares hashes of intermediate data and outputs. It does not score the middle three source images as ground truth.

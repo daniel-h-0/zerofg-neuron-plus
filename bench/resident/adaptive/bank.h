@@ -671,8 +671,8 @@ struct Bank {
             auto& best=t.row[t.extra+v];
             auto record=[&](int x,int cost){if(cost<best.cost)best={x,v,cost};};
             int y=eh/2-t.half-(v>>1);
-            t.scan<-limit,limit,false,1>(v,y,record);
-            t.scan<-limit,limit,false,-1>(v,y,record);
+            t.scan<-limit,limit,false,1,true>(v,y,record);
+            t.scan<-limit,limit,false,-1,true>(v,y,record);
         }
     }
     // Cheap first estimate of the two symmetric displacements. Use

@@ -48,25 +48,42 @@ inline Plan resolve(const Field& field,int x,int y,Move a,Move b,int n,int m,Pla
 // Midpoint correction can erase a thin second surface. Preserve the
 // earlier consensus when that happens. A stationary corrected winner
 // supplies a range constraint, even when the raw estimate still moves.
-inline Plan retain_layer(Plan adjusted,Plan raw) {
-    bool stationary=!adjusted.main.x && !adjusted.main.y;
-    Plan p=stationary || (raw.layers && !adjusted.layers)?raw:adjusted;
-    p.bracket=stationary && !p.layers;
-    return p;
+// Select directly into the raw slot after its final read. The Hexagon
+// compiler otherwise lowers several by-value Plan copies per tile to
+// out-of-line memcpy calls. A screened tile always uses the second vote.
+inline void merge_layer(Plan& raw,const Plan& adjusted,bool screen){
+    const bool stationary=!adjusted.main.x && !adjusted.main.y;
+    if(screen || (!stationary && (!raw.layers || adjusted.layers))){
+        raw.main=adjusted.main;
+        raw.second=adjusted.second;
+        raw.dual=adjusted.dual;
+        raw.layers=adjusted.layers;
+        raw.bracket=adjusted.bracket;
+        raw.prefer_main=adjusted.prefer_main;
+    }
+    if(!screen)raw.bracket=stationary && !raw.layers;
+}
+inline Plan retain_layer(const Plan& adjusted,Plan raw) {
+    merge_layer(raw,adjusted,false);
+    return raw;
 }
 
 // Neighboring integer velocities can be samples of one continuously
 // moving surface. Keep the original layers if any raw match in this
 // local vote was convincing, even when the two velocities are close.
-inline Plan close_motion(const Field& field,int x,int y,Plan p,Move center){
-    if(!(p.dual || p.layers) || distance(p.main,p.second)>5)return p;
+inline void limit_close_motion(const Field& field,int x,int y,Plan& p,Move center){
+    if(!(p.dual || p.layers) || distance(p.main,p.second)>5)return;
     for(int j=high(0,y-2);j<=low(y+2,ny-1);j++)
         for(int i=high(0,x-2);i<=low(x+2,nx-1);i++)
-            if(field[j][i].cost<=640)return p;
+            if(field[j][i].cost<=640)return;
     if(!p.main.x && !p.main.y)p.main=p.second;
     else if(distance(p.main,center)<=3)p.main=center;
     p.dual=false;
     p.layers=false;
+}
+
+inline Plan close_motion(const Field& field,int x,int y,Plan p,Move center){
+    limit_close_motion(field,x,y,p,center);
     return p;
 }
 

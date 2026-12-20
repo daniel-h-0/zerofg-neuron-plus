@@ -570,6 +570,22 @@ struct View {
         return strong>=16 && spread>=2 && wins*3>=support && ratio<.65f && relative<0.85f
                && loss<.90f*side && (measured_y || loss<.90f*up);
     }
+    // Both the axial proposal and the last wide fit use the same
+    // immutable coarse field. Preserve a failed search too. Fits update
+    // their own coefficients without mutating this seed.
+    struct WideSeed {
+        bool tried=false,valid=false;
+        Model value{};
+        bool pick(const Job& j,Model& dst){
+            if(!tried){
+                valid=sweep(j,value);
+                tried=true;
+            }
+            if(valid)dst=value;
+            return valid;
+        }
+    };
+
     // Use a one-dimensional histogram of apparent angular speed. Near
     // the center the constant term dominates. Farther out the displacement
     // is almost radial. Require support from both sides of the screen.
@@ -676,7 +692,7 @@ struct View {
             m.shape=Model::Perspective;
             return true;
         }
-        static bool begin(const Job& j,Model& m){
+        static bool begin(const Job& j,Model& m,WideSeed* seed=nullptr){
             // For pitch, horizontal motion changes sign between
             // quadrants. Yaw does that to vertical motion. Use signs
             // rather than magnitudes so a few long jumps cannot choose
@@ -698,7 +714,7 @@ struct View {
                 m.shape=Model::Pitch;
             }else{
                 if(16*diff(yaw,0)>=count && inner(j,yaw,m))return true;
-                if(sweep(j,m)){
+                if(seed?seed->pick(j,m):sweep(j,m)){
                     m.shape=Model::Perspective;
                     return true;
                 }
@@ -865,7 +881,8 @@ struct View {
         bool sparse=false;
         int level=evaluate(j,sparse);
         if(!level)return 0;
-        if(level>1 && j.mode>=58 && Axial::begin(j,model)){
+        WideSeed seed;
+        if(level>1 && j.mode>=58 && Axial::begin(j,model,&seed)){
             int rc=fit(j,run,sparse,true,true);
             if(rc)return rc;
             if(valid){
@@ -906,7 +923,7 @@ struct View {
         model={};
         if(level>1){
             Model guess;
-            if((wide=sweep(j,guess))){
+            if((wide=seed.pick(j,guess))){
                 guess.shape=Model::Perspective;
                 model=guess;
             }

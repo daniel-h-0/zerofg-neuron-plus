@@ -35,7 +35,7 @@ struct Turn : View {
     // In every row, lane l compares the first source at x-l to
     // the second at x+l (even displacement) and x+l+1 (odd).
     // The eightfold reduction already pads each side by >=128 bytes.
-    template<int First,int Last,bool Alt=false,int Sign=0,class Sink>
+    template<int First,int Last,bool Alt=false,int Sign=0,bool Winners=false,class Sink>
     void scan(int v,int y0,Sink report)const{
         static_assert(!(First&1) && Last-First<256);
         constexpr int displacement=Last>-First?Last:-First;
@@ -55,23 +55,104 @@ struct Turn : View {
         static constexpr bool wide=Last-First>=128;
         V even{},odd{},even_hi{},odd_hi{};
         V reverse=Q6_V_vsplat_R(0x7f7f7f7f),cap=Q6_V_vsplat_R(0x20202020);
-        auto add_abs=[&](V& lo,V& hi,V p,V q){
-            V d=Q6_Vub_vmin_VubVub(Q6_Vub_vabsdiff_VubVub(p,q),cap);
-            auto w=Q6_Wuh_vunpack_Vub(d);
-            lo=Q6_Vh_vadd_VhVh(lo,Q6_V_lo_W(w));
-            if(wide)hi=Q6_Vh_vadd_VhVh(hi,Q6_V_hi_W(w));
+        // Reuse each pair of rows for all consecutive samples.
+        // Rotations cannot wrap into a consumed lane. The longest
+        // half-row sweep needs at most 97 lanes plus 12 columns.
+        static_assert(half==6 && (Last-First)/2+2*half<128);
+        static_assert(half*32<256);
+        auto add_clip=[&](V sum,V l,V r){
+            V d=Q6_Vub_vmin_VubVub(Q6_Vub_vabsdiff_VubVub(l,r),cap);
+            return Q6_Vb_vadd_VbVb(sum,d);
         };
+        HVX_VectorPair es={},os={};
         for(int y=y0;y<y0+2*half;y++){
-            int sx=tilt(y-y0);
-#pragma clang loop unroll_count(4)
-            for(int i=0;i<2*half;i++){
-                int k=offset(i),sy=tilt(i);
+            V e[2]={},o[2]={};
+            const int sx=tilt(y-y0);
+            auto stripe=[&](int first,int count,int target){
+                int sy=tilt(first),k=offset(first);
                 auto p=a.row(y-sy)+(x0-First/2-127+sx);
                 auto q=b.row(y+v+sy)+(x0+First/2-sx);
-                V l=Q6_V_vdelta_VV(load(p+k),reverse);
-                add_abs(even,even_hi,l,load(q+k));
-                add_abs(odd,odd_hi,l,load(q+k+1));
+                V lv=Q6_V_vdelta_VV(load(p+k+count-1),reverse);
+                V rv=load(q+k),same=rv;
+#pragma clang loop unroll(full)
+                for(int i=0;i<count;i++){
+                    V l=Q6_V_vror_VR(lv,count-1-i);
+                    V next=Q6_V_vror_VR(rv,i+1);
+                    e[target]=add_clip(e[target],l,same);
+                    o[target]=add_clip(o[target],l,next);
+                    same=next;
+                }
+            };
+            if constexpr(Sign!=0){
+                // Rolling patches shift the two outer triples in
+                // opposite directions. Keep each row pair separate.
+                stripe(0,3,0);
+                if constexpr(Alt){stripe(3,3,1);stripe(6,3,1);}
+                else stripe(3,6,1);
+                stripe(9,3,0);
+            }else{
+                stripe(0,6,0);
+                stripe(6,6,1);
             }
+            // Six capped differences fit a byte. Widen before
+            // combining the two halves and adding the previous rows.
+            es=Q6_Wh_vaddacc_WhVubVub(es,e[0],e[1]);
+            os=Q6_Wh_vaddacc_WhVubVub(os,o[0],o[1]);
+        }
+        auto merge=[](HVX_VectorPair v,V& lo,V& hi){
+            auto a=Q6_W_vshuff_VVR(Q6_V_hi_W(v),Q6_V_lo_W(v),-2);
+            lo=Q6_V_lo_W(a); hi=Q6_V_hi_W(a);
+        };
+        merge(es,even,even_hi);merge(os,odd,odd_hi);
+        if constexpr(Winners){
+            // Compare (cost, displacement from First) as non-negative
+            // 32-bit keys. The first x wins ties, like the scalar scan.
+            static_assert(First<=0 && Last>=0 && First==-Last);
+            struct Columns {
+                alignas(128) short lane[64]{};
+                constexpr Columns(){for(int i=0;i<64;i++)lane[i]=i;}
+            };
+            static constexpr Columns indices{};
+            const V ids=*reinterpret_cast<const V*>(indices.lane);
+            auto pair=Q6_W_vshuff_VVR(odd,even,-2);
+            auto high=Q6_W_vshuff_VVR(odd_hi,even_hi,-2);
+            V groups[4]={Q6_V_lo_W(pair),Q6_V_hi_W(pair),Q6_V_lo_W(high),Q6_V_hi_W(high)};
+            auto select=[&](int radius){
+                const int lo=-First-radius,hi=-First+radius;
+                const V inf=Q6_V_vsplat_R(0x7fff7fff);
+                V best=inf;
+#pragma clang loop unroll(full)
+                for(int b=0;b<=(Last-First)/64;++b){
+                    const int at=64*b;
+                    if(lo>at+63 || hi<at)continue;
+                    V c=groups[b];
+                    if(lo>at)c=Q6_V_vmux_QVV(Q6_Q_vsetq_R(2*(lo-at)),inf,c);
+                    if(hi<at+63)c=Q6_V_vmux_QVV(Q6_Q_vsetq_R(2*(hi+1-at)),c,inf);
+                    V x=Q6_Vh_vadd_VhVh(ids,Q6_V_vsplat_R(at*0x10001));
+                    auto keys=Q6_W_vshuff_VVR(c,x,-2);
+                    V m=Q6_Vw_vmin_VwVw(Q6_V_lo_W(keys),Q6_V_hi_W(keys));
+                    best=Q6_Vw_vmin_VwVw(best,m);
+                }
+#pragma clang loop unroll(full)
+                for(int shift=64;shift>=4;shift>>=1)
+                    best=Q6_Vw_vmin_VwVw(best,Q6_V_vror_VR(best,shift));
+                const int k=Q6_R_vextract_VR(best,0);
+                report(First+(k&65535),k>>16);
+            };
+            // Offer nested intervals widest first so the current best
+            // within each interval preserves its original first-x tie.
+            select(Last);
+            if constexpr(Sign!=0)return;
+            if constexpr(Last>60)
+                if(wide_turn && !off_axis && diff(v,0)<=normal)select(60);
+            if constexpr(Last>radius)
+                if(beyond && diff(v,0)<=radius)select(radius);
+            if(!v){
+                constexpr int zero=(-First)/2;
+                int word=Q6_R_vextract_VR(even,2*(zero&~1));
+                report(0,(word>>(16*(zero&1)))&65535);
+            }
+            return;
         }
         alignas(128) short e[wide?128:64],o[wide?128:64];
         *reinterpret_cast<V*>(e)=even;
@@ -106,10 +187,10 @@ struct Turn : View {
             if(beyond && sum<near.cost && diff(x,0)<=radius && diff(v,0)<=radius)
                 near={x,v,sum};
         };
-        if(off_axis)scan<-60,60,true>(v,eh/2-half-(v>>1),consider);
-        else if(beyond && wide_turn && H>720)scan<-96,96>(v,eh/2-half-(v>>1),consider);
-        else if(beyond)scan<-60,60>(v,eh/2-half-(v>>1),consider);
-        else scan<-radius,radius>(v,eh/2-half-(v>>1),consider);
+        if(off_axis)scan<-60,60,true,0,true>(v,eh/2-half-(v>>1),consider);
+        else if(beyond && wide_turn && H>720)scan<-96,96,false,0,true>(v,eh/2-half-(v>>1),consider);
+        else if(beyond)scan<-60,60,false,0,true>(v,eh/2-half-(v>>1),consider);
+        else scan<-radius,radius,false,0,true>(v,eh/2-half-(v>>1),consider);
         row[extra+v]=best;
     }
     static void match(void* ptr,int slot,int){

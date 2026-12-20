@@ -91,8 +91,9 @@ struct Plans {
             // were matching the overlay. Stationary foreground can still
             // block either trajectory during synthesis.
             bool screen=job.mode>=40 && middle.screened[row][x];
-            Plan v=screen?adjusted[x]:retain_layer(adjusted[x],p[row][x]);
-            if(job.mode>=38)v=close_motion(job.s->fine,x,row,v,middle.adjusted[row][x]);
+            auto& v=p[row][x];
+            merge_layer(v,adjusted[x],screen);
+            if(job.mode>=38)limit_close_motion(job.s->fine,x,row,v,middle.adjusted[row][x]);
             if(screen){
                 if(v.layers && !v.main.x && !v.main.y){
                     auto original=v.main;
@@ -108,7 +109,6 @@ struct Plans {
             }
             v.prefer_main=(hint.x||hint.y) && v.layers && v.dual && !distance(v.main,hint);
             if(job.mode>=57 && !hint.y)resolve_period(camera.periods,hint.x,v);
-            p[row][x]=v;
         }
     }
     // Sides are left, right, above, below. Never borrow from a confirmed

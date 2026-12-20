@@ -627,6 +627,23 @@ void starting_point(){
     auto state=std::make_unique<State>();
     auto levels=std::make_unique<Eighth[]>(2);
     Job j{state.get(),nullptr,nullptr,nullptr,0,58,2,false};
+    // A retry gets the original wide seed, including an unsuccessful
+    // sweep. Neither the axial fit nor another pair may replace it.
+    auto check_seed=[&](bool accepted){
+        Model axis,direct,retry;
+        View::WideSeed seed;
+        bool active=View::Axial::begin(j,axis,&seed);
+        assert(active==accepted);
+        bool expected=View::sweep(j,direct);
+        const bool used=seed.tried;
+        assert(seed.pick(j,retry)==expected && seed.tried);
+        if(expected){
+            for(int i=0;i<8;i++)assert(direct.p[i]==retry.p[i]);
+            retry.p[0]+=37;
+            assert(seed.pick(j,retry) && direct.p[0]==retry.p[0]);
+        }
+        return used;
+    };
     for(bool pitch:{false,true})for(int sign:{1,-1}){
         Model m,guess;
         m.shape=pitch?Model::Pitch:Model::Perspective;
@@ -639,6 +656,7 @@ void starting_point(){
             state->coarse[y][x]=Move{dx,dy,0};
         }
         assert(View::Axial::begin(j,guess) && guess.shape==m.shape);
+        check_seed(true);
         assert(guess.p[4+pitch]*sign>100 && guess.p[pitch]*sign>0);
         if(!pitch){
             // All original pixels are zero. The proposed curvature
@@ -678,6 +696,18 @@ void starting_point(){
         state->coarse[y][x]=Move{y<ny/2?-24:8,0,0};
     Model choice;
     assert(!View::Axial::begin(j,choice));
+    check_seed(false);
+    for(auto& row:state->coarse)for(auto& v:row)v={};
+    assert(check_seed(false));
+    // Construct a horizontal turn with support on both sides.
+    for(int y=0;y<ny;y++)for(int x=0;x<nx;x++){
+        float u=View::coord(32*x+16-W/2),v=View::coord(32*y+16-H/2);
+        int dx=std::clamp(View::nearest((u*u*152+8)/8),-24,24)*8;
+        int dy=std::clamp(View::nearest(u*v*152/8),-8,8)*8;
+        state->coarse[y][x]=Move{dx,dy,0};
+    }
+    assert(View::sweep(j,choice));
+    assert(check_seed(true));
 }
 
 void check_window(int count,int sign,bool reuse,bool full,Model::Shape shape=Model::General){

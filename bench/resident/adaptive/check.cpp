@@ -65,6 +65,25 @@ static void geometry() {
     assert(!choose(f,nx-1,ny-1).dual);
 }
 
+static void merge_votes() {
+    // Exhaust both choices of every flag. A screened tile always
+    // receives the adjusted plan, including both moves and their costs.
+    for(int bits=0;bits<256;bits++){
+        bool screen=bits&1,stationary=bits&2;
+        Plan raw{{4,-3,17},{-1,9,23},bool(bits&4),bool(bits&8),true,true};
+        Plan adjusted{{stationary?0:1,0,13},{8,-2,42},bool(bits&16),
+                      bool(bits&32),bool(bits&64),bool(bits&128)};
+        bool keep=!screen && (stationary || (raw.layers && !adjusted.layers));
+        Plan expected=keep?raw:adjusted;
+        if(!screen)expected.bracket=stationary && !expected.layers;
+        merge_layer(raw,adjusted,screen);
+        assert(!distance(raw.main,expected.main) && raw.main.cost==expected.main.cost);
+        assert(!distance(raw.second,expected.second) && raw.second.cost==expected.second.cost);
+        assert(raw.dual==expected.dual && raw.layers==expected.layers);
+        assert(raw.bracket==expected.bracket && raw.prefer_main==expected.prefer_main);
+    }
+}
+
 static void layers() {
     Plan smooth{{4,0,0},{},false,false,false};
     Plan original{{7,1,0},{-4,3,0},true,true,false};
@@ -529,6 +548,7 @@ int main(){
     boundaries();
     geometry();
     layers();
+    merge_votes();
     visibility();
     sequences();
     separate_outputs();

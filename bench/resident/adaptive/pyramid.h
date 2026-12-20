@@ -55,6 +55,32 @@ constexpr int start(int dy) {
 constexpr int advance(int dx,int dy) {
     return dx+1+((dx<-8 || dx>=7 || dy<-4 || dy>4) && !((dx+dy)&1));
 }
+#ifdef __hexagon__
+// Mode 19 and later test the same sparse set on every row. Each row
+// contains at most 33 horizontal offsets. Keep the full rectangular id
+// so both the tie break and the output decode stay unchanged.
+struct WideSearch {
+    static constexpr int extent=24;
+    struct Row {
+        int count=0;
+        struct Trial {int16_t dx;uint16_t key;} trials[33]{};
+    };
+    Row rows[2*ey+1]{};
+    constexpr WideSearch(){
+        static_assert(2*extent<128 && (2*extent+1)*(2*ey+1)<=1024);
+        static_assert(8+extent+ey<64);
+        for(int dy=-ey;dy<=ey;dy++){
+            auto& row=rows[dy+ey];
+            int end=(dy>6 || dy<-6)?8:extent;
+            for(int dx=start(dy);dx<=end;dx=advance(dx,dy)){
+                int bias=dx||dy?8+(dx<0?-dx:dx)+(dy<0?-dy:dy):0;
+                int id=(dy+ey)*(2*extent+1)+dx+extent;
+                row.trials[row.count++]={int16_t(dx),uint16_t((bias<<10)+id)};
+            }
+        }
+    }
+};
+#endif
 template<bool Wide=false>
 inline void anchored(const Eighth& a,const Eighth& b,Field& field,int row) {
     constexpr int sx=Wide?24:ex;
@@ -72,6 +98,42 @@ inline void anchored(const Eighth& a,const Eighth& b,Field& field,int row) {
         }
 #else
         for(int& v:best) v=0x7fffffff;
+#endif
+#ifdef __hexagon__
+        if constexpr(Wide){
+            static_assert(sx==WideSearch::extent);
+            // Two 128-byte loads cover every shift in the row. The
+            // right end of the second load fits the eighth-grid padding.
+            static_assert(128+128*((ew-1)/128)-sx+256<=sizeof(Eighth::y[0]));
+            static constexpr WideSearch search{};
+            for(int dy=-ey;dy<=ey;dy++){
+                V p[4],q[4],r[4],s[4];
+#pragma clang loop unroll(full)
+                for(int j=0;j<4;j++){
+                    auto u=b.row(y+j+dy)+x-sx;
+                    auto v=a.row(y+j-dy)+x-sx;
+                    p[j]=load(u);q[j]=load(u+128);
+                    r[j]=load(v);s[j]=load(v+128);
+                }
+                const auto& list=search.rows[dy+ey];
+                for(int k=0;k<list.count;k++){
+                    int dx=list.trials[k].dx;
+                    int key=list.trials[k].key;
+                    auto accumulate=[](V acc,V a,V b){
+                        return Q6_Vuw_vrmpyacc_VuwVubRub(acc,Q6_Vub_vabsdiff_VubVub(a,b),0x01010101);
+                    };
+                    V forward{},backward{};
+#pragma clang loop unroll(full)
+                    for(int j=0;j<4;j++){
+                        forward=accumulate(forward,left[j],Q6_V_valign_VVR(q[j],p[j],sx+dx));
+                        backward=accumulate(backward,right[j],Q6_V_valign_VVR(s[j],r[j],sx-dx));
+                    }
+                    V cost=add(forward,backward);
+                    V value=add(Q6_Vw_vasl_VwR(Q6_Vuw_vlsr_VuwR(cost,1),10),Q6_V_vsplat_R(key));
+                    low=Q6_Vw_vmin_VwVw(low,value);
+                }
+            }
+        }else
 #endif
         for(int dy=-ey;dy<=ey;dy++){
           const int end=Wide && diff(dy,0)>6?8:sx;
