@@ -204,6 +204,14 @@ struct Work {
             projected=!camera.translation && camera.guide && job.mode>=51 && Project{camera}.strong();
             if(projected)memset(job.s->fine,0,sizeof(job.s->fine));
         }
+        if(!rc && job.mode>=71 && count==1 && phase(job,1,0)==2 &&
+           camera.valid && camera.translation && camera.guide && moving() && !line.valid &&
+           ScrollLayer::lateral(int(camera.model.p[0]),int(camera.model.p[1]))){
+            rc=run([](void* ctx,int,int){
+                auto& w=*static_cast<Work*>(ctx);
+                w.scroll.layer.fit_pan(w.job,int(w.camera.model.p[0]));
+            },this,1);
+        }
         // Even if no global model survives a fast turn, a fixed
         // display may be visible through the moving background.
         // Cover the local path before any band starts drawing.
@@ -342,6 +350,14 @@ struct Work {
                     stagger<1>(job,*plans,k,complete,changed,pan,local,refine);
                 }else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan,local);
                 else stagger<3>(job,*plans,k,complete,changed,pan,local);
+                if(scroll.layer.parallax){
+                    int row=k/(nx/group),i0=k%(nx/group)*group;
+                    int first=row*32,end=low(H,first+32);
+                    for(int i=i0;i<i0+group;i++)if((scroll.layer.mask[row]>>i)&1){
+                        auto dst=job.output(0)+(first-job.first_row)*pitch+128*i;
+                        scroll.layer.paint_pan(job,int(camera.model.p[0]),i*32,first,end,dst);
+                    }
+                }
                 if(overlay)overlay->paint(job,count,k);
             }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
                 const auto p=plans->p[k/(nx/group)];

@@ -59,7 +59,7 @@ For other recordings use the first command on its own. The scorer takes 49 pictu
 
 ## Camera timing
 
-The [timed scorer](clip_clock.py) keeps a continuous sequence of real pairs. It compares mode 68, ordinary mode 69 and mode 69 with known source intervals. The separate adjacent-mode tool below covers 44 through 70 because an isolated pair cannot build acceleration history.
+The [timed scorer](clip_clock.py) keeps a continuous sequence of real pairs. It compares mode 68, ordinary mode 69 and mode 69 with known source intervals. The separate adjacent-mode tool below covers 44 through 71 because an isolated pair cannot build acceleration history.
 
 Build from the repository root on Linux or WSL. The scorer needs NumPy. Provide a tightly packed 1280 × 720 RGBA8 stream, top row first, with at least 24 consecutive frames. Use a 1080 build and `--height 1080` for 1920 × 1080.
 
@@ -96,7 +96,7 @@ python3 -B examples/clip_quality.py record build/footage input.rgba build/test.j
 python3 -B examples/clip_quality.py verify build/footage input.rgba build/test.json --gap 4 --frames 20
 ```
 
-The default compares 63 with 64. `--candidate N` selects N−1 and N for N from 44 through 70. For 1080p, compile a separate binary with `-DRESIDENT_HEIGHT=1080` and add `--height 1080` to both commands. The script never modifies the source file. It holds both comparison windows in memory, so use short windows at 1080p.
+The default compares 63 with 64. `--candidate N` selects N−1 and N for N from 44 through 71. For 1080p, compile a separate binary with `-DRESIDENT_HEIGHT=1080` and add `--height 1080` to both commands. The script never modifies the source file. It holds both comparison windows in memory, so use short windows at 1080p.
 
 ### Frame order
 
@@ -134,7 +134,7 @@ python3 -B examples/inspect_midpoints.py build/footage input.rgba build/turn.jso
 python3 -B -m unittest discover -s examples -p 'test_*midpoint*.py'
 ```
 
-Each `--pair` gives the zero-based index of the **first input**, followed by a label. Pair 6 uses frames 6 and 8 to predict frame 7. Pair 20 needs real frame 22 to close the interval. Candidate 65 compares modes 64 and 65. Candidates 44 through 70 work with these adjacent ×2 traces. These traces have no timing input. Use the [timing tools](#camera-timing) to measure the source clock correction in mode 69.
+Each `--pair` gives the zero-based index of the **first input**, followed by a label. Pair 6 uses frames 6 and 8 to predict frame 7. Pair 20 needs real frame 22 to close the interval. Candidate 65 compares modes 64 and 65. Candidates 44 through 71 work with these adjacent ×2 traces. These traces have no timing input. Use the [timing tools](#camera-timing) to measure the source clock correction in mode 69.
 
 Both tools check the executable, the decoded input prefix and the score trace. They give the synthesis process only the two endpoints of each pair. They verify the absolute error, squared error, severe pixel count and changed pixel count against the saved run. Keep the generated HTML private when your source is private. It embeds both full input images, the real middle frame and both outputs for each selected pair.
 

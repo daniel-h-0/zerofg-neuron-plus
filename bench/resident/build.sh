@@ -25,7 +25,7 @@ done
     "$out/"{skel,worker,tf_pool,tf_power}.o -nodefaultlibs -Wl,-Bstatic -lc++ -lc++abi -lc_eh -lgcc \
     -Wl,-Bdynamic -o "$out/libresident_skel.so"
 inc+=(-I"$sdk/ipc/fastrpc/rpcmem/inc")
-"$ndk/aarch64-linux-android33-clang" -O2 -fPIE "${inc[@]}" -c "$out/resident_stub.c" -o "$out/stub.o"
+"$ndk/aarch64-linux-android33-clang" -O2 -fPIE -ffile-prefix-map="$out"=. "${inc[@]}" -c "$out/resident_stub.c" -o "$out/stub.o"
 # A standalone worker needs only the SDK and NDK.
 build_owner() {
     "$ndk/aarch64-linux-android33-clang++" -std=c++20 -O2 -fPIE "${inc[@]}" \

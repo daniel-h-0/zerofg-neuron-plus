@@ -241,12 +241,12 @@ Modes 69 and 70, the app and the existing kits are unchanged by all of these.
   recording and did little elsewhere.
   [weak/README.md](thor-npu/zerofg/bench/resident/adaptive/joined/protect/weak/README.md)
 
-## Also new in this repository
+## Standalone builds
 
-- Branch [`codex/standalone-rc1`](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/codex/standalone-rc1):
-  mode 71, a constant-rate stream mode for video pipes, and packaging scripts for an Android v73 integration kit
-  and a Windows scalar replay. It is three commits from 16 December on top of `8b501d32`. No kit built from it
-  has been published. Its notes say hardware acceptance is pending.
-- The same branch name in [ZeroSR](https://github.com/daniel-h-0/ZeroSR/tree/codex/standalone-rc1): Grid and
-  Grid Lite in Arena, a resident Vulkan upscaler that streams RGBA frames, and checks of Neuron+ 70 and 71
-  against full endpoint renders.
+[Neuron+ RC1](../../distribution/README.md) adds mode 71, a constant-rate video stream and packaging
+scripts for Android v73 and Windows scalar replay. The kits are private candidates. Hardware acceptance
+is pending. This change does not upgrade either DroidDeck snapshot in `integration/`.
+
+[ZeroSR RC1](https://github.com/daniel-h-0/ZeroSR/tree/782b4bcb3a28ab7f9444a55783a21e9db5db0a37/distribution)
+adds Grid and Grid Lite in Arena, a resident Vulkan upscaler that streams RGBA frames, and checks
+of Neuron+ 70 and 71 against full endpoint renders.

@@ -1,0 +1,48 @@
+# Neuron+ RC1
+
+[Windows replay](windows.md) · [Android integration](android.md) · [Mode 71 results](../docs/progress/scroll/README.md) · [Inline buffer contract](../bench/resident/present/link/INLINE.md)
+
+The two builds have different jobs. Windows renders the scalar reference and creates comparison reports. Android supplies an arm64 client and matched owner and Hexagon v73 workers for 720p and 1080p. Neither requires a ZeroSR checkout at runtime.
+
+| Input | Starting configuration | Reason |
+| --- | --- | --- |
+| Unknown cadence or frequent repeats | 69, ordinary session | No invented timestamps. Avoid the subpixel step on repeated frames. |
+| Reliable sampling times | 69, clocked session | Uses real intervals to estimate camera acceleration. |
+| Side-scrolling game at ×2 | Compare 71 against 69 | Finds a second displacement for an opaque sprite or a slower background layer. |
+| ×3 or ×4 | 69 | The extra correction in 70 and 71 targets a single midpoint. |
+
+The application still owns capture, buffer transitions, synchronization, scheduling and failure recovery. Keep both kits private. The [source license](../LICENSE.md) covers the original code and documentation and excludes release downloads.
+
+## Build from a clean checkout
+
+Use Linux or WSL, Python 3.10+, Bash, GNU coreutils and a fresh destination. The Windows build uses MinGW-w64 with POSIX threads and a static runtime. Android requires the Linux NDK and Hexagon SDK described in [BUILD.md](../BUILD.md). Supply absolute SDK paths. Build each target independently.
+
+```sh
+mkdir -p build
+bash distribution/build.sh windows build/windows
+python3 -I distribution/package.py windows build/windows build/NeuronPlus-RC1-Windows-x64.zip
+
+bash distribution/build.sh android build/android
+python3 -I distribution/package.py android build/android build/NeuronPlus-RC1-Android-arm64-v73.zip
+```
+
+The packager checks each staged file against the build manifest, rewrites references to source-only documents as text and includes a fresh SHA-256 list. It refuses an existing ZIP. Raw clips and driver libraries stay outside both kits.
+
+## Checks
+
+Run `bash check.sh` and `bash examples/check.sh` for the host algorithms. Use `python3 -B -m unittest discover -s examples` with the replay dependencies. On Windows, run these commands against the extracted files.
+
+```bat
+python -I examples\check_stream.py path\to\footage720.exe 720
+python -I examples\check_stream.py path\to\footage1080.exe 1080
+```
+
+The checks cover endpoint placement, ×2 through ×4, the final hold, source intervals, partial inputs and unsupported requests. For optional motion sharing, set `ZEROSR` to an absolute checkout and run `python3 -B bench/resident/adaptive/stack/check.py --mode 71`. The checker compares the output records to the independent mode 69 producer.
+
+## Validation status
+
+After extraction, run `bash distribution/check_android.sh path/to/extracted-kit` with CMake 3.22+, Ninja and the NDK to check the consumer contract offline.
+
+The Android client linked into a separate arm64 API 33 shared library using the packaged CMake target. API 32 and x86-64 configurations were rejected. Both owner/worker pairs compiled and exported the FastRPC entry point. Neither worker has run on hardware in this build.
+
+On the target, start with the matching probe and independent input intervals. Then test the host compositor with real fences, a known Turnip version and normal GPU contention. Include cuts, skipped presents, progressive completion and recovery after a failed request. Measure time to first output, last output, missed deadlines and displayed cadence separately.

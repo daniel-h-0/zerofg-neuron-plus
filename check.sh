@@ -27,6 +27,7 @@ for height in 720 1080; do
     run "$height" adaptive/check_change
     run "$height" adaptive/check_junction
     run "$height" adaptive/check_scroll
+    run "$height" adaptive/check_scroll_layer
     run "$height" adaptive/check_translation
     run "$height" adaptive/check_bands
     run "$height" adaptive/check_clock
