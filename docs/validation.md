@@ -11,6 +11,32 @@ Image quality, implementation agreement and frame delivery require separate test
 | Frame delivery | Slots, tokens, samples, timestamps and releases | Buffer and presentation behavior |
 | GPU capacity | Matched runs with an independent competing workload, then the actual game | Competing throughput first. Measure game FPS and latency separately. |
 
+## Thor standalone comparison, 20 December 2026
+
+On an AYN Thor with an already running v73 cDSP, the mode 71 test compared
+`c2a0ead` (A) with the motion-search reuse from `5da1b76` (B), using the
+`f32345f` owner for both. The owner requests a 128 KiB RPC stack before
+opening the session. The loop used four workers, corner 1, three synthetic
+textured inputs with opposing translations, and alternating output buffers.
+Each resolution ran A, B, B, A with 12 warmups and 72 measured calls per
+multiplier per leg. Values are means of the two leg medians in milliseconds.
+Call time includes the client round trip. DSP time is measured within it.
+
+| Input | Output rate | Call A | Call B | DSP A | DSP B |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 720p | ×2 | 4.059 | 3.851 | 3.684 | 3.459 |
+| 720p | ×3 | 5.063 | 4.851 | 4.679 | 4.456 |
+| 1080p | ×2 | 7.450 | 6.992 | 7.000 | 6.557 |
+| 1080p | ×3 | 9.382 | 8.950 | 8.933 | 8.499 |
+
+The mean of the two 1080p ×3 call p95s improved from 18.03 to 17.04 ms.
+All 144 generated verification images matched their scalar hashes. Both
+arms preserved inputs and the guard buffer and reported zero losses. Each
+720p leg reported 172 reloads in 174 calls. Each 1080p leg reported zero.
+These are standalone calls. They exclude the game, compositor and display.
+The integrated DroidDeck worker remains pinned separately. No v81 device
+was tested here.
+
 ## Desktop tests
 
 With the external ZeroFG testbed, the optional [testbed bridge](../bench/resident/adaptive/lab/README.md) compares Neuron+ and stock profiles on the same hidden midpoints. Its two suites exercise overlays, motion boundaries, periodic textures and cuts. Run the tests below independently for scalar, device and timing checks.

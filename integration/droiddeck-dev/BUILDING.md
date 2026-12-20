@@ -158,7 +158,7 @@ Read in the code; not measured on v81.
 Run from the Neuron+ repository root on Linux. Set `DD` to a clean DroidDeck
 checkout at `8283f43`, `PATCHED_DD` to the disposable native tree prepared
 using this export, and `SR` to a [ZeroSR checkout](https://github.com/daniel-h-0/ZeroSR)
-(tested at `9b9975a`). Use absolute paths. The host needs the Vulkan headers,
+(use `080806b` or later for the visibility check). Use absolute paths. The host needs the Vulkan headers,
 Mesa lavapipe, Khronos validation layers, NumPy and the C/C++ toolchain.
 Set `FIT_VK_VALIDATION` to a local validation-layer prefix if needed.
 
@@ -229,3 +229,7 @@ in 8-bit levels squared. Lower is better.
 Both consumers reset history on the cut and rejected stale pairs. Keep this
 path experimental. The guard gives up some of the covered-pixel improvement,
 and other motion patterns can still favor independent search.
+
+The [Thor comparison](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#thor-shared-motion-results-20-december-2026)
+used records captured from a 720p mode 70 worker. It covers the sign,
+five additional clips and two controller precision variants.
