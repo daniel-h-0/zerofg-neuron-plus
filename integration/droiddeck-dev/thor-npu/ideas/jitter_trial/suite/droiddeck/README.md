@@ -228,7 +228,8 @@ activates the DSP or launches a root shell during gameplay.
   using the layer's `layer.state`, phase ledger and compositor's `hold.live`.
   A process can report setup trouble before presenting a frame. Helper
   processes also write records. The reader uses process identity to match
-  records and leaves IDs out of reports. See the [layer formats](../../README.md).
+  records and leaves IDs out of reports. The layer formats are
+  documented in `jitter_trial/README.md` in the source tree.
 
 ## Private build inputs
 

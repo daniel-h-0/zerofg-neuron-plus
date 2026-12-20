@@ -85,58 +85,25 @@ internal fun ZeroOptions(content: @Composable FlowRowScope.() -> Unit) {
 }
 
 @Composable
-internal fun ZeroLoading(failed: Boolean, retry: () -> Unit, close: () -> Unit) {
-    Surface(Modifier.fillMaxWidth().widthIn(max = 460.dp).controllerBack(close), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(if (failed) "Could not load Zero settings" else "Loading Zero settings…")
-            ZeroOptions {
-                if (failed) ZeroButton("Retry", onClick = retry)
-                ZeroButton("Close", onClick = close)
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ZeroControls(
-    ui: ZeroUi,
+    ui: ZeroUi?,
     close: () -> Unit,
     initialPage: ZeroPage = ZeroPage.PROFILES,
+    retry: (() -> Unit)? = null,
     send: (ZeroAction) -> Unit,
 ) {
-    val snap = ui.view.snapshot
-    val issue = ui.view.issue
-    if (issue != null) {
-        SolidSurfaces {
-            Surface(Modifier.fillMaxWidth().widthIn(max = 460.dp).controllerBack(close),
-                shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Zero Lab unavailable", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text(issue.message)
-                    ZeroButton("Close", onClick = close)
-                }
-            }
-        }
-        return
-    }
-    val title = snap.session.scope
+    val issue = ui?.view?.issue
+    val snap = ui?.view?.takeIf { issue == null }?.snapshot
+    val title = snap?.session?.scope
     var page by rememberSaveable { mutableStateOf(initialPage) }
-    var personal by remember(snap.session) { mutableStateOf(title != null) }
+    var personal by remember(snap?.session) { mutableStateOf(title != null) }
     val target = if (personal && title != null) ZeroTarget.TITLE else ZeroTarget.GENERAL
-    val selection = snap.selection(target)
-    val readable = snap.source(target) !in snap.unreadable
+    val selection = snap?.selection(target)
+    val readable = snap != null && snap.source(target) !in snap.unreadable
     val colors = MaterialTheme.colorScheme
     val navigation = ZeroPage.entries
-    fun step(n: Int) { page = navigation[(page.ordinal + n + navigation.size) % navigation.size] }
-    var pending by remember(snap, target) { mutableStateOf<ZeroAction.Save?>(null) }
-    // A local callable reference can compare equal after the selected profile
-    // or scope changes. Keep the exact displayed snapshot on each new click.
-    val request: (ZeroAction.Save) -> Unit = remember(snap, target, send) {
-        { action -> if (snap.needsConfirmation(action.target)) pending = action else send(action) }
-    }
-    val save: (ZeroSettings?) -> Unit = remember(target, request) {
-        { value -> request(ZeroAction.Save(target, value)) }
+    fun step(n: Int) {
+        if (snap != null) page = navigation[(page.ordinal + n + navigation.size) % navigation.size]
     }
 
     SolidSurfaces {
@@ -146,14 +113,45 @@ internal fun ZeroControls(
             BoxWithConstraints(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 val wide = maxWidth >= 660.dp && maxHeight >= 300.dp
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // A settings read can finish between pointer down and up.
+                    // Keep Close at the same composition site and top corner.
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text("Zero Lab", fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                            Text(if (readable) ZeroSummary.selection(selection) else "Saved profile unavailable", fontSize = 14.sp,
-                                color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(if (issue == null) "Zero Lab" else "Zero Lab unavailable",
+                                fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                            if (selection != null) {
+                                Text(if (readable) ZeroSummary.selection(selection) else "Saved profile unavailable",
+                                    fontSize = 14.sp, color = colors.onSurfaceVariant,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                         ZeroButton("Close", onClick = close)
                     }
+                    if (ui == null || snap == null || selection == null) {
+                        Column(Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            when {
+                                issue != null -> Text(issue.message)
+                                retry == null -> Text("Loading Zero settings…")
+                                else -> {
+                                    Text("Could not load Zero settings")
+                                    ZeroButton("Retry", onClick = retry)
+                                }
+                            }
+                        }
+                        return@Column
+                    }
+
+                    var pending by remember(snap, target) { mutableStateOf<ZeroAction.Save?>(null) }
+                    // A local callable reference can compare equal after the selected profile
+                    // or scope changes. Keep the exact displayed snapshot on each new click.
+                    val request: (ZeroAction.Save) -> Unit = remember(snap, target, send) {
+                        { action -> if (snap.needsConfirmation(action.target)) pending = action else send(action) }
+                    }
+                    val save: (ZeroSettings?) -> Unit = remember(target, request) {
+                        { value -> request(ZeroAction.Save(target, value)) }
+                    }
+
                     if (!wide) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         for (item in navigation) {
                             ZeroButton(item.label, Modifier.weight(1f), page == item, compact = true) { page = item }
@@ -203,16 +201,16 @@ internal fun ZeroControls(
                         }
                     }
                     ui.message?.let { ZeroNote(it, emphasis = true) }
+                    pending?.let { action ->
+                        ZeroReplacement(action, snap, ui.busy,
+                            cancel = { pending = null },
+                            confirm = {
+                                pending = null
+                                send(action.copy(replace = true))
+                            })
+                    }
                 }
             }
-        }
-        pending?.let { action ->
-            ZeroReplacement(action, snap, ui.busy,
-                cancel = { pending = null },
-                confirm = {
-                    pending = null
-                    send(action.copy(replace = true))
-                })
         }
     }
 }

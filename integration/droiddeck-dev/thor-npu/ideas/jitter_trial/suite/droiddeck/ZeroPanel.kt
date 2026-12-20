@@ -184,15 +184,14 @@ internal fun ZeroPanel(close: () -> Unit) {
             delay(if (view?.snapshot?.session?.running == true) 650 else 1200)
         }
     }
-    val current = view
-    if (current == null || failed) {
-        ZeroLoading(failed, retry = { failed = false; epoch++ }, close = close)
-        return
+    val current = view.takeUnless { failed }
+    val ui = current?.let {
+        ZeroUi(it, live, ZeroDevice.summary(it.ready), drivers, driver,
+            results, saving || testing != null, testing, message, ZeroDevice.gpuChecks)
     }
-    val ui = ZeroUi(current, live, ZeroDevice.summary(current.ready), drivers, driver,
-        results, saving || testing != null, testing, message, ZeroDevice.gpuChecks)
-    ZeroControls(ui, close) { action ->
-        if (!saving && testing == null) when (action) {
+    val retry: (() -> Unit)? = if (failed) ({ failed = false; epoch++ }) else null
+    ZeroControls(ui, close, retry = retry) { action ->
+        if (current != null && !saving && testing == null) when (action) {
             is ZeroAction.Driver -> {
                 checks = checks.select(action.driver)
             }

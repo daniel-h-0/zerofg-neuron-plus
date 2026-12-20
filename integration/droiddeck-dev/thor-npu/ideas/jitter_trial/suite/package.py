@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+import re
 import subprocess
 import zipfile
 
@@ -10,6 +11,22 @@ HERE = Path(__file__).resolve().parent
 TRIAL = HERE.parent
 THOR = TRIAL.parents[1]
 RESIDENT = THOR / "zerofg/bench/resident"
+BASE = "6bd843f84368ce005aa4e87919f87e51720e16e1"
+# The Android workers, stub generator, owners, inline client and their checks.
+# Do not sweep unrelated experiments or generated FastRPC sources into the patch.
+RESIDENT_INPUTS = (
+    "resident.idl", "engine.h", "worker.cpp", "build.sh", "hexagon.sh",
+    "adaptive/bank.h", "adaptive/compass.h", "adaptive/consensus.h", "adaptive/meridian.h",
+    "adaptive/overlap.h", "adaptive/pyramid.h", "adaptive/schedule.h", "adaptive/turn.h",
+    "adaptive/view.h", "adaptive/check.cpp", "adaptive/check_bank.cpp", "adaptive/check_view.cpp",
+    "adaptive/test.cpp", "adaptive/check_profile.sh", "adaptive/profile.sh",
+    "adaptive/stack/publication.h", "adaptive/stack/publish.h", "adaptive/stack/publish_test.cpp",
+    "adaptive/stack/publish_size_test.cpp", "adaptive/stack/publish_stream.py", "adaptive/stack/publish_test.sh",
+    "present/link/inline.h", "present/link/inline.cpp", "present/link/owner.cpp",
+    "present/link/client.hpp", "present/link/published.hpp", "present/link/timing.h",
+    "present/link/timing.hpp", "present/link/build_inline.sh", "present/link/build_inline_checks.sh",
+    "present/link/check_inline.cpp", "present/link/test.cpp",
+)
 CPP = "app/src/main/cpp/waylandcomp/src"
 PATCH = "droiddeck-c83d4bc-jitter-sr.patch"
 FG_PATCH = "zerofg-1e4b887c-clean-sync.patch"
@@ -62,8 +79,10 @@ def digest(data):
 
 
 def file_data(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"invalid input: {path.name}")
     data = path.read_bytes()
-    if not data or path.is_symlink():
+    if not data:
         raise ValueError(f"invalid input: {path.name}")
     return data
 
@@ -115,112 +134,147 @@ def engine_manifest(receipt):
     return data
 
 
+def git(root, *args):
+    return subprocess.check_output([
+        "git", "--no-lazy-fetch", "--no-replace-objects", "-c", "core.autocrlf=false",
+        "-c", "core.eol=lf", "-C", str(root), *args,
+    ])
+
+
+def neuron_patches():
+    # The 720p publisher includes the ZeroSR adapter outside resident/.
+    # Keep the old patch root intact and supply a separate workspace patch.
+    diff = ("diff", "--relative", "--no-ext-diff", "--no-textconv", "--no-renames",
+            "--src-prefix=a/", "--dst-prefix=b/", "--full-index", BASE, "HEAD", "--")
+    resident = git(RESIDENT, *diff, *RESIDENT_INPUTS)
+    motion = git(THOR.parents[1], *diff, "tools/thor-npu/ideas/neural_upscale/neuron_pair.h",
+                 "tools/thor-npu/ideas/neural_upscale/neuron_motion.cpp")
+    if not motion or not all(key in resident for key in (
+            b"ZFN_CACHE_PAIR", b"merge_layer(", b"turn_intervals(", b"struct WideSeed",
+            b"struct WideSearch", b"coarse_windows(", b"adaptive/stack/publish.h", b"resident.idl")):
+        raise ValueError("missing Neuron changes")
+    return {"neuron-resident.patch": resident, "neuron-motion.patch": motion}
+
+
+def measurements(suite):
+    """Read committed reports by object ID, never through a staging file or symlink."""
+    tree = {}
+    for row in git(suite, "ls-tree", "-rz", "HEAD", "--", "evidence", "SKYRIM.md").split(b"\0"):
+        if row:
+            entry, name = row.split(b"\t", 1)
+            mode, _, oid = entry.split()
+            tree[name.decode("utf-8")] = (mode, oid.decode("ascii"))
+
+    def read(name):
+        if name not in tree or tree[name][0] not in (b"100644", b"100755"):
+            raise ValueError(f"missing or invalid committed report: {name}")
+        return git(suite, "cat-file", "blob", tree[name][1])
+
+    reports = {}
+    results = None
+    for name in tree:
+        if name.startswith("evidence/") and name.endswith(".json"):
+            if not re.fullmatch(r"evidence/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*[.]json", name):
+                raise ValueError(f"invalid report name: {name}")
+            reports[name] = read(name)
+            parsed = json.loads(reports[name])
+            if name == "evidence/turnip/results.json":
+                results = parsed
+    if not isinstance(results, dict):
+        raise ValueError("missing or invalid Turnip results")
+    if "SKYRIM.md" in tree:
+        reports["SKYRIM.md"] = read("SKYRIM.md")
+    for name in ("f1/1-1-70.txt", "f1/3-2-70.txt", "f1/binaries.sha256", "turnip/baseline.txt"):
+        reports["evidence/" + name] = read("evidence/" + name)
+    for case in results["runs"]:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.-]*", case):
+            raise ValueError("invalid replay name")
+        name = f"evidence/turnip/{case}.txt"
+        reports[name] = read(name)
+    return reports, results["binaries"]
+
+
 def assemble(root, dest):
     meta = file_data(root / "native/build.json")
     receipt = json.loads(meta)
+    if receipt.get("zeroLab") or receipt.get("droidDeckLab") or receipt.get("pairCheck"):
+        raise ValueError("expected standalone compositor build")
     engine = engine_manifest(receipt)
     runtime = {name: file_data(root / name) for name in NATIVE}
     lib = "libdroiddeckwayland.so"
     runtime[lib] = checked(file_data(root / "native" / lib), receipt["compositor"], lib)
     c = TRIAL / "compositor"
-    patch = file_data(c / PATCH).replace(b"\r\n", b"\n")
+    patch_input = file_data(c / PATCH)
+    patch = patch_input.replace(b"\r\n", b"\n")
     sources = [c / "framegen_neuron.cpp", TRIAL / "jitter_shm.h",
                TRIAL / "npu_sr/zsr_npu_proto.h", RESIDENT / "present/link/inline.h"]
     # build_overlay copies every top-level header. Match its receipt, but
     # never pick up untracked headers in the source archive.
-    headers = subprocess.check_output(["git", "-C", str(c), "ls-files", "-z", "--", ":(glob)*.h"])
+    headers = git(c, "ls-files", "-z", "--", ":(glob)*.h")
     sources.extend(c / name.decode("utf-8") for name in headers.split(b"\0") if name)
     expected = receipt["overlay"]
     if set(expected) != {p.name for p in sources} | {PATCH, "libzfn.a"}:
         raise ValueError("unexpected compositor inputs")
-    checked(file_data(c / PATCH), expected[PATCH], PATCH)
+    review = {"source/compositor/" + PATCH: checked(patch_input, expected[PATCH], PATCH)}
     checked(runtime["neuron_fg/libzfn.a"], expected["libzfn.a"], "libzfn.a")
     for src in sorted(sources, key=lambda p: p.name):
         data = checked(file_data(src), expected[src.name], src.name)
         patch += addition(f"{CPP}/{src.name}", data)
-    review = {
-        "droiddeck.patch": patch,
-        # Keep the offline exporter, its patch and the shared manifest together.
-        "droiddeck/gpu/export_zerofg.py": file_data(HERE / "droiddeck/gpu/export_zerofg.py"),
-        "droiddeck/gpu/" + FG_PATCH: checked(file_data(HERE / "droiddeck/gpu" / FG_PATCH),
-                                           receipt["zeroFgPatch"], FG_PATCH),
-    }
-    for name in ("jitter_trial_layer.c", "jitter_dci_sizes.h", "gen_dci_sizes.py", "jitter_shm.h", "spirv_jitter.h", "test_spirv_patch.c",
-                 "stub_libc.c", "npu_sr/zsr_npud.cpp", "npu_sr/zsr_npu_proto.h", "npu_sr/grid_graph.h", "npu_sr/grid_q8.h",
-                 "neuron_fg/neuron_npud.cpp", "neuron_fg/owner_stack_init.cpp",
-                 "compositor/jitter_sequence.h", "compositor/jitter_verify.h", "compositor/zsr_unfold.h"):
+        if src.is_relative_to(TRIAL):
+            review["source/" + src.relative_to(TRIAL).as_posix()] = data
+    review["droiddeck.patch"] = patch
+    # Preserve both the documented exporter path and build_overlay's relative imports.
+    gpu = HERE / "droiddeck/gpu"
+    export = {"export_zerofg.py": file_data(gpu / "export_zerofg.py"),
+              "ndk_host.ps1": file_data(gpu / "ndk_host.ps1"), "zerofg.json": engine,
+              FG_PATCH: checked(file_data(gpu / FG_PATCH), receipt["zeroFgPatch"], FG_PATCH)}
+    for prefix in ("droiddeck/gpu/", "source/suite/droiddeck/gpu/"):
+        review.update({prefix + name: data for name, data in export.items()})
+    for name in ("build.ps1", "harness/jitter_harness.c", "harness/geom.vert", "harness/geom.frag",
+                 "harness/deferred.vert", "harness/deferred.frag", "harness/hud.vert",
+                 "harness/hud.frag", "harness/hud_ldr.frag",
+                 "neuron_fg/build_neuron_fg.ps1", "neuron_fg/neuron_fg_bench.cpp",
+                 "npu_sr/build_npu_sr.ps1", "compositor/gen_grid_weights.py",
+                 "jitter_trial_layer.c", "jitter_dci_sizes.h", "gen_dci_sizes.py", "spirv_jitter.h", "test_spirv_patch.c",
+                 "stub_libc.c", "npu_sr/zsr_npud.cpp", "npu_sr/grid_graph.h", "npu_sr/grid_q8.h",
+                 "neuron_fg/neuron_npud.cpp", "neuron_fg/owner_stack_init.cpp"):
         review["source/" + name] = file_data(TRIAL / name)
     for name in ("jitter_sr.frag", "jitter_cam.frag", "jitter_motion.frag", "jitter_rolling.frag", "luma_fold.comp",
                  "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp", "grid_continuous.comp"):
         review["source/compositor/" + name] = file_data(c / name)
-    # The core already exists in the workspace. Carry the exact incremental changes.
-    paths = ("adaptive/schedule.h", "adaptive/bank.h", "adaptive/turn.h",
-             "adaptive/consensus.h", "adaptive/overlap.h", "adaptive/check.cpp",
-             "adaptive/test.cpp", "adaptive/view.h", "adaptive/check_view.cpp",
-             "adaptive/pyramid.h", "worker.cpp", "present/link/inline.h",
-             "present/link/inline.cpp", "present/link/owner.cpp")
-    review["neuron-resident.patch"] = subprocess.check_output(
-        ["git", "-C", str(RESIDENT), "diff", "--no-ext-diff", "--relative",
-         "6bd843f8", "HEAD", "--", *paths])
-    if not all(key in review["neuron-resident.patch"]
-               for key in (b"ZFN_CACHE_PAIR", b"merge_layer(", b"turn_intervals(",
-                           b"struct WideSeed", b"struct WideSearch", b"coarse_windows(")):
-        raise ValueError("missing Neuron changes")
+    review.update(neuron_patches())
     for name in ("metrics.py", "midpoints.py", "fixture.py", "video_input.py", "turnip_metrics.py",
-                 "check_cells.py", "evidence/turnip/direct-cells.json",
-                 "evidence/turnip/symmetric.json", "evidence/turnip/scheduling.json", "evidence/turnip/polling.json",
-                 "evidence/turnip/current.json", "evidence/turnip/parallel.json",
-                 "evidence/turnip/hvx.json", "evidence/turnip/hvx-search.json",
-                 "presentation.py", "presentation.sh", "presentation.patch", "evidence/presentation.json",
-                 "gameplay.py", "evidence/lab-gameplay.json",
-                 "evidence/queue.json", "evidence/pathogenic.json", "evidence/turnip/f1-window.json",
-                 "pair_probe.cpp", "pair_check.hpp", "sequence_test.cpp", "verify_test.cpp",
-                 "protocol_test.cpp", "private_child.hpp", "turnip_replay.cpp", "turnip_replay.c",
-                 "evidence/f1/1-1-70.txt", "evidence/f1/3-2-70.txt",
-                 "evidence/f1/binaries.sha256", "evidence/turnip/baseline.txt"):
-        prefix = "source/suite/" if name.endswith((".cpp", ".c", ".hpp")) else ""
-        review[prefix + name] = file_data(HERE / name)
-    for name in ("build_turnip.ps1", "run_isolated.ps1", "compile_sr.sh", "verify_sr.py",
+                 "check_cells.py", "presentation.py", "presentation.sh",
+                 "gameplay.py", "order_linear.py", "order_integrated.py", "order_integrated.patch",
+                 "test_order_linear.py", "test_order_integrated.py"):
+        review[name] = file_data(HERE / name)
+    for name in ("pair_probe.cpp", "pair_check.hpp", "sequence_test.cpp", "verify_test.cpp",
+                 "verify_bounds_test.cpp", "protocol_test.cpp", "private_child.hpp",
+                 "turnip_replay.cpp", "turnip_replay.c", "host_chain.c", "host_chain.py",
+                 "host_cells.h", "host_motion.h", "build_overlay.ps1", "build_probe.ps1",
+                 "build_turnip.ps1", "run_isolated.ps1", "compile_sr.sh", "verify_sr.py",
                  "droiddeck/phone/compile.sh"):
         review["source/suite/" + name] = file_data(HERE / name)
-    receipts = "evidence/turnip/"
-    results = file_data(HERE / receipts / "results.json")
-    review[receipts + "results.json"] = results
-    evidence = json.loads(results)
+    reports, tested = measurements(HERE)
     # Rebuilds may have different build IDs. Never claim that historical
     # timing receipts were taken on a different set of binaries.
-    tested = evidence["binaries"]
     comparison = {name: digest(data) == tested[name] for name, data in runtime.items() if name in tested}
     comparison[lib] = digest(runtime[lib]) == tested["native/" + lib]
     if (root / "turnip_replay").is_file():
         comparison["turnip_replay"] = digest(file_data(root / "turnip_replay")) == tested["turnip_replay"]
-    for case in evidence["runs"]:
-        if not case.isascii() or not all(ch.isalnum() or ch in ".-" for ch in case):
-            raise ValueError("invalid replay name")
-        name = receipts + case + ".txt"
-        review[name] = file_data(HERE / name)
     for abi in ("android-bionic-aarch64", "linux-aarch64"):
         for name in ("libVkLayer_thor_jitter_trial.so", "VkLayer_thor_jitter_trial.json"):
             runtime[f"layer/{abi}/{name}"] = file_data(root / "layer/out" / f"jitter-trial-{abi}" / name)
-    shared = {"README.md": file_data(HERE / "README.md"), "PAIR.md": file_data(HERE / "PAIR.md"),
-              "TURNIP.md": file_data(HERE / "TURNIP.md"),
-              "HTP.md": file_data(HERE / "HTP.md"),
-              "SCHEDULING.md": file_data(HERE / "SCHEDULING.md"),
-              "POLLING.md": file_data(HERE / "POLLING.md"),
-              "HVX.md": file_data(HERE / "HVX.md"),
-              "DETAIL.md": file_data(HERE / "DETAIL.md"),
-              "PRESENTATION.md": file_data(HERE / "PRESENTATION.md"),
-              "presentation.patch": review.pop("presentation.patch"),
-              "QUEUE.md": file_data(HERE / "QUEUE.md"),
-              "PATHOGENIC.md": file_data(HERE / "PATHOGENIC.md"),
-              "turnip-build-match.json": (json.dumps(comparison, indent=2, sort_keys=True) + "\n").encode(),
-              "build.json": meta, "profiles.json": (json.dumps(PROFILES, indent=2) + "\n").encode()}
-    # The same measurement notes ship in both archives. Keep their local
-    # evidence links usable even when the arm64 archive is opened alone.
-    shared.update({name: data for name, data in review.items() if name.startswith("evidence/")})
-    shared["droiddeck/gpu/zerofg.json"] = engine
-    for name in ("README.md", "TESTING.md", "phone/README.md", "lab/README.md", "gpu/README.md", "gpu/DIRECT.md"):
-        shared["droiddeck/" + name] = file_data(HERE / "droiddeck" / name)
+    # Keep the measurement notes and their evidence usable in either archive.
+    shared = {**reports, "build.json": meta, "droiddeck/gpu/zerofg.json": engine,
+              "profiles.json": (json.dumps(PROFILES, indent=2) + "\n").encode(),
+              "turnip-build-match.json": (json.dumps(comparison, indent=2, sort_keys=True) + "\n").encode()}
+    for name in ("README.md", "PAIR.md", "TURNIP.md", "HTP.md", "SCHEDULING.md", "POLLING.md",
+                 "HVX.md", "DETAIL.md", "PRESENTATION.md", "presentation.patch", "PACING.md",
+                 "QUEUE.md", "PATHOGENIC.md", "droiddeck/README.md", "droiddeck/TESTING.md",
+                 "droiddeck/frontend/frontend.md", "droiddeck/phone/README.md", "droiddeck/lab/README.md",
+                 "droiddeck/gpu/README.md", "droiddeck/gpu/DIRECT.md"):
+        shared[name] = file_data(HERE / name)
     for profile, (_, _, level) in PROFILES.items():
         for name, data in configs(profile).items():
             shared[f"profiles/{level}/{profile}/{name}"] = data

@@ -229,24 +229,38 @@ ReallyZero. Neuron+ uses the separate resident owner and inline library.
 
 ## Review files and build
 
-The review archive contains the DroidDeck source patch, readable GLSL,
-layer and daemon sources, an incremental Neuron patch, profiles and timing
-evidence. The private arm64 archive contains the matched inline library,
-compositor, game-side layers, owners, DSP skeletons, launchers and probe.
-Both archives have SHA-256 inventories. They are development artifacts.
-Neither includes an APK, installer, game data, SDK, QNN runtime, HTP
-contexts or a startup service. Check redistribution terms for each dependency
-and model before sharing beyond the private review.
+Build both private archives from a clean Thor workspace with its Git
+history. The Android export alone lacks the workspace base revision.
+Both ZIPs include a SHA-256 inventory, guides and measured results from
+the committed evidence tree. Commit a new report before packaging it.
 
-Apply `droiddeck.patch` to **c83d4bcec255bae98a2754b84294507ee485f8cd**.
+- **Zero-review.zip** includes source, readable shaders, patches,
+  build helpers, profiles and analysis tools. The `source/` subtree
+  follows the layout of `tools/thor-npu/ideas/jitter_trial/`.
+- **Zero-private-arm64.zip** includes the inline library, compositor,
+  game layers, owners, DSP skeletons, launchers and probe. Open source
+  and script references in the review ZIP or the full workspace.
+
+Neither ZIP contains an APK, installer, game data, SDK, QNN runtime,
+HTP contexts or a startup service. Check each dependency and model
+before public redistribution.
+
+| Patch in the review ZIP | Apply from | Base |
+|---|---|---|
+| `droiddeck.patch` | DroidDeck checkout root | `c83d4bcec255bae98a2754b84294507ee485f8cd` |
+| `neuron-resident.patch` | `tools/thor-npu/zerofg/bench/resident/` in the Thor workspace | `6bd843f8` |
+| `neuron-motion.patch` | Thor workspace root | `6bd843f8` |
+
+The last two patches belong together. The 720p publisher includes
+`neuron_pair.h` from outside the resident directory. Apply both to the
+workspace revision above. Keep the upstream Neuron+ tree separate.
+
 ZeroFG keeps the RC7 API from `1e4b887c` and takes the DenseFlow, HUD and
 Vulkan updates from [PR 8 at 61f264b](https://github.com/ZeroFGLabs/ZeroFG/commit/61f264b2e524675a5eeadbf21bab0f126060b6a3).
 The [GPU exporter](droiddeck/gpu/README.md#engine-and-abi) needs both trees
 in a local checkout or bare mirror. It never fetches. The review archive
 keeps the exporter, patch and pin together in `droiddeck/gpu/`.
 Place the matched `neuron_fg/libzfn.a` in `app/src/main/cpp/waylandcomp/src`.
-The second patch is relative to the workspace's `zerofg/bench/resident`
-at `6bd843f8`. It does not target Leo's upstream repository.
 The full workspace is required to rebuild the DSP artifacts. Build the
 owner, skeleton and client together. Never mix a new client with an old
 session owner in the paired profile.

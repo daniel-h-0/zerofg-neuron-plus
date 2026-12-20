@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
 import com.droiddeck.launcher.session.zero.*
 import org.junit.Assert.assertEquals
@@ -100,6 +101,41 @@ class ZeroControlsTest {
             compose.onNodeWithText("Close").assertIsDisplayed().performClick()
             compose.onNodeWithText("Open Zero").assertIsDisplayed()
         }
+    }
+
+    @Test fun closeKeepsTheSameTouchTargetWhenLoadingFinishes() {
+        val loaded = mutableStateOf<ZeroUi?>(null)
+        val failed = mutableStateOf(false)
+        var closed = 0
+        var retried = 0
+        val retry = { retried++; failed.value = false }
+        compose.setContent {
+            DroidDeckTheme {
+                ZeroControls(loaded.value, close = { closed++ }, retry = if (failed.value) retry else null) {
+                    error("Unexpected action while closing")
+                }
+            }
+        }
+        val close = compose.onNodeWithText("Close")
+        val loading = compose.onNodeWithText("Loading Zero settings…")
+        for (issue in listOf(ZeroInstallIssue.PROFILE, null)) {
+            loading.assertIsDisplayed()
+            close.performTouchInput { down(center) }
+            compose.runOnIdle {
+                val view = ZeroView(state.value, true, ZeroNotice.READY, false, issue = issue)
+                loaded.value = ZeroUi(view, ZeroLive(), "Test", emptyList(), null,
+                    emptyMap(), false, null, null, true)
+            }
+            loading.assertDoesNotExist()
+            compose.onNodeWithText(issue?.message ?: "Profiles").assertIsDisplayed()
+            close.performTouchInput { up() }
+            compose.runOnIdle { loaded.value = null }
+        }
+        compose.runOnIdle { assertEquals(2, closed); failed.value = true }
+        compose.onNodeWithText("Could not load Zero settings").assertIsDisplayed()
+        compose.onNodeWithText("Retry").performClick()
+        loading.assertIsDisplayed()
+        compose.runOnIdle { assertEquals(1, retried) }
     }
 
     @Test fun omittedLayerGuidanceNamesTheVisibleControl() {
