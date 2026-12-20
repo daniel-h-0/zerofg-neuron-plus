@@ -180,11 +180,16 @@ for profile in lines4 lines; do
 done
 ```
 
-With ZeroSR `b1fe6f0` or later, run five more silhouettes and ten color clips. Both shared modes must match or beat independent Lines 4 on exposed pixels and beat spatial reconstruction on covered pixels. On the five base clips, Bridge must also beat Lines 4 on covered pixels and across moving frames. Omit `--color` for the five base clips alone.
+Use [ZeroSR `19f771e`](https://github.com/daniel-h-0/ZeroSR/commit/19f771e) or later for the
+[visibility test](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#color-coverage-on-newly-visible-edges).
+It covers five base clips, ten color cases and eight textured backgrounds.
+On each clip, both shared modes must beat independent Lines 4 on exposed
+pixels, covered pixels and whole moving frames. Covered pixels must also
+beat spatial reconstruction. The sign replay above is separate.
 
 ```bash
 python3 -I "$SR/vulkan/check_visibility.py" "$out/pub/new/test" \
-    "$SR/build/zsr" "$SR/build/shaders" --check --color
+    "$SR/build/zsr" "$SR/build/shaders" --check --color --stress
 ```
 
 The original, unarmed and armed producers gave identical pictures in all 30 cases at 720p and 11 unsupported cases at 1080p. Both consumers reset history on the cut and rejected stale pairs.
