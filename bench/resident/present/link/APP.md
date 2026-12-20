@@ -4,7 +4,7 @@
 
 The app provides access to Vulkan Device B and one connected file descriptor. A separate Android process, `owner`, talks to the compute DSP through FastRPC. It allocates and maps the shared buffers. The app receives their handles once. Frame requests then carry slot numbers and control data, so no frame payload travels through the socket.
 
-**The central rule is to poll before Post.** An accepted request reserves an image. The worker may still be writing it. There is no GPU completion semaphore for this generator. Apply [`host-poll.patch`](../host-poll.patch) to the [pinned presenter](https://github.com/hy300leosquizz-ctrl/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/presenter) before compiling it. The patch keeps observation active during drain, brings the first check forward and gates both targeted and ordinary Post submissions. The startup and depth patches are independent experiments.
+**The central rule is to poll before Post.** An accepted request reserves an image. The worker may still be writing it. There is no GPU completion semaphore for this generator. Apply [`host-poll.patch`](../host-poll.patch) to the [pinned presenter](https://github.com/ZeroFGLabs/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/presenter) before compiling it. The patch keeps observation active during drain, brings the first check forward and gates both targeted and ordinary Post submissions. The startup and depth patches are independent experiments.
 
 ## Session requirements
 

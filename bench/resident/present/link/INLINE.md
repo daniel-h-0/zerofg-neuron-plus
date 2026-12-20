@@ -48,7 +48,7 @@ the worker separately for the required height.
    ID. Reuse an ID and input slot together only while the bytes are
    unchanged. Rewriting a slot with a new frame always needs a fresh ID.
 2. Obtain the presentation plan. For ZeroFG's
-   [InlinePacer](https://github.com/hy300leosquizz-ctrl/ZeroFG/blob/2d15f6e935aae056fabb57a8fde196475fb92a77/include/zerofg/inline_pacer.h),
+   [InlinePacer](https://github.com/ZeroFGLabs/ZeroFG/blob/2d15f6e935aae056fabb57a8fde196475fb92a77/include/zerofg/inline_pacer.h),
    the last item is real. Pass only the earlier items, with their original
    phases. If there are none, retain B for the next pair and skip the call.
 3. Choose a different free output slot for each phase. Finish input writes,

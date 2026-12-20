@@ -25,7 +25,7 @@ The client can be built on its own. The tested combination uses Android NDK 30.0
 
 ```sh
 mkdir -p build
-git clone https://github.com/hy300leosquizz-ctrl/ZeroFG.git build/ZeroFG
+git clone https://github.com/ZeroFGLabs/ZeroFG.git build/ZeroFG
 kit="$PWD/build/ZeroFG"
 git -C "$kit" checkout --detach 2d15f6e935aae056fabb57a8fde196475fb92a77
 bash bench/resident/present/link/build_consumer.sh build/app "$kit"
@@ -103,7 +103,7 @@ build/test-session
 The replay harness compares the portable presenter with a GPU control. In addition to the SDKs, supply these external build inputs.
 
 * `FMT_INCLUDE` points to the parent of the `fmt` headers.
-* `GPU_ARCHIVE` is an Android arm64 `libzerofg.a`. The comparison build used the [direct RGBA8 variant](https://github.com/hy300leosquizz-ctrl/ZeroFG/pull/6) at `40eee73942ec8f8e3ab3e6401cb4a1e2a1391873`.
+* `GPU_ARCHIVE` is an Android arm64 `libzerofg.a`. The comparison build used the [direct RGBA8 variant](https://github.com/ZeroFGLabs/ZeroFG/pull/6) at `40eee73942ec8f8e3ab3e6401cb4a1e2a1391873`.
 * `ADRENOTOOLS` is the source directory containing `include/`. `LOADER` contains `libadrenotools.a` and `lib/linkernsbypass/liblinkernsbypass.a`.
 
 ```sh
