@@ -206,9 +206,11 @@ as lavapipe. Pass `-I` for a separate header directory. The test creates
 devices with and without extended formats, renders through the real
 effects chain and changes resolution and backend in one session. It
 uses controlled corrections and a simulated source clock to verify
-the pixels on matches, stale results and missed frames. For continuous
-HTP it checks every folded luma byte and publishes synthetic packed
-features. The real Vulkan decoder must match an independent evaluation
+pixels on matches, stale results and missed frames. For Grid Lite,
+Grid Full and direct NPU input, it discards recordings before submission
+and checks retries, skipped sources and receipts. For continuous HTP it
+checks every folded luma byte and publishes synthetic packed features.
+The Vulkan decoder must match an independent evaluation
 of the 216 original coefficients at 289 locations per geometry, including
 all four corners. The six geometries include portrait, near-unity,
 one-axis and 75% inputs. This test runs without a DSP and does not

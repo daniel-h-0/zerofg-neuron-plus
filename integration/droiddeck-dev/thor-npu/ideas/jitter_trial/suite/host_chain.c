@@ -870,6 +870,77 @@ static void test_lite_path(void) {
     printf("PASS adaptive Lite receipts armed=%d\n", feedback_armed);
 }
 
+/* Display buffers may run out after recording and before queue submit.
+ * A reset drops those writes. Retry the same source, then skip one. */
+static void test_abandoned_input(const char *grid, int w, int h, int ow, int oh, int use_grid) {
+    const int old_mode = fg_mode;
+    fg_mode = FGE_FG_GPU;
+    settings(grid,"temporal=1\nshm=" JSR_SHM_DEFAULT);
+    request_at(JSR_SHM_DEFAULT,100,w,h);
+    record(single,w,h,ow,oh,207,use_grid,VK_NULL_HANDLE,0);
+    assert(!receipt_written());
+    /* Cold-start layout transitions were never submitted. */
+    assert(abs(draw(w,h,ow,oh,207,use_grid)-207)<=1);
+    assert(receipt_written() && g_jsr_history.count==1);
+    for (int i=101;i<110;i++) {
+        request_at(JSR_SHM_DEFAULT,i,w,h);
+        draw(w,h,ow,oh,24,use_grid);
+    }
+    assert(g_jsr_history.count==8 && g_jsr_history.frame==109);
+    const int head=g_jsr_head, probe=g_probe_wr, bank=g_motion_history.bank;
+    assert(g_motion_history.valid && g_motion_history.frame==109);
+    const uint32_t run_pos=g_verify.run_pos;
+    request_at(JSR_SHM_DEFAULT,110,w,h);
+    record(single,w,h,ow,oh,207,use_grid,VK_NULL_HANDLE,0);
+    other_command(); /* unrelated success cannot commit this input */
+    vkp_effects_input_begin(single,1);
+    assert(g_jsr_history.frame==109 && g_jsr_history.count==8 && g_jsr_head==head);
+    assert(g_verify.run_pos==run_pos && g_probe_wr==probe && !g_probe_armed[probe]);
+    assert(g_motion_history.valid && g_motion_history.frame==109 && g_motion_history.bank==bank);
+    vkp_effects_input_submitted(single); /* no draw, no stale receipt */
+    assert(!receipt_written());
+    assert(abs(draw(w,h,ow,oh,207,use_grid)-207)<=1);
+    assert(receipt_written() && g_jsr_history.frame==110 && g_jsr_history.count==8);
+    write_ledger(JSR_SHM_DEFAULT);
+    assert(abs(draw(w,h,ow,oh,207,0)-207)<=1 && !receipt_written());
+    request_at(JSR_SHM_DEFAULT,111,w,h);
+    record(single,w,h,ow,oh,58,use_grid,VK_NULL_HANDLE,0);
+    request_at(JSR_SHM_DEFAULT,112,w,h);
+    assert(abs(draw(w,h,ow,oh,151,use_grid)-151)<=1);
+    assert(receipt_written() && g_jsr_history.frame==112 && g_jsr_history.count==1);
+    fg_mode=old_mode;
+    printf("PASS discarded input %s %dx%d->%dx%d grid=%d\n",grid,w,h,ow,oh,use_grid);
+}
+
+static void test_abandoned_fold(void) {
+    /* A direct NPU job starts after the fence. Discard the failed fold
+     * without applying a correction or assuming its layouts took effect. */
+    const int old_mode = fg_mode;
+    fg_mode = FGE_FG_GPU;
+    settings("npu","temporal=1");
+    phase_at(1,960,540);
+    record(single,960,540,1920,1080,40,0,VK_NULL_HANDLE,0);
+    assert(g_npu_command==single && g_npu_recorded);
+    assert(abs(draw(960,540,1920,1080,40,0)-40)<=1);
+    assert(!g_npu_command && g_jsr_history.count==1);
+    phase_at(2,960,540);
+    record(single,960,540,1920,1080,157,0,VK_NULL_HANDLE,0);
+    assert(abs(draw(960,540,1920,1080,157,0)-157)<=1);
+    assert(g_jsr_history.count==1 && !g_npu_uploaded);
+    /* Neuron FG with no matching canvas also uses the direct SR fence. */
+    fg_mode=FGE_FG_NEURON;
+    accept_canvas=can_pair=0;
+    request_at(JSR_SHM_DEFAULT,4,960,540);
+    settings("npu","temporal=1\nshm=" JSR_SHM_DEFAULT);
+    record(single,960,540,1920,1080,58,0,VK_NULL_HANDLE,0);
+    request_at(JSR_SHM_DEFAULT,5,960,540);
+    assert(!receipt_written() && abs(draw(960,540,1920,1080,125,0)-125)<=1);
+    assert(receipt_written() && g_jsr_history.frame==5 && g_jsr_history.count==1);
+    accept_canvas=can_pair=1;
+    fg_mode=old_mode;
+    puts("PASS discarded direct NPU fold");
+}
+
 static void test_submit_receipt(int grid_supported) {
     fg_mode = FGE_FG_OFF;
     settings("off","shm=" JSR_SHM_DEFAULT);
@@ -1106,6 +1177,9 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     run_cells(pool,grid_supported);
 #endif
     test_submit_receipt(grid_supported);
+    test_abandoned_input("lite",320,180,427,240,grid_supported);
+    test_abandoned_input("full",320,180,480,270,grid_supported);
+    test_abandoned_fold();
     if (grid_supported) {
         test_visible_phase();
         const int parallel=timeline && !JSR_DIRECT_R8;

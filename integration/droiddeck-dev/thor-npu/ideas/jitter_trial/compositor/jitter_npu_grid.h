@@ -534,6 +534,7 @@ retry_output:
 /* The two direct presenters wait for their own fence. A failed or aborted
  * recording must never launch a readback when its handle is reused. */
 void vkp_effects_input_begin(VkCommandBuffer cmd, int generating) {
+    if (g_jsr_submit.provisional) jsr_discard_recording();
     jsr_submit_begin(cmd);
     if (g_npu_command) {
         jsr_npu_discontinuity();

@@ -84,6 +84,7 @@ int vkp_pass_wait_source(VkCommandBuffer tail,VkSemaphore sem,uint64_t value,uin
     return zero_fold_wait(&pending_fold,tail,sem,value,input_serial+1,reader);
 }
 VkFence vkp_pass_queue_neuron(VkFence *fold){
+    VkCommandBuffer first=pending_fold.tail ? pending_fold.first : input;
     *fold=VK_NULL_HANDLE;
     if(pending_fold.tail){
         REQUIRE(input==pending_fold.tail);
@@ -93,6 +94,7 @@ VkFence vkp_pass_queue_neuron(VkFence *fold){
         ++fold_submissions;
         pending_fold=(struct zero_fold_pass){0};
     }else submit(input,input_done);
+    vkp_effects_input_submitted(first);
     ++input_serial;
     last_input=input_done;submitted=1;queued=tick();return input_done;
 }
@@ -329,6 +331,7 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
             cp.imageExtent=(VkExtent3D){1920,1080,1};
             g_vk.CmdCopyImageToBuffer(input,resolved,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback,1,&cp);
             submit(input,input_done);
+            vkp_effects_input_submitted(input);
             submitted=1;
             queued=tick();
             OK(g_vk.WaitForFences(device,1,&input_done,VK_TRUE,1000000000ull));

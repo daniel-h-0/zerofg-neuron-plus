@@ -501,10 +501,10 @@ static void jsr_probe_destroy(void) {
 /* Direct temporal routes that accept a producer's queue request answer
  * when the recording that carries the new source is submitted. The paired
  * route keeps g_jsr_receipt and its budget. Each recording starts empty. */
-static struct {
+static struct jsr_submission {
     VkCommandBuffer command;
     struct jitter_queue_ack receipt;
-    int eligible, armed;
+    int eligible, armed, provisional;
 } g_jsr_submit;
 
 static uint64_t g_jsr_feedback_sample, g_jsr_feedback_since;
@@ -523,10 +523,10 @@ void jsr_feedback_ready(uint64_t start_ns, uint64_t ready_ns) {
     __atomic_store_n(&g_jsr_feedback_sample, jsr_feedback_pack(start_ns, ready_ns), __ATOMIC_RELAXED);
 }
 
+static void jsr_discard_recording(void);
+
 static void jsr_submit_begin(VkCommandBuffer cmd) {
-    g_jsr_submit.command = cmd;
-    g_jsr_submit.eligible = g_jsr_submit.armed = 0;
-    g_jsr_submit.receipt = (struct jitter_queue_ack){0};
+    g_jsr_submit = (struct jsr_submission){.command = cmd};
 }
 
 static void jsr_submit_record(VkCommandBuffer cmd, const struct jitter_shm_state *s,
@@ -583,6 +583,7 @@ static void jsr_motion_release(void);
 static void jsr_motion_destroy(void);
 
 static void jsr_hist_destroy(void) {
+    if (g_jsr_submit.provisional) jsr_submit_begin(VK_NULL_HANDLE);
     jsr_motion_release();
     jsr_npu_buffers_destroy();
     if (g_mot_fb) g_vk.DestroyFramebuffer(g_dev, g_mot_fb, NULL);
@@ -788,6 +789,77 @@ static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) {
 }
 
 #include "jsr_motion.h"
+
+/* The presenter can abandon a recording after SR, for example when all
+ * display buffers are busy. Save the cursors and layout flags that one
+ * recording can change. Images and probe pixels stay in place. */
+static struct jsr_checkpoint {
+    struct jsr_history history;
+    struct jsr_identity identity;
+    VkImage scene;
+    int head, grid, probe, yflip;
+    float jx, jy;
+    uint32_t run, run_pos, draws;
+    int color, residual, packed, motion, camera, rolling;
+    uint64_t motion_frame;
+    int motion_head, motion_valid, motion_bank;
+    float cam_lo, cam_hi;
+} g_jsr_previous;
+
+static void jsr_track_recording(VkCommandBuffer cmd) {
+    if (!cmd || cmd != g_jsr_submit.command || g_jsr_submit.provisional) return;
+    const int next = (g_jsr_head + 1) % g_jsr_slots;
+    g_jsr_previous = (struct jsr_checkpoint){
+        .history=g_jsr_history, .identity=g_jsr_identity, .scene=g_jsr_last_scene,
+        .head=g_jsr_head, .grid=g_jsr_grid_cached, .probe=g_probe_wr, .yflip=g_verify.yflip,
+        .jx=g_jsr_jx[next], .jy=g_jsr_jy[next],
+        .color=g_jsr_hist[0].initialized, .residual=g_res_img.initialized, .packed=g_q8_img.initialized,
+        .motion=g_mot_img.initialized, .camera=g_cam_img.initialized,
+        .rolling=g_motion_history.pair[0].initialized,
+        .motion_frame=g_motion_history.frame, .motion_head=g_motion_history.head,
+        .motion_valid=g_motion_history.valid, .motion_bank=g_motion_history.bank,
+        .cam_lo=g_motion_history.cam_lo, .cam_hi=g_motion_history.cam_hi,
+    };
+    g_jsr_submit.provisional = 1;
+}
+
+/* Only a matching queue submission commits the recording. If another
+ * input begins first, the old ring and residual are still on the GPU. */
+static void jsr_discard_recording(void) {
+    g_jsr_history = g_jsr_previous.history;
+    g_jsr_identity = g_jsr_previous.identity;
+    g_jsr_last_scene = g_jsr_previous.scene;
+    g_jsr_head = g_jsr_previous.head;
+    g_jsr_grid_cached = g_jsr_previous.grid;
+    const int next = (g_jsr_head + 1) % g_jsr_slots;
+    g_jsr_jx[next] = g_jsr_previous.jx;
+    g_jsr_jy[next] = g_jsr_previous.yflip == g_verify.yflip ? g_jsr_previous.jy : -g_jsr_previous.jy;
+    /* A crop consumed from a prior submission remains valid. Never read
+     * back the crop recorded for the discarded command. */
+    if (g_probe_wr != g_jsr_previous.probe) {
+        g_probe_wr = g_jsr_previous.probe;
+        g_probe_armed[g_probe_wr] = 0;
+    }
+    if (!g_jsr_reset_pending) {
+        g_verify.run = g_jsr_previous.run;
+        g_verify.run_pos = g_jsr_previous.run_pos;
+        g_verify.run_draws[(g_verify.run_pos + 1) % JITTER_SHM_RING] = g_jsr_previous.draws;
+    }
+    /* The color taps are initialized together, as are both rolling taps. */
+    for (int i = 0; i < g_jsr_slots; i++) g_jsr_hist[i].initialized = g_jsr_previous.color;
+    g_res_img.initialized = g_jsr_previous.residual;
+    g_q8_img.initialized = g_jsr_previous.packed;
+    g_mot_img.initialized = g_jsr_previous.motion;
+    g_cam_img.initialized = g_jsr_previous.camera;
+    g_motion_history.pair[0].initialized = g_motion_history.pair[1].initialized = g_jsr_previous.rolling;
+    g_motion_history.frame = g_jsr_previous.motion_frame;
+    g_motion_history.head = g_jsr_previous.motion_head;
+    g_motion_history.valid = g_jsr_previous.motion_valid;
+    g_motion_history.bank = g_jsr_previous.motion_bank;
+    g_motion_history.cam_lo = g_jsr_previous.cam_lo;
+    g_motion_history.cam_hi = g_jsr_previous.cam_hi;
+    g_jsr_dump_pending = 0;
+}
 
 /* The compositor can retry vkCreateDevice without its original feature
  * chain. Inspect the chain that succeeded, never infer enablement from
@@ -1578,6 +1650,12 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         jsr_npu_discontinuity();
         g_jsr_reset_pending = 0;
     }
+    /* Unsupported FG canvases use a direct SR submission. On a supported
+     * canvas, paired HTP may submit a prefix before recording the tail.
+     * Leave that lifetime to its own tickets, even while FG is opening. */
+    const int neuron = g_jsr_cfg.grid_mode == JSR_GRID_NPU && fge_neuron_conf_mode() == FGE_FG_NEURON;
+    const int real_only = neuron && cmd && cmd == g_npu_direct && !fge_neuron_accepts_size(cw, ch);
+    if (!neuron || real_only) jsr_track_recording(cmd);
     uint64_t fidx = 0;
     uint32_t pid = 0, game_pid = 0, applied_draws = 0;
     float jx = 0.0f, jy = 0.0f;
@@ -1618,13 +1696,6 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         }
     }
 
-    /* A panel without a supported FG canvas still has a usable SR path.
-     * Its direct presenter owns the submission and completion fence. An
-     * opening or faulted session at a supported size stays on the paired
-     * path, so it cannot mix source ages when generation resumes. */
-    const int real_only = g_jsr_cfg.grid_mode == JSR_GRID_NPU &&
-        fge_neuron_conf_mode() == FGE_FG_NEURON && cmd && cmd == g_npu_direct &&
-        !fge_neuron_accepts_size(cw, ch);
     if (g_jsr_cfg.grid_mode != JSR_GRID_NPU || real_only)
         jsr_submit_record(cmd, have_shm ? &shm : NULL, step, fidx);
     int shm_active = step != JSR_INACTIVE;
@@ -1640,6 +1711,12 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     /* A new game process or way of jittering starts unverified. */
     if (shm_active && game_pid && jsr_verify_bind(&g_verify, game_pid, shm.mode, shm.pattern, shm.flags))
         g_probe_armed[0] = g_probe_armed[1] = 0;
+    if (g_jsr_submit.provisional) {
+        /* Bind can reset the detector. Only undo this input's admission. */
+        g_jsr_previous.run = g_verify.run;
+        g_jsr_previous.run_pos = g_verify.run_pos;
+        g_jsr_previous.draws = g_verify.run_draws[(g_verify.run_pos + 1) % JITTER_SHM_RING];
+    }
     jsr_verify_admit(&g_verify, step, applied_draws);
     /* The vertical label as the probe, the history and the resolve use it
      * (jitter_verify.h, direction try). */
