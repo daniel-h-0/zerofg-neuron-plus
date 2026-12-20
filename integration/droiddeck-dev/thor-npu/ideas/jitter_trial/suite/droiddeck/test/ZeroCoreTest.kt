@@ -1215,7 +1215,7 @@ private fun meterTest() {
     val result = checkNotNull(meter.finish(pair))
     val text = result.lines.joinToString("\n")
     check("60.00 Vulkan presents/s over 1.50 s" in text)
-    check("Partial DroidDeck · 39.33 source → 66.00 output fps over 1.50 s" in text)
+    check("Partial DroidDeck · 39.33 source → 66.00 submitted fps over 1.50 s" in text)
     check("40 generated for 59 sources" in text)
     check("69/70" in text && "68/70" in text)
     val timed = ZeroMeter(1000, 2_000_000_000L)
@@ -1224,6 +1224,26 @@ private fun meterTest() {
     listOf(partial, scheduledA, scheduledA, scheduledB).forEach(timed::add)
     check("Current source 70/70 · early start 66/70 · parallel 63/70" in
         checkNotNull(timed.finish(pair)).lines)
+    check("Correction applied on 69/70 frames" in text)
+    val scarce = ZeroMeter(1000, 2_000_000_000L)
+    // Both windows are entirely current-source. The second one alone has
+    // majority coverage, but the pooled sample still misses more than half.
+    val missed = a.sr!!.copy(grid = 0, current = 25)
+    val partialB = b.sr!!.copy(grid = 24, current = 45)
+    listOf(partial, a.copy(sr = missed), b.copy(sr = partialB)).forEach(scarce::add)
+    val hint = ". Compare with Normal under NPU frame timing."
+    val pooled = checkNotNull(scarce.finish(pair))
+    check("Correction applied on 24/70 frames$hint" in pooled.lines)
+    val copied = ZeroSummary.report("Test", 33, "SM8550", "v73", true, pair, ZeroLive(),
+        emptyMap(), samples = listOf(pooled))
+    check("Correction applied on 24/70 frames$hint" in copied)
+    check("Correction applied on 0/25 frames$hint" in ZeroSummary.lines(a.copy(sr = missed)))
+    check("Correction applied on 24/45 frames" in ZeroSummary.lines(b.copy(sr = partialB)))
+    check(ZeroSummary.correction(missed, 10, 20, 20) == "Correction applied on 10/20 frames")
+    check(ZeroSummary.correction(missed.copy(current = 0)) == "Correction applied on 0/25 frames")
+    check(ZeroSummary.correction(missed.copy(flags = 3)) == "Correction strength is zero.")
+    check(ZeroSummary.correction(missed.copy(flags = 6))!!.startsWith("Unsupported scale."))
+    check(ZeroSummary.correction(missed.copy(route = 0)) == null)
     check("30/32 pairs · 30/32 frames · 5.67 ms" in text)
     val report = ZeroSummary.report("Test", 33, "SM8550", "v73", true, pair, ZeroLive(),
         emptyMap(), samples = listOf(result, result, result))
@@ -1239,6 +1259,8 @@ private fun meterTest() {
         b.copy(output = b.output!!.copy(periodMs = 1250)),
         b.copy(output = b.output!!.copy(engine = ZeroLive.Engine.GPU)),
         b.copy(sr = b.sr!!.copy(route = 1)),
+        b.copy(sr = b.sr!!.copy(flags = 3)),
+        b.copy(sr = b.sr!!.copy(flags = 6, grid = 0)),
         b.copy(npu = b.npu!!.copy(mode = 64)),
     )) {
         val mixed = ZeroMeter(1000, 2_000_000_000L)
@@ -1453,7 +1475,11 @@ private fun probeTest() {
     val second = ZeroDriver("DD-Turnip_v1.7.0", false)
     val result = verdict(fields).copy(driver = first)
     // Only the check runner can measure elapsed time. Native GPU timings exclude setup.
-    check(ZeroSummary.verdict(result) == "Passed · ${result.message}")
+    check(ZeroSummary.verdict(result) ==
+        "Passed · 3 Grid Lite renders and 2 ZeroFG midpoints (Auto), 720p → 1080p")
+    val compat = verdict(fields + ("backend" to 2)).copy(elapsedMs = 620)
+    check(ZeroSummary.verdict(compat) ==
+        "Passed · ~0.6 s · 3 Grid Lite renders and 2 ZeroFG midpoints (Compat), 720p → 1080p")
     check(ZeroSummary.verdict(failed.copy(elapsedMs = -1)) == "Failed · ${failed.message}")
     check(ZeroSummary.verdict(failed.copy(elapsedMs = 0)).startsWith("Failed · <0.1 s"))
     val timed = ZeroHistory(first).record(result.copy(elapsedMs = 1682)).record(failed.copy(elapsedMs = 25021))

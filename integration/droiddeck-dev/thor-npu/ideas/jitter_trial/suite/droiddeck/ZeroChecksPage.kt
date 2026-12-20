@@ -66,7 +66,7 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
                 for (line in sample.lines) Text(line, fontSize = 15.sp, lineHeight = 20.sp)
             }
             if (samples.recent.isNotEmpty()) {
-                ZeroNote("Each counter uses its own complete intervals, so the frame totals can differ. Display refresh can differ from output fps.")
+                ZeroNote("Each counter uses its own intervals, so frame totals can differ. The display can skip or repeat submitted frames.")
                 if (samples.progress == null)
                     ZeroButton("Clear samples", enabled = !ui.busy) { send(ZeroAction.ClearSamples) }
             }

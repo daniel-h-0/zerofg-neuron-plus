@@ -58,6 +58,21 @@ at exactly a 60 fps cap has its own [pacing policy](README.md#frame-pacing).
 **Zero off** also suppresses DroidDeck generation. To test with the layer
 absent, choose **Omit** after the preset and restart the game.
 
+## Audit a captured counter window
+
+For a lab trace with one `START`, `METRIC` lines and one `END`, run
+`python3 ../gameplay.py --counters run.log` from this directory.
+The first clock in each boundary line is boot time in microseconds.
+Metric timestamps use milliseconds. The reader drops the opening SR
+and Neuron+ batches, whose start times are unknown. It keeps a compositor
+batch only if its whole interval fits. Duplicate polls count once.
+
+The result separates SR corrections and temporal lock (S2/S3), worker
+jobs (N2/N3) and compositor submissions (P2). N3 also records the frame
+size, fit method and picture rectangle. A saved setting alone cannot
+establish that a frame was fitted. Omit `--counters` for a
+[Pathogenic display trace](../PATHOGENIC.md).
+
 ## Historical builds
 
 The original Zero 01 test used DroidDeck `c83d4bc` and v73 workers.

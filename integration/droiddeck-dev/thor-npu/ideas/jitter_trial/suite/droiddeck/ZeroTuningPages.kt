@@ -40,7 +40,7 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
         edit.field("Reconstruction", SR) { if (it == "off") "Off" else ZeroSummary.sr(it) }
         ZeroNote(when (s.sr) {
             "off" -> "DroidDeck controls the image. Choose Reconstruct to try temporal filtering without a neural correction."
-            "npu" -> "Set a smaller render size in DroidDeck. At fractional ratios such as 75%, the NPU extracts Lite features and the GPU reconstructs the output. See Checks for detail coverage."
+            "npu" -> "Set a smaller render size in DroidDeck. At fractional ratios such as 75%, the NPU extracts Lite features and the GPU reconstructs the output. See Checks for correction coverage."
             "hybrid" -> "Reconstruct combines four matching views when jitter is active. It skips the neural correction."
             else -> "Grid uses the GPU at any upscale ratio. Use the panel resolution for output. Full needs more GPU time than Lite."
         })
@@ -140,8 +140,8 @@ internal fun ZeroFramesPage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) ->
                     ZeroNote(when (s[SCHEDULE]) {
                         "normal" -> "Buffers one source frame so the upscaler has time to finish."
                         "early" -> "Starts upscaling sooner and keeps the one-frame buffer. Compare pacing in Checks."
-                        "current" -> "Experimental. Requests detail for the current frame. The input and worker share a 6.2 ms deadline. Late detail is skipped. Compare correction coverage in Checks."
-                        else -> "Experimental. Overlaps work on the current frame. Uses Current frame if the driver lacks support. Check the parallel count and detail coverage in Checks."
+                        "current" -> "Experimental. Skips the one-frame buffer. If the input and worker take more than 6.2 ms, the frame gets no correction. Compare coverage in Checks."
+                        else -> "Experimental. Overlaps work within the same 6.2 ms limit as Current frame. Uses Current frame if the driver lacks support. Check Parallel and correction counts in Checks."
                     })
                 }
                 edit.field("Motion mode", MODE)

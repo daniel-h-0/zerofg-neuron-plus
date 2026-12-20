@@ -76,6 +76,7 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
             if (prev == null) return@let
             if (r.endMs - prev.endMs < 500 || r.w != prev.w || r.h != prev.h ||
                 r.ow != prev.ow || r.oh != prev.oh || r.route != prev.route ||
+                r.supported != prev.supported || r.strength != prev.strength ||
                 r.temporal != prev.temporal || r.wantsDetail != prev.wantsDetail) incompatible = true
             total += r.total
             corrected += r.grid
@@ -115,13 +116,13 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
                 val seconds = coveredMs / 1000.0
                 val partial = if (coveredMs < DURATION_MS - 2_000) "Partial " else ""
                 add("${partial}DroidDeck · ${decimal(sources / seconds)} source → " +
-                    "${decimal((sources + generated) / seconds)} output fps over ${decimal(seconds)} s")
+                    "${decimal((sources + generated) / seconds)} submitted fps over ${decimal(seconds)} s")
                 add("$generated generated for $sources sources")
                 if (inactiveMs > 0) add("Neuron+ was unavailable or starting for ${decimal(inactiveMs / 1000.0)} s")
             }
             upscale?.takeIf { total > 0 }?.let { r ->
                 add("${r.w}×${r.h} → ${r.ow}×${r.oh} · $total SR frames")
-                if (r.route != 0) add("Corrections $corrected/$total")
+                ZeroSummary.correction(r, corrected, total, current)?.let { add(it) }
                 ZeroSummary.timing(total, split, current, timeline)?.let { add(it) }
                 if (r.temporal) add("Four-step jitter history $locked/$total" +
                     if (r.wantsDetail) " · Detail $detail/$total" else "")

@@ -188,6 +188,6 @@ internal object ZeroVerdict {
             return fail("Incomplete GPU pixel checks")
         }
         val engine = if (v("backend") == 1) "Auto" else "Compat"
-        return ZeroResult(probe, true, "Passed 3 Grid Lite renders and 2 ZeroFG midpoints ($engine) at 720p → 1080p")
+        return ZeroResult(probe, true, "3 Grid Lite renders and 2 ZeroFG midpoints ($engine), 720p → 1080p")
     }
 }

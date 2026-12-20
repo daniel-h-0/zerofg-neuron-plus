@@ -168,6 +168,18 @@ internal object ZeroSummary {
         "Neuron+ input ${f.w}×${f.h} · $how on ${n.height * 16 / 9}×${n.height}"
     }
 
+    /** A missing correction can be late, unsupported or skipped before dispatch.
+     * Recommend a buffered comparison only for measured current-source windows. */
+    fun correction(r: ZeroLive.Upscale, grid: Int = r.grid, total: Int = r.total, current: Int = r.current): String? =
+        when {
+            r.route == 0 -> null
+            !r.supported -> "Unsupported scale. Only the base image is available."
+            !r.strength -> "Correction strength is zero."
+            else -> "Correction applied on $grid/$total frames" +
+                if (r.route == 3 && current == total && 2 * grid < total)
+                    ". Compare with Normal under NPU frame timing." else ""
+        }
+
     fun lines(live: ZeroLive): List<String> = buildList {
         live.output?.let { p ->
             val engine = when (p.engine) {
@@ -178,20 +190,14 @@ internal object ZeroSummary {
                 ZeroLive.Engine.UNAVAILABLE -> "Neuron+ unavailable"
                 ZeroLive.Engine.UNSUPPORTED -> "Neuron+ cannot use this size or format"
             }
-            add("$engine · ${p.sourceRate} source → ${p.outputRate} output fps")
+            add("$engine · ${p.sourceRate} source → ${p.outputRate} submitted fps")
             add("${p.generated} generated for ${p.sources} sources in ${p.periodMs} ms")
         }
         live.sr?.let { r ->
             val model = listOf("Reconstruction", "Grid Lite", "Grid Full", "NPU SR")[r.route]
             add("$model · ${r.w}×${r.h} → ${r.ow}×${r.oh}")
             timing(r.total, r.split, r.current, r.timeline)?.let { add(it) }
-            when {
-                r.route == 0 -> Unit
-                !r.supported -> add("Unsupported scale. Only the base image is available.")
-                !r.strength -> add("Correction strength is zero.")
-                r.grid == 0 -> add("No corrections arrived for these ${r.total} frames.")
-                else -> add("Correction applied on ${r.grid}/${r.total} frames")
-            }
+            correction(r)?.let { add(it) }
             if (r.temporal) {
                 val extra = if (r.wantsDetail) " · Detail ${r.detail}/${r.total}" else ""
                 add("Four-step jitter history on ${r.locked}/${r.total} frames$extra")

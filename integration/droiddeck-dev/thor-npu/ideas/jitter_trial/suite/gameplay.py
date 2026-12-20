@@ -1,11 +1,10 @@
 """Convert a single controlled in-game run into an anonymous result.
 
 Use presentation.summarize for the shared Vulkan and display interval.
-S2/S3, N2 and P2 sample different operations on their own schedules. They
+S2/S3, N2/N3 and P2 sample different operations on their own schedules. They
 must not be used to infer the display rate or causal identity of a phase.
 """
 import argparse
-from collections import defaultdict
 import hashlib
 import json
 from pathlib import Path
@@ -17,7 +16,7 @@ if __package__:
 else:
     import presentation
 
-SIZES = {"S2": 10, "N2": 7, "P2": 4}
+SIZES = {"S2": 10, "S3": 13, "N2": 7, "N3": 12, "P2": 4}
 SETTINGS = {
     "enable": ("0", "1"), "grid": ("off", "lite", "full", "npu"),
     "temporal": ("0", "1"), "temporal_detail": ("0", "1"),
@@ -56,10 +55,11 @@ def settings(text):
             values[name] = value
         else:
             values[name] = integer(value, 100000)
-    for key in ("same_source", "async_source"):
+    for key, choices in (("same_source", ("0", "1")), ("async_source", ("0", "1")),
+                         ("queue_feedback", ("0", "1")), ("neuron_fit", ("off", "auto", "pad", "scale"))):
         setting = re.findall(r"^" + key + r"=(.*)$", text, re.M)
         if setting:
-            require(len(setting) == 1 and setting[0] in ("0", "1"), "invalid " + key)
+            require(len(setting) == 1 and setting[0] in choices, "invalid " + key)
             values[key] = setting[0]
     if values.get("same_source") == "1":
         require(values["early_fold"] == "1" and values["grid"] == "npu" and
@@ -77,7 +77,7 @@ def settings(text):
 
 
 def live(text):
-    ticks, gpu, receipts = [], [], defaultdict(dict)
+    ticks, gpu, receipts = [], [], {}
     for line in text.splitlines():
         fields = line.split()
         if not fields:
@@ -92,29 +92,65 @@ def live(text):
             require(0 <= b <= duration and duration > 0, "invalid busy counter")
             if not gpu or gpu[-1][:2] != (b, duration):
                 gpu.append((b, duration, hz))
-        elif name in SIZES or name == "S3":
-            extended = name == "S3"
-            if extended:
-                name = "S2"
-            require(ticks and len(fields) == SIZES[name] + 2 + 3 * extended, "wrong live record")
-            stamp, *row = map(integer, fields[1:])
+        elif name in SIZES:
+            require(ticks, "receipt without clock")
+            stamp, row = decode(fields)
             if stamp > ticks[-1]+40 or ticks[-1]-stamp > 550:
                 continue
             if stamp-ticks[0] < (row[1] if name == "P2" else 530):
                 continue
-            entries = receipts[name]
-            if stamp in entries:
-                require(entries[stamp] == row, "inconsistent duplicate")
-                continue
-            if entries:
-                last = next(reversed(entries))
-                require(stamp - last >= (row[1] if name == "P2" else 500), "overlapping receipt")
-            entries[stamp] = row
+            record(receipts, name, stamp, row)
 
     require(len(ticks) >= 2 and gpu, "no timing observations")
-    s, n, p = (list(receipts[name].values()) for name in SIZES)
+    readings = summarize_receipts(receipts)
+    busy, elapsed = (sum(row[i] for row in gpu) for i in (0, 1))
+    return {
+        "poll_ms": ticks[-1] - ticks[0],
+        "gpu": {"samples": len(gpu), "busy_percent": round(100 * busy / elapsed, 2),
+                "sample_mhz": round(fmean(row[2] for row in gpu) / 1e6, 2)},
+        **readings,
+    }
+
+
+def decode(fields):
+    require(fields and fields[0] in SIZES and len(fields) == SIZES[fields[0]] + 2, "wrong live record")
+    stamp, *row = map(integer, fields[1:])
+    return stamp, row
+
+
+def record(receipts, tag, stamp, row):
+    entries = receipts.setdefault(tag[0], {})
+    if stamp in entries:
+        require(entries[stamp] == row, "inconsistent duplicate")
+        return
+    if entries:
+        last = next(reversed(entries))
+        require(stamp - last >= (row[1] if tag == "P2" else 500), "overlapping receipt")
+    entries[stamp] = row
+
+
+def fit(height, row):
+    """Validate the observed N3 rectangle like ZeroLive.fit. A request alone proves no fit."""
+    w, h, method, pw, ph = row
+    cw = height * 16 // 9
+    require(16 <= min(w, h) and max(w, h) <= min(8192, 4 * min(w, h)) and
+            (w, h) not in ((1280, 720), (1920, 1080)) and 1 <= pw <= cw and 1 <= ph <= height,
+            "invalid fit geometry")
+    if method == 1:
+        require((pw, ph) == (w, h), "invalid padding")
+    else:
+        require(method == 2 and pw <= 4*w and ph <= 4*h and w <= 4*pw and h <= 4*ph, "invalid scaling")
+        expected = ((cw, (2*h*cw + w) // (2*w)) if cw*h <= height*w else
+                    ((2*w*height + h) // (2*h), height))
+        require((pw, ph) == expected, "invalid fitted rectangle")
+    return {"input": [w, h], "method": "pad" if method == 1 else "scale", "picture": [pw, ph]}
+
+
+def summarize_receipts(receipts):
+    """Only combine windows of the same type, geometry, worker and fit."""
+    s, n, p = (list(receipts.get(name, {}).values()) for name in "SNP")
     require(len({tuple(row[:6]) for row in s}) <= 1 and
-            len({tuple(row[:2]) for row in n}) <= 1 and
+            len({tuple(row[:2] + row[7:]) for row in n}) <= 1 and
             len({row[0] for row in p}) <= 1, "route changed during capture")
     require(len({len(row) for row in s}) <= 1, "changed SR receipt version")
     for w, h, ow, oh, route, flags, count, grid, lock, detail, *timing in s:
@@ -126,7 +162,7 @@ def live(text):
             split, current, parallel = timing
             require(max(split, current) <= count and parallel <= min(split, current) and
                     (not any(timing) or route == 3 and flags & 1), "invalid SR scheduling counts")
-    for height, mode, jobs, hits, want, made, us in n:
+    for height, mode, jobs, hits, want, made, us, *_ in n:
         require(height in (720, 1080) and 1 <= mode <= 255 and 1 <= jobs <= 4096 and hits <= jobs and
                 hits <= made <= hits * 3 and jobs-hits <= want-made <= (jobs-hits) * 3 and
                 us <= 10000000 and (hits or us == 0), "invalid Neuron+ receipt")
@@ -137,11 +173,7 @@ def live(text):
     def total(rows, i):
         return sum(row[i] for row in rows)
 
-    results = {
-        "poll_ms": ticks[-1] - ticks[0],
-        "gpu": {"samples": len(gpu), "busy_percent": round(100 * total(gpu, 0) / total(gpu, 1), 2),
-                "sample_mhz": round(fmean(row[2] for row in gpu) / 1e6, 2)},
-    }
+    results = {}
     if s:
         results["sr"] = {"samples": len(s), "size": s[0][:4], "grid_route": s[0][4], "flags": s[0][5],
                          "frames": total(s, 6), "grid": total(s, 7),
@@ -154,17 +186,53 @@ def live(text):
         results["neuron"] = {"samples": len(n), "height": n[0][0], "mode": n[0][1],
                              "jobs": total(n, 2), "completed": hits, "requested": total(n, 4),
                              "generated": total(n, 5), "mean_us": round(mean, 1) if hits else None}
+        if len(n[0]) == 12:
+            results["neuron"]["fit"] = fit(n[0][0], n[0][7:])
     if p:
         results["output"] = {"samples": len(p), "state": p[0][0], "elapsed_ms": total(p, 1),
                              "real": total(p, 2), "generated": total(p, 3)}
     return results
 
 
+def counters(text):
+    """One bounded capture, using the same leading-batch rule as ZeroMeter."""
+    receipts = {}
+    start = end = None
+    for line in text.splitlines():
+        fields = line.split()
+        if not fields:
+            continue
+        if fields[0] in ("START", "END"):
+            require(len(fields) == 3, "invalid clock sample")
+            stamp = integer(fields[1])
+            if fields[0] == "START":
+                require(start is None, "repeated start")
+                start = stamp
+            else:
+                require(start is not None and end is None and stamp > start, "invalid end")
+                end = stamp
+        elif fields[0] == "METRIC" and fields[1:2] != ["H1"]:
+            require(start is not None and end is None, "unbounded metric")
+            stamp, row = decode(fields[1:])
+            record(receipts, fields[1], stamp, row)
+    require(end is not None and receipts, "missing window or counters")
+    for kind, entries in receipts.items():
+        first = next(iter(entries))
+        require(first * 1000 >= start and next(reversed(entries)) * 1000 <= end, "stale metric")
+        # SR and Neuron+ have no interval length. Output has a measured
+        # duration, so it can include the first complete batch.
+        if kind != "P" or (first - entries[first][1]) * 1000 < start:
+            del entries[first]
+        require(entries, "no complete interval")
+    return {"trace_sha256_lf": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "window_us": end - start, "samples": summarize_receipts(receipts)}
+
+
 def summarize(text):
     config, actions = settings(text)
     display = presentation.summarize(text)
     require("source" in display, "missing game ledger")
-    # Independent clocks. S2/S3 count SR work recorded, N2 completed jobs,
+    # Independent clocks. S2/S3 count SR work recorded, N2/N3 worker jobs,
     # P2 compositor callbacks. None of them identifies the buffer on screen.
     readings = live(text)
     if "sr" in readings:
@@ -190,6 +258,9 @@ def summarize(text):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path, nargs="+")
-    captures = [summarize(path.read_text(encoding="utf-8")) for path in parser.parse_args().trace]
+    parser.add_argument("--counters", action="store_true", help="read a START/METRIC/END capture")
+    args = parser.parse_args()
+    read = counters if args.counters else summarize
+    captures = [read(path.read_text(encoding="utf-8")) for path in args.trace]
     require(len({x["trace_sha256_lf"] for x in captures}) == len(captures), "duplicate trace")
     print(json.dumps(captures, indent=2))

@@ -93,12 +93,22 @@ The default, **Normal**, buffers one source frame. **Early start** begins SR
 sooner with the same buffer. **Current frame** removes that buffer and
 waits up to 6.2 ms for detail. A miss leaves the base image. **Parallel**
 overlaps work on the current frame and uses Current frame when unsupported.
-The last two are experimental. A saved choice is a request. Check the
-**Current source** and **Parallel** counters alongside detail coverage and
-pacing. Paired scheduling needs a supported canvas and a ready generation
-queue. A worker still opening or a failed queue can leave only base
-reconstruction. A rejected size uses the separate real-frame path.
-See [scheduling](../SCHEDULING.md) and [worker sharing](../PAIR.md).
+The last two are experimental. While playing, open **Checks**.
+
+- **Correction applied** counts frames that used Grid. Check this first.
+  A late or skipped correction leaves the base image.
+- **Current source** and **Parallel** count how often those paths ran.
+  Both can reach 100% even with no corrections. If most frames on the
+  current-source path lack corrections, compare with **Normal**.
+- **Four-step jitter history** tracks temporal lock. The optional **Detail**
+  filter has its own counter. Neither measures Grid coverage.
+- **Submitted fps** includes generated frames. The panel can skip or
+  repeat them. Each counter covers its own intervals.
+
+Paired scheduling needs a supported canvas and a ready generation queue.
+A worker still opening or a failed queue can leave only base reconstruction.
+A rejected size uses the separate real-frame path. See
+[scheduling](../SCHEDULING.md) and [worker sharing](../PAIR.md).
 
 ## Frame pacing
 
@@ -196,7 +206,7 @@ activates the DSP or launches a root shell during gameplay.
 
 - The [GPU check](gpu/README.md) and [NPU checks](phone/README.md#zero-04-independent-checks)
   use synthetic patterns. The private NPU probe takes `720 3 2 6 70`
-  for the pair. Zero 04 also accepts `--sr`, `--neuron 720` and
+  for the pair. Zero 04 also accepts `--sr`, `--features`, `--neuron 720` and
   `--neuron 1080`. Each check stages only the requested worker assets.
   Its children exit if the probe dies. The app removes the temporary
   report after parsing and keeps a bounded verdict in memory.

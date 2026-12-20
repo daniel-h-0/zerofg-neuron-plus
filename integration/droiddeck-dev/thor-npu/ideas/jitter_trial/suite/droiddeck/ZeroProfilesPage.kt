@@ -31,7 +31,7 @@ internal fun ZeroProfilesPage(
         if (running) {
             if (readable) ZeroNote("Changes apply on selection. A newly enabled Vulkan layer needs a game restart.")
             val rates = ui.live.output
-            if (rates != null) ZeroNote("${rates.sourceRate} source → ${rates.outputRate} output fps · compositor", true)
+            if (rates != null) ZeroNote("${rates.sourceRate} source → ${rates.outputRate} submitted fps · compositor", true)
         } else {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -61,7 +61,7 @@ internal fun ZeroProfilesPage(
     if (settings.same(ZeroPreset.PAIRED_120.settings(settings)) ||
         settings.same(ZeroPreset.LITE_120.settings(settings))) {
         ZeroNote(if (settings.wantsLayer)
-            "Target 120 Hz with Neuron+ ×4. Match the game's resolution to the render size. Under Checks, confirm 30 real fps, detail coverage and temporal lock."
+            "Target 120 Hz with Neuron+ ×4. Match the game's resolution to the render size. Under Checks, confirm 30 real fps, correction coverage and temporal lock."
         else "For the 30 fps cap and jitter, choose Frames → Vulkan layer → As needed and restart the game.")
     }
     ZeroSection("Other profiles") {
