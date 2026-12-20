@@ -22,11 +22,7 @@ struct Owner {
         if(req.width!=W || req.height!=H || req.pitch!=pitch ||
            req.workers<1 || req.workers>4 || req.corner<1 || req.corner>3 ||
            req.flags!=(H==720?3:18))throw std::runtime_error("unsupported layout");
-        remote_rpc_control_unsigned_module config{};
-        config.domain=3;
-        config.enable=1;
-        require_ok(remote_session_control(DSPRPC_CONTROL_UNSIGNED_MODULE,&config,sizeof(config)),"session");
-        require_ok(resident_open(resident_URI "&_dom=cdsp",&h),"open");
+        open_worker(h);
         int geometry[4]{};
         require_ok(resident_shape(h,geometry,timed?4:3),"geometry");
         if(geometry[0]!=W || geometry[1]!=H || geometry[2]!=pitch ||

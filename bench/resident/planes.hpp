@@ -3,10 +3,9 @@
 #pragma once
 #include "../dma_handle.hpp"
 #include "adaptive/modes.h"
+#include "session.hpp"
 #ifndef RESIDENT_HOST_ONLY
 #include "engine.h"
-#include "remote.h"
-#include "resident.h"
 #endif
 #include <array>
 #include <cerrno>
@@ -22,9 +21,6 @@ namespace zr {
 // An opaque context token on the host. Only the owner has FastRPC.
 using remote_handle64=uint64_t;
 #endif
-inline void require_ok(int rc,const char* what) {
-    if(rc) throw std::runtime_error(std::string(what)+" rc="+std::to_string(rc));
-}
 
 // The DSP binary and the owner are specialized. One portable client
 // archive can connect to either size and validates the actual handles.

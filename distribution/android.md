@@ -10,6 +10,8 @@ For private integration testing. Targets Android 13 arm64. Check `ARCH.txt` for 
 4. Start with **mode 69**. Use real sample timestamps when available. Try mode 71 for a single midpoint, especially scrolling 2D scenes. Supply one to four workers and a supported corner from 1 to 3. Keep one serialized session per stream.
 5. Follow `INLINE.md` for image acquisition, queue transfers, progressive release and failure handling. On terminal failure present real frames only, drain consumers, close and reopen. Never present a failed output. Reset history on a seek, discontinuity or rewritten previous frame.
 
+The owner requests a 128 KiB cDSP RPC thread stack before opening the worker. Camera recovery can exceed the 16 KiB default on v73. A rejected stack request ends setup with an `RPC stack` error. Keep presenting real frames if setup fails.
+
 ## Acceptance
 
 In the selected directory, `./probe ./owner clip.rgba` exercises the client with at least 17 tightly packed opaque RGBA8 pictures at the matching size. Run only in a configured test environment. The probe uses CPU buffer access. Check phase order, output fences, cuts, source resets and a full compositor run separately. Validate both sizes, the intended Turnip build and contention with a game before making performance claims. The host owns pacing.

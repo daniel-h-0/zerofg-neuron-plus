@@ -90,6 +90,14 @@ done
 
 Keep each `owner` executable paired with its matching `libresident_skel.so`. The owner needs access to FastRPC, a working cDSP and a loader that can find that skeleton. It expects a trusted connected socket descriptor as its sole argument. See [launch.hpp](bench/resident/present/link/launch.hpp) for the diagnostic parent and [wire.hpp](bench/resident/present/link/wire.hpp) for the protocol. There is no service installer here. Never expose the diagnostic socket to untrusted callers.
 
+The owner and direct replay request a 128 KiB cDSP RPC thread stack before opening the worker. Camera recovery can exhaust the default v73 dispatch stack even with separate HVX pool threads. Failure stops setup before the worker opens. The following host check uses the generated declarations and stand-ins for the SDK calls to verify their order, values and failures. It does not require a device.
+
+```sh
+c++ -std=c++17 -I"$HEXAGON_SDK_ROOT/incs" -I"$HEXAGON_SDK_ROOT/incs/stddef" \
+    -Ibuild/worker-720 bench/resident/test_session.cpp -o build/test-session
+build/test-session
+```
+
 ## Optional replay harness
 
 The replay harness compares the portable presenter with a GPU control. In addition to the SDKs, supply these external build inputs.

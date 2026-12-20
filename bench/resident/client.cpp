@@ -1,7 +1,5 @@
 // One process, three paths. Timed loops never read pixels on the CPU.
 #include "gpu.hpp"
-#include "resident.h"
-#include "remote.h"
 #include "rpcmem.h"
 #include "adaptive/pipeline.h"
 #include "adaptive/detail.h"
@@ -27,9 +25,6 @@ using namespace zerofg;
 using namespace zr;
 using Clock=std::chrono::steady_clock;
 using Pixels=std::vector<uint8_t>;
-void ok(int rc,const char* which) {
-    if(rc) throw std::runtime_error(std::string(which)+" rc="+std::to_string(rc));
-}
 double since(Clock::time_point t) {return std::chrono::duration<double,std::micro>(Clock::now()-t).count();}
 struct Remote {
     remote_handle64 h{};
@@ -40,13 +35,9 @@ struct Remote {
     const int length=getenv("RESIDENT_RING")?ring:arena;
     const int frames=length/bytes-outputs;
     void open(int workers,int corner) {
-        remote_rpc_control_unsigned_module u{};
-        u.domain=3;
-        u.enable=1;
-        ok(remote_session_control(DSPRPC_CONTROL_UNSIGNED_MODULE,&u,sizeof u),"session");
-        ok(resident_open(resident_URI "&_dom=cdsp",&h),"open");
+        open_worker(h);
         int shape[3]{};
-        ok(resident_shape(h,shape,3),"query geometry");
+        require_ok(resident_shape(h,shape,3),"query geometry");
         check(shape[0]==W && shape[1]==H && shape[2]==pitch,"incompatible DSP geometry");
         fprintf(stderr,"resident geometry=%dx%d pitch=%d\n",W,H,pitch);
         if(getenv("RESIDENT_PLANES")){
@@ -58,16 +49,16 @@ struct Remote {
         check(p,"arena");
         fd=rpcmem_to_fd(p);
         check(fd>=0,"fd");
-        ok(fastrpc_mmap(3,fd,p,0,length,FASTRPC_MAP_FD),"map");
+        require_ok(fastrpc_mmap(3,fd,p,0,length,FASTRPC_MAP_FD),"map");
         mapped=true;
-        ok(resident_bind(h,fd,length,workers,corner),"bind");
+        require_ok(resident_bind(h,fd,length,workers,corner),"bind");
         fprintf(stderr,"mapped bytes=%d frames=%d\n",length,frames);
     }
     void sync(uint64_t flags) {
         dma_buf_sync val{flags};
         int rc;
         do rc=ioctl(fd,DMA_BUF_IOCTL_SYNC,&val); while(rc<0 && errno==EINTR);
-        ok(rc,"sync");
+        require_ok(rc,"sync");
     }
     int close(){
         int rc=h?resident_close(h):0;
@@ -182,8 +173,8 @@ struct Harness {
                 auto called=Clock::now();
                 r.to=since(t);
                 if(rpc_schedule)
-                    ok(resident_timed(remote.h,slot,mode,rpc_schedule,ids.data(),count+2,r.t,11),"timed");
-                else ok(resident_process(remote.h,slot,mode,ids.data(),count+2,r.t,11),"process");
+                    require_ok(resident_timed(remote.h,slot,mode,rpc_schedule,ids.data(),count+2,r.t,11),"timed");
+                else require_ok(resident_process(remote.h,slot,mode,ids.data(),count+2,r.t,11),"process");
                 r.rpc=since(called);
             }
         }else{
@@ -197,7 +188,7 @@ struct Harness {
                 r.to=since(t);
             }
             auto called=Clock::now();
-            ok(resident_generate(remote.h,slot,mode,count,r.t,11),"generate");
+            require_ok(resident_generate(remote.h,slot,mode,count,r.t,11),"generate");
             r.rpc=since(called);
             if(path==2){
                 auto returned=Clock::now();
@@ -353,7 +344,7 @@ struct Harness {
             if(inspect){
                 auto ids=Planes::order(i);
                 int z[10]{};
-                ok(resident_inspect(remote.h,ids[0],ids[1],z,10),"inspect");
+                require_ok(resident_inspect(remote.h,ids[0],ids[1],z,10),"inspect");
                 for(int k=0;k<2;k++){
                     const int* t=z+5*k;
                     fprintf(stderr,"retained %d %d %d %d %d %d %d\n",
@@ -540,7 +531,7 @@ int main(int argc,char** argv) {
             bool bands=flags==8 || flags==10 || flags==16 || flags==18;
             check((flags<8 || (bands && mode>=24)) && (H==720 || !(flags&1)),
                   "VTCM needs full-frame space or adaptive bands");
-            ok(resident_cache(dsp.h,flags),"acquire VTCM");
+            require_ok(resident_cache(dsp.h,flags),"acquire VTCM");
             fprintf(stderr,"local memory flags=%d\n",flags);
         }
 #ifdef RESIDENT_PRESENTER
@@ -571,10 +562,10 @@ int main(int argc,char** argv) {
         }
         if(getenv("RESIDENT_VTCM")){
             int z[3];
-            ok(resident_stats(dsp.h,z,3),"stats");
+            require_ok(resident_stats(dsp.h,z,3),"stats");
             fprintf(stderr,"local calls=%d reloads=%d losses=%d\n",z[0],z[1],z[2]);
         }
-        ok(dsp.close(),"release");
+        require_ok(dsp.close(),"release");
         fprintf(stderr,"resident done factor=%d mode=%d rounds=%d hz=%d workers=%d corner=%d\n",
             factor,mode,rounds,hz,workers,corner);
     }catch(const std::exception& e){
