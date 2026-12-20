@@ -123,9 +123,6 @@ internal object ZeroVerdict {
             else -> "PASS neuron=${probe.fgHeight}"
         }
         fun has(part: String) = lines.any { part in it }
-        val counts = lines.singleOrNull {
-            it.matches(Regex("""local calls=\d{1,8} reloads=\d{1,8} losses=\d{1,8}"""))
-        }
         val error = when {
             has("FAIL: HTP adoption") -> "Could not attach the SR client"
             has("FAIL: HTP input") -> "No SR input buffer"
@@ -138,7 +135,12 @@ internal object ZeroVerdict {
             has("FAIL: stale or empty SR features") -> "The SR features were empty or did not change"
             has("FAIL: HTP ready") -> "SR worker did not become ready"
             has("FAIL: worker launch") -> "Could not start the NPU worker"
-            has("FAIL: stale or empty SR output") -> "The SR output was empty or did not change"
+            has("FAIL: empty SR residual") || has("FAIL: stale or empty SR output") ->
+                "The SR output was empty or did not change"
+            has("FAIL: write lock") || has("FAIL: write unlock") ||
+                has("FAIL: midpoint lock") || has("FAIL: midpoint unlock") ->
+                "Could not access a Neuron+ frame buffer"
+            has("FAIL: midpoint slot") -> "Unexpected Neuron+ output buffer"
             has("FAIL: unexpected midpoint pixels") -> "A generated frame did not match the moving test pattern"
             features && layout != FEATURES -> "SR startup or feature layout failed"
             probe.sr && !features && layout != RESIDUAL -> "SR startup or residual layout failed"
@@ -159,7 +161,7 @@ internal object ZeroVerdict {
             ZeroProbe.FEATURES -> "Verified 6 packed feature maps at 1440×810 for 1920×1080"
             else -> "Verified 6 midpoints at ${probe.fgHeight}p across both output buffers"
         }
-        return ZeroResult(probe, error == null, listOfNotNull(report, counts).joinToString("\n"))
+        return ZeroResult(probe, error == null, report)
     }
 
     private val keys = "v code turnip api driver grid fg backend samples changed mid left right ms".split(' ').toSet()
@@ -168,7 +170,7 @@ internal object ZeroVerdict {
         "Incompatible Vulkan device", "Selected Turnip driver did not load", "Grid Lite unsupported",
         "Vulkan command failed", "Image allocation failed", "GPU fence timed out", "Buffer check failed",
         "Grid Lite pixel check failed", "ZeroFG unavailable", "ZeroFG initialization failed",
-        "Midpoint pixel check failed",
+        "ZeroFG midpoint generation or pixel check failed",
     )
 
     fun gpu(probe: ZeroProbe, exit: Int, values: Map<String, Int>): ZeroResult {
@@ -179,11 +181,17 @@ internal object ZeroVerdict {
             values["turnip"] != (if (probe == ZeroProbe.TURNIP) 1 else 0)) {
             return fail("No valid GPU report (exit $exit)")
         }
-        if (exit != 0) return fail(reasons[exit])
+        if (exit != 0 && exit != 12) return fail(reasons[exit])
         fun v(name: String) = values.getValue(name)
         if (probe == ZeroProbe.TURNIP && v("driver") != 18) return fail(reasons[5])
-        if (v("api") !in 11..19 || v("grid") != 3 || v("fg") != 2 || v("backend") !in 1..2 ||
-            v("samples") != 32400 || v("changed") !in 324..32400 || v("ms") > 20000 ||
+        // The v1 probe caps Vulkan at 1.3 and requires it for ZeroFG.
+        val gridVerified = v("api") in 11..13 && v("grid") == 3 && v("samples") == 32400 &&
+            v("changed") in 324..32400 && v("ms") <= 20000
+        if (exit == 12) {
+            val skipped = v("fg") == 0 && v("backend") == 0 && v("mid") == 0 && v("left") == 0 && v("right") == 0
+            return fail(if (gridVerified && skipped) "ZeroFG unavailable after 3 verified Grid Lite renders" else reasons[exit])
+        }
+        if (!gridVerified || v("api") < 13 || v("fg") != 2 || v("backend") !in 1..2 ||
             v("mid") >= minOf(v("left"), v("right")) || v("left") !in 251..25500 || v("right") !in 251..25500) {
             return fail("Incomplete GPU pixel checks")
         }

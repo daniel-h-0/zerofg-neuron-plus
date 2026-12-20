@@ -317,6 +317,7 @@ static void draw(int frame,int use_fg,int expected_model) {
         if (generate) {
             transition(midpoint.img,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
             zfg_generate(cmd,0,1,midpoint.img,midpoint.view,OUT_W,OUT_H);
+            NEED(zfg_group_complete(1),FG_CONTENT);
             transition(midpoint.img,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         }
     }

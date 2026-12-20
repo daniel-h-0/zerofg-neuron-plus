@@ -40,12 +40,14 @@ diff --git a/tools/tests/lsfg_npu_t2_refused_harness.c b/tools/tests/lsfg_npu_t2
 index 1e7fedd..5ef8bc2 100644
 --- a/tools/tests/lsfg_npu_t2_refused_harness.c
 +++ b/tools/tests/lsfg_npu_t2_refused_harness.c
-@@ -5,6 +5,26 @@
+@@ -5,6 +5,28 @@
  #include <stdio.h>
  #include <string.h>
  #include "framegen_bridge.c"
 +void fge_neuron_poll_conf(void) {}
 +static int mode = FGE_FG_UI, reject_config;
++static int group_ready;
++int zfg_group_complete(uint32_t expected) { assert(mode == FGE_FG_GPU && expected == 3); return group_ready; }
 +int fge_neuron_conf_mode(void) { return mode; }
 +int fge_neuron_force_mult(void) { return 0; }
 +int fge_neuron_caps_ok(void) { assert(mode == FGE_FG_NEURON); return 1; }
@@ -67,16 +69,16 @@ index 1e7fedd..5ef8bc2 100644
 
  #define RGBA8 VK_FORMAT_R8G8B8A8_UNORM
  #define FRAMES 600
-@@ -37,7 +57,7 @@ const char *fge_caps_reason(int kind) { (void)kind; return ""; }
+@@ -37,7 +59,7 @@ const char *fge_caps_reason(int kind) { (void)kind; return ""; }
  int fge_format_ok(int kind, VkFormat fmt) { (void)kind; (void)fmt; n.engine++; return 1; }
  int fge_engine_available(int kind) { (void)kind; n.engine++; return 1; }
  int fge_start(int kind, const char *cache_path) {
 -    assert(kind == VKP_FG_ENGINE_LSFG && cache_path);
-+    assert((kind == VKP_FG_ENGINE_LSFG && cache_path) || (kind == VKP_FG_ENGINE_ZEROFG && mode == FGE_FG_NEURON));
++    assert((kind == VKP_FG_ENGINE_LSFG && cache_path) || (kind == VKP_FG_ENGINE_ZEROFG && (mode == FGE_FG_NEURON || mode == FGE_FG_GPU)));
      n.engine++; n.start++; eng_started = 1; eng_w = eng_h = 0; eng_rot = -1;
      return 0;
  }
-@@ -45,7 +65,9 @@ void fge_stop(void) { n.engine++; eng_started = 0; }
+@@ -45,7 +67,9 @@ void fge_stop(void) { n.engine++; eng_started = 0; }
  int fge_unavailable(void) { n.engine++; return 0; }
  int fge_configure(uint32_t multiplier, uint32_t target_fps, float flow_scale, float refresh_hz, int model, int preset) {
      (void)target_fps; (void)flow_scale; (void)refresh_hz; (void)model; (void)preset;
@@ -87,10 +89,46 @@ index 1e7fedd..5ef8bc2 100644
      return 1;
  }
  int fge_prepare(uint32_t w, uint32_t h, VkFormat fmt) {
-@@ -534,7 +556,37 @@ static int presenter_size(void) {
+@@ -59,10 +83,10 @@
+     return capacity < eng_mult - 1 ? capacity : eng_mult - 1;
+ }
+ void fge_process(VkCommandBuffer c, VkImage s, VkImageView v, uint32_t w, uint32_t h, VkFormat f, uint64_t q, uint32_t g) {
+-    (void)c; (void)s; (void)v; (void)w; (void)h; (void)f; (void)q; (void)g; assert(!"the NPU path does not draw here");
++    (void)c; (void)s; (void)v; (void)w; (void)h; (void)f; (void)q; (void)g; assert(mode == FGE_FG_GPU);
+ }
+ void fge_generate(VkCommandBuffer c, uint32_t g, uint32_t k, VkImage i, VkImageView v, uint32_t w, uint32_t h) {
+-    (void)c; (void)g; (void)k; (void)i; (void)v; (void)w; (void)h; assert(!"the NPU path does not draw here");
++    (void)c; (void)g; (void)k; (void)i; (void)v; (void)w; (void)h; assert(mode == FGE_FG_GPU);
+ }
+ void fge_forget_targets(void) { n.engine++; n.forget++; }
+ void fge_timing_submitted(void) { n.engine++; }
+@@ -534,7 +558,61 @@ static int presenter_size(void) {
      return 0;
  }
 
++static int gpu_group(void) {
++    start(4, NULL);
++    vkp_framegen_set_lsfg_npu(0, NULL, NULL);
++    mode = FGE_FG_GPU;
++    VkImage gens[VKP_FG_MAX_GENERATIONS] = {0};
++    const VkImageView view = (VkImageView)(uintptr_t)1;
++    assert(!vkp_framegen_run(CMD, SCENE, view, 1280, 720, RGBA8, gens));
++    assert(g_ring_n == 3 && !g_engine_neuron);
++    for (int run = 0; run < 3; ++run) {
++        group_ready = run != 1;
++        int count = vkp_framegen_run(CMD, SCENE, view, 1280, 720, RGBA8, gens);
++        assert(count == (group_ready ? 3 : 0));
++        assert(g_planned == (uint32_t)count && g_out_gens == count);
++        assert((g_completion_issue != 0) == group_ready);
++        for (int i = 0; i < 3; ++i)
++            assert(gens[i] == (group_ready ? g_ring[i].img : VK_NULL_HANDLE));
++        vkp_framegen_timing_submitted();
++        vkp_framegen_timing_completed();
++        vkp_framegen_presented(count);
++    }
++    return 0;
++}
++
 +static int retry(void) {
 +    start(3, NULL);
 +    reject_config = 1;
@@ -120,6 +158,7 @@ index 1e7fedd..5ef8bc2 100644
 +}
 +
  int main(int argc, char **argv) {
++    if (argc == 2 && !strcmp(argv[1], "gpu_group")) return gpu_group();
 +    if (argc == 2 && !strcmp(argv[1], "retry")) return retry();
 +    if (argc == 2 && !strcmp(argv[1], "stopped")) return stopped();
      if (argc == 2 && !strcmp(argv[1], "refused")) return refused();
@@ -256,10 +295,13 @@ diff --git a/tools/tests/test_lsfg_npu_t2_refused.py b/tools/tests/test_lsfg_npu
 index d547827..25c2454 100644
 --- a/tools/tests/test_lsfg_npu_t2_refused.py
 +++ b/tools/tests/test_lsfg_npu_t2_refused.py
-@@ -57,6 +57,12 @@ class Tier2RefusedTest(unittest.TestCase):
+@@ -57,6 +57,15 @@ class Tier2RefusedTest(unittest.TestCase):
          if built.returncode:
              raise AssertionError(built.stdout + built.stderr)
 
++    def test_incomplete_gpu_group_withholds_all_extras_and_recovers(self):
++        self.counts('gpu_group')
++
 +    def test_failed_config_retries_without_stale_work(self):
 +        self.counts('retry')
 +

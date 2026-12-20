@@ -1408,6 +1408,14 @@ private fun probeTest() {
     for ((probe, receipt) in receipts) {
         fun result(lines: List<String>, code: Int = 0) = ZeroVerdict.npu(code, lines, probe)
         check(result(receipt).passed && result(receipt).probe == probe)
+        if (probe.fgHeight != null) {
+            val reloads = if (probe.fgHeight == 720) 13 else 0
+            val counters = "local calls=14 reloads=$reloads losses=0"
+            check(result(receipt + counters + privateLog) == result(receipt))
+            check(!result(listOf(counters)).passed)
+            val failed = result(receipt.dropLast(2) + counters + "FAIL: HVX generation", 1)
+            check(!failed.passed && "midpoint" in failed.message && counters !in failed.message)
+        }
         check(!result(receipt, 1).passed && !result(receipt + "FAIL: owner drain").passed)
         check(!result(receipt.reversed()).passed && privateLog !in result(receipt + privateLog).message)
         for (line in receipt) {
@@ -1465,12 +1473,26 @@ private fun probeTest() {
     check(!ZeroVerdict.npu(0, listOf(checkpoint + "ready")).passed)
     check(ZeroVerdict.npu(0, ok + (checkpoint + "ready")) == ZeroVerdict.npu(0, ok))
     check("Last SR" !in ZeroVerdict.npu(1, ok + (checkpoint + "ready") + "FAIL: HVX handshake").message)
-    val report = ZeroVerdict.npu(0, ok + privateLog + "local calls=7 reloads=0 losses=0")
-    check(privateLog !in report.message && "calls=7" in report.message)
+    for ((tag, expected) in listOf("empty SR residual" to "SR output", "midpoint lock" to "frame buffer",
+            "write unlock" to "frame buffer", "midpoint slot" to "output buffer")) {
+        val failure = ZeroVerdict.npu(1, ok.take(2) + privateLog + "FAIL: $tag")
+        check(!failure.passed && expected in failure.message && privateLog !in failure.message)
+    }
+    val report = ZeroVerdict.npu(0, ok + privateLog)
+    check(report == ZeroVerdict.npu(0, ok))
     val fields = "v code turnip api driver grid fg backend samples changed mid left right ms"
         .split(' ').zip(listOf(1, 0, 1, 13, 18, 3, 2, 1, 32400, 13564, 461, 1866, 1844, 352)).toMap()
     fun verdict(data: Map<String, Int>, exit: Int = 0) = ZeroVerdict.gpu(ZeroProbe.TURNIP, exit, data)
     check(verdict(fields).passed)
+    for (api in listOf(11, 12, 14)) check(!verdict(fields + ("api" to api)).passed)
+    val gridOnly = fields + mapOf("code" to 12, "api" to 12, "fg" to 0, "backend" to 0,
+        "mid" to 0, "left" to 0, "right" to 0)
+    val unsupported = verdict(gridOnly, 12)
+    check(!unsupported.passed && "3 verified Grid Lite" in unsupported.message && "ZeroFG" in unsupported.message)
+    for (key in listOf("driver", "grid", "samples", "changed", "mid", "left", "right", "fg", "backend")) {
+        val bad = verdict(gridOnly + (key to 1), 12)
+        check(!bad.passed && "verified" !in bad.message)
+    }
     val first = ZeroDriver("turnip-sdk36", true)
     val second = ZeroDriver("DD-Turnip_v1.7.0", false)
     val result = verdict(fields).copy(driver = first)
@@ -1508,6 +1530,7 @@ private fun probeTest() {
     for (key in listOf("driver","turnip","samples","changed","fg","grid","backend"))
         check(!verdict(fields + (key to 0)).passed)
     for (code in 1..14) check(!verdict(fields + ("code" to code), code).passed)
+    check(verdict(fields + ("code" to 14), 14).message == "ZeroFG midpoint generation or pixel check failed")
     check(!verdict(fields + ("mid" to 1844)).passed)
     check(!verdict(fields + ("extra" to 1)).passed)
     val share = ZeroSummary.report("Zero", 33, "SM8550", "v73", false, ZeroPreset.AUTO.settings(),

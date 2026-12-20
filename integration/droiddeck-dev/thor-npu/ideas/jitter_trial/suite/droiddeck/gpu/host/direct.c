@@ -7,6 +7,8 @@
 
 static PFN_vkGetPhysicalDeviceFormatProperties get_format;
 static PFN_vkCmdBlitImage blit;
+static PFN_vkCmdCopyImage copy_image;
+static unsigned copies;
 static PFN_vkCreateBuffer create_buffer;
 static PFN_vkCmdFillBuffer fill_buffer;
 static VkDeviceSize storage_bytes;
@@ -39,6 +41,13 @@ static void VKAPI_CALL test_blit(VkCommandBuffer cb,VkImage src,VkImageLayout sr
     blit(cb,src,src_layout,dst,dst_layout,count,regions,filter);
 }
 
+static void VKAPI_CALL test_copy(VkCommandBuffer cb,VkImage src,VkImageLayout src_layout,
+        VkImage dst,VkImageLayout dst_layout,uint32_t count,const VkImageCopy *regions) {
+    NEED(count==1 && regions->extent.width==OUT_W && regions->extent.height==OUT_H,FG_CONTENT);
+    ++copies;
+    copy_image(cb,src,src_layout,dst,dst_layout,count,regions);
+}
+
 static PFN_vkVoidFunction VKAPI_CALL test_device(VkDevice dev,const char *name) {
     PFN_vkVoidFunction fn=g_vk.GetDeviceProcAddr(dev,name);
     if (fn && !strcmp(name,"vkCreateBuffer")) {
@@ -48,6 +57,10 @@ static PFN_vkVoidFunction VKAPI_CALL test_device(VkDevice dev,const char *name) 
     if (fn && !strcmp(name,"vkCmdFillBuffer")) {
         fill_buffer=(PFN_vkCmdFillBuffer)fn;
         return (PFN_vkVoidFunction)test_fill;
+    }
+    if (fn && !strcmp(name,"vkCmdCopyImage")) {
+        copy_image=(PFN_vkCmdCopyImage)fn;
+        return (PFN_vkVoidFunction)test_copy;
     }
     if (fn && !strcmp(name,"vkCmdBlitImage")) {
         blit=(PFN_vkCmdBlitImage)fn;
@@ -60,6 +73,53 @@ static PFN_vkVoidFunction VKAPI_CALL test_instance(VkInstance in,const char *nam
     if (!strcmp(name,"vkGetDeviceProcAddr")) return (PFN_vkVoidFunction)test_device;
     if (!strcmp(name,"vkGetPhysicalDeviceFormatProperties")) return (PFN_vkVoidFunction)test_format;
     return vk_loader_gipa()(in,name);
+}
+
+/* The game records all phases in one command buffer. Reject each phase in
+ * turn by passing a mismatched extent to the real interpolator, then recover.
+ * Submit partial work behind the same fence, without reading withheld slots. */
+static void groups(void) {
+    struct jsr_img ring[3]={0};
+    const VkImageUsageFlags use=VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|
+        VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_STORAGE_BIT;
+    for (unsigned i=0;i<3;++i)
+        NEED(!jsr_img_create(&ring[i],OUT_W,OUT_H,FX_FORMAT,use),ALLOCATION);
+    zfg_configure(4,120);
+    const float phases[]={.25f,.5f,.75f};
+    zfg_set_phases(phases,3);
+    /* Sequence 6 is first recorded and discarded, then recorded again. */
+    const struct { unsigned seq, reject, discard; } runs[]={
+        {4,0,0}, {5,1,0}, {6,2,1}, {6,2,0}, {7,3,0}
+    };
+    for (unsigned n=0;n<sizeof(runs)/sizeof(*runs);++n) {
+        copies=0;
+        checked(g_vk.ResetCommandBuffer(cmd,0));
+        VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+            .flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+        checked(g_vk.BeginCommandBuffer(cmd,&begin));
+        struct fx_target *dst=&g_t[0];
+        if (!n) transition(dst->img,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL);
+        zfg_process(cmd,dst->img,dst->view,OUT_W,OUT_H,FX_FORMAT,runs[n].seq,3);
+        NEED(!zfg_group_complete(3),FG_ENGINE);
+        for (unsigned i=0;i<3;++i) {
+            transition(ring[i].img,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
+            zfg_generate(cmd,i,3,ring[i].img,ring[i].view,OUT_W-(i==runs[n].reject),OUT_H);
+        }
+        NEED(copies==1,FG_ENGINE);  /* history only, no spare copies of the real frame */
+        NEED(zfg_group_complete(3)==(runs[n].reject==3),FG_CONTENT);
+        checked(g_vk.EndCommandBuffer(cmd));
+        if (runs[n].discard) {
+            zfg_discard_history_update();
+        } else {
+            checked(g_vk.ResetFences(g_dev,1,&fence));
+            VkSubmitInfo si={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&cmd};
+            checked(g_vk.QueueSubmit(queue,1,&si,fence));
+            checked(g_vk.WaitForFences(g_dev,1,&fence,VK_TRUE,3000000000ull));
+            zfg_commit_history_update();
+        }
+        NEED(!zfg_group_complete(3),FG_ENGINE);
+    }
+    for (unsigned i=0;i<3;++i) jsr_img_destroy(&ring[i]);
 }
 
 int main(void) {
@@ -103,6 +163,7 @@ int main(void) {
             else for (int j=0;j<OUT_BYTES;j++)
                 NEED(abs(prior[j]-generated.pixels[j])<=((j&3)==3?0:1),FG_CONTENT);
         }
+        if (!hide_storage) groups();
     }
     free(reference);
     teardown();

@@ -5,6 +5,11 @@ Start with the [phone checks](phone/README.md) or the
 the private Zero 04 candidate. Run a game you already know performs
 consistently. Choose a GPU profile if the NPU is unavailable.
 
+The Neuron+ checks warm up eight times, then verify six midpoints.
+Earlier reports count 13 routine refills of the previous frame at 720p.
+The 1080p checks process bands, so the same counter reads zero.
+Both results are normal.
+
 ## Set up a repeatable scene
 
 1. Try 1280×720 input, 1920×1080 output and 120 Hz. Keep both game and

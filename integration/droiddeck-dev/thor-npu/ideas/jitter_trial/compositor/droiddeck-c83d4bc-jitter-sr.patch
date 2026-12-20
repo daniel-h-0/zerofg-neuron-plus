@@ -301,10 +301,16 @@ index 8820908..1da9f15 100644
      g_generated_settings = g_cur;
      pthread_mutex_unlock(&g_lock);
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_bridge.c b/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
-index c69969d..8a34231 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
-@@ -64,6 +64,8 @@ static struct {
+@@ -1,5 +1,6 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include "framegen_engine.h"
++#include "framegen_zerofg.h"
+ #include "framegen_bridge.h"
+ #include "effects_chain.h"
+ #include "vk_loader.h"
+@@ -64,6 +65,8 @@ static struct {
  
  
  static int g_engine_kind = -1;
@@ -313,7 +319,7 @@ index c69969d..8a34231 100644
  static int g_engine_cache_gen = -1;
  static _Atomic int g_engine_flow_gen = -1;
  static int g_engine_ok;
-@@ -139,9 +141,36 @@ void vkp_framegen_set_pacer(int on) {
+@@ -139,9 +142,36 @@ void vkp_framegen_set_pacer(int on) {
      }
  }
  
@@ -350,7 +356,7 @@ index c69969d..8a34231 100644
      return g_engine_kind == VKP_FG_ENGINE_ZEROFG && pacer_wanted();
  }
  
-@@ -242,7 +271,7 @@ void vkp_framegen_set_lsfg_npu_hud_hold(int on) {
+@@ -242,7 +272,7 @@ void vkp_framegen_set_lsfg_npu_hud_hold(int on) {
  }
 
  int vkp_framegen_lsfg_npu(void) {
@@ -359,7 +365,7 @@ index c69969d..8a34231 100644
  }
 
  void vkp_framegen_set_tuning(float flow_scale, float refresh_hz) {
-@@ -263,8 +292,11 @@ void vkp_framegen_set_ddfg_tuning(int model, int perf_preset) {
+@@ -263,8 +293,11 @@ void vkp_framegen_set_ddfg_tuning(int model, int perf_preset) {
      atomic_store(&g_cfg_dirty, 1);
  }
 
@@ -372,7 +378,7 @@ index c69969d..8a34231 100644
          && atomic_load(&g_failed_cache_gen) == atomic_load(&g_cache_gen)
          && atomic_load(&g_failed_flow_gen) == atomic_load(&g_flow_gen);
  }
-@@ -272,23 +304,24 @@ static int start_failed_for(int kind) {
+@@ -272,23 +305,24 @@ static int start_failed_for(int kind) {
  static void mark_failed(int kind, int cache_gen, int flow_gen) {
      atomic_store(&g_failed_cache_gen, cache_gen);
      atomic_store(&g_failed_flow_gen, flow_gen);
@@ -402,7 +408,7 @@ index c69969d..8a34231 100644
 
  void vkp_framegen_stats(float out[6]) {
      float accepted = 0.0f, src = 0.0f, thermal = -1.0f;
-@@ -344,7 +377,7 @@ static int framegen_count_loss(void) {
+@@ -344,7 +378,7 @@ static int framegen_count_loss(void) {
 
  void vkp_framegen_device_lost(void) {
      if (framegen_count_loss()) {
@@ -411,7 +417,7 @@ index c69969d..8a34231 100644
          int cache_gen = g_engine_ok ? g_engine_cache_gen : atomic_load(&g_cache_gen);
          int flow_gen = atomic_load(&g_engine_flow_gen);
          if (flow_gen < 0) flow_gen = atomic_load(&g_flow_gen);
-@@ -366,6 +399,8 @@ void vkp_framegen_device_lost(void) {
+@@ -366,6 +400,8 @@ void vkp_framegen_device_lost(void) {
      g_ring_fmt = VK_FORMAT_UNDEFINED;
      g_engine_ok = 0;
      g_engine_kind = -1;
@@ -420,7 +426,7 @@ index c69969d..8a34231 100644
      g_engine_cache_gen = -1;
      atomic_store(&g_engine_flow_gen, -1);
      g_built_w = g_built_h = 0;
-@@ -384,6 +419,7 @@ void vkp_framegen_device_lost(void) {
+@@ -384,6 +420,7 @@ void vkp_framegen_device_lost(void) {
  
  static int destroy_ring(void) {
      if (vkp_completion_unknown()) return 0;
@@ -428,7 +434,7 @@ index c69969d..8a34231 100644
      if (!g_ring_n) return 1;
      if (!vkp_framegen_wait_idle()) return 0;
      for (uint32_t i = 0; i < g_ring_n; i++) {
-@@ -442,10 +478,11 @@ static int ensure_ring(uint32_t w, uint32_t h, VkFormat fmt, uint32_t n) {
+@@ -442,10 +479,11 @@ static int ensure_ring(uint32_t w, uint32_t h, VkFormat fmt, uint32_t n) {
  
  
  static int engine_usable(void) {
@@ -442,7 +448,7 @@ index c69969d..8a34231 100644
                    kind == VKP_FG_ENGINE_DDFG ? atomic_load(&g_caps_ddfg_ok) :
                    atomic_load(&g_caps_lsfg_ok);
      return ready && !lost && caps_ok && !start_failed_for(kind);
-@@ -453,7 +490,8 @@ static int engine_usable(void) {
+@@ -453,7 +491,8 @@ static int engine_usable(void) {
  
  int vkp_framegen_format_ok(VkFormat fmt) {
      if (!g_dev_ready || g_dev_lost || format_refused(fmt)) return 0;
@@ -452,7 +458,7 @@ index c69969d..8a34231 100644
      if (kind == VKP_FG_ENGINE_ZEROFG) return fge_format_ok(VKP_FG_ENGINE_ZEROFG, fmt);
      if (fmt == VK_FORMAT_R8G8B8A8_UNORM) return 1;
      return fge_format_ok(kind, fmt);
-@@ -465,29 +503,32 @@ static void refuse_format(VkFormat fmt, int kind, int w, int h, const char *what
+@@ -465,29 +504,32 @@ static void refuse_format(VkFormat fmt, int kind, int w, int h, const char *what
            "it in 8 bits from the next frame", fge_engine_name(kind), what, (int)fmt, w, h);
      if (!destroy_ring()) return;
      fge_stop();
@@ -490,7 +496,7 @@ index c69969d..8a34231 100644
      }
      char *path = NULL;
      int cache_gen, flow_gen;
-@@ -509,7 +550,8 @@ static int ensure_engine(int kind) {
+@@ -509,7 +551,8 @@ static int ensure_engine(int kind) {
          mark_failed(kind, cache_gen, flow_gen);
          return 0;
      }
@@ -500,7 +506,7 @@ index c69969d..8a34231 100644
      atomic_store(&g_engine_flow_gen, flow_gen);
      atomic_store(&g_cfg_dirty, 1);
      g_built_w = g_built_h = 0;
-@@ -554,8 +596,8 @@ static void log_generating(int w, int h, VkFormat fmt) {
+@@ -554,8 +597,8 @@ static void log_generating(int w, int h, VkFormat fmt) {
      char mode[96];
      if (g_generating_logged) return;
      g_generating_logged = 1;
@@ -511,7 +517,7 @@ index c69969d..8a34231 100644
            fmt == VK_FORMAT_R16G16B16A16_SFLOAT ? ", FP16: the HDR picture" : "");
  }
  
-@@ -570,7 +612,10 @@ static int sync_engine_config(int mult) {
+@@ -570,7 +613,10 @@ static int sync_engine_config(int mult) {
      pthread_mutex_unlock(&g_lock);
      const int configured = fge_configure((uint32_t)mult, (uint32_t)atomic_load(&g_target), flow, hz,
                                           atomic_load(&g_model), atomic_load(&g_preset));
@@ -523,7 +529,7 @@ index c69969d..8a34231 100644
      fge_configure_lsfg_npu(atomic_load(&g_lsfg_npu), dsp_dir, params_dir);
      fge_lsfg_npu_set_hud_hold(atomic_load(&g_lsfg_npu) && atomic_load(&g_lsfg_npu_hud_hold));
      free(dsp_dir);
-@@ -585,9 +630,10 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -585,9 +631,10 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
          g_run_pending = 0;
      }
      ++g_run_serial;
@@ -537,7 +543,7 @@ index c69969d..8a34231 100644
      g_planned = 0;
      const int64_t issue = now_ns();
      g_out_gens = 0;
-@@ -605,7 +651,13 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -605,7 +652,13 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
      }
      log_arm_transition(1, kind, mult);
  
@@ -552,7 +558,7 @@ index c69969d..8a34231 100644
      const int size_changed = g_built_w != (uint32_t)w || g_built_h != (uint32_t)h || g_built_fmt != fmt;
      const int flow_changed = g_built_flow_gen != atomic_load(&g_engine_flow_gen);
      if ((!lent || size_changed || flow_changed) && !fge_prepare((uint32_t)w, (uint32_t)h, fmt)) {
-@@ -644,7 +696,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -644,7 +697,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
      const uint64_t planning_sequence = game_frames ? game_frames : g_source_frames;
      uint32_t n_gen = fge_plan(g_ring_n, planning_sequence, g_presented_rate);
      if (n_gen > g_ring_n) n_gen = g_ring_n;
@@ -561,7 +567,7 @@ index c69969d..8a34231 100644
          scene_view = vkp_effects_framegen_image_view(scene, w, h, fmt);
          if (!scene_view) {
              if (vkp_completion_unknown()) return 0;
-@@ -654,7 +706,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -654,7 +707,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
          }
      }
      fge_set_phases(NULL, 0);
@@ -570,7 +576,7 @@ index c69969d..8a34231 100644
          int64_t vsync = 0, period = 0;
          sc_layer_timeline(&vsync, &period);
          int64_t planned[VKP_FG_MAX_GENERATIONS + 1];
-@@ -685,7 +737,14 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -685,7 +738,14 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
      g_planned = n_gen;
      /* On the compute DSP path the frames shown now were asked for a game frame ago: their number is the
       * engine's to say. */
@@ -586,7 +592,7 @@ index c69969d..8a34231 100644
      const uint32_t n_ring = npu ? g_ring_n : n_gen;
  
      VkImageMemoryBarrier bars[1 + VKP_FG_MAX_GENERATIONS];
-@@ -718,7 +777,9 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -718,7 +778,9 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
          VkImage imgs[VKP_FG_MAX_GENERATIONS];
          VkImageView views[VKP_FG_MAX_GENERATIONS];
          for (uint32_t g = 0; g < g_ring_n; g++) { imgs[g] = g_ring[g].img; views[g] = g_ring[g].view; }
@@ -597,7 +603,23 @@ index c69969d..8a34231 100644
          if (n_gen > g_ring_n) n_gen = g_ring_n;
          g_planned = n_gen;
          for (uint32_t g = 0; g < n_gen; g++) gens[g] = g_ring[g].img;
-@@ -753,11 +814,16 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -745,6 +807,15 @@
+                 .image = g_ring[g].img, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+         vk.CmdPipelineBarrier(cmd, generated_stage, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               0, 0, NULL, 0, NULL, nb, bars);
++        if (!npu && kind == VKP_FG_ENGINE_ZEROFG && !zfg_group_complete(n_gen)) {
++            /* The real frame and history update still submit with the original
++             * fence. Neither WSI nor the layer may read a withheld ring slot. */
++            memset(gens, 0, n_gen * sizeof(*gens));
++            memset(g_out_planned, 0, sizeof(g_out_planned));
++            g_planned = 0;
++            vkp_framegen_pacer_abort();
++            return 0;
++        }
+         log_generating(w, h, fmt);
+     }
+     g_out_gens = (int)n_gen;
+@@ -753,11 +824,16 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
  }
  
  int vkp_framegen_queues(void) {
@@ -616,7 +638,7 @@ index c69969d..8a34231 100644
  }
  
  VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
-@@ -778,6 +844,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
+@@ -778,6 +854,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
  
  int vkp_framegen_queue_peek(int make_room, int *w, int *h, int *ngen) {
      if (!g_engine_ok || g_ring_n == 0) return 0;
@@ -624,7 +646,7 @@ index c69969d..8a34231 100644
      uint32_t pw = 0, ph = 0, pn = 0;
      if (!fge_lsfg_npu_queue_peek(make_room, &pw, &ph, &pn)) return 0;
      if (w) *w = (int)pw;
-@@ -790,7 +857,9 @@ int vkp_framegen_queue_out(VkCommandBuffer cmd, VkImage gens[VKP_FG_MAX_GENERATI
+@@ -790,7 +867,9 @@ int vkp_framegen_queue_out(VkCommandBuffer cmd, VkImage gens[VKP_FG_MAX_GENERATI
      VkImageView views[VKP_FG_MAX_GENERATIONS];
      uint32_t rw = 0, rh = 0;
      for (uint32_t g = 0; g < g_ring_n; g++) { gens[g] = g_ring[g].img; views[g] = g_ring[g].view; }
@@ -635,7 +657,7 @@ index c69969d..8a34231 100644
      *w = (int)rw; *h = (int)rh;
      if (g_planned) log_generating(*w, *h, g_ring_fmt);
      return (int)g_planned;
-@@ -818,7 +887,9 @@ int vkp_framegen_queue_out_direct(VkCommandBuffer cmd, const VkImage *dst_images
+@@ -818,7 +897,9 @@ int vkp_framegen_queue_out_direct(VkCommandBuffer cmd, const VkImage *dst_images
              break;
          }
      }
@@ -646,7 +668,7 @@ index c69969d..8a34231 100644
      *w = (int)rw; *h = (int)rh;
      if (g_planned) log_generating(*w, *h, g_ring_fmt != VK_FORMAT_UNDEFINED ? g_ring_fmt : VK_FORMAT_R8G8B8A8_UNORM);
      return (int)g_planned;
-@@ -837,8 +908,8 @@ void vkp_framegen_t2_set_rot(int rot) {
+@@ -837,8 +918,8 @@ void vkp_framegen_t2_set_rot(int rot) {
  int vkp_framegen_t2_supported(int w, int h) {
      g_direct_lent_img = VK_NULL_HANDLE;
      if (!vkp_queue_supported()) return 0;
@@ -657,7 +679,7 @@ index c69969d..8a34231 100644
      if (!armed || !engine_usable() || kind != VKP_FG_ENGINE_LSFG ||
          !atomic_load(&g_lsfg_npu) || w <= 0 || h <= 0)
          return 0;
-@@ -851,8 +922,10 @@ int vkp_framegen_t2_supported(int w, int h) {
+@@ -851,8 +932,10 @@ int vkp_framegen_t2_supported(int w, int h) {
      }
      if (!atomic_exchange(&g_t2_said, 1)) FGLOG("LSFG Native: Tier 2 on (debug.droiddeck.lsfg.tier2=0 turns it off)");
      if (!ensure_engine(kind)) return 0;
@@ -669,7 +691,7 @@ index c69969d..8a34231 100644
      if (g_built_w != (uint32_t)w || g_built_h != (uint32_t)h || g_built_fmt != VK_FORMAT_R8G8B8A8_UNORM ||
          g_built_flow_gen != atomic_load(&g_engine_flow_gen)) {
          if (!fge_prepare((uint32_t)w, (uint32_t)h, VK_FORMAT_R8G8B8A8_UNORM)) {
-@@ -875,7 +948,7 @@ int vkp_framegen_t2_supported(int w, int h) {
+@@ -875,7 +958,7 @@ int vkp_framegen_t2_supported(int w, int h) {
 
  int vkp_framegen_t2_submit(const fge_t2_buf *in, VkFence gpu_fence, int w, int h) {
      if (!in || !g_engine_ok || w <= 0 || h <= 0) return 0;
@@ -678,7 +700,7 @@ index c69969d..8a34231 100644
      const int mult = atomic_load(&g_mult);
      log_arm_transition(1, kind, mult);
      ++g_source_frames;
-@@ -908,16 +981,38 @@ void vkp_framegen_t2_forget_fd(int fd) {
+@@ -908,16 +991,38 @@ void vkp_framegen_t2_forget_fd(int fd) {
  void vkp_framegen_queue_drop(void) {
      g_t2_active = 0;
      g_direct_lent_img = VK_NULL_HANDLE;
@@ -720,7 +742,7 @@ index c69969d..8a34231 100644
      if (g_engine_ok) fge_idle();
  }
  
-@@ -928,6 +1023,11 @@ void vkp_framegen_presented(int generated) {
+@@ -928,6 +1033,11 @@ void vkp_framegen_presented(int generated) {
 
  void vkp_framegen_queue_shown(int generated) {
      if (generated < 0) generated = 0;
@@ -732,6 +754,129 @@ index c69969d..8a34231 100644
      int64_t now = now_ns();
      if (!g_window_start_ns) { g_window_start_ns = now; g_present_accum = 0; g_source_accum = 0; }
      g_present_accum += (uint32_t)generated + 1u;
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
+--- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
++++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
+@@ -51,7 +51,7 @@
+ uint64_t g_history_sequence = 0;
+ bool g_history_recorded_pending = false;
+ uint64_t g_history_recorded_sequence = 0;
+-std::array<bool, 4> g_fallback_outputs{};
++uint32_t g_phases_recorded = 0;
+ VkImage g_current = VK_NULL_HANDLE;
+ VkImageView g_current_view = VK_NULL_HANDLE;
+ uint64_t g_current_sequence = 0;
+@@ -341,39 +341,6 @@
+     g_pair_pending = false;
+ }
+
+-void copy_current_to_output(VkCommandBuffer cmd, VkImage output, uint32_t width, uint32_t height) {
+-    if (!g_current || !output || !g_CmdPipelineBarrier || !g_CmdCopyImage) return;
+-    VkImageMemoryBarrier before{};
+-    before.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+-    before.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+-    before.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+-    before.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+-    before.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+-    before.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-    before.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-    before.image = output;
+-    before.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+-    g_CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                         0, 0, nullptr, 0, nullptr, 1, &before);
+-    VkImageCopy region{};
+-    region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+-    region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+-    region.extent = {width, height, 1};
+-    g_CmdCopyImage(cmd, g_current, VK_IMAGE_LAYOUT_GENERAL,
+-                   output, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+-    VkImageMemoryBarrier after{};
+-    after.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+-    after.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+-    after.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+-    after.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+-    after.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+-    after.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-    after.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-    after.image = output;
+-    after.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+-    g_CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+-                         0, 0, nullptr, 0, nullptr, 1, &after);
+-}
+ }  // namespace
+
+ extern "C" {
+@@ -589,7 +556,7 @@
+                  uint32_t width, uint32_t height, VkFormat format,
+                  uint64_t sequence, uint32_t generations) {
+     g_pair_pending = false;
+-    g_fallback_outputs.fill(false);
++    g_phases_recorded = 0;
+     if (!g_interpolator || g_failed || !source || !g_history ||
+         format != g_format || width != g_width || height != g_height) return;
+     if (sequence > g_history_sequence) {
+@@ -611,7 +578,8 @@
+
+ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
+                   VkImage output, VkImageView output_view, uint32_t width, uint32_t height) {
+-    if (!g_pair_pending || !g_interpolator || !g_history_valid || index >= count || !output || !output_view) return;
++    if (!g_pair_pending || !g_interpolator || !g_history_valid || index != g_phases_recorded ||
++        index >= count || !output || !output_view) return;
+     const float phase = pair_phase(index, count);
+     zerofg::Image previous{};
+     previous.image = g_history; previous.view = g_history_view;
+@@ -637,14 +605,21 @@
+     const zerofg::Status status =
+         g_interpolator->Interpolate(cmd, index, previous, current, phase, result);
+     if (status != zerofg::Status::kSuccess) {
+-        ZFG_ERR("interpolation status %d; copying the real frame as fallback", (int)status);
+-        g_fallback_outputs[index] = true;
+-        copy_current_to_output(cmd, output, width, height);
+-    }
+-    if (index + 1 >= count) {
+-        copy_current_to_history(cmd, g_current, width, height, g_current_sequence);
+-        g_pair_pending = false;
+-    }
++        ZFG_ERR("interpolation status %d at phase %u/%u; showing real frame only", (int)status, index + 1, count);
++        g_pair_count = 0;
++        g_record_stale = true;
++    } else {
++        ++g_phases_recorded;
++        if (index + 1 < count) return;
++    }
++    // Finish once, even on a failed phase. No later phase may try to re-record
++    // the pair and reuse descriptors already referenced by this command buffer.
++    copy_current_to_history(cmd, g_current, g_width, g_height, g_current_sequence);
++    g_pair_pending = false;
++}
++
++int zfg_group_complete(uint32_t expected) {
++    return expected && g_phases_recorded == expected && g_history_recorded_pending;
+ }
+
+ void zfg_commit_history_update(void) {
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
+--- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
++++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
+@@ -31,6 +31,7 @@
+ void zfg_generate(VkCommandBuffer command_buffer, uint32_t index, uint32_t count,
+                   VkImage output, VkImageView output_view,
+                   uint32_t width, uint32_t height);
++int zfg_group_complete(uint32_t expected);
+ void zfg_forget_targets(void);
+ void zfg_commit_history_update(void);
+ void zfg_discard_history_update(void);
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c b/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
+--- a/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
++++ b/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
+@@ -13,6 +13,7 @@
+ void fge_timing_submitted(void) {}
+ void fge_timing_completed(void) {}
+ void fge_timing_aborted(void) {}
++int zfg_group_complete(uint32_t expected) { (void)expected; return 0; }
+ void zfg_discard_history_update(void) {}
+ void zfg_commit_history_update(void) {}
+ int fge_caps_ok(int kind) { (void)kind; return 0; }
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp b/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp
 index 39eba67..b13e024 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp

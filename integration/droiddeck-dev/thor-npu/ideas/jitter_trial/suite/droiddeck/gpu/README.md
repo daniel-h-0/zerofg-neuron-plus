@@ -176,7 +176,7 @@ One numeric JSON line is written on stdout. Example from a no-root Turnip run.
 | 11 | Grid output check failed |
 | 12 | Frame generation unsupported |
 | 13 | Frame generation initialization failed |
-| 14 | Generated image check failed |
+| 14 | ZeroFG midpoint generation or pixel check failed |
 
 ## Grid15 on the bundled Android driver
 
