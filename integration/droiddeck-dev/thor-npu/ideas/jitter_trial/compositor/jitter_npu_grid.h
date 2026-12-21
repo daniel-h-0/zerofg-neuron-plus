@@ -148,17 +148,8 @@ static void jsr_pair_budget_locked(int receipt, uint64_t ticket) {
     }
 }
 
-static void jsr_write_receipt(void) {
-    int fd = open(JSR_SHM_DEFAULT, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd >= 0) {
-        ssize_t n = pwrite(fd, &g_jsr_receipt, sizeof(g_jsr_receipt), sizeof(struct jitter_shm_state));
-        (void)n;
-        close(fd);
-    }
-}
-
 uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display) {
-    if (!g_npu_paired || !cmd || cmd != g_npu_command) return 0;
+    if (g_jsr_submit.provisional || !g_npu_paired || !cmd || cmd != g_npu_command) return 0;
     g_npu_command = VK_NULL_HANDLE;
     *display = g_npu_delay.display.source;
     uint64_t ticket = g_npu_recorded;
@@ -182,9 +173,7 @@ uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display) {
             g_early_fold_logged = 1;
             droiddeck_log("effects", "ZeroSR early_fold active for paired submissions");
         }
-        if (receipt) {
-            jsr_write_receipt();
-        }
+        if (receipt) jsr_write_ack(g_jsr_receipt, g_jsr_receipt_active, 0);
     }
     return ticket;
 }
@@ -537,11 +526,16 @@ void vkp_effects_input_begin(VkCommandBuffer cmd, int generating) {
     if (g_jsr_submit.provisional) jsr_discard_recording();
     jsr_submit_begin(cmd);
     if (g_npu_command) {
+        /* An early fold may already have written color or motion, even
+         * when the resolve tail was abandoned. The presenter retires it.
+         * Restart from the next source without sampling those writes. */
         jsr_npu_discontinuity();
         g_jsr_reset_pending = 1;
     }
     g_npu_direct = cmd;
     g_npu_direct_fg = generating;
+    /* A null begin still records SR, without owning a direct receipt. */
+    g_jsr_submit.unbound = !cmd;
 }
 
 void vkp_effects_input_complete(VkCommandBuffer cmd) {
@@ -616,7 +610,7 @@ static int jsr_fold_current(VkCommandBuffer tail, struct jsr_sample draw, int wr
     pthread_mutex_lock(&g_npu_mu);
     jsr_pair_budget_locked(receipt, draw.source);
     pthread_mutex_unlock(&g_npu_mu);
-    if (receipt) jsr_write_receipt();
+    if (receipt) jsr_write_ack(g_jsr_receipt, g_jsr_receipt_active, 0);
     if (g_jsr_cfg.async_source && g_async.alive)
         return jsr_source_schedule(tail, ready, draw, wr, deadline);
     const uint64_t now = jsr_now_ns();

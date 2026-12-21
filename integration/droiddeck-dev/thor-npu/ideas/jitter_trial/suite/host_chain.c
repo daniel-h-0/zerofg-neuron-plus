@@ -30,6 +30,7 @@ static struct zsr_npu_client *feature_client(uint32_t, uint32_t, uint32_t, uint3
 #include "../npu_sr/grid_q8.h"
 struct vk_api g_vk;
 static int fg_mode = FGE_FG_OFF;
+static int unbound_input;
 static int can_pair = 1;
 static VkQueue queue;
 static VkCommandBuffer single;
@@ -85,12 +86,17 @@ int vkp_pass_wait_source(VkCommandBuffer cmd, VkSemaphore sem, uint64_t value, u
     /* draw() retires each tail before recording the next one. */
     return zero_fold_wait(&split,cmd,sem,value,value,reader);
 }
+/* Change the ledger after submission but before the presenter or
+ * current-source fold acknowledges it. */
+static void (*before_submitted)(void);
+
 VkFence vkp_pass_fold_now(VkCommandBuffer cmd, void (*motion)(VkCommandBuffer)) {
     int submitted=0;
     assert(cmd==split.tail && split.first==single);
     OK(zero_fold_kick(g_dev,queue,fold_pool,&fold_slot,&split,&submitted,motion));
     /* Freeze the simulated clock while software Vulkan runs the prefix. */
     OK(vkWaitForFences(g_dev,1,&split.ready,VK_TRUE,1000000000ull));
+    if (before_submitted) before_submitted();
     return split.ready;
 }
 VkCommandBuffer vkp_pass_fold(VkCommandBuffer cmd) {
@@ -154,7 +160,7 @@ static void record(VkCommandBuffer cmd, int w, int h, int ow, int oh, int value,
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
             VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,1,&prior,0,NULL,0,NULL);
     }
-    vkp_effects_input_begin(cmd,fg_mode != FGE_FG_OFF);
+    vkp_effects_input_begin(unbound_input ? VK_NULL_HANDLE : cmd,fg_mode != FGE_FG_OFF);
     barrier(cmd,scene.img,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
             VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,0,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT);
     const float v = (float)value / 255.f;
@@ -203,9 +209,6 @@ static const uint8_t *read_fold(uint64_t ticket) {
     }
     return bytes;
 }
-
-/* Runs between a successful queue submission and the presenter's call. */
-static void (*before_submitted)(void);
 
 static int draw(int w, int h, int ow, int oh, int value, int expected_grid) {
     assert(!split.first);
@@ -776,12 +779,11 @@ static long ledger_size(const char *path) {
 
 /* Checked through the producer's own predicate for its last present. */
 static unsigned receipts_written, receipts_withheld;
-static int receipt_written(void) {
+static unsigned receipt_period(void) {
     const long size = ledger_size(JSR_SHM_DEFAULT);
     assert(size == (long)sizeof(struct jitter_shm_state) ||
            size == (long)(sizeof(struct jitter_shm_state) + sizeof(struct jitter_queue_ack)));
-    if (size == (long)sizeof(struct jitter_shm_state)) { ++receipts_withheld; return 0; }
-    ++receipts_written;
+    if (size == (long)sizeof(struct jitter_shm_state)) return 0;
     struct jitter_queue_ack got;
     FILE *file = fopen(JSR_SHM_DEFAULT,"rb");
     assert(file && !fseek(file,sizeof(struct jitter_shm_state),SEEK_SET) &&
@@ -789,7 +791,15 @@ static int receipt_written(void) {
     const uint64_t head = requested.head_frame_idx;
     const struct jitter_queue_ack want = {requested.slots[head % JITTER_SHM_RING].timestamp_ns, head,
         requested.game_pid, requested.seq_begin, 0, requested.seq_end};
-    assert(jitter_queue_state(want,got) == 1 && got.interval_us == 16667);
+    assert(jitter_queue_state(want,got) == 1);
+    return got.interval_us;
+}
+
+static int receipt_written(void) {
+    const unsigned period = receipt_period();
+    if (!period) { ++receipts_withheld; return 0; }
+    assert(period == 16667);
+    ++receipts_written;
     return 1;
 }
 
@@ -941,6 +951,57 @@ static void test_abandoned_fold(void) {
     puts("PASS discarded direct NPU fold");
 }
 
+/* Tier 2 begins without a direct command. SR must still track the
+ * recording, but this route cannot acknowledge the producer. */
+static void test_unbound_input(int grid_supported) {
+    fg_mode=FGE_FG_UI;
+    unbound_input=1;
+    settings("lite","temporal=1\nshm=" JSR_SHM_DEFAULT);
+    request_at(JSR_SHM_DEFAULT,20,320,180);
+    assert(abs(draw(320,180,427,240,24,grid_supported)-24)<=1 && !receipt_written());
+    request_at(JSR_SHM_DEFAULT,21,320,180);
+    record(single,320,180,427,240,207,grid_supported,VK_NULL_HANDLE,0);
+    assert(abs(draw(320,180,427,240,207,grid_supported)-207)<=1 && !receipt_written());
+    assert(g_jsr_history.count==2 && !g_jsr_submit.provisional);
+    unbound_input=0;
+    fg_mode=FGE_FG_OFF;
+    puts("PASS discarded unbound input");
+}
+
+static void test_abandoned_pair(void) {
+    fg_mode=FGE_FG_NEURON;
+    can_pair=0;
+    settings("npu","temporal=1\nearly_fold=1");
+    phase_at(1,960,540);
+    assert(abs(draw(960,540,1920,1080,24,0)-24)<=1);
+    phase_at(2,960,540);
+    record(single,960,540,1920,1080,207,0,VK_NULL_HANDLE,0);
+    assert(!g_npu_command && !split.first); /* still negotiating */
+    assert(abs(draw(960,540,1920,1080,207,0)-207)<=1 && g_jsr_history.count==2);
+
+    /* Drop the very first input, so every missing layout transition is
+     * visible to validation. A current-source prefix has already run. */
+    can_pair=1;
+    const char *modes[]={"early_fold=0","early_fold=1","early_fold=1\nsame_source=1"};
+    for (int i=0;i<3;i++) {
+        jsr_hist_destroy();
+        settings("npu",modes[i]);
+        phase_at(10+i,960,540);
+        record(single,960,540,1920,1080,207,0,VK_NULL_HANDLE,0);
+        assert(g_npu_command && !!split.tail==(i>0) && !!split.sent==(i==2));
+        uint64_t display=0;
+        assert(!jsr_pair_claim(g_npu_command,&display) && !display && g_npu_command);
+        if (split.sent) assert(vkp_framegen_wait_idle());
+        if (split.tail) OK(vkResetCommandBuffer(split.tail,0));
+        split=(struct zero_fold_pass){0};
+        assert(abs(draw(960,540,1920,1080,207,0)-207)<=1);
+        assert(!g_jsr_submit.provisional && g_jsr_history.count==1);
+        assert(abs(draw(960,540,1920,1080,207,0)-207)<=1);
+    }
+    fg_mode=FGE_FG_OFF;
+    puts("PASS discarded paired inputs");
+}
+
 static void test_submit_receipt(int grid_supported) {
     fg_mode = FGE_FG_OFF;
     settings("off","shm=" JSR_SHM_DEFAULT);
@@ -1051,20 +1112,31 @@ static void test_submit_receipt(int grid_supported) {
         before_submitted = none_offered;
         draw(960,540,1920,1080,40,0);
         before_submitted = NULL;
-        if (ledger_size(JSR_SHM_DEFAULT) == (long)sizeof(struct jitter_shm_state)) continue;
-        struct jitter_queue_ack got;
-        FILE *file = fopen(JSR_SHM_DEFAULT,"rb");
-        assert(file && !fseek(file,sizeof(struct jitter_shm_state),SEEK_SET) &&
-               fread(&got,1,sizeof(got),file)==sizeof(got) && !fclose(file));
-        const uint64_t head = requested.head_frame_idx;
-        const struct jitter_queue_ack want = {requested.slots[head % JITTER_SHM_RING].timestamp_ns, head,
-            requested.game_pid, requested.seq_begin, 0, requested.seq_end};
+        const unsigned period=receipt_period();
+        if (!period) continue;
         /* The paired budget starts at 20.833 ms for a new process, then adapts. */
-        assert(jitter_queue_state(want,got) == 1 && (paired || got.interval_us == 20833));
+        assert(paired || period==20833);
         ++paired;
     }
     assert(paired);
     printf("PASS paired receipts unchanged=%u\n",paired);
+
+    /* Both paired paths may wait long enough for the producer to change
+     * or expire. A request inactive from the outset is still legitimate. */
+    void (*changes[])(void)={supersede,other_process,expire,deactivate,NULL,NULL};
+    for (int same=0;same<2;same++) {
+        settings("npu",same ? "shm=" JSR_SHM_DEFAULT "\nearly_fold=1\nsame_source=1"
+                           : "shm=" JSR_SHM_DEFAULT "\nearly_fold=0");
+        for (int i=0;i<6;i++) {
+            request_at(JSR_SHM_DEFAULT,800+10*same+i,960,540);
+            if (i==5) deactivate();
+            before_submitted=changes[i];
+            draw(960,540,1920,1080,40,0);
+            before_submitted=NULL;
+            assert(!!receipt_period()==!changes[i]);
+        }
+    }
+    puts("PASS paired receipt recheck");
     fg_mode = FGE_FG_OFF;
     settings("off","temporal=0");
     draw(128,80,192,120,75,0);
@@ -1180,6 +1252,8 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     test_abandoned_input("lite",320,180,427,240,grid_supported);
     test_abandoned_input("full",320,180,480,270,grid_supported);
     test_abandoned_fold();
+    test_unbound_input(grid_supported);
+    test_abandoned_pair();
     if (grid_supported) {
         test_visible_phase();
         const int parallel=timeline && !JSR_DIRECT_R8;

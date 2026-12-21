@@ -206,15 +206,17 @@ as lavapipe. Pass `-I` for a separate header directory. The test creates
 devices with and without extended formats, renders through the real
 effects chain and changes resolution and backend in one session. It
 uses controlled corrections and a simulated source clock to verify
-pixels on matches, stale results and missed frames. For Grid Lite,
-Grid Full and direct NPU input, it discards recordings before submission
-and checks retries, skipped sources and receipts. For continuous HTP it
-checks every folded luma byte and publishes synthetic packed features.
-The Vulkan decoder must match an independent evaluation
-of the 216 original coefficients at 289 locations per geometry, including
-all four corners. The six geometries include portrait, near-unity,
-one-axis and 75% inputs. This test runs without a DSP and does not
-measure frame time.
+pixels on matches, stale results and missed frames. It drops recorded
+Grid and NPU inputs and checks retries, skipped sources and receipts.
+Cases include a missing presenter handle, a negotiating worker and
+a submitted NPU fold with a discarded resolve. Paired receipts must
+still match the request when sent, even if jitter was inactive.
+For continuous HTP, the test checks every folded luma byte and
+publishes synthetic packed features. The Vulkan decoder must match
+an independent evaluation of the 216 original coefficients at 289
+locations per geometry, including all four corners. The six geometries
+include portrait, near-unity, one-axis and 75% inputs. This test runs
+without a DSP and does not measure frame time.
 
 Earlier measurements from the original jitter trial explain the choice of
 profiles. At 720p the light resolve took 1.02–1.42 ms, Grid Lite 4.11–4.49

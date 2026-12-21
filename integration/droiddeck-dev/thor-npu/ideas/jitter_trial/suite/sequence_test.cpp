@@ -338,6 +338,14 @@ int main() {
     }
     a = {t, 40, 52, 82, 16667, 82};
     assert(jsr_submit_current(&r, a, t + 20000000));
+    assert(!jsr_ack_current(&r, a, t + 20000000, 0));
+    jitter_shm_state inactive = r;
+    inactive.flags = 0;
+    assert(jsr_ack_current(&inactive, a, t + 20000000, 0));
+    inactive.head_frame_idx = 41;
+    inactive.slots[41%8].frame_idx = 41;
+    inactive.slots[41%8].timestamp_ns = t + 1000;
+    assert(!jsr_ack_current(&inactive, a, t + 20000000, 0));
     for (int i=0; i<12; ++i) {
         jitter_shm_state v = r;
         jitter_queue_ack c = a;

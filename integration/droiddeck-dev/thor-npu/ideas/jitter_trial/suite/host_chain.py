@@ -55,14 +55,17 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None):
                for i in range(4)):
             raise ValueError("missing visible phase coverage")
         if (result.stdout.count("PASS discarded input ") != 4 or
-                result.stdout.count("PASS discarded direct NPU fold") != 2):
+                result.stdout.count("PASS discarded direct NPU fold") != 2 or
+                result.stdout.count("PASS discarded unbound input") != 2 or
+                result.stdout.count("PASS discarded paired inputs") != 2):
             raise ValueError("missing abandoned input coverage")
         if result.stdout.count("PASS packed current and ") != 3:
             raise ValueError("missing same-source packed feature coverage")
         if direct_r8 and result.stdout.count("PASS direct cells ") != 2:
             raise ValueError("missing direct R8 coverage")
         if (not re.search(r'^PASS submission receipts written=[1-9]\d* withheld=[1-9]\d*$', result.stdout, re.M) or
-                result.stdout.count("PASS paired receipts unchanged=") != 2):
+                result.stdout.count("PASS paired receipts unchanged=") != 2 or
+                result.stdout.count("PASS paired receipt recheck") != 2):
             raise ValueError("missing submission receipt coverage")
         if not re.search(r'^PASS adaptive Lite receipts armed=[1-9]\d*$', result.stdout, re.M):
             raise ValueError("missing adaptive Lite receipt coverage")

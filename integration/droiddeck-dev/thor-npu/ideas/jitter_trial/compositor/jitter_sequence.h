@@ -216,15 +216,22 @@ static inline int jsr_submit_offer(const struct jitter_shm_state *s, int step, u
     return 1;
 }
 
-/* Recheck the ledger just before writing an offered receipt. A newer,
- * older, inactive or foreign record leaves the producer to its deadline. */
+/* A paired fold may legitimately start with no active jitter. Its
+ * receipt still needs the same phase state, process, frame and sequence. */
+static inline int jsr_ack_current(const struct jitter_shm_state *s, struct jitter_queue_ack a,
+                                  uint64_t now, int active) {
+    return s->magic == JITTER_SHM_MAGIC && s->version == JITTER_SHM_VERSION &&
+           !!(s->flags & JITTER_SHM_FLAG_ACTIVE) == !!active &&
+           s->head_frame_idx == a.frame && a.seq && !(a.seq & 1u) &&
+           s->seq_begin == a.seq && s->seq_end == a.seq && a.seq_end == a.seq &&
+           s->game_pid == a.game_pid && jitter_queue_request(s, active, a.frame, now) &&
+           s->slots[a.frame % JITTER_SHM_RING].timestamp_ns == a.timestamp_ns;
+}
+
+/* Direct SR requires an active temporal source. */
 static inline int jsr_submit_current(const struct jitter_shm_state *s, struct jitter_queue_ack a,
                                      uint64_t now) {
-    return s->magic == JITTER_SHM_MAGIC && s->version == JITTER_SHM_VERSION &&
-           (s->flags & JITTER_SHM_FLAG_ACTIVE) && a.seq && !(a.seq & 1u) &&
-           s->seq_begin == a.seq && s->seq_end == a.seq && a.seq_end == a.seq &&
-           s->game_pid == a.game_pid && jitter_queue_request(s, 1, a.frame, now) &&
-           s->slots[a.frame % JITTER_SHM_RING].timestamp_ns == a.timestamp_ns;
+    return jsr_ack_current(s, a, now, 1);
 }
 
 /* One atomic sample. Pack the observation clock and elapsed microseconds

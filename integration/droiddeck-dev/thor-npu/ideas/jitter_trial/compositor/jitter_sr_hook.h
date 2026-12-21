@@ -502,9 +502,9 @@ static void jsr_probe_destroy(void) {
  * when the recording that carries the new source is submitted. The paired
  * route keeps g_jsr_receipt and its budget. Each recording starts empty. */
 static struct jsr_submission {
-    VkCommandBuffer command;
+    VkCommandBuffer command, provisional;
     struct jitter_queue_ack receipt;
-    int eligible, armed, provisional;
+    int eligible, armed, unbound;
 } g_jsr_submit;
 
 static uint64_t g_jsr_feedback_sample, g_jsr_feedback_since;
@@ -538,20 +538,32 @@ static void jsr_submit_record(VkCommandBuffer cmd, const struct jitter_shm_state
         g_jsr_submit.receipt = a;
 }
 
-/* The presenter calls this after a successful queue submission. Recheck
- * the ledger through the descriptor used for the write. Anything else is
- * fail-open: the producer keeps its own deadline. */
+static void jsr_write_ack(struct jitter_queue_ack a, int active, int feedback);
+
+/* Only a successful submission can acknowledge a direct input. */
 void vkp_effects_input_submitted(VkCommandBuffer cmd) {
+    /* A declined pair can submit the tail directly. Like an unbound
+     * presenter it commits history without a direct producer receipt. */
+    if (cmd && cmd != g_jsr_submit.command && cmd == g_jsr_submit.provisional) {
+        jsr_submit_begin(VK_NULL_HANDLE);
+        return;
+    }
     if (!cmd || cmd != g_jsr_submit.command) return;
     struct jitter_queue_ack a = g_jsr_submit.receipt;
     const int feedback = g_jsr_submit.armed;
     if (!feedback) g_jsr_feedback_pid = 0;
     jsr_submit_begin(VK_NULL_HANDLE);
+    jsr_write_ack(a, 1, feedback);
+}
+
+/* Recheck the request through the descriptor used for the write.
+ * The producer keeps its own deadline on mismatch or I/O failure. */
+static void jsr_write_ack(struct jitter_queue_ack a, int active, int feedback) {
     if (!a.seq) return;
     int fd = open(JSR_SHM_DEFAULT, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return;
     struct jitter_shm_state s;
-    if (pread(fd, &s, sizeof(s), 0) == (ssize_t)sizeof(s) && jsr_submit_current(&s, a, jsr_now_ns())) {
+    if (pread(fd, &s, sizeof(s), 0) == (ssize_t)sizeof(s) && jsr_ack_current(&s, a, jsr_now_ns(), active)) {
         if (feedback && (s.flags & JITTER_SHM_FLAG_FEEDBACK)) {
             uint64_t now = jsr_now_ns();
             if (g_jsr_feedback_pid != a.game_pid) {
@@ -567,6 +579,7 @@ void vkp_effects_input_submitted(VkCommandBuffer cmd) {
     close(fd);
 }
 
+static int g_jsr_receipt_active;
 static struct jitter_queue_ack g_jsr_receipt;
 #include "jitter_npu_grid.h"
 
@@ -807,7 +820,7 @@ static struct jsr_checkpoint {
 } g_jsr_previous;
 
 static void jsr_track_recording(VkCommandBuffer cmd) {
-    if (!cmd || cmd != g_jsr_submit.command || g_jsr_submit.provisional) return;
+    if (!cmd || g_jsr_submit.provisional || (!g_jsr_submit.unbound && cmd != g_jsr_submit.command)) return;
     const int next = (g_jsr_head + 1) % g_jsr_slots;
     g_jsr_previous = (struct jsr_checkpoint){
         .history=g_jsr_history, .identity=g_jsr_identity, .scene=g_jsr_last_scene,
@@ -820,11 +833,11 @@ static void jsr_track_recording(VkCommandBuffer cmd) {
         .motion_valid=g_motion_history.valid, .motion_bank=g_motion_history.bank,
         .cam_lo=g_motion_history.cam_lo, .cam_hi=g_motion_history.cam_hi,
     };
-    g_jsr_submit.provisional = 1;
+    g_jsr_submit.provisional = cmd;
 }
 
-/* Only a matching queue submission commits the recording. If another
- * input begins first, the old ring and residual are still on the GPU. */
+/* Only a matching queue submission commits the resolve. A missing
+ * tail after an early fold also forces a restart at input begin. */
 static void jsr_discard_recording(void) {
     g_jsr_history = g_jsr_previous.history;
     g_jsr_identity = g_jsr_previous.identity;
@@ -1650,12 +1663,11 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         jsr_npu_discontinuity();
         g_jsr_reset_pending = 0;
     }
-    /* Unsupported FG canvases use a direct SR submission. On a supported
-     * canvas, paired HTP may submit a prefix before recording the tail.
-     * Leave that lifetime to its own tickets, even while FG is opening. */
+    /* Unsupported FG canvases keep direct SR. A negotiating worker
+     * still uses paired receipts, even before it can accept a fold. */
     const int neuron = g_jsr_cfg.grid_mode == JSR_GRID_NPU && fge_neuron_conf_mode() == FGE_FG_NEURON;
     const int real_only = neuron && cmd && cmd == g_npu_direct && !fge_neuron_accepts_size(cw, ch);
-    if (!neuron || real_only) jsr_track_recording(cmd);
+    jsr_track_recording(cmd);
     uint64_t fidx = 0;
     uint32_t pid = 0, game_pid = 0, applied_draws = 0;
     float jx = 0.0f, jy = 0.0f;
@@ -1869,6 +1881,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
             !strcmp(g_jsr_cfg.shm_path, JSR_SHM_DEFAULT) &&
             jitter_queue_request(&shm, shm_active, fidx, jsr_now_ns())) {
             uint64_t head = shm.head_frame_idx;
+            g_jsr_receipt_active = shm_active;
             g_jsr_receipt = (struct jitter_queue_ack){
                 shm.slots[head % JITTER_SHM_RING].timestamp_ns, head, shm.game_pid, shm.seq_begin, 0, shm.seq_end};
             /* Preserve the producer index independently of the lock bit.
@@ -1876,6 +1889,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
             draw.frame = head;
         }
         gside = jsr_npu_step(recording, g_jsr_head, scene_w, scene_h, cw, ch, is_new, g_jsr_cfg.npu_sync, real_only, &draw);
+        if (cmd == g_jsr_submit.provisional) g_jsr_submit.provisional = *recording;
         cmd = *recording;
         if (gside > 0 && !g_async_draw) g_jsr_frames_grid++;
         /* Keep set 0 valid on a direct resolve even when HTP never uploads

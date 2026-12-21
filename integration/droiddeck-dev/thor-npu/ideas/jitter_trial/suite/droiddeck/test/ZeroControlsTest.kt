@@ -465,7 +465,47 @@ class ZeroControlsTest {
             assertEquals(ZeroSettings.disabled.encode().compositor, config.readText())
         }
         storage.publish(paired)
-        assertEquals(paired.encode().compositor, config.readText())
+        val epoch = detectorEpoch(layer)
+        assertTrue(epoch > 0)
+        assertEquals(paired.encode(epoch).compositor, config.readText())
+        assertEquals(paired.encode(epoch).layer, layer.readText())
+    }
+
+    private fun detectorEpoch(layer: java.io.File): Int =
+        layer.readLines().single { it.startsWith("taa_epoch=") }.substringAfter('=').toInt()
+
+    @Test fun focusKeepsTheDetectorSessionAndRearmingReplacesIt() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val storage = ZeroStorage(app)
+        val layer = storage.directory.resolve("jitter-trial.conf")
+        val config = storage.directory.resolve("compositor.conf")
+        val skip = storage.directory.resolve("auto-skip.state")
+        val selected = ZeroPreset.PAIRED_60.settings()
+
+        fun publish(settings: ZeroSettings, paused: Boolean = false): Int {
+            ZeroStorage(app).publish(settings, paused)
+            val epoch = detectorEpoch(layer)
+            val expected = ZeroFocus.files(settings, paused, epoch)
+            assertEquals(expected.layer, layer.readText())
+            assertEquals(expected.compositor, config.readText())
+            return epoch
+        }
+
+        val first = publish(selected)
+        assertTrue(first > 0)
+        val verdict = "skip_pid=123@$first\n"
+        skip.writeText(verdict)
+        assertEquals(first, publish(selected, paused = true))
+        assertEquals(first, publish(selected))
+        assertEquals(verdict, skip.readText())
+
+        storage.parkPreviousCompositor()
+        val next = publish(selected)
+        assertTrue(next > 0 && next != first)
+        assertEquals(0, publish(ZeroSettings.disabled))
+        assertFalse(skip.exists())
+        val rearmed = publish(selected)
+        assertTrue(rearmed > 0 && rearmed != next)
     }
 
     @Test fun fitRequiresNeuronAndSurvivesAnEngineChange() {

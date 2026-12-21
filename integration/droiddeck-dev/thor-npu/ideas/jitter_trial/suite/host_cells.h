@@ -67,10 +67,11 @@ static void enqueue(struct held_frame *frame, int w, int h, int value, int used,
     OK(vkResetEvent(g_dev,frame->gate));
     record(frame->command,w,h,CELL_WIDTH,CELL_HEIGHT,value,used,
            frame->gate,(VkDeviceSize)slot*CELL_BYTES);
-    frame->ticket = jsr_pair_claim(frame->command,&frame->display);
     VkSubmitInfo si = {.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,
         .commandBufferCount=1,.pCommandBuffers=&frame->command};
     OK(vkQueueSubmit(queue,1,&si,frame->fence));
+    vkp_effects_input_submitted(frame->command);
+    frame->ticket = jsr_pair_claim(frame->command,&frame->display);
 }
 
 static void retire(struct held_frame *frame) {
