@@ -80,7 +80,7 @@ vec3 box_lowpass(sampler2D tex, highp vec2 pt, highp vec2 inv_in) {
                   textureLod(tex, (pt + 1.0) * inv_in, 0.0).rgb);
 }
 
-vec3 sample_catmull5_out(sampler2D tex, highp vec2 p_out, highp vec2 inv_out) {
+vec3 sample_catmull5_out(sampler2D tex, highp vec2 p_out, highp vec2 inv_out, float soft_w) {
     highp vec2 pos = p_out + 0.5;
     highp vec2 tc1 = floor(pos - 0.5) + 0.5;
     vec2 f = vec2(pos - tc1);
@@ -113,17 +113,19 @@ vec3 sample_catmull5_out(sampler2D tex, highp vec2 p_out, highp vec2 inv_out) {
     vec3 sum = (c0 * s0 + c1 * s1 + c2 * s2 + c3 * s3 + c4 * s4) / max(s0 + s1 + s2 + s3 + s4, 1e-4);
     vec3 mn = min(c2, min(min(c0, c1), min(c3, c4)));
     vec3 mx = max(c2, max(max(c0, c1), max(c3, c4)));
-    return clamp(sum, mn, mx);
+    vec3 cr = clamp(sum, mn, mx);
+    return mix(cr, c2, 0.65 * soft_w);
 }
 
-void compute_cur_ycocg_box(highp ivec2 op, highp ivec2 out_max,
-                           out vec3 lo, out vec3 hi, out float iso) {
+void compute_cur_ycocg_stats(highp ivec2 op, highp ivec2 out_max, highp ivec2 st,
+                             out vec3 n_min, out vec3 n_max, out vec3 nm, out vec3 ns, out float iso) {
     vec3 n_sum = vec3(0.0), n_sq = vec3(0.0);
-    vec3 n_min = vec3(10.0), n_max = vec3(-10.0);
+    n_min = vec3(10.0);
+    n_max = vec3(-10.0);
     vec3 cC = vec3(0.0), cN = vec3(0.0), cS = vec3(0.0), cW = vec3(0.0), cE = vec3(0.0);
     for (int dy = -1; dy <= 1; dy++) {
         for (int dx = -1; dx <= 1; dx++) {
-            vec3 v = texelFetch(u_cur, clamp(op + ivec2(dx, dy), ivec2(0), out_max), 0).rgb;
+            vec3 v = texelFetch(u_cur, clamp(op + ivec2(dx, dy) * st, ivec2(0), out_max), 0).rgb;
             if (dx == 0 && dy == 0) cC = v;
             else if (dx == 0 && dy == -1) cN = v;
             else if (dx == 0 && dy == 1) cS = v;
@@ -136,10 +138,8 @@ void compute_cur_ycocg_box(highp ivec2 op, highp ivec2 out_max,
             n_max = max(n_max, vc);
         }
     }
-    vec3 nm = n_sum * (1.0 / 9.0);
-    vec3 ns = sqrt(max(n_sq * (1.0 / 9.0) - nm * nm, vec3(0.0)));
-    lo = max(n_min, nm - 1.35 * ns);
-    hi = min(n_max, nm + 1.35 * ns);
+    nm = n_sum * (1.0 / 9.0);
+    ns = sqrt(max(n_sq * (1.0 / 9.0) - nm * nm, vec3(0.0)));
     iso = min(max3(abs(cC - 0.5 * (cW + cE))), max3(abs(cC - 0.5 * (cN + cS))));
 }
 
@@ -185,6 +185,8 @@ void main() {
         : textureLod(u_flow, (fl_coord + 0.5) / max(pc.flow_size, one2), 0.0).xy;
     float speed = length(v);
 
+    highp ivec2 st = max(ivec2(round(pc.out_size * inv_in)), ivec2(1));
+
     // AT-REST FAST PATH: 75-85% of pixels (rocks, roads, buildings) exit immediately
     // after 3 cached fetches, keeping true 4-phase Jitter-SR 100% razor sharp.
     if (g_cam < 0.05 && speed < 0.08) {
@@ -192,7 +194,7 @@ void main() {
         float inst_flick = max3(abs(cur - prev));
         float luma_scale = mix(0.65, 1.35, clamp(m0.a, 0.0, 1.0));
         float mo_lo = float(pc.gates.y) * luma_scale;
-        if (inst_flick < 0.012 && m0.r < mo_lo * 0.5) {
+        if (inst_flick < 0.008 && m0.r < mo_lo * 0.4) {
             outColor = vec4(cur, 1.0);
             return;
         }
@@ -204,21 +206,28 @@ void main() {
         float mo_hi = max(float(pc.gates.z) * luma_scale, mo_lo + 0.005);
         float w_move = smoothstep(mo_lo, mo_hi, d_same);
 
+        vec3 n_min, n_max, nm, ns;
+        float iso;
+        compute_cur_ycocg_stats(op, out_max, st, n_min, n_max, nm, ns, iso);
+        float w_fol = smoothstep(0.015, 0.055, iso);
+
         highp vec2 cf = vec2(c0);
         vec3 b0 = box_lowpass(u_h0, cf, inv_in);
-        vec3 b1 = box_lowpass(u_h1, cf, inv_in);
-        float w_t = 1.0 - smoothstep(0.045, 0.115, max3(abs(b0 - b1)));
+        vec3 b1 = box_lowpass(u_h1, cf + pc.dj, inv_in);
+        float d_lp = max3(abs(b0 - b1));
+        float lp_hi = mix(0.14, 0.28, w_fol);
+        float w_t = 1.0 - smoothstep(0.055, lp_hi, d_lp);
         if (w_t < 0.01) {
             outColor = vec4(cur, 1.0);
             return;
         }
 
-        vec3 lo, hi;
-        float iso;
-        compute_cur_ycocg_box(op, out_max, lo, hi, iso);
+        float gam = 1.5 + 1.5 * max(w_move * w_t, w_fol);
+        vec3 lo = max(n_min, nm - gam * ns);
+        vec3 hi = min(n_max, nm + gam * ns);
         vec3 pr_c = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(prev), lo, hi)), 0.0, 1.0);
-        float w_shim = smoothstep(0.014, 0.045, inst_flick) * w_t;
-        float a_eff = 0.80 * max(w_move * w_t, 0.75 * w_shim);
+        float w_shim = smoothstep(0.008, 0.028, inst_flick) * w_t;
+        float a_eff = 0.93 * max(w_move * w_t, 0.92 * w_shim);
         vec3 blended = clamp(karis_inv(mix(karis_fwd(cur), karis_fwd(pr_c), a_eff)), 0.0, 1.0);
         outColor = vec4(blended, 1.0);
         return;
@@ -231,14 +240,22 @@ void main() {
         return;
     }
 
+    vec3 n_min, n_max, nm, ns;
+    float iso;
+    compute_cur_ycocg_stats(op, out_max, st, n_min, n_max, nm, ns, iso);
+    float w_fol = smoothstep(0.02, 0.07, iso);
+
     // Low-pass parallax, disocclusion, and scene-cut guard along the flow vector.
     highp vec2 cf = vec2(c0);
     vec3 b0 = box_lowpass(u_h0, cf, inv_in);
     vec3 b1 = box_lowpass(u_h1, cf + v + pc.dj, inv_in);
     float d_par = max3(abs(b0 - b1));
-    float w_par = 1.0 - smoothstep(0.045, 0.13, d_par);
+    float par_hi = mix(0.13, 0.22, w_fol);
+    float w_par = 1.0 - smoothstep(0.045, par_hi, d_par);
     if (occ_edge) {
-        w_par *= 1.0 - smoothstep(0.03, 0.08, d_par);
+        float occ_lo = mix(0.03, 0.05, w_fol * (1.0 - smoothstep(15.0, 35.0, speed)));
+        float occ_hi = mix(0.08, 0.15, w_fol * (1.0 - smoothstep(15.0, 35.0, speed)));
+        w_par *= 1.0 - smoothstep(occ_lo, occ_hi, d_par);
     }
     if (w_par < 0.01) {
         outColor = vec4(cur, 1.0);
@@ -247,15 +264,15 @@ void main() {
 
     vec3 prev = (speed < 0.08)
         ? texelFetch(u_prev, op, 0).rgb
-        : sample_catmull5_out(u_prev, rp, inv_out);
+        : sample_catmull5_out(u_prev, rp, inv_out, w_fol);
 
-    vec3 lo, hi;
-    float iso;
-    compute_cur_ycocg_box(op, out_max, lo, hi, iso);
+    float gam = 1.45 + 1.35 * w_fol;
+    vec3 lo = max(n_min, nm - gam * ns);
+    vec3 hi = min(n_max, nm + gam * ns);
     vec3 pr_c = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(prev), lo, hi)), 0.0, 1.0);
 
-    float a_base = 0.60 + 0.22 * smoothstep(0.025, 0.08, iso);
-    a_base *= mix(1.0, 0.72, smoothstep(30.0, 60.0, speed));
+    float a_base = 0.65 + 0.25 * w_fol;
+    a_base *= mix(1.0, 0.72, smoothstep(25.0, 55.0, speed));
     float a_eff = a_base * w_par;
     vec3 blended = clamp(karis_inv(mix(karis_fwd(cur), karis_fwd(pr_c), a_eff)), 0.0, 1.0);
     outColor = vec4(blended, 1.0);
