@@ -28,6 +28,11 @@ FG_PIN = json.loads((HERE / "gpu/zerofg.json").read_text(encoding="utf-8"))
 FLOW_SHA = FG_PIN["denseFlow"]
 
 
+def compositor_patch(revision):
+    """DroidDeck changed frame generation after 8283f43, so its hooks need their own patch."""
+    return f"droiddeck-{revision[:7] if revision == CURRENT else COMMIT[:7]}-jitter-sr.patch"
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -37,7 +42,7 @@ def verify_overlay(metadata, root=ROOT):
     trial = HERE.parent.parent
     compositor = trial / "compositor"
     sources = [*compositor.glob("*.h"), compositor / "framegen_neuron.cpp",
-               compositor / "droiddeck-c83d4bc-jitter-sr.patch", trial / "jitter_shm.h",
+               compositor / compositor_patch(metadata["droiddeck"]), trial / "jitter_shm.h",
                trial / "npu_sr/zsr_npu_proto.h", HERE / "zero_metrics.h", HERE / "zero_child.h"]
     expected = {p.name: digest(p) for p in sources}
     cfg = '#pragma once\n#define ZERO_ROOT "' + root + '"\n'
@@ -112,6 +117,8 @@ def patch_focus(source):
             val waylandLog = File(SessionPaths.beginOrCurrent(this), "wayland.log")"""
     source = once(source, start, start +
                   "\n            com.droiddeck.launcher.session.zero.ZeroController.beforeStart(this)")
+    if "fun activeFrameGenProfile(request: Int): FrameGen.Profile {" in source:
+        return patch_focus_profile(source)
     source = once(source, "fun frameGenModeForActiveGame(request: Int): FrameGen.Mode",
                   "fun frameGenModeForActiveGame(request: Int, onGame: (Long) -> Unit): FrameGen.Mode")
     source = once(source, "        return FrameGen.mode(this, activeAppId.toString())",
@@ -130,6 +137,43 @@ def patch_focus(source):
                     this, zeroSession, zeroGame, pip,
                 )
 """ + anchor)
+
+
+def patch_focus_profile(source):
+    """The same hook where DroidDeck passes a frame generation profile instead of a mode."""
+    source = once(source, "fun activeFrameGenProfile(request: Int): FrameGen.Profile",
+                  "fun activeFrameGenProfile(request: Int, onGame: (Long) -> Unit): FrameGen.Profile")
+    source = once(source, "        val gameId = activeAppId.toString()\n        return FrameGen.profile(this, gameId)",
+                  "        onGame(activeAppId)\n        val gameId = activeAppId.toString()\n"
+                  "        return FrameGen.profile(this, gameId)")
+    source = once(source, """        val pip = pipUi && mirrorRefreshLimit() <= 0
+        Thread({
+            val profile = if (pip) FrameGen.Profile(null, FrameGen.Mode.OFF) else activeFrameGenProfile(request)""",
+                  """        val pip = pipUi && mirrorRefreshLimit() <= 0
+        val zeroSession = SessionState.sessionId
+        Thread({
+            var zeroGame: Long? = null
+            val profile = if (pip) FrameGen.Profile(null, FrameGen.Mode.OFF)
+                else activeFrameGenProfile(request) { zeroGame = it }""")
+    anchor = """                val lastAppliedHz = appliedFrameGenHz
+                frameGenForcePending.get() || !profile.canReuse(appliedFrameGen) ||"""
+    return once(source, anchor, """                com.droiddeck.launcher.session.zero.ZeroController.foreground(
+                    this, zeroSession, zeroGame, pip,
+                )
+""" + anchor)
+
+
+def patch_handoff(s):
+    """Droid-Deck/DroidDeck#4661, until a supported base has it: without it no Bionic Proton
+    game starts on 0525a46 ("the wine server failed to run"). Older bases have no such hook."""
+    if "internal fun withHook(" not in s:
+        return s
+    return once(s, "            withHook(env, root)\n", """            // Bionic's handoff.c passes the loader variables in Android env's argv, on purpose: with the hook
+            // back in the environment the worker's glibc shell translates paths that are the host's already.
+            val bionicLoader = file == "/system/bin/env" && argv.firstOrNull() == file &&
+                argv.getOrNull(1)?.let { it.startsWith("LD_PRELOAD=") || it.startsWith("LD_LIBRARY_PATH=") } == true
+            if (!bionicLoader) withHook(env, root)
+""")
 
 
 def patch_scale(edit):
@@ -258,6 +302,7 @@ def patch_scale(edit):
 def patch_controls(edit):
     patch_scale(edit)
     edit(JAVA+"SessionActivity.kt", patch_focus)
+    edit(JAVA+"runtime/GuestWorkers.kt", patch_handoff)
     edit(JAVA+"ui/FrameGenMenu.kt", lambda s: once(s, "    val sessionEngineAnchor =",
          "    ZeroLabEntry(engine = if (sessionHost != null) ZeroSessionEngine() else null)\n    val sessionEngineAnchor ="))
     edit(JAVA+"ui/SessionOverlay.kt", lambda s: once(s, 'key = "frame-generation", detail = summary(fgLabel, scope)',

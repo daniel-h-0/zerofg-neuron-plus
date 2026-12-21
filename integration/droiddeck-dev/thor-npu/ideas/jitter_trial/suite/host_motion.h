@@ -92,7 +92,7 @@ static void test_motion_failures(void) {
 static int acc_fault;
 static VkResult VKAPI_CALL reject_acc_layout(VkDevice dev, const VkDescriptorSetLayoutCreateInfo *ci,
         const VkAllocationCallbacks *alloc, VkDescriptorSetLayout *layout) {
-    if (ci->bindingCount == ACC_TAPS) {
+    if (ci->bindingCount == ACC_TAPS && g_jsr_dsl) {   /* the four-phase layout, made before, has as many */
         ++acc_fault;
         *layout = VK_NULL_HANDLE;
         return VK_ERROR_OUT_OF_DEVICE_MEMORY;
