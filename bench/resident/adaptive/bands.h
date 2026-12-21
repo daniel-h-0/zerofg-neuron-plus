@@ -126,6 +126,7 @@ struct Bands {
                         if(b.w.line.valid)full.line=b.w.line;
                         full.camera=b.w.camera;
                         full.overlay=b.w.overlay;
+                        full.fg=b.w.fg;
                         full.render(task);
                         return;
                     }

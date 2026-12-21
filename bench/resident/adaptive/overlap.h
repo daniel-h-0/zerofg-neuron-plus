@@ -3,6 +3,7 @@
 #pragma once
 #include "warp.h"
 #include "midpoint.h"
+#include "foreground.h"
 
 namespace zr::adaptive {
 // Two popular velocities can belong to the scrolling background and a
@@ -69,6 +70,7 @@ struct Plans {
     Plan p[ny][nx];
     Midpoints middle;
     fixed::Overlay overlay;
+    Foreground foreground;
     void collect(const Field& field,int row,int mode=0) {
         if(vote_radius(mode)==3)choose_row<3>(field,row,p[row]);
         else{

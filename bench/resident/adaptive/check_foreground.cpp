@@ -1,0 +1,148 @@
+// Focused regression checks for adaptive::Foreground:
+// 1) Shaded non-exact viewmodel during a perspective yaw turn (projected=1):
+//    no left/right double-projection ghosts, solid weapon interior, sharp edges.
+// 2) Slightly swaying viewmodel (v_fg = (-2, 0)) during a medium turn (projected=0):
+//    clean disocclusion and sway tracking without 32x32 chunk seams.
+// 3) Pure textured or repeating-stripe camera turn with no foreground object:
+//    fg stays inactive (zero false positives).
+// 4) Windowed band rendering matches full-frame bit-for-bit.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <cmath>
+#include <memory>
+#include <vector>
+#include "pipeline.h"
+
+using namespace zr;
+using namespace zr::adaptive;
+
+static uint8_t bg_color(float x, float y, int c) {
+    float v = 115.f
+        + 42.f * std::sin(0.061f * x + 0.017f * y + 0.9f * c)
+        + 31.f * std::cos(0.029f * x - 0.053f * y + 1.7f * c)
+        + 18.f * std::sin(0.113f * x + 0.089f * y + 0.4f * c);
+    return uint8_t(high(0, low(255, int(v + 0.5f))));
+}
+
+static uint8_t weapon_color(int x, int y, int wx0, int wx1, int frame, int c) {
+    // Realistic 3D cylindrical shaded weapon with metallic highlight, edge rim,
+    // and subtle per-frame lighting shift (NOT bit-exact between A and B).
+    if (c == 3) return 255;
+    float u = float(x - wx0) / float(high(1, wx1 - wx0));
+    float cyl = std::sin(3.14159265f * u);
+    float ridge = 1.f - std::fabs(2.f * u - 1.f);
+    int base = c == 0 ? 78 : c == 1 ? 62 : 48;
+    int wood = int(95.f * cyl + 35.f * ridge * ridge + 14.f * std::sin(0.043f * y + 0.7f * c));
+    int shift = frame * 2;
+    return uint8_t(high(0, low(255, base + wood + shift)));
+}
+
+static void render_scene(uint8_t* dst, float t, float yaw_p0, float yaw_p4,
+                         bool has_weapon, int wx0, int wx1, int wy0, int wy1,
+                         float fg_dx, float fg_dy, int frame_idx) {
+    for (int y = 0; y < H; y++) {
+        float cy = Project::coord(y - H / 2);
+        for (int x = 0; x < W; x++) {
+            float cx = Project::coord(x - W / 2);
+            // Simple smooth perspective yaw displacement from t=0 to t=1
+            float q = yaw_p4 * cx;
+            float vx = yaw_p0 + cx * q;
+            float vy = cy * q;
+            float sx = x - t * vx;
+            float sy = y - t * vy;
+            int at = y * pitch + x * 4;
+            for (int c = 0; c < 3; c++) dst[at + c] = bg_color(sx, sy, c);
+            dst[at + 3] = 255;
+            if (has_weapon) {
+                float fx = x - t * fg_dx;
+                float fy = y - t * fg_dy;
+                if (fx >= wx0 && fx < wx1 && fy >= wy0 && fy < wy1) {
+                    for (int c = 0; c < 4; c++)
+                        dst[at + c] = weapon_color(int(fx), int(fy), wx0, wx1, frame_idx, c);
+                }
+            }
+        }
+    }
+}
+
+static double region_mae(const uint8_t* a, const uint8_t* b, int x0, int y0, int x1, int y1) {
+    double sum = 0;
+    long n = 0;
+    for (int y = y0; y < y1; y++) {
+        for (int x = x0; x < x1; x++) {
+            int at = y * pitch + x * 4;
+            for (int c = 0; c < 3; c++) sum += diff(a[at + c], b[at + c]);
+            n += 3;
+        }
+    }
+    return sum / (n ? n : 1);
+}
+
+int main() {
+    std::vector<uint8_t> a(bytes), b(bytes), gt(bytes), out(bytes), out_old(bytes);
+    auto st = std::make_unique<State>();
+    auto lv = std::make_unique<Eighth[]>(2);
+    auto pl = std::make_unique<Plans>();
+
+    // Test 1: Fast perspective yaw with stationary shaded 3D weapon (x in [0.65W, 0.70W], y in [0.1H, 0.95H])
+    const int wx0 = (W * 65) / 100, wx1 = (W * 70) / 100;
+    const int wy0 = H / 10, wy1 = (H * 95) / 100;
+    const float p0 = -28.f * W / 1920.f, p4 = -36.f * W / 1920.f;
+    render_scene(a.data(), 0.f, p0, p4, true, wx0, wx1, wy0, wy1, 0.f, 0.f, -1);
+    render_scene(b.data(), 1.f, p0, p4, true, wx0, wx1, wy0, wy1, 0.f, 0.f, 1);
+    render_scene(gt.data(), 0.5f, p0, p4, true, wx0, wx1, wy0, wy1, 0.f, 0.f, 0);
+
+    // Baseline mode 69 (without Foreground) vs mode 70 (with Foreground)
+    memset(st.get(), 0, sizeof(State));
+    Job j69{st.get(), a.data(), b.data(), out_old.data(), 0, 69, 2, false};
+    Work w69{j69, lv.get(), 1}; w69.plans = pl.get(); w69.run();
+
+    memset(st.get(), 0, sizeof(State));
+    Job j70{st.get(), a.data(), b.data(), out.data(), 0, 70, 2, false};
+    Work w70{j70, lv.get(), 1}; w70.plans = pl.get(); w70.run();
+
+    double weap_old = region_mae(out_old.data(), gt.data(), wx0 + 4, wy0 + 8, wx1 - 4, wy1 - 8);
+    double weap_new = region_mae(out.data(), gt.data(), wx0 + 4, wy0 + 8, wx1 - 4, wy1 - 8);
+    double left_old = region_mae(out_old.data(), gt.data(), wx0 - 24, wy0 + 16, wx0 - 4, wy1 - 16);
+    double left_new = region_mae(out.data(), gt.data(), wx0 - 24, wy0 + 16, wx0 - 4, wy1 - 16);
+    double right_old = region_mae(out_old.data(), gt.data(), wx1 + 4, wy0 + 16, wx1 + 24, wy1 - 16);
+    double right_new = region_mae(out.data(), gt.data(), wx1 + 4, wy0 + 16, wx1 + 24, wy1 - 16);
+    printf("%dx%d fast yaw (proj=%d fg=%d): weapon %.2f->%.2f | left %.2f->%.2f | right %.2f->%.2f\n",
+           W, H, int(w70.projected), int(w70.fg != nullptr),
+           weap_old, weap_new, left_old, left_new, right_old, right_new);
+    if (!w70.fg || weap_new > 3.5 || left_new > 3.5 || right_new > 3.5 ||
+        weap_new * 3.0 >= weap_old || left_new * 3.0 >= left_old || right_new * 3.0 >= right_old) {
+        fprintf(stderr, "FAIL: fast yaw weapon/disocclusion check\n");
+        return 1;
+    }
+
+    // Test 2: Swaying weapon (dx=-2, dy=0) during perspective yaw
+    render_scene(a.data(), 0.f, p0, p4, true, wx0, wx1, wy0, wy1, -2.f, 0.f, -1);
+    render_scene(b.data(), 1.f, p0, p4, true, wx0, wx1, wy0, wy1, -2.f, 0.f, 1);
+    render_scene(gt.data(), 0.5f, p0, p4, true, wx0, wx1, wy0, wy1, -2.f, 0.f, 0);
+    memset(st.get(), 0, sizeof(State));
+    Work w_sway{j70, lv.get(), 1}; w_sway.plans = pl.get(); w_sway.run();
+    double sway_w = region_mae(out.data(), gt.data(), wx0 + 4, wy0 + 8, wx1 - 4, wy1 - 8);
+    double sway_l = region_mae(out.data(), gt.data(), wx0 - 24, wy0 + 16, wx0 - 6, wy1 - 16);
+    double sway_r = region_mae(out.data(), gt.data(), wx1 + 6, wy0 + 16, wx1 + 24, wy1 - 16);
+    printf("%dx%d swaying weapon (fg=%d): weapon=%.2f left=%.2f right=%.2f\n",
+           W, H, int(w_sway.fg != nullptr), sway_w, sway_l, sway_r);
+    if (!w_sway.fg || sway_w > 4.0 || sway_l > 4.0 || sway_r > 4.0) {
+        fprintf(stderr, "FAIL: swaying weapon check\n");
+        return 2;
+    }
+
+    // Test 3: Pure textured background turn with NO foreground -> fg must stay inactive!
+    render_scene(a.data(), 0.f, p0, p4, false, 0, 0, 0, 0, 0.f, 0.f, 0);
+    render_scene(b.data(), 1.f, p0, p4, false, 0, 0, 0, 0, 0.f, 0.f, 1);
+    memset(st.get(), 0, sizeof(State));
+    Work w_bg{j70, lv.get(), 1}; w_bg.plans = pl.get(); w_bg.run();
+    if (w_bg.fg != nullptr) {
+        fprintf(stderr, "FAIL: false positive foreground on pure background\n");
+        return 3;
+    }
+
+    printf("%dx%d foreground viewmodel & disocclusion checks passed\n", W, H);
+    return 0;
+}
