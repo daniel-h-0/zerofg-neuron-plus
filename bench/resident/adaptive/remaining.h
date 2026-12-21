@@ -14,7 +14,7 @@ struct Remaining {
     View camera{};
     Acceleration acceleration{};
     Scroll scroll{};
-    bool projected=false,overlay=false;
+    bool projected=false,overlay=false,fg=false;
     int count=0;
 
     static Schedule range(const Schedule& s,int total,int at,int size){
@@ -40,6 +40,7 @@ struct Remaining {
         // Like the motion field, the completed map stays in the session.
         // Reattach it from the stored plans when the later slots run.
         overlay=full.overlay!=nullptr;
+        fg=full.fg!=nullptr;
         count=full.count-1;
         job.a=a;job.b=b;job.history=nullptr;
         job.dest=full.job.output(1);
@@ -62,6 +63,7 @@ struct Remaining {
         w.scroll=scroll;
         w.projected=projected;
         if(overlay)w.overlay=&plans.overlay;
+        if(fg)w.fg=&plans.foreground;
         return w;
     }
 };

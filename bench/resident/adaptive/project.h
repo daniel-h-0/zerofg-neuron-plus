@@ -18,6 +18,7 @@ struct Project {
     const View& view;
     const fixed::Overlay* overlay=nullptr;
     const Acceleration* acceleration=nullptr;
+    const Foreground* fg=nullptr;
     // A large turn can project a fixed display far from its screen
     // position. A long focal length also makes narrow strips of overlap
     // common. Check adjacent mask words in these two cases.
@@ -515,16 +516,27 @@ struct Project {
         if(view.translation)return use_shift(j,p,x,y);
         auto& a=j.s->g[j.src&1];
         auto& b=j.s->g[(j.src+1)&1];
+        const bool fg_here=fg && fg->active && (fg->tile_fg[y/32][x/32] || fg->tile_halo[y/32][x/32]);
         float cost=0,local=0,still=0;
         int tested=0;
         for(int v=y/4+2;v<low(qh,y/4+8);v+=4)for(int u=x/4+1;u<x/4+8;u+=2){
+            if(fg_here && fg->at_quarter(u,v))continue;
             float dx,dy;
             View::symmetric(view.model,coord(u*4+2-W/2),coord(v*4+2-H/2),dx,dy);
             if(!View::inside(u,v,dx*.125f,dy*.125f))continue;
+            if(fg_here){
+                int au=u-nearest(dx*.125f),av=v-nearest(dy*.125f);
+                int bu=u+nearest(dx*.125f),bv=v+nearest(dy*.125f);
+                if(fg->at_quarter(au,av) || fg->at_quarter(bu,bv))continue;
+            }
             ++tested;
             cost+=View::cap(View::error(a,b,u,v,dx*.125f,dy*.125f));
             local+=View::cap(View::error(a,b,u,v,p.main.x*.125f,p.main.y*.125f));
             still+=View::cap(float(diff(a.row(v)[u],b.row(v)[u])));
+        }
+        if(fg_here){
+            if(tested<2)return fg->tile_fg[y/32][x/32]!=0;
+            return cost<=1.20f*local+2.5f*tested && cost<0.85f*still+2.0f*tested;
         }
         return tested>=3 && cost<.55f*local && cost<.45f*still;
     }
@@ -647,30 +659,45 @@ struct Project {
     // The original strip decision still takes priority. On an
     // ambiguous strip a near or exact hit enables per-pixel checks
     // only for the flagged inputs. The band bounds stay unchanged.
-    int visible_pair(const fixed::Overlay& mask,int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
+    bool has_mask()const{return overlay || (fg && fg->active);}
+    int visible_pair(int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
         const int y=(row+end)/2;
-        auto test=[&](Offset v){
+        const int ya=end-row>4?row+1:y,yb=end-row>4?end-2:y;
+        auto test=[&](Offset v,bool& from_fg){
             int x=v.x+ox+(v.fx>=8),z=y+v.y+(v.fy>=8);
-            return mask.region(x,z,repair && extra);
+            auto ov=overlay?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
+            auto fm=fixed::Overlay::Empty;
+            if(fg && fg->active){
+                int dy=v.y+(v.fy>=8);
+                auto take=[&](int px,int py){
+                    auto r=fg->region(px,py);
+                    if(r>fm)fm=r;
+                };
+                take(x-3,ya+dy);take(x+3,ya+dy);
+                if(yb!=ya){take(x-3,yb+dy);take(x+3,yb+dy);}
+            }
+            from_fg=fm>ov;
+            return fm>ov?fm:ov;
         };
-        auto left=test(a),right=test(b);
+        bool fg_l=false,fg_r=false;
+        auto left=test(a,fg_l),right=test(b,fg_r);
         if(!left && !right)return 0;
         bool l=left==fixed::Overlay::Held,r=right==fixed::Overlay::Held;
         if(l && !r && b.interior(row,end,H-1)){a=Offset(-32,0,0);return Replaced;}
         if(r && !l && a.interior(row,end,H-1)){b=Offset(-32,0,0);return Replaced;}
         if(!repair)return 0;
-        return (left?CheckA:0)|(right?CheckB:0)|(extra?Extended:0);
+        return (left?CheckA:0)|(right?CheckB:0)|((extra||fg_l||fg_r)?Extended:0);
     }
     void four(const Job& window,const Job* source,int x,int y,int end,
               int slot,int part,const Quarters& left,const Quarters& right)const{
-        if(!overlay)return quarter_strip(window,source,x,y,end,slot,part,left,right);
+        if(!has_mask())return quarter_strip(window,source,x,y,end,slot,part,left,right);
         // Replacing a projected source with an off-screen sentinel
         // invalidates the monotonic bound used by quarter_strip. Check
         // every pair independently if any of the four sources is hidden.
         auto a=left,b=right;
         int masked=0,risk[4];
         for(int i=0;i<4;i++){
-            risk[i]=visible_pair(*overlay,y,end,8*i+4,a.tap[i],b.tap[i],window.mode>=65);
+            risk[i]=visible_pair(y,end,8*i+4,a.tap[i],b.tap[i],window.mode>=65);
             masked|=risk[i];
         }
         if(masked){
@@ -740,9 +767,9 @@ struct Project {
     void pair_lines(const Job& window,const Job* source,int x,int y,int end,int slot,int part,bool narrow,
                     Offset a,Offset b,Offset c,Offset d)const{
         int risk=0,other=0;
-        if(overlay){
-            risk=visible_pair(*overlay,y,end,narrow?8:16,a,b,window.mode>=65);
-            if(narrow)other=visible_pair(*overlay,y,end,24,c,d,window.mode>=65);
+        if(has_mask()){
+            risk=visible_pair(y,end,narrow?8:16,a,b,window.mode>=65);
+            if(narrow)other=visible_pair(y,end,24,c,d,window.mode>=65);
         }
         // The camera can reach far outside the usual motion limits.
         // Use the resident originals if any tap escapes this window.
@@ -889,10 +916,10 @@ struct Project {
         bool left=l.interior(y,end,H-1),right=r.interior(y,end,H-1);
         bool fast=(left && right) || (left && r.outside(y,end,H-1)) ||
                   (right && l.outside(y,end,H-1));
-        if(fast && overlay){
+        if(fast && has_mask()){
             for(int i=0;i<4;i++){
                 auto u=l.tap[i],v=r.tap[i];u.sharpen();v.sharpen();
-                if(visible_pair(*overlay,y,end,8*i+4,u,v,window.mode>=65)){fast=false;break;}
+                if(visible_pair(y,end,8*i+4,u,v,window.mode>=65)){fast=false;break;}
             }
         }
         if(!fast)
@@ -1074,8 +1101,9 @@ struct Project {
             // quickly. Reuse the local derivative for all timestamps.
             int end=low(H,y+32);
             float cx=coord(x+16-W/2),cy=coord(y+16-H/2);
+            const bool fg_fine=fg && fg->active && (fg->tile_fg[row][i] || fg->tile_halo[row][i]);
             if(!plans && window.mode>=58){
-                if(window.mode>=60){
+                if(window.mode>=60 && !(fg && fg->near_tile(i,row))){
                     float t[2];
                     if(secondary(window,x,y,t[0],t[1])){
                         pan(window,source,count,x,y,end,t);
@@ -1083,6 +1111,7 @@ struct Project {
                     }
                 }
                 auto grid=Density::choose(view.model,cx,cy);
+                if(fg_fine){grid.width=8;grid.height=low(grid.height,8);}
                 if(steep && grid.width==8){
                     angled(window,source,count,x,y,end,cx,cy,grid.height,times);
                     continue;
@@ -1103,9 +1132,9 @@ struct Project {
             }
             const auto* p=view.model.p;
             float rate=32.f/W*(absf(p[2]+2*p[4]*cx+p[5]*cy)+absf(p[3]+p[4]*cy));
-            int height=rate>=1?8:16;
+            int height=fg_fine?8:rate>=1?8:16;
             for(int v=y;v<end;v+=height)
-                strip_pair(window,source,count,x,v,low(v+height,end),height,rate>.70f,!plans,false,turn.bend?times:nullptr);
+                strip_pair(window,source,count,x,v,low(v+height,end),height,fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);
         }
         return done;
     }

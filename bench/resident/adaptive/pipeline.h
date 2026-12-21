@@ -60,6 +60,7 @@ struct Work {
     Scroll scroll{};
     bool projected=false;
     const fixed::Overlay* overlay=nullptr;
+    const Foreground* fg=nullptr;
     Acceleration acceleration{};
     void follow(CameraSequence& seq,unsigned elapsed){
         seq.advance(job.src,projected && !job.cut && job.mode>=Schedule::clock_mode,camera,acceleration,elapsed);
@@ -77,7 +78,7 @@ struct Work {
         line.valid=false;
         camera={};
         scroll={};
-        projected=false;overlay=nullptr;acceleration.active=false;
+        projected=false;overlay=nullptr;fg=nullptr;acceleration.active=false;
     }
     void compare(int j){
         int at=j*8*pitch;
@@ -235,6 +236,11 @@ struct Work {
                 }
             }
         }
+        if(!rc && plans && job.mode>=70 && !sheets.active && !line.valid &&
+           camera.valid && camera.guide && !camera.translation){
+            rc=Foreground::prepare<Project>(plans->foreground,job,levels,camera,run);
+            if(!rc && plans->foreground.active)fg=&plans->foreground;
+        }
         if(!rc && sheets.active){
             for(auto& row:job.s->fine)for(auto& v:row)v=sheets.front;
         }
@@ -304,7 +310,8 @@ struct Work {
     void render_at(int k,const Job* source){
         if(scroll.active){scroll.draw(job,source,count,k);return;}
         if(projected){
-            Project{camera,overlay,acceleration.active?&acceleration:nullptr}.render(job,source,count,k);
+            Project{camera,overlay,acceleration.active?&acceleration:nullptr,fg}.render(job,source,count,k);
+            if(fg)fg->paint<Project::Offset>(job,source,count,k);
             if(overlay)overlay->paint(job,count,k,job.mode>=63);
             return;
         }
@@ -338,7 +345,7 @@ struct Work {
             if(staggered(job.mode)){
                 unsigned changed=0;
                 if(job.mode>=52 && camera.valid && camera.guide)
-                    changed=Project{camera,overlay}.draw(job,source,plans,count,k);
+                    changed=Project{camera,overlay,nullptr,fg}.draw(job,source,plans,count,k);
                 int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
                     int(camera.model.p[0]):0;
                 bool local=job.mode>=66 && !camera.valid && !line.valid;
@@ -358,6 +365,7 @@ struct Work {
                         scroll.layer.paint_pan(job,int(camera.model.p[0]),i*32,first,end,dst);
                     }
                 }
+                if(fg)fg->paint<Project::Offset>(job,source,count,k);
                 if(overlay)overlay->paint(job,count,k);
             }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
                 const auto p=plans->p[k/(nx/group)];
@@ -389,24 +397,30 @@ struct Work {
         }
     }
     // Also used as the independent host reference.
-    void run(CameraSequence* seq=nullptr,unsigned elapsed=0) {
+    __attribute__((noinline)) void run_planned(CameraSequence* seq,unsigned elapsed) {
         for(int j=0;j<eh;j++)prepare_row(j);
         prepared();
         if(kind==Pair::Maybe)for(int j=0;j<eh;j++)compare(j);
         checked();
         if(moving())for(int j=0;j<ny;j++)search_row(j);
         searched();
-        Plans local;
-        auto* saved=plans;
-        if(!plans)plans=&local;
         separate_serial();
         if(seq)follow(*seq,elapsed);
         if(moving() && !job.cut)for(int j=0;j<ny;j++)refine(j);
         refined();
         if(needs_plans())plan_all();
         for(int j=0;j<draw_tasks;j++)render(j);
-        if(!saved)overlay=nullptr;
-        plans=saved;
+    }
+    __attribute__((noinline)) void run_local(CameraSequence* seq,unsigned elapsed) {
+        Plans local;
+        plans=&local;
+        run_planned(seq,elapsed);
+        overlay=nullptr;fg=nullptr;
+        plans=nullptr;
+    }
+    void run(CameraSequence* seq=nullptr,unsigned elapsed=0) {
+        if(plans)run_planned(seq,elapsed);
+        else run_local(seq,elapsed);
     }
 };
 
