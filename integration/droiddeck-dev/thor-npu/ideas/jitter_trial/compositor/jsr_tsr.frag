@@ -4,11 +4,14 @@
 // Runs after jitter_sr.frag when phase-locked:
 //   - At rest: early-outs clean static surfaces (rocks, roads, HUD) so true
 //     4-phase Jitter-SR stays 100% untouched; stabilizes swaying foliage and
-//     residual shimmer via YCoCg Salvi ray-clip + Karis luma-weighted IIR.
+//     residual shimmer via 3x3 YCoCg Salvi ray-clip + Karis luma-weighted IIR,
+//     guarded by a smooth negative-feedback block-drift detector so coherent
+//     moving characters and drifting tree shadows never smear or comb.
 //   - In motion (walking parallax, smooth pans, fast whip turns): reprojects
-//     previous output along 80x45 tile flow with 5-tap Catmull-Rom, nearest-tile
-//     snap on foreground occlusion silhouettes, low-pass disocclusion/cut guard,
-//     HUD anchor guard, and 2D isotropic foliage weighting.
+//     previous output along 80x45 tile flow with pure 5-tap Catmull-Rom,
+//     nearest-tile snap on foreground occlusion silhouettes, tile-SAD flow
+//     confidence, low-pass disocclusion/cut guard, HUD anchor guard, and
+//     4-axis 2D isotropic foliage weighting so rocks/characters stay razor sharp.
 
 precision mediump float;
 precision mediump int;
@@ -80,7 +83,28 @@ vec3 box_lowpass(sampler2D tex, highp vec2 pt, highp vec2 inv_in) {
                   textureLod(tex, (pt + 1.0) * inv_in, 0.0).rgb);
 }
 
-vec3 sample_catmull5_out(sampler2D tex, highp vec2 p_out, highp vec2 inv_out, float soft_w) {
+// 4-tap bilinear low-pass block stats over output neighborhood (center +- off px).
+void out_block_stats(sampler2D tex, highp vec2 center_px, highp vec2 inv_out, float off,
+                     out vec3 avg, out float spread) {
+    vec3 q0 = textureLod(tex, (center_px + vec2(-off, -off)) * inv_out, 0.0).rgb;
+    vec3 q1 = textureLod(tex, (center_px + vec2( off, -off)) * inv_out, 0.0).rgb;
+    vec3 q2 = textureLod(tex, (center_px + vec2(-off,  off)) * inv_out, 0.0).rgb;
+    vec3 q3 = textureLod(tex, (center_px + vec2( off,  off)) * inv_out, 0.0).rgb;
+    avg = 0.25 * (q0 + q1 + q2 + q3);
+    spread = 0.25 * (max3(abs(q0 - avg)) + max3(abs(q1 - avg)) +
+                     max3(abs(q2 - avg)) + max3(abs(q3 - avg)));
+}
+
+vec3 out_block_avg(sampler2D tex, highp vec2 center_px, highp vec2 inv_out, float off) {
+    return 0.25 * (
+        textureLod(tex, (center_px + vec2(-off, -off)) * inv_out, 0.0).rgb +
+        textureLod(tex, (center_px + vec2( off, -off)) * inv_out, 0.0).rgb +
+        textureLod(tex, (center_px + vec2(-off,  off)) * inv_out, 0.0).rgb +
+        textureLod(tex, (center_px + vec2( off,  off)) * inv_out, 0.0).rgb
+    );
+}
+
+vec3 sample_catmull5_out(sampler2D tex, highp vec2 p_out, highp vec2 inv_out) {
     highp vec2 pos = p_out + 0.5;
     highp vec2 tc1 = floor(pos - 0.5) + 0.5;
     vec2 f = vec2(pos - tc1);
@@ -113,24 +137,31 @@ vec3 sample_catmull5_out(sampler2D tex, highp vec2 p_out, highp vec2 inv_out, fl
     vec3 sum = (c0 * s0 + c1 * s1 + c2 * s2 + c3 * s3 + c4 * s4) / max(s0 + s1 + s2 + s3 + s4, 1e-4);
     vec3 mn = min(c2, min(min(c0, c1), min(c3, c4)));
     vec3 mx = max(c2, max(max(c0, c1), max(c3, c4)));
-    vec3 cr = clamp(sum, mn, mx);
-    return mix(cr, c2, 0.65 * soft_w);
+    return clamp(sum, mn, mx);
 }
 
-void compute_cur_ycocg_stats(highp ivec2 op, highp ivec2 out_max, highp ivec2 st,
+// 3x3 output-pixel YCoCg stats + 4-axis isotropic curvature (H, V, D1, D2).
+// 1D edges at any orientation (0/45/90/135 deg: rocks, characters, shadows,
+// weapons) keep iso ~ 0; only 2D point/crossing-twig speckles score high.
+void compute_cur_ycocg_stats(highp ivec2 op, highp ivec2 out_max,
                              out vec3 n_min, out vec3 n_max, out vec3 nm, out vec3 ns, out float iso) {
     vec3 n_sum = vec3(0.0), n_sq = vec3(0.0);
     n_min = vec3(10.0);
     n_max = vec3(-10.0);
     vec3 cC = vec3(0.0), cN = vec3(0.0), cS = vec3(0.0), cW = vec3(0.0), cE = vec3(0.0);
+    vec3 cNW = vec3(0.0), cNE = vec3(0.0), cSW = vec3(0.0), cSE = vec3(0.0);
     for (int dy = -1; dy <= 1; dy++) {
         for (int dx = -1; dx <= 1; dx++) {
-            vec3 v = texelFetch(u_cur, clamp(op + ivec2(dx, dy) * st, ivec2(0), out_max), 0).rgb;
+            vec3 v = texelFetch(u_cur, clamp(op + ivec2(dx, dy), ivec2(0), out_max), 0).rgb;
             if (dx == 0 && dy == 0) cC = v;
             else if (dx == 0 && dy == -1) cN = v;
             else if (dx == 0 && dy == 1) cS = v;
             else if (dx == -1 && dy == 0) cW = v;
             else if (dx == 1 && dy == 0) cE = v;
+            else if (dx == -1 && dy == -1) cNW = v;
+            else if (dx == 1 && dy == -1) cNE = v;
+            else if (dx == -1 && dy == 1) cSW = v;
+            else cSE = v;
             vec3 vc = rgb_to_ycocg(v);
             n_sum += vc;
             n_sq  += vc * vc;
@@ -140,7 +171,11 @@ void compute_cur_ycocg_stats(highp ivec2 op, highp ivec2 out_max, highp ivec2 st
     }
     nm = n_sum * (1.0 / 9.0);
     ns = sqrt(max(n_sq * (1.0 / 9.0) - nm * nm, vec3(0.0)));
-    iso = min(max3(abs(cC - 0.5 * (cW + cE))), max3(abs(cC - 0.5 * (cN + cS))));
+    float ih  = max3(abs(cC - 0.5 * (cW  + cE )));
+    float iv  = max3(abs(cC - 0.5 * (cN  + cS )));
+    float id1 = max3(abs(cC - 0.5 * (cNW + cSE)));
+    float id2 = max3(abs(cC - 0.5 * (cNE + cSW)));
+    iso = min(min(ih, iv), min(id1, id2));
 }
 
 void main() {
@@ -185,8 +220,6 @@ void main() {
         : textureLod(u_flow, (fl_coord + 0.5) / max(pc.flow_size, one2), 0.0).xy;
     float speed = length(v);
 
-    highp ivec2 st = max(ivec2(round(pc.out_size * inv_in)), ivec2(1));
-
     // AT-REST FAST PATH: 75-85% of pixels (rocks, roads, buildings) exit immediately
     // after 3 cached fetches, keeping true 4-phase Jitter-SR 100% razor sharp.
     if (g_cam < 0.05 && speed < 0.08) {
@@ -208,26 +241,40 @@ void main() {
 
         vec3 n_min, n_max, nm, ns;
         float iso;
-        compute_cur_ycocg_stats(op, out_max, st, n_min, n_max, nm, ns, iso);
-        float w_fol = smoothstep(0.015, 0.055, iso);
+        compute_cur_ycocg_stats(op, out_max, n_min, n_max, nm, ns, iso);
+        float w_fol = smoothstep(0.012, 0.045, iso);
+
+        // Smooth negative-feedback block-drift guard over +-2.5 output px:
+        // Coherent moving solids (NPC idle sway, drifting tree shadows) build a smooth
+        // block-level drift d_blk that gently releases history without combing or blur.
+        // Zero-mean high-contrast foliage fizzle cancels inside the block and keeps
+        // high blk_sp, retaining strong temporal calm on swaying twigs and needles.
+        highp vec2 center_px = vec2(op) + 0.5;
+        vec3 blk_cur;
+        float blk_sp;
+        out_block_stats(u_cur, center_px, inv_out, 2.5, blk_cur, blk_sp);
+        vec3 blk_prev = out_block_avg(u_prev, center_px, inv_out, 2.5);
+        float d_blk = max3(abs(blk_cur - blk_prev));
+        float blk_hi = 0.016 + 0.55 * blk_sp;
+        float w_blk = 1.0 - smoothstep(0.005, blk_hi, d_blk);
 
         highp vec2 cf = vec2(c0);
         vec3 b0 = box_lowpass(u_h0, cf, inv_in);
         vec3 b1 = box_lowpass(u_h1, cf + pc.dj, inv_in);
         float d_lp = max3(abs(b0 - b1));
-        float lp_hi = mix(0.14, 0.28, w_fol);
-        float w_t = 1.0 - smoothstep(0.055, lp_hi, d_lp);
+        float lp_hi = mix(0.11, 0.24, w_fol);
+        float w_t = (1.0 - smoothstep(0.045, lp_hi, d_lp)) * w_blk;
         if (w_t < 0.01) {
             outColor = vec4(cur, 1.0);
             return;
         }
 
-        float gam = 1.5 + 1.5 * max(w_move * w_t, w_fol);
+        float gam = 1.20 + 1.25 * max(w_move * w_t, w_fol * w_blk);
         vec3 lo = max(n_min, nm - gam * ns);
         vec3 hi = min(n_max, nm + gam * ns);
         vec3 pr_c = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(prev), lo, hi)), 0.0, 1.0);
         float w_shim = smoothstep(0.008, 0.028, inst_flick) * w_t;
-        float a_eff = 0.93 * max(w_move * w_t, 0.92 * w_shim);
+        float a_eff = 0.92 * max(w_move * w_t, 0.92 * w_shim);
         vec3 blended = clamp(karis_inv(mix(karis_fwd(cur), karis_fwd(pr_c), a_eff)), 0.0, 1.0);
         outColor = vec4(blended, 1.0);
         return;
@@ -242,21 +289,23 @@ void main() {
 
     vec3 n_min, n_max, nm, ns;
     float iso;
-    compute_cur_ycocg_stats(op, out_max, st, n_min, n_max, nm, ns, iso);
-    float w_fol = smoothstep(0.02, 0.07, iso);
+    compute_cur_ycocg_stats(op, out_max, n_min, n_max, nm, ns, iso);
+    float w_fol = smoothstep(0.012, 0.045, iso);
+
+    // Tile-SAD flow confidence from u_flow.z rejects imperfect perspective/parallax blocks.
+    float w_flow = 1.0 - smoothstep(0.030, 0.095, fl_near.z);
 
     // Low-pass parallax, disocclusion, and scene-cut guard along the flow vector.
     highp vec2 cf = vec2(c0);
     vec3 b0 = box_lowpass(u_h0, cf, inv_in);
     vec3 b1 = box_lowpass(u_h1, cf + v + pc.dj, inv_in);
     float d_par = max3(abs(b0 - b1));
-    float par_hi = mix(0.13, 0.22, w_fol);
-    float w_par = 1.0 - smoothstep(0.045, par_hi, d_par);
+    float par_hi = mix(0.080, 0.145, w_fol);
+    float w_par = 1.0 - smoothstep(0.025, par_hi, d_par);
     if (occ_edge) {
-        float occ_lo = mix(0.03, 0.05, w_fol * (1.0 - smoothstep(15.0, 35.0, speed)));
-        float occ_hi = mix(0.08, 0.15, w_fol * (1.0 - smoothstep(15.0, 35.0, speed)));
-        w_par *= 1.0 - smoothstep(occ_lo, occ_hi, d_par);
+        w_par *= 1.0 - smoothstep(0.025, 0.075, d_par);
     }
+    w_par *= w_flow;
     if (w_par < 0.01) {
         outColor = vec4(cur, 1.0);
         return;
@@ -264,15 +313,15 @@ void main() {
 
     vec3 prev = (speed < 0.08)
         ? texelFetch(u_prev, op, 0).rgb
-        : sample_catmull5_out(u_prev, rp, inv_out, w_fol);
+        : sample_catmull5_out(u_prev, rp, inv_out);
 
-    float gam = 1.45 + 1.35 * w_fol;
+    float gam = 1.05 + 0.75 * w_fol;
     vec3 lo = max(n_min, nm - gam * ns);
     vec3 hi = min(n_max, nm + gam * ns);
     vec3 pr_c = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(prev), lo, hi)), 0.0, 1.0);
 
-    float a_base = 0.65 + 0.25 * w_fol;
-    a_base *= mix(1.0, 0.72, smoothstep(25.0, 55.0, speed));
+    float a_base = 0.22 + 0.54 * w_fol;
+    a_base *= mix(1.0, 0.55, smoothstep(18.0, 45.0, speed));
     float a_eff = a_base * w_par;
     vec3 blended = clamp(karis_inv(mix(karis_fwd(cur), karis_fwd(pr_c), a_eff)), 0.0, 1.0);
     outColor = vec4(blended, 1.0);

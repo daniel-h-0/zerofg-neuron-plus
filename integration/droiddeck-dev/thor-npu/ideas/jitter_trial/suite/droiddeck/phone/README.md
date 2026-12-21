@@ -15,7 +15,7 @@ different report IDs.
    allows an update over an earlier Zero build. Stop on a signature conflict.
 2. With no game running, open **Zero Lab → Checks** from the app drawer.
    Confirm the version in the footer. Zero 04 shows
-   **DroidDeck Zero 04 · DD 8283f43 / a1a49a2b89** (Zero 03 shows
+   **DroidDeck Zero 04 · DD 8283f43 / 0548cfd8c0** (Zero 03 shows
    **DroidDeck Zero 03 · DD 8283f43 / 1aa579ca31**).
 3. On Zero 04, run the [individual checks](#zero-04-independent-checks) first.
    The latest candidate shows approximate elapsed time including setup and
