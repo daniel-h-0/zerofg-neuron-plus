@@ -63,10 +63,11 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None, 
             return
         if continuous:
             subprocess.run([sys.executable, '-B', script, '--readback', tmp], check=True)
-        if any(not re.search(rf'^PASS visible phase rotation={i} verified draws=[1-9]\d*$', result.stdout, re.M)
-               for i in range(4)):
+        if any(not re.search(rf'^PASS visible phase rotation={i} tsr={tsr} verified draws=[1-9]\d*$', result.stdout, re.M)
+               for i in range(4) for tsr in range(2)):
             raise ValueError("missing visible phase coverage")
-        if (result.stdout.count("PASS discarded input ") != 4 or
+        if (result.stdout.count("PASS discarded input ") != 8 or
+                result.stdout.count("PASS accumulator fallback, repeats, gaps, cut and resize") != 2 or
                 result.stdout.count("PASS discarded direct NPU fold") != 2 or
                 result.stdout.count("PASS discarded unbound input") != 2 or
                 result.stdout.count("PASS discarded paired inputs") != 2):

@@ -722,7 +722,33 @@ static void test_phase() {
     }
 }
 
+// The recursive accumulator (need = 1) wants enough labelled frames, not an
+// unbroken run: a game that outruns the compositor drops frames all the time.
+static void test_gaps() {
+    for (uint32_t need : {0u, 1u}) {
+        jsr_verify v{};
+        jsr_verify_bind(&v, 7, 1, 1, 1);
+        v.need = need;
+        int first = 0, hold;
+        for (int i = 1; i <= 24; ++i) {                      // every third frame is missing
+            jsr_verify_admit(&v, i % 2 ? JSR_RESTART : JSR_ADVANCE, 297);
+            if (jsr_verify_lock(&v, 1, 1, &hold) && !first) first = i;
+        }
+        CHECK(first == (need ? (int)JITTER_SHM_RING : 0));
+        jsr_verify_admit(&v, JSR_ADVANCE, 3);                // a menu holds it, need or not
+        CHECK(!jsr_verify_lock(&v, 1, 1, &hold));
+        for (int i = 0; i < 8; ++i) jsr_verify_admit(&v, i ? JSR_ADVANCE : JSR_RESTART, 297);
+        CHECK(jsr_verify_lock(&v, 1, 1, &hold));
+        jsr_verify_admit(&v, JSR_INACTIVE, 0);               // so does a frame without a label
+        jsr_verify_admit(&v, JSR_RESTART, 297);
+        CHECK(!jsr_verify_lock(&v, 1, 1, &hold));
+        v.verdict = JSR_VERIFY_PASS; v.pass_draws = 297;     // proven labels: the first frame is enough
+        CHECK(jsr_verify_lock(&v, 1, 1, &hold) == (int)need);
+    }
+}
+
 int main() {
+    test_gaps();
     test_phase();
     test_luma();
     test_oracle();
