@@ -4,8 +4,8 @@ Choose one private Android host. Both use the same **Zero Lab** controls.
 
 | Host | Start here |
 |---|---|
-| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). Zero 03 is the private release. Zero 04 is a development candidate. |
-| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Requires root and an exact match to a supported DroidDeck 0.8.0085 APK. Keeps the existing library. |
+| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is the latest private pre-release ([Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remains archived). |
+| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) as `Zero-Lab-02-8283f43.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`8283f43`). Keeps the existing library. |
 
 Use the [gameplay comparison](TESTING.md) to evaluate image quality and
 frame delivery. For menu changes, use the [frontend rebuild guide](frontend/frontend.md)

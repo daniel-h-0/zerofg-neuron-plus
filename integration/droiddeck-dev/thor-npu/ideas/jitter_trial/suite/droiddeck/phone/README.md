@@ -1,9 +1,11 @@
 # DroidDeck Zero for Android
 
-Use the [private Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
-for the signed arm64 APK and matching source ZIP. **Zero 04 is a private
-development candidate.** Follow its extra steps only if you have that APK.
-The two versions share one package and have different report IDs.
+Use the [private Zero 04 pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)
+for the latest signed arm64 APK (`DroidDeck-Zero-04-arm64.apk`), matching source ZIP,
+and optional rooted overlay (`Zero-Lab-02-8283f43.zip`). The earlier
+[Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
+remains available for comparison. Both versions share one package and have
+different report IDs.
 
 ## Install and check
 
@@ -12,8 +14,9 @@ The two versions share one package and have different report IDs.
    library and data, separate from regular DroidDeck. A matching signature
    allows an update over an earlier Zero build. Stop on a signature conflict.
 2. With no game running, open **Zero Lab → Checks** from the app drawer.
-   Confirm the version in the footer. Zero 03 shows
-   **DroidDeck Zero 03 · DD 8283f43 / 1aa579ca31**.
+   Confirm the version in the footer. Zero 04 shows
+   **DroidDeck Zero 04 · DD 8283f43 / dfc68e0d99** (Zero 03 shows
+   **DroidDeck Zero 03 · DD 8283f43 / 1aa579ca31**).
 3. On Zero 04, run the [individual checks](#zero-04-independent-checks) first.
    The latest candidate shows approximate elapsed time including setup and
    cleanup. On Zero 03 or a build without timings, note roughly how long

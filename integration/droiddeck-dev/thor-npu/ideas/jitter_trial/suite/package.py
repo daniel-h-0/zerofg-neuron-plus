@@ -16,9 +16,11 @@ BASE = "6bd843f84368ce005aa4e87919f87e51720e16e1"
 # Do not sweep unrelated experiments or generated FastRPC sources into the patch.
 RESIDENT_INPUTS = (
     "resident.idl", "engine.h", "worker.cpp", "build.sh", "hexagon.sh",
-    "adaptive/bank.h", "adaptive/compass.h", "adaptive/consensus.h", "adaptive/meridian.h",
-    "adaptive/overlap.h", "adaptive/pyramid.h", "adaptive/schedule.h", "adaptive/turn.h",
-    "adaptive/view.h", "adaptive/check.cpp", "adaptive/check_bank.cpp", "adaptive/check_view.cpp",
+    "adaptive/bands.h", "adaptive/bank.h", "adaptive/compass.h", "adaptive/consensus.h",
+    "adaptive/foreground.h", "adaptive/meridian.h", "adaptive/overlap.h", "adaptive/pipeline.h",
+    "adaptive/project.h", "adaptive/pyramid.h", "adaptive/remaining.h", "adaptive/schedule.h",
+    "adaptive/turn.h", "adaptive/view.h", "adaptive/check.cpp", "adaptive/check_bank.cpp",
+    "adaptive/check_foreground.cpp", "adaptive/check_view.cpp",
     "adaptive/test.cpp", "adaptive/check_profile.sh", "adaptive/profile.sh",
     "adaptive/stack/publication.h", "adaptive/stack/publish.h", "adaptive/stack/publish_test.cpp",
     "adaptive/stack/publish_size_test.cpp", "adaptive/stack/publish_stream.py", "adaptive/stack/publish_test.sh",
