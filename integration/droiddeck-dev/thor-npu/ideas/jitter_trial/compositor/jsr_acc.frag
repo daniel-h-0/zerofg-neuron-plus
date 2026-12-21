@@ -27,6 +27,7 @@ const float W0 = .5;      // weight of a frame while its spatial answer stands i
 const float NMAX = 16.;   // samples the history may stand for
 const float LOSS = 1.8;   // forgetting when a fractional move resamples the history
 const float SPD = .1;     // forgetting per output pixel moved
+const float CALM = .15;   // share of a plain average: without it a still picture grows sharper than the scene for ever
 const float FIT = .12;    // misfit, relative to the local range, at which trust ends
 #ifdef JSR_HTP_CELLS
 layout(set = 1, binding = 0) uniform samplerBuffer u_cells;
@@ -139,7 +140,7 @@ void main() {
     cnt /= 1. + (LOSS * (q.x + q.y) + SPD * length(mv.xy)) * cnt;            // each resampling costs detail
     cnt *= 1. - smoothstep(FIT * .5, FIT * 2., mv.z / (hi.x - lo.x + .03));  // a move that does not explain the spot earns no trust
     float t = clamp(cnt / 3., 0., 1.), w = mix(W0, top, t), n = min(cnt + w, NMAX);
-    vec3 old = dec(cl), next = old + now - was;
+    vec3 old = dec(cl), next = old + now - mix(was, old, CALM);
     if (t < 1.) next = mix(spatial(s), next, t);
     vec3 scene = cnt < .05 ? next : mix(old, next, clamp(w / max(n, 1e-3), 0., 1.));
     hist = vec4(scene * (1. - cover) + disp, n * mark);
