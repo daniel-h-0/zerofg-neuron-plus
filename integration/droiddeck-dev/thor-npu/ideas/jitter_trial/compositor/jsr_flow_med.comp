@@ -1,0 +1,55 @@
+#version 450
+
+// Edge-preserving 3x3 median filter over 80x45 tile flow.
+// Preserves zero-locked foreground/HUD tiles and emits occlusion edge magnitude in A.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform PC {
+    ivec2 ff_size;
+    ivec2 pad;
+} pc;
+
+layout(set = 0, binding = 0) uniform sampler2D u_flow_r;
+layout(set = 0, binding = 1, rgba16f) uniform writeonly image2D u_flow_f;
+
+#define SWAP(a, b) { float _t = min(a, b); b = max(a, b); a = _t; }
+
+float median9(float v[9]) {
+    for (int i = 0; i < 5; i++) {
+        for (int j = i + 1; j < 9; j++) {
+            SWAP(v[i], v[j]);
+        }
+    }
+    return v[4];
+}
+
+void main() {
+    ivec2 tid = ivec2(gl_GlobalInvocationID.xy);
+    if (tid.x >= pc.ff_size.x || tid.y >= pc.ff_size.y) return;
+
+    ivec2 fmax = max(pc.ff_size - ivec2(1), ivec2(0));
+    vec4 center = texelFetch(u_flow_r, tid, 0);
+
+    float xs[9], ys[9];
+    int k = 0;
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            vec2 fv = texelFetch(u_flow_r, clamp(tid + ivec2(dx, dy), ivec2(0), fmax), 0).xy;
+            xs[k] = fv.x;
+            ys[k] = fv.y;
+            k++;
+        }
+    }
+
+    vec2 vf = (center.w < 0.03) ? vec2(0.0) : vec2(median9(xs), median9(ys));
+
+    vec2 vn = texelFetch(u_flow_r, clamp(tid + ivec2( 0,-1), ivec2(0), fmax), 0).xy;
+    vec2 vs = texelFetch(u_flow_r, clamp(tid + ivec2( 0, 1), ivec2(0), fmax), 0).xy;
+    vec2 vw = texelFetch(u_flow_r, clamp(tid + ivec2(-1, 0), ivec2(0), fmax), 0).xy;
+    vec2 ve = texelFetch(u_flow_r, clamp(tid + ivec2( 1, 0), ivec2(0), fmax), 0).xy;
+    float edge = max(max(length(vf - vn), length(vf - vs)),
+                     max(length(vf - vw), length(vf - ve)));
+
+    imageStore(u_flow_f, tid, vec4(vf.x, vf.y, center.z, edge));
+}

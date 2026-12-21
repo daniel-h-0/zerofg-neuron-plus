@@ -1,0 +1,99 @@
+#version 450
+
+// Fine 16x16-native (8x8 in L1) optical flow refinement with explicit zero-motion
+// candidate (protects held weapons and HUD), 5 coarse predictors, 3x3 refine,
+// parabolic subpixel fit, and jitter delta compensation.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(push_constant) uniform PC {
+    ivec2 s1;
+    ivec2 fc_size;
+    ivec2 ff_size;
+    vec2 dj; // sgn * (j1 - j0) in native source pixels
+} pc;
+
+layout(set = 0, binding = 0) uniform sampler2D u_pyr1;
+layout(set = 0, binding = 1) uniform sampler2D u_flow_c;
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D u_flow_r;
+
+float eval_patch(ivec2 base, ivec2 smax, float ref_p[16], ivec2 d) {
+    float sum = 0.0;
+    int k = 0;
+    for (int iy = 0; iy < 4; iy++) {
+        int qy = clamp(base.y + 1 + iy * 2 + d.y, 0, smax.y);
+        for (int ix = 0; ix < 4; ix++) {
+            int qx = clamp(base.x + 1 + ix * 2 + d.x, 0, smax.x);
+            sum += abs(ref_p[k++] - texelFetch(u_pyr1, ivec2(qx, qy), 0).g);
+        }
+    }
+    return sum * (1.0 / 16.0);
+}
+
+void main() {
+    ivec2 tid = ivec2(gl_GlobalInvocationID.xy);
+    if (tid.x >= pc.ff_size.x || tid.y >= pc.ff_size.y) return;
+
+    ivec2 base = tid * 8;
+    ivec2 smax = max(pc.s1 - ivec2(1), ivec2(0));
+    ivec2 cmax = max(pc.fc_size - ivec2(1), ivec2(0));
+
+    float ref_p[16];
+    int k = 0;
+    for (int iy = 0; iy < 4; iy++) {
+        int py = clamp(base.y + 1 + iy * 2, 0, smax.y);
+        for (int ix = 0; ix < 4; ix++) {
+            int px = clamp(base.x + 1 + ix * 2, 0, smax.x);
+            ref_p[k++] = texelFetch(u_pyr1, ivec2(px, py), 0).r;
+        }
+    }
+
+    // Explicit (0, 0) zero-motion candidate for static viewmodels and HUD.
+    float sad_zero = eval_patch(base, smax, ref_p, ivec2(0));
+    float best_cost = sad_zero - 0.005;
+    ivec2 best_d = ivec2(0);
+
+    // 5 coarse predictors (center + 4 axial neighbors).
+    ivec2 cid = clamp(tid >> 1, ivec2(0), cmax);
+    const ivec2 nbs[5] = ivec2[5](ivec2(0, 0), ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+    for (int i = 0; i < 5; i++) {
+        vec2 cv = texelFetch(u_flow_c, clamp(cid + nbs[i], ivec2(0), cmax), 0).xy;
+        ivec2 d = clamp(ivec2(round(cv)), ivec2(-32), ivec2(32));
+        float c = eval_patch(base, smax, ref_p, d) + 0.0001 * float(abs(d.x) + abs(d.y));
+        if (c < best_cost) {
+            best_cost = c;
+            best_d = d;
+        }
+    }
+
+    // 3x3 local refine in L1 (+-2 native pixels).
+    ivec2 d0 = best_d;
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) continue;
+            ivec2 d = clamp(d0 + ivec2(dx, dy), ivec2(-32), ivec2(32));
+            float c = eval_patch(base, smax, ref_p, d) + 0.0001 * float(abs(d.x) + abs(d.y));
+            if (c < best_cost) {
+                best_cost = c;
+                best_d = d;
+            }
+        }
+    }
+
+    // Parabolic subpixel refinement along X and Y in L1.
+    float sc = eval_patch(base, smax, ref_p, best_d);
+    float sl = eval_patch(base, smax, ref_p, best_d + ivec2(-1, 0));
+    float sr = eval_patch(base, smax, ref_p, best_d + ivec2( 1, 0));
+    float su = eval_patch(base, smax, ref_p, best_d + ivec2( 0,-1));
+    float sd = eval_patch(base, smax, ref_p, best_d + ivec2( 0, 1));
+    float denx = sl + sr - 2.0 * sc;
+    float deny = su + sd - 2.0 * sc;
+    float subx = (denx > 1e-4) ? clamp(0.5 * (sl - sr) / denx, -0.5, 0.5) : 0.0;
+    float suby = (deny > 1e-4) ? clamp(0.5 * (su - sd) / deny, -0.5, 0.5) : 0.0;
+
+    bool zlock = (best_d.x == 0 && best_d.y == 0 && sad_zero <= sc + 0.005);
+    vec2 v = zlock ? vec2(0.0) : ((vec2(best_d) + vec2(subx, suby)) * 2.0 - pc.dj);
+    float zflag = zlock ? sad_zero : 1.0;
+
+    imageStore(u_flow_r, tid, vec4(v.x, v.y, sc, zflag));
+}
