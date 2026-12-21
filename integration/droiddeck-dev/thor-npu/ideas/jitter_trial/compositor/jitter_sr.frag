@@ -357,11 +357,28 @@ void main() {
 #endif
     vec3 c_motion = vec3(0.0);
     if (w_motion > 0.001) {
+        // Test whether de-jittering actually aligns recent frames at this pixel.
+        // Unjittered swaying geometry (e.g. alpha-tested foliage excluded by the layer)
+        // and animated HUD elements agree better WITHOUT shifting by j0..j2; blindly
+        // applying +j0 would re-inject subpixel shimmer onto them.
+        highp float s = pc.params.w;
+        highp vec2 uv0 = (p + 0.5) * inv_in;
+        vec3 u0 = textureLod(u_h0, uv0, 0.0).rgb;
+        vec3 u1 = textureLod(u_h1, uv0, 0.0).rgb;
+        vec3 u2 = textureLod(u_h2, uv0, 0.0).rgb;
+        float e_un = max3(abs(u0 - u1)) + max3(abs(u0 - u2));
+
+        vec3 d0 = textureLod(u_h0, (p + s * pc.j0 + 0.5) * inv_in, 0.0).rgb;
+        vec3 d1 = textureLod(u_h1, (p + s * pc.j1 + 0.5) * inv_in, 0.0).rgb;
+        vec3 d2 = textureLod(u_h2, (p + s * pc.j2 + 0.5) * inv_in, 0.0).rgb;
+        float e_dj = max3(abs(d0 - d1)) + max3(abs(d0 - d2));
+
+        float w_dj = smoothstep(0.55, 1.05, e_un / max(e_dj, 1e-4));
 #ifdef JSR_TEMPORAL_DETAIL
-        // Motion always uses the full current phase.
-        highp vec2 pm = p + pc.params.w * pc.j0;
+        // Motion always uses the full current phase when jittered.
+        highp vec2 pm = p + (w_dj * s) * pc.j0;
 #else
-        highp vec2 pm = p + phase_scale * pc.j0;
+        highp vec2 pm = p + (w_dj * phase_scale) * pc.j0;
 #endif
         vec3 bm = sample_catmull5(u_h0, pm, inv_in);
         if (gside == 3 || gside == 4 || gside == 5) {

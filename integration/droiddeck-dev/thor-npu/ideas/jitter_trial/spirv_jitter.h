@@ -51,11 +51,15 @@
 #define SPV_OP_SELECT                     169u
 #define SPV_OP_IEQUAL                     170u
 #define SPV_OP_FORD_GREATER_THAN          186u
+#define SPV_OP_KILL                       252u
 #define SPV_OP_RETURN                     253u
+#define SPV_OP_TERMINATE_INVOCATION       4416u
+#define SPV_OP_DEMOTE_TO_HELPER_INVOCATION 5380u
 
 #define SPV_EXEC_VERTEX                   0u
 #define SPV_EXEC_TESS_EVAL                2u
 #define SPV_EXEC_GEOMETRY                 3u
+#define SPV_EXEC_FRAGMENT                 4u
 
 #define SPV_ADDR_LOGICAL                  0u
 #define SPV_ADDR_PSB64                    5348u
@@ -507,6 +511,30 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
     res.word_count = out.len;
     res.patched = 1;
     return res;
+}
+
+/* Returns 1 if the SPIR-V module declares a Fragment entry point and contains
+ * a fragment discard instruction (OpKill, OpDemoteToHelperInvocation, or
+ * OpTerminateInvocation). Used to identify alpha-tested cutout pipelines
+ * (e.g. foliage) whose binary 0/1 coverage pops under subpixel projection jitter. */
+static int spv_frag_has_discard(const uint32_t *words, size_t word_count) {
+    if (!words || word_count < 5 || words[0] != SPV_MAGIC) return 0;
+    int is_frag = 0;
+    size_t pos = 5;
+    while (pos < word_count) {
+        uint32_t w = words[pos];
+        uint32_t op = w & 0xffffu;
+        uint32_t wc = w >> 16;
+        if (!wc || pos + wc > word_count) return 0;
+        if (op == SPV_OP_ENTRY_POINT && wc >= 2 && words[pos + 1] == SPV_EXEC_FRAGMENT)
+            is_frag = 1;
+        else if (is_frag && (op == SPV_OP_KILL ||
+                             op == SPV_OP_DEMOTE_TO_HELPER_INVOCATION ||
+                             op == SPV_OP_TERMINATE_INVOCATION))
+            return 1;
+        pos += wc;
+    }
+    return 0;
 }
 
 #endif /* THOR_SPIRV_JITTER_H */
