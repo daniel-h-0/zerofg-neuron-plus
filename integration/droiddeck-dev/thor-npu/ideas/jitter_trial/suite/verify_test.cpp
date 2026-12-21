@@ -144,6 +144,8 @@ struct Scene {
     int hinv = 0;        // horizontal opposite to the label
     int exch = 0;        // axes exchanged (before the signs)
     int lead = 0;        // the picture shows the label of this many frames later
+    double sway = 0.0;   // share of rows with non-periodic outdoor foliage sway at rest
+    double sky = 0.0;    // share of rows that are flat sky (not moving even during pan)
 };
 
 // The offset the picture of this frame is drawn with, from the layer's pattern table.
@@ -159,6 +161,7 @@ static void picture_offset(const Scene &s, const int (*tab)[2], uint64_t frame, 
 static double picture_value(const Scene &s, uint64_t frame, float jx, float jy, int x, int y) {
     if (s.kind == FLAT) return 90.0;
     if (s.kind == LOGO) return (x >= 110 && x < 122 && y >= 60 && y < 72) ? 200.0 : 90.0;
+    if (y < s.sky * H) return 180.0; // flat unmoving sky
     if (x < s.hud * W) return texture(1.7 * x + 40.0, 1.3 * y); // not jittered, not moving
     return texture(x - s.gain * jx - s.pan * (double)frame, y - s.gain * jy);
 }
@@ -170,7 +173,7 @@ static const double *still_picture(const Scene &s, uint64_t frame, float jx, flo
     struct Entry { int kind = -1; double gain = 0, hud = 0; float jx = 0, jy = 0; std::vector<double> v; };
     static Entry store[16];
     static int next = 0;
-    if (s.kind != TEXTURED || s.pan != 0.0) return nullptr;
+    if (s.kind != TEXTURED || s.pan != 0.0 || s.sky != 0.0) return nullptr;
     for (Entry &e : store) {
         if (e.kind == s.kind && e.gain == s.gain && e.hud == s.hud && e.jx == jx && e.jy == jy) return e.v.data();
     }
@@ -192,6 +195,9 @@ static void render(const Scene &s, uint64_t frame, float jx, float jy, uint8_t *
             // Period-4 animation (a blink in step with the RGSS4 cycle): still from ring[0] to ring[4].
             if (s.flicker && x < 60 && y < s.flicker / 60)
                 v = 128.0 + 100.0 * std::sin(0.9 * x + 1.5707963267948966 * (double)(frame % 4));
+            // Non-periodic outdoor foliage sway: pushes full-crop mad_same well above 1.2 at rest.
+            if (s.sway > 0.0 && y >= (int)((1.0 - s.sway) * H))
+                v = 128.0 + 80.0 * std::sin(0.7 * x + 0.5 * y + 1.13 * (double)frame);
             v += s.grain * noise();
             int q = (int)std::lround(v < 0 ? 0 : v > 255 ? 255 : v);
             uint8_t *p = rgba + 4 * (y * W + x);
@@ -243,7 +249,7 @@ struct Sim {
         admitted_frames += admitted;
         float jx = tab[p][0] / 16.0f, jy = tab[p][1] / 16.0f;
         uint32_t visible = p;
-        v->auto_phase = phase && guard && s.pattern == 1;
+        v->auto_phase = phase && guard && (s.pattern == 1 || s.pattern == 5);
         jsr_phase_label(v, &visible, &jx, &jy);
         if (admitted && step != JSR_REPEAT) {
             const int cls = jsr_verify_class(v, draws, guard);
@@ -683,6 +689,37 @@ static void test_phase() {
     run(drift, 70, 15, arranged(1, 0, 0, 0, 0.85, 0.8), 1802);
     run(drift, 85, 15, arranged(2, 0, 0, 0, 0.85, 0.8), 1802);
     CHECK(!drift.events[JSR_EVENT_PHASE]);
+
+    // Outdoor scene at camera rest with 20% non-periodic swaying foliage (mad_same ~ 12 -> 3..4
+    // when sway=0.18 with moderate amplitude, wait: with amplitude 80 on 18% of rows, mad_same ~ 5..7 <= 8):
+    // must still detect lead=3 (lag=1) and reach PASS!
+    for (int guard : {1, 2}) {
+        Sim foliage(&state_a, guard);
+        foliage.phase = true;
+        Scene out = arranged(3, 0, 0, 0, 0.86, 0.6);
+        out.sway = 0.16;
+        run(foliage, 0, 90, out, 204);
+        CHECK(foliage.events[JSR_EVENT_PHASE] == 1 && foliage.v->rotation == 3);
+        CHECK(foliage.v->verdict == JSR_VERIFY_PASS && foliage.events[JSR_EVENT_SKIP] == 0);
+    }
+    // 70% flat sky + 30% panning ground: textured stationary share is tiny, must stay NONE.
+    {
+        Sim skypan(&state_a, 2);
+        skypan.phase = true;
+        Scene sp = arranged(3, 0, 0, 0, 0.9, 0.5);
+        sp.sky = 0.70;
+        sp.pan = 0.4;
+        run(skypan, 0, 90, sp, 204);
+        CHECK(!skypan.events[JSR_EVENT_PHASE] && skypan.v->verdict == JSR_VERIFY_NONE && !skypan.locked_frames);
+    }
+    // GRID2X2 (pattern 5) auto-phase recovers lead=1, 2, 3 without yflip aliasing tie.
+    for (int lead = 0; lead < 4; ++lead) {
+        Sim g2(&state_a, 2, 5);
+        g2.phase = true;
+        run(g2, 0, 90, arranged(lead, 0, 0, 0, 0.90, 0.8), 297);
+        CHECK(g2.v->rotation == lead && g2.v->verdict == JSR_VERIFY_PASS);
+        CHECK(g2.events[JSR_EVENT_PHASE] == (lead != 0));
+    }
 }
 
 int main() {

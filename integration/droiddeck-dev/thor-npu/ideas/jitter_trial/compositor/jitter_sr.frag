@@ -44,6 +44,35 @@ float max3(vec3 v) {
     return max(v.r, max(v.g, v.b));
 }
 
+float luma_rgb(vec3 c) {
+    return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+vec3 rgb_to_ycocg(vec3 c) {
+    float co = c.r - c.b;
+    float t  = c.b + 0.5 * co;
+    float cg = c.g - t;
+    float y  = t + 0.5 * cg;
+    return vec3(y, co, cg);
+}
+
+vec3 ycocg_to_rgb(vec3 c) {
+    float t = c.x - 0.5 * c.z;
+    float g = c.z + t;
+    float b = t - 0.5 * c.y;
+    float r = b + c.y;
+    return vec3(r, g, b);
+}
+
+vec3 clip_aabb_ray(vec3 q, vec3 lo, vec3 hi) {
+    vec3 center = 0.5 * (lo + hi);
+    vec3 ext = max(0.5 * (hi - lo), vec3(1e-4));
+    vec3 v = q - center;
+    vec3 vu = abs(v) / ext;
+    float m = max(vu.x, max(vu.y, vu.z));
+    return (m > 1.0) ? (center + v / m) : q;
+}
+
 #ifdef JSR_HTP_CELLS
 layout(set = 1, binding = 0) uniform samplerBuffer u_cells;
 
@@ -83,10 +112,12 @@ float fetch_grid_residual(highp ivec2 op) {
 #endif
 
 // Five bilinear samples approximate the clamped Catmull-Rom filter.
+// On 2D isotropic spikes (binary foliage twigs differing from both axial pairs),
+// smoothly damp the learned residual while preserving 1D edges, rocks and text.
 #if defined(JSR_HTP_CELLS) && defined(JSR_TEMPORAL_DETAIL)
 vec3 sample_cell5(sampler2D tex, highp vec2 p_src, highp vec2 inv_in, float delta, bool aligned) {
 #else
-vec3 sample_catmull5(sampler2D tex, highp vec2 p_src, highp vec2 inv_in) {
+vec3 sample_catmull5_grid(sampler2D tex, highp vec2 p_src, highp vec2 inv_in, float delta) {
 #endif
     highp vec2 pos = p_src + 0.5;
     highp vec2 tc1 = floor(pos - 0.5) + 0.5;
@@ -126,13 +157,15 @@ vec3 sample_catmull5(sampler2D tex, highp vec2 p_src, highp vec2 inv_in) {
     vec3 sum = (c0 * s0 + c1 * s1 + c2 * s2 + c3 * s3 + c4 * s4) / max(s0 + s1 + s2 + s3 + s4, 1e-4);
     vec3 mn = min(c2, min(min(c0, c1), min(c3, c4)));
     vec3 mx = max(c2, max(max(c0, c1), max(c3, c4)));
+    float iso = min(max3(abs(c2 - 0.5 * (c1 + c3))), max3(abs(c2 - 0.5 * (c0 + c4))));
+    float d = delta * (1.0 - 0.72 * smoothstep(0.035, 0.11, iso));
 #if defined(JSR_HTP_CELLS) && defined(JSR_TEMPORAL_DETAIL)
-    vec3 old = clamp(sum, mn, mx) + delta;
-    if (!aligned || delta == 0.0) return old;
+    vec3 old = clamp(sum, mn, mx) + d;
+    if (!aligned || d == 0.0) return old;
 
     // Allow a learned correction to cancel overshoot before clipping.
     // Only the side toward the correction may extend beyond the five taps.
-    vec3 corrected = clamp(sum + delta, mn + min(delta, 0.0), mx + max(delta, 0.0));
+    vec3 corrected = clamp(sum + d, mn + min(d, 0.0), mx + max(d, 0.0));
     // At a high-contrast edge or an isolated stroke with similar opposing
     // samples, halve any excursion instead. Use one blend weight for RGB.
     float span = max3(mx - mn);
@@ -151,16 +184,21 @@ vec3 sample_detail_grid(highp ivec2 op, highp vec2 pos, highp vec2 inv_in, int g
     return clamp(sample_cell5(u_h0, pos, inv_in, delta, aligned), 0.0, 1.0);
 }
 #else
-    return clamp(sum, mn, mx);
+    return clamp(clamp(sum, mn, mx) + vec3(d), 0.0, 1.0);
+}
+
+vec3 sample_catmull5(sampler2D tex, highp vec2 p_src, highp vec2 inv_in) {
+    return sample_catmull5_grid(tex, p_src, inv_in, 0.0);
 }
 #endif
 
 vec3 sample_spatial_grid(highp ivec2 op, highp vec2 p_src, highp vec2 inv_in, int gside) {
-    vec3 base_rgb = sample_catmull5(u_h0, p_src, inv_in);
-    if (gside == 3 || gside == 4 || gside == 5) {
-        base_rgb = clamp(base_rgb + vec3(fetch_grid_residual(op)), 0.0, 1.0);
-    }
-    return base_rgb;
+    float delta = (gside == 3 || gside == 4 || gside == 5) ? fetch_grid_residual(op) : 0.0;
+#if defined(JSR_HTP_CELLS) && defined(JSR_TEMPORAL_DETAIL)
+    return clamp(sample_cell5(u_h0, p_src, inv_in, delta, false), 0.0, 1.0);
+#else
+    return sample_catmull5_grid(u_h0, p_src, inv_in, delta);
+#endif
 }
 
 // Collapse the separable 2x2 weights to one bilinear sample per phase.
@@ -186,36 +224,6 @@ void accum_frame_fast(sampler2D tex, highp vec2 p, highp vec2 jk, highp vec2 inv
     vec2 frac_g = vec2(sx.y / max(sum_x, 1e-4), sy.y / max(sum_y, 1e-4));
     highp vec2 uv = (b + frac_g + 0.5) * inv_in;
     vec3 c = SAMPLE_HISTORY(tex, uv).rgb;
-
-    float wk = sum_x * sum_y;
-    sum_s += c * wk;
-    w_s   += wk;
-    sum_b += c;
-    c_min = min(c_min, c);
-    c_max = max(c_max, c);
-}
-
-void accum_frame_clamped(sampler2D tex, highp vec2 p, highp vec2 jk, highp vec2 inv_in,
-                         float k_sharp, bool do_clamp, vec3 lo, vec3 hi,
-                         inout vec3 sum_s, inout float w_s,
-                         inout vec3 sum_b,
-                         inout vec3 c_min, inout vec3 c_max) {
-    highp vec2 pk = p + jk;
-    highp vec2 b = floor(pk);
-    vec2 f = vec2(pk - b);
-    vec2 f1 = 1.0 - f;
-
-    vec2 t_x = 1.0 + k_sharp * vec2(f.x * f.x, f1.x * f1.x);
-    vec2 t_y = 1.0 + k_sharp * vec2(f.y * f.y, f1.y * f1.y);
-    vec2 sx = 1.0 / (t_x * t_x);
-    vec2 sy = 1.0 / (t_y * t_y);
-
-    float sum_x = sx.x + sx.y;
-    float sum_y = sy.x + sy.y;
-    vec2 frac_g = vec2(sx.y / max(sum_x, 1e-4), sy.y / max(sum_y, 1e-4));
-    highp vec2 uv = (b + frac_g + 0.5) * inv_in;
-    vec3 raw_c = SAMPLE_HISTORY(tex, uv).rgb;
-    vec3 c = do_clamp ? clamp(raw_c, lo, hi) : raw_c;
 
     float wk = sum_x * sum_y;
     sum_s += c * wk;
@@ -294,11 +302,8 @@ void main() {
         highp ivec2 op_u = aligned ? op : clamp(ivec2(round((p_use + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
         vec3 col = sample_detail_grid(op_u, p_use, inv_in, gside, aligned);
 #else
-        vec3 col = sample_catmull5(u_h0, p_use, inv_in);
-        if (gside == 3 || gside == 4 || gside == 5) {
-            highp ivec2 op_u = (w_static > 0.5) ? op : clamp(ivec2(round((p_use + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
-            col = clamp(col + vec3(fetch_grid_residual(op_u)), 0.0, 1.0);
-        }
+        highp ivec2 op_u = (w_static > 0.5) ? op : clamp(ivec2(round((p_use + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
+        vec3 col = sample_spatial_grid(op_u, p_use, inv_in, gside);
 #endif
         if (mode == 3) {
             vec3 tint = (w_static > 0.5) ? vec3(0.15, 0.45, 1.0) : vec3(1.0, 0.2, 0.15);
@@ -416,34 +421,35 @@ void main() {
 
             w_t = w_cam_allow * (1.0 - smoothstep(0.045, 0.115, d_low));
             if (w_t > 0.001) {
+                // YCoCg 3x3 variance box + Salvi ray-to-AABB clip + Karis luma weighting
+                // over pure bilinear 4-phase RGSS samples (no phase peaking or unsharp overshoot).
                 vec3 n_sum = vec3(0.0), n_sq = vec3(0.0);
                 vec3 n_min = vec3(10.0), n_max = vec3(-10.0);
                 for (int dy = -1; dy <= 1; dy++) {
                     for (int dx = -1; dx <= 1; dx++) {
-                        vec3 v = texelFetch(u_h0, clamp(c0 + ivec2(dx, dy), ivec2(0), in_max), 0).rgb;
-                        n_sum += v;
-                        n_sq  += v * v;
-                        n_min = min(n_min, v);
-                        n_max = max(n_max, v);
+                        vec3 vc = rgb_to_ycocg(texelFetch(u_h0, clamp(c0 + ivec2(dx, dy), ivec2(0), in_max), 0).rgb);
+                        n_sum += vc;
+                        n_sq  += vc * vc;
+                        n_min = min(n_min, vc);
+                        n_max = max(n_max, vc);
                     }
                 }
                 vec3 n_mean = n_sum * (1.0 / 9.0);
                 vec3 n_std = sqrt(max(n_sq * (1.0 / 9.0) - n_mean * n_mean, vec3(0.0)));
-                vec3 lo = max(n_min, n_mean - 1.5 * n_std);
-                vec3 hi = min(n_max, n_mean + 1.5 * n_std);
+                vec3 lo = max(n_min, n_mean - 1.35 * n_std);
+                vec3 hi = min(n_max, n_mean + 1.35 * n_std);
 
-                float k_m = max(float(pc.params.z), 1.0) * 0.5;
                 highp float ps = pc.params.w;
-                vec3 sum_s = vec3(0.0), sum_b = vec3(0.0);
-                float ws = 0.0;
-                vec3 c_min = vec3(10.0), c_max = vec3(-10.0);
-                accum_frame_clamped(u_h0, p, ps * pc.j0, inv_in, k_m, false, lo, hi, sum_s, ws, sum_b, c_min, c_max);
-                accum_frame_clamped(u_h1, p, ps * pc.j1, inv_in, k_m, true,  lo, hi, sum_s, ws, sum_b, c_min, c_max);
-                accum_frame_clamped(u_h2, p, ps * pc.j2, inv_in, k_m, true,  lo, hi, sum_s, ws, sum_b, c_min, c_max);
-                accum_frame_clamped(u_h3, p, ps * pc.j3, inv_in, k_m, true,  lo, hi, sum_s, ws, sum_b, c_min, c_max);
-                vec3 base_c = sum_s / max(ws, 1e-4);
-                vec3 broad_c = sum_b * 0.25;
-                c_clamped = clamp(base_c + float(pc.params.y) * (base_c - broad_c), c_min, c_max);
+                vec3 s0 = SAMPLE_HISTORY(u_h0, (p + ps * pc.j0 + 0.5) * inv_in).rgb;
+                vec3 s1 = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(SAMPLE_HISTORY(u_h1, (p + ps * pc.j1 + 0.5) * inv_in).rgb), lo, hi)), 0.0, 1.0);
+                vec3 s2 = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(SAMPLE_HISTORY(u_h2, (p + ps * pc.j2 + 0.5) * inv_in).rgb), lo, hi)), 0.0, 1.0);
+                vec3 s3 = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(SAMPLE_HISTORY(u_h3, (p + ps * pc.j3 + 0.5) * inv_in).rgb), lo, hi)), 0.0, 1.0);
+
+                float k0 = 1.0 / (1.0 + luma_rgb(s0));
+                float k1 = 1.0 / (1.0 + luma_rgb(s1));
+                float k2 = 1.0 / (1.0 + luma_rgb(s2));
+                float k3 = 1.0 / (1.0 + luma_rgb(s3));
+                c_clamped = (s0 * k0 + s1 * k1 + s2 * k2 + s3 * k3) / max(k0 + k1 + k2 + k3, 1e-4);
             }
         }
 
@@ -456,11 +462,8 @@ void main() {
 #else
             highp vec2 pm = p + phase_scale * pc.j0;
 #endif
-            vec3 bm = sample_catmull5(u_h0, pm, inv_in);
-            if (gside == 3 || gside == 4 || gside == 5) {
-                highp ivec2 op_m = clamp(ivec2(round((pm + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
-                bm = clamp(bm + vec3(fetch_grid_residual(op_m)), 0.0, 1.0);
-            }
+            highp ivec2 op_m = clamp(ivec2(round((pm + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
+            vec3 bm = sample_spatial_grid(op_m, pm, inv_in, gside);
             c_motion = mix(bm, c_clamped, w_t);
         }
     }

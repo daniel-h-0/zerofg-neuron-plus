@@ -192,12 +192,39 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
     const float *y0 = y[0], *y4 = y[4];
     memset(r, 0, sizeof(*r));
     r->vote = JSR_VOTE_NONE;
-    /* 1. Require camera rest so slow sway or a fade never poisons the gain. */
-    double mad_same = 0.0;
-    for (int i = 0; i < w * h; i++) mad_same += fabs((double)y4[i] - (double)y0[i]);
+    /* 1. Require camera rest so slow sway or a fade never poisons the gain.
+     *    In outdoor scenes with swaying foliage, water, or idle NPCs inside
+     *    the centre crop, mean |y4 - y0| can exceed 1.2 even while >80% of
+     *    the crop and textured edges are rock-solid still. Allow that case
+     *    when overall mean stays bounded, >=60% of the crop is strictly
+     *    stationary (|y4 - y0| < 2, mean <= 0.75), and >=55% of textured
+     *    pixels are stationary (rejects slow camera pans and sky+pan splits). */
+    double mad_same = 0.0, stat_sum = 0.0;
+    int stat_cnt = 0;
+    for (int i = 0; i < w * h; i++) {
+        double d = fabs((double)y4[i] - (double)y0[i]);
+        mad_same += d;
+        if (d < 2.0) { stat_sum += d; stat_cnt++; }
+    }
     mad_same /= (double)(w * h);
     r->mad_same = mad_same;
-    if (mad_same > 1.2) return r->vote;
+    if (mad_same > 1.2) {
+        const double stat_share = (double)stat_cnt / (double)(w * h);
+        const double stat_mad = stat_cnt > 0 ? stat_sum / (double)stat_cnt : 2.0;
+        if (mad_same > 25.0 || stat_share < 0.60 || stat_mad > 0.75) return r->vote;
+        int tex_total = 0, tex_stat = 0;
+        for (int yy = 1; yy < h - 1; yy++) {
+            for (int x = 1; x < w - 1; x++) {
+                int idx = yy * w + x;
+                double gx = 0.5 * ((double)y0[idx + 1] - (double)y0[idx - 1]);
+                double gy = 0.5 * ((double)y0[idx + w] - (double)y0[idx - w]);
+                if (gx * gx + gy * gy < 100.0) continue;
+                tex_total++;
+                if (fabs((double)y4[idx] - (double)y0[idx]) < 2.0) tex_stat++;
+            }
+        }
+        if (tex_total < 200 || (double)tex_stat < 0.55 * (double)tex_total) return r->vote;
+    }
 
     /* 2. Responsive edges (stationary, textured, changed by >= 1 level within
      *    the cycle) give the original least-squares gain. Every stationary
@@ -367,12 +394,13 @@ static inline void jsr_phase_label(const struct jsr_verify *v, uint32_t *pid, fl
 
 /* Score all rotations, including the competing vertical convention, without
  * scanning pixels again. Negative projection cannot explain a positive
- * displacement. GRID2X2 aliases a rotation and vertical inversion exactly.
- * Leave that pattern to the existing direction test. */
+ * displacement. For GRID2X2 (pattern 5) vertical inversion equals rotation 2,
+ * so searching t = 0..3 already covers all four distinct cycles without a tie. */
 static inline int jsr_phase_fit(const struct jsr_verify *v, struct jsr_probe_result *r, double sign) {
     double best = 1., next = 1.;
     int which = 0;
-    for (int t = 0; t < 8; ++t) {
+    const int limit = v->pattern == 5 ? 4 : 8;
+    for (int t = 0; t < limit; ++t) {
         const int a = t & 3;
         double num = 0., den = 0., energy = 0.;
         for (int m = 1; m < 4; ++m) {
@@ -506,7 +534,7 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
     if (jsr_verify_decided(v, cls) && !watching) return JSR_EVENT_NONE;
     const float *y[5] = {v->ring_y[0], v->ring_y[1], v->ring_y[2], v->ring_y[3], v->ring_y[4]};
     int vote = jsr_probe_window(y, v->ring_jx, v->ring_jy, sign, JSR_PROBE_W, JSR_PROBE_H, &r);
-    if (v->auto_phase && v->pattern == 1 && guard && cls == 0) {
+    if (v->auto_phase && (v->pattern == 1 || v->pattern == 5) && guard && cls == 0) {
         const int trial = jsr_phase_trial(v, &r, sign, try_flip);
         if (out) *out = r;
         if (trial == 2) return JSR_EVENT_PHASE;

@@ -117,6 +117,7 @@ struct jsr_conf {
     int enable;
     int temporal;     /* consume the phase ledger and allocate motion history */
     int temporal_detail; /* opt-in, only while a full phase cycle is available */
+    int tsr;          /* motion-compensated TSR stabilizer (default 1) */
     int mode;         /* 0=stock+dump, 1=Hybrid, 2=split, 3=statemap */
     int grid_mode;    /* 0=off, 1=lite, 2=full, 3=npu */
     int npu_sync;     /* 0=async zero-stall, 1=wait up to 12ms */
@@ -144,7 +145,7 @@ struct jsr_conf {
 };
 
 static struct jsr_conf g_jsr_cfg = {
-    .temporal = 1,
+    .temporal = 1, .tsr = 1,
     .enable = 0, .mode = 1, .grid_mode = JSR_GRID_LITE, .npu_sync = 0, .grid_str = 1.0f,
     .auto_skip_taa = 1, .verify = 1, .auto_flip_y = 1, .phase_lag = 0, .sign = 1.0f,
     .sharp = 0.40f, .sigma_inv = 7.0f,
@@ -293,6 +294,8 @@ static void jsr_trim(char *s) {
     while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r' || s[n - 1] == ' ' || s[n - 1] == '\t')) s[--n] = '\0';
 }
 
+static void jsr_tsr_invalidate(void);
+
 static void jsr_poll_conf(void) {
     uint64_t now = jsr_now_ns();
     if (g_jsr_last_poll_ns && (now - g_jsr_last_poll_ns) < 250000000ull) return;
@@ -314,7 +317,7 @@ static void jsr_poll_conf(void) {
         st.st_mtim.tv_nsec == g_jsr_conf_nsec && st.st_size == g_jsr_conf_size) return;
 
     struct jsr_conf c = {
-        .temporal = 1,
+        .temporal = 1, .tsr = 1,
         .enable = 0, .mode = 1, .grid_mode = JSR_GRID_LITE, .npu_sync = 0, .grid_str = 1.0f,
         .auto_skip_taa = 1, .verify = 1, .auto_flip_y = 1, .phase_lag = 0, .sign = 1.0f,
         .sharp = 0.40f, .sigma_inv = 7.0f,
@@ -339,6 +342,7 @@ static void jsr_poll_conf(void) {
             if (!strcmp(k, "enable")) c.enable = atoi(v) != 0;
             else if (!strcmp(k, "temporal")) c.temporal = atoi(v) != 0;
             else if (!strcmp(k, "temporal_detail")) c.temporal_detail = !strcmp(v, "1");
+            else if (!strcmp(k, "tsr")) c.tsr = atoi(v) != 0;
             else if (!strcmp(k, "mode")) c.mode = atoi(v);
             else if (!strcmp(k, "grid")) {
                 if (!strcmp(v, "full") || !strcmp(v, "2")) c.grid_mode = JSR_GRID_FULL;
@@ -384,6 +388,7 @@ static void jsr_poll_conf(void) {
         g_jsr_reset_pending = 1;
         jsr_verify_reset(&g_verify);
     }
+    if (g_jsr_cfg.tsr != c.tsr) jsr_tsr_invalidate();
     if (!c.enable || !c.early_fold || c.grid_mode != JSR_GRID_NPU) g_early_fold_logged = 0;
     g_jsr_cfg = c;
     if (c.dump_frames > 0) {
@@ -594,9 +599,12 @@ static int jsr_is_enabled(void) {
 
 static void jsr_motion_release(void);
 static void jsr_motion_destroy(void);
+static void jsr_tsr_release(void);
+static void jsr_tsr_destroy(void);
 
 static void jsr_hist_destroy(void) {
     if (g_jsr_submit.provisional) jsr_submit_begin(VK_NULL_HANDLE);
+    jsr_tsr_release();
     jsr_motion_release();
     jsr_npu_buffers_destroy();
     if (g_mot_fb) g_vk.DestroyFramebuffer(g_dev, g_mot_fb, NULL);
@@ -627,6 +635,7 @@ static void jsr_destroy(void) {
     jsr_dump_buffers_destroy();
     jsr_probe_destroy();
     jsr_hist_destroy();
+    jsr_tsr_destroy();
     jsr_motion_destroy();
     if (g_spatial_pipe) g_vk.DestroyPipeline(g_dev, g_spatial_pipe, NULL);
     if (g_scene_pipe) g_vk.DestroyPipeline(g_dev, g_scene_pipe, NULL);
@@ -817,7 +826,13 @@ static struct jsr_checkpoint {
     uint64_t motion_frame;
     int motion_head, motion_valid, motion_bank;
     float cam_lo, cam_hi;
+    uint64_t tsr_frame;
+    int tsr_head, tsr_valid, tsr_bank, tsr_prev_valid;
+    int tsr_pyr1, tsr_pyr2, tsr_fc, tsr_fr, tsr_ff, tsr_cur, tsr_p0, tsr_p1;
 } g_jsr_previous;
+
+static void jsr_tsr_save(struct jsr_checkpoint *cp);
+static void jsr_tsr_restore(const struct jsr_checkpoint *cp);
 
 static void jsr_track_recording(VkCommandBuffer cmd) {
     if (!cmd || g_jsr_submit.provisional || (!g_jsr_submit.unbound && cmd != g_jsr_submit.command)) return;
@@ -833,6 +848,7 @@ static void jsr_track_recording(VkCommandBuffer cmd) {
         .motion_valid=g_motion_history.valid, .motion_bank=g_motion_history.bank,
         .cam_lo=g_motion_history.cam_lo, .cam_hi=g_motion_history.cam_hi,
     };
+    jsr_tsr_save(&g_jsr_previous);
     g_jsr_submit.provisional = cmd;
 }
 
@@ -871,6 +887,7 @@ static void jsr_discard_recording(void) {
     g_motion_history.bank = g_jsr_previous.motion_bank;
     g_motion_history.cam_lo = g_jsr_previous.cam_lo;
     g_motion_history.cam_hi = g_jsr_previous.cam_hi;
+    jsr_tsr_restore(&g_jsr_previous);
     g_jsr_dump_pending = 0;
 }
 
@@ -903,6 +920,40 @@ static int jsr_compute_available(void) {
     if (!g_vk_cmd_dispatch)
         g_vk_cmd_dispatch = (PFN_vkCmdDispatch)g_vk.GetDeviceProcAddr(g_dev, "vkCmdDispatch");
     return g_vk_create_compute_pipelines && g_vk_cmd_dispatch;
+}
+
+#include "jsr_tsr.h"
+
+static void jsr_tsr_save(struct jsr_checkpoint *cp) {
+    cp->tsr_frame = g_tsr.frame;
+    cp->tsr_head = g_tsr.head;
+    cp->tsr_valid = g_tsr.valid;
+    cp->tsr_bank = g_tsr.bank;
+    cp->tsr_prev_valid = g_tsr.prev_was_valid;
+    cp->tsr_pyr1 = g_tsr.pyr1.initialized;
+    cp->tsr_pyr2 = g_tsr.pyr2.initialized;
+    cp->tsr_fc = g_tsr.flow_c.initialized;
+    cp->tsr_fr = g_tsr.flow_r.initialized;
+    cp->tsr_ff = g_tsr.flow_f.initialized;
+    cp->tsr_cur = g_tsr.cur.initialized;
+    cp->tsr_p0 = g_tsr.prev[0].initialized;
+    cp->tsr_p1 = g_tsr.prev[1].initialized;
+}
+
+static void jsr_tsr_restore(const struct jsr_checkpoint *cp) {
+    g_tsr.frame = cp->tsr_frame;
+    g_tsr.head = cp->tsr_head;
+    g_tsr.valid = cp->tsr_valid;
+    g_tsr.bank = cp->tsr_bank;
+    g_tsr.prev_was_valid = cp->tsr_prev_valid;
+    g_tsr.pyr1.initialized = cp->tsr_pyr1;
+    g_tsr.pyr2.initialized = cp->tsr_pyr2;
+    g_tsr.flow_c.initialized = cp->tsr_fc;
+    g_tsr.flow_r.initialized = cp->tsr_fr;
+    g_tsr.flow_f.initialized = cp->tsr_ff;
+    g_tsr.cur.initialized = cp->tsr_cur;
+    g_tsr.prev[0].initialized = cp->tsr_p0;
+    g_tsr.prev[1].initialized = cp->tsr_p1;
 }
 
 /* No Grid weights, storage images or HTP descriptors on this path. */
@@ -1660,6 +1711,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     if (g_jsr_reset_pending) {
         g_jsr_history.count = 0;
         g_jsr_grid_cached = -1;
+        g_tsr.valid = 0;
         jsr_npu_discontinuity();
         g_jsr_reset_pending = 0;
     }
@@ -1733,7 +1785,8 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     /* The vertical label as the probe, the history and the resolve use it
      * (jitter_verify.h, direction try). */
     if (shm_active) {
-        g_verify.auto_phase = g_jsr_cfg.verify && !g_jsr_cfg.phase_lag && shm.pattern == 1;
+        g_verify.auto_phase = g_jsr_cfg.verify && !g_jsr_cfg.phase_lag &&
+            (shm.pattern == 1 || shm.pattern == 5);
         jsr_phase_label(&g_verify, &pid, &jx, &jy);
     }
 
@@ -2059,11 +2112,15 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     pc.grid_cfg[0] = (float)gside;
     pc.grid_cfg[1] = g_jsr_cfg.grid_str;
 
+    const int use_tsr = locked && g_jsr_cfg.temporal && g_jsr_cfg.tsr && !resident &&
+        scene_w >= 64 && scene_h >= 64 && jsr_tsr_ensure(scene_w, scene_h, cw, ch);
+    if (!use_tsr) g_tsr.valid = 0;
+
     VkPipeline resolve = resident ? g_scene_pipe : jsr_resolve_pipeline(locked);
     const VkClearValue clear = {0};
     VkRenderPassBeginInfo rpi = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-        .renderPass = g_rp, .framebuffer = dst->fb,
+        .renderPass = g_rp, .framebuffer = use_tsr ? g_tsr.cur_fb : dst->fb,
         .renderArea = {{0, 0}, {(uint32_t)dst->w, (uint32_t)dst->h}},
         .clearValueCount = 1, .pClearValues = &clear
     };
@@ -2090,6 +2147,10 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         g_async.draw(cmd, g_async_draw, sizeof(VkDrawIndirectCommand), 1, sizeof(VkDrawIndirectCommand));
     } else g_vk.CmdDraw(cmd, 4, 1, 0, 0);
     g_vk.CmdEndRenderPass(cmd);
+    if (use_tsr) {
+        g_tsr.cur.initialized = 1;
+        jsr_tsr_run(cmd, i0, i1, fidx, is_new, dst, scene_w, scene_h, cw, ch);
+    }
 
     g_jsr_frames_run++;
 #ifdef DD_ZERO_PRIVATE
