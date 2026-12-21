@@ -74,6 +74,11 @@
 #define JSR_PROBE_MIN_TEXELS 600
 #define JSR_PROBE_DEAD_SHARE 0.10
 #define JSR_PROBE_DEAD_GAIN 0.10
+/* A picture without jitter repeats exactly at rest. Hard aliased edges break the
+ * gain test above: most of their texels never cross the edge, so the median gain
+ * of a clean, properly jittered street is 0. What gives the jitter away is that
+ * the others leave their value within the cycle and come back to it. */
+#define JSR_PROBE_DEAD_CYCLIC 0.02
 /* Probe-eligible frames skipped after each window that follows DEAD: about
  * 4 s at 60 fps, so a 2D game pays one 5-frame window in about 245 frames. */
 #define JSR_PROBE_BACKOFF 240u
@@ -106,6 +111,7 @@ struct jsr_probe_result {
     double mad_same;  /* mean |ring[4] - ring[0]| over the crop */
     double mad_cross; /* mean |dt| over responsive edges */
     double rest_gain; /* median per-pixel gain of the stationary textured pixels */
+    double cyclic;    /* share of them that leave their value within the cycle and return to it */
     double follow;    /* share of them that follow the labels, net of the mirror side */
     int edges;        /* responsive edges per pair (identical for every pair) */
     int texels;       /* fewest stationary textured pixels in a pair */
@@ -147,6 +153,10 @@ struct jsr_verify {
     uint32_t lo_ok_draws, lo_draws;      /* fewest draws in class 1's passing windows */
     uint32_t backoff, dead_draws;        /* frames to skip after DEAD; most draws then seen */
     unsigned told;                       /* JSR_HOLD_* bits already logged */
+    uint32_t need;                       /* set by the recursive accumulator: frames a verified lock asks
+                                          * for, and gaps between frames do not matter. 0: an unbroken
+                                          * run of JITTER_SHM_RING */
+    uint32_t seen;                       /* labelled frames in a row, gaps allowed, up to JITTER_SHM_RING */
     uint32_t run, run_pos;               /* consecutive admitted frames, at most JITTER_SHM_RING */
     uint32_t run_draws[JITTER_SHM_RING]; /* their credited draws */
     int ring_n, ring_cls;
@@ -233,7 +243,7 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
      *    few animated pixels cannot fake motion and static art cannot hide it. */
     double num = 0.0, den = 0.0, sum_dt = 0.0;
     double num_flip = 0.0, shift2 = 0.0; /* direction try: sum d.e', sum |d|^2 */
-    int total_edges = 0, valid = 1, texels_min = -1, samples = 0;
+    int total_edges = 0, valid = 1, texels_min = -1, samples = 0, cyclic = 0;
     int hist[JSR_PROBE_BINS];
     memset(hist, 0, sizeof(hist));
     for (int m = 1; m <= 3; m++) {
@@ -261,6 +271,7 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
                     int b = (int)floor((dt / p + JSR_PROBE_BIN_MAX) * (JSR_PROBE_BINS / (2.0 * JSR_PROBE_BIN_MAX)));
                     hist[b < 0 ? 0 : b >= JSR_PROBE_BINS ? JSR_PROBE_BINS - 1 : b]++;
                     texels++;
+                    cyclic += cmax >= 8.0;
                 }
                 if (cmax < 1.0) continue;
                 sum_dt += fabs(dt);
@@ -297,7 +308,9 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
             if (fabs(c) >= JSR_PROBE_FOLLOW_LO && fabs(c) <= JSR_PROBE_FOLLOW_HI) net += c > 0 ? hist[i] : -hist[i];
         }
         r->follow = (double)net / (double)samples;
+        r->cyclic = (double)cyclic / (double)samples;
         r->dead = r->texels >= JSR_PROBE_MIN_TEXELS && r->follow < JSR_PROBE_DEAD_SHARE &&
+                  r->cyclic < JSR_PROBE_DEAD_CYCLIC &&
                   fabs(r->rest_gain) < JSR_PROBE_DEAD_GAIN;
     }
     if (!valid || den < 1e-4 || total_edges <= 0) return r->vote;
@@ -345,19 +358,24 @@ static inline int jsr_verify_bind(struct jsr_verify *v, uint32_t game, uint32_t 
 
 /* Called once a resolve with the admission step and that frame's credited draws. */
 static inline void jsr_verify_admit(struct jsr_verify *v, int step, uint32_t draws) {
-    if (step == JSR_INACTIVE) { v->run = 0; return; }
+    if (step == JSR_INACTIVE) { v->run = v->seen = 0; return; }
     if (step != JSR_RESTART && step != JSR_ADVANCE) return; /* a repeat adds no frame */
     v->run = step == JSR_RESTART ? 1u : v->run < JITTER_SHM_RING ? v->run + 1u : v->run;
+    if (v->seen < JITTER_SHM_RING) v->seen++;
     v->run_pos = (v->run_pos + 1u) % JITTER_SHM_RING;
     v->run_draws[v->run_pos] = draws;
 }
 
 /* 1 when each of the last JITTER_SHM_RING admitted frames had >= floor draws:
- * the resolve and motion taps read that many frames back. */
+ * the resolve and motion taps read that many frames back. The recursive
+ * accumulator reads none. With `need` set a verified game asks for that many
+ * frames, any other for as many as before, but not without a gap between them:
+ * a game that outruns the compositor drops frames all the time. */
 static inline int jsr_verify_run_at(const struct jsr_verify *v, uint32_t floor) {
-    if (v->run < JITTER_SHM_RING) return 0;
-    for (int i = 0; i < (int)JITTER_SHM_RING; i++)
-        if (v->run_draws[i] < floor) return 0;
+    const uint32_t n = v->need && v->verdict == JSR_VERIFY_PASS ? v->need : JITTER_SHM_RING;
+    if ((v->need ? v->seen : v->run) < n) return 0;
+    for (uint32_t i = 0; i < n; i++)
+        if (v->run_draws[(v->run_pos + JITTER_SHM_RING - i) % JITTER_SHM_RING] < floor) return 0;
     return 1;
 }
 

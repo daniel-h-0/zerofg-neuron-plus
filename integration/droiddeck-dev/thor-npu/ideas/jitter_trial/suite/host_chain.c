@@ -904,10 +904,10 @@ static void test_lite_path(void) {
 
 /* Display buffers may run out after recording and before queue submit.
  * A reset drops those writes. Retry the same source, then skip one. */
-static void test_abandoned_input(const char *grid, int w, int h, int ow, int oh, int use_grid) {
+static void test_abandoned_input(const char *grid, int w, int h, int ow, int oh, int use_grid, int tsr) {
     const int old_mode = fg_mode;
     fg_mode = FGE_FG_GPU;
-    settings(grid,"temporal=1\nshm=" JSR_SHM_DEFAULT);
+    settings(grid,tsr ? "temporal=1\nshm=" JSR_SHM_DEFAULT : "temporal=1\ntsr=0\nshm=" JSR_SHM_DEFAULT);
     request_at(JSR_SHM_DEFAULT,100,w,h);
     record(single,w,h,ow,oh,207,use_grid,VK_NULL_HANDLE,0);
     assert(!receipt_written());
@@ -920,7 +920,9 @@ static void test_abandoned_input(const char *grid, int w, int h, int ow, int oh,
     }
     assert(g_jsr_history.count==8 && g_jsr_history.frame==109);
     const int head=g_jsr_head, probe=g_probe_wr, bank=g_motion_history.bank;
-    assert(g_motion_history.valid && g_motion_history.frame==109);
+    const struct jsr_acc_cursor acc=g_acc.c;
+    if (tsr) assert(acc.valid && acc.head==head);
+    else assert(g_motion_history.valid && g_motion_history.frame==109);
     const uint32_t run_pos=g_verify.run_pos;
     request_at(JSR_SHM_DEFAULT,110,w,h);
     record(single,w,h,ow,oh,207,use_grid,VK_NULL_HANDLE,0);
@@ -928,7 +930,8 @@ static void test_abandoned_input(const char *grid, int w, int h, int ow, int oh,
     vkp_effects_input_begin(single,1);
     assert(g_jsr_history.frame==109 && g_jsr_history.count==8 && g_jsr_head==head);
     assert(g_verify.run_pos==run_pos && g_probe_wr==probe && !g_probe_armed[probe]);
-    assert(g_motion_history.valid && g_motion_history.frame==109 && g_motion_history.bank==bank);
+    if (tsr) assert(!memcmp(&acc,&g_acc.c,sizeof(acc)));
+    else assert(g_motion_history.valid && g_motion_history.frame==109 && g_motion_history.bank==bank);
     vkp_effects_input_submitted(single); /* no draw, no stale receipt */
     assert(!receipt_written());
     assert(abs(draw(w,h,ow,oh,207,use_grid)-207)<=1);
@@ -941,7 +944,7 @@ static void test_abandoned_input(const char *grid, int w, int h, int ow, int oh,
     assert(abs(draw(w,h,ow,oh,151,use_grid)-151)<=1);
     assert(receipt_written() && g_jsr_history.frame==112 && g_jsr_history.count==1);
     fg_mode=old_mode;
-    printf("PASS discarded input %s %dx%d->%dx%d grid=%d\n",grid,w,h,ow,oh,use_grid);
+    printf("PASS discarded input %s %dx%d->%dx%d grid=%d tsr=%d\n",grid,w,h,ow,oh,use_grid,tsr);
 }
 
 static void test_abandoned_fold(void) {
@@ -1226,6 +1229,14 @@ static void VKAPI_CALL trace_phase(VkCommandBuffer cmd, VkPipelineLayout layout,
                     assert(taps[n][axis] == jitter[(sample_phase+4-n)%4][axis]/16.f);
             ++aligned;
         }
+    } else if (layout == g_acc_prog.pl && layout) {
+        const struct pc_acc *pc = data;
+        assert(!offset && size == sizeof(*pc) && g_verify.verdict == JSR_VERIFY_PASS);
+        for (int axis=0;axis<2;axis++) {
+            assert(pc->jit[axis] == jitter[sample_phase][axis]/16.f);
+            assert(!pc->st[0] || pc->jit[2+axis] == jitter[(sample_phase+3)%4][axis]/16.f);
+        }
+        ++aligned;
     }
     trace_motion(cmd,layout,stages,offset,size,data);
 }
@@ -1243,9 +1254,10 @@ static void test_visible_phase(void) {
         q[3]=255;
     }
     g_vk.CmdPushConstants = trace_phase;
-    for (unsigned rotation=0;rotation<4;rotation++) {
+    for (int tsr=1;tsr>=0;tsr--) for (unsigned rotation=0;rotation<4;rotation++) {
         settings("off","temporal=0");
-        settings("off","temporal=1\nverify_jitter=2\nauto_skip_taa=1");
+        settings("off",tsr ? "temporal=1\nverify_jitter=2\nauto_skip_taa=1" :
+                            "temporal=1\ntsr=0\nverify_jitter=2\nauto_skip_taa=1");
         unsigned prior=aligned;
         for (int i=0;i<58;i++) {
             phase_at(i,W,H);
@@ -1255,7 +1267,8 @@ static void test_visible_phase(void) {
             assert(g_verify.verdict != JSR_VERIFY_SKIP);
         }
         assert(g_verify.rotation==(int)rotation && aligned>prior);
-        printf("PASS visible phase rotation=%u verified draws=%u\n",rotation,aligned-prior);
+        assert(g_acc.c.valid==tsr);
+        printf("PASS visible phase rotation=%u tsr=%d verified draws=%u\n",rotation,tsr,aligned-prior);
     }
     g_vk.CmdPushConstants = trace_motion;
     vkUnmapMemory(g_dev,mem);
@@ -1279,7 +1292,7 @@ static void grid_retry(void) {
     unsigned char *src=host_buffer(W*H*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&patterned,&mem);
     assert(src);
     fg_mode=unbound_input ? FGE_FG_UI : FGE_FG_GPU;
-    settings("lite","temporal=1\nverify_jitter=0");
+    settings("lite","temporal=1\ntsr=0\nverify_jitter=0");    /* the four-phase route: its histories are counted below */
     int sample=0;
     for (int f=0;f<=13;f++) {
         for (int y=0;y<H;y++) for (int x=0;x<W;x++) {
@@ -1382,13 +1395,16 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     g_vk.CmdPushConstants = trace_motion;
     run(grid_supported);
     test_motion_failures();
+    test_accumulator();
     test_pair_refusal(grid_supported);
 #if defined(ZERO_HTP_DIRECT_R8) && ZERO_HTP_DIRECT_R8
     run_cells(pool,grid_supported);
 #endif
     test_submit_receipt(grid_supported);
-    test_abandoned_input("lite",320,180,427,240,grid_supported);
-    test_abandoned_input("full",320,180,480,270,grid_supported);
+    for (int tsr=1;tsr>=0;tsr--) {
+        test_abandoned_input("lite",320,180,427,240,grid_supported,tsr);
+        test_abandoned_input("full",320,180,480,270,grid_supported,tsr);
+    }
     test_abandoned_fold();
     test_unbound_input(grid_supported);
     test_abandoned_pair();
@@ -1409,6 +1425,7 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     assert(!g_jsr_pipe && !g_spatial_pipe && !g_detail_pipe && !g_detail_attempted);
     assert(!g_scene_pipe && !g_scene_pl && !g_scene_attempted);
     assert(!g_motion_program.pipe && !g_motion_history.pool);
+    assert(!g_acc_prog.state && !g_acc.state && !g_acc.pool);
     assert(!split.first);
     zero_fold_destroy(dev,&fold_slot);
     vkDestroyEvent(dev,hold_resolve,NULL);

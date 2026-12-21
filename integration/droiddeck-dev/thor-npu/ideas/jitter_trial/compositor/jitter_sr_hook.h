@@ -20,6 +20,10 @@
  *   async_source=0|1     (same_source only, let a timeline release the queued tail)
  *   early_fold=0|1       (paired only, let HTP start after the luma fold, default 0)
  *   grid_strength=1.0    (residual blend scale, default 1.0)
+ *   temporal=0|1         (0 = the spatial picture only, default 1)
+ *   tsr=0|1              (1 = the recursive accumulator, jsr_acc.h, default; 0 = the older four-phase
+ *                         resolve, whose own keys below have no effect on the accumulator:
+ *                         temporal_detail, phase_lag, sigma_inv, static_thresh, motion_lo, motion_hi)
  *   temporal_detail=0|1 (optional thin-edge filter when locked, default 0)
  *   auto_skip_taa=0|1    (closed-loop RGSS4 shift-gain probe -> auto-skip.state, default 1)
  *   verify_jitter=0|1|2  (temporal lock gate, jitter_verify.h: 0 = labels alone, 1 = provisional at
@@ -41,6 +45,9 @@
  *   autoskip_file=/path/to/auto-skip.state
  *   dump_dir=/path/to/dumps
  *   dump_frames=N
+ *   dump_burst=0|1       (1 = keep up to 64 consecutive inputs in memory and write them after the last,
+ *                         with their labels, no outputs: a plain dump stalls the queue at every frame,
+ *                         and the game then runs ahead of its labels in a way it does not in play)
  */
 #ifndef THOR_JITTER_SR_HOOK_H
 #define THOR_JITTER_SR_HOOK_H
@@ -117,7 +124,7 @@ struct jsr_conf {
     int enable;
     int temporal;     /* consume the phase ledger and allocate motion history */
     int temporal_detail; /* opt-in, only while a full phase cycle is available */
-    int tsr;          /* motion-compensated TSR stabilizer (default 1) */
+    int tsr;          /* 1 (default): the recursive accumulator (jsr_acc.h); 0: the four-phase resolve */
     int mode;         /* 0=stock+dump, 1=Hybrid, 2=split, 3=statemap */
     int grid_mode;    /* 0=off, 1=lite, 2=full, 3=npu */
     int npu_sync;     /* 0=async zero-stall, 1=wait up to 12ms */
@@ -138,7 +145,7 @@ struct jsr_conf {
     float motion_hi;  /* default 0.032 */
     float cam_lo;     /* default 0.22 (global camera-motion gate start; >=1.5 disables) */
     float cam_hi;     /* default 0.38 (global camera-motion gate full) */
-    int dump_frames;
+    int dump_frames, dump_burst;
     char shm_path[256];
     char autoskip_path[256];
     char dump_dir[256];
@@ -278,6 +285,10 @@ static uint64_t g_jsr_dp_fidx = 0;
 static uint32_t g_jsr_dp_pid = 0;
 static float g_jsr_dp_jx = 0.0f, g_jsr_dp_jy = 0.0f;
 static int g_jsr_dp_yflip = 0; /* j's vertical is the layer's label negated (direction try) */
+/* dump_burst: inputs held in g_jsr_din_buf, one after the other, and what was known of each. */
+#define JSR_BURST_MAX 64
+static struct { uint64_t fidx, ns; uint32_t pid; float jx, jy; int locked, rotation; } g_jsr_burst[JSR_BURST_MAX];
+static int g_jsr_burst_n = 0, g_jsr_burst_slots = 0;
 /* The label jsr_run last handed to the chain, so a dump can tell it from a raw ledger label. */
 static uint64_t g_jsr_out_fidx = UINT64_MAX;
 static float g_jsr_out_jy = 0.0f;
@@ -294,7 +305,7 @@ static void jsr_trim(char *s) {
     while (n > 0 && (s[n - 1] == '\n' || s[n - 1] == '\r' || s[n - 1] == ' ' || s[n - 1] == '\t')) s[--n] = '\0';
 }
 
-static void jsr_tsr_invalidate(void);
+static void jsr_acc_invalidate(void);
 
 static void jsr_poll_conf(void) {
     uint64_t now = jsr_now_ns();
@@ -370,6 +381,7 @@ static void jsr_poll_conf(void) {
             else if (!strcmp(k, "cam_hi")) c.cam_hi = (float)atof(v);
             else if (!strcmp(k, "cam_gate")) { if (atoi(v) == 0) { c.cam_lo = 2.0f; c.cam_hi = 2.1f; } }
             else if (!strcmp(k, "dump_frames")) c.dump_frames = atoi(v);
+            else if (!strcmp(k, "dump_burst")) c.dump_burst = atoi(v);
             else if (!strcmp(k, "shm") && v[0]) snprintf(c.shm_path, sizeof(c.shm_path), "%s", v);
             else if (!strcmp(k, "autoskip_file") && v[0]) snprintf(c.autoskip_path, sizeof(c.autoskip_path), "%s", v);
             else if (!strcmp(k, "dump_dir") && v[0]) snprintf(c.dump_dir, sizeof(c.dump_dir), "%s", v);
@@ -388,11 +400,11 @@ static void jsr_poll_conf(void) {
         g_jsr_reset_pending = 1;
         jsr_verify_reset(&g_verify);
     }
-    if (g_jsr_cfg.tsr != c.tsr) jsr_tsr_invalidate();
+    if (g_jsr_cfg.tsr != c.tsr) jsr_acc_invalidate();
     if (!c.enable || !c.early_fold || c.grid_mode != JSR_GRID_NPU) g_early_fold_logged = 0;
     g_jsr_cfg = c;
     if (c.dump_frames > 0) {
-        g_jsr_dump_rem = c.dump_frames;
+        g_jsr_dump_rem = c.dump_burst && c.dump_frames > JSR_BURST_MAX ? JSR_BURST_MAX : c.dump_frames;
         g_jsr_dump_seq = 0;
         mkdir(c.dump_dir, 0755);
     }
@@ -490,6 +502,7 @@ static void jsr_dump_buffers_destroy(void) {
     g_jsr_din_ptr = NULL; g_jsr_dout_ptr = NULL;
     g_jsr_din_cap = 0; g_jsr_dout_cap = 0;
     g_jsr_dump_pending = 0;
+    g_jsr_burst_n = 0;
 }
 
 static void jsr_probe_destroy(void) {
@@ -599,12 +612,12 @@ static int jsr_is_enabled(void) {
 
 static void jsr_motion_release(void);
 static void jsr_motion_destroy(void);
-static void jsr_tsr_release(void);
-static void jsr_tsr_destroy(void);
+static void jsr_acc_release(void);
+static void jsr_acc_destroy(void);
 
 static void jsr_hist_destroy(void) {
     if (g_jsr_submit.provisional) jsr_submit_begin(VK_NULL_HANDLE);
-    jsr_tsr_release();
+    jsr_acc_release();
     jsr_motion_release();
     jsr_npu_buffers_destroy();
     if (g_mot_fb) g_vk.DestroyFramebuffer(g_dev, g_mot_fb, NULL);
@@ -635,7 +648,7 @@ static void jsr_destroy(void) {
     jsr_dump_buffers_destroy();
     jsr_probe_destroy();
     jsr_hist_destroy();
-    jsr_tsr_destroy();
+    jsr_acc_destroy();
     jsr_motion_destroy();
     if (g_spatial_pipe) g_vk.DestroyPipeline(g_dev, g_spatial_pipe, NULL);
     if (g_scene_pipe) g_vk.DestroyPipeline(g_dev, g_scene_pipe, NULL);
@@ -768,7 +781,7 @@ static VkPipeline jsr_mrt_pipeline(VkShaderModule vert, const uint32_t *frag_cod
     return p;
 }
 
-static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) {
+static int jsr_color_pass(VkFormat format, int n, VkRenderPass *out) {
     VkAttachmentDescription atts[2];
     VkAttachmentReference refs[2];
     for (int i = 0; i < 2; i++) {
@@ -786,7 +799,7 @@ static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) {
     }
     VkSubpassDescription sub = {
         .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
-        .colorAttachmentCount = 2, .pColorAttachments = refs
+        .colorAttachmentCount = (uint32_t)n, .pColorAttachments = refs
     };
     VkSubpassDependency deps[2] = {
         {.srcSubpass = VK_SUBPASS_EXTERNAL, .dstSubpass = 0,
@@ -800,7 +813,7 @@ static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) {
     };
     VkRenderPassCreateInfo rpi = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
-        .attachmentCount = 2, .pAttachments = atts,
+        .attachmentCount = (uint32_t)n, .pAttachments = atts,
         .subpassCount = 1, .pSubpasses = &sub,
         .dependencyCount = 2, .pDependencies = deps
     };
@@ -809,12 +822,16 @@ static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) {
     *out = pass;
     return 1;
 }
+static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) { return jsr_color_pass(format, 2, out); }
 
 #include "jsr_motion.h"
 
 /* The presenter can abandon a recording after SR, for example when all
  * display buffers are busy. Save the cursors and layout flags that one
  * recording can change. Images and probe pixels stay in place. */
+/* The accumulator's cursors (jsr_acc.h). warm: the tiles hold last frame's motion. */
+struct jsr_acc_cursor { int head, bank, valid, warm, ready; };
+
 static struct jsr_checkpoint {
     struct jsr_history history;
     struct jsr_identity identity;
@@ -826,13 +843,10 @@ static struct jsr_checkpoint {
     uint64_t motion_frame;
     int motion_head, motion_valid, motion_bank;
     float cam_lo, cam_hi;
-    uint64_t tsr_frame;
-    int tsr_head, tsr_valid, tsr_bank, tsr_prev_valid;
-    int tsr_pyr1, tsr_pyr2, tsr_fc, tsr_fr, tsr_ff, tsr_cur, tsr_p0, tsr_p1;
+    struct jsr_acc_cursor acc;
 } g_jsr_previous;
 
-static void jsr_tsr_save(struct jsr_checkpoint *cp);
-static void jsr_tsr_restore(const struct jsr_checkpoint *cp);
+static struct jsr_acc_cursor *jsr_acc_cursors(void);
 
 static void jsr_track_recording(VkCommandBuffer cmd) {
     if (!cmd || g_jsr_submit.provisional || (!g_jsr_submit.unbound && cmd != g_jsr_submit.command)) return;
@@ -848,7 +862,7 @@ static void jsr_track_recording(VkCommandBuffer cmd) {
         .motion_valid=g_motion_history.valid, .motion_bank=g_motion_history.bank,
         .cam_lo=g_motion_history.cam_lo, .cam_hi=g_motion_history.cam_hi,
     };
-    jsr_tsr_save(&g_jsr_previous);
+    g_jsr_previous.acc = *jsr_acc_cursors();
     g_jsr_submit.provisional = cmd;
 }
 
@@ -887,7 +901,7 @@ static void jsr_discard_recording(void) {
     g_motion_history.bank = g_jsr_previous.motion_bank;
     g_motion_history.cam_lo = g_jsr_previous.cam_lo;
     g_motion_history.cam_hi = g_jsr_previous.cam_hi;
-    jsr_tsr_restore(&g_jsr_previous);
+    *jsr_acc_cursors() = g_jsr_previous.acc;
     g_jsr_dump_pending = 0;
 }
 
@@ -922,39 +936,9 @@ static int jsr_compute_available(void) {
     return g_vk_create_compute_pipelines && g_vk_cmd_dispatch;
 }
 
-#include "jsr_tsr.h"
+#include "jsr_acc.h"
 
-static void jsr_tsr_save(struct jsr_checkpoint *cp) {
-    cp->tsr_frame = g_tsr.frame;
-    cp->tsr_head = g_tsr.head;
-    cp->tsr_valid = g_tsr.valid;
-    cp->tsr_bank = g_tsr.bank;
-    cp->tsr_prev_valid = g_tsr.prev_was_valid;
-    cp->tsr_pyr1 = g_tsr.pyr1.initialized;
-    cp->tsr_pyr2 = g_tsr.pyr2.initialized;
-    cp->tsr_fc = g_tsr.flow_c.initialized;
-    cp->tsr_fr = g_tsr.flow_r.initialized;
-    cp->tsr_ff = g_tsr.flow_f.initialized;
-    cp->tsr_cur = g_tsr.cur.initialized;
-    cp->tsr_p0 = g_tsr.prev[0].initialized;
-    cp->tsr_p1 = g_tsr.prev[1].initialized;
-}
-
-static void jsr_tsr_restore(const struct jsr_checkpoint *cp) {
-    g_tsr.frame = cp->tsr_frame;
-    g_tsr.head = cp->tsr_head;
-    g_tsr.valid = cp->tsr_valid;
-    g_tsr.bank = cp->tsr_bank;
-    g_tsr.prev_was_valid = cp->tsr_prev_valid;
-    g_tsr.pyr1.initialized = cp->tsr_pyr1;
-    g_tsr.pyr2.initialized = cp->tsr_pyr2;
-    g_tsr.flow_c.initialized = cp->tsr_fc;
-    g_tsr.flow_r.initialized = cp->tsr_fr;
-    g_tsr.flow_f.initialized = cp->tsr_ff;
-    g_tsr.cur.initialized = cp->tsr_cur;
-    g_tsr.prev[0].initialized = cp->tsr_p0;
-    g_tsr.prev[1].initialized = cp->tsr_p1;
-}
+static struct jsr_acc_cursor *jsr_acc_cursors(void) { return &g_acc.c; }
 
 /* No Grid weights, storage images or HTP descriptors on this path. */
 static int jsr_objects_ensure(void) {
@@ -1533,7 +1517,31 @@ static int jsr_probe_consume_ready(int slot_idx, int layout) {
     return event;
 }
 
+static void jsr_flush_burst(void) {
+    if (!g_jsr_burst_n || g_jsr_dump_rem > 0) return;
+    vkp_queue_settle();
+    char path[320];
+    const size_t size = (size_t)g_jsr_dp_iw * (size_t)g_jsr_dp_ih * 4u;
+    snprintf(path, sizeof(path), "%s/in.rgba", g_jsr_cfg.dump_dir);
+    FILE *f = vkp_completion_unknown() ? NULL : fopen(path, "wb");
+    if (f) {
+        fwrite(g_jsr_din_ptr, size, (size_t)g_jsr_burst_n, f);
+        fclose(f);
+        snprintf(path, sizeof(path), "%s/burst.txt", g_jsr_cfg.dump_dir);
+        if ((f = fopen(path, "w"))) {
+            fprintf(f, "# %dx%d: ledger frame, phase and offset as used, locked, rotation in use, ns\n", g_jsr_dp_iw, g_jsr_dp_ih);
+            for (int i = 0; i < g_jsr_burst_n; i++)
+                fprintf(f, "%llu %u %.4f %.4f %d %d %llu\n", (unsigned long long)g_jsr_burst[i].fidx, g_jsr_burst[i].pid,
+                        (double)g_jsr_burst[i].jx, (double)g_jsr_burst[i].jy, g_jsr_burst[i].locked, g_jsr_burst[i].rotation,
+                        (unsigned long long)g_jsr_burst[i].ns);
+            fclose(f);
+        }
+    }
+    jsr_dump_buffers_destroy();
+}
+
 static void jsr_flush_pending_dump(void) {
+    jsr_flush_burst();
     if (!g_jsr_dump_pending) return;
     vkp_queue_settle();
     if (vkp_completion_unknown()) { g_jsr_dump_pending = 0; return; }
@@ -1582,7 +1590,20 @@ static void jsr_record_dump(VkCommandBuffer cmd, VkImage scene, int scene_is_src
                             VkImage result, int iw, int ih, int ow, int oh,
                             int mode, int locked, int gside, uint64_t fidx, uint32_t pid, float jx, float jy) {
     if (g_jsr_dump_rem <= 0 || g_jsr_dump_pending) return;
-    if (jsr_dump_buffers_ensure(iw, ih, ow, oh) != 0) return;
+    const int burst = g_jsr_cfg.dump_burst;
+    const VkDeviceSize frame = (VkDeviceSize)iw * (VkDeviceSize)ih * 4ull;
+    if (burst) {
+        if (!g_jsr_burst_n) {
+            vkp_queue_settle();
+            if (vkp_completion_unknown()) return;
+            jsr_dump_buffers_destroy();
+            g_jsr_din_ptr = host_buffer(frame * (VkDeviceSize)g_jsr_dump_rem, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &g_jsr_din_buf, &g_jsr_din_mem);
+            if (!g_jsr_din_ptr) { jsr_dump_buffers_destroy(); g_jsr_dump_rem = 0; return; }
+            g_jsr_burst_slots = g_jsr_dump_rem;
+            g_jsr_dp_iw = iw; g_jsr_dp_ih = ih;
+        } else if (iw != g_jsr_dp_iw || ih != g_jsr_dp_ih || g_jsr_burst_n >= g_jsr_burst_slots) { g_jsr_dump_rem = 0; return; }
+        if (g_jsr_burst_n && g_jsr_burst[g_jsr_burst_n - 1].fidx == fidx) return;    /* the same source again */
+    } else if (jsr_dump_buffers_ensure(iw, ih, ow, oh) != 0) return;
     /* Save the same source that standalone or paired HTP resolved. */
     if (g_npu_command == cmd && g_npu_delay.display.source) {
         scene = g_jsr_hist[g_npu_delay.display.head].img;
@@ -1594,6 +1615,7 @@ static void jsr_record_dump(VkCommandBuffer cmd, VkImage scene, int scene_is_src
                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
     }
     VkBufferImageCopy ci_in = {
+        .bufferOffset = burst ? frame * (VkDeviceSize)g_jsr_burst_n : 0,
         .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
         .imageExtent = {(uint32_t)iw, (uint32_t)ih, 1}
     };
@@ -1602,11 +1624,19 @@ static void jsr_record_dump(VkCommandBuffer cmd, VkImage scene, int scene_is_src
         .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
         .imageExtent = {(uint32_t)ow, (uint32_t)oh, 1}
     };
-    g_vk.CmdCopyImageToBuffer(cmd, result, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_jsr_dout_buf, 1, &ci_out);
+    if (!burst) g_vk.CmdCopyImageToBuffer(cmd, result, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_jsr_dout_buf, 1, &ci_out);
     if (!scene_is_src_layout) {
         barrier(cmd, scene, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT,
                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+    }
+    if (burst) {
+        g_jsr_burst[g_jsr_burst_n].fidx = fidx; g_jsr_burst[g_jsr_burst_n].ns = jsr_now_ns();
+        g_jsr_burst[g_jsr_burst_n].pid = pid; g_jsr_burst[g_jsr_burst_n].locked = locked;
+        g_jsr_burst[g_jsr_burst_n].jx = jx; g_jsr_burst[g_jsr_burst_n].jy = jy;
+        g_jsr_burst[g_jsr_burst_n++].rotation = g_verify.rotation;
+        g_jsr_dump_rem--;
+        return;
     }
     g_jsr_dp_idx = g_jsr_dump_seq++;
     g_jsr_dp_iw = iw; g_jsr_dp_ih = ih; g_jsr_dp_ow = ow; g_jsr_dp_oh = oh;
@@ -1711,7 +1741,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     if (g_jsr_reset_pending) {
         g_jsr_history.count = 0;
         g_jsr_grid_cached = -1;
-        g_tsr.valid = 0;
+        jsr_acc_invalidate();
         jsr_npu_discontinuity();
         g_jsr_reset_pending = 0;
     }
@@ -1903,7 +1933,13 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     /* Accumulate by the labels only where the picture follows them
      * (jitter_verify.h). Otherwise resolve spatially and say once why. */
     int hold = JSR_HOLD_NONE;
-    int locked = jsr_verify_lock(&g_verify, admitted && !g_jsr_reset_pending, g_jsr_cfg.verify, &hold);
+    /* The accumulator takes any labelled frame, so a dropped one does not cost
+     * eight unresolved ones. The four-phase resolve reads its taps from an
+     * unbroken cycle. */
+    const int want_acc = g_jsr_cfg.temporal && g_jsr_cfg.tsr && g_acc_prog.state >= 0 && scene_w >= 64 && scene_h >= 64;
+    g_verify.need = want_acc ? 1u : 0u;
+    const int labelled = want_acc ? shm_active && jsr_temporal_ensure() : admitted;
+    int locked = jsr_verify_lock(&g_verify, labelled && !g_jsr_reset_pending, g_jsr_cfg.verify, &hold);
     if (hold == JSR_HOLD_UNVERIFIED && (!probe_fits || g_probe_state < 0))
         hold = JSR_HOLD_NOPROBE;
     if (jsr_verify_tell(&g_verify, hold)) {
@@ -2067,9 +2103,15 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         }
     }
 
+    const int use_acc = locked && want_acc && !resident && jsr_acc_ensure(scene_w, scene_h, cw, ch);
+    if (!use_acc) {
+        jsr_acc_invalidate();
+        if (g_jsr_history.count != JITTER_SHM_RING) locked = 0;
+    }
+
     /* Zero-latency 8-frame 4-pair motion map (src/2) + 1x1 global camera-motion gate */
-    if (!locked) g_motion_history.valid = 0;
-    if (locked && (is_new || !jsr_motion_matches(i0, fidx))) {
+    if (!locked || use_acc) g_motion_history.valid = 0;
+    if (locked && !use_acc && (is_new || !jsr_motion_matches(i0, fidx))) {
         if (!draw.source || draw.source != g_motion_submitted || !jsr_motion_matches(i0, fidx))
             jsr_motion_camera(cmd, i0, fidx, scene_w, scene_h);
     } else {
@@ -2112,15 +2154,23 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     pc.grid_cfg[0] = (float)gside;
     pc.grid_cfg[1] = g_jsr_cfg.grid_str;
 
-    const int use_tsr = locked && g_jsr_cfg.temporal && g_jsr_cfg.tsr && !resident &&
-        scene_w >= 64 && scene_h >= 64 && jsr_tsr_ensure(scene_w, scene_h, cw, ch);
-    if (!use_tsr) g_tsr.valid = 0;
-
     VkPipeline resolve = resident ? g_scene_pipe : jsr_resolve_pipeline(locked);
+    if (use_acc) {
+        VkDescriptorSet cells = VK_NULL_HANDLE;
+        int side = gside;
+#if JSR_DIRECT_R8
+        if (gside && g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_r8_slot >= 0) {
+            if (jsr_acc_cells_ensure(g_r8.dsl)) { cells = g_r8.ds[g_r8_slot]; ++g_r8.draws; }
+            else side = 0;
+        }
+#endif
+        jsr_acc_run(cmd, i0, dst, side, cells);
+        goto resolved;
+    }
     const VkClearValue clear = {0};
     VkRenderPassBeginInfo rpi = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-        .renderPass = g_rp, .framebuffer = use_tsr ? g_tsr.cur_fb : dst->fb,
+        .renderPass = g_rp, .framebuffer = dst->fb,
         .renderArea = {{0, 0}, {(uint32_t)dst->w, (uint32_t)dst->h}},
         .clearValueCount = 1, .pClearValues = &clear
     };
@@ -2147,11 +2197,8 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         g_async.draw(cmd, g_async_draw, sizeof(VkDrawIndirectCommand), 1, sizeof(VkDrawIndirectCommand));
     } else g_vk.CmdDraw(cmd, 4, 1, 0, 0);
     g_vk.CmdEndRenderPass(cmd);
-    if (use_tsr) {
-        g_tsr.cur.initialized = 1;
-        jsr_tsr_run(cmd, i0, i1, fidx, is_new, dst, scene_w, scene_h, cw, ch);
-    }
 
+resolved:
     g_jsr_frames_run++;
 #ifdef DD_ZERO_PRIVATE
     if (is_new) {
