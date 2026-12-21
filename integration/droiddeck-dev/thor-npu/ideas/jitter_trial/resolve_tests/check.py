@@ -12,7 +12,7 @@ SHADERS = (
     "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp", "grid_continuous.comp",
 )
 ACC_SHADERS = (
-    "jsr_acc_pyr.frag", "jsr_acc_coarse.frag", "jsr_acc_fine.frag", "jsr_acc_smooth.frag", "jsr_acc_dense.frag",
+    "jsr_acc_pyr.frag", "jsr_acc_coarse.frag", "jsr_acc_fine.frag", "jsr_acc_phase.frag", "jsr_acc_smooth.frag", "jsr_acc_dense.frag",
     "jsr_acc_box.frag", "jsr_acc.frag", "jsr_acc_sharp.frag",
 )
 ACC_VARIANTS = {"jsr_acc_cell.frag": ("jsr_acc.frag", ("JSR_HTP_CELLS",))}

@@ -1,6 +1,6 @@
 #version 450
 
-// Accumulator 1/8. Luma of this frame (R, still jittered) and of the accumulated
+// Accumulator 1/9. Luma of this frame (R, still jittered) and of the accumulated
 // picture (G, anti-aliased, does not drift) at half size, then halved three times.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert

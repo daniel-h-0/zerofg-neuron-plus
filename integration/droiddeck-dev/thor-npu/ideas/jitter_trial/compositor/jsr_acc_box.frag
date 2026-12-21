@@ -1,6 +1,6 @@
 #version 450
 
-// Accumulator 6/8. What this neighbourhood has looked like lately: per source texel the
+// Accumulator 7/9. What this neighbourhood has looked like lately: per source texel the
 // range of the 3x3 around it, held over a few frames along the motion. LO.a counts the
 // frames in which this very texel stayed put, against the contrast around it. A display
 // is not drawn with the jitter: it repeats, but for what shines through the soft edges
@@ -21,6 +21,7 @@ layout(set = 0, binding = 1) uniform sampler2D u_prev;
 layout(set = 0, binding = 2) uniform sampler2D u_lo;
 layout(set = 0, binding = 3) uniform sampler2D u_hi;
 layout(set = 0, binding = 4) uniform sampler2D u_flow;
+layout(set = 0, binding = 5) uniform sampler2D u_phase;
 layout(location = 0) out vec4 lo;
 layout(location = 1) out vec4 hi;
 const float HOLD = .8;
@@ -38,9 +39,9 @@ void main() {
     int still = 0;
     float moved = 1., range = max(rg.x, max(rg.y, rg.z));
     if (pc.st.x > .5) {
-        vec2 u = gl_FragCoord.xy - pc.jit.xy;                // where this texel's content belongs
+        vec2 u = gl_FragCoord.xy - pc.jit.xy + texelFetch(u_phase, ivec2(0), 0).xy;                // where this texel's content belongs
         ivec2 nf = textureSize(u_flow, 0);
-        vec2 w = u + texelFetch(u_flow, clamp(ivec2(u * vec2(nf) / pc.size.xy), ivec2(0), nf - 1), 0).xy * pc.size.xy / pc.size.zw + pc.jit.zw;
+        vec2 w = u + texelFetch(u_flow, clamp(ivec2(u * vec2(nf) / pc.size.xy), ivec2(0), nf - 1), 0).xy * pc.size.xy / pc.size.zw + pc.jit.zw - texelFetch(u_phase, ivec2(1, 0), 0).xy;
         if (all(greaterThan(w, vec2(0))) && all(lessThan(w, pc.size.xy))) {
             a = min(a, mix(a, texelFetch(u_lo, ivec2(w), 0).rgb, HOLD));
             b = max(b, mix(b, texelFetch(u_hi, ivec2(w), 0).rgb, HOLD));
