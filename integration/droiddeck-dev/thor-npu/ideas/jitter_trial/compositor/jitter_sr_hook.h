@@ -830,7 +830,9 @@ static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) { return jsr_color_p
  * display buffers are busy. Save the cursors and layout flags that one
  * recording can change. Images and probe pixels stay in place. */
 /* The accumulator's cursors (jsr_acc.h). warm: the tiles hold last frame's motion. */
-struct jsr_acc_cursor { int head, bank, valid, warm, ready; };
+struct jsr_acc_cursor { int head, bank, valid, warm, ready, voted, turn; };
+/* What each source slot was labelled, for the accumulator's own check of it. */
+static struct jsr_acc_label { uint32_t pattern, pid; int yflip, rotation; } g_acc_label[JSR_HIST_N];
 
 static struct jsr_checkpoint {
     struct jsr_history history;
@@ -1480,6 +1482,7 @@ static int jsr_probe_consume_ready(int slot_idx, int layout) {
     if (!g_probe_armed[slot_idx] || !g_probe_ptr[slot_idx]) return JSR_EVENT_NONE;
     g_probe_armed[slot_idx] = 0;
     struct jsr_probe_result r;
+    const int yflip = g_verify.yflip;
     const int event = jsr_verify_push(&g_verify, g_probe_arm_fidx[slot_idx], g_probe_arm_jx[slot_idx],
                                       g_probe_arm_jy[slot_idx], g_probe_arm_draws[slot_idx], g_probe_ptr[slot_idx],
                                       layout, (double)g_jsr_cfg.sign, g_jsr_cfg.verify, g_jsr_cfg.auto_skip_taa,
@@ -1489,7 +1492,8 @@ static int jsr_probe_consume_ready(int slot_idx, int layout) {
         /* Discard both pending readbacks. Rebuild every history tap and
          * the delayed worker state before trusting the new convention. */
         g_probe_armed[0] = g_probe_armed[1] = 0;
-        g_jsr_reset_pending = 1;
+        /* The accumulator knows of the lag already, and follows the turn of its labels. */
+        if (g_verify.need != 1u || g_verify.yflip != yflip) g_jsr_reset_pending = 1;
         droiddeck_log("effects", "thor-jitter-sr: TAA probe PHASE pid=%u rotation=%d yflip=%d gain=%.3f fit=%.3f miss=%.3f edges=%d (rechecking visible labels)",
                       g_verify.game, g_verify.rotation, g_verify.yflip, r.gain, r.fit_gain, r.fit_miss, r.edges);
     } else if (event == JSR_EVENT_PASS && cls == 0) {
@@ -1509,7 +1513,8 @@ static int jsr_probe_consume_ready(int slot_idx, int layout) {
     } else if (event == JSR_EVENT_FLIP) {
         /* The frames in the history moved the same way: turn their labels too,
          * and drop the crop armed with the old label. */
-        for (int i = 0; i < JSR_HIST_N; i++) g_jsr_jy[i] = -g_jsr_jy[i];
+        for (int i = 0; i < JSR_HIST_N; i++) { g_jsr_jy[i] = -g_jsr_jy[i]; g_acc_label[i].yflip = g_verify.yflip; }
+        jsr_acc_invalidate();                      /* it was drawn by the other convention */
         g_probe_armed[0] = g_probe_armed[1] = 0;
         droiddeck_log("effects", "thor-jitter-sr: TAA probe FLIP-Y pid=%u gain=%.3f gain_flip=%.3f miss=%.3f miss_flip=%.3f mad_same=%.2f edges=%d %s50 draws (the picture moves as labelled in x and opposite in y; vertical label inverted for this game, layer left as it is)",
                       g_verify.game, r.gain, r.gain_flip, r.miss, r.miss_flip, r.mad_same, r.edges, cls ? "<" : ">=");
@@ -1860,6 +1865,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
         hi->initialized = 1;
         g_jsr_jx[g_jsr_head] = jx;
+        g_acc_label[g_jsr_head] = (struct jsr_acc_label){shm.pattern, pid, g_verify.yflip, g_verify.rotation};
         g_jsr_jy[g_jsr_head] = jy;
     }
 

@@ -1,6 +1,6 @@
 #version 450
 
-// Accumulator 7/8. One recursive picture at the output size. Each frame adds its
+// Accumulator 8/9. One recursive picture at the output size. Each frame adds its
 // samples where its jitter put them; alpha counts the samples a pixel stands for.
 // Whatever lowers trust lowers the count, and a low count shows the spatial answer
 // of this frame alone: that is all there is after a cut, or where motion fails.
@@ -17,6 +17,7 @@ layout(set = 0, binding = 2) uniform sampler2D u_flow;
 layout(set = 0, binding = 3) uniform sampler2D u_lo;
 layout(set = 0, binding = 4) uniform sampler2D u_hi;
 layout(set = 0, binding = 5) uniform sampler2D u_res;
+layout(set = 0, binding = 6) uniform sampler2D u_phase;
 layout(location = 0) in vec2 fragTexCoord;
 layout(location = 0) out vec4 hist;
 const float K = 2.;       // narrowness of the sample kernel, per source pixel squared
@@ -90,7 +91,7 @@ void main() {
         if (g4[i] < 15.5 / 255.) continue;
         disp += w * texelFetch(u_cur, q, 0).rgb; cover += w;
     }
-    s += pc.jit.xy;                                          // this frame shows the content of s at s + jit
+    s += pc.jit.xy - texelFetch(u_phase, ivec2(0), 0).xy;                                          // this frame shows the content of s at s + jit
     vec3 mv = vec3(0);
     if (pc.st.x > .5) {
         ivec2 nf = textureSize(u_flow, 0);

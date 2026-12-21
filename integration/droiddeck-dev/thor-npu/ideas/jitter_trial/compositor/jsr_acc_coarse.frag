@@ -1,6 +1,6 @@
 #version 450
 
-// Accumulator 2/8. Per 16-pixel tile: where this neighbourhood was in the
+// Accumulator 2/9. Per 16-pixel tile: where this neighbourhood was in the
 // accumulated picture, in half-size texels, previous minus current. The jitter
 // label is taken out here, so a still picture reads zero in every phase.
 layout(push_constant) uniform PC {
@@ -9,14 +9,20 @@ layout(push_constant) uniform PC {
     vec4 jit;   // this frame's jitter in source pixels: content sits at +jit
     vec4 st;    // x: the history is usable, y: grid side, z: grid strength, w: per pass
     vec4 cfg;   // x: mode (2 split, 3 state map), y: sharpness
+    vec4 er[3]; // jsr_acc_phase.frag
 } pc;
 layout(set = 0, binding = 0) uniform sampler2D u_l1;
 layout(set = 0, binding = 1) uniform sampler2D u_l2;
 layout(set = 0, binding = 2) uniform sampler2D u_l3;
 layout(set = 0, binding = 3) uniform sampler2D u_last;
+layout(set = 0, binding = 4) uniform sampler2D u_was;
 layout(location = 0) out vec4 o;
 const float PREF = .85;   // how much better a move must explain the tile than staying
 const float MEAN = .5;    // share of a uniform change of light not held against a move
+vec2 prior() {               // the label's error if nothing changed since the last frame
+    int t = pc.st.y > 7.5 ? 0 : (int(texelFetch(u_was, ivec2(0), 0).z + .5) + int(pc.st.y + .5)) & 3;
+    return t == 0 ? vec2(0) : pc.er[t - 1].xy;
+}
 vec2 half_size, j, at;
 // The tile's samples of one level, read once for all moves tried there.
 vec2 uv[13];
@@ -41,7 +47,7 @@ float sad(sampler2D t, vec2 d, int n) {
 }
 void main() {
     half_size = ceil(pc.size.xy * .5);
-    j = pc.jit.xy * half_size / pc.size.xy;
+    j = (pc.jit.xy - prior()) * half_size / pc.size.xy;
     at = gl_FragCoord.xy * 8.;
     vec2 best = vec2(0);
     load(u_l3, 8., 1);

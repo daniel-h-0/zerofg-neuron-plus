@@ -1,6 +1,6 @@
 #version 450
 
-// Accumulator 8/8. The history with the softness of its resampling taken back, as far as
+// Accumulator 9/9. The history with the softness of its resampling taken back, as far as
 // the samples behind it carry detail, within the range of its neighbours.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert

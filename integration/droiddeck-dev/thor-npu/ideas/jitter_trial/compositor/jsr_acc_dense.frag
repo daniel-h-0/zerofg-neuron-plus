@@ -1,6 +1,6 @@
 #version 450
 
-// Accumulator 5/8. Half size: which of a few motions explains this very spot. Zero is
+// Accumulator 6/9. Half size: which of a few motions explains this very spot. Zero is
 // always asked, so a held item or a display does not follow the world behind it.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
@@ -12,6 +12,7 @@ layout(push_constant) uniform PC {
 layout(set = 0, binding = 0) uniform sampler2D u_l0;
 layout(set = 0, binding = 1) uniform sampler2D u_l1;
 layout(set = 0, binding = 2) uniform sampler2D u_tile;
+layout(set = 0, binding = 3) uniform sampler2D u_phase;
 layout(location = 0) out vec4 o;
 vec2 half_size, j, uv[10];
 mediump float cur[10];
@@ -23,7 +24,7 @@ float sad(vec2 f) {
 }
 void main() {
     half_size = ceil(pc.size.xy * .5);
-    j = pc.jit.xy * half_size / pc.size.xy;
+    j = (pc.jit.xy - texelFetch(u_phase, ivec2(0), 0).xy) * half_size / pc.size.xy;
     ivec2 p = ivec2(gl_FragCoord.xy), nt = textureSize(u_tile, 0), n = textureSize(u_l0, 0) - 1;
     for (int i = 0; i < 9; i++) {
         ivec2 q = clamp(p + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), n);

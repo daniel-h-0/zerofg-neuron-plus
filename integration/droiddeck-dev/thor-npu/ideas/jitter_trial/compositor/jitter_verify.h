@@ -664,7 +664,9 @@ static inline int jsr_verify_lock(const struct jsr_verify *v, int admitted, int 
         const int verified = v->verdict == JSR_VERIFY_PASS || v->lo_verdict == JSR_VERIFY_PASS;
         const int low = verified && jsr_verify_run_at(v, jsr_verify_floor(v));
         if (v->verdict == JSR_VERIFY_SKIP) why = JSR_HOLD_SKIP;
-        else if (v->confirming || v->candidate) why = JSR_HOLD_UNVERIFIED;
+        /* With need == 1 the resolve finds the lag of the labels by itself, frame by frame
+         * (jsr_acc_phase.frag). Only the vertical convention is still for the probe to tell. */
+        else if (v->need == 1 ? v->candidate >= 4 : v->confirming || v->candidate) why = JSR_HOLD_UNVERIFIED;
         else if (high && v->verdict == JSR_VERIFY_PASS) why = JSR_HOLD_NONE;
         else if (high && v->dead_told) why = JSR_HOLD_DEAD;
         else if (high && (guard == 1 || low)) why = JSR_HOLD_NONE;
