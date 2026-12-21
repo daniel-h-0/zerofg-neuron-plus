@@ -195,6 +195,43 @@ void accum_frame_fast(sampler2D tex, highp vec2 p, highp vec2 jk, highp vec2 inv
     c_max = max(c_max, c);
 }
 
+void accum_frame_clamped(sampler2D tex, highp vec2 p, highp vec2 jk, highp vec2 inv_in,
+                         float k_sharp, bool do_clamp, vec3 lo, vec3 hi,
+                         inout vec3 sum_s, inout float w_s,
+                         inout vec3 sum_b,
+                         inout vec3 c_min, inout vec3 c_max) {
+    highp vec2 pk = p + jk;
+    highp vec2 b = floor(pk);
+    vec2 f = vec2(pk - b);
+    vec2 f1 = 1.0 - f;
+
+    vec2 t_x = 1.0 + k_sharp * vec2(f.x * f.x, f1.x * f1.x);
+    vec2 t_y = 1.0 + k_sharp * vec2(f.y * f.y, f1.y * f1.y);
+    vec2 sx = 1.0 / (t_x * t_x);
+    vec2 sy = 1.0 / (t_y * t_y);
+
+    float sum_x = sx.x + sx.y;
+    float sum_y = sy.x + sy.y;
+    vec2 frac_g = vec2(sx.y / max(sum_x, 1e-4), sy.y / max(sum_y, 1e-4));
+    highp vec2 uv = (b + frac_g + 0.5) * inv_in;
+    vec3 raw_c = SAMPLE_HISTORY(tex, uv).rgb;
+    vec3 c = do_clamp ? clamp(raw_c, lo, hi) : raw_c;
+
+    float wk = sum_x * sum_y;
+    sum_s += c * wk;
+    w_s   += wk;
+    sum_b += c;
+    c_min = min(c_min, c);
+    c_max = max(c_max, c);
+}
+
+// Symmetric 2-tap bilinear low-pass centered on integer source pixel c0
+// (averages 7 texels in the 3x3 neighborhood around c0).
+vec3 box_lowpass(sampler2D tex, highp vec2 pt, highp vec2 inv_in) {
+    return 0.5 * (SAMPLE_HISTORY(tex, pt * inv_in).rgb +
+                  SAMPLE_HISTORY(tex, (pt + 1.0) * inv_in).rgb);
+}
+
 void main() {
     highp vec2 one2 = vec2(1.0);
     highp vec2 inv_in = one2 / max(pc.in_size, one2);
@@ -357,35 +394,75 @@ void main() {
 #endif
     vec3 c_motion = vec3(0.0);
     if (w_motion > 0.001) {
-        // Test whether de-jittering actually aligns recent frames at this pixel.
-        // Unjittered swaying geometry (e.g. alpha-tested foliage excluded by the layer)
-        // and animated HUD elements agree better WITHOUT shifting by j0..j2; blindly
-        // applying +j0 would re-inject subpixel shimmer onto them.
-        highp float s = pc.params.w;
-        highp vec2 uv0 = (p + 0.5) * inv_in;
-        vec3 u0 = textureLod(u_h0, uv0, 0.0).rgb;
-        vec3 u1 = textureLod(u_h1, uv0, 0.0).rgb;
-        vec3 u2 = textureLod(u_h2, uv0, 0.0).rgb;
-        float e_un = max3(abs(u0 - u1)) + max3(abs(u0 - u2));
+        // When the camera is not panning, local motion often comes from thin
+        // swaying alpha-tested foliage rather than coherent object or UI travel.
+        // Compare symmetric low-pass neighborhood averages across u_h0..u_h3:
+        // coherent moving objects and changing HUD strokes shift the local mean
+        // strongly (staying on single-frame c_motion), whereas jittered swaying
+        // foliage keeps a steady local mean and resolves cleanly with 3x3
+        // variance-clamped 4-phase accumulation. Fade cleanly to 0 before the
+        // g_cam >= 0.995 turn branch so turn transitions stay continuous.
+        float w_cam_allow = 1.0 - smoothstep(0.65, 0.92, g_cam);
+        float w_t = 0.0;
+        vec3 c_clamped = vec3(0.0);
+        if (w_cam_allow > 0.001) {
+            highp vec2 cf = vec2(c0);
+            vec3 b0 = box_lowpass(u_h0, cf, inv_in);
+            vec3 b1 = box_lowpass(u_h1, cf, inv_in);
+            vec3 b2 = box_lowpass(u_h2, cf, inv_in);
+            vec3 b3 = box_lowpass(u_h3, cf, inv_in);
+            vec3 b_avg = 0.25 * (b0 + b1 + b2 + b3);
+            float d_low = max3(abs(b0 - b_avg));
 
-        vec3 d0 = textureLod(u_h0, (p + s * pc.j0 + 0.5) * inv_in, 0.0).rgb;
-        vec3 d1 = textureLod(u_h1, (p + s * pc.j1 + 0.5) * inv_in, 0.0).rgb;
-        vec3 d2 = textureLod(u_h2, (p + s * pc.j2 + 0.5) * inv_in, 0.0).rgb;
-        float e_dj = max3(abs(d0 - d1)) + max3(abs(d0 - d2));
+            w_t = w_cam_allow * (1.0 - smoothstep(0.045, 0.115, d_low));
+            if (w_t > 0.001) {
+                vec3 n_sum = vec3(0.0), n_sq = vec3(0.0);
+                vec3 n_min = vec3(10.0), n_max = vec3(-10.0);
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        vec3 v = texelFetch(u_h0, clamp(c0 + ivec2(dx, dy), ivec2(0), in_max), 0).rgb;
+                        n_sum += v;
+                        n_sq  += v * v;
+                        n_min = min(n_min, v);
+                        n_max = max(n_max, v);
+                    }
+                }
+                vec3 n_mean = n_sum * (1.0 / 9.0);
+                vec3 n_std = sqrt(max(n_sq * (1.0 / 9.0) - n_mean * n_mean, vec3(0.0)));
+                vec3 lo = max(n_min, n_mean - 1.5 * n_std);
+                vec3 hi = min(n_max, n_mean + 1.5 * n_std);
 
-        float w_dj = smoothstep(0.55, 1.05, e_un / max(e_dj, 1e-4));
-#ifdef JSR_TEMPORAL_DETAIL
-        // Motion always uses the full current phase when jittered.
-        highp vec2 pm = p + (w_dj * s) * pc.j0;
-#else
-        highp vec2 pm = p + (w_dj * phase_scale) * pc.j0;
-#endif
-        vec3 bm = sample_catmull5(u_h0, pm, inv_in);
-        if (gside == 3 || gside == 4 || gside == 5) {
-            highp ivec2 op_m = clamp(ivec2(round((pm + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
-            bm = clamp(bm + vec3(fetch_grid_residual(op_m)), 0.0, 1.0);
+                float k_m = max(float(pc.params.z), 1.0) * 0.5;
+                highp float ps = pc.params.w;
+                vec3 sum_s = vec3(0.0), sum_b = vec3(0.0);
+                float ws = 0.0;
+                vec3 c_min = vec3(10.0), c_max = vec3(-10.0);
+                accum_frame_clamped(u_h0, p, ps * pc.j0, inv_in, k_m, false, lo, hi, sum_s, ws, sum_b, c_min, c_max);
+                accum_frame_clamped(u_h1, p, ps * pc.j1, inv_in, k_m, true,  lo, hi, sum_s, ws, sum_b, c_min, c_max);
+                accum_frame_clamped(u_h2, p, ps * pc.j2, inv_in, k_m, true,  lo, hi, sum_s, ws, sum_b, c_min, c_max);
+                accum_frame_clamped(u_h3, p, ps * pc.j3, inv_in, k_m, true,  lo, hi, sum_s, ws, sum_b, c_min, c_max);
+                vec3 base_c = sum_s / max(ws, 1e-4);
+                vec3 broad_c = sum_b * 0.25;
+                c_clamped = clamp(base_c + float(pc.params.y) * (base_c - broad_c), c_min, c_max);
+            }
         }
-        c_motion = bm;
+
+        if (w_t >= 0.999) {
+            c_motion = c_clamped;
+        } else {
+#ifdef JSR_TEMPORAL_DETAIL
+            // Motion always uses the full current phase.
+            highp vec2 pm = p + pc.params.w * pc.j0;
+#else
+            highp vec2 pm = p + phase_scale * pc.j0;
+#endif
+            vec3 bm = sample_catmull5(u_h0, pm, inv_in);
+            if (gside == 3 || gside == 4 || gside == 5) {
+                highp ivec2 op_m = clamp(ivec2(round((pm + 0.5) * (pc.out_size * inv_in) - 0.5)), ivec2(0), out_max);
+                bm = clamp(bm + vec3(fetch_grid_residual(op_m)), 0.0, 1.0);
+            }
+            c_motion = mix(bm, c_clamped, w_t);
+        }
     }
 
     vec3 final_c = w_static * c_static + w_rest * c_jsr + w_motion * c_motion;
