@@ -288,7 +288,9 @@ The center then goes through the ordinary shifted-grid renderer. No new image is
 
 ## Mode guide
 
-Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). The branches below describe this revision. For a useful comparison, hold input frames, factor, device and driver fixed.
+**Pareto frontier:** use **70** (DroidDeck Zero default), **69** (standalone RC1 / timed-camera default), **71** (experimental ×2 scrolling opt-in), **46** (latest overlay-protected mode with Thor contention figures), **38** (lightweight quality/timing baseline), or **37** (`consumer.cpp` client default). Modes `24–36`, `39–45`, and `47–68` are superseded stepping stones kept for comparison and regression checks.
+
+Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). For a useful comparison, hold input frames, factor, device and driver fixed.
 
 | Modes | Change | Test case |
 | --- | --- | --- |
