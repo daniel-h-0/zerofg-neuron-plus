@@ -256,3 +256,52 @@ the exact tested builds. The package reports any differences in
 intervals, worker source age and correction coverage during turns on Turnip
 1.7.0. Per-picture identity at presentation, recovery after cuts and
 input-to-display latency remain open.
+
+## Discarded Grid Lite inputs at 810p
+
+This separate offscreen regression needs no game, footage, Kit or worker.
+It checks both a direct input command and an initially unbound input.
+Each runs once uninterrupted and again on a fresh Vulkan device. The replay
+discards recorded commands at startup and after history fills, retries and
+repeats each source, then skips another source. It compares seven textured
+1920×1080 outputs per path, including the next frames. This tests recovery
+after abandoned commands. It does not simulate a GPU hang.
+
+From the `suite` directory, set `overlay` to a current [overlay build](README.md#review-files-and-build)
+with patched `native/dd` sources. For Linux synchronization validation, use
+the [host test dependencies](README.md#performance-and-limits) and select
+one ICD. For example, with lavapipe installed at the path below, run
+
+```sh
+lvp=/usr/share/vulkan/icd.d/lvp_icd.json
+VK_DRIVER_FILES="$lvp" VK_ICD_FILENAMES="$lvp" python3 host_chain.py "$overlay/native/dd" --grid-retry
+```
+
+For Android, point `ANDROID_NDK_HOME` at the Linux NDK. Use the same
+adrenotools build as the private replay. If needed, build its hooks with
+`cmake --build "$overlay/native/build" --target main_hook hook_impl`.
+Keep assertions enabled.
+
+```sh
+bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+cpp="$overlay/native/dd/app/src/main/cpp"
+a="$overlay/native/build/adrenotools"
+out=$(mktemp -d)
+"$bin/aarch64-linux-android33-clang" -std=gnu11 -O2 -fPIE -DZERO_GRID_RETRY=1 \
+  -I"$cpp/waylandcomp/src" -I"$cpp/waylandcomp/generated" -I"$cpp/shaders" \
+  -I"$cpp/adrenotools/include" -c host_chain.c -o "$out/grid_retry.o"
+"$bin/aarch64-linux-android33-clang++" -static-libstdc++ -pie "$out/grid_retry.o" \
+  "$a/libadrenotools.a" "$a/lib/linkernsbypass/liblinkernsbypass.a" \
+  -landroid -llog -ldl -lnativewindow -o "$out/grid_retry"
+```
+
+Follow the [device precautions](PAIR.md). Use a new private directory in
+`/data/local/tmp` as the shell user. Stage `grid_retry` there as executable
+and the verified Turnip library (`libvulkan_freedreno.so`) and matching
+`libhook_impl.so` and `libmain_hook.so` in `driver/`. For hooks built with
+`c++_shared`, also stage the NDK's arm64 `libc++_shared.so` in `driver/`.
+Run
+`ZERO_TEMP_TEST=1 MESA_SHADER_CACHE_DISABLE=true ./grid_retry "$PWD/driver/"`
+from that directory. Keep the trailing slash. Check for exit 0, the
+expected Turnip driver and `changed=0/58060800` on both the `direct` and
+`unbound` PASS lines. Retain the log and remove the temporary directory.

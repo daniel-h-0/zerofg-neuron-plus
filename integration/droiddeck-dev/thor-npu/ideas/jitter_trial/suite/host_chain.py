@@ -8,10 +8,12 @@ import tempfile
 import sys
 
 
-def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None):
+def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None, grid_retry=False):
     src = source.resolve() / 'app/src/main/cpp/waylandcomp/src'
     if not (src / 'jitter_sr_hook.h').is_file():
         raise ValueError("expected the patched DroidDeck source directory")
+    if grid_retry and (continuous or direct_r8):
+        raise ValueError("--grid-retry runs separately from --continuous and --direct-r8")
     if zerosr is not None and not continuous:
         raise ValueError("--zerosr requires --continuous")
     if continuous:
@@ -33,12 +35,14 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None):
                    '-Wno-missing-field-initializers', '-Wno-unused-parameter',
                    '-I', str(tmp), '-I', str(src), '-I', str(src.parent/'generated'),
                    '-I', str(src.parent.parent/'shaders')]
+        if grid_retry:
+            command.extend(('-DZERO_GRID_RETRY=1', '-Wno-unused-function'))
         if direct_r8:
             command.append('-DZERO_HTP_DIRECT_R8=1')
         for path in includes:
             command.extend(('-I',str(path.resolve())))
         command.extend((str(Path(__file__).resolve().with_name('host_chain.c')),
-                        '-o', str(tmp/'test'), '-l:libvulkan.so.1', '-lm'))
+                        '-o', str(tmp/'test'), '-ldl' if grid_retry else '-l:libvulkan.so.1', '-lm'))
         subprocess.run(command, check=True, cwd=tmp)
         env = dict(os.environ, ZERO_TEMP_TEST='1', VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation',
                    VK_LAYER_ENABLES='VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT',
@@ -46,9 +50,17 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None):
         if continuous:
             env['ZERO_CHECK_GRID'] = '1'
         result = subprocess.run([str(tmp/'test')], cwd=tmp, env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, timeout=180 if direct_r8 else 90)
+                                stderr=subprocess.STDOUT, text=True, timeout=180 if direct_r8 or grid_retry else 90)
         print(result.stdout, end='')
         result.check_returncode()
+        if (result.stdout.count('Inserted device layer "VK_LAYER_KHRONOS_validation"') < (4 if grid_retry else 2) or
+                re.search('VUID-|SYNC-HAZARD|Validation Error|UNASSIGNED-|error:', result.stdout, re.I)):
+            raise ValueError("validation failed or incomplete")
+        if grid_retry:
+            for mode in ("direct", "unbound"):
+                if f"PASS Grid Lite 1440x810->1920x1080 {mode} changed=0/58060800" not in result.stdout:
+                    raise ValueError(f"missing {mode} retry comparison")
+            return
         if continuous:
             subprocess.run([sys.executable, '-B', script, '--readback', tmp], check=True)
         if any(not re.search(rf'^PASS visible phase rotation={i} verified draws=[1-9]\d*$', result.stdout, re.M)
@@ -71,9 +83,7 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None):
             raise ValueError("missing submission receipt coverage")
         if not re.search(r'^PASS adaptive Lite receipts armed=[1-9]\d*$', result.stdout, re.M):
             raise ValueError("missing adaptive Lite receipt coverage")
-        if (result.stdout.count('Inserted device layer "VK_LAYER_KHRONOS_validation"') < 2 or
-                re.search('VUID-|SYNC-HAZARD|Validation Error|UNASSIGNED-|error:', result.stdout, re.I) or
-                not re.search(r'^PASS effects_chain frames=[1-9]\d* devices=2$', result.stdout, re.M)):
+        if not re.search(r'^PASS effects_chain frames=[1-9]\d* devices=2$', result.stdout, re.M):
             raise ValueError("validation failed or incomplete")
 
 
@@ -82,9 +92,10 @@ if __name__ == '__main__':
     ap.add_argument('source', type=Path)
     ap.add_argument('-I', type=Path, action='append', default=[])
     ap.add_argument('--cc', default=os.environ.get('CC', 'cc'))
+    ap.add_argument('--grid-retry', action='store_true', help='compare discarded and submitted 810p Grid Lite inputs')
     ap.add_argument('--direct-r8', action='store_true',
                     help='test HTP cell addressing, fallback and two outstanding Vulkan submissions')
     ap.add_argument('--continuous', action='store_true', help='compare GPU pixels to NumPy Grid reference')
     ap.add_argument('--zerosr', type=Path, help='standalone ZeroSR reference checkout for --continuous')
     args = ap.parse_args()
-    check(args.source, args.I, args.cc, args.direct_r8, args.continuous, args.zerosr)
+    check(args.source, args.I, args.cc, args.direct_r8, args.continuous, args.zerosr, args.grid_retry)

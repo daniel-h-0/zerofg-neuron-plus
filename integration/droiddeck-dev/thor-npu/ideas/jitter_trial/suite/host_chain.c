@@ -1,5 +1,5 @@
-/* Exercise the actual patched DD effects chain on Linux. No Android session,
- * game, FastRPC service or target hardware. Run only via host_chain.py. */
+/* Exercise the patched DD effects chain offscreen in a temporary directory.
+ * Use host_chain.py, or build ZERO_GRID_RETRY for Android (TURNIP.md). */
 #define _POSIX_C_SOURCE 200809L
 #include <assert.h>
 #include <errno.h>
@@ -9,6 +9,28 @@
 #include <stdatomic.h>
 #include <time.h>
 #include "zsr_npu_proto.h"
+
+#ifdef ZERO_GRID_RETRY
+#define DD_ZERO_REPLAY 1
+#define VK_NO_PROTOTYPES
+#include "vk_loader.h"
+#include <dlfcn.h>
+#ifdef __ANDROID__
+#include <adrenotools/driver.h>
+#endif
+#ifdef NDEBUG
+#error "The host fixture requires assertions"
+#endif
+
+/* Bind the host fixture's raw calls and g_vk to the same driver. */
+#define HOST_VK_EXTRA(X) X(GetPhysicalDeviceFeatures) X(GetPhysicalDeviceFeatures2) X(CmdDispatch) \
+    X(CmdWaitEvents) X(CreateEvent) X(DestroyEvent) X(GetEventStatus) X(GetFenceStatus) \
+    X(InvalidateMappedMemoryRanges) X(ResetEvent) X(SetEvent)
+#define DECLARE(n) static PFN_vk##n vk##n;
+DECLARE(CreateInstance) VK_INSTANCE_FUNCS(DECLARE) VK_DEVICE_FUNCS(DECLARE) HOST_VK_EXTRA(DECLARE)
+#undef DECLARE
+static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
+#endif
 
 #define JSR_CONF_PATH "compositor.conf"
 /* The standard private ledger. The older cases keep shm=ledger.bin. */
@@ -1242,6 +1264,76 @@ static void test_visible_phase(void) {
     phase_pixels=VK_NULL_HANDLE;
 }
 
+#ifdef ZERO_GRID_RETRY
+int private_htp(void) { abort(); }
+int private_hvx(void) { abort(); }
+
+enum { W=1440,H=810,OW=1920,OH=1080, BYTES=OW*OH*4, SAMPLES=7 };
+/* Each control and its retry use separate Vulkan devices. Keep the
+ * seven uninterrupted frames in CPU memory for byte comparison. */
+static int interrupted;
+static unsigned char *reference;
+
+static void grid_retry(void) {
+    VkDeviceMemory mem;
+    unsigned char *src=host_buffer(W*H*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&patterned,&mem);
+    assert(src);
+    fg_mode=unbound_input ? FGE_FG_UI : FGE_FG_GPU;
+    settings("lite","temporal=1\nverify_jitter=0");
+    int sample=0;
+    for (int f=0;f<=13;f++) {
+        for (int y=0;y<H;y++) for (int x=0;x<W;x++) {
+            unsigned char *p=src+(y*W+x)*4;
+            p[0]=24+((27*(x+f)+5*y+((x+f)*y)%131)%208);
+            p[1]=30+(((x*y)%29+2*x+3*(f/3)+6*y)%194);
+            p[2]=20+(((x*7+y*2+(f<=10?0:9))%35)+((x/17)%2)*148);
+            p[3]=255;
+        }
+        phase_at(f,W,H);
+        if (interrupted && (f==0 || f==10 || f==12)) {
+            /* No queue submit or callback. The next draw resets this command. */
+            uint64_t before=test_time;
+            record(single,W,H,OW,OH,0,1,VK_NULL_HANDLE,0);
+            assert(g_jsr_submit.provisional==single && g_jsr_submit.unbound==unbound_input);
+            assert(g_jsr_previous.history.count==(f ? 8 : 0));
+            assert(!f || g_jsr_previous.history.frame==(f==10 ? 9u : 11u));
+            test_time=before; /* same accepted timestamps as the control */
+        }
+        if (f==12) continue; /* skip this source in both arms */
+        for (int repeat=0;repeat<1+(f==0 || f==10);repeat++) {
+            draw(W,H,OW,OH,0,!repeat);
+            assert(g_jsr_grid_cached==JSR_CONT_LITE && g_hd_cont_pipe && !g_npu_thr_alive);
+            assert(!g_jsr_submit.provisional && g_jsr_history.frame==(uint64_t)f);
+            if (f>1 && f<10) continue;
+            const uint32_t depth = f==13 ? 1 : f<2 ? f+1 : 8;
+            assert(g_jsr_history.count==depth);
+            assert(!!g_motion_history.valid==(f==10 || f==11));
+            assert(sample<SAMPLES);
+            unsigned char *expected=reference+BYTES*sample++;
+            if (!interrupted) {
+                int low=255,high=0;
+                for (int i=0;i<BYTES;i+=4) {
+                    if (output[i]<low) low=output[i];
+                    if (output[i]>high) high=output[i];
+                }
+                assert(high-low>100);
+                memcpy(expected,output,BYTES);
+            } else {
+                int changes=0;
+                for (int i=0;i<BYTES;++i) changes+=expected[i]!=output[i];
+                printf("f=%d repeat=%d history=%u changed=%d/%d\n",f,repeat,g_jsr_history.count,changes,BYTES);
+                assert(!changes);
+            }
+        }
+    }
+    assert(sample==SAMPLES);
+    vkUnmapMemory(g_dev,mem);
+    vkDestroyBuffer(g_dev,patterned,NULL);
+    vkFreeMemory(g_dev,mem,NULL);
+    patterned=VK_NULL_HANDLE;
+}
+#endif
+
 static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported) {
     VkPhysicalDeviceFeatures2 f={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
     f.features.shaderStorageImageExtendedFormats = grid_supported;
@@ -1284,6 +1376,9 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     OK(vkCreateEvent(dev,&ei,NULL,&hold_resolve));
     output=host_buffer(READBACK_COPIES*2048*1152*4,VK_BUFFER_USAGE_TRANSFER_DST_BIT,&readback,&readback_mem);
     assert(output);
+#ifdef ZERO_GRID_RETRY
+    grid_retry();
+#else
     g_vk.CmdPushConstants = trace_motion;
     run(grid_supported);
     test_motion_failures();
@@ -1305,6 +1400,7 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
         test_feature_timing(1440,810,1920,1080,parallel);
         test_feature_timing(1536,864,2048,1152,parallel);
     }
+#endif
     jsr_img_destroy(&scene);
     vkUnmapMemory(dev,readback_mem);
     vkDestroyBuffer(dev,readback,NULL);
@@ -1321,6 +1417,62 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     vkDestroyDevice(dev,NULL);
 }
 
+#ifdef ZERO_GRID_RETRY
+int main(int argc,char **argv) {
+    setvbuf(stdout,NULL,_IOLBF,0);
+    assert(getenv("ZERO_TEMP_TEST"));
+#ifdef __ANDROID__
+    if (argc!=2 || argv[1][0]!='/' || argv[1][strlen(argv[1])-1]!='/') {
+        fputs("usage: grid_retry /absolute/driver/\n",stderr);
+        return 2;
+    }
+    char tmp[]="grid-retry.XXXXXX", cwd[4096];
+    assert(mkdtemp(tmp) && !chdir(tmp));
+    assert(getcwd(cwd,sizeof(cwd)));
+    void *lib=adrenotools_open_libvulkan(RTLD_LOCAL|RTLD_NOW,ADRENOTOOLS_DRIVER_CUSTOM,cwd,
+                                        argv[1],argv[1],"libvulkan_freedreno.so",NULL,NULL);
+#else
+    assert(argc==1);
+    void *lib=dlopen("libvulkan.so.1",RTLD_LOCAL|RTLD_NOW);
+#endif
+    assert(lib);
+    vkGetInstanceProcAddr=(PFN_vkGetInstanceProcAddr)dlsym(lib,"vkGetInstanceProcAddr");
+    assert(vkGetInstanceProcAddr);
+    vkCreateInstance=(PFN_vkCreateInstance)vkGetInstanceProcAddr(NULL,"vkCreateInstance");
+    assert(vkCreateInstance);
+    VkApplicationInfo app={.sType=VK_STRUCTURE_TYPE_APPLICATION_INFO,.apiVersion=VK_API_VERSION_1_2};
+    VkInstanceCreateInfo info={.sType=VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,.pApplicationInfo=&app};
+    VkInstance instance;
+    OK(vkCreateInstance(&info,NULL,&instance));
+#define LOAD(n) vk##n=(PFN_vk##n)vkGetInstanceProcAddr(instance,"vk"#n);
+    VK_INSTANCE_FUNCS(LOAD) VK_DEVICE_FUNCS(LOAD) HOST_VK_EXTRA(LOAD)
+#undef HOST_VK_EXTRA
+#undef LOAD
+    uint32_t count=1;
+    VkPhysicalDevice pd;
+    OK(vkEnumeratePhysicalDevices(instance,&count,&pd));
+    assert(count==1);
+    VkPhysicalDeviceFeatures features;
+    vkGetPhysicalDeviceFeatures(pd,&features);
+    assert(features.shaderStorageImageExtendedFormats);
+    VkPhysicalDeviceDriverProperties driver={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 props={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,.pNext=&driver};
+    vkGetPhysicalDeviceProperties2(pd,&props);
+    printf("driver=%d %s %s gpu=%s\n",driver.driverID,driver.driverName,driver.driverInfo,props.properties.deviceName);
+#ifdef __ANDROID__
+    assert(driver.driverID==VK_DRIVER_ID_MESA_TURNIP);
+#endif
+    reference=malloc(SAMPLES*BYTES);
+    assert(reference);
+    for (unbound_input=0;unbound_input<2;unbound_input++) {
+        for (interrupted=0;interrupted<2;interrupted++) session(instance,pd,1);
+        printf("PASS Grid Lite 1440x810->1920x1080 %s changed=0/%d\n",
+               unbound_input ? "unbound":"direct",SAMPLES*BYTES);
+    }
+    free(reference);
+    vkDestroyInstance(instance,NULL);
+}
+#else
 int main(void) {
     assert(getenv("ZERO_TEMP_TEST"));
     VkApplicationInfo app={.sType=VK_STRUCTURE_TYPE_APPLICATION_INFO,.apiVersion=VK_API_VERSION_1_2};
@@ -1341,3 +1493,4 @@ int main(void) {
     printf("PASS submission receipts written=%u withheld=%u\n",receipts_written,receipts_withheld);
     printf("PASS effects_chain frames=%u devices=2\n",checks);
 }
+#endif

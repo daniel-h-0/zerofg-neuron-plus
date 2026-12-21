@@ -1,6 +1,6 @@
 {
- "workspace_commit": "f688eb54606bc045668d4180ba9dd2eeaeb6b05f",
- "tree_last_change": "f688eb54606bc045668d4180ba9dd2eeaeb6b05f 2026-12-20T19:10:32-05:00",
+ "workspace_commit": "59e8da0aabf80258f4da8795e9065d9174d1701e",
+ "tree_last_change": "59e8da0aabf80258f4da8795e9065d9174d1701e 2026-12-20T19:18:35-05:00",
  "engine_last_change": "73430b7be0700130ba9a33b8d03be8bb95c8ac59 2026-12-20T10:45:59-05:00",
  "engine_base_commit": "1eb4040b43118a7bfcc1c261d5da64081bed317f",
  "private_repo_main": "108f5eb4d5b600f1db8987aeb1991d358d178765",
@@ -150,7 +150,7 @@
   "thor-npu/ideas/jitter_trial/suite/README.md": "de1ff99bb48ffdff5b213be0b3addfb92881e76ac3413d31f4e77bcd76ccd502",
   "thor-npu/ideas/jitter_trial/suite/SCHEDULING.md": "7edc7f8aea4362ca9ec1da757a1d00620a60e30ffc584745def997f411c9595e",
   "thor-npu/ideas/jitter_trial/suite/SKYRIM.md": "39c330d0cd57b4313f21472617ad2dc09f5a38091288d965f75e1569692774a3",
-  "thor-npu/ideas/jitter_trial/suite/TURNIP.md": "b16a5e46fc24420da690879f2e2ed256fc7c6b204701e1aac95df57edb7332d2",
+  "thor-npu/ideas/jitter_trial/suite/TURNIP.md": "53acd9d4f0800d284cb167cdeca0e456b3aafd1dd843b8b962fdd992692fbffd",
   "thor-npu/ideas/jitter_trial/suite/build_overlay.ps1": "63efa86e075fcd568e1e01882dd659e7b483ca7a56285374da06368a40bdd3f8",
   "thor-npu/ideas/jitter_trial/suite/build_probe.ps1": "0708ac2775621ae57ed4f69e351cf0ee18d63ab55e92c1d861ca048c96b24396",
   "thor-npu/ideas/jitter_trial/suite/build_turnip.ps1": "1e4d2089880a0bf0586c1d4c394ad1220eb2d141ffa0c93975f584b651215a98",
@@ -276,8 +276,8 @@
   "thor-npu/ideas/jitter_trial/suite/fixture.py": "ae2ec62dd39cc871a4b639eecd5afb7452e0ccdbf21492188f209342bc65f67f",
   "thor-npu/ideas/jitter_trial/suite/gameplay.py": "f732acc3cd78ba2585ec89494ef2b816975eabf7cbcd34bd2e7ed4ce8dc1c556",
   "thor-npu/ideas/jitter_trial/suite/host_cells.h": "6069bca7afd9c7c39e49fb5106c4eb3b4631120025249dce78a4119ba44b6030",
-  "thor-npu/ideas/jitter_trial/suite/host_chain.c": "6533206f6a19d20060a9bdafe212f2943a5225d00c741e0a412a89e815175ed7",
-  "thor-npu/ideas/jitter_trial/suite/host_chain.py": "2bebd66d77c33f2445fdb1e2e0abd5a65605d4cf6828116442ed8feeab00cfcd",
+  "thor-npu/ideas/jitter_trial/suite/host_chain.c": "2b6d4baf416404c426251ae91a10dc13a423ac7aa91214c80fdf8ea287557f50",
+  "thor-npu/ideas/jitter_trial/suite/host_chain.py": "bbf04936734ef5229bd03e8f40a8879c95fdb5e7ec50c585ba254fa67a6c345b",
   "thor-npu/ideas/jitter_trial/suite/host_motion.h": "73eef6973b350ea45f7f96fccd9fd46dabe1b561bbc7245a8a33ba5d9d450e94",
   "thor-npu/ideas/jitter_trial/suite/metrics.py": "b71fa990aa3ad69646d5bb612ebc5f0019d5e050da70122ae8b04545f87bb085",
   "thor-npu/ideas/jitter_trial/suite/midpoints.py": "332e074d933bff8eae15fc3bafa9664817feccd714a56a34622c8de30e4451a9",
@@ -521,7 +521,7 @@
  "refreshed": {
   "date": "2026-12-20",
   "from_workspace_commit": "10d22c7921a4e490d76d0234046e38dd48d31e94",
-  "to_workspace_commit": "f688eb54606bc045668d4180ba9dd2eeaeb6b05f",
+  "to_workspace_commit": "59e8da0aabf80258f4da8795e9065d9174d1701e",
   "files_changed": [
    "engine-since-zero-02.patch",
    "thor-npu/droiddeck/compare_lib.py",
