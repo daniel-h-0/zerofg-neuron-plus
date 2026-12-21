@@ -15,7 +15,8 @@ ACC_SHADERS = (
     "jsr_acc_pyr.frag", "jsr_acc_coarse.frag", "jsr_acc_fine.frag", "jsr_acc_phase.frag", "jsr_acc_smooth.frag", "jsr_acc_dense.frag",
     "jsr_acc_box.frag", "jsr_acc.frag", "jsr_acc_sharp.frag",
 )
-ACC_VARIANTS = {"jsr_acc_cell.frag": ("jsr_acc.frag", ("JSR_HTP_CELLS",))}
+ACC_VARIANTS = {"jsr_acc_cell.frag": ("jsr_acc.frag", ("JSR_HTP_CELLS",)),
+                "jsr_acc_tally.frag": ("jsr_acc_phase.frag", ("JSR_TALLY",))}
 VARIANTS = {
     "jitter_detail.frag": ("JSR_TEMPORAL_DETAIL",),
     "jitter_spatial.frag": ("JSR_SPATIAL_ONLY",),

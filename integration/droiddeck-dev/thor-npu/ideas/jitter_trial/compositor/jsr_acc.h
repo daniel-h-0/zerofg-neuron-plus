@@ -8,12 +8,13 @@
  * answer for this frame alone. There is no whole-screen motion gate.
  *
  * All passes are fragment passes over one descriptor and push-constant layout:
- *   pyr x4 -> coarse -> fine -> phase -> smooth -> dense -> box -> accumulate -> sharpen
+ *   pyr x4 -> coarse -> fine -> tally -> phase -> smooth -> dense -> box -> accumulate -> sharpen
  * `phase` finds out which phase the picture really shows: the label may be ahead of it.
  * A repeated present only runs the last. Included by jitter_sr_hook.h only. */
 #include "jsr_acc_pyr_frag.h"
 #include "jsr_acc_coarse_frag.h"
 #include "jsr_acc_fine_frag.h"
+#include "jsr_acc_tally_frag.h"
 #include "jsr_acc_phase_frag.h"
 #include "jsr_acc_smooth_frag.h"
 #include "jsr_acc_dense_frag.h"
@@ -22,7 +23,7 @@
 #include "jsr_acc_cell_frag.h"
 #include "jsr_acc_sharp_frag.h"
 
-enum { ACC_PYR, ACC_COARSE, ACC_FINE, ACC_PHASE, ACC_SMOOTH, ACC_DENSE, ACC_BOX, ACC_MAIN, ACC_SHARP, ACC_PASSES };
+enum { ACC_PYR, ACC_COARSE, ACC_FINE, ACC_TALLY, ACC_PHASE, ACC_SMOOTH, ACC_DENSE, ACC_BOX, ACC_MAIN, ACC_SHARP, ACC_PASSES };
 enum { ACC_LEVELS = 4, ACC_TAPS = 7 };
 
 struct pc_acc { float ndc[4], size[4], jit[4], st[4], cfg[4], er[3][4]; };
@@ -37,11 +38,11 @@ static struct {
 } g_acc_prog;
 
 static struct jsr_acc_state {
-    struct jsr_img lvl[ACC_LEVELS], coarse, fine, raw, phase[2], tile[2], dense, lo[2], hi[2], hist[2];
-    VkFramebuffer lvl_fb[ACC_LEVELS], coarse_fb, fine_fb, phase_fb[2], tile_fb[2], dense_fb, box_fb[2], hist_fb[2];
+    struct jsr_img lvl[ACC_LEVELS], coarse, fine, raw, votes, all, phase[2], tile[2], dense, lo[2], hi[2], hist[2];
+    VkFramebuffer lvl_fb[ACC_LEVELS], coarse_fb, fine_fb, tally_fb, phase_fb[2], tile_fb[2], dense_fb, box_fb[2], hist_fb[2];
     VkDescriptorPool pool;
     /* [b] is the bank that holds the previous frame, [head] the source slot. */
-    VkDescriptorSet pyr0[2][JSR_HIST_N], pyr[ACC_LEVELS], coarse_ds[2], fine_ds[2], phase_ds[2], smooth_ds[2], dense_ds[2];
+    VkDescriptorSet pyr0[2][JSR_HIST_N], pyr[ACC_LEVELS], coarse_ds[2], fine_ds[2], tally_ds[2], phase_ds[2], smooth_ds[2], dense_ds[2];
     VkDescriptorSet box_ds[2][JSR_HIST_N], main_ds[2][JSR_HIST_N], sharp_ds[2];
     int iw, ih, ow, oh, state;
     struct jsr_acc_cursor c;
@@ -52,11 +53,11 @@ static void jsr_acc_invalidate(void) { g_acc.c.valid = g_acc.c.warm = 0; }
 static void jsr_acc_release(void) {
     struct jsr_acc_state *t = &g_acc;
     if (t->pool) g_vk.DestroyDescriptorPool(g_dev, t->pool, NULL);
-    VkFramebuffer fb[] = {t->lvl_fb[0], t->lvl_fb[1], t->lvl_fb[2], t->lvl_fb[3], t->coarse_fb, t->fine_fb, t->phase_fb[0], t->phase_fb[1],
+    VkFramebuffer fb[] = {t->lvl_fb[0], t->lvl_fb[1], t->lvl_fb[2], t->lvl_fb[3], t->coarse_fb, t->fine_fb, t->tally_fb, t->phase_fb[0], t->phase_fb[1],
         t->tile_fb[0], t->tile_fb[1], t->dense_fb, t->box_fb[0], t->box_fb[1], t->hist_fb[0], t->hist_fb[1]};
     for (size_t i = 0; i < sizeof(fb) / sizeof(fb[0]); ++i) if (fb[i]) g_vk.DestroyFramebuffer(g_dev, fb[i], NULL);
     for (int i = 0; i < ACC_LEVELS; ++i) jsr_img_destroy(&t->lvl[i]);
-    jsr_img_destroy(&t->coarse); jsr_img_destroy(&t->fine); jsr_img_destroy(&t->raw); jsr_img_destroy(&t->dense);
+    jsr_img_destroy(&t->coarse); jsr_img_destroy(&t->fine); jsr_img_destroy(&t->raw); jsr_img_destroy(&t->votes); jsr_img_destroy(&t->all); jsr_img_destroy(&t->dense);
     for (int b = 0; b < 2; ++b) {
         jsr_img_destroy(&t->phase[b]); jsr_img_destroy(&t->tile[b]); jsr_img_destroy(&t->lo[b]);
         jsr_img_destroy(&t->hi[b]);   jsr_img_destroy(&t->hist[b]);
@@ -115,7 +116,9 @@ static int jsr_acc_program_ensure(void) {
                                                 g_acc_prog.rp_box, g_acc_prog.pl, "zero_acc_box");
     g_acc_prog.pipe[ACC_FINE] = jsr_mrt_pipeline(vert, jsr_acc_fine_code, sizeof(jsr_acc_fine_code),
                                                  g_acc_prog.rp_fine, g_acc_prog.pl, "zero_acc_fine");
-    if (!g_acc_prog.pipe[ACC_BOX] || !g_acc_prog.pipe[ACC_FINE]) goto fail;
+    g_acc_prog.pipe[ACC_TALLY] = jsr_mrt_pipeline(vert, jsr_acc_tally_code, sizeof(jsr_acc_tally_code),
+                                                  g_acc_prog.rp_fine, g_acc_prog.pl, "zero_acc_tally");
+    if (!g_acc_prog.pipe[ACC_BOX] || !g_acc_prog.pipe[ACC_FINE] || !g_acc_prog.pipe[ACC_TALLY]) goto fail;
     g_vk.DestroyShaderModule(g_dev, vert, NULL);
     g_acc_prog.state = 1;
     return 1;
@@ -183,6 +186,8 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
     if (!jsr_acc_target(&t->coarse, tw, th, f4) || !jsr_acc_fb(&t->coarse_fb, g_acc_prog.rp_rgba, &t->coarse, NULL) ||
         !jsr_acc_target(&t->fine, tw, th, f4) || !jsr_acc_target(&t->raw, tw, th, f4) ||
         !jsr_acc_fb(&t->fine_fb, g_acc_prog.rp_fine, &t->fine, &t->raw) ||
+        !jsr_acc_target(&t->votes, 16, 9, f4) || !jsr_acc_target(&t->all, 16, 9, f4) ||
+        !jsr_acc_fb(&t->tally_fb, g_acc_prog.rp_fine, &t->votes, &t->all) ||
         !jsr_acc_target(&t->dense, hw, hh, f4) || !jsr_acc_fb(&t->dense_fb, g_acc_prog.rp_rgba, &t->dense, NULL)) goto fail;
     for (int b = 0; b < 2; ++b)
         if (jsr_img_create(&t->phase[b], 5, 1, f4, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0 || !jsr_acc_fb(&t->phase_fb[b], g_acc_prog.rp_rgba, &t->phase[b], NULL) ||
@@ -191,7 +196,7 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
             !jsr_acc_fb(&t->box_fb[b], g_acc_prog.rp_box, &t->lo[b], &t->hi[b]) ||
             !jsr_acc_target(&t->hist[b], ow, oh, f4) || !jsr_acc_fb(&t->hist_fb[b], g_acc_prog.rp_rgba, &t->hist[b], NULL)) goto fail;
 
-    const uint32_t sets = (uint32_t)g_jsr_slots * 6u + (ACC_LEVELS - 1) + 12u;
+    const uint32_t sets = (uint32_t)g_jsr_slots * 6u + (ACC_LEVELS - 1) + 14u;
     VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets * ACC_TAPS};
     VkDescriptorPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = sets, .poolSizeCount = 1, .pPoolSizes = &ps};
     if (g_vk.CreateDescriptorPool(g_dev, &pi, NULL, &t->pool) != VK_SUCCESS) goto fail;
@@ -201,7 +206,8 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
     for (int b = 0; b < 2; ++b) {
         ACC_SET(&t->coarse_ds[b], &t->lvl[1], &t->lvl[2], &t->lvl[3], &t->tile[b], &t->phase[b]);
         ACC_SET(&t->fine_ds[b], &t->lvl[0], &t->lvl[1], &t->coarse, &t->tile[b], &t->phase[b]);
-        ACC_SET(&t->phase_ds[b], &t->raw, &t->tile[b], &t->phase[b]);
+        ACC_SET(&t->tally_ds[b], &t->raw, &t->tile[b], &t->phase[b]);
+        ACC_SET(&t->phase_ds[b], &t->votes, &t->all, &t->phase[b]);
         ACC_SET(&t->smooth_ds[b], &t->fine, &t->tile[b], &t->phase[b], &t->phase[!b]);
         ACC_SET(&t->dense_ds[b], &t->lvl[0], &t->lvl[1], &t->tile[!b], &t->phase[!b]);
         ACC_SET(&t->sharp_ds[b], &t->hist[b]);
@@ -270,7 +276,7 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, struct fx_target *dst, in
         const int valid = t->c.valid && t->c.head == last;
         if (!t->c.ready) {
             /* First use: whatever a pass may bind before it is written. */
-            struct jsr_img *im[] = {&t->raw, &t->phase[0], &t->phase[1], &t->tile[0], &t->tile[1], &t->dense, &t->lo[0], &t->lo[1], &t->hi[0], &t->hi[1],
+            struct jsr_img *im[] = {&t->votes, &t->all, &t->phase[0], &t->phase[1], &t->tile[0], &t->tile[1], &t->dense, &t->lo[0], &t->lo[1], &t->hi[0], &t->hi[1],
                                     &t->hist[0], &t->hist[1]};
             for (size_t i = 0; i < sizeof(im) / sizeof(im[0]); ++i)
                 barrier(cmd, im[i]->img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -291,6 +297,7 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, struct fx_target *dst, in
             pc.st[1] = t->c.voted ? (float)((t->c.turn - turn) & 3) : 8.0f;
             jsr_acc_pass(cmd, ACC_COARSE, g_acc_prog.rp_rgba, t->coarse_fb, t->coarse.w, t->coarse.h, t->coarse_ds[b], &pc);
             jsr_acc_pass(cmd, ACC_FINE, g_acc_prog.rp_fine, t->fine_fb, t->fine.w, t->fine.h, t->fine_ds[b], &pc);
+            jsr_acc_pass(cmd, ACC_TALLY, g_acc_prog.rp_fine, t->tally_fb, 16, 9, t->tally_ds[b], &pc);
         }
         pc.st[1] = t->c.voted ? (float)((t->c.turn - turn) & 3) : 8.0f;
         jsr_acc_pass(cmd, ACC_PHASE, g_acc_prog.rp_rgba, t->phase_fb[w], 5, 1, t->phase_ds[b], &pc);
