@@ -454,7 +454,7 @@ static int file_skips_my_pid(const char *path, int epoch) {
 static void reload(int first) {
     int mode = MODE_VIEWPORT, pat = PAT_RGSS4, fx = 4, fy = -4, arm = 0;
     int skip = SKIP_SWAPCHAIN | SKIP_LDR | SKIP_FULLSCREEN | SKIP_SMALL;
-    int req_depth = 1, req_dstate = 1, w_guard = 1, skip_alpha = 1;
+    int req_depth = 1, req_dstate = 1, w_guard = 1, skip_alpha = 0;
     int auto_up = 1, auto_sc = 1, taa_epoch = -1;
     int queue_us = 0, pace_fps = 0, queue_next = 0, feedback = 0;
     int rmode = RES_AUTO, rw = 0, rh = 0, flip_y = FLIP_AUTO, step_on = STEP_PRESENT, every = 5;

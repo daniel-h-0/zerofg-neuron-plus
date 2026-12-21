@@ -808,7 +808,6 @@ static void alpha_test_skip_test(void) {
     d.create_gp = at_mock_gp;
     d.destroy_pipe = at_destroy_gp;
     at_gp_calls = at_gp_destroys = 0;
-    at_set(&cfg.skip_alpha_test, 1);
 
     VkShaderModule vs = 0, fs_op = 0, fs_dm = 0;
     VkShaderModuleCreateInfo ci_vs = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, sizeof(vert), vert };
@@ -819,20 +818,29 @@ static void alpha_test_skip_test(void) {
     assert(jt_CreateShaderModule(DEVICE, &ci_dm, NULL, &fs_dm) == VK_SUCCESS);
     assert(d.variants.live == 1 && d.frag_discard.live == 1);
 
-    /* 1. Monolithic opaque pipeline gets patched VS */
+    /* 0. With default skip_alpha_test=0, alpha-tested pipeline still gets patched VS (Z-prepass safe) */
     VkPipelineShaderStageCreateInfo stages_op[2] = {
         { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_VERTEX_BIT, vs, "main", NULL },
         { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fs_op, "main", NULL },
     };
+    VkPipelineShaderStageCreateInfo stages_at[2] = { stages_op[0], stages_op[1] };
+    stages_at[1].module = fs_dm;
     VkGraphicsPipelineCreateInfo gp = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
-    gp.stageCount = 2; gp.pStages = stages_op;
-    VkPipeline p_op = 0, p_at = 0, p_a2c = 0;
+    gp.stageCount = 2; gp.pStages = stages_at;
+    VkPipeline p_def = 0, p_op = 0, p_at = 0, p_a2c = 0;
+    at_set(&cfg.skip_alpha_test, 0);
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp, NULL, &p_def) == VK_SUCCESS);
+    assert(at_last_vs != vs && pipeline(&d, p_def).patched && pipeline(&d, p_def).alpha_test);
+    jt_DestroyPipeline(DEVICE, p_def, NULL);
+    at_gp_destroys = 0;
+
+    /* 1. Opt-in skip_alpha_test=1: monolithic opaque pipeline still gets patched VS */
+    at_set(&cfg.skip_alpha_test, 1);
+    gp.pStages = stages_op;
     assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp, NULL, &p_op) == VK_SUCCESS);
     assert(at_last_vs != vs && pipeline(&d, p_op).patched && !pipeline(&d, p_op).alpha_test);
 
     /* 2. Monolithic alpha-tested (OpDemoteToHelperInvocation) pipeline stays unpatched */
-    VkPipelineShaderStageCreateInfo stages_at[2] = { stages_op[0], stages_op[1] };
-    stages_at[1].module = fs_dm;
     gp.pStages = stages_at;
     assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp, NULL, &p_at) == VK_SUCCESS);
     assert(at_last_vs == vs && !pipeline(&d, p_at).patched && pipeline(&d, p_at).alpha_test);
@@ -907,6 +915,7 @@ static void alpha_test_skip_test(void) {
     map_free(&d.frag_discard);
     map_free_ptrs(&d.pipes);
     map_free(&d.unpatched_libs);
+    at_set(&cfg.skip_alpha_test, 0);
     set_device_slot(0, NULL);
 }
 
