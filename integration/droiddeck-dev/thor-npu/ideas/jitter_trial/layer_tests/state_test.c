@@ -740,11 +740,182 @@ static void shader_object_test(void) {
 }
 #endif
 
+static unsigned at_gp_calls, at_gp_destroys;
+static VkShaderModule at_last_vs;
+static VkPipeline at_last_linked_pre;
+static VkResult VKAPI_CALL at_mock_sm(VkDevice device, const VkShaderModuleCreateInfo *ci,
+                                      const VkAllocationCallbacks *alloc, VkShaderModule *module) {
+    static uintptr_t seq = 500;
+    *module = SM(++seq);
+    return VK_SUCCESS;
+}
+static void VKAPI_CALL at_destroy_sm(VkDevice device, VkShaderModule module, const VkAllocationCallbacks *alloc) {}
+static VkResult VKAPI_CALL at_mock_gp(VkDevice device, VkPipelineCache cache, uint32_t count,
+                                      const VkGraphicsPipelineCreateInfo *infos,
+                                      const VkAllocationCallbacks *alloc, VkPipeline *out) {
+    at_last_vs = VK_NULL_HANDLE;
+    at_last_linked_pre = VK_NULL_HANDLE;
+    for (uint32_t s = 0; s < infos[0].stageCount; ++s)
+        if (infos[0].pStages[s].stage == VK_SHADER_STAGE_VERTEX_BIT) at_last_vs = infos[0].pStages[s].module;
+    for (const VkBaseInStructure *p = infos[0].pNext; p; p = p->pNext) {
+        if (p->sType == VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR) {
+            const VkPipelineLibraryCreateInfoKHR *pl = (const VkPipelineLibraryCreateInfoKHR *)p;
+            if (pl->libraryCount >= 1) at_last_linked_pre = pl->pLibraries[0];
+        }
+    }
+    for (uint32_t i = 0; i < count; ++i) out[i] = PIPE(900 + (++at_gp_calls));
+    return VK_SUCCESS;
+}
+static void VKAPI_CALL at_destroy_gp(VkDevice device, VkPipeline pipe, const VkAllocationCallbacks *alloc) {
+    ++at_gp_destroys;
+}
+
+static void alpha_test_skip_test(void) {
+    /* Minimal synthetic SPIR-V fragment modules for opaque, OpKill, OpDemote, OpTerminate */
+    static const uint32_t frag_opaque[] = {
+        SPV_MAGIC, 0x00010000u, 0, 4, 0,
+        SPV_WORD(SPV_OP_ENTRY_POINT, 4), SPV_EXEC_FRAGMENT, 1, 0x00006e61u,
+        SPV_WORD(SPV_OP_RETURN, 1),
+    };
+    static const uint32_t frag_kill[] = {
+        SPV_MAGIC, 0x00010000u, 0, 4, 0,
+        SPV_WORD(SPV_OP_ENTRY_POINT, 4), SPV_EXEC_FRAGMENT, 1, 0x00006e61u,
+        SPV_WORD(SPV_OP_KILL, 1),
+    };
+    static const uint32_t frag_demote[] = {
+        SPV_MAGIC, 0x00010000u, 0, 4, 0,
+        SPV_WORD(SPV_OP_ENTRY_POINT, 4), SPV_EXEC_FRAGMENT, 1, 0x00006e61u,
+        SPV_WORD(SPV_OP_DEMOTE_TO_HELPER_INVOCATION, 1),
+        SPV_WORD(SPV_OP_RETURN, 1),
+    };
+    static const uint32_t frag_term[] = {
+        SPV_MAGIC, 0x00010000u, 0, 4, 0,
+        SPV_WORD(SPV_OP_ENTRY_POINT, 4), SPV_EXEC_FRAGMENT, 1, 0x00006e61u,
+        SPV_WORD(SPV_OP_TERMINATE_INVOCATION, 1),
+    };
+    assert(!spv_frag_has_discard(vert, sizeof(vert) / 4));
+    assert(!spv_frag_has_discard(frag_opaque, sizeof(frag_opaque) / 4));
+    assert(spv_frag_has_discard(frag_kill, sizeof(frag_kill) / 4));
+    assert(spv_frag_has_discard(frag_demote, sizeof(frag_demote) / 4));
+    assert(spv_frag_has_discard(frag_term, sizeof(frag_term) / 4));
+
+    struct dev d;
+    init_dev(&d);
+    d.has_bda = 1;
+    d.bda_addr = 0x1000;
+    d.create_sm = at_mock_sm;
+    d.destroy_sm = at_destroy_sm;
+    d.create_gp = at_mock_gp;
+    d.destroy_pipe = at_destroy_gp;
+    at_gp_calls = at_gp_destroys = 0;
+    at_set(&cfg.skip_alpha_test, 1);
+
+    VkShaderModule vs = 0, fs_op = 0, fs_dm = 0;
+    VkShaderModuleCreateInfo ci_vs = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, sizeof(vert), vert };
+    VkShaderModuleCreateInfo ci_op = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, sizeof(frag_opaque), frag_opaque };
+    VkShaderModuleCreateInfo ci_dm = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, sizeof(frag_demote), frag_demote };
+    assert(jt_CreateShaderModule(DEVICE, &ci_vs, NULL, &vs) == VK_SUCCESS);
+    assert(jt_CreateShaderModule(DEVICE, &ci_op, NULL, &fs_op) == VK_SUCCESS);
+    assert(jt_CreateShaderModule(DEVICE, &ci_dm, NULL, &fs_dm) == VK_SUCCESS);
+    assert(d.variants.live == 1 && d.frag_discard.live == 1);
+
+    /* 1. Monolithic opaque pipeline gets patched VS */
+    VkPipelineShaderStageCreateInfo stages_op[2] = {
+        { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_VERTEX_BIT, vs, "main", NULL },
+        { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_FRAGMENT_BIT, fs_op, "main", NULL },
+    };
+    VkGraphicsPipelineCreateInfo gp = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
+    gp.stageCount = 2; gp.pStages = stages_op;
+    VkPipeline p_op = 0, p_at = 0, p_a2c = 0;
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp, NULL, &p_op) == VK_SUCCESS);
+    assert(at_last_vs != vs && pipeline(&d, p_op).patched && !pipeline(&d, p_op).alpha_test);
+
+    /* 2. Monolithic alpha-tested (OpDemoteToHelperInvocation) pipeline stays unpatched */
+    VkPipelineShaderStageCreateInfo stages_at[2] = { stages_op[0], stages_op[1] };
+    stages_at[1].module = fs_dm;
+    gp.pStages = stages_at;
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp, NULL, &p_at) == VK_SUCCESS);
+    assert(at_last_vs == vs && !pipeline(&d, p_at).patched && pipeline(&d, p_at).alpha_test);
+
+    /* 3. Monolithic alphaToCoverage pipeline stays unpatched even with opaque FS */
+    VkPipelineMultisampleStateCreateInfo ms = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
+    ms.alphaToCoverageEnable = VK_TRUE;
+    gp.pStages = stages_op;
+    gp.pMultisampleState = &ms;
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp, NULL, &p_a2c) == VK_SUCCESS);
+    assert(at_last_vs == vs && !pipeline(&d, p_a2c).patched && pipeline(&d, p_a2c).alpha_test);
+
+    /* 4. DXVK GPL: PRE_RASTERIZATION lib creates companion unpatched_lib; linking with
+     * alpha-tested FRAGMENT lib swaps to unpatched_lib, while opaque FRAGMENT lib keeps patched lib. */
+    VkGraphicsPipelineLibraryCreateInfoEXT pre_part = {
+        VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT, NULL,
+        VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT
+    };
+    VkGraphicsPipelineCreateInfo gp_pre = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &pre_part };
+    gp_pre.flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR;
+    gp_pre.stageCount = 1; gp_pre.pStages = &stages_op[0];
+    VkPipeline lib_pre = 0;
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp_pre, NULL, &lib_pre) == VK_SUCCESS);
+    assert(d.unpatched_libs.live == 1 && pipeline(&d, lib_pre).patched);
+    uint64_t ulib = 0;
+    assert(map_get(&d.unpatched_libs, H(lib_pre), &ulib) && ulib != H(lib_pre));
+
+    VkGraphicsPipelineLibraryCreateInfoEXT frag_part = {
+        VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT, NULL,
+        VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT
+    };
+    VkGraphicsPipelineCreateInfo gp_fop = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &frag_part };
+    gp_fop.flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR;
+    gp_fop.stageCount = 1; gp_fop.pStages = &stages_op[1];
+    VkPipeline lib_fop = 0, lib_fat = 0;
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp_fop, NULL, &lib_fop) == VK_SUCCESS);
+    assert(!pipeline(&d, lib_fop).alpha_test);
+
+    VkGraphicsPipelineCreateInfo gp_fat = gp_fop;
+    gp_fat.pStages = &stages_at[1];
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp_fat, NULL, &lib_fat) == VK_SUCCESS);
+    assert(pipeline(&d, lib_fat).alpha_test);
+
+    VkPipeline pair_op[2] = { lib_pre, lib_fop };
+    VkPipelineLibraryCreateInfoKHR link_op = { VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR, NULL, 2, pair_op };
+    VkGraphicsPipelineCreateInfo gp_link_op = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &link_op };
+    VkPipeline linked_op = 0, linked_at = 0;
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp_link_op, NULL, &linked_op) == VK_SUCCESS);
+    assert(at_last_linked_pre == lib_pre && pipeline(&d, linked_op).patched && !pipeline(&d, linked_op).alpha_test);
+
+    VkPipeline pair_at[2] = { lib_pre, lib_fat };
+    VkPipelineLibraryCreateInfoKHR link_at = { VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR, NULL, 2, pair_at };
+    VkGraphicsPipelineCreateInfo gp_link_at = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &link_at };
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp_link_at, NULL, &linked_at) == VK_SUCCESS);
+    assert(at_last_linked_pre == (VkPipeline)(uintptr_t)ulib && !pipeline(&d, linked_at).patched && pipeline(&d, linked_at).alpha_test);
+
+    /* Clean destroy including companion unpatched_lib */
+    jt_DestroyPipeline(DEVICE, linked_at, NULL);
+    jt_DestroyPipeline(DEVICE, linked_op, NULL);
+    jt_DestroyPipeline(DEVICE, lib_fat, NULL);
+    jt_DestroyPipeline(DEVICE, lib_fop, NULL);
+    jt_DestroyPipeline(DEVICE, lib_pre, NULL);
+    jt_DestroyPipeline(DEVICE, p_a2c, NULL);
+    jt_DestroyPipeline(DEVICE, p_at, NULL);
+    jt_DestroyPipeline(DEVICE, p_op, NULL);
+    assert(d.pipes.live == 0 && d.unpatched_libs.live == 0 && at_gp_destroys == 9);
+    jt_DestroyShaderModule(DEVICE, fs_dm, NULL);
+    jt_DestroyShaderModule(DEVICE, fs_op, NULL);
+    jt_DestroyShaderModule(DEVICE, vs, NULL);
+    assert(d.variants.live == 0 && d.frag_discard.live == 0);
+    map_free_ptrs(&d.variants);
+    map_free(&d.frag_discard);
+    map_free_ptrs(&d.pipes);
+    map_free(&d.unpatched_libs);
+    set_device_slot(0, NULL);
+}
+
 int main(void) {
     map_test();
     feature_test();
     buffer_test();
     pipeline_test();
+    alpha_test_skip_test();
     submission_test();
     viewport_test();
     static_viewport_storage_test();

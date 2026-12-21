@@ -216,7 +216,7 @@ static const int8_t HALTON8[8][2] = { {  0, -3 }, { -4,  3 }, {  4, -5 }, { -6, 
 
 static struct {
     jt_atomic mode, pattern, fixed_x, fixed_y, arm;
-    jt_atomic skip, req_depth, req_dstate, w_guard;
+    jt_atomic skip, req_depth, req_dstate, w_guard, skip_alpha_test;
     jt_atomic auto_skip_upscale, auto_skip_scaled, pid_autoskipped;
     jt_atomic res_mode, res_w, res_h;
     jt_atomic flip_y, step_on, log_every, dump;
@@ -262,7 +262,7 @@ enum {
 };
 
 static struct {
-    jt_atomic frames, passes, passes_jit, draws, draws_jit, draws_skipped_fs, draws_skipped_dstate;
+    jt_atomic frames, passes, passes_jit, draws, draws_jit, draws_skipped_fs, draws_skipped_dstate, draws_skipped_alpha;
     jt_atomic shaders_seen, shaders_patched, pipelines, pipes_static_vp, pipes_sl;
 } counts;
 
@@ -454,7 +454,7 @@ static int file_skips_my_pid(const char *path, int epoch) {
 static void reload(int first) {
     int mode = MODE_VIEWPORT, pat = PAT_RGSS4, fx = 4, fy = -4, arm = 0;
     int skip = SKIP_SWAPCHAIN | SKIP_LDR | SKIP_FULLSCREEN | SKIP_SMALL;
-    int req_depth = 1, req_dstate = 1, w_guard = 1;
+    int req_depth = 1, req_dstate = 1, w_guard = 1, skip_alpha = 1;
     int auto_up = 1, auto_sc = 1, taa_epoch = -1;
     int queue_us = 0, pace_fps = 0, queue_next = 0, feedback = 0;
     int rmode = RES_AUTO, rw = 0, rh = 0, flip_y = FLIP_AUTO, step_on = STEP_PRESENT, every = 5;
@@ -468,6 +468,7 @@ static void reload(int first) {
     if ((e = getenv("JITTER_TRIAL_REQ_DEPTH")) && parse_int(e, (int)strlen(e), &tmp)) req_depth = tmp != 0;
     if ((e = getenv("JITTER_TRIAL_REQ_DSTATE")) && parse_int(e, (int)strlen(e), &tmp)) req_dstate = tmp != 0;
     if ((e = getenv("JITTER_TRIAL_W_GUARD")) && parse_int(e, (int)strlen(e), &tmp)) w_guard = tmp != 0;
+    if ((e = getenv("JITTER_TRIAL_SKIP_ALPHA_TEST")) && parse_int(e, (int)strlen(e), &tmp)) skip_alpha = tmp != 0;
     if ((e = getenv("JITTER_TRIAL_RES"))) parse_res(e, (int)strlen(e), &rmode, &rw, &rh);
     if ((e = getenv("JITTER_TRIAL_FLIP_Y"))) {
         if (!strcmp(e, "0")) flip_y = FLIP_OFF;
@@ -508,6 +509,7 @@ static void reload(int first) {
                 else if (word_is(key, kl, "require_depth") && parse_int(val, vl, &tmp)) req_depth = tmp != 0;
                 else if (word_is(key, kl, "require_depth_state") && parse_int(val, vl, &tmp)) req_dstate = tmp != 0;
                 else if (word_is(key, kl, "w_guard") && parse_int(val, vl, &tmp)) w_guard = tmp != 0;
+                else if (word_is(key, kl, "skip_alpha_test") && parse_int(val, vl, &tmp)) skip_alpha = tmp != 0;
                 else if (word_is(key, kl, "taa_epoch"))
                     taa_epoch = parse_int(val, vl, &tmp) && tmp > 0 ? tmp : 0;
                 else if (word_is(key, kl, "auto_skip_upscale") && parse_int(val, vl, &tmp)) auto_up = tmp != 0;
@@ -551,6 +553,7 @@ static void reload(int first) {
     at_set(&cfg.fixed_x, fx); at_set(&cfg.fixed_y, fy);
     at_set(&cfg.skip, skip); at_set(&cfg.req_depth, req_depth);
     at_set(&cfg.req_dstate, req_dstate); at_set(&cfg.w_guard, w_guard);
+    at_set(&cfg.skip_alpha_test, skip_alpha);
     at_set(&cfg.auto_skip_upscale, auto_up); at_set(&cfg.auto_skip_scaled, auto_sc);
     /* A changed pacing policy asks for a fresh drain on the next deferred
      * present. Rereading an unchanged file does not. */
@@ -567,9 +570,9 @@ static void reload(int first) {
     else if (first && getenv("JITTER_TRIAL_DUMP") && atoi_simple(getenv("JITTER_TRIAL_DUMP"))) at_set(&cfg.dump, 2);
     cfg.dump_hash = dump_hash;
     if (first || mode != old_mode || pat != old_pat)
-        jlog("%s mode=%s pattern=%s skip=0x%x req_depth=%d req_dstate=%d w_guard=%d step_on=%s",
+        jlog("%s mode=%s pattern=%s skip=0x%x req_depth=%d req_dstate=%d w_guard=%d skip_alpha=%d step_on=%s",
              first ? "settings:" : "settings changed:", mode_name(mode), pat_name(pat),
-             skip, req_depth, req_dstate, w_guard, step_on == STEP_SUBMIT ? "submit" : "present");
+             skip, req_depth, req_dstate, w_guard, skip_alpha, step_on == STEP_SUBMIT ? "submit" : "present");
 }
 
 static void settings_init(void) {
@@ -727,7 +730,8 @@ static void map_free(struct map *m) {
  * single allocation with exactly static_vp_count VkViewports after the
  * header. The common dynamic case needs no viewport storage at all. */
 struct pipe_info {
-    uint8_t patched, sampled;
+    uint8_t patched : 1, alpha_test : 1;
+    uint8_t sampled;
     uint8_t dynamic_vp, dynamic_vp_count;
     uint8_t depth_test, depth_write;
     uint8_t has_dyn_depth_test, has_dyn_depth_write;
@@ -749,7 +753,7 @@ struct rendered {
     struct phase phase;
     int mixed;
     uint32_t passes_jit, draws_jit;
-    uint32_t passes, draws, skip_fs, skip_depth;
+    uint32_t passes, draws, skip_fs, skip_depth, skip_alpha;
 };
 
 enum viewport_command { VP_RANGE, VP_COUNT, VP_COUNT_EXT };
@@ -921,9 +925,11 @@ struct dev {
     struct map images;   /* swapchain image -> swapchain */
     struct map fbs;      /* framebuffer -> (swapchain_bit | imageless_bit | 4) | (w << 16) | (h << 40) */
     struct map rps;      /* render pass -> colours | all_ldr << 8 | has_depth << 9 | first_fmt << 32 */
-    struct map variants; /* unmodified app module -> optional jitter shader */
+    struct map variants;     /* unmodified app module -> optional jitter shader */
+    struct map frag_discard; /* fragment module -> refcount (present iff fragment shader has discard) */
     jt_atomic variant_lock;
-    struct map pipes;    /* pipeline -> struct pipe_info * */
+    struct map pipes;          /* pipeline -> struct pipe_info * */
+    struct map unpatched_libs; /* patched PRE_RASTERIZATION GPL lib -> companion unpatched VkPipeline */
     struct map cbs;      /* command buffer -> struct cb_state * */
     struct dispatch_slot recording[CB_CACHE_BUCKETS][2];
 };
@@ -1376,6 +1382,7 @@ static void merge_recording(struct rendered *dst, const struct rendered *src) {
     dst->passes += src->passes;
     dst->skip_fs += src->skip_fs;
     dst->skip_depth += src->skip_depth;
+    dst->skip_alpha += src->skip_alpha;
 }
 
 static void credit_draws(struct cb_state *st, uint32_t n) {
@@ -1402,6 +1409,8 @@ static void prepare_draw(struct dev *d, VkCommandBuffer cb, uint32_t vertex_coun
     int want = st->pass_eligible;
     if (mode == MODE_SPIRV) {
         if (want && st->pipe.patched && !st->pass_is_secondary) credit_draws(st, 1);
+        else if (want && !st->pipe.patched && st->pipe.alpha_test && !st->pass_is_secondary)
+            ++st->recorded.skip_alpha;
         return;
     }
     if (mode == MODE_SAMPLELOC) {
@@ -1414,6 +1423,9 @@ static void prepare_draw(struct dev *d, VkCommandBuffer cb, uint32_t vertex_coun
     if (at_get(&cfg.req_dstate) && !eff_dt && !eff_dw) {
         want = 0;
         ++st->recorded.skip_depth;
+    } else if (at_get(&cfg.skip_alpha_test) && st->pipe.alpha_test) {
+        want = 0;
+        ++st->recorded.skip_alpha;
     } else if ((at_get(&cfg.skip) & SKIP_FULLSCREEN) && !indexed && vertex_count == 3 && !eff_dw) {
         want = 0;
         ++st->recorded.skip_fs;
@@ -1862,7 +1874,16 @@ static VkResult VKAPI_CALL jt_CreateShaderModule(VkDevice device, const VkShader
                                                  const VkAllocationCallbacks *alloc, VkShaderModule *out) {
     struct dev *d = dev_of(device);
     VkResult r = d->create_sm(device, ci, alloc, out);
-    if (r != VK_SUCCESS || !d->has_bda || !d->destroy_sm) return r;
+    if (r != VK_SUCCESS || !d->destroy_sm) return r;
+    if (ci && ci->pCode && ci->codeSize >= 20 && !(ci->codeSize % 4) &&
+        spv_frag_has_discard(ci->pCode, ci->codeSize / 4)) {
+        uint64_t refs = 0;
+        lock_take(&d->variant_lock);
+        map_get(&d->frag_discard, H(*out), &refs);
+        map_put(&d->frag_discard, H(*out), refs + 1u);
+        lock_give(&d->variant_lock);
+    }
+    if (!d->has_bda) return r;
     at_add(&counts.shaders_seen, 1);
     struct spv_patch_result pr = patch_module(d, ci);
     if (!pr.code) return r;
@@ -1900,11 +1921,15 @@ static VkResult VKAPI_CALL jt_CreateShaderModule(VkDevice device, const VkShader
 static void VKAPI_CALL jt_DestroyShaderModule(VkDevice device, VkShaderModule module,
                                               const VkAllocationCallbacks *alloc) {
     struct dev *d = dev_of(device);
-    if (d->has_bda && module) {
+    if (module) {
         struct shader_variant *release = NULL;
         uint64_t v = 0;
         lock_take(&d->variant_lock);
-        if (map_get(&d->variants, H(module), &v)) {
+        if (map_get(&d->frag_discard, H(module), &v)) {
+            if (v > 1u) map_put(&d->frag_discard, H(module), v - 1u);
+            else map_del(&d->frag_discard, H(module));
+        }
+        if (d->has_bda && map_get(&d->variants, H(module), &v)) {
             struct shader_variant *variant = (struct shader_variant *)(uintptr_t)v;
             if (!--variant->refs) {
                 map_del(&d->variants, H(module));
@@ -1981,12 +2006,114 @@ struct pipeline_edit {
     VkPipelineMultisampleStateCreateInfo ms;
     VkPipelineSampleLocationsStateCreateInfoEXT sl;
     VkDynamicState *states;
+    uint8_t want_unpatched_lib;
+    uint8_t is_linking;
+    uint8_t has_swappable_lib;
+    VkPipeline *swapped_libs;
+    void *pnext_copy;
 };
+
+static int stage_has_frag_discard(struct dev *d, const VkGraphicsPipelineCreateInfo *gp) {
+    if (!gp->stageCount || !gp->pStages) return 0;
+    for (uint32_t i = 0; i < gp->stageCount; ++i) {
+        if (gp->pStages[i].stage != VK_SHADER_STAGE_FRAGMENT_BIT) continue;
+        if (gp->pStages[i].module) {
+            uint64_t v = 0;
+            if (map_get(&d->frag_discard, H(gp->pStages[i].module), &v) && v) return 1;
+        } else {
+            for (const VkBaseInStructure *p = (const VkBaseInStructure *)gp->pStages[i].pNext; p; p = p->pNext) {
+                if (p->sType == VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) {
+                    const VkShaderModuleCreateInfo *ci = (const VkShaderModuleCreateInfo *)p;
+                    if (ci->pCode && ci->codeSize >= 20 && !(ci->codeSize % 4) &&
+                        spv_frag_has_discard(ci->pCode, ci->codeSize / 4))
+                        return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+static size_t known_gp_pnext_size(VkStructureType st) {
+    switch (st) {
+    case VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR:
+        return sizeof(VkPipelineLibraryCreateInfoKHR);
+    case VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT:
+        return sizeof(VkGraphicsPipelineLibraryCreateInfoEXT);
+    case VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO:
+        return sizeof(VkPipelineRenderingCreateInfo);
+    case VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO:
+        return sizeof(VkPipelineCreationFeedbackCreateInfo);
+#ifdef VK_KHR_maintenance5
+    case VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO_KHR:
+        return sizeof(VkPipelineCreateFlags2CreateInfoKHR);
+#endif
+#ifdef VK_EXT_pipeline_robustness
+    case VK_STRUCTURE_TYPE_PIPELINE_ROBUSTNESS_CREATE_INFO_EXT:
+        return sizeof(VkPipelineRobustnessCreateInfoEXT);
+#endif
+    default: return 0;
+    }
+}
+
+static int swap_linked_pre_libs(struct dev *d, VkGraphicsPipelineCreateInfo *gp, struct pipeline_edit *e) {
+    /* Clone the pNext prefix up to VkPipelineLibraryCreateInfoKHR so we can swap
+     * any patched PRE_RASTERIZATION library for its companion unpatched_lib. */
+    size_t prefix_bytes = 0;
+    int found = 0;
+    const VkPipelineLibraryCreateInfoKHR *target = NULL;
+    for (const VkBaseInStructure *s = (const VkBaseInStructure *)gp->pNext; s; s = s->pNext) {
+        size_t sz = known_gp_pnext_size(s->sType);
+        if (!sz) return 0; /* unknown struct before library info: leave chain untouched */
+        prefix_bytes += (sz + 15u) & ~(size_t)15u;
+        if (s->sType == VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR) {
+            target = (const VkPipelineLibraryCreateInfoKHR *)s;
+            found = 1;
+            break;
+        }
+    }
+    if (!found || !target || !target->libraryCount || !target->pLibraries) return 0;
+    VkPipeline *libs = (VkPipeline *)malloc(target->libraryCount * sizeof(VkPipeline));
+    uint8_t *buf = (uint8_t *)malloc(prefix_bytes);
+    if (!libs || !buf) { free(libs); free(buf); return 0; }
+    int swapped = 0;
+    for (uint32_t k = 0; k < target->libraryCount; ++k) {
+        VkPipeline h = target->pLibraries[k];
+        uint64_t u = 0;
+        if (map_get(&d->unpatched_libs, H(h), &u) && u) {
+            h = (VkPipeline)(uintptr_t)u;
+            swapped = 1;
+        }
+        libs[k] = h;
+    }
+    if (!swapped) { free(libs); free(buf); return 0; }
+    size_t off = 0;
+    VkBaseOutStructure *prev = NULL;
+    for (const VkBaseInStructure *s = (const VkBaseInStructure *)gp->pNext; s; s = s->pNext) {
+        size_t sz = known_gp_pnext_size(s->sType);
+        VkBaseOutStructure *node = (VkBaseOutStructure *)(buf + off);
+        memcpy(node, s, sz);
+        if (prev) prev->pNext = node;
+        prev = node;
+        off += (sz + 15u) & ~(size_t)15u;
+        if (s->sType == VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR) {
+            VkPipelineLibraryCreateInfoKHR *pl = (VkPipelineLibraryCreateInfoKHR *)node;
+            pl->pLibraries = libs;
+            pl->pNext = target->pNext;
+            break;
+        }
+    }
+    e->swapped_libs = libs;
+    e->pnext_copy = buf;
+    gp->pNext = buf;
+    return 1;
+}
 
 static void inherit_library(struct pipeline_edit *e, const struct pipe_info *lib) {
     struct pipe_info *pi = &e->info;
     pi->patched |= lib->patched;
     pi->sampled |= lib->sampled;
+    pi->alpha_test |= lib->alpha_test;
     pi->depth_test |= lib->depth_test;
     pi->depth_write |= lib->depth_write;
     pi->has_dyn_depth_test |= lib->has_dyn_depth_test;
@@ -2010,9 +2137,11 @@ static VkGraphicsPipelineLibraryFlagsEXT own_parts(struct dev *d, const VkGraphi
             const VkPipelineLibraryCreateInfoKHR *pl = (const VkPipelineLibraryCreateInfoKHR *)s;
             linking = pl->libraryCount > 0;
             for (uint32_t k = 0; k < pl->libraryCount; ++k) {
-                uint64_t v = 0;
+                uint64_t v = 0, u = 0;
                 if (map_get(&d->pipes, H(pl->pLibraries[k]), &v) && v)
                     inherit_library(e, (const struct pipe_info *)(uintptr_t)v);
+                if (map_get(&d->unpatched_libs, H(pl->pLibraries[k]), &u) && u)
+                    e->has_swappable_lib = 1;
             }
 #ifdef VK_KHR_maintenance5
         } else if (s->sType == VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO_KHR) {
@@ -2020,6 +2149,7 @@ static VkGraphicsPipelineLibraryFlagsEXT own_parts(struct dev *d, const VkGraphi
 #endif
         }
     }
+    e->is_linking = (uint8_t)linking;
     if (parts) return parts->flags;
     if (library || linking) return 0;
     return VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT |
@@ -2034,8 +2164,27 @@ static void edit_pipeline(struct dev *d, VkGraphicsPipelineCreateInfo *gp, struc
     const int pre = (parts & VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT) != 0;
     const int frag = (parts & VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_SHADER_BIT_EXT) != 0;
     const int output = (parts & VK_GRAPHICS_PIPELINE_LIBRARY_FRAGMENT_OUTPUT_INTERFACE_BIT_EXT) != 0;
+    if (frag && stage_has_frag_discard(d, gp)) pi->alpha_test = 1;
+    if (output && gp->pMultisampleState && gp->pMultisampleState->alphaToCoverageEnable != VK_FALSE)
+        pi->alpha_test = 1;
+    const int skip_alpha = at_get(&cfg.skip_alpha_test) != 0;
+    if (e->is_linking && e->has_swappable_lib && pi->alpha_test && skip_alpha) {
+        if (swap_linked_pre_libs(d, gp, e)) pi->patched = 0;
+    }
     if (!pre && !frag && !output) return;
-    if (pre) pi->patched = (uint8_t)patch_last_stage(d, gp, &e->shader);
+    if (pre) {
+        if (skip_alpha && pi->alpha_test) {
+            pi->patched = 0;
+        } else {
+            pi->patched = (uint8_t)patch_last_stage(d, gp, &e->shader);
+            /* If this is a standalone PRE_RASTERIZATION GPL library (fragment stage
+             * is not known yet), also prepare an unpatched companion so later linking
+             * with an alpha-tested fragment library can fast-link without jitter. */
+            if (pi->patched && !frag && skip_alpha &&
+                (gp->flags & VK_PIPELINE_CREATE_LIBRARY_BIT_KHR))
+                e->want_unpatched_lib = 1;
+        }
+    }
 
     const VkPipelineDynamicStateCreateInfo *own = gp->pDynamicState;
     uint32_t n = own ? own->dynamicStateCount : 0;
@@ -2139,6 +2288,14 @@ static VkResult VKAPI_CALL jt_CreateGraphicsPipelines(VkDevice device, VkPipelin
     for (uint32_t i = 0; i < count; ++i) {
         /* Even an unsuccessful batch can return valid pipeline handles. */
         if (out[i]) {
+            VkPipeline orig_lib = VK_NULL_HANDLE;
+            if (edits[i].want_unpatched_lib && edits[i].info.patched) {
+                VkGraphicsPipelineCreateInfo orig_ci = copy[i];
+                orig_ci.pStages = infos[i].pStages;
+                orig_ci.flags &= ~VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
+                if (d->create_gp(device, cache, 1, &orig_ci, NULL, &orig_lib) != VK_SUCCESS)
+                    orig_lib = VK_NULL_HANDLE;
+            }
             size_t bytes = edits[i].info.static_vp_count * sizeof(VkViewport);
             struct pipe_info *pi = (struct pipe_info *)malloc(sizeof(*pi) + bytes);
             if (pi) {
@@ -2146,13 +2303,18 @@ static VkResult VKAPI_CALL jt_CreateGraphicsPipelines(VkDevice device, VkPipelin
                 if (bytes) memcpy(pi + 1, edits[i].viewports, bytes);
             }
             if (!pi || !map_put(&d->pipes, H(out[i]), H(pi))) {
+                if (orig_lib) d->destroy_pipe(device, orig_lib, NULL);
                 free(pi);
                 lost_state |= edits[i].info.static_vp_count || edits[i].info.sampled;
+            } else if (orig_lib && !map_put(&d->unpatched_libs, H(out[i]), H(orig_lib))) {
+                d->destroy_pipe(device, orig_lib, NULL);
             }
         }
         free(edits[i].states);
         free(edits[i].shader.stages);
         free(edits[i].shader.code);
+        free(edits[i].swapped_libs);
+        free(edits[i].pnext_copy);
     }
     free(edits); free(copy);
     if (lost_state) {
@@ -2169,8 +2331,15 @@ static VkResult VKAPI_CALL jt_CreateGraphicsPipelines(VkDevice device, VkPipelin
 
 static void VKAPI_CALL jt_DestroyPipeline(VkDevice device, VkPipeline pipe, const VkAllocationCallbacks *alloc) {
     struct dev *d = dev_of(device);
-    uint64_t v = 0;
-    if (map_get(&d->pipes, H(pipe), &v) && v) { free((void *)(uintptr_t)v); map_del(&d->pipes, H(pipe)); }
+    uint64_t v = 0, u = 0;
+    if (map_get(&d->unpatched_libs, H(pipe), &u) && u) {
+        d->destroy_pipe(device, (VkPipeline)(uintptr_t)u, NULL);
+        map_del(&d->unpatched_libs, H(pipe));
+    }
+    if (map_get(&d->pipes, H(pipe), &v) && v) {
+        free((void *)(uintptr_t)v);
+        map_del(&d->pipes, H(pipe));
+    }
     d->destroy_pipe(device, pipe, alloc);
 }
 
@@ -2468,6 +2637,7 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
     at_add(&counts.draws_jit, (long)dj);
     at_add(&counts.draws_skipped_fs, (long)frame.skip_fs);
     at_add(&counts.draws_skipped_dstate, (long)frame.skip_depth);
+    at_add(&counts.draws_skipped_alpha, (long)frame.skip_alpha);
     uint64_t t = now_ms();
     long dump = at_get(&cfg.dump);
     if (dump == 2) { at_set(&cfg.dump, 0); jlog("dump: end of frame %ld", completed); }
@@ -2482,18 +2652,18 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
     long every = at_get(&cfg.log_every);
     if (every > 0 && t - cfg.last_log >= (uint64_t)every * 1000u) {
         double s = (double)(t - cfg.last_log) / 1000.0;
-        jlog("%.1f s: %ld frames (%.1f/s), mode=%s pat=%s, passes %ld (%ld jit), draws %ld (%ld jit, skip fs=%ld dstate=%ld), "
+        jlog("%.1f s: %ld frames (%.1f/s), mode=%s pat=%s, passes %ld (%ld jit), draws %ld (%ld jit, skip fs=%ld dstate=%ld alpha=%ld), "
              "shaders %ld (%ld patched), pipes %ld (static_vp=%ld sl=%ld)",
              s, at_get(&counts.frames), (double)at_get(&counts.frames) / s,
              mode_name((int)at_get(&cfg.mode)), pat_name((int)at_get(&cfg.pattern)),
              at_get(&counts.passes), at_get(&counts.passes_jit),
              at_get(&counts.draws), at_get(&counts.draws_jit),
-             at_get(&counts.draws_skipped_fs), at_get(&counts.draws_skipped_dstate),
+             at_get(&counts.draws_skipped_fs), at_get(&counts.draws_skipped_dstate), at_get(&counts.draws_skipped_alpha),
              at_get(&counts.shaders_seen), at_get(&counts.shaders_patched),
              at_get(&counts.pipelines), at_get(&counts.pipes_static_vp), at_get(&counts.pipes_sl));
         at_set(&counts.frames, 0); at_set(&counts.passes, 0); at_set(&counts.passes_jit, 0);
         at_set(&counts.draws, 0); at_set(&counts.draws_jit, 0);
-        at_set(&counts.draws_skipped_fs, 0); at_set(&counts.draws_skipped_dstate, 0);
+        at_set(&counts.draws_skipped_fs, 0); at_set(&counts.draws_skipped_dstate, 0); at_set(&counts.draws_skipped_alpha, 0);
         if (at_get(&cfg.queue_us))
             jlog("queue cap=%ld hits=%ld timeout=%ld wait_us=%ld", at_get(&cfg.queue_us),
                  at_get(&cfg.queue_hits), at_get(&cfg.queue_late), at_get(&cfg.queue_time));
@@ -3244,6 +3414,15 @@ static void VKAPI_CALL jt_DestroyDevice(VkDevice device, const VkAllocationCallb
         }
     }
     map_free_ptrs(&d->variants);
+    map_free(&d->frag_discard);
+    for (uint32_t i = 0; i < d->unpatched_libs.cap; ++i) {
+        uint64_t key = d->unpatched_libs.keys[i];
+        if (key && key != TOMB) {
+            VkPipeline u = (VkPipeline)(uintptr_t)d->unpatched_libs.vals[i];
+            if (u && d->destroy_pipe) d->destroy_pipe(device, u, NULL);
+        }
+    }
+    map_free(&d->unpatched_libs);
     if (d->bda_buf && d->destroy_buf) d->destroy_buf(device, d->bda_buf, NULL);
     if (d->bda_mem && d->free_mem) d->free_mem(device, d->bda_mem, NULL);
     PFN_vkDestroyDevice destroy = d->destroy;

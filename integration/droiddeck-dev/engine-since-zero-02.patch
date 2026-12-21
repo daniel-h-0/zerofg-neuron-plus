@@ -1,3 +1,15 @@
+diff --git a/bench/resident/adaptive/bands.h b/bench/resident/adaptive/bands.h
+index 017ff53..2f1e960 100644
+--- a/bench/resident/adaptive/bands.h
++++ b/bench/resident/adaptive/bands.h
+@@ -126,6 +126,7 @@ struct Bands {
+                         if(b.w.line.valid)full.line=b.w.line;
+                         full.camera=b.w.camera;
+                         full.overlay=b.w.overlay;
++                        full.fg=b.w.fg;
+                         full.render(task);
+                         return;
+                     }
 diff --git a/bench/resident/adaptive/bank.h b/bench/resident/adaptive/bank.h
 index 38ef23a..a85fc91 100644
 --- a/bench/resident/adaptive/bank.h
@@ -222,10 +234,26 @@ index 9657ee4..bc6a832 100644
          if((rc=run(vote,&m,rows)))return rc;
          Pick first;int avg=0,best=0;
 diff --git a/bench/resident/adaptive/overlap.h b/bench/resident/adaptive/overlap.h
-index 4741f5b..c988770 100644
+index 4741f5b..5c6d63f 100644
 --- a/bench/resident/adaptive/overlap.h
 +++ b/bench/resident/adaptive/overlap.h
-@@ -91,8 +91,9 @@ struct Plans {
+@@ -3,6 +3,7 @@
+ #pragma once
+ #include "warp.h"
+ #include "midpoint.h"
++#include "foreground.h"
+ 
+ namespace zr::adaptive {
+ // Two popular velocities can belong to the scrolling background and a
+@@ -69,6 +70,7 @@ struct Plans {
+     Plan p[ny][nx];
+     Midpoints middle;
+     fixed::Overlay overlay;
++    Foreground foreground;
+     void collect(const Field& field,int row,int mode=0) {
+         if(vote_radius(mode)==3)choose_row<3>(field,row,p[row]);
+         else{
+@@ -91,8 +93,9 @@ struct Plans {
              // were matching the overlay. Stationary foreground can still
              // block either trajectory during synthesis.
              bool screen=job.mode>=40 && middle.screened[row][x];
@@ -237,7 +265,7 @@ index 4741f5b..c988770 100644
              if(screen){
                  if(v.layers && !v.main.x && !v.main.y){
                      auto original=v.main;
-@@ -108,7 +109,6 @@ struct Plans {
+@@ -108,7 +111,6 @@ struct Plans {
              }
              v.prefer_main=(hint.x||hint.y) && v.layers && v.dual && !distance(v.main,hint);
              if(job.mode>=57 && !hint.y)resolve_period(camera.periods,hint.x,v);
@@ -245,6 +273,103 @@ index 4741f5b..c988770 100644
          }
      }
      // Sides are left, right, above, below. Never borrow from a confirmed
+diff --git a/bench/resident/adaptive/pipeline.h b/bench/resident/adaptive/pipeline.h
+index d471994..e5fc9ba 100644
+--- a/bench/resident/adaptive/pipeline.h
++++ b/bench/resident/adaptive/pipeline.h
+@@ -60,6 +60,7 @@ struct Work {
+     Scroll scroll{};
+     bool projected=false;
+     const fixed::Overlay* overlay=nullptr;
++    const Foreground* fg=nullptr;
+     Acceleration acceleration{};
+     void follow(CameraSequence& seq,unsigned elapsed){
+         seq.advance(job.src,projected && !job.cut && job.mode>=Schedule::clock_mode,camera,acceleration,elapsed);
+@@ -77,7 +78,7 @@ struct Work {
+         line.valid=false;
+         camera={};
+         scroll={};
+-        projected=false;overlay=nullptr;acceleration.active=false;
++        projected=false;overlay=nullptr;fg=nullptr;acceleration.active=false;
+     }
+     void compare(int j){
+         int at=j*8*pitch;
+@@ -227,6 +228,11 @@ struct Work {
+                 }
+             }
+         }
++        if(!rc && plans && job.mode>=70 && !sheets.active && !line.valid &&
++           camera.valid && camera.guide && !camera.translation){
++            rc=Foreground::prepare<Project>(plans->foreground,job,levels,camera,run);
++            if(!rc && plans->foreground.active)fg=&plans->foreground;
++        }
+         if(!rc && sheets.active){
+             for(auto& row:job.s->fine)for(auto& v:row)v=sheets.front;
+         }
+@@ -296,7 +302,8 @@ struct Work {
+     void render_at(int k,const Job* source){
+         if(scroll.active){scroll.draw(job,source,count,k);return;}
+         if(projected){
+-            Project{camera,overlay,acceleration.active?&acceleration:nullptr}.render(job,source,count,k);
++            Project{camera,overlay,acceleration.active?&acceleration:nullptr,fg}.render(job,source,count,k);
++            if(fg)fg->paint<Project::Offset>(job,source,count,k);
+             if(overlay)overlay->paint(job,count,k,job.mode>=63);
+             return;
+         }
+@@ -330,7 +337,7 @@ struct Work {
+             if(staggered(job.mode)){
+                 unsigned changed=0;
+                 if(job.mode>=52 && camera.valid && camera.guide)
+-                    changed=Project{camera,overlay}.draw(job,source,plans,count,k);
++                    changed=Project{camera,overlay,nullptr,fg}.draw(job,source,plans,count,k);
+                 int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
+                     int(camera.model.p[0]):0;
+                 bool local=job.mode>=66 && !camera.valid && !line.valid;
+@@ -342,6 +349,7 @@ struct Work {
+                     stagger<1>(job,*plans,k,complete,changed,pan,local,refine);
+                 }else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan,local);
+                 else stagger<3>(job,*plans,k,complete,changed,pan,local);
++                if(fg)fg->paint<Project::Offset>(job,source,count,k);
+                 if(overlay)overlay->paint(job,count,k);
+             }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
+                 const auto p=plans->p[k/(nx/group)];
+@@ -373,24 +381,30 @@ struct Work {
+         }
+     }
+     // Also used as the independent host reference.
+-    void run(CameraSequence* seq=nullptr,unsigned elapsed=0) {
++    __attribute__((noinline)) void run_planned(CameraSequence* seq,unsigned elapsed) {
+         for(int j=0;j<eh;j++)prepare_row(j);
+         prepared();
+         if(kind==Pair::Maybe)for(int j=0;j<eh;j++)compare(j);
+         checked();
+         if(moving())for(int j=0;j<ny;j++)search_row(j);
+         searched();
+-        Plans local;
+-        auto* saved=plans;
+-        if(!plans)plans=&local;
+         separate_serial();
+         if(seq)follow(*seq,elapsed);
+         if(moving() && !job.cut)for(int j=0;j<ny;j++)refine(j);
+         refined();
+         if(needs_plans())plan_all();
+         for(int j=0;j<draw_tasks;j++)render(j);
+-        if(!saved)overlay=nullptr;
+-        plans=saved;
++    }
++    __attribute__((noinline)) void run_local(CameraSequence* seq,unsigned elapsed) {
++        Plans local;
++        plans=&local;
++        run_planned(seq,elapsed);
++        overlay=nullptr;fg=nullptr;
++        plans=nullptr;
++    }
++    void run(CameraSequence* seq=nullptr,unsigned elapsed=0) {
++        if(plans)run_planned(seq,elapsed);
++        else run_local(seq,elapsed);
+     }
+ };
+ 
 diff --git a/bench/resident/adaptive/profile.sh b/bench/resident/adaptive/profile.sh
 index ac6b92a..5ee0fe1 100644
 --- a/bench/resident/adaptive/profile.sh
@@ -291,6 +416,157 @@ index ac6b92a..5ee0fe1 100644
  TMPDIR=/tmp bash "$work/sim.sh" run "$sdk" "$work/profile.so" "$work" "${timing[@]}" \
      input.bin sim.txt "${args[@]}"
  if (( pixels )); then
+diff --git a/bench/resident/adaptive/project.h b/bench/resident/adaptive/project.h
+index 4250e49..8240709 100644
+--- a/bench/resident/adaptive/project.h
++++ b/bench/resident/adaptive/project.h
+@@ -18,6 +18,7 @@ struct Project {
+     const View& view;
+     const fixed::Overlay* overlay=nullptr;
+     const Acceleration* acceleration=nullptr;
++    const Foreground* fg=nullptr;
+     // A large turn can project a fixed display far from its screen
+     // position. A long focal length also makes narrow strips of overlap
+     // common. Check adjacent mask words in these two cases.
+@@ -515,17 +516,28 @@ struct Project {
+         if(view.translation)return use_shift(j,p,x,y);
+         auto& a=j.s->g[j.src&1];
+         auto& b=j.s->g[(j.src+1)&1];
++        const bool fg_here=fg && fg->active && (fg->tile_fg[y/32][x/32] || fg->tile_halo[y/32][x/32]);
+         float cost=0,local=0,still=0;
+         int tested=0;
+         for(int v=y/4+2;v<low(qh,y/4+8);v+=4)for(int u=x/4+1;u<x/4+8;u+=2){
++            if(fg_here && fg->at_quarter(u,v))continue;
+             float dx,dy;
+             View::symmetric(view.model,coord(u*4+2-W/2),coord(v*4+2-H/2),dx,dy);
+             if(!View::inside(u,v,dx*.125f,dy*.125f))continue;
++            if(fg_here){
++                int au=u-nearest(dx*.125f),av=v-nearest(dy*.125f);
++                int bu=u+nearest(dx*.125f),bv=v+nearest(dy*.125f);
++                if(fg->at_quarter(au,av) || fg->at_quarter(bu,bv))continue;
++            }
+             ++tested;
+             cost+=View::cap(View::error(a,b,u,v,dx*.125f,dy*.125f));
+             local+=View::cap(View::error(a,b,u,v,p.main.x*.125f,p.main.y*.125f));
+             still+=View::cap(float(diff(a.row(v)[u],b.row(v)[u])));
+         }
++        if(fg_here){
++            if(tested<2)return fg->tile_fg[y/32][x/32]!=0;
++            return cost<=1.20f*local+2.5f*tested && cost<0.85f*still+2.0f*tested;
++        }
+         return tested>=3 && cost<.55f*local && cost<.45f*still;
+     }
+     // Whole-frame projection can skip the fine field and both votes.
+@@ -647,30 +659,45 @@ struct Project {
+     // The original strip decision still takes priority. On an
+     // ambiguous strip a near or exact hit enables per-pixel checks
+     // only for the flagged inputs. The band bounds stay unchanged.
+-    int visible_pair(const fixed::Overlay& mask,int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
++    bool has_mask()const{return overlay || (fg && fg->active);}
++    int visible_pair(int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
+         const int y=(row+end)/2;
+-        auto test=[&](Offset v){
++        const int ya=end-row>4?row+1:y,yb=end-row>4?end-2:y;
++        auto test=[&](Offset v,bool& from_fg){
+             int x=v.x+ox+(v.fx>=8),z=y+v.y+(v.fy>=8);
+-            return mask.region(x,z,repair && extra);
++            auto ov=overlay?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
++            auto fm=fixed::Overlay::Empty;
++            if(fg && fg->active){
++                int dy=v.y+(v.fy>=8);
++                auto take=[&](int px,int py){
++                    auto r=fg->region(px,py);
++                    if(r>fm)fm=r;
++                };
++                take(x-3,ya+dy);take(x+3,ya+dy);
++                if(yb!=ya){take(x-3,yb+dy);take(x+3,yb+dy);}
++            }
++            from_fg=fm>ov;
++            return fm>ov?fm:ov;
+         };
+-        auto left=test(a),right=test(b);
++        bool fg_l=false,fg_r=false;
++        auto left=test(a,fg_l),right=test(b,fg_r);
+         if(!left && !right)return 0;
+         bool l=left==fixed::Overlay::Held,r=right==fixed::Overlay::Held;
+         if(l && !r && b.interior(row,end,H-1)){a=Offset(-32,0,0);return Replaced;}
+         if(r && !l && a.interior(row,end,H-1)){b=Offset(-32,0,0);return Replaced;}
+         if(!repair)return 0;
+-        return (left?CheckA:0)|(right?CheckB:0)|(extra?Extended:0);
++        return (left?CheckA:0)|(right?CheckB:0)|((extra||fg_l||fg_r)?Extended:0);
+     }
+     void four(const Job& window,const Job* source,int x,int y,int end,
+               int slot,int part,const Quarters& left,const Quarters& right)const{
+-        if(!overlay)return quarter_strip(window,source,x,y,end,slot,part,left,right);
++        if(!has_mask())return quarter_strip(window,source,x,y,end,slot,part,left,right);
+         // Replacing a projected source with an off-screen sentinel
+         // invalidates the monotonic bound used by quarter_strip. Check
+         // every pair independently if any of the four sources is hidden.
+         auto a=left,b=right;
+         int masked=0,risk[4];
+         for(int i=0;i<4;i++){
+-            risk[i]=visible_pair(*overlay,y,end,8*i+4,a.tap[i],b.tap[i],window.mode>=65);
++            risk[i]=visible_pair(y,end,8*i+4,a.tap[i],b.tap[i],window.mode>=65);
+             masked|=risk[i];
+         }
+         if(masked){
+@@ -740,9 +767,9 @@ struct Project {
+     void pair_lines(const Job& window,const Job* source,int x,int y,int end,int slot,int part,bool narrow,
+                     Offset a,Offset b,Offset c,Offset d)const{
+         int risk=0,other=0;
+-        if(overlay){
+-            risk=visible_pair(*overlay,y,end,narrow?8:16,a,b,window.mode>=65);
+-            if(narrow)other=visible_pair(*overlay,y,end,24,c,d,window.mode>=65);
++        if(has_mask()){
++            risk=visible_pair(y,end,narrow?8:16,a,b,window.mode>=65);
++            if(narrow)other=visible_pair(y,end,24,c,d,window.mode>=65);
+         }
+         // The camera can reach far outside the usual motion limits.
+         // Use the resident originals if any tap escapes this window.
+@@ -889,10 +916,10 @@ struct Project {
+         bool left=l.interior(y,end,H-1),right=r.interior(y,end,H-1);
+         bool fast=(left && right) || (left && r.outside(y,end,H-1)) ||
+                   (right && l.outside(y,end,H-1));
+-        if(fast && overlay){
++        if(fast && has_mask()){
+             for(int i=0;i<4;i++){
+                 auto u=l.tap[i],v=r.tap[i];u.sharpen();v.sharpen();
+-                if(visible_pair(*overlay,y,end,8*i+4,u,v,window.mode>=65)){fast=false;break;}
++                if(visible_pair(y,end,8*i+4,u,v,window.mode>=65)){fast=false;break;}
+             }
+         }
+         if(!fast)
+@@ -1074,8 +1101,9 @@ struct Project {
+             // quickly. Reuse the local derivative for all timestamps.
+             int end=low(H,y+32);
+             float cx=coord(x+16-W/2),cy=coord(y+16-H/2);
++            const bool fg_fine=fg && fg->active && (fg->tile_fg[row][i] || fg->tile_halo[row][i]);
+             if(!plans && window.mode>=58){
+-                if(window.mode>=60){
++                if(window.mode>=60 && !(fg && fg->near_tile(i,row))){
+                     float t[2];
+                     if(secondary(window,x,y,t[0],t[1])){
+                         pan(window,source,count,x,y,end,t);
+@@ -1083,6 +1111,7 @@ struct Project {
+                     }
+                 }
+                 auto grid=Density::choose(view.model,cx,cy);
++                if(fg_fine){grid.width=8;grid.height=low(grid.height,8);}
+                 if(steep && grid.width==8){
+                     angled(window,source,count,x,y,end,cx,cy,grid.height,times);
+                     continue;
+@@ -1103,9 +1132,9 @@ struct Project {
+             }
+             const auto* p=view.model.p;
+             float rate=32.f/W*(absf(p[2]+2*p[4]*cx+p[5]*cy)+absf(p[3]+p[4]*cy));
+-            int height=rate>=1?8:16;
++            int height=fg_fine?8:rate>=1?8:16;
+             for(int v=y;v<end;v+=height)
+-                strip_pair(window,source,count,x,v,low(v+height,end),height,rate>.70f,!plans,false,turn.bend?times:nullptr);
++                strip_pair(window,source,count,x,v,low(v+height,end),height,fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);
+         }
+         return done;
+     }
 diff --git a/bench/resident/adaptive/pyramid.h b/bench/resident/adaptive/pyramid.h
 index 5d1cf22..4615518 100644
 --- a/bench/resident/adaptive/pyramid.h
@@ -371,6 +647,35 @@ index 5d1cf22..4615518 100644
  #endif
          for(int dy=-ey;dy<=ey;dy++){
            const int end=Wide && diff(dy,0)>6?8:sx;
+diff --git a/bench/resident/adaptive/remaining.h b/bench/resident/adaptive/remaining.h
+index a658ac7..528a073 100644
+--- a/bench/resident/adaptive/remaining.h
++++ b/bench/resident/adaptive/remaining.h
+@@ -14,7 +14,7 @@ struct Remaining {
+     View camera{};
+     Acceleration acceleration{};
+     Scroll scroll{};
+-    bool projected=false,overlay=false;
++    bool projected=false,overlay=false,fg=false;
+     int count=0;
+ 
+     static Schedule range(const Schedule& s,int total,int at,int size){
+@@ -40,6 +40,7 @@ struct Remaining {
+         // Like the motion field, the completed map stays in the session.
+         // Reattach it from the stored plans when the later slots run.
+         overlay=full.overlay!=nullptr;
++        fg=full.fg!=nullptr;
+         count=full.count-1;
+         job.a=a;job.b=b;job.history=nullptr;
+         job.dest=full.job.output(1);
+@@ -62,6 +63,7 @@ struct Remaining {
+         w.scroll=scroll;
+         w.projected=projected;
+         if(overlay)w.overlay=&plans.overlay;
++        if(fg)w.fg=&plans.foreground;
+         return w;
+     }
+ };
 diff --git a/bench/resident/adaptive/test.cpp b/bench/resident/adaptive/test.cpp
 index 720dd4d..b41d668 100644
 --- a/bench/resident/adaptive/test.cpp
