@@ -31,7 +31,7 @@ import sys
 from pathlib import Path
 from prepare import BASES, CURRENT, digest
 if BASES.get(digest(Path(sys.argv[1]))) != CURRENT:
-    raise SystemExit("Expected the matching 8283f43 publisher APK")
+    raise SystemExit("Expected the publisher APK of the current DroidDeck base")
 print(CURRENT)
 PY
 )
