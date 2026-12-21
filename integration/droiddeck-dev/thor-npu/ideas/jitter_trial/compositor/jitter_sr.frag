@@ -158,7 +158,7 @@ vec3 sample_catmull5_grid(sampler2D tex, highp vec2 p_src, highp vec2 inv_in, fl
     vec3 mn = min(c2, min(min(c0, c1), min(c3, c4)));
     vec3 mx = max(c2, max(max(c0, c1), max(c3, c4)));
     float iso = min(max3(abs(c2 - 0.5 * (c1 + c3))), max3(abs(c2 - 0.5 * (c0 + c4))));
-    float d = delta * (1.0 - 0.72 * smoothstep(0.035, 0.11, iso));
+    float d = delta * (1.0 - 0.95 * smoothstep(0.025, 0.085, iso));
 #if defined(JSR_HTP_CELLS) && defined(JSR_TEMPORAL_DETAIL)
     vec3 old = clamp(sum, mn, mx) + d;
     if (!aligned || d == 0.0) return old;
@@ -376,10 +376,27 @@ void main() {
     vec3 c_jsr = vec3(0.0);
     if (w_rest > 0.001) {
         float k_sharp = max(float(pc.params.z), 1.0) * 0.5;
+        float sharp_eff = float(pc.params.y);
 #ifdef JSR_TEMPORAL_DETAIL
         k_sharp *= 1.0 + center_lock;
         phase_scale *= 1.0 - center_lock * 0.75;
 #endif
+        // On 2D isotropic high-frequency foliage speckles (0.5-px twigs differing
+        // from both axial pairs), calm phase peaking and unsharp overshoot so
+        // fine twigs neither sparkle at rest nor breathe across wind-sway gates.
+        // 1D edges (rocks, roads, text, strokes) keep iso_h0 ~ 0 and stay 100% sharp.
+        if (d_cross > 0.04) {
+            vec3 hC = texelFetch(u_h0, c0, 0).rgb;
+            vec3 hW = texelFetch(u_h0, clamp(c0 + ivec2(-1, 0), ivec2(0), in_max), 0).rgb;
+            vec3 hE = texelFetch(u_h0, clamp(c0 + ivec2( 1, 0), ivec2(0), in_max), 0).rgb;
+            vec3 hN = texelFetch(u_h0, clamp(c0 + ivec2( 0,-1), ivec2(0), in_max), 0).rgb;
+            vec3 hS = texelFetch(u_h0, clamp(c0 + ivec2( 0, 1), ivec2(0), in_max), 0).rgb;
+            float iso_h0 = min(max3(abs(hC - 0.5 * (hW + hE))),
+                               max3(abs(hC - 0.5 * (hN + hS))));
+            float w_fol = smoothstep(0.032, 0.085, iso_h0);
+            k_sharp *= 1.0 - 0.85 * w_fol;
+            sharp_eff *= 1.0 - w_fol;
+        }
         vec3 sum_s = vec3(0.0), sum_b = vec3(0.0);
         float ws = 0.0;
         vec3 c_min = vec3(10.0), c_max = vec3(-10.0);
@@ -389,7 +406,7 @@ void main() {
         accum_frame_fast(u_h3, p, phase_scale * pc.j3, inv_in, k_sharp, sum_s, ws, sum_b, c_min, c_max);
         vec3 base_c = sum_s / max(ws, 1e-4);
         vec3 broad_c = sum_b * 0.25;
-        c_jsr = clamp(base_c + float(pc.params.y) * (base_c - broad_c), c_min, c_max);
+        c_jsr = clamp(base_c + sharp_eff * (base_c - broad_c), c_min, c_max);
     }
 
 #if defined(JSR_HTP_CELLS) && defined(JSR_TEMPORAL_DETAIL)
@@ -412,14 +429,15 @@ void main() {
         vec3 c_clamped = vec3(0.0);
         if (w_cam_allow > 0.001) {
             highp vec2 cf = vec2(c0);
-            vec3 b0 = box_lowpass(u_h0, cf, inv_in);
-            vec3 b1 = box_lowpass(u_h1, cf, inv_in);
-            vec3 b2 = box_lowpass(u_h2, cf, inv_in);
-            vec3 b3 = box_lowpass(u_h3, cf, inv_in);
+            highp float ps = pc.params.w;
+            vec3 b0 = box_lowpass(u_h0, cf + ps * pc.j0, inv_in);
+            vec3 b1 = box_lowpass(u_h1, cf + ps * pc.j1, inv_in);
+            vec3 b2 = box_lowpass(u_h2, cf + ps * pc.j2, inv_in);
+            vec3 b3 = box_lowpass(u_h3, cf + ps * pc.j3, inv_in);
             vec3 b_avg = 0.25 * (b0 + b1 + b2 + b3);
             float d_low = max3(abs(b0 - b_avg));
 
-            w_t = w_cam_allow * (1.0 - smoothstep(0.045, 0.115, d_low));
+            w_t = w_cam_allow * (1.0 - smoothstep(0.06, 0.17, d_low));
             if (w_t > 0.001) {
                 // YCoCg 3x3 variance box + Salvi ray-to-AABB clip + Karis luma weighting
                 // over pure bilinear 4-phase RGSS samples (no phase peaking or unsharp overshoot).
@@ -436,10 +454,9 @@ void main() {
                 }
                 vec3 n_mean = n_sum * (1.0 / 9.0);
                 vec3 n_std = sqrt(max(n_sq * (1.0 / 9.0) - n_mean * n_mean, vec3(0.0)));
-                vec3 lo = max(n_min, n_mean - 1.35 * n_std);
-                vec3 hi = min(n_max, n_mean + 1.35 * n_std);
+                vec3 lo = max(n_min, n_mean - 2.0 * n_std);
+                vec3 hi = min(n_max, n_mean + 2.0 * n_std);
 
-                highp float ps = pc.params.w;
                 vec3 s0 = SAMPLE_HISTORY(u_h0, (p + ps * pc.j0 + 0.5) * inv_in).rgb;
                 vec3 s1 = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(SAMPLE_HISTORY(u_h1, (p + ps * pc.j1 + 0.5) * inv_in).rgb), lo, hi)), 0.0, 1.0);
                 vec3 s2 = clamp(ycocg_to_rgb(clip_aabb_ray(rgb_to_ycocg(SAMPLE_HISTORY(u_h2, (p + ps * pc.j2 + 0.5) * inv_in).rgb), lo, hi)), 0.0, 1.0);
