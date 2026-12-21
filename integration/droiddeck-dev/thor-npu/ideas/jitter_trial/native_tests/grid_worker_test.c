@@ -106,7 +106,23 @@ static struct zsr_npu_client *adopt(uint32_t iw, uint32_t ih, uint32_t ow, uint3
     return zsr_npu_adopt_cells(fd, iw, ih, ow, oh);
 }
 #define zsr_npu_open_cells adopt
-static void jsr_submit_begin(VkCommandBuffer cmd) { (void)cmd; }
+/* Stand in for the presenter's submission bookkeeping. No producer
+ * requests a receipt here. host_chain tests real receipts and rollback. */
+static int g_jsr_receipt_active;
+static struct { VkCommandBuffer command, provisional; int unbound; } g_jsr_submit;
+static void jsr_submit_begin(VkCommandBuffer cmd) {
+    g_jsr_submit.command = cmd;
+    g_jsr_submit.provisional = VK_NULL_HANDLE;
+}
+static void jsr_discard_recording(void) { assert(g_jsr_submit.provisional); }
+static void jsr_write_ack(struct jitter_queue_ack a, int active, int feedback) {
+    (void)a; (void)active; (void)feedback;
+    abort();
+}
+static void submit_input(VkCommandBuffer cmd) {
+    assert(cmd && cmd == g_jsr_submit.command && cmd == g_jsr_submit.provisional);
+    jsr_submit_begin(VK_NULL_HANDLE);
+}
 #include "jitter_npu_grid.h"
 static void jsr_same_motion(VkCommandBuffer cmd) { (void)cmd; abort(); }
 VkFence vkp_pass_fold_now(VkCommandBuffer cmd, void (*motion)(VkCommandBuffer)) {
@@ -167,6 +183,7 @@ static void *complete_pair(void *arg) {
 
 static void record_input(VkCommandBuffer cmd, uint64_t ticket, int bytes, int generating) {
     vkp_effects_input_begin(cmd, generating);
+    g_jsr_submit.provisional = cmd;
     const int slot = ticket & 1;
     memset(g_npu_in_ptr[slot], (int)ticket, bytes);
     g_npu_recorded = ticket;
@@ -396,6 +413,8 @@ static void exercise(int side, int timeline) {
     g_npu_delay.display.source = 101;
     vkp_effects_input_complete(input);
     uint64_t displayed = 0;
+    assert(!jsr_pair_claim(input, &displayed));
+    submit_input(input);
     assert(!jsr_pair_claim(other, &displayed));
     assert(jsr_pair_claim(input, &displayed) == 102 && displayed == 101);
     assert(!jsr_pair_claim(input, &displayed));
@@ -464,6 +483,11 @@ static void exercise(int side, int timeline) {
         } else {
             g_npu_paired = 0;
             record_input(input, ticket, bytes, (ticket >> 1) & 1);
+            // The same handle was just used. An early callback must not
+            // hand a fresh recording to the worker before submission.
+            vkp_effects_input_complete(input);
+            assert(g_npu_recorded == ticket && g_npu_command == input);
+            submit_input(input);
             assert(!jsr_pair_claim(input, &displayed));
             vkp_effects_input_complete(input);
             assert(!g_npu_recorded && !g_npu_command);
@@ -587,6 +611,7 @@ static void exercise(int side, int timeline) {
     wait_for_worker();
     assert(!g_npu_out_valid && !g_npu_thr_alive && !g_npu_last_conn_ns);
     record_input(input, 25, bytes, 0);
+    submit_input(input);
     g_npu_paired = 0;
     vkp_effects_input_complete(input);
     wait_for_worker();

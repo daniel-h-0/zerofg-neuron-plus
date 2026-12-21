@@ -539,13 +539,19 @@ void vkp_effects_input_begin(VkCommandBuffer cmd, int generating) {
 }
 
 void vkp_effects_input_complete(VkCommandBuffer cmd) {
-    if (!cmd || cmd != g_npu_direct) return;
+    /* Ignore completions before the matching submission, including a
+     * command handle recycled for the next input. */
+    if (!cmd || g_jsr_submit.command || g_jsr_submit.provisional) return;
+    if (cmd != (g_npu_paired ? g_npu_command : g_npu_direct)) return;
     g_npu_direct = VK_NULL_HANDLE;
-    if (g_npu_paired || cmd != g_npu_command) return;
+    if (cmd != g_npu_command) return;
     g_npu_command = VK_NULL_HANDLE;
     const uint64_t ticket = g_npu_recorded;
     g_npu_recorded = 0;
-    if (!ticket) return;
+    /* When FG declines, the direct fence covers the real image (possibly
+     * a split tail). Retire the unused fold without dispatching it or
+     * changing the displayed source on a repeat. */
+    if (g_npu_paired || !ticket) return;
     const int slot = (int)(ticket & 1);
     pthread_mutex_lock(&g_npu_mu);
     if (jsr_npu_reserve_slot_locked(ticket, slot) && !jsr_npu_submit_slot_locked(ticket, slot))

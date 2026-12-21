@@ -59,6 +59,8 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None):
                 result.stdout.count("PASS discarded unbound input") != 2 or
                 result.stdout.count("PASS discarded paired inputs") != 2):
             raise ValueError("missing abandoned input coverage")
+        if result.stdout.count("PASS declined pair repeats") != 2:
+            raise ValueError("missing real-only fallback coverage")
         if result.stdout.count("PASS packed current and ") != 3:
             raise ValueError("missing same-source packed feature coverage")
         if direct_r8 and result.stdout.count("PASS direct cells ") != 2:

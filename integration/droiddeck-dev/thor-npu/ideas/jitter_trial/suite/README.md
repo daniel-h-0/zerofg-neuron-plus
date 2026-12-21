@@ -209,8 +209,11 @@ uses controlled corrections and a simulated source clock to verify
 pixels on matches, stale results and missed frames. It drops recorded
 Grid and NPU inputs and checks retries, skipped sources and receipts.
 Cases include a missing presenter handle, a negotiating worker and
-a submitted NPU fold with a discarded resolve. Paired receipts must
-still match the request when sent, even if jitter was inactive.
+a submitted NPU fold with a discarded resolve. If FG declines but the
+real image is submitted, repeats must preserve its source and correction.
+Paired receipts must still match the request when sent, even if jitter
+was inactive. SR counters track recordings, including discarded commands.
+They do not measure successful submissions or displayed frames.
 For continuous HTP, the test checks every folded luma byte and
 publishes synthetic packed features. The Vulkan decoder must match
 an independent evaluation of the 216 original coefficients at 289

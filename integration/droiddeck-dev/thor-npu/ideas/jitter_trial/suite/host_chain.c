@@ -930,6 +930,7 @@ static void test_abandoned_fold(void) {
     settings("npu","temporal=1");
     phase_at(1,960,540);
     record(single,960,540,1920,1080,40,0,VK_NULL_HANDLE,0);
+    vkp_effects_input_complete(single); /* stale completion before submit */
     assert(g_npu_command==single && g_npu_recorded);
     assert(abs(draw(960,540,1920,1080,40,0)-40)<=1);
     assert(!g_npu_command && g_jsr_history.count==1);
@@ -1000,6 +1001,48 @@ static void test_abandoned_pair(void) {
     }
     fg_mode=FGE_FG_OFF;
     puts("PASS discarded paired inputs");
+}
+
+/* FG can decline after SR recorded a fold. The presenter still submits
+ * the real image and waits for its fence, without claiming a paired job. */
+static void test_declined_pair(void) {
+    fg_mode=FGE_FG_NEURON;
+    can_pair=1;
+    for (int early=0;early<2;early++) {
+        jsr_hist_destroy();
+        settings("npu",early ? "early_fold=1" : "early_fold=0");
+        phase_at(30,960,540);
+        assert(abs(draw(960,540,1920,1080,24,0)-24)<=1);
+        publish_correction(0,0);
+        phase_at(31,960,540);
+        record(single,960,540,1920,1080,207,1,VK_NULL_HANDLE,0);
+        assert(!!split.tail==early && !split.sent && g_npu_recorded);
+        VkCommandBuffer last=early ? split.tail : single;
+        if (early) {
+            OK(vkSetEvent(g_dev,hold_resolve));
+            OK(vkEndCommandBuffer(single));
+            OK(vkEndCommandBuffer(last));
+        }
+        VkCommandBuffer batch[]={single,last};
+        VkSubmitInfo si={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,
+            .commandBufferCount=1u+early,.pCommandBuffers=batch};
+        OK(vkQueueSubmit(queue,1,&si,VK_NULL_HANDLE));
+        vkp_effects_input_submitted(last);
+        OK(vkQueueWaitIdle(queue));
+        complete(last,0);
+        assert(!g_npu_command && !g_npu_recorded && !g_jsr_submit.provisional);
+        split=(struct zero_fold_pass){0};
+        const uint64_t source=g_npu_delay.display.source;
+        assert(source && g_npu_uploaded==source && g_jsr_history.count==2);
+        const int shown=output[(540*1920+960)*4];
+        assert(abs(shown-54)<=2);
+        assert(draw(960,540,1920,1080,207,1)==shown);
+        assert(g_npu_delay.display.source==source && g_jsr_history.count==2);
+        phase_at(32,960,540);
+        assert(abs(draw(960,540,1920,1080,149,0)-207)<=1);
+    }
+    fg_mode=FGE_FG_OFF;
+    puts("PASS declined pair repeats");
 }
 
 static void test_submit_receipt(int grid_supported) {
@@ -1254,6 +1297,7 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     test_abandoned_fold();
     test_unbound_input(grid_supported);
     test_abandoned_pair();
+    test_declined_pair();
     if (grid_supported) {
         test_visible_phase();
         const int parallel=timeline && !JSR_DIRECT_R8;
