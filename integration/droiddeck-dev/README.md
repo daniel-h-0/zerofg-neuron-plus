@@ -1,8 +1,8 @@
 # DroidDeck Zero development source
 
-**Zero 04 is a private build candidate.** For the signed Zero 03 APK with Skyrim jitter verification and its matching source, use the [Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03). [Zero 02](../droiddeck/README.md) remains available for comparison.
+**Use the [Zero 04 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)** for the latest signed no-root APK (`DroidDeck-Zero-04-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-8283f43.zip`), and matching source archive. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck/README.md) remain available for comparison.
 
-## Zero 04 candidate
+## Zero 04 testers
 
 | Target | How it runs |
 | --- | --- |

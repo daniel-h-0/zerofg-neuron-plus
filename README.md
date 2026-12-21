@@ -6,18 +6,13 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon HV
 
 ## DroidDeck Zero for Android
 
-[**Download Zero 03 and its matching source**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) · [Phone test](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) · [Earlier results](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11)
+[**Download Zero 04 (no-root APK, rooted Lab 02 ZIP, and source)**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) · [Phone test (no root)](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) · [Lab 02 overlay (root)](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) · [Earlier results](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11)
 
-The private Zero 03 APK installs alongside DroidDeck without root and includes the Skyrim jitter verification fix. With the game closed, open **Zero Lab → Checks**. Run **Test Grid Lite + ZeroFG on system GPU**, then **Test NPU SR + Neuron+**. Use **Copy test report** even if a check stops early. The paired test still needs confirmation on SM8850.
+The private **Zero 04** pre-release ships both tester targets from the same signed runtime:
+- **No root:** `DroidDeck-Zero-04-arm64.apk` installs alongside DroidDeck with its own data (`com.droiddeck.launcher.zero`, report ID `8283f43 / dfc68e0d99`). With the game closed, open **Zero Lab → Checks**, run the individual NPU/GPU checks and **Test NPU SR + Neuron+**, and use **Copy test report** even if a check stops early.
+- **Rooted:** `Zero-Lab-02-8283f43.zip` installs as an overlay onto regular DroidDeck `8283f43`, keeping your existing library, sign-in, and settings.
 
-The [Zero 04 candidate](integration/droiddeck-dev/README.md) adds
-separate NPU checks, faster fractional scaling on Thor, and optional
-Lite pacing. See the [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md)
-for GPU and NPU profiles and their limits. The
-[Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate)
-produces a side-by-side APK and an optional rooted overlay for regular
-DroidDeck. Use the release archive to reproduce Zero 03.
-[Zero 02 sources](integration/droiddeck/README.md) remain available.
+Zero 04 adds separate NPU checks, faster fractional scaling on Thor, optional Lite pacing, Neuron+ foreground viewmodel protection during camera turns, and variance-clamped 4-phase foliage resolve for TAA-less jittered games. See the [Zero 04 guide](integration/droiddeck-dev/README.md) and [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md) for profiles and limits. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) reproduces both packages. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02 sources](integration/droiddeck/README.md) remain available for comparison.
 
 ## Standalone release candidate
 
