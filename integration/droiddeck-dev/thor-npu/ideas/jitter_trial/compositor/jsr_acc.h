@@ -209,7 +209,7 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
         ACC_SET(&t->tally_ds[b], &t->raw, &t->tile[b], &t->phase[b]);
         ACC_SET(&t->phase_ds[b], &t->votes, &t->all, &t->phase[b]);
         ACC_SET(&t->smooth_ds[b], &t->fine, &t->tile[b], &t->phase[b], &t->phase[!b]);
-        ACC_SET(&t->dense_ds[b], &t->lvl[0], &t->lvl[1], &t->tile[!b], &t->phase[!b]);
+        ACC_SET(&t->dense_ds[b], &t->lvl[0], &t->lvl[1], &t->tile[!b], &t->phase[!b], &t->lo[b]);
         ACC_SET(&t->sharp_ds[b], &t->hist[b]);
         for (int head = 0; head < g_jsr_slots; ++head) {
             const struct jsr_img *cur = &g_jsr_hist[head], *prev = &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 1)];

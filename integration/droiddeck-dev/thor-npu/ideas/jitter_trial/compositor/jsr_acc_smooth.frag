@@ -3,6 +3,8 @@
 // Accumulator 5/9. Tiles agree with most of their neighbours: the vector median of
 // 3x3, then the mean of those in 5x5 near it, weighted by how well each is fixed.
 // Motion is steadier from frame to frame than its measurement is.
+// Out: output pixels; for a tile that stands still, what eight or more tiles near it do
+// instead: a display hides the motion of the world between its letters.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
@@ -32,17 +34,27 @@ void main() {
         for (int q = 0; q < 9; q++) k += min(distance(v[i].xy, v[q].xy), 6.);
         if (k < e) { e = k; b = i; }
     }
-    vec2 m = v[b].xy, s = vec2(0);
-    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
-        vec4 q = texelFetch(u_in, clamp(t + ivec2(x, y), ivec2(0), n), 0);
-        float d = distance(q.xy, m), k = exp(-d * d - .15 * float(x * x + y * y)) * (q.w + 1e-4) / (q.z * q.z + 4e-4);
-        s += q.xy * k; w += k;
+    vec2 m = v[b].xy, s = vec2(0), other = vec2(0);
+    float top = 0.;
+    vec4 q[25];
+    for (int i = 0; i < 25; i++) {
+        ivec2 x = ivec2(i % 5 - 2, i / 5 - 2);
+        q[i] = texelFetch(u_in, clamp(t + x, ivec2(0), n), 0);
+        float d = distance(q[i].xy, m), k = exp(-d * d - .15 * float(x.x * x.x + x.y * x.y)) * (q[i].w + 1e-4) / (q[i].z * q[i].z + 4e-4);
+        s += q[i].xy * k; w += k;
     }
+    if (dot(m, m) < 1.) for (int i = 0; i < 25; i++) if (distance(q[i].xy, m) > 1.5) {
+        vec3 a = vec3(0);
+        for (int x = 0; x < 25; x++) { float d = distance(q[x].xy, q[i].xy); if (d < 1.) a += vec3(q[x].xy, 1); }
+        if (a.z > max(top, 7.5)) { top = a.z; other = a.xy / a.z; }
+    }
+    if (top == 0.) other = m;
     if (w > 0.) m = s / w;
-    m += (prior() - texelFetch(u_phase, ivec2(0), 0).xy) * pc.size.zw / pc.size.xy;    // the search began from the prior
+    vec2 late = (prior() - texelFetch(u_phase, ivec2(0), 0).xy) * pc.size.zw / pc.size.xy;    // the search began from the prior
+    m += late; other += late;
     if (pc.st.w > .5) {
         vec2 l = texelFetch(u_last, t, 0).xy - (pc.st.y > 7.5 ? vec2(0) : texelFetch(u_was, ivec2(1, 0), 0).zw * pc.size.zw / pc.size.xy);
         m = mix(m, l, CALM * (1. - smoothstep(.3, .9, distance(m, l))));
     }
-    o = vec4(m, v[4].zw);
+    o = vec4(m, other);
 }

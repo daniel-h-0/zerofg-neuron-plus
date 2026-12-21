@@ -4,6 +4,8 @@
 // samples where its jitter put them; alpha counts the samples a pixel stands for.
 // Whatever lowers trust lowers the count, and a low count shows the spatial answer
 // of this frame alone: that is all there is after a cut, or where motion fails.
+// A negative count marks a pixel at a letter of the display: its history holds the
+// letter's colour, which must not travel with the scene that moves on behind it.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
@@ -67,15 +69,17 @@ vec3 spatial(vec2 s) {
     ivec2 op = clamp(ivec2(s * pc.size.zw / pc.size.xy), ivec2(0), ivec2(pc.size.zw) - 1);
     return clamp(clamp(sum, mn, mx) + residual(op) * (1. - .95 * smoothstep(.025, .085, iso)), 0., 1.);
 }
-int still(ivec2 q) { return int(texelFetch(u_lo, q, 0).a * 255. + .5); }   // jsr_acc_box.frag
 void main() {
     vec2 p = gl_FragCoord.xy, s = p * pc.size.xy / pc.size.zw;
     ivec2 m = ivec2(pc.size.xy) - 1, at = ivec2(s);
     // What is drawn over the scene is neither jittered nor moving. Where nothing around
     // moves against the local contrast, this frame is already right in place: letters,
     // their soft edges, and what shows between them.
+    ivec4 near = ivec4(textureGather(u_lo, s / pc.size.xy, 3).wzxy * 255. + .5);     // jsr_acc_box.frag
+    int any4 = near.x | near.y | near.z | near.w;
+    float mark = (any4 & 96) != 0 ? -1. : 1.;
     vec4 g4 = textureGather(u_hi, s / pc.size.xy, 3);
-    if (max(max(g4.x, g4.y), max(g4.z, g4.w)) < .2) { hist = vec4(spatial(s), .5); return; }
+    if (max(max(g4.x, g4.y), max(g4.z, g4.w)) < .2) { hist = vec4(spatial(s), .5 * mark); return; }
     // Before a moving background, letters are a layer of their own. It covers what a
     // bilinear filter says. Other still texels are sky beside a wire, say: that part of
     // the picture stands still too, but the scene goes on right next to it.
@@ -84,11 +88,10 @@ void main() {
     vec2 g = s - .5;
     ivec2 b0 = ivec2(floor(g));
     g -= vec2(b0);
-    g4 = textureGather(u_lo, s / pc.size.xy, 3).wzxy;
-    if (max(max(g4.x, g4.y), max(g4.z, g4.w)) > 15.5 / 255.) for (int i = 0; i < 4; i++) {
+    if ((any4 & 16) != 0) for (int i = 0; i < 4; i++) {
         ivec2 o = ivec2(i & 1, i >> 1), q = clamp(b0 + o, ivec2(0), m);
         float w = (o.x == 1 ? g.x : 1. - g.x) * (o.y == 1 ? g.y : 1. - g.y);
-        if (g4[i] < 15.5 / 255.) continue;
+        if ((near[i] & 16) == 0) continue;
         disp += w * texelFetch(u_cur, q, 0).rgb; cover += w;
     }
     s += pc.jit.xy - texelFetch(u_phase, ivec2(0), 0).xy;                                          // this frame shows the content of s at s + jit
@@ -99,7 +102,7 @@ void main() {
     }
     vec2 h = p + mv.xy;
     bool ok = pc.st.x > .5 && all(greaterThan(h, vec2(1))) && all(lessThan(h, pc.size.zw - 1.));
-    if (!ok || (pc.cfg.x > 1.5 && pc.cfg.x < 2.5 && fragTexCoord.x < .5)) { hist = vec4(spatial(s) * (1. - cover) + disp, .5); return; }
+    if (!ok || (pc.cfg.x > 1.5 && pc.cfg.x < 2.5 && fragTexCoord.x < .5)) { hist = vec4(spatial(s) * (1. - cover) + disp, .5 * mark); return; }
 
     // The four samples around this spot, and what the history says of each of them at
     // its own place. Only the difference is news: a still picture that agrees with every
@@ -112,7 +115,7 @@ void main() {
         ivec2 z = ivec2(i & 1, i >> 1), q = clamp(c + z, ivec2(0), m);
         vec2 o = vec2(z) - f;
         float w = exp(-K * dot(o, o));
-        if (cover > 0. && still(q) > 15) w *= .02;     // the other layer
+        if (cover > 0. && (int(texelFetch(u_lo, q, 0).a * 255. + .5) & 16) != 0) w *= .02;     // the other layer
         now += texelFetch(u_cur, q, 0).rgb * w;
         was += textureLod(u_hist, (h + o * pc.size.zw / pc.size.xy) * k, 0.).rgb * w;
         ws += w; top = max(top, w);
@@ -122,11 +125,12 @@ void main() {
     vec2 a, b, d, w0, w1, w3;
     taps(h, a, b, d, w0, w1, w3);
     vec4 mid = textureLod(u_hist, b * k, 0.);
-    vec3 H = mid.rgb * (w1.x * w1.y) +
-             textureLod(u_hist, vec2(a.x, b.y) * k, 0.).rgb * (w0.x * w1.y) + textureLod(u_hist, vec2(d.x, b.y) * k, 0.).rgb * (w3.x * w1.y) +
-             textureLod(u_hist, vec2(b.x, a.y) * k, 0.).rgb * (w1.x * w0.y) + textureLod(u_hist, vec2(b.x, d.y) * k, 0.).rgb * (w1.x * w3.y);
+    vec4 l = textureLod(u_hist, vec2(a.x, b.y) * k, 0.), r = textureLod(u_hist, vec2(d.x, b.y) * k, 0.);
+    vec4 u = textureLod(u_hist, vec2(b.x, a.y) * k, 0.), v = textureLod(u_hist, vec2(b.x, d.y) * k, 0.);
+    vec3 H = mid.rgb * (w1.x * w1.y) + l.rgb * (w0.x * w1.y) + r.rgb * (w3.x * w1.y) + u.rgb * (w1.x * w0.y) + v.rgb * (w1.x * w3.y);
     H /= (w1.x * w1.y) + (w0.x + w3.x) * w1.y + w1.x * (w0.y + w3.y);
-    float cnt = max(mid.a, 0.);
+    float cnt = abs(mid.a);
+    if (dot(mv.xy, mv.xy) > .5 && min(mid.a, min(min(l.a, r.a), min(u.a, v.a))) < 0.) cnt = 0.;
     c = clamp(ivec2(floor(s)), ivec2(0), m);
     vec3 y = enc(max(H, 0.)), lo = texelFetch(u_lo, c, 0).rgb, hi = texelFetch(u_hi, c, 0).rgb, cl = clamp(y, lo, hi);
     cnt *= 1. - smoothstep(.02, .20, length((y - cl) * vec3(1, .7, .7)));    // it did not look like this lately
@@ -138,5 +142,5 @@ void main() {
     vec3 old = dec(cl), next = old + now - was;
     if (t < 1.) next = mix(spatial(s), next, t);
     vec3 scene = cnt < .05 ? next : mix(old, next, clamp(w / max(n, 1e-3), 0., 1.));
-    hist = vec4(scene * (1. - cover) + disp, n);
+    hist = vec4(scene * (1. - cover) + disp, n * mark);
 }

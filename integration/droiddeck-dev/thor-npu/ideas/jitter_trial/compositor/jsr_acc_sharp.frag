@@ -16,6 +16,7 @@ const float OVER = .1;
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy), m = ivec2(pc.size.zw) - 1;
     vec4 c = texelFetch(u_h, clamp(p, ivec2(0), m), 0);
+    c.a = abs(c.a);      // the sign marks a display (jsr_acc.frag)
     vec3 a = texelFetch(u_h, max(p - ivec2(0, 1), ivec2(0)), 0).rgb, b = texelFetch(u_h, max(p - ivec2(1, 0), ivec2(0)), 0).rgb;
     vec3 d = texelFetch(u_h, min(p + ivec2(1, 0), m), 0).rgb, e = texelFetch(u_h, min(p + ivec2(0, 1), m), 0).rgb;
     vec3 lo = min(min(a, b), min(d, e)), hi = max(max(a, b), max(d, e)), r = hi - lo;
