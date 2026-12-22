@@ -89,6 +89,11 @@ less of it than the spatial picture; now 1 to 3 %. Four causes, in the order the
 
 Averages hid all four: over the whole picture the accumulator was better than the spatial picture even then.
 
+**A jet that shakes in a cloud (2026-12-22).** Hardly any tile agrees with anything there, chance decides, and one false
+correction followed the next. More evidence is now asked for where agreement is rare, and just after a correction. On thirteen
+recordings the frames under a wrong phase went from 36 to 6 with the label right, from 51 to 33 with it one frame off and from
+95 to 84 with it two off.
+
 **A lattice in still pictures (Skyrim, 2026-12-22).** The history has eight bits and is rounded with noise. The noise came back
 with the jitter every four frames, so a pixel at rest always rounded the same way: after a second a one-pixel pattern stood 1 to 2
 steps strong, in every accumulator so far. It now differs in every frame: 1.1 steps became .1, and the finest texture of a still

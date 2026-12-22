@@ -43,6 +43,9 @@ const float ENOUGH = .8;    // evidence to change the phase for, in units of the
 const float MARGIN = .35;   // and by how much more than for the next best
 const float FEWEST = .08;   // but of no fewer than this share: in a tumbling view hardly any do, and chance is no evidence
 const float MOST = 3.;      // evidence there can be
+const float RARE = .12;     // Where fewer than this share usually agree to the point (a jet that shakes in
+const float WARY = 2.;      // turbulence, nothing else in sight), so much more is asked for, up to this many times
+const float COOL = 1.;      // and just after a change. A true one holds; after a false one the next would follow at once
 const float LAST = .9;      // of the evidence, what is left a frame later
 const float HINT = .3;      // evidence that is a doubt
 const float DROP = .55;     // and so it is while fewer than this agree of those that usually do
@@ -101,20 +104,20 @@ void main() {
                 for (int q = 0; q < 4; q++) if (q != i && q != prior) other = max(other, x[q]);
                 vec2 p = GAIN * (cur(i) - cur(prior) - (i == 0 ? fura.xy : i == 1 ? fura.zw : i == 2 ? furb.xy : furb.zw));
                 float e = alone ? WEIGH * (min(dot(went, went), FAR * dot(p, p)) - dot(went - p, went - p)) + max(x[i] - other, 0.) / unit : (x[i] - own) / unit;
-                sum[i] = max(sum[i] * LAST + e, 0.);
+                sum[i] = max(sum[i] * LAST + e, min(sum[i] * LAST, 0.));
                 if (sum[i] > top) { second = top; top = sum[i]; t = i; } else second = max(second, sum[i]);
                 doubt = doubt || sum[i] > HINT;
             }
-            sum = max(sum - max(top - MOST, 0.), 0.);                      // all alike, so that who leads still does
-            if (top < ENOUGH || top - second < MARGIN) t = prior;
+            sum = max(sum - max(top - MOST, 0.), min(sum, 0.));                    // all alike, so that who leads still does
+            if (top < ENOUGH * clamp(RARE / exact, 1., WARY) || top - second < MARGIN) t = prior;
             bool older = t != prior && (alone || ago[t] > now[t]);          // wrong for a while: the history is off as well
             if (stood > .7 * all) { t = rep; older = false; }              // the same picture once more
-            if (t != prior) { sum = vec4(0); doubt = true; }
+            if (t != prior) { sum = vec4(-COOL); doubt = true; }
             if (older) jump = -(t == 0 ? a.xy : t == 1 ? a.zw : t == 2 ? b.xy : b.zw);
             float says = max(now[t], ago[t]) / all;
             doubt = doubt || says < DROP * usual;
             usual = mix(usual, says, doubt ? .05 : .1);
-            exact = mix(exact, min(ago[t] / all, says), doubt ? .05 : .1);
+            exact = mix(exact, min(ago[t] / all, says), doubt ? .02 : .1);   // slower: it is what a slip has to be found by
             for (int i = 0; i < 4; i++) if (i != t) next = max(next, max(now[i], ago[i]));
             share = floor(100. * max(now[t], ago[t]) / all) + min(next / all, .99);
         }
