@@ -22,11 +22,13 @@ layout(location = 0) out vec4 o;
 layout(set = 0, binding = 3) uniform sampler2D u_step;
 layout(set = 0, binding = 4) uniform sampler2D u_last;
 layout(set = 0, binding = 5) uniform sampler2D u_was;
+layout(set = 0, binding = 6) uniform sampler2D u_turn;
 layout(location = 1) out vec4 now;   // speaks for phase 0 to 3 being shown
 layout(location = 2) out vec4 ago;   // the same if it has been so for a while
 layout(location = 3) out vec4 all;   // speaks at all; stands still as the last picture did; zw: how much further than the last motion it went
 const float MIX = .5;                // jsr_acc_phase.frag
 const float NEAR = .2;               // source pixels within which a tile speaks for a phase; two phases lie .56 apart
+const float PACE = .15;              // by this share a frame may take longer or shorter than the last
 vec2 cur(int t) { return t == 0 ? vec2(0) : pc.er[t - 1].xy; }
 vec2 old(int t) { return t == 0 ? vec2(0) : pc.er[t - 1].zw; }
 #endif
@@ -66,11 +68,20 @@ void main() {
     float says = far || o.w < 4e-3 ? 0. : 1.;                              // or nothing here to measure by
     bool warm = pc.st.w > .5;
     vec2 m = f * pc.size.xy / pc.size.zw + cur(prior), v = m;
-    if (warm) v -= texelFetch(u_last, t, 0).xy * pc.size.xy / pc.size.zw - before.zw;
+    // Against where the motion was heading. Without that a steady turn is taken for a slip of the
+    // label whenever its change per frame happens to be a step of the pattern.
+    vec2 turn = texelFetch(u_turn, t, 0).xy;
+    turn *= smoothstep(.2, .5, length(turn));                              // less is noise
+    vec2 way = (texelFetch(u_last, t, 0).xy + turn) * pc.size.xy / pc.size.zw - before.zw, held;
+    if (warm) v -= way;
+    // Games do not keep time. A frame that took longer has carried everything further along its own
+    // way, and that alone does not speak against the phase held; a slip goes one way everywhere.
+    held = v - cur(prior);
+    if (warm) held -= way * clamp(dot(held, way) / max(dot(way, way), 1e-4), -PACE, PACE);
     [[unroll]] for (int i = 0; i < 4; i++) {
         // Wrong for a while already: then the history is off as well, and so is the last motion.
         vec2 off = old(i) - w0.xy, older = i == 0 ? e.xy : i == 1 ? e.zw : i == 2 ? g.xy : g.zw;
-        now[i] = says * float(distance(v, cur(i)) < NEAR);
+        now[i] = says * float((i == prior ? length(held) : distance(v, cur(i))) < NEAR);
         ago[i] = says * float(distance(v, cur(i) - mix(older, off, alone ? 1. : MIX) - (warm ? off - older : vec2(0))) < NEAR);
     }
     all = vec4(says, says * float(distance(m, cur(rep)) < NEAR), says * clamp(v - cur(prior), -1.5, 1.5));
