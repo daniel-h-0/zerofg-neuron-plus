@@ -2,7 +2,7 @@
 
 **Use the [Zero 04 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)** for the latest signed no-root APK (`DroidDeck-Zero-04-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-8283f43.zip`), and matching source archive. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck/README.md) remain available for comparison.
 
-**The source here is newer than that release.** ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware [accumulator](thor-npu/ideas/jitter_trial/compositor/jsr_acc.h) (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). It builds for DroidDeck `0525a46`, and the Lab carries a launch fix that version needs. No release contains it. The downloads, bases and report ID on this page are the release's unless it says otherwise.
+**The source here is newer than that release.** ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware accumulator (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). [How ZeroSR adds up frames](thor-npu/ideas/jitter_trial/TEMPORAL.md) explains it with drawings and pictures. It builds for DroidDeck `0525a46`, and the Lab carries a launch fix that version needs. No release contains it. The downloads, bases and report ID on this page are the release's unless it says otherwise.
 
 ## Zero 04 testers
 
@@ -25,9 +25,10 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
   If the NPU is unavailable, choose a GPU profile explicitly.
 - For [Skyrim SE at 75% on Thor](thor-npu/ideas/jitter_trial/suite/SKYRIM.md),
   start with **30 → 120** or **Lite + N+ 30 → 120**. Both recorded about
-  120 output slots/s with Grid correction and four-step jitter history
+  120 output slots/s with Grid correction and jitter history
   each above 99%. Check both percentages. A high rate can hide lost detail.
-  These runs did not measure how many frames reached the panel.
+  These runs did not measure how many frames reached the panel. They used
+  the release's four-phase resolve, not the accumulator.
 - For 75% game input and native output, set the session to **Match screen**.
   With **Start without Steam**, set **Game resolution** to **75%**.
   [Scaling both](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#render-size-and-neuron-fitting)
@@ -43,7 +44,7 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
   [lab answers](LAB-ANSWERS.md) and [Zero 02 history](HISTORY-02.md).
 - [Lite pacing at 40 fps](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#frame-pacing)
   defaults to Off. Adaptive can stay on spatial reconstruction at 720p
-  after launch or a settings change. If four-step history stays at zero,
+  after launch or a settings change. If jitter history stays at zero,
   use Fixed. See the [pacing tests](thor-npu/ideas/jitter_trial/suite/PACING.md).
 - With GPU generation in Skyrim at 810p, start at 30 ×3. A separate
   [diagnostic run](thor-npu/ideas/jitter_trial/suite/SKYRIM.md#810p-diagnostic-follow-up)
@@ -72,6 +73,7 @@ the standalone mode 71 engine.
 | Path | Content |
 | --- | --- |
 | [thor-npu/ideas/jitter_trial](thor-npu/ideas/jitter_trial) | Android frontend, game layer, compositor, shaders, workers, tests and measurements |
+| [jitter_trial/TEMPORAL.md](thor-npu/ideas/jitter_trial/TEMPORAL.md) | How the temporal stage works, with drawings, pictures and a glossary |
 | [jitter_trial/truth](thor-npu/ideas/jitter_trial/truth/README.md) | Bench for the temporal stage: rendered scenes with a known true picture, replay through the real compositor code, scores |
 | [thor-npu/zerofg](thor-npu/zerofg) | Additional engine files and optional shared-motion experiments |
 | [engine-since-zero-02.patch](engine-since-zero-02.patch) | Changes to existing engine files since Zero 02 |

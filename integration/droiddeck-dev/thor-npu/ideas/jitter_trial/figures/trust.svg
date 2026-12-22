@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="560" viewBox="0 0 1080 560" role="img" aria-labelledby="title desc">
+  <title id="title">How the sample count decides</title>
+  <desc id="desc">At rest the count grows by 0.73 a frame up to 16, and the share of the newest frame falls from all to about one part in 22. In motion each frame costs part of the count, so at 10 output pixels a frame about one sample is left.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#bdd0e5"/></marker></defs>
+  <rect width="1080" height="560" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">The sample count decides how much history is shown</text>
+    <text x="42" y="94" font-size="20" fill="#bdd0e5">Computed from the constants in jsr_acc_half.frag and jsr_acc.frag.</text>
+    <path d="M92 456.0h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="462" font-size="16" fill="#bdd0e5" text-anchor="end">0</text>
+    <path d="M92 393.5h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="399.5" font-size="16" fill="#bdd0e5" text-anchor="end">25</text>
+    <path d="M92 331.0h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="337" font-size="16" fill="#bdd0e5" text-anchor="end">50</text>
+    <path d="M92 268.5h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="274.5" font-size="16" fill="#bdd0e5" text-anchor="end">75</text>
+    <path d="M92 206.0h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="212" font-size="16" fill="#bdd0e5" text-anchor="end">100</text>
+    <text x="92" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">0</text>
+    <text x="158.667" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">4</text>
+    <text x="225.333" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">8</text>
+    <text x="292" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">12</text>
+    <text x="358.667" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">16</text>
+    <text x="425.333" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">20</text>
+    <text x="492" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">24</text>
+    <text x="292" y="508" font-size="17" fill="#bdd0e5" text-anchor="middle">frames since a cut, camera at rest</text>
+    <text x="52" y="160" font-size="20" fill="#f2f7ff" font-weight="bold">After a cut the history takes over</text>
+    <text x="52" y="186" font-size="17" fill="#bdd0e5">% of the picture shown</text>
+    <path d="M92.0 206.0L108.7 371.2L125.3 416.8L142.0 439.5L158.7 454.1L175.3 456.0L192.0 456.0L208.7 456.0L225.3 456.0L242.0 456.0L258.7 456.0L275.3 456.0L292.0 456.0L308.7 456.0L325.3 456.0L342.0 456.0L358.7 456.0L375.3 456.0L392.0 456.0L408.7 456.0L425.3 456.0L442.0 456.0L458.7 456.0L475.3 456.0L492.0 456.0" stroke="#d95926" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M92.0 206.0L108.7 345.4L125.3 381.2L142.0 397.1L158.7 406.0L175.3 414.0L192.0 420.1L208.7 424.6L225.3 428.1L242.0 430.9L258.7 433.2L275.3 435.1L292.0 436.7L308.7 438.1L325.3 439.3L342.0 440.3L358.7 441.3L375.3 442.1L392.0 442.8L408.7 443.5L425.3 444.1L442.0 444.6L458.7 444.6L475.3 444.6L492.0 444.6" stroke="#3987e5" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <text x="178.667" y="373.5" font-size="17" fill="#f2f7ff">from the newest frame</text>
+    <circle cx="168.667" cy="367.5" r="5" fill="#3987e5" stroke="#0d1929" stroke-width="2"/>
+    <text x="178.667" y="236" font-size="17" fill="#f2f7ff">of that, plain spatial picture</text>
+    <circle cx="168.667" cy="230" r="5" fill="#d95926" stroke="#0d1929" stroke-width="2"/>
+    <path d="M628 456.0h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="618" y="462" font-size="16" fill="#bdd0e5" text-anchor="end">0</text>
+    <path d="M628 393.5h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="618" y="399.5" font-size="16" fill="#bdd0e5" text-anchor="end">4</text>
+    <path d="M628 331.0h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="618" y="337" font-size="16" fill="#bdd0e5" text-anchor="end">8</text>
+    <path d="M628 268.5h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="618" y="274.5" font-size="16" fill="#bdd0e5" text-anchor="end">12</text>
+    <path d="M628 206.0h400" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="618" y="212" font-size="16" fill="#bdd0e5" text-anchor="end">16</text>
+    <text x="628" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">0</text>
+    <text x="708" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">4</text>
+    <text x="788" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">8</text>
+    <text x="868" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">12</text>
+    <text x="948" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">16</text>
+    <text x="1028" y="481" font-size="16" fill="#bdd0e5" text-anchor="middle">20</text>
+    <text x="828" y="508" font-size="17" fill="#bdd0e5" text-anchor="middle">motion in output pixels a frame</text>
+    <text x="588" y="160" font-size="20" fill="#f2f7ff" font-weight="bold">Motion costs history</text>
+    <text x="588" y="186" font-size="17" fill="#bdd0e5">samples behind each pixel, once settled</text>
+    <path d="M642.0 435.6L644.0 435.7L646.0 435.7L648.0 435.8L650.0 435.8L652.0 435.9L654.0 436.0L656.0 436.0L658.0 436.1L660.0 436.1L662.0 436.2L664.0 436.2L666.0 436.3L668.0 436.3L670.0 436.4L672.0 436.5L674.0 436.5L676.0 436.6L678.0 436.6L680.0 436.7L682.0 436.7L684.0 436.7L686.0 436.8L688.0 436.8L690.0 436.9L692.0 436.9L694.0 437.0L696.0 437.0L698.0 437.1L700.0 437.1L702.0 437.1L704.0 437.2L706.0 437.2L708.0 437.3L710.0 437.3L712.0 437.4L714.0 437.4L716.0 437.4L718.0 437.5L720.0 437.5L722.0 437.5L724.0 437.6L726.0 437.6L728.0 437.7L730.0 437.7L732.0 437.7L734.0 437.8L736.0 437.8L738.0 437.8L740.0 437.9L742.0 437.9L744.0 437.9L746.0 438.0L748.0 438.0L750.0 438.0L752.0 438.1L754.0 438.1L756.0 438.1L758.0 438.2L760.0 438.2L762.0 438.2L764.0 438.2L766.0 438.3L768.0 438.3L770.0 438.3L772.0 438.4L774.0 438.4L776.0 438.4L778.0 438.4L780.0 438.5L782.0 438.5L784.0 438.5L786.0 438.6L788.0 438.6L790.0 438.6L792.0 438.6L794.0 438.7L796.0 438.7L798.0 438.7L800.0 438.7L802.0 438.8L804.0 438.8L806.0 438.8L808.0 438.8L810.0 438.9L812.0 438.9L814.0 438.9L816.0 438.9L818.0 438.9L820.0 439.0L822.0 439.0L824.0 439.0L826.0 439.0L828.0 439.1L830.0 439.1L832.0 439.1L834.0 439.1L836.0 439.1L838.0 439.2L840.0 439.2L842.0 439.2L844.0 439.2L846.0 439.2L848.0 439.3L850.0 439.3L852.0 439.3L854.0 439.3L856.0 439.3L858.0 439.4L860.0 439.4L862.0 439.4L864.0 439.4L866.0 439.4L868.0 439.5L870.0 439.5L872.0 439.5L874.0 439.5L876.0 439.5L878.0 439.6L880.0 439.6L882.0 439.6L884.0 439.6L886.0 439.6L888.0 439.6L890.0 439.7L892.0 439.7L894.0 439.7L896.0 439.7L898.0 439.7L900.0 439.7L902.0 439.8L904.0 439.8L906.0 439.8L908.0 439.8L910.0 439.8L912.0 439.8L914.0 439.9L916.0 439.9L918.0 439.9L920.0 439.9L922.0 439.9L924.0 439.9L926.0 439.9L928.0 440.0L930.0 440.0L932.0 440.0L934.0 440.0L936.0 440.0L938.0 440.0L940.0 440.1L942.0 440.1L944.0 440.1L946.0 440.1L948.0 440.1L950.0 440.1L952.0 440.1L954.0 440.1L956.0 440.2L958.0 440.2L960.0 440.2L962.0 440.2L964.0 440.2L966.0 440.2L968.0 440.2L970.0 440.3L972.0 440.3L974.0 440.3L976.0 440.3L978.0 440.3L980.0 440.3L982.0 440.3L984.0 440.3L986.0 440.4L988.0 440.4L990.0 440.4L992.0 440.4L994.0 440.4L996.0 440.4L998.0 440.4L1000.0 440.4L1002.0 440.5L1004.0 440.5L1006.0 440.5L1008.0 440.5L1010.0 440.5L1012.0 440.5L1014.0 440.5L1016.0 440.5L1018.0 440.5L1020.0 440.6L1022.0 440.6L1024.0 440.6L1026.0 440.6L1028.0 440.6" stroke="#d95926" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M628.0 206.0L630.0 316.7L632.0 355.7L634.0 373.0L636.0 383.3L638.0 390.3L640.0 395.5L642.0 399.5L644.0 402.8L646.0 405.4L648.0 407.7L650.0 409.6L652.0 411.3L654.0 412.8L656.0 414.2L658.0 415.4L660.0 416.4L662.0 417.4L664.0 418.3L666.0 419.1L668.0 419.9L670.0 420.6L672.0 421.3L674.0 421.9L676.0 422.5L678.0 423.0L680.0 423.5L682.0 424.0L684.0 424.4L686.0 424.9L688.0 425.3L690.0 425.7L692.0 426.0L694.0 426.4L696.0 426.7L698.0 427.0L700.0 427.3L702.0 427.6L704.0 427.9L706.0 428.2L708.0 428.4L710.0 428.7L712.0 428.9L714.0 429.2L716.0 429.4L718.0 429.6L720.0 429.8L722.0 430.0L724.0 430.2L726.0 430.4L728.0 430.6L730.0 430.8L732.0 430.9L734.0 431.1L736.0 431.3L738.0 431.4L740.0 431.6L742.0 431.7L744.0 431.9L746.0 432.0L748.0 432.1L750.0 432.3L752.0 432.4L754.0 432.5L756.0 432.7L758.0 432.8L760.0 432.9L762.0 433.0L764.0 433.1L766.0 433.2L768.0 433.4L770.0 433.5L772.0 433.6L774.0 433.7L776.0 433.8L778.0 433.9L780.0 434.0L782.0 434.0L784.0 434.1L786.0 434.2L788.0 434.3L790.0 434.4L792.0 434.5L794.0 434.6L796.0 434.7L798.0 434.7L800.0 434.8L802.0 434.9L804.0 435.0L806.0 435.0L808.0 435.1L810.0 435.2L812.0 435.3L814.0 435.3L816.0 435.4L818.0 435.5L820.0 435.5L822.0 435.6L824.0 435.7L826.0 435.7L828.0 435.8L830.0 435.8L832.0 435.9L834.0 436.0L836.0 436.0L838.0 436.1L840.0 436.1L842.0 436.2L844.0 436.2L846.0 436.3L848.0 436.3L850.0 436.4L852.0 436.5L854.0 436.5L856.0 436.6L858.0 436.6L860.0 436.7L862.0 436.7L864.0 436.7L866.0 436.8L868.0 436.8L870.0 436.9L872.0 436.9L874.0 437.0L876.0 437.0L878.0 437.1L880.0 437.1L882.0 437.1L884.0 437.2L886.0 437.2L888.0 437.3L890.0 437.3L892.0 437.4L894.0 437.4L896.0 437.4L898.0 437.5L900.0 437.5L902.0 437.5L904.0 437.6L906.0 437.6L908.0 437.7L910.0 437.7L912.0 437.7L914.0 437.8L916.0 437.8L918.0 437.8L920.0 437.9L922.0 437.9L924.0 437.9L926.0 438.0L928.0 438.0L930.0 438.0L932.0 438.1L934.0 438.1L936.0 438.1L938.0 438.2L940.0 438.2L942.0 438.2L944.0 438.2L946.0 438.3L948.0 438.3L950.0 438.3L952.0 438.4L954.0 438.4L956.0 438.4L958.0 438.4L960.0 438.5L962.0 438.5L964.0 438.5L966.0 438.6L968.0 438.6L970.0 438.6L972.0 438.6L974.0 438.7L976.0 438.7L978.0 438.7L980.0 438.7L982.0 438.8L984.0 438.8L986.0 438.8L988.0 438.8L990.0 438.9L992.0 438.9L994.0 438.9L996.0 438.9L998.0 438.9L1000.0 439.0L1002.0 439.0L1004.0 439.0L1006.0 439.0L1008.0 439.1L1010.0 439.1L1012.0 439.1L1014.0 439.1L1016.0 439.1L1018.0 439.2L1020.0 439.2L1022.0 439.2L1024.0 439.2L1026.0 439.2L1028.0 439.3" stroke="#3987e5" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <text x="680" y="243.5" font-size="17" fill="#f2f7ff">whole pixels: only speed costs</text>
+    <circle cx="668" cy="237.5" r="5" fill="#3987e5" stroke="#0d1929" stroke-width="2"/>
+    <text x="680" y="304.438" font-size="17" fill="#f2f7ff">half pixels: each frame resamples, too</text>
+    <circle cx="668" cy="298.438" r="5" fill="#d95926" stroke="#0d1929" stroke-width="2"/>
+  </g>
+</svg>

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="720" viewBox="0 0 1080 720" role="img" aria-labelledby="title desc">
+  <title id="title">What goes in and what comes out</title>
+  <desc id="desc">The motion search compares this frame with the last one. The fit compares with the accumulated picture. The half-size pass also asks whether a cell looks as it did four frames ago. The last pass blends the frame into the history and writes the picture shown.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#bdd0e5"/></marker></defs>
+  <rect width="1080" height="720" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">What each step compares</text>
+    <text x="42" y="94" font-size="20" fill="#bdd0e5">This frame goes into every step. The arrows show what it is compared with.</text>
+    <rect x="42" y="130" width="290" height="88" rx="8" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="58" y="160" font-size="20" fill="#f2f7ff" font-weight="bold">This frame</text>
+    <text x="58" y="186" font-size="17" fill="#bdd0e5">jittered, 1280 × 720</text>
+    <rect x="42" y="244" width="290" height="88" rx="8" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="58" y="274" font-size="20" fill="#f2f7ff" font-weight="bold">Last frame</text>
+    <text x="58" y="300" font-size="17" fill="#bdd0e5">as it came</text>
+    <rect x="42" y="358" width="290" height="88" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="58" y="388" font-size="20" fill="#f2f7ff" font-weight="bold">Accumulated picture</text>
+    <text x="58" y="414" font-size="17" fill="#bdd0e5">640 × 360 copy, then in full</text>
+    <rect x="42" y="472" width="290" height="88" rx="8" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="58" y="502" font-size="20" fill="#f2f7ff" font-weight="bold">Frame four back</text>
+    <text x="58" y="528" font-size="17" fill="#bdd0e5">drawn with the same shift</text>
+    <rect x="430" y="130" width="608" height="92" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="446" y="160" font-size="20" fill="#f2f7ff" font-weight="bold">Search</text>
+    <text x="446" y="186" font-size="17" fill="#bdd0e5">Which motion explains each tile of 16 × 16 pixels, coarse to fine?</text>
+    <text x="446" y="209" font-size="17" fill="#bdd0e5">Against the last frame as it came: a soft picture would fit &quot;no motion&quot; best.</text>
+    <rect x="430" y="244" width="608" height="92" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="446" y="274" font-size="20" fill="#f2f7ff" font-weight="bold">Fit and vote</text>
+    <text x="446" y="300" font-size="17" fill="#bdd0e5">Settles the last fraction of a pixel against the accumulated picture,</text>
+    <text x="446" y="323" font-size="17" fill="#bdd0e5">and finds out which jitter phase the picture really shows.</text>
+    <rect x="430" y="358" width="608" height="92" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="446" y="388" font-size="20" fill="#f2f7ff" font-weight="bold">Trust</text>
+    <text x="446" y="414" font-size="17" fill="#bdd0e5">For each 2 × 2 pixels: how well does the motion explain this very spot?</text>
+    <text x="446" y="437" font-size="17" fill="#bdd0e5">Or does it look as it did four frames ago, so that it repeats with the jitter?</text>
+    <rect x="430" y="472" width="608" height="92" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="446" y="502" font-size="20" fill="#f2f7ff" font-weight="bold">Accumulate</text>
+    <text x="446" y="528" font-size="17" fill="#bdd0e5">Few trusted samples: this frame, scaled up with the network&#x27;s help.</text>
+    <text x="446" y="551" font-size="17" fill="#bdd0e5">Many: the history, corrected by what it got wrong at this frame&#x27;s samples.</text>
+    <path d="M332 174C375 174 385 172 426 172" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M332 288C375 288 385 196 426 196" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M332 400C375 400 385 292 426 292" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M332 402C375 402 385 402 426 402" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M332 516C375 516 385 430 426 430" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M332 410C375 410 385 500 426 500" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M734 222v18" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M734 336v18" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M734 450v18" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M734 564V612" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <rect x="560" y="616" width="348" height="72" rx="8" fill="#16263c" stroke="#199e70" stroke-width="2"/>
+    <text x="576" y="646" font-size="20" fill="#f2f7ff" font-weight="bold">Picture shown</text>
+    <text x="576" y="672" font-size="17" fill="#bdd0e5">kept too, but without the sharpening</text>
+    <path d="M560 652H38C27 652 21 646 21 635V419C21 408 25 402 36 402H38" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)" stroke-dasharray="6 6"/>
+    <text x="300" y="640" font-size="17" fill="#bdd0e5">for the next frame</text>
+  </g>
+</svg>

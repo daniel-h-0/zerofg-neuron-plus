@@ -136,11 +136,13 @@ presents and rapid cuts need an explicit source token or a conservative reset.
 **Reconstruction.** By default (`tsr=1`) one recursive accumulator at output
 size registers each frame against its history and adds its samples where the
 jitter put them ([jsr_acc.h](../compositor/jsr_acc.h)). A pixel that motion does
-not explain falls back to the spatial picture. There is no whole-screen motion
+not explain falls back to the spatial picture, unless it repeats with the
+jitter, as things thinner than a pixel do. There is no whole-screen motion
 gate. With NPU Grid the picture can be older than its label, so the accumulator
 finds that lag from the pictures. `tsr=0` selects the older four-phase resolve,
 which estimates motion from same-phase differences and gates on camera motion.
-See [the bench and limits](../truth/README.md). The TAA probe can request that the injector stand down. Generated frames
+See [how it works](../TEMPORAL.md) and [the bench and limits](../truth/README.md).
+The TAA probe can request that the injector stand down. Generated frames
 never supply fresh history. Both GPU Grid and HTP use the same R8 residual
 contract and final Vulkan resolve. `grid=off` keeps that resolve.
 
@@ -240,9 +242,10 @@ without a DSP and does not measure frame time.
 Earlier measurements from the original jitter trial explain the choice of
 profiles. At 720p the light resolve took 1.02–1.42 ms, Grid Lite 4.11–4.49
 and full Grid 7.45–7.83. Those are isolated GPU figures on earlier binaries,
-and the two Grid figures include the network. Today all of ZeroSR takes 1.05
-to 1.11 ms of GPU time a frame at 615 MHz, 720p to 1080p, 0.34 ms of it
-spatial, network not counted since it runs on the NPU (log 2026-12-22 04:51Z).
+and the two Grid figures include the network. Today all of ZeroSR takes 1.1 ms
+of GPU time a frame at 615 MHz, 720p to 1080p, network not counted since it
+runs on the NPU. The spatial picture alone takes 0.34 ms
+([breakdown](../TEMPORAL.md#what-it-costs)).
 Earlier Gloomwood captures gave 0.031 pixel phase error over 41,754 edges.
 Gloomwood locked 300/300 frames and Ace Combat 7 locked 296/300. Noita
 exercised 2D exclusion and Deadzone exercised native upscaling exclusion.

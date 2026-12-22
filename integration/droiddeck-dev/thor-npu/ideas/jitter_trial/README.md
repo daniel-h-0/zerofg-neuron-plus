@@ -18,8 +18,11 @@ the tested builds and settings only.
    accumulator at output size (`compositor/jsr_acc.h`, `tsr=1`, the default).
    It adds each jittered input where it was sampled and counts the samples
    each pixel stands for. Where the count is low, or motion does not explain
-   the pixel, it shows the spatial picture. It finds from the pictures how
-   far they lag their labels. `tsr=0` selects the older four-phase resolve.
+   the pixel, it shows the spatial picture. What is thinner than a pixel
+   differs from phase to phase, so it is known by repeating every four frames.
+   It finds from the pictures how far they lag their labels. `tsr=0` selects
+   the older four-phase resolve. **[How ZeroSR adds up frames](TEMPORAL.md)**
+   explains all of this with drawings, pictures and a [glossary](TEMPORAL.md#glossary).
    Without temporal lock the compositor scales spatially. It can use a
    correction from the GPU or from the Hexagon Tensor Processor (HTP).
    Count how often the matching correction arrived in time separately from
@@ -62,6 +65,7 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 
 | Task | Start here |
 |---|---|
+| Understand the temporal part | [How ZeroSR adds up frames](TEMPORAL.md) |
 | Build or inspect packages | [Integration suite](suite/README.md), [private app inputs](suite/droiddeck/README.md#private-build-inputs) |
 | Diagnose missed frames | [NPU scheduling](suite/SCHEDULING.md), [queue study](suite/QUEUE.md), [presentation](suite/PRESENTATION.md) |
 | Check a driver or title | [Turnip replay](suite/TURNIP.md), [Pathogenic](suite/PATHOGENIC.md) |
@@ -105,7 +109,7 @@ at frame boundaries every 500 ms for live overrides.
 - `flip_y=auto|0|1` (`JITTER_TRIAL_FLIP_Y`, default `auto`, latched once per frame boundary)
 - `step_on=present|submit` (`JITTER_TRIAL_STEP_ON`, default `present`). Use `submit` for headless offscreen tests.
 - `pace_fps=<30..120>` (optional game-side present rate cap; e.g. `40` for `paired-40`, `60` for `paired-60`)
-- `queue_us=<0..25000>` (optional bounded wait for compositor submission receipt after present; e.g. `25000` for `paired-adaptive` / `paired-60`)
+- `queue_us=<0..25000>` (optional bounded wait for the compositor's receipt, its notice that it has submitted the frame, after present; e.g. `25000` for `paired-adaptive` / `paired-60`)
 - `queue_feedback=1` enables Adaptive feedback only with `mode=spirv`, `pattern=rgss4`,
   `step_on=present`, `pace_fps=40`, `queue_us=25000` and no deferred receipt.
   The [Android profile](suite/droiddeck/README.md#frame-pacing) has additional eligibility checks.
@@ -119,11 +123,42 @@ at frame boundaries every 500 ms for live overrides.
 - `log_every=<sec>` (`JITTER_TRIAL_LOG_EVERY`, default `5`), `dump=<token>` (dumps one frame's passes/draws),
   `JITTER_TRIAL_LOG` (log file, else stderr), `JITTER_TRIAL_PHASE_LOG` (optional per-frame phase ledger).
 
+### Compositor settings
+
+The compositor looks at `compositor.conf` four times a second and reads it again when it has changed. With
+Zero Lab in regular DroidDeck the file is in `files/jitter-trial/` of DroidDeck's own data, which needs root. The app writes it anew
+when a game starts and whenever a setting changes, so an edit by hand does not last. Keys for ZeroSR, with their defaults:
+
+| Key | Meaning |
+|---|---|
+| `enable=0\|1` (0) | Off leaves DroidDeck as it is |
+| `mode=0..3` (1) | 0 DroidDeck's own scaler, 1 ZeroSR, 2 split screen (left spatial only), 3 the sample count in colours |
+| `grid=lite\|full\|npu\|off` (lite) | The spatial network: on the GPU in two sizes, on the NPU, or none |
+| `grid_strength` (1.0) | How much of the network's correction is applied |
+| `npu_sync=0\|1` (0) | With `grid=npu`: 1 waits up to 12 ms for the correction, 0 uses it only if it is there |
+| `temporal=0\|1` (1) | 0 shows the spatial picture only |
+| `tsr=0\|1` (1) | 1 the accumulator, 0 the older four-phase resolve |
+| `sharp=0..1` (0.40) | Sharpening of the picture shown. The history is never sharpened |
+| `sign=1\|-1` (1), `phase_lag=0..3` (0) | Corrections to the labels, for diagnosis |
+| `shm`, `autoskip_file` | Where the phase ledger and the skip file are |
+| `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `cam_gate`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture |
+| `dump_dir`, `dump_frames`, `dump_burst` | [Recording a game](truth/README.md#recording-a-game) |
+
+Frame generation reads the same file:
+
+| Key | Meaning |
+|---|---|
+| `fg=ui\|off\|gpu\|neuron` (ui) | Who makes the frames between: as set in DroidDeck, nobody, ReallyZero, Neuron+ |
+| `fg_force_mult=0\|2\|3\|4` (0) | A fixed multiplier. 0 leaves it to DroidDeck |
+| `neuron_mode=52..70` (70), `neuron_corner=1..3` (1), `neuron_workers=1..4` (4) | [Mode](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/main/docs/algorithm.md#mode-guide), NPU power level and threads of Neuron+ |
+| `neuron_fit`, `neuron_fit_canvas`, `neuron_fit_route`, `neuron_fit_check`, `neuron_fit_time` | [Sizes other than 720p and 1080p](native_tests/README.md#neuron-sizes) |
+
+The pacing keys (`same_source`, `async_source`, `early_fold`) are described at the top of
+`compositor/jitter_sr_hook.h`.
+
 ### Verifying projection jitter
 
-These `compositor.conf` settings control when the compositor trusts the labels. The other
-keys, among them `grid`, `temporal` (`0` = spatial only) and `tsr`, are listed at the top of
-`compositor/jitter_sr_hook.h`.
+These `compositor.conf` settings control when the compositor trusts the labels.
 
 - `auto_skip_taa=0|1` (default `1`): when the probe finds the game's own TAA damping the jitter (gain
   below `0.35`, fifteen windows at 50 or more draws), write `auto-skip.state` so the layer stops

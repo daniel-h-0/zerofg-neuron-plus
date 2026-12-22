@@ -6,7 +6,7 @@
 // LABELS is render.cpp's: frame, phase, jx, jy. drop=N withholds every Nth frame
 // from the chain and repeats the previous picture, as a missed composition does.
 // loops=N submits each frame's commands N more times and times the last, so that a phone's
-// GPU clock is up; passes=1 also times every render pass (medians, on stderr at the end).
+// GPU clock is up; passes=1 also times every render pass. Times on stderr at the end are medians.
 // Anything else is written to compositor.conf as it stands. One line a frame goes
 // to stdout: frame, phase, verify verdict, frames locked so far, GPU microseconds, and
 // once the accumulator runs the detector's rotation, the vote and the vote's share.
@@ -35,7 +35,8 @@ struct vk_api g_vk;
 static VkQueue queue; static VkCommandBuffer cmdb; static VkFence fence; static VkQueryPool times; static float tick;
 static int quiet = 1, passes, pass_n;
 enum { RP_MAX = 40 };
-static double pass_us[RP_MAX][512]; static int pass_cnt[RP_MAX];
+static double pass_us[RP_MAX + 1][512];   /* the last: whole frames */
+static int pass_cnt[RP_MAX];
 static PFN_vkCmdEndRenderPass end_pass;
 static void VKAPI_CALL timed_end(VkCommandBuffer c) {
     end_pass(c);
@@ -119,7 +120,7 @@ int main(int argc, char **argv) {
     VkBuffer vb; VkDeviceMemory vm; uint16_t *vote = (uint16_t *)host_buffer(16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &vb, &vm);
     const int hw = (w + 1) / 2, hh = (h + 1) / 2, tw = (hw + 7) / 8, th = (hh + 7) / 8; const size_t tl = (size_t)tw * th * 8, at[8] = {0, tl, 2 * tl, 3 * tl, 4 * tl, 4 * tl + (size_t)hw * hh * 4, 4 * tl + (size_t)hw * hh * 8, 4 * tl + (size_t)hw * hh * 10};
     VkBuffer sb; VkDeviceMemory sm; uint8_t *believe = host_buffer(at[7], VK_BUFFER_USAGE_TRANSFER_DST_BIT, &sb, &sm);
-    static struct jitter_shm_state s; int f, pid; float jx, jy; double sum = 0; int cnt = 0, n = 0;
+    static struct jitter_shm_state s; int f, pid; float jx, jy; int cnt = 0, n = 0;
     while (fscanf(fl, "%d %d %f %f", &f, &pid, &jx, &jy) == 4 && fread(up, 1, in, fi) == in) {
         sim_ns += (uint64_t)ms * 1000000;
         if (slip && n++ == slip) lead = then;
@@ -166,7 +167,7 @@ int main(int argc, char **argv) {
             OK(vkGetQueryPoolResults(g_dev, times, 2, pass_n, sizeof t - 16, t + 2, 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
             for (int p = 0; p < pass_n; p++) if (pass_cnt[p] < 512) pass_us[p][pass_cnt[p]++] = (t[2 + p] - (p ? t[1 + p] : t[0])) * tick / 1000;
         }
-        double us = (t[1] - t[0]) * tick / 1000; if (f >= 8) { sum += us; cnt++; }
+        double us = (t[1] - t[0]) * tick / 1000; if (f >= 8 && cnt < 512) pass_us[RP_MAX][cnt++] = us;
         if (fstate) fwrite(believe, 1, at[7], fstate);
         fwrite(down, 1, out, fo); printf("%d %d %d %llu %.0f", f, pid, g_verify.verdict, (unsigned long long)g_jsr_frames_locked, us);
         if (voted) printf(" %d %.0f %.2f", g_acc_label[g_acc.c.head].rotation, half(vote[2]), half(vote[3]));
@@ -175,6 +176,8 @@ int main(int argc, char **argv) {
     for (int p = 0; p < RP_MAX && pass_cnt[p]; p++) {
         qsort(pass_us[p], pass_cnt[p], sizeof(double), by_size); fprintf(stderr, "pass %2d: %6.0f us\n", p, pass_us[p][pass_cnt[p] / 2]);
     }
-    fclose(fo); fprintf(stderr, "%s: verdict %d, locked %llu, %.0f us a frame\n", argv[3], g_verify.verdict, (unsigned long long)g_jsr_frames_locked, cnt ? sum / cnt : 0);
+    /* The median: a stream begins with a few frames that are resolved spatially, and a mean would count them. */
+    qsort(pass_us[RP_MAX], cnt, sizeof(double), by_size);
+    fclose(fo); fprintf(stderr, "%s: verdict %d, locked %llu, %.0f us a frame\n", argv[3], g_verify.verdict, (unsigned long long)g_jsr_frames_locked, cnt ? pass_us[RP_MAX][cnt / 2] : 0);
     return 0;
 }
