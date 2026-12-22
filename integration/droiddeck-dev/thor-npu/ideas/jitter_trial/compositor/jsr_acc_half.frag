@@ -13,7 +13,8 @@
 //   display is not drawn with the jitter: it repeats, but for what shines through the soft
 //   edges of its letters. In a jittered picture some step of every cycle is over half a pixel
 //   in any direction, which moves a slope by a quarter of its range or more; a jittered pixel
-//   that never changes over a whole cycle looks the same either way.
+//   that never changes over a whole cycle looks the same either way. On top of that, how surely
+//   the cell repeats itself with the jitter, below.
 // GREEN: this cell's own pixels, for the next frame to compare with.
 // BASE: the accumulated picture's luma at this size, for the next frame's motion. While it is in
 //   doubt which phase the pictures show it is this frame's alone (jsr_acc_phase.frag).
@@ -21,7 +22,7 @@ layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
     vec4 jit;   // this frame's jitter in source pixels: content sits at +jit; zw: the last frame's
-    vec4 st;    // x: the history is usable, y: grid side, z: grid strength, w: per pass
+    vec4 st;    // x: the history is usable, z: u_four was drawn with this frame's jitter
     vec4 cfg;   // x: mode (2 split, 3 state map), y: sharpness
 } pc;
 layout(set = 0, binding = 0) uniform mediump sampler2D u_l0;
@@ -33,6 +34,7 @@ layout(set = 0, binding = 5) uniform mediump sampler2D u_box;    // these three:
 layout(set = 0, binding = 6) uniform mediump sampler2D u_moves;
 layout(set = 0, binding = 7) uniform mediump sampler2D u_green;
 layout(set = 0, binding = 8) uniform mediump sampler2D u_base;   // and what it accumulated
+layout(set = 0, binding = 9) uniform mediump sampler2D u_four;   // the picture four frames ago
 layout(location = 1) flat in vec2 move;                          // the jitter: this frame's,
 layout(location = 2) flat in vec2 moved;                         // the last one's
 layout(location = 0) out vec2 flow;
@@ -52,6 +54,18 @@ const float WIDER = .1;   // where all around is calm; there the range is wider 
 // a crown put down a little off its place every time is a smear, and dark woods in the haze have
 // so little contrast that nothing else would tell.
 const vec2 FIT = vec2(.06, .24), FIT_FAST = vec2(.05, .15);
+// What is thinner than a source pixel shows another part in every phase of the jitter: an aerial seen
+// from behind is dark, light, light and neither, over and over. No frame is like the average, so
+// by the misfit alone the average would never be trusted and the thing would flash at a quarter of
+// the frame rate. But each frame is like the one four before it. A cell that changed within the
+// cycle and yet is as it was a cycle ago, but for a share of its range and the film grain (LIKE),
+// repeats itself; far from it (UNLIKE) it does not. After five such frames the average is trusted
+// for as far as they agree. A crown of leaves passing by does not come back four frames later.
+// The last digit of a clock may: hundredths repeat every four frames at 40 a second. But a display
+// carries no jitter, so its tile seems to move by the jitter's step, or by half of it where that
+// step did not pay (jsr_acc_solve.frag). Nothing there counts as repeating (PINNED).
+const vec2 LIKE = vec2(.08, .008), UNLIKE = vec2(.4, .012);
+const float SURE = 5., SUREST = 8., PINNED = .05;
 const float ASK = 1.;     // output pixels squared by which a tile's motion differs enough to be asked for
 vec2 half_size, uv, uw;
 mediump float mid, wide;
@@ -69,7 +83,7 @@ void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     mediump float mid0 = textureLod(u_l0, gl_FragCoord.xy / half_size, 0.).r;
     vec2 j = move * half_size / pc.size.xy, best = vec2(0), h = 1. / half_size;
-    mediump float e = 0., count = 0., calm = 0., lost = 0., fast = 0.;
+    mediump float e = 0., count = 0., calm = 0., lost = 0., fast = 0., pinned = 1.;
     bool known = pc.st.x > .5;
     vec2 state = texelFetch(u_phase, ivec2(5, 0), 0).yz;      // in doubt about the phase; tiles that stand still
     bool alone = state.x > .5;
@@ -93,6 +107,10 @@ void main() {
         calm = clamp(1.2 - max(max(speed.x, speed.y), max(speed.z, speed.w)), 0., 1.);
         vec4 far = (X - best.x) * (X - best.x) + (Y - best.y) * (Y - best.y);
         if (max(max(far.x, far.y), max(far.z, far.w)) > ASK) best = w.x < .5 ? w.y < .5 ? vec2(X.w, Y.w) : vec2(X.x, Y.x) : w.y < .5 ? vec2(X.z, Y.z) : vec2(X.y, Y.y);
+        vec2 back = (move - moved) * pc.size.zw / pc.size.xy;
+        float step2 = max(dot(back, back), .01);
+        vec2 off = best - clamp(dot(best, back) / step2, .5, 1.) * back;
+        pinned = dot(off, off) / step2;
         mediump float a = misfit(vec2(0)) - .001;
         // What moves is asked for its motion first. But while the camera rests, less than half a pixel
         // is as likely a glint that differs from phase to phase, and following it would never settle.
@@ -125,7 +143,32 @@ void main() {
     mediump float ext = .5 * max(d3.y, d3.z);
     mediump vec4 left = vec4(8);
     green = vec4(G[0].y, G[1].x, G[2].z, G[3].w);        // (0,0) (1,0) (0,1) (1,1)
+    mediump float again = 0.;
     if (known) {
+        mediump vec2 m = floor(texelFetch(u_moves, p, 0).xy * 255. + .5), held = floor(m * (1. / 81.) + .003);
+        m -= 81. * held;
+        mediump vec2 hi = floor(m * (1. / 9.) + .01);
+        mediump vec4 moving = vec4(m - 9. * hi, hi);
+        if (max(max(moving.x, moving.y), max(moving.z, moving.w)) > 4.5) {     // within the last four frames
+            mediump float d = 0., span = now;
+            again = max(held.x + 3. * held.y - 1., 0.);
+            if (pc.st.z > .5) {                          // or else a frame was dropped: as before, for a while
+                mediump vec4 was = texelFetch(u_box, p, 0);
+                span = max(now, was.y - was.x);
+                // The four pixels, and what touches them at two corners: a leg swinging by may have one cell alike by chance.
+                d = dot(abs(green - textureGather(u_four, at, 1).wzxy), vec4(.25));
+                d = max(d, .5 * (abs(dot(G[0], vec4(.25)) - textureLod(u_four, at - 1. / pc.size.xy, 0.).g) +
+                                 abs(dot(G[3], vec4(.25)) - textureLod(u_four, at + 1. / pc.size.xy, 0.).g)));
+                if (pinned < PINNED || d > UNLIKE.x * span + UNLIKE.y) again = 0.;
+                else if (d < LIKE.x * span + LIKE.y) again = min(again + 2., SUREST);
+            }
+            // Only where all around stands still, or where this says far more than any motion does: what
+            // creeps by less than half a pixel would smear at its edges.
+            if (again > SURE - .5 && (dot(best, best) < .01 || pc.st.z > .5 && d < .5 * e)) {
+                best = vec2(0); lost = 0.;
+                e = min(e, max(d - LIKE.x * span - LIKE.y, 0.));
+            }
+        }
         vec2 w = (vec2(p * 2 + 1) - move + best * pc.size.xy / pc.size.zw + moved) * .5;
         if (all(greaterThan(w, vec2(0))) && all(lessThan(w, half_size))) {
             mediump vec4 was = texelFetch(u_box, ivec2(w), 0);
@@ -138,13 +181,13 @@ void main() {
             count /= 1. + (LOSS * dot(f, 1. - f) + SPD * length(best)) * count;    // each resampling costs detail
         }
         mediump vec4 d = abs(green - texelFetch(u_green, p, 0));
-        mediump vec2 m = floor(texelFetch(u_moves, p, 0).xy * 255. + .5), hi = floor(m * (1. / 9.) + .01);
-        left = mix(max(vec4(m - 9. * hi, hi) - 1., 0.), vec4(8), greaterThanEqual(d, vec4(max(3. / 255., .25 * range))));
+        left = mix(max(moving - 1., 0.), vec4(8), greaterThanEqual(d, vec4(max(3. / 255., .25 * range))));
     }
     bool still = max(max(left.x, left.y), max(left.z, left.w)) < 1.5;
     flow = best;
     box = vec4(a.x, z.x, ext, still ? 0. : min(count + SAMPLE, COUNT) * (1. / COUNT));
-    moves = (left.xy + 9. * left.zw) * (1. / 255.);
+    mediump float three = floor(again * (1. / 3.) + .01);
+    moves = (left.xy + 9. * left.zw + 81. * vec2(again - 3. * three, three)) * (1. / 255.);
     vec2 u = gl_FragCoord.xy * h;
     base = alone || !known ? textureLod(u_l0, (gl_FragCoord.xy + j) * h, 0.).r : mid0;
     if (known && !still && !alone) {

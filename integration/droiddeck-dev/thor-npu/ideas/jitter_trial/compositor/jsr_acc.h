@@ -4,7 +4,8 @@
  * accumulated picture can be soft, and what is soft fits no motion best. It is then
  * settled against the accumulated picture, which is anti-aliased and does not
  * drift, and the frame's samples are added where its jitter put them. It needs only the frame and its label, not an unbroken phase cycle,
- * so a dropped frame costs nothing and any jitter sequence would do. Where the
+ * so a dropped frame costs nothing and any jitter sequence would do; the picture four frames
+ * back is only asked whether a thing repeats itself with the jitter (jsr_acc_half.frag). Where the
  * motion does not explain a pixel the pixel falls back to ZeroSR's spatial
  * answer for this frame alone. There is no whole-screen motion gate.
  *
@@ -36,7 +37,7 @@
 
 enum { ACC_PYR, ACC_COARSE, ACC_COST, ACC_PICK, ACC_SLOPE, ACC_SOLVE, ACC_VOTE, ACC_TALLY, ACC_PHASE, ACC_SMOOTH, ACC_HALF,
        ACC_MAIN, ACC_SHOW, ACC_MAIN_CELL, ACC_SHOW_CELL, ACC_PASSES };
-enum { ACC_LEVELS = 3 /* above the raw picture */, ACC_TAPS = 9 };
+enum { ACC_LEVELS = 3 /* above the raw picture */, ACC_TAPS = 10 };
 
 struct pc_acc { float ndc[4], size[4], jit[4], st[4], cfg[4], er[3][4]; };
 _Static_assert(sizeof(struct pc_acc) <= 128, "every device takes 128 bytes of push constants");
@@ -269,7 +270,8 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
         for (int head = 0; head < g_jsr_slots; ++head) {
             const struct jsr_img *cur = &g_jsr_hist[head];
             ACC_SET(&t->pyr0[b][head], cur);
-            ACC_SET(&t->half[b][head], &m->raw[!b], &m->lvl[0], &m->tile[!b], &m->phase[!b], cur, &m->box[b], &m->moves[b], &m->green[b], &m->base[b]);
+            ACC_SET(&t->half[b][head], &m->raw[!b], &m->lvl[0], &m->tile[!b], &m->phase[!b], cur, &m->box[b], &m->moves[b], &m->green[b], &m->base[b],
+                    &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 4)]);
             /* 2 is spare: 3 is the phase wherever jsr_acc_quad.vert draws */
             ACC_SET(&t->accumulate[b][head], cur, &m->hist[b], &m->hist[b], &m->phase[!b], &m->flow[!b], &m->box[!b], &g_res_img);
         }
@@ -377,6 +379,9 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
         }
         ACC_RUN(ACC_PHASE, t->f.phase[w], m->phase[w], t->phase[b]);
         t->c.voted = 1; t->c.turn = turn;
+        /* Is the picture four frames back of the same phase? Not across a dropped frame. */
+        const struct jsr_acc_label *now = &g_acc_label[head], *four = &g_acc_label[jsr_history_slot(g_jsr_slots, head, 4)];
+        pc.st[2] = (float)(g_jsr_slots > 4 && now->pattern == four->pattern && !((now->pid ^ four->pid) & 3));
         if (valid) ACC_RUN(ACC_SMOOTH, t->f.tile[w], m->tile[w], t->smooth[b]);
         ACC_RUN(ACC_HALF, t->f.half[w], m->flow[w], t->half[b][head]);
 #undef ACC_RUN
