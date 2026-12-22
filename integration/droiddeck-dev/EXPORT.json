@@ -1,5 +1,5 @@
 {
-  "workspace_commit": "c278bd35507a3713ba84f426bde9022fbf36d234",
+  "workspace_commit": "4137edfd6157d09fe39a38a23c16ecf236094cf0",
   "tree_last_change": "13be61a36e5cee66d585427ff5e5299b68d230c7 2026-12-21T02:34:42-05:00",
   "engine_last_change": "427a82555471b63020c2b2c050ed375079163992 2026-12-21T00:34:12-05:00",
   "engine_base_commit": "1eb4040b43118a7bfcc1c261d5da64081bed317f",
@@ -67,8 +67,8 @@
     "thor-npu/ideas/jitter_trial/compositor/jsr_acc_quad_vert.h": "1e82aa373b2adfa1a6d152c6ffce3d49e34836f52272149a1d455b2813b186e2",
     "thor-npu/ideas/jitter_trial/compositor/jsr_acc_show_cell_frag.h": "42f841f912ef76ca21e0bfc6c4411e9ddd29f1c6941a4f48f0050564822d34ca",
     "thor-npu/ideas/jitter_trial/compositor/jsr_acc_show_frag.h": "5406a3419f69ae49b27f98d87bada6d60be46a38eeaee9ee7edd7ed51c0a8bb9",
-    "thor-npu/ideas/jitter_trial/compositor/jsr_acc_slope.frag": "742a9327148d8817b9904e34c18562fe6f7498d34312a6ba72e066e7c53e88bd",
-    "thor-npu/ideas/jitter_trial/compositor/jsr_acc_slope_frag.h": "40ab3aec0addf9fcbf975e2c5e481bb7f9a706a11126feaaca95ba0292978b9b",
+    "thor-npu/ideas/jitter_trial/compositor/jsr_acc_slope.frag": "56b1909d1c82525b3d383188b339a93ade3e4b2c0da371e3016ef0351771620f",
+    "thor-npu/ideas/jitter_trial/compositor/jsr_acc_slope_frag.h": "bfa21deff2d85065cb336c74be321269af518d94a82cddb18ff19e501deea3e5",
     "thor-npu/ideas/jitter_trial/compositor/jsr_acc_smooth.frag": "bf9d1c1b08c9a637cc4b6f9836104bb3b8db69e6f818738971869ea9519602ee",
     "thor-npu/ideas/jitter_trial/compositor/jsr_acc_smooth_frag.h": "526c50ba43295db98266223189248b3bc38a1edbb641ed8aaae5c30613824a60",
     "thor-npu/ideas/jitter_trial/compositor/jsr_acc_solve.frag": "99b03d3066b66afbb8c0f78664e0965ea623c8f6afa7ea032c5ee2656e0f7184",
@@ -356,7 +356,7 @@
     "thor-npu/ideas/jitter_trial/truth/baselines.sh": "618d2e2d56e2112a4e6197cef389f1eb2f9f5dbb2f88c42739e155d49f087468",
     "thor-npu/ideas/jitter_trial/truth/build_chain.sh": "9a0503ec785dcaba47bc6f8866312ad2e88514ef7b083c28f3224d18b621d627",
     "thor-npu/ideas/jitter_trial/truth/chain.sh": "52dc88995f3ca2aee67452e3ded7f51933ba1af5da5bc9e2040a1fbce54fc16c",
-    "thor-npu/ideas/jitter_trial/truth/chain_replay.c": "d998711686ed3bff14a1b619a1d43fd672656bff1573c7c38c564bc866d46b96",
+    "thor-npu/ideas/jitter_trial/truth/chain_replay.c": "0d9b5cf2d134fe4240e4ec1a5a7b369f043c3a91cbffaa3a7fec3db3ef7711fc",
     "thor-npu/ideas/jitter_trial/truth/look.py": "4d47c00484b9595752da9d04dfd0654e509333c115fc7d247032c0791f4690a3",
     "thor-npu/ideas/jitter_trial/truth/proto.cpp": "99ffc1c888b08fe78521b90c117837daa6a57ba5d48932493b4369977faa9bea",
     "thor-npu/ideas/jitter_trial/truth/proto/accum.frag": "1243f49d6ae9d774835935231297e1e6a8a27cd7d3611f6e3f149d0f88f43890",
@@ -605,24 +605,12 @@
   ],
   "refreshed": {
     "date": "2026-12-22",
-    "from_workspace_commit": "653cfaf47ae67561a24a8c48585dffd1933a4c96",
-    "to_workspace_commit": "c278bd35507a3713ba84f426bde9022fbf36d234",
+    "from_workspace_commit": "c278bd35507a3713ba84f426bde9022fbf36d234",
+    "to_workspace_commit": "4137edfd6157d09fe39a38a23c16ecf236094cf0",
     "files_changed": [
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc.frag",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc.h",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_cell_frag.h",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_frag.h",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_half.frag",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_half_frag.h",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_phase.frag",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_phase_frag.h",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_show_cell_frag.h",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_show_frag.h",
       "thor-npu/ideas/jitter_trial/compositor/jsr_acc_slope.frag",
       "thor-npu/ideas/jitter_trial/compositor/jsr_acc_slope_frag.h",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_solve.frag",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_solve_frag.h",
-      "thor-npu/ideas/jitter_trial/compositor/jsr_acc_vote_frag.h"
+      "thor-npu/ideas/jitter_trial/truth/chain_replay.c"
     ]
   },
   "motion_new_files": [
