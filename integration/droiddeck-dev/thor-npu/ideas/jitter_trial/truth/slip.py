@@ -1,9 +1,10 @@
-"""slip.py ROOT CHAIN... : does the accumulator notice when the label slips?
+"""slip.py ROOT CHAIN... [-- STREAM...] : does the accumulator notice when the label slips?
 
 A game that hitches changes by how many frames a picture lags its label. Each stream runs
 once as it is and three times with the labels 1, 2 and 3 frames too new from frame 18 on.
 Prints how many frames each ROOT/bin/CHAIN then showed under a wrong phase (jsr_acc_phase.frag).
-The scores of score.py do not show this: their labels never slip."""
+Without STREAMs, all of them. The scores of score.py do not show this: their labels never slip.
+The first column matters as much: motion taken for a slip costs the whole picture its history."""
 import os
 import subprocess
 import sys
@@ -28,9 +29,11 @@ def run(chain, stream, slip):
 
 
 def main():
-    root, chains = Path(sys.argv[1]).resolve(), sys.argv[2:]
+    k = sys.argv.index('--') if '--' in sys.argv else len(sys.argv)
+    root, chains = Path(sys.argv[1]).resolve(), sys.argv[2:k]
     streams = sorted(p.parent for d in ('seq', 'live', 'real/seq') for p in (root / d).glob('*/labels.txt')
                      if p.parent.name != 'forest_cut' and not p.parent.name.endswith('_off'))      # nothing to find without jitter
+    streams = [root / s for s in sys.argv[k + 1:]] or streams
     jobs = [(c, s, k) for c in chains for s in streams for k in range(4)]
     with ThreadPoolExecutor(8) as pool:
         done = dict(zip(jobs, pool.map(lambda j: run(root / 'bin' / j[0], j[1], j[2]), jobs)))

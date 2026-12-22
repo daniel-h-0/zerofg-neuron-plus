@@ -847,7 +847,7 @@ static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) { return jsr_color_p
  * display buffers are busy. Save the cursors and layout flags that one
  * recording can change. Images and probe pixels stay in place. */
 /* The accumulator's cursors (jsr_acc.h). warm: the tiles hold last frame's motion. */
-struct jsr_acc_cursor { int head, bank, valid, warm, ready, voted, turn; };
+struct jsr_acc_cursor { int head, bank, valid, warm, ready, voted, turn; uint32_t tick; };
 /* What each source slot was labelled, for the accumulator's own check of it. */
 static struct jsr_acc_label { uint32_t pattern, pid; int yflip, rotation; } g_acc_label[JSR_HIST_N];
 

@@ -385,7 +385,10 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
         t->c.head = head;
         t->c.warm = valid;
         t->c.valid = 1;
+        ++t->c.tick;
     }
+    /* The rounding noise must not come back with the jitter: a still picture would keep its pattern. */
+    pc.cfg[2] = (float)(t->c.tick * 2654435769u) * 0x1p-32f;
     const int w = t->c.bank;
     const VkPipelineLayout pl = cells ? g_acc_prog.cell_pl : g_acc_prog.pl;
     const VkDescriptorSet ds[2] = {t->accumulate[!w][head], cells};
