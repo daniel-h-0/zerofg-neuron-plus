@@ -20,7 +20,7 @@ layout(push_constant) uniform PC {
     vec4 cfg;   // x: mode (2 split, 3 state map)
 } pc;
 layout(set = 0, binding = 0) uniform mediump sampler2D u_cur;
-layout(set = 0, binding = 1) uniform mediump sampler2D u_hist;
+layout(set = 0, binding = 1) uniform sampler2D u_hist;
 layout(set = 0, binding = 4) uniform sampler2D u_flow;          // these two at half size: jsr_acc_half.frag
 layout(set = 0, binding = 5) uniform mediump sampler2D u_box;
 layout(set = 0, binding = 6) uniform mediump sampler2D u_res;
@@ -35,6 +35,7 @@ const float W0 = .5;      // weight of a frame while its spatial answer stands i
 const float NMAX = 16.;   // samples the history may stand for
 const float SAMPLE = .73; // jsr_acc_half.frag
 const float NONE = SAMPLE + .032;     // no history: this frame alone, and half a step of the eight bits it comes in
+const float ZERO = 128. / 255.;       // what the eight bits hold for none, exactly: a grey stays one
 const float CALM = .15;   // share of a plain average: without it a still picture grows sharper than the scene for ever
 #ifdef JSR_HTP_CELLS
 layout(set = 1, binding = 0) uniform mediump samplerBuffer u_cells;
@@ -62,9 +63,10 @@ void main() {
     mediump vec3 c = texture(u_cur, us).rgb;
     mediump float g1 = texture(u_cur, us - vec2(kc.x, 0)).g, g2 = texture(u_cur, us + vec2(kc.x, 0)).g;
     mediump float g3 = texture(u_cur, us - vec2(0, kc.y)).g, g4 = texture(u_cur, us + vec2(0, kc.y)).g;
-    mediump vec4 M4 = texture(u_hist, uh);
-    mediump float M = M4.x, was = (M4.w - 128. / 255.) * SPAN;
-    mediump vec2 tint = M4.yz;
+    vec4 M4 = texture(u_hist, uh);
+    float M = M4.x;
+    mediump float was = (M4.w - ZERO) * SPAN;
+    mediump vec2 tint = M4.yz - ZERO;
 #ifdef JSR_HTP_CELLS
     mediump float res = texelFetch(u_cells, int(cell_index(clamp(ivec2((s + .5) * (pc.size.zw * kc)), ivec2(0), ivec2(pc.size.zw) - 1)))).r;
 #else
@@ -75,7 +77,7 @@ void main() {
     // ZeroSR's spatial answer: that, within the range of what it was made from, and what the
     // network adds to it, which is no help where a pixel stands alone.
     mediump float half_rb = .25 * (c.r + c.b), half_g = .5 * c.g;
-    mediump vec3 now = vec3(half_g + half_rb, .5 * (c.r - c.b) + .5, half_g - half_rb + .5);
+    mediump vec3 now = vec3(half_g + half_rb, .5 * (c.r - c.b), half_g - half_rb);
     mediump vec2 bend = c.g - .5 * vec2(g1 + g2, g3 + g4);
     mediump float x = now.x + clamp(dot(qs, bend), min(min(min(g1, g2), min(g3, g4)) - c.g, 0.), max(max(max(g1, g2), max(g3, g4)) - c.g, 0.));
     x += (res * pc.st.y + pc.st.z) * clamp(1.4 - 16. * min(abs(bend.x), abs(bend.y)), .05, 1.);
@@ -84,25 +86,29 @@ void main() {
     // samples around s. What the history says of those, each at its own place, is its value less
     // its bend times their spread. Only the difference is news: a still picture that agrees with
     // every phase stays as it is, and an edge does not lean towards the nearest sample.
-    mediump float H = M + (qh.x + qh.y) * was;
-    mediump vec3 old = vec3(clamp(H, B.x, B.y), clamp(tint, now.yz - B.z, now.yz + B.z));
-    mediump float cnt = max(B.w * NMAX - NONE, 0.) * clamp(1.1 - 5.5 * abs(H - old.x) - 3.85 * (abs(tint.x - old.y) + abs(tint.y - old.z)), 0., 1.);
+    float H = M + (qh.x + qh.y) * was, old = clamp(H, B.x, B.y);
+    mediump vec2 hue = clamp(tint, now.yz - B.z, now.yz + B.z);
+    mediump float cnt = max(B.w * NMAX - NONE, 0.) * clamp(1.1 - 5.5 * abs(H - old) - 3.85 * (abs(tint.x - hue.x) + abs(tint.y - hue.y)), 0., 1.);
     mediump float t = min(cnt * (1. / 3.), 1.), w = mix(W0, 1. - 1.26 * dot(near, near), t), n = min(cnt + w, NMAX);
     mediump vec2 zoom = pc.size.zw * kc;
-    now.x = mix(x, now.x + (1. - CALM) * (old.x - M + zoom.x * zoom.y * (qs.x + qs.y) * was), t);
-    mediump vec3 scene = mix(old, now, w / n), shown = scene;
+    now.x = mix(x, now.x + (1. - CALM) * (old - M + zoom.x * zoom.y * (qs.x + qs.y) * was), t);
+    mediump float part = w / n;
+    float luma = old + (now.x - old) * part;
+    hue += (now.yz - hue) * part;
+    mediump vec3 shown = vec3(luma, hue);
     // Shown: that, with the softness of its resampling taken back as far as the samples behind
     // it carry detail, within the range.
-    shown.x += clamp(pc.st.w * 2. * was * clamp(.4 * n - .2, 0., 1.), min(B.x - scene.x, 0.), max(B.y - scene.x, 0.));
-    mediump float g = shown.x - shown.z + .5;
-    shown = vec3(g + shown.y - .5, shown.x + shown.z - .5, g - shown.y + .5);
+    shown.x += clamp(pc.st.w * 2. * was * clamp(.4 * n - .2, 0., 1.), min(B.x - shown.x, 0.), max(B.y - shown.x, 0.));
+    mediump float rb = shown.x - shown.z;
+    shown = vec3(rb + shown.y, shown.x + shown.z, rb - shown.y);
 #ifdef JSR_SHOW
     if (pc.cfg.x > 2.5) shown = mix(shown, mix(vec3(1, .2, .15), vec3(.15, 1, .35), clamp(n / 8., 0., 1.)), .45);
     else if (abs(uv.x - .5) * pc.size.z < 1.2) shown = vec3(.15, .95, .45);
 #endif
     col = vec4(shown, 1);
-    // Eight bits would hold on to what is up to eight steps off. A step's worth of noise lets it
-    // go, and is none where nothing changes.
-    mediump float dust = (fract(noise) - .5) * (1. / 255.);
-    keep = vec4(scene, mix(was, GAIN * .5 * (bend.x + bend.y) / (zoom.x * zoom.y), w / n) / SPAN + 128. / 255.) + dust;
+    // Eight bits would hold on to what is up to eight steps off. A step's worth of noise lets it go.
+    // The rounding is done here, in full precision: what a GPU makes of a number by itself may be a
+    // sixteenth of a step low, and a still picture adds that up more than twenty times over.
+    vec4 next = vec4(luma, hue + ZERO, mix(was, GAIN * .5 * (bend.x + bend.y) / (zoom.x * zoom.y), part) / SPAN + ZERO);
+    keep = floor(next * 255. + fract(noise)) * (1. / 255.);
 }

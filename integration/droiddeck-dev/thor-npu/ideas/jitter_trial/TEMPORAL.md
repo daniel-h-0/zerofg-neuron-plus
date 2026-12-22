@@ -5,7 +5,7 @@ This page explains the temporal part, the **accumulator**: how it combines many 
 finer picture, what it does when that goes wrong, and which other ways were tried.
 
 It describes the code in [`compositor/`](compositor/jsr_acc.h) as of 22 December 2026 (`tsr=1`, the default).
-No release contains it yet. For settings see [the overview](README.md#settings), for the measurements
+Zero 05 is the first release with it. For settings see [the overview](README.md#settings), for the measurements
 [the bench](truth/README.md), and for words you don't know the [glossary](#glossary).
 
 - [The idea in one minute](#the-idea-in-one-minute)
@@ -152,11 +152,15 @@ four frames. A cell in which nothing has changed for about seven is shown just a
 
 ### A still camera
 
-Two things only show after some seconds of standing still.
+Three things only show after a second or more of standing still. They have one cause: at rest a pixel is read and written again some twenty times
+before a sample has faded, so whatever is a little off each time adds up.
 
 - Correcting the history only at the samples makes it a little sharper each time, without end. After ten seconds the finest texture stood 1.5 times as strong as it should, seen as a mesh. A 15 %
   share of a plain average (`CALM`) ends that.
 - The history has eight bits, so it is rounded with noise. When the noise repeated with the jitter, it left a faint lattice. It now differs in every frame.
+- **Colour.** The history is kept as luma and two colour differences. All three sank a little in every frame, because the GPU's own conversion to eight bits lands about
+  a sixteenth of a step low, and because the noise always ran through its range the same way. Less of all three is less green and more blue: Skyrim turned bluer when the
+  camera stopped and greener when it moved. The shader now rounds by itself, the noise turns round every 21 frames, and "no colour" is a number the eight bits can hold.
 
 ### Games with their own TAA
 
@@ -196,7 +200,7 @@ error is lower. "Spatial only" is with the jitter off, as one would then play.
 
 ![Bar chart of the GPU time by step in microseconds: pyramid 154, search 160, fit 99, phase 37, smooth 20, half size 242, accumulate 402.](figures/cost.svg)
 
-About **1.1 ms** of GPU time a frame on the Thor at 615 MHz. Without the temporal part it is 0.34 ms. The first version of the accumulator took
+About **1.1 ms** of GPU time a frame on the Thor at 615 MHz. The colour fix of 2026-12-22 added .02 ms, not in the chart. Without the temporal part it is 0.34 ms. The first version of the accumulator took
 4.1 ms, at a higher clock. What made the difference on this GPU is in
 [Timing on the Thor](truth/README.md#timing-on-the-thor). In short: reads cost and arithmetic hardly does, so everything
 that can be decided for 2 × 2 source pixels at once is decided there.

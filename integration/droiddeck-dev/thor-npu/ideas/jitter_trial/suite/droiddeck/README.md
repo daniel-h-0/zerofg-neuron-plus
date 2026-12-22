@@ -4,13 +4,12 @@ Choose one private Android host. Both use the same **Zero Lab** controls.
 
 | Host | Start here |
 |---|---|
-| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is the latest private pre-release ([Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remains archived). |
-| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) as `Zero-Lab-02-8283f43.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`8283f43`). Keeps the existing library. |
+| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) is the latest private pre-release ([Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remain archived). |
+| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) as `Zero-Lab-02-0525a46.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`0525a46`). Keeps the existing library. |
 
-**Released and current source differ (2026-12-22).** Zero 04 and its Lab ZIP are built for
-`8283f43` and use the older temporal resolve (TSR). A build from this source targets `0525a46`,
-replaces the four-phase resolve and TSR with one
-[jitter-aware accumulator](../../truth/README.md) and is not released.
+Zero 05 replaces the four-phase resolve and TSR of the earlier releases with one
+[jitter-aware accumulator](../../TEMPORAL.md) and is built for `0525a46`. Zero 04 and its
+Lab ZIP are built for `8283f43`. For DroidDeck at that version, Zero 04 stays the one to use.
 
 Use the [gameplay comparison](TESTING.md) to evaluate image quality and
 frame delivery. For menu changes, use the [frontend rebuild guide](frontend/frontend.md)
@@ -94,7 +93,7 @@ supported ratios it extracts Lite features at the original size and
 the GPU reconstructs the output. GPU Grid offers both Lite and Full.
 
 Neuron+ takes 1280×720 or 1920×1080 RGBA8 directly. For other output
-sizes Zero 04 defaults to **Real frames only**. If the generator cannot
+sizes Zero defaults to **Real frames only**. If the generator cannot
 use that size, a supported NPU scaler can still correct real frames.
 For example, at 1536×864 → 2048×1152 the scaler uses the original input
 and the generator needs fitting. To enable it, choose
@@ -145,7 +144,7 @@ on each write. The copied report shows saved choices.
 |---|---|
 | Paired NPU with jitter | **Max wait for compositor submission** sets `queue_us`. The value is a ceiling. |
 | Grid Lite with jitter, ZeroFG GPU or Neuron+ and exactly 60 fps | `queue_us=25000` and `queue_next=2` move the previous receipt check and cap to the next present. |
-| Zero 04 Grid Lite, RGSS 4, phase delay 0, Neuron+ ×3, 40 fps | **Frame pacing at 40 fps (experimental)** offers Off (default), Fixed and Adaptive. Both enabled modes request a post-present receipt with a 25 ms deadline including present time. |
+| Grid Lite, RGSS 4, phase delay 0, Neuron+ ×3, 40 fps | **Frame pacing at 40 fps (experimental)** offers Off (default), Fixed and Adaptive. Both enabled modes request a post-present receipt with a 25 ms deadline including present time. |
 
 On entering the 60 fps policy, the layer spaces four publications 25 ms
 apart to clear the backlog. Measurements used RGSS 4 and ×2. The same
@@ -188,9 +187,9 @@ The compositor and worker executables run under the app UID. They use
 private socket pairs. Closing a client ends its worker. Neither host
 activates the DSP or launches a root shell during gameplay.
 
-- The [GPU check](gpu/README.md) and [NPU checks](phone/README.md#zero-04-independent-checks)
+- The [GPU check](gpu/README.md) and [NPU checks](phone/README.md#individual-checks)
   use synthetic patterns. The private NPU probe takes `720 3 2 6 70`
-  for the pair. Zero 04 also accepts `--sr`, `--features`, `--neuron 720` and
+  for the pair. Zero 04 and newer also accept `--sr`, `--features`, `--neuron 720` and
   `--neuron 1080`. Each check stages only the requested worker assets.
   Its children exit if the probe dies. The app removes the temporary
   report after parsing and keeps a bounded verdict in memory.
@@ -217,9 +216,9 @@ activates the DSP or launches a root shell during gameplay.
 
 ## Private build inputs
 
-This source builds for DroidDeck 0.8.0085 at `0525a46` and still calls the app
-Zero 04. Tell it from the release by the commit in its report ID. To rebuild the
-released `8283f43` app, use the release's source ZIP. Keep SDK
+This source builds Zero 05 for DroidDeck 0.8.0085 at `0525a46`. The report ID in the
+app's footer tells two builds of the same version apart. To rebuild a release, use
+its own source ZIP. Keep SDK
 files, keys and binaries outside version control. Use disposable Linux
 directories. Export the named paths as absolute paths and run commands
 from this directory.
@@ -265,7 +264,7 @@ directory, export the paired frontend and run the Kotlin host tests.
 
 ```sh
 python3 -B export_frontend.py --output "$FRONTEND" --dd-source "$DD_REPO" \
-  --apk "$B/DroidDeck-Zero-04-arm64.apk"
+  --apk "$B/DroidDeck-Zero-05-arm64.apk"
 bash phone/test_phone.sh
 ```
 

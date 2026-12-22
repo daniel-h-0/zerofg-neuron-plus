@@ -135,7 +135,7 @@ VkCommandBuffer vkp_pass_fold(VkCommandBuffer cmd) {
 static void settings(const char *grid, const char *extra) {
     FILE *file = fopen(JSR_CONF_PATH, "w");
     assert(file);
-    fprintf(file, "enable=1\ngrid=%s\nshm=ledger.bin\nauto_skip_taa=0\n%s\n", grid, extra);
+    fprintf(file, "enable=1\ngrid=%s\nshm=ledger.bin\nauto_skip_taa=0\ntemporal_detail=0\n%s\n", grid, extra);
     assert(!fclose(file));
     g_jsr_last_poll_ns = 0;
     g_jsr_conf_size = -1;
@@ -709,6 +709,12 @@ static void run(int grid_supported) {
     draw(128,80,192,120,75,0);
     assert(g_jsr_head==head && g_jsr_history.count==8 && g_detail_pipe==detail);
     assert(jsr_resolve_pipeline(1)==g_jsr_pipe);
+    /* On by default, and never in the accumulator's way. */
+    settings("off","temporal_detail=1\ntsr=0");
+    assert(jsr_detail());
+    settings("off","temporal_detail=1\ntsr=1");
+    assert(jsr_detail()==(g_acc_prog.state<0));
+    settings("off","temporal_detail=0");
     phase(12);
     draw(128,80,192,120,75,0);
     assert(g_jsr_history.count==1);
