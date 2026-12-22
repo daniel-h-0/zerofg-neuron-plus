@@ -93,8 +93,8 @@ Averages hid all four: over the whole picture the accumulator was better than th
 their own, which is close to that of a slip by one frame. Between cloud layers they are most of the picture and outvoted the jet: a new
 false correction in every frame, for seconds. A tile that moves just as something without jitter would now says nothing. In turbulence hardly
 any tile agrees with anything, and chance decides; so more evidence is asked for where agreement is rare, and just after a
-correction. On sixteen recordings the frames under a wrong phase went from 72 to 4 with the label right, from 89 to 40 with it one
-frame off and from 139 to 103 with it two off. `smear.py` cannot show this: `real.py` moves the whole picture back by its jitter, so what had
+correction. On sixteen recordings the frames under a wrong phase went from 79, before the changes for this game, to 4 with the label
+right, from 96 to 40 with it one frame off and from 108 to 103 with it two off. `smear.py` cannot show this: `real.py` moves the whole picture back by its jitter, so what had
 none wobbles in the answer. Do not use it on recordings that are mostly cloud or HUD.
 
 **A lattice in still pictures (Skyrim, 2026-12-22).** The history has eight bits and is rounded with noise. The noise came back
@@ -126,7 +126,7 @@ ZeroSR costs the GPU there, but for the read of the network's answer. 720p to 10
 | Accumulator, first version | 4.11 ms at 692 MHz |
 | Accumulator at the end of 2026-12-21 | 1.05 ms at 615 MHz |
 
-Over 24 frames of Ace Combat 7: 0.94 ms before the changes made for it, 1.01 ms with them, most of it the second search.
+Over 24 frames of Ace Combat 7: 0.93 ms before the changes made for it, 1.01 ms with all of them, most of it the second search.
 
 The 1.05 ms are: pyramid .19, motion .20, phase .03, per 2 x 2 source pixels .20, output size .42.
 
