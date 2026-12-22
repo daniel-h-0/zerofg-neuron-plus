@@ -46,7 +46,12 @@ const float SPD = .1;     // forgetting per output pixel moved
 const float SAMPLE = .73; // what a frame adds, on the mean over the output pixels
 const float HOLD = .65, HOLD_CALM = .8;   // of what the range was, how much is still held a frame later: in motion, and
 const float WIDER = .1;   // where all around is calm; there the range is wider by this, too, for steadiness is worth more
-const float FIT = .12;    // misfit, relative to the local range, at which trust ends
+// The misfit at which trust begins to end and has ended. At rest it is held against the range of
+// the last frames: leaves that glitter from phase to phase are to be averaged. While the camera
+// travels, or what is around moves, it is held against this frame's own range, and less will do:
+// a crown put down a little off its place every time is a smear, and dark woods in the haze have
+// so little contrast that nothing else would tell.
+const vec2 FIT = vec2(.06, .24), FIT_FAST = vec2(.05, .15);
 const float ASK = 1.;     // output pixels squared by which a tile's motion differs enough to be asked for
 vec2 half_size, uv, uw;
 mediump float mid, wide;
@@ -64,7 +69,7 @@ void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     mediump float mid0 = textureLod(u_l0, gl_FragCoord.xy / half_size, 0.).r;
     vec2 j = move * half_size / pc.size.xy, best = vec2(0), h = 1. / half_size;
-    mediump float e = 0., count = 0., calm = 0., lost = 0.;
+    mediump float e = 0., count = 0., calm = 0., lost = 0., fast = 0.;
     bool known = pc.st.x > .5;
     vec2 state = texelFetch(u_phase, ivec2(5, 0), 0).yz;      // in doubt about the phase; tiles that stand still
     bool alone = state.x > .5;
@@ -78,9 +83,12 @@ void main() {
         cur = vec4(textureLod(u_l0, uv - h, 0.).r, textureLod(u_l0, uv + vec2(h.x, -h.y), 0.).r, textureLod(u_l0, uv + vec2(-h.x, h.y), 0.).r, textureLod(u_l0, uv + h, 0.).r);
         uw = (vec2(p >> 1) + .5) * 2. * h;
         wide = textureLod(u_l1, uw, 0.).r;
-        uv -= j * h; uw -= j * h;
+        uv -= j * h; uw -= (move - moved) / pc.size.xy;            // u_l1 has the last frame as it came
         best = vec2(dot(X, k), dot(Y, k));
-        lost = textureLod(u_tile, (t + .5) / nt, 0.).z;            // jsr_acc_smooth.frag
+        vec2 around = textureLod(u_tile, (t + .5) / nt, 0.).zw;    // jsr_acc_smooth.frag
+        lost = around.x;
+        mediump float rest = smoothstep(.4, .6, state.y);
+        fast = max(around.y, 1. - rest);
         vec4 speed = X * X + Y * Y;
         calm = clamp(1.2 - max(max(speed.x, speed.y), max(speed.z, speed.w)), 0., 1.);
         vec4 far = (X - best.x) * (X - best.x) + (Y - best.y) * (Y - best.y);
@@ -91,6 +99,9 @@ void main() {
         mediump float sure = 1. - smoothstep(.5, .75, state.y) * max(1. - 4. * dot(best, best), 0.);
         e = misfit(best) * (1. - .15 * sure) - .002 * sure;
         if (a < e) { e = a; best = vec2(0); }
+        // Nor is it hurried: a wire whose tile lost its way for a frame would flicker.
+        rest *= max(1. - 4. * dot(best, best), 0.);
+        fast *= 1. - rest; lost *= 1. - rest;
     }
 
     // The 4 x 4 pixels around: green by gathers, which hold (0,1) (1,1) (1,0) (0,0), and red and
@@ -108,7 +119,7 @@ void main() {
         z = max(z, vec3(hi + rb, o, hi - rb + .5));
     }
     mediump vec3 d3 = z - a;
-    mediump float hold = mix(HOLD, HOLD_CALM, calm);
+    mediump float hold = mix(HOLD, HOLD_CALM, calm), now = d3.x;
     a.x -= WIDER * calm * d3.x; z.x += WIDER * calm * d3.x;
     mediump float range = max(d3.x, max(d3.y, d3.z));
     mediump float ext = .5 * max(d3.y, d3.z);
@@ -121,7 +132,8 @@ void main() {
             a.x = min(a.x, mix(a.x, was.x, hold));
             z.x = max(z.x, mix(z.x, was.y, hold));
             ext = max(ext, was.z * hold);
-            count = (1. - lost) * max(was.w * COUNT, SAMPLE) * (1. - smoothstep(FIT * .5, FIT * 2., e / (z.x - a.x + .03)));
+            mediump vec2 fit = mix(FIT, FIT_FAST, fast);
+            count = (1. - lost) * max(was.w * COUNT, SAMPLE) * (1. - smoothstep(fit.x, fit.y, e / mix(z.x - a.x + .03, now + .008, fast)));
             vec2 f = fract(best);                                                  // the same for every pixel of the cell
             count /= 1. + (LOSS * dot(f, 1. - f) + SPD * length(best)) * count;    // each resampling costs detail
         }
@@ -134,7 +146,7 @@ void main() {
     box = vec4(a.x, z.x, ext, still ? 0. : min(count + SAMPLE, COUNT) * (1. / COUNT));
     moves = (left.xy + 9. * left.zw) * (1. / 255.);
     vec2 u = gl_FragCoord.xy * h;
-    base = alone ? textureLod(u_l0, (gl_FragCoord.xy + j) * h, 0.).r : mid0;
+    base = alone || !known ? textureLod(u_l0, (gl_FragCoord.xy + j) * h, 0.).r : mid0;
     if (known && !still && !alone) {
         vec2 x = u + best / pc.size.zw, f = fract(x * half_size - .5); f -= f * f;
         mediump float B = textureLod(u_base, x, 0.).r, D = mid0 - textureLod(u_base, uv + best / pc.size.zw, 0.).r;

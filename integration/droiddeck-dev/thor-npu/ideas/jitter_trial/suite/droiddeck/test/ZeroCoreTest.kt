@@ -1040,7 +1040,7 @@ private fun reasonTest() {
     fun sr(flags: Int, locked: Int) =
         checkNotNull(ZeroLive.upscale("S3 6900 1280 720 1920 1080 1 $flags 30 30 $locked 0 0 0 0", 7000))
     val head = listOf("Grid Lite · 1280×720 → 1920×1080", "Correction applied on 30/30 frames")
-    val history = "Four-step jitter history on 0/30 frames"
+    val history = "Jitter history on 0/30 frames"
     val refusedLine = "Jitter is off: this game's graphics setup does not allow it (reason 2)."
     val none = ZeroLive.Hold(0, 0, 0, false, 6900)
     check(!ZeroLive(state = off, hold = none).hasFrames)
@@ -1152,7 +1152,7 @@ private fun reasonTest() {
 
     // Without the two new records the lines are the former ones.
     check(ZeroSummary.lines(ZeroLive(busy, sr(7, 30))) == head +
-        "Four-step jitter history on 30/30 frames" + "Vulkan layer · 1280×720 · jitter on 100 draws")
+        "Jitter history on 30/30 frames" + "Vulkan layer · 1280×720 · jitter on 100 draws")
     check(ZeroSummary.lines(ZeroLive(busy, sr(7, 0))) == head + history + "Vulkan layer · 1280×720 · jitter on 100 draws")
 
     // The process ids select and are gone: neither the readings nor the report carries one.

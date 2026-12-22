@@ -2,10 +2,12 @@
 #extension GL_EXT_control_flow_attributes : require
 
 // Accumulator 2/8. Per tile of 16 x 16 source pixels: a full search over the
-// neighbourhood at 1/16, then one ring at 1/8 and one at 1/4. Every move is a whole
-// number of texels of its level, so the texels are gathered once and compared in
-// registers: there are few tiles, and what takes time is waiting for reads.
-// Out: motion in texels of level 0, previous minus current; its misfit.
+// neighbourhood at 1/16, then one ring at 1/8 and one at 1/4. And a second one that starts at
+// 1/8 with half the reach: leaves and tree tops from above have no contrast left at 1/16.
+// jsr_acc_pick.frag decides between them. Every move is a whole number of texels of its
+// level, so the texels are gathered once and compared in registers: there are few tiles, and
+// what takes time is waiting for reads.
+// Out: both answers in texels of level 0, previous minus current.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
@@ -49,6 +51,27 @@ void ring(mediump sampler2D t, float s, inout vec2 best, out float e) {
     }
     best = vec2(c + move) * s;
 }
+// All moves of up to four texels at 1/8, by the 4 x 4 around the tile's middle.
+vec2 fine_search() {
+    ivec2 b = ivec2(round(gl_FragCoord.xy * 2.));
+    mediump float cur[16], W[144];
+    vec2 z = 1. / vec2(textureSize(u_l2, 0)), best = vec2(0);
+    [[unroll]] for (int i = 0; i < 4; i++) {
+        mediump vec4 g = textureGather(u_l2, vec2(b + ivec2(i & 1, i >> 1) * 2 - 1) * z, 0);
+        int k = (i >> 1) * 8 + (i & 1) * 2; cur[k] = g.w; cur[k + 1] = g.z; cur[k + 4] = g.x; cur[k + 5] = g.y;
+    }
+    WINDOW(W, u_l2, b, 6, 6)
+    float e = 1e9;
+    [[unroll]] for (int y = 0; y < 9; y++) [[unroll]] for (int x = 0; x < 9; x++) {
+        mediump float v[16], m = 0., a = 0.;
+        [[unroll]] for (int i = 0; i < 16; i++) { v[i] = cur[i] - W[(y + i / 4) * 12 + x + i % 4]; m += v[i]; }
+        m *= MEAN / 16.;
+        [[unroll]] for (int i = 0; i < 16; i++) a += abs(v[i] - m);
+        a *= 1. / 16.;
+        if (a < e) { e = a; best = vec2(x - 4, y - 4) * 4.; }
+    }
+    return best;
+}
 void main() {
     ivec2 t = ivec2(gl_FragCoord.xy), n = textureSize(u_l3, 0) - 1;
     vec2 half_size = ceil(pc.size.xy * .5), best = vec2(0);
@@ -77,5 +100,7 @@ void main() {
     }
     ring(u_l2, 4., best, e);
     ring(u_l1, 2., best, e);
-    o = vec4(best, e, 0);
+    vec2 near = fine_search();
+    ring(u_l1, 2., near, e);
+    o = vec4(best, near);
 }

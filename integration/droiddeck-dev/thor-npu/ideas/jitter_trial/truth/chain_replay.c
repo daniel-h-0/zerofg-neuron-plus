@@ -101,6 +101,7 @@ static float half(uint16_t v) { const int e = v >> 10 & 31, m = v & 1023; const 
 int main(int argc, char **argv) {
     NEED(argc >= 4);
     int w = 1280, h = 720, ow = 1920, oh = 1080, pattern = 1, drop = 0, ms = 33, loops = 0, lead = 0, slip = 0, then = 0;
+    FILE *fstate = NULL;   /* state=FILE: what the accumulator believes: per frame the tiles' motion as smoothed, searched, picked and solved, then per 2 x 2 source pixels its motion, box and accumulated luma */
     FILE *fi = fopen(argv[1], "rb"), *fl = fopen(argv[2], "r"), *fo = fopen(argv[3], "wb"), *fc = fopen(JSR_CONF_PATH, "w"); NEED(fi && fl && fo && fc);
     fputs("enable=1\nmode=1\ntemporal=1\ngrid=lite\ngrid_strength=1.0\nshm=ledger.bin\n", fc);
     for (int i = 4; i < argc; i++) {
@@ -108,6 +109,7 @@ int main(int argc, char **argv) {
             sscanf(argv[i], "drop=%d", &drop) == 1 || sscanf(argv[i], "ms=%d", &ms) == 1 ||
             sscanf(argv[i], "loops=%d", &loops) == 1 || sscanf(argv[i], "lead=%d", &lead) == 1 || sscanf(argv[i], "slip=%d:%d", &slip, &then) == 2 || sscanf(argv[i], "passes=%d", &passes) == 1) continue;
         if (!strcmp(argv[i], "log=1")) { quiet = 0; continue; }
+        if (!strncmp(argv[i], "state=", 6)) { NEED(fstate = fopen(argv[i] + 6, "wb")); continue; }
         fprintf(fc, "%s\n", argv[i]);
     }
     fclose(fc); start(); end_pass = g_vk.CmdEndRenderPass; g_vk.CmdEndRenderPass = timed_end; g_jsr_last_poll_ns = 0; g_jsr_conf_size = -1; vkp_effects_sync();
@@ -115,6 +117,8 @@ int main(int argc, char **argv) {
     uint8_t *up = host_buffer(in, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &ub, &um), *down = host_buffer(out, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &rb, &rm);
     struct jsr_img scene; NEED(jsr_img_create(&scene, w, h, FX_FORMAT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) == 0);
     VkBuffer vb; VkDeviceMemory vm; uint16_t *vote = (uint16_t *)host_buffer(16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &vb, &vm);
+    const int hw = (w + 1) / 2, hh = (h + 1) / 2, tw = (hw + 7) / 8, th = (hh + 7) / 8; const size_t tl = (size_t)tw * th * 8, at[8] = {0, tl, 2 * tl, 3 * tl, 4 * tl, 4 * tl + (size_t)hw * hh * 4, 4 * tl + (size_t)hw * hh * 8, 4 * tl + (size_t)hw * hh * 10};
+    VkBuffer sb; VkDeviceMemory sm; uint8_t *believe = host_buffer(at[7], VK_BUFFER_USAGE_TRANSFER_DST_BIT, &sb, &sm);
     static struct jitter_shm_state s; int f, pid; float jx, jy; double sum = 0; int cnt = 0, n = 0;
     while (fscanf(fl, "%d %d %f %f", &f, &pid, &jx, &jy) == 4 && fread(up, 1, in, fi) == in) {
         sim_ns += (uint64_t)ms * 1000000;
@@ -143,6 +147,15 @@ int main(int argc, char **argv) {
             vkCmdCopyImageToBuffer(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vb, 1, &v);
             barrier(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
         }
+        if (voted && fstate) {
+            const VkImage im[7] = {g_acc.i.tile[g_acc.c.bank].img, g_acc.i.coarse.img, g_acc.i.pick.img, g_acc.i.fine.img, g_acc.i.flow[g_acc.c.bank].img, g_acc.i.box[g_acc.c.bank].img, g_acc.i.base[g_acc.c.bank].img};
+            for (int k = 0; k < 7; k++) {
+                VkBufferImageCopy v = {.bufferOffset = at[k], .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {k > 3 ? hw : tw, k > 3 ? hh : th, 1}};
+                barrier(cmdb, im[k], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+                vkCmdCopyImageToBuffer(cmdb, im[k], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sb, 1, &v);
+                barrier(cmdb, im[k], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+            }
+        }
         VkMemoryBarrier mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT};
         vkCmdPipelineBarrier(cmdb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, NULL, 0, NULL); OK(vkEndCommandBuffer(cmdb));
         VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmdb}; OK(vkResetFences(g_dev, 1, &fence)); OK(vkQueueSubmit(queue, 1, &si, fence)); vkp_effects_input_submitted(cmdb); // without this the hook takes the recording for a discarded one and never locks
@@ -154,6 +167,7 @@ int main(int argc, char **argv) {
             for (int p = 0; p < pass_n; p++) if (pass_cnt[p] < 512) pass_us[p][pass_cnt[p]++] = (t[2 + p] - (p ? t[1 + p] : t[0])) * tick / 1000;
         }
         double us = (t[1] - t[0]) * tick / 1000; if (f >= 8) { sum += us; cnt++; }
+        if (fstate) fwrite(believe, 1, at[7], fstate);
         fwrite(down, 1, out, fo); printf("%d %d %d %llu %.0f", f, pid, g_verify.verdict, (unsigned long long)g_jsr_frames_locked, us);
         if (voted) printf(" %d %.0f %.2f", g_acc_label[g_acc.c.head].rotation, half(vote[2]), half(vote[3]));
         putchar('\n');

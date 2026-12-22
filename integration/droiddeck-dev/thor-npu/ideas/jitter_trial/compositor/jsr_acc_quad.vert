@@ -19,6 +19,6 @@ void main() {
     move = pc.jit.xy - texelFetch(u_phase, ivec2(0), 0).xy;
     moved = pc.jit.zw - texelFetch(u_phase, ivec2(1, 0), 0).xy;
     src = uv * pc.size.xy - .5;
-    noise = dot(uv * pc.size.zw, vec2(.7548776662, .5698402910)) + dot(pc.jit.xy, vec2(37.3, 61.7)) + 100.;
+    noise = dot(uv * pc.size.zw, vec2(.7548776662, .5698402910)) + pc.cfg.z;
     gl_Position = vec4(mix(pc.ndc.xy, pc.ndc.zw, uv), 0, 1);
 }

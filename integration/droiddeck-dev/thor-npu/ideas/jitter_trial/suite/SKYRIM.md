@@ -19,8 +19,8 @@ on this device. They do not measure scanout, latency or image quality.
 per original. Game/s counts game publications. Groups/s counts the
 compositor's recorded frame groups. Slots/s adds their extra frame slots.
 Grid and Lock report the percentages of SR frames with Grid correction
-and four-step history, respectively. The Checks counter still says
-four-step, see [its current meaning](droiddeck/README.md). The counters run independently.
+and four-step history, respectively. The Checks counter said
+four-step then, see [its current meaning](droiddeck/README.md). The counters run independently.
 See [method and evidence](#method-and-evidence) for limitations.
 
 ## 30 fps
