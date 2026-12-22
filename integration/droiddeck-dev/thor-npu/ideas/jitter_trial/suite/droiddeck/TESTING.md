@@ -55,7 +55,7 @@ at exactly a 60 fps cap has its own [pacing policy](README.md#frame-pacing).
    small text and the HUD. Avoid changing settings or opening menus.
 3. Repeat with B in the same scene. Reopen **Checks** to compare **Latest**
    and **Previous**. Look for flicker, doubled edges or slower response.
-   Check correction coverage, **Four-step jitter history** and generated frames.
+   Check correction coverage, **Jitter history** and generated frames.
    Counters cover different intervals and stop before display scanout.
 4. Use **Copy test report**. Add the game, input and output dimensions,
    refresh rate, both driver versions and one observation. If the game
