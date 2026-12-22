@@ -70,7 +70,7 @@ not been run on SM8850.
 [`zfn_open`](../../bench/resident/present/link/inline.cpp) returns
 `ZFN_INVALID` for any other [geometry](../../bench/resident/planes.hpp).
 
-In the Zero 04 candidate, **Frames → Other output sizes → Fit to NPU**
+In Zero 04, **Frames → Other output sizes → Fit to NPU**
 pads or scales a copy for the worker and maps the result back. The NPU
 generates the frames. **Real frames only** is the default at unsupported
 sizes. The [continuous scaler](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#render-size-and-neuron-fitting)
@@ -318,15 +318,17 @@ project's own source in both repositories.
 
 ### Other sizes
 
-The owner chose a fit stage on the GPU, in the host integration beside `libzfn`. Answer 2 above still
-describes the code in this repository.
+The owner chose a fit stage on the GPU, in the host integration beside `libzfn`. Answer 2 above
+describes how it is used.
 
 - The stage fits the game's frame into the 720 or the 1080 canvas before the worker sees it, and maps the
   generated frame back to the game's size. The engine, its tables and the two worker sizes stay as they
   are. Generation stays on the NPU: the GPU resizes and generates nothing.
 - The stage is written, on a branch on a development host, with padding, scaling and an automatic choice
-  between them. It is off by default, and with it off other sizes pass real frames through as before. It
-  is not in this repository. On 19 December a local diagnostic build carried it on the Thor (below).
+  between them. It is off by default, and with it off other sizes pass real frames through as before. On
+  19 December a local diagnostic build carried it on the Thor (below). *Since then it has come into this
+  repository:* [`neuron_fit.h`](thor-npu/ideas/jitter_trial/compositor/neuron_fit.h), with its
+  [settings and checks](thor-npu/ideas/jitter_trial/native_tests/README.md#neuron-sizes).
 - The automatic choice is provisional. It is built from your table.
   - A frame that fits the 720 canvas and covers at least half of it is padded: 1280 × 640.
   - A smaller frame is scaled up on the 720 canvas: 640 × 480 at ×1.5.
@@ -409,7 +411,9 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
     passes under camera motion against 235 µs for the spatial control, 720p input on the Thor
     ([resolve_tests](thor-npu/ideas/jitter_trial/resolve_tests/README.md)). That gap also holds the
     resolve's own extra work.
-- **What is built**, on a branch on a development host, not in this repository.
+- **What is built.** This was on a branch on a development host. *Since then the publisher has come into
+  this repository* ([`publish.h`](thor-npu/zerofg/bench/resident/adaptive/stack/publish.h)); see the
+  [shared motion bench](BUILDING.md#shared-motion-bench).
   - The 720 worker has one new call, `publish`, last in the interface, so the existing calls keep their
     numbers. A host arms a small shared slot with it. The worker then writes the pair's record into the
     slot after the cut decision and before it draws. Unarmed is the default. The 1080 worker refuses.
@@ -526,7 +530,7 @@ reports the last recognized SR startup step. With no game open, run
 **Zero Lab → Checks → Test NPU SR + Neuron+**, then **Copy test report**.
 SM8850 confirmation is still pending.
 
-The [Zero 04 candidate](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#zero-04-independent-checks)
+[Zero 04](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#zero-04-independent-checks)
 adds separate checks for SR, 720p generation and 1080p generation.
 A completed step identifies progress. It cannot establish why the next step failed.
 

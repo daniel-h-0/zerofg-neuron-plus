@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="576" viewBox="0 0 1080 576" role="img" aria-labelledby="title desc">
+  <title id="title">How far the motion search looks</title>
+  <desc id="desc">The first search covers 64 source pixels each way at a sixteenth of the size, and two rings add 12. The second covers 32 at an eighth and one ring adds 4. Then eight answers are compared and the best is fitted to a fraction of a pixel.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#bdd0e5"/></marker></defs>
+  <rect width="1080" height="576" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">Two searches, eight candidates, one fit</text>
+    <text x="42" y="94" font-size="20" fill="#bdd0e5">Squares are to scale: how far a tile may have moved since the last frame, in source pixels.</text>
+    <rect x="68.2" y="136.2" width="387.6" height="387.6" rx="3" fill="none" stroke="#405673" stroke-width="3" stroke-dasharray="6 6"/>
+    <rect x="98.8" y="166.8" width="326.4" height="326.4" rx="3" fill="none" stroke="#3987e5" stroke-width="3"/>
+    <rect x="170.2" y="238.2" width="183.6" height="183.6" rx="3" fill="none" stroke="#405673" stroke-width="3" stroke-dasharray="6 6"/>
+    <rect x="180.4" y="248.4" width="163.2" height="163.2" rx="3" fill="none" stroke="#199e70" stroke-width="3"/>
+    <rect x="241.6" y="309.6" width="40.8" height="40.8" rx="2" fill="#d95926"/>
+    <text x="262" y="376" font-size="17" fill="#f2f7ff" text-anchor="middle">the tile, 16 × 16</text>
+    <text x="262" y="270.4" font-size="17" fill="#f2f7ff" text-anchor="middle">± 32 at 1/8 size</text>
+    <text x="262" y="190.8" font-size="17" fill="#f2f7ff" text-anchor="middle">± 64 at 1/16 size</text>
+    <text x="262" y="550" font-size="17" fill="#bdd0e5" text-anchor="middle">Dashed: with the rings that follow, ± 36 and ± 76</text>
+    <text x="520" y="156" font-size="21" fill="#f2f7ff" font-weight="bold">Then each tile chooses the best of</text>
+    <circle cx="530" cy="186" r="6" fill="#3987e5" stroke="#0d1929" stroke-width="2"/>
+    <text x="550" y="192" font-size="20" fill="#f2f7ff">standing still</text>
+    <text x="550" y="215" font-size="17" fill="#bdd0e5">gets a head start: its misfit counts 85 %</text>
+    <circle cx="530" cy="244" r="6" fill="#3987e5" stroke="#0d1929" stroke-width="2"/>
+    <text x="550" y="250" font-size="20" fill="#f2f7ff">its own motion in the last frame</text>
+    <text x="550" y="273" font-size="17" fill="#bdd0e5">so what moves steadily is followed further than ± 76</text>
+    <circle cx="530" cy="302" r="6" fill="#3987e5" stroke="#0d1929" stroke-width="2"/>
+    <text x="550" y="308" font-size="20" fill="#f2f7ff">what four tiles around it did</text>
+    <text x="550" y="331" font-size="17" fill="#bdd0e5">so that a motion once found spreads</text>
+    <circle cx="530" cy="360" r="6" fill="#3987e5" stroke="#0d1929" stroke-width="2"/>
+    <text x="550" y="366" font-size="20" fill="#f2f7ff">the answer of either search</text>
+    <text x="550" y="389" font-size="17" fill="#bdd0e5">only if it is clearly better, for it is coarser</text>
+    <text x="520" y="444" font-size="21" fill="#f2f7ff" font-weight="bold">And settles it</text>
+    <text x="520" y="474" font-size="18" fill="#bdd0e5">Two least-squares steps against the accumulated picture bring it</text>
+    <text x="520" y="498" font-size="18" fill="#bdd0e5">to a fraction of a pixel. If they do not lower the misfit</text>
+    <text x="520" y="522" font-size="18" fill="#bdd0e5">enough, they are taken half, or not at all if the tile stood still.</text>
+  </g>
+</svg>
