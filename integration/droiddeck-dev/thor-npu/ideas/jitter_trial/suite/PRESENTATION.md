@@ -2,6 +2,8 @@
 
 **17 December 2026 UTC · DroidDeck · DD-Turnip 1.7.0 on both sides · 120 Hz · 1280×720 → 1920×1080**
 
+The settings advice below is from that day. [SKYRIM.md](SKYRIM.md) has later runs.
+
 For Skyrim in this outdoor area, start with **40 real FPS and Paired ×2**
 if spatial detail matters. **30 ×2** gave the most even spacing. **Neuron
 Light** produced more updates during turns at the cost of the spatial CNN.

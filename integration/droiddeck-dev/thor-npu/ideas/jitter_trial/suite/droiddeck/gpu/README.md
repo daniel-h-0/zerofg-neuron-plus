@@ -103,7 +103,7 @@ $ndk = (Get-Content "$Out/native/build.json" -Raw | ConvertFrom-Json).ndk
 . ./ndk_host.ps1
 $llvm = (Get-ZeroNdkHost "$Sdk/ndk/$ndk").Bin
 cmake --build "$Out/native/build" --target main_hook
-& $python .\check_apk.py --apk $Apk --probe "$Out/gpu/libzerogpucheck.so" `
+& $python ./check_apk.py --apk $Apk --probe "$Out/gpu/libzerogpucheck.so" `
     --reference "$Out/native/build/adrenotools/src/hook" --llvm $llvm --dd "$Out/native/dd"
 ```
 
@@ -218,14 +218,14 @@ do not cover other Adreno generations or in-game pacing.
 
 ## Rebuild the shader
 
-Set `$Tools` to the NDK directory containing `glslc` and `spirv-val`,
-for example `$Sdk/ndk/$ndk/shader-tools/linux-x86_64` on Linux.
+Set `$Tools` to the NDK directory containing `glslc` and `spirv-val`
+(`shader-tools/windows-x86_64` on Windows).
 The first command validates every embedded shader and compares the generated
 headers. Use the second after an intentional change to Grid15. Rebuild the
 native export before building the probe again.
 
 ```powershell
-$Tools = "$Sdk/ndk/28.2.13676358/shader-tools/windows-x86_64"
+$Tools = "$Sdk/ndk/28.2.13676358/shader-tools/linux-x86_64"
 & $python ../../../resolve_tests/check.py "$Out/spirv" --tools $Tools
 & $python ../../../resolve_tests/check.py "$Out/spirv" --tools $Tools --update grid_head15.comp
 ```

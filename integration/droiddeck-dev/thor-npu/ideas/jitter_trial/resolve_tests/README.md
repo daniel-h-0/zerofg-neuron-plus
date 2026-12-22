@@ -1,5 +1,9 @@
 # ZeroSR resolve tests
 
+The replay runner and the measurements here cover the four-phase resolve (`tsr=0`). The default
+temporal stage since 2026-12-21 is the accumulator (`jsr_acc*.frag`), judged by the
+[temporal bench](../truth/README.md). `check.py` checks the embedded modules of both.
+
 Use this runner to compare changes to the three fragment shaders on the same device.
 It runs the motion summary, camera gate and final resolve against identical histories.
 With history disabled it draws only the spatial resolve. The test uses linear clamp
@@ -16,28 +20,29 @@ For command recording, routing and the full effects chain, use the [suite replay
 
 ## Shader and pixel checks
 
-On Windows use PowerShell 7, a Vulkan graphics driver, MSVC x64, the workspace Android
-NDK and Python with NumPy. The build takes Vulkan headers from the NDK. From the workspace
-root, save a reference before editing any shader.
+On Linux use PowerShell 7, a Vulkan graphics driver, a C++ compiler and Python with NumPy.
+Take `glslc` and `spirv-val` from the NDK named in `config/thor_droiddeck_npu.json`
+(`build.ndk`): another `glslc` emits other words. From the workspace root, save a reference
+before editing any shader. The binary is named `replay.exe` so the commands below work as
+written. (`build_host.ps1` is the old Windows build and does not run on Linux.)
 
 ```powershell
-. ./scripts/workspace_runtime.ps1
-. ./scripts/android_build_toolchain.ps1
-$python = Resolve-WorkspacePython
-$ndk = (Get-Content config/thor_droiddeck_npu.json -Raw | ConvertFrom-Json).build.ndk
-$tools = "$(Resolve-AndroidSdk -AndroidSdk '')/ndk/$ndk/shader-tools/windows-x86_64"
+$python = 'python3'
+$tools = '<that NDK>/shader-tools/linux-x86_64'
 $x = 'tools/thor-npu/ideas/jitter_trial/resolve_tests'
 $r = 'staging/resolve-replay'
-& "$x/build_host.ps1" -Output $r
+New-Item -ItemType Directory -Force -Path $r | Out-Null
+c++ -std=c++17 -O2 "$x/replay.cpp" -lvulkan -o "$r/replay.exe"
 & $python -B "$x/check.py" "$r/base" --tools $tools
 ```
 
-The check compiles nine compositor sources and five alternate resolves with
-`glslc -O`, validates each module against Vulkan 1.0 and compares every word
+The check compiles 32 modules (10 four-phase, motion and Grid sources, 6 alternate resolves and
+16 accumulator modules) with `glslc -O`, validates each module against Vulkan 1.0 and compares every word
 with the embedded array. It also
 compiles the test vertex shader. Use `--src` to point to a reference checkout. For an
 intentional change, regenerate only the affected headers. For example, after editing
-`jitter_sr.frag`, run these checks and review the resulting diff.
+`jitter_sr.frag`, run these checks and review the resulting diff. For the accumulator shaders,
+`../truth/regen.sh SHADER_TOOLS TMP` updates all their headers.
 
 ```powershell
 & $python -B "$x/check.py" "$r/test" --tools $tools --update jitter_sr.frag
@@ -56,8 +61,7 @@ same-phase pair, startup, offset sign, pan, disabled camera, threshold ramps, sp
 display and both residual layouts. The default run checks 304 cases and 2,927,520
 output pixels.
 
-On Linux build with `c++ -std=c++17 -O2 replay.cpp -lvulkan -o replay` and use the
-same SPIR-V directories. With Khronos validation layers installed, include
+With Khronos validation layers installed, include
 `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation` and
 `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`
 in the environment for correctness checks. Keep validation off for timing.
@@ -77,7 +81,7 @@ cycle from 0 through 255 to exercise a full-sized read without needing a model.
 & "$x/build_turnip.ps1" -Kit $privateKit -Output "$r/android"
 ```
 
-The optional arm64 build uses DroidDeck's Vulkan loader and existing adrenotools
+The optional arm64 build (`build_turnip.ps1` needs the Windows NDK) uses DroidDeck's Vulkan loader and existing adrenotools
 objects in a locally prepared suite kit. It stages a test executable and hooks
 without connecting to a device. Supply the selected `libvulkan_freedreno.so`
 in the staged `driver/` directory. The runner rejects a driver other than Turnip.
@@ -210,11 +214,12 @@ separate measurements.
 
 ## Temporal detail
 
+This section concerns the four-phase resolve; the accumulator has no Detail variant.
 This optional resolve is built from `jitter_sr.frag` with `JSR_TEMPORAL_DETAIL=1`.
 It uses the same bindings and push constants as the standard resolve. Keep separate
 SPIR-V modules. Testing both filters behind a uniform switch changed 1,551 output
 channels by one level on the repeated 720p cycle with Turnip 1.7.0, even with the
-option disabled. The separate build retains the original 27,700-byte standard module.
+option disabled. The separate build left the standard module as it was (27,700 bytes then).
 
 The phase study showed that an
 unchanging pixel beside a wire can flicker as the spatial filter draws from its
@@ -447,8 +452,8 @@ views use the existing image path. A missed correction leaves that display
 source uncorrected even when a late answer arrives during a pause.
 
 `JSR_HTP_CELLS` builds the spatial, temporal and detail versions from the
-same GLSL. The three variants total 68,080 bytes of SPIR-V. The ten normal
-modules are unchanged. Run `check.py` as above to check all embedded modules.
+same GLSL. When added, the three variants totalled 68,080 bytes of SPIR-V and
+the ten normal modules were unchanged. Run `check.py` as above to check all embedded modules.
 The direct variants need a matching compositor with two descriptor sets.
 Use the [full effects replay](../suite/host_chain.py) on a patched DD tree
 with Linux Vulkan, llvmpipe and synchronization validation.

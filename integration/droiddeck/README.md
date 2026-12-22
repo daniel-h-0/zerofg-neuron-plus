@@ -2,7 +2,7 @@
 
 **[Download the private APK](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Phone instructions](TESTING.md) · [Pathogenic](measurements/PATHOGENIC.md) · [Skyrim](measurements/QUEUE.md)
 
-Newer development source, with its known issues, is in [droiddeck-dev](../droiddeck-dev/README.md). This folder stays as the source of the Zero 02 APK.
+Zero 04 is the newer release. It and newer development source, with known issues, are in [droiddeck-dev](../droiddeck-dev/README.md). This folder stays as the source of the Zero 02 APK.
 
 Install the single arm64 APK and open **Zero Lab → Status**. Run **Test both NPU workers** if enabled. **Copy test report** provides a short summary for a reply. This step requires no root, computer, Steam account or game. The second icon opens the full DroidDeck Zero launcher. The app uses its own library.
 

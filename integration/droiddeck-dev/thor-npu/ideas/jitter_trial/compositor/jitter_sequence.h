@@ -159,15 +159,20 @@ static inline int jsr_history_slot(int slots, int head, int tap) {
     return (head + slots - tap % slots) % slots;
 }
 
+/* The offset of a phase, in sixteenths of a source pixel (jitter_trial_layer.c). */
+static inline const int8_t *jsr_phase_step(uint32_t pattern, uint32_t phase) {
+    static const int8_t rgss[4][2] = {{-2,-6},{6,-2},{-6,2},{2,6}};
+    static const int8_t grid[4][2] = {{-4,-4},{4,-4},{-4,4},{4,4}};
+    return pattern == 5 ? grid[phase & 3u] : rgss[phase & 3u];
+}
+
 static inline int jsr_source_sequence(struct jsr_history *h, const struct jitter_shm_state *s,
                                       uint64_t wanted, uint64_t now, const struct jsr_identity *id) {
     const uint64_t surface = id ? id->surface : 0;
     const uint32_t chain = id ? id->chain : 0;
-    static const int8_t rgss[4][2] = {{-2,-6},{6,-2},{-6,2},{2,6}};
-    static const int8_t grid[4][2] = {{-4,-4},{4,-4},{-4,4},{4,4}};
     const uint32_t phase = (uint32_t)(wanted & 3);
     const struct jitter_shm_slot *v = s ? &s->slots[wanted % JITTER_SHM_RING] : NULL;
-    const int8_t *xy = s && s->pattern == 5 ? grid[phase] : rgss[phase];
+    const int8_t *xy = jsr_phase_step(s ? s->pattern : 1, phase);
     if (!s || !s->game_pid || !(s->flags & JITTER_SHM_FLAG_ACTIVE) ||
         !s->mode || s->mode > 3 || (s->pattern != 1 && s->pattern != 5) ||
         !s->target_w || !s->target_h || wanted > s->head_frame_idx ||

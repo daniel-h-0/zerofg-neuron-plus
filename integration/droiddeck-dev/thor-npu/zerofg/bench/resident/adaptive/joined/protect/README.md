@@ -1,5 +1,7 @@
 # Protecting narrow HUD strokes on Neuron+ ×2
 
+This page is the offline study of 17 December 2026. The rule later ran on the HVX worker: the [full-frame pass was rejected](worker/THOR.md), and a [selective variant](worker/sparse/HARDWARE.md) stays experimental.
+
 ## Integration handoff
 
 **Keep this opt-in for device evaluation.** [five.h](five.h) and

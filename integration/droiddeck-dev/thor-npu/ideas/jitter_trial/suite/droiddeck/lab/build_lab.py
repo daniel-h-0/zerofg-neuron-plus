@@ -55,8 +55,8 @@ def focus_guard(edit, revision=COMMIT):
     # search must not redirect to that detached button. Keep DD's explicit
     # page focus, back, rail navigation and directional exit handling.
     def screen(s):
-        if revision == CURRENT:
-            # This base fixes automatic entry for dual displays upstream.
+        if revision != COMMIT:
+            # Later bases fix automatic entry for dual displays upstream.
             require("if (s.dualScreen) FocusRequester.Default else frontFocus.paneEntry()" in s, "focus routing drift")
             return s
         for name in ("paneEntry()", "railFor(railSelection)"):

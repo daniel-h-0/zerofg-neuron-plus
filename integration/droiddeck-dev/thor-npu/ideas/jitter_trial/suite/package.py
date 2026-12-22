@@ -242,7 +242,8 @@ def assemble(root, dest):
                  "neuron_fg/neuron_npud.cpp", "neuron_fg/owner_stack_init.cpp"):
         review["source/" + name] = file_data(TRIAL / name)
     for name in ("jitter_sr.frag", "jitter_cam.frag", "jitter_motion.frag", "jitter_rolling.frag", "luma_fold.comp",
-                 "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp", "grid_continuous.comp"):
+                 "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp", "grid_continuous.comp",
+                 *sorted(p.name for p in c.glob("jsr_acc*.frag"))):
         review["source/compositor/" + name] = file_data(c / name)
     review.update(neuron_patches())
     for name in ("metrics.py", "midpoints.py", "fixture.py", "video_input.py", "turnip_metrics.py",
