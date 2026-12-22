@@ -61,8 +61,11 @@ const vec2 FIT = vec2(.06, .24), FIT_FAST = vec2(.05, .15);
 // cycle and yet is as it was a cycle ago, but for a share of its range and the film grain (LIKE),
 // repeats itself; far from it (UNLIKE) it does not. After five such frames the average is trusted
 // for as far as they agree. A crown of leaves passing by does not come back four frames later.
+// The last digit of a clock may: hundredths repeat every four frames at 40 a second. But a display
+// carries no jitter, so its tile seems to move by the jitter's step, or by half of it where that
+// step did not pay (jsr_acc_solve.frag). Nothing there counts as repeating (PINNED).
 const vec2 LIKE = vec2(.08, .008), UNLIKE = vec2(.4, .012);
-const float SURE = 5., SUREST = 8.;
+const float SURE = 5., SUREST = 8., PINNED = .05;
 const float ASK = 1.;     // output pixels squared by which a tile's motion differs enough to be asked for
 vec2 half_size, uv, uw;
 mediump float mid, wide;
@@ -80,7 +83,7 @@ void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     mediump float mid0 = textureLod(u_l0, gl_FragCoord.xy / half_size, 0.).r;
     vec2 j = move * half_size / pc.size.xy, best = vec2(0), h = 1. / half_size;
-    mediump float e = 0., count = 0., calm = 0., lost = 0., fast = 0.;
+    mediump float e = 0., count = 0., calm = 0., lost = 0., fast = 0., pinned = 1.;
     bool known = pc.st.x > .5;
     vec2 state = texelFetch(u_phase, ivec2(5, 0), 0).yz;      // in doubt about the phase; tiles that stand still
     bool alone = state.x > .5;
@@ -104,6 +107,10 @@ void main() {
         calm = clamp(1.2 - max(max(speed.x, speed.y), max(speed.z, speed.w)), 0., 1.);
         vec4 far = (X - best.x) * (X - best.x) + (Y - best.y) * (Y - best.y);
         if (max(max(far.x, far.y), max(far.z, far.w)) > ASK) best = w.x < .5 ? w.y < .5 ? vec2(X.w, Y.w) : vec2(X.x, Y.x) : w.y < .5 ? vec2(X.z, Y.z) : vec2(X.y, Y.y);
+        vec2 back = (move - moved) * pc.size.zw / pc.size.xy;
+        float step2 = max(dot(back, back), .01);
+        vec2 off = best - clamp(dot(best, back) / step2, .5, 1.) * back;
+        pinned = dot(off, off) / step2;
         mediump float a = misfit(vec2(0)) - .001;
         // What moves is asked for its motion first. But while the camera rests, less than half a pixel
         // is as likely a glint that differs from phase to phase, and following it would never settle.
@@ -152,8 +159,8 @@ void main() {
                 d = dot(abs(green - textureGather(u_four, at, 1).wzxy), vec4(.25));
                 d = max(d, .5 * (abs(dot(G[0], vec4(.25)) - textureLod(u_four, at - 1. / pc.size.xy, 0.).g) +
                                  abs(dot(G[3], vec4(.25)) - textureLod(u_four, at + 1. / pc.size.xy, 0.).g)));
-                if (d < LIKE.x * span + LIKE.y) again = min(again + 2., SUREST);
-                else if (d > UNLIKE.x * span + UNLIKE.y) again = 0.;
+                if (pinned < PINNED || d > UNLIKE.x * span + UNLIKE.y) again = 0.;
+                else if (d < LIKE.x * span + LIKE.y) again = min(again + 2., SUREST);
             }
             // Only where all around stands still, or where this says far more than any motion does: what
             // creeps by less than half a pixel would smear at its edges.
