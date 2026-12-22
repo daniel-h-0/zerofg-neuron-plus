@@ -120,8 +120,8 @@ The last two are experimental. While playing, open **Checks**.
 - **Current source** and **Parallel** count how often those paths ran.
   Both can reach 100% even with no corrections. If most frames on the
   current-source path lack corrections, compare with **Normal**.
-- **Four-step jitter history** counts frames that got temporal reconstruction.
-  The name predates the accumulator. The **Detail** counter belongs to the older
+- **Jitter history** counts frames that got temporal reconstruction. Builds
+  before 22 December 2026 call it **Four-step jitter history**. The **Detail** counter belongs to the older
   filter and can count while the accumulator ignores it. Neither measures Grid
   coverage.
 - **Groups/s** counts complete groups submitted by the compositor. Each
@@ -163,7 +163,7 @@ At 720p → 1080p with Standard, Adaptive checks which frame the compositor
 drew. If Zero cannot match the frame to a jitter offset, it uses spatial
 reconstruction and sends no receipt. This can persist after startup or a
 mode change. If **Checks** shows “Waiting for a matching game frame” and
-four-step history stays at zero, switch to **Fixed**. See
+jitter history stays at zero, switch to **Fixed**. See
 [delayed frames](../PACING.md#delayed-frames).
 
 ### Skyrim at 75% input

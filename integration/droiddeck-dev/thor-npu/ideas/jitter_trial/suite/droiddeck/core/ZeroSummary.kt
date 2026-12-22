@@ -201,7 +201,7 @@ internal object ZeroSummary {
             correction(r)?.let { add(it) }
             if (r.temporal) {
                 val extra = if (r.wantsDetail) " · Detail ${r.detail}/${r.total}" else ""
-                add("Four-step jitter history on ${r.locked}/${r.total} frames$extra")
+                add("Jitter history on ${r.locked}/${r.total} frames$extra")
                 reason(live)?.let { add(it) }
             }
         }

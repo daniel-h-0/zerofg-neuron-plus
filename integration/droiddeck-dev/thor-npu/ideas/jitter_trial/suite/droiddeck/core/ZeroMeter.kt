@@ -124,7 +124,7 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
                 add("${r.w}×${r.h} → ${r.ow}×${r.oh} · $total SR frames")
                 ZeroSummary.correction(r, corrected, total, current)?.let { add(it) }
                 ZeroSummary.timing(total, split, current, timeline)?.let { add(it) }
-                if (r.temporal) add("Four-step jitter history $locked/$total" +
+                if (r.temporal) add("Jitter history $locked/$total" +
                     if (r.wantsDetail) " · Detail $detail/$total" else "")
             }
             if (pairs > 0) {
