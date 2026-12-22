@@ -14,7 +14,7 @@ internal enum class ZeroKey(
     CAP("pace_fps", "0", "0", "30", "40", "45", "48", "50", "55", "60", "72", "90", "120"),
     WAIT("queue_us", "0", "0", "2000", "4000", "8000", "12000", "16000", "25000"),
     VIEW("mode", "1", "1", "2", "3"),
-    SHARP("sharp", "0.40", "0", "0.20", "0.30", "0.40", "0.50", "0.60", "0.80", "1.0"),
+    SHARP("sharp", "0.20", "0", "0.20", "0.30", "0.40", "0.50", "0.60", "0.80", "1.0"),
     STRENGTH("grid_strength", "1.0", "0", "0.25", "0.5", "0.75", "1.0", "1.25"),
     RANGE("sigma_inv", "7.0", "4.0", "5.5", "7.0", "8.5", "10.0"),
     STATIC("static_thresh", "0.008", "0.004", "0.008", "0.012"),
@@ -22,7 +22,7 @@ internal enum class ZeroKey(
     MOTION_HIGH("motion_hi", "0.032", "0.024", "0.032", "0.040"),
     CAMERA_LOW("cam_lo", "0.22", "0.15", "0.22", "0.29"),
     CAMERA_HIGH("cam_hi", "0.38", "0.32", "0.38", "0.44"),
-    DETAIL("temporal_detail", "0"),
+    DETAIL("temporal_detail", "1"),
     DIRECT_WAIT("npu_sync", "0"),
     SCHEDULE("npu_schedule", "normal", "normal", "early", "current", "parallel"),
     MODE("neuron_mode", "70", "52", "60", "64", "66", "68", "69", "70"),
@@ -76,10 +76,15 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
 
     /**
      * The same choices, whatever the layer log. That switch is a diagnostic. It does not make
-     * DroidDeck's own settings, Zero off or a preset into something else.
+     * DroidDeck's own settings, Zero off or a preset into something else. Without
+     * reconstruction its sharpening and filter do nothing, and what was saved before
+     * their defaults changed is still the same choice.
      */
-    fun same(other: ZeroSettings): Boolean =
-        with(ZeroKey.LAYER_LOG, "0") == other.with(ZeroKey.LAYER_LOG, "0")
+    fun same(other: ZeroSettings): Boolean = chosen() == other.chosen()
+
+    private fun chosen(): ZeroSettings = with(ZeroKey.LAYER_LOG, "0").let {
+        if (sr == "off") it.with(ZeroKey.SHARP, ZeroKey.SHARP.initial).with(ZeroKey.DETAIL, ZeroKey.DETAIL.initial) else it
+    }
 
     val sr get() = get(ZeroKey.SR)
     val fg get() = get(ZeroKey.FG)

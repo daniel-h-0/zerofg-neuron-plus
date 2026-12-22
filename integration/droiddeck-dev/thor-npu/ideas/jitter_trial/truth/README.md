@@ -17,6 +17,7 @@ real chain exactly what a game would, and scores the result by class of content.
 | `score.cpp`, `score.py` | Error, flicker along the true motion, and in-phase detail, per class |
 | `still.py` | Ten seconds of a still picture: does the resolve settle, and on the truth's texture? |
 | `slip.py` | Labels that slip by 1, 2 or 3 frames, as a hitch makes them: how long is the wrong phase shown? The scores do not show this |
+| `tint.py` | Whether a picture that stands still keeps its colour |
 | `real.py`, `smear.py` | Real footage with a known answer: recorded frames sampled again at 852 x 480 with a jitter of their own, and what motion then costs, tile by tile |
 | `look.py` | The same crop from several arms beside the truth |
 | `proto.cpp`, `proto/`, `try.sh` | A resolve tried in OpenGL before it is moved to the compositor, with true or estimated motion |
@@ -119,6 +120,25 @@ with the jitter every four frames, so a pixel at rest always rounded the same wa
 steps strong, in every accumulator so far. It now differs in every frame: 1.1 steps became .1, and the finest texture of a still
 picture settles on the truth's (.53; it was .57).
 
+**A colder picture at rest (Skyrim, 2026-12-22).** The owner saw the whole scene turn bluer when the camera stopped and greener, as the
+game draws it, when it moved. `tint.py` holds four frames of a recording for 64: the mean picture shown was off by R -.91 G -1.53 B +.63 on the Thor, by up
+to 1.8 steps of green less magenta in a block, where the spatial picture is within .1. Rock, trees and grass turned violet; flat sky did not. Two causes, found by
+changing one thing at a time against a history in full precision:
+
+- Writing a number to an eight-bit target lands about 1/16 of a step low, on the laptop's GPU as on the Thor's. A history that stands for 16 samples adds that up some 22 times.
+  Every channel stored sinks, and the two colour differences are among them. The shader now rounds by itself, in full precision, and what it writes is a whole step.
+- The noise moved on by the golden ratio every frame, always the same way. With an input that repeats every four frames this kept all channels another .3 low.
+  Independent noise does not, but costs grain (.90 against .79 steps) or, one number for the whole picture, a lattice. Now the noise turns round every 21 frames: no
+  tint, .72 steps of grain (it was 1.31, tint included), no lattice. Of 1 to 34 frames, 2, 4 and 9 left a pattern.
+
+Leaving the noise out hides the drift, for then a stored number holds on to where it is; that is no cure. The colour differences are now centred on 128, not
+between 127 and 128, and small numbers are exact in half precision, so only luma needs full precision. On the Thor: R -.14 G -.06 B +.03. The scores against the
+truth did not change, nor did the aerial and the clock of Ace Combat 7.
+
+In the game itself, accumulated less spatial, eight changes back and forth in balanced order: R -1.47 G -1.23 B +.58 before (each +-.04), R +.04 G +.03 B +.07 now. The game has to stand
+still for this. In Skyrim the open console does that and leaves the save alone. Unpaused, the evening light moves the whole picture by 25 steps in three minutes, and after two idle minutes the
+camera circles: a first attempt that always took the accumulated picture first measured mostly that.
+
 `score.py` averages over the sequences every named arm has: compare means only between runs that cover the same ones.
 
 ## Recording a game
@@ -142,7 +162,7 @@ ZeroSR costs the GPU there, but for the read of the network's answer. 720p to 10
 | Spatial only | 0.34 ms at 615 MHz |
 | Accumulator, first version | 4.11 ms at 692 MHz |
 | Accumulator at the end of 2026-12-21 | 1.05 ms at 615 MHz |
-| Accumulator now (2026-12-22) | 1.11 ms at 615 MHz |
+| Accumulator now (2026-12-22) | 1.13 ms at 615 MHz: 1.11 and .02 for the colour at rest |
 
 The 1.11 ms are: pyramid .15, motion .28, phase .04, per 2 x 2 source pixels .24, output size .40 ([chart](../TEMPORAL.md#what-it-costs)). Each is
 the median over the frames from the twelfth on, and the total is their sum.

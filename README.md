@@ -6,17 +6,15 @@ ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon HV
 
 ## DroidDeck Zero for Android
 
-[**Download Zero 04 (no-root APK, rooted Lab 02 ZIP, and source)**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) · [Phone test (no root)](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) · [Lab 02 overlay (root)](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) · [Earlier results](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11)
+[**Download Zero 05 (no-root APK, rooted Lab 02 ZIP, and source)**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) · [Phone test (no root)](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) · [Lab 02 overlay (root)](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) · [Earlier results](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11)
 
-The private **Zero 04** pre-release ships both tester targets from the same signed runtime:
-- **No root:** `DroidDeck-Zero-04-arm64.apk` installs alongside DroidDeck with its own data (`com.droiddeck.launcher.zero`, report ID `8283f43 / 0548cfd8c0`). With the game closed, open **Zero Lab → Checks**, run the individual NPU/GPU checks and **Test NPU SR + Neuron+**, and use **Copy test report** even if a check stops early.
-- **Rooted:** `Zero-Lab-02-8283f43.zip` installs as an overlay onto regular DroidDeck `8283f43`, keeping your existing library, sign-in, and settings.
+The private **Zero 05** pre-release ships both tester targets from the same signed runtime, for DroidDeck `0525a46`:
+- **No root:** `DroidDeck-Zero-05-arm64.apk` installs alongside DroidDeck with its own data (`com.droiddeck.launcher.zero`). With the game closed, open **Zero Lab → Checks**, run the individual NPU/GPU checks and **Test NPU SR + Neuron+**, and use **Copy test report** even if a check stops early.
+- **Rooted:** `Zero-Lab-02-0525a46.zip` installs as an overlay onto regular DroidDeck `0525a46`, keeping your existing library, sign-in, and settings.
 
-Zero 04 adds separate NPU checks, faster fractional scaling on Thor, optional Lite pacing, Neuron+ foreground viewmodel protection during camera turns, outdoor phase-lag auto-lock (`RGSS4` + `GRID2X2`), YCoCg/Karis Soft-4× foliage resolve with a 2D isotropic Grid/NPU damper, and an `80×45` GPU optical-flow TSR stage for TAA-less jittered games. See the [Zero 04 guide](integration/droiddeck-dev/README.md) and [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md) for profiles and limits. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) at tag `dd-zero-04` builds both packages. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02 sources](integration/droiddeck/README.md) remain available for comparison.
+New in Zero 05: ZeroSR's two temporal stages are replaced by one recursive, jitter-aware accumulator. **[How ZeroSR adds up frames](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/TEMPORAL.md)** explains it with drawings and pictures: how the motion is found, when history is trusted, what it costs and where it still fails. Sharpening now starts at 0.20.
 
-### Newer than the download: one accumulator
-
-The source replaces that TSR with one recursive, jitter-aware accumulator and builds for DroidDeck `0525a46`. No release contains this yet. **[How ZeroSR adds up frames](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/TEMPORAL.md)** explains it with drawings and pictures: how the motion is found, when history is trusted, what it costs and where it still fails.
+See the [Zero 05 guide](integration/droiddeck-dev/README.md) and [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md) for profiles and limits. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) makes both packages. [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), for DroidDeck `8283f43` and with the older temporal stage (TSR), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02 sources](integration/droiddeck/README.md) remain available for comparison.
 
 ![Crops of a railing and of spruce needles at rest: the game's frame, spatial only, the accumulator and the true picture.](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/figures/still.png)
 

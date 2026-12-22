@@ -65,7 +65,7 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
         ZeroNote("The Vulkan layer shifts sampling by a fraction of a pixel each frame. Disable jitter if menus move or text softens.")
         if (s.requestsJitter) {
             edit.field("Filter", DETAIL) { if (it == "1") "Detail" else "Standard" }
-            ZeroNote("Keep Standard. Detail belongs to the earlier filter: it no longer changes the picture and turns off frame matching for Adaptive pacing.")
+            ZeroNote("Belongs to the earlier filter. The current one accumulates more frames and does not need it: either choice gives the same picture.")
             if (s[PATTERN] == "rgss4") edit.toggle("Pause jitter if the game already uses TAA", DETECT_TAA)
         }
     }
