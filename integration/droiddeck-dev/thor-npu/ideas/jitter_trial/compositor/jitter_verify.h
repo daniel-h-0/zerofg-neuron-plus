@@ -73,6 +73,12 @@
  * game's TAA to gain 0.2 has a median near 0.2, so it is LOW, never DEAD. */
 #define JSR_PROBE_MIN_TEXELS 600
 #define JSR_PROBE_DEAD_SHARE 0.10
+/* LOW asks for as many responsive edges. What stands still while the camera flies
+ * through a cloud is the HUD: a few hundred pixels that carry no jitter and change
+ * a little with what is behind them. Fifteen such windows switched the layer off
+ * for the rest of an Ace Combat 7 session (231 edges, 2026-12-22). Every justified
+ * AUTO-SKIP on record had 1060 or more. */
+#define JSR_PROBE_LOW_EDGES JSR_PROBE_MIN_TEXELS
 #define JSR_PROBE_DEAD_GAIN 0.10
 /* A picture without jitter repeats exactly at rest. Hard aliased edges break the
  * gain test above: most of their texels never cross the edge, so the median gain
@@ -131,7 +137,8 @@ struct jsr_probe_result {
  * (hundreds) are different pictures of the same game. A finished window
  * belongs to the class of its fewest credited draws:
  *   class 0, windows with >= 50 draws in every frame: the former probe (PASS,
- *     AUTO-SKIP) plus DEAD under the guard. Probing stops at PASS or SKIP.
+ *     AUTO-SKIP) plus DEAD under the guard, and LOW needs LOW_EDGES there.
+ *     Probing stops at PASS or SKIP.
  *   class 1, windows below 50 (guard only): PASS or DEAD, never AUTO-SKIP, so
  *     a menu cannot switch the layer off for the game that follows it. A PASS
  *     here lets a batched or GPU-driven renderer, which credits one draw per
@@ -569,11 +576,12 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
         }
     }
     if (out) *out = r;
-    if (vote == JSR_VOTE_LOW && (cls != 0 || !detect)) vote = JSR_VOTE_NONE;
+    const int thin = guard && vote == JSR_VOTE_LOW && r.edges < JSR_PROBE_LOW_EDGES; /* too little to say anything */
+    if (vote == JSR_VOTE_LOW && (cls != 0 || !detect || thin)) vote = JSR_VOTE_NONE;
     /* DEAD only fills a window the former probe left without a vote. A PASS
      * or LOW from the responsive edges wins: a picture that is mostly static
      * art (a HUD, a cockpit) can still follow the labels where it is 3D. */
-    if (guard && r.dead && vote == JSR_VOTE_NONE) vote = JSR_VOTE_DEAD;
+    if (guard && r.dead && !thin && vote == JSR_VOTE_NONE) vote = JSR_VOTE_DEAD;
     /* Direction try, while this window's class could still pass and no window
      * at >= 50 draws has. A picture that moves opposite to the labels
      * vertically is neither damped (LOW) nor still (DEAD); the run ends at the

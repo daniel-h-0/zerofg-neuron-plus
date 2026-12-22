@@ -130,7 +130,7 @@ static double texture(double x, double y) {
     return v;
 }
 
-enum Kind { TEXTURED, FLAT, LOGO };
+enum Kind { TEXTURED, FLAT, LOGO, CLOUD };
 
 struct Scene {
     Kind kind = TEXTURED;
@@ -160,6 +160,11 @@ static void picture_offset(const Scene &s, const int (*tab)[2], uint64_t frame, 
 // The picture of one pixel before animation and grain.
 static double picture_value(const Scene &s, uint64_t frame, float jx, float jy, int x, int y) {
     if (s.kind == FLAT) return 90.0;
+    // A soft sky that drifts by, and HUD glyphs over it: they stand still and let some of it through.
+    if (s.kind == CLOUD) {
+        const double sky = 120.0 + 12.0 * std::sin(0.02 * x + 0.03 * y + 0.7 * (double)(frame % 4) + 0.02 * (double)frame);
+        return x >= 100 && x < 100 + (int)s.hud && y >= 56 && y < 78 ? 0.75 * texture(1.7 * x + 40.0, 1.3 * y) + 0.25 * sky : sky;
+    }
     if (s.kind == LOGO) return (x >= 110 && x < 122 && y >= 60 && y < 72) ? 200.0 : 90.0;
     if (y < s.sky * H) return 180.0; // flat unmoving sky
     if (x < s.hud * W) return texture(1.7 * x + 40.0, 1.3 * y); // not jittered, not moving
@@ -747,7 +752,20 @@ static void test_gaps() {
     }
 }
 
+// Flying through cloud, only the HUD stands still. It says nothing about the jitter of the scene.
+static void test_glyphs_over_cloud() {
+    Scene scene; scene.kind = CLOUD; scene.hud = 20; scene.grain = 0.8;
+    Sim sim(&state_a, 1);
+    run(sim, 4105, 600, scene, 297);
+    CHECK(sim.old.done && sim.old.low >= JSR_PROBE_LOW_VOTES); // the former rule switched the layer off
+    CHECK(sim.events[JSR_EVENT_SKIP] == 0 && sim.events[JSR_EVENT_DEAD] == 0 && sim.v->verdict == JSR_VERIFY_NONE);
+    CHECK(sim.told == 0 && sim.locked_frames == 600 - 7);
+    run(sim, 4705, 60, Scene{}, 297);                          // out of the cloud, at rest
+    CHECK(sim.v->verdict == JSR_VERIFY_PASS);
+}
+
 int main() {
+    test_glyphs_over_cloud();
     test_gaps();
     test_phase();
     test_luma();

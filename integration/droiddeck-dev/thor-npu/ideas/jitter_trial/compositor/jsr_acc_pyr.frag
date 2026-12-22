@@ -1,8 +1,9 @@
 #version 450
 
-// Accumulator 1/8. Luma at half size, of this frame (R, still jittered), and from level 1 on of
-// the accumulated picture as well (G, anti-aliased, does not drift; at level 0 it is an image of
-// its own, which jsr_acc_half.frag keeps).
+// Accumulator 1/8. Luma at half size, of this frame (R), and from level 1 on of the last one as
+// well (G), both as they came, jitter and all. The search compares these two and not the
+// accumulated picture: where that has gone to mush it fits standing still as well as anything,
+// so whatever moved there would never be found again.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h

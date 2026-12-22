@@ -1,14 +1,15 @@
 /* The temporal resolve: one recursive, jitter-aware picture at the output size.
  *
- * Every frame is registered against the accumulated picture, which is
- * anti-aliased and does not drift, and then adds its samples where its jitter
- * put them. It needs only the frame and its label, not an unbroken phase cycle,
+ * Every frame's motion is searched against the last frame as it came, for the
+ * accumulated picture can be soft, and what is soft fits no motion best. It is then
+ * settled against the accumulated picture, which is anti-aliased and does not
+ * drift, and the frame's samples are added where its jitter put them. It needs only the frame and its label, not an unbroken phase cycle,
  * so a dropped frame costs nothing and any jitter sequence would do. Where the
  * motion does not explain a pixel the pixel falls back to ZeroSR's spatial
  * answer for this frame alone. There is no whole-screen motion gate.
  *
  * All passes are fragment passes over one descriptor and push-constant layout:
- *   pyr x4 -> coarse -> cost -> pick -> slope -> solve -> slope -> vote -> tally -> phase
+ *   pyr x4 -> coarse (at 1/16, then 1/8) -> cost -> pick -> slope -> solve -> slope -> vote -> tally -> phase
  *   -> smooth -> half -> accumulate
  * Up to `smooth` they find each tile's motion; `phase` finds out which phase the picture
  * really shows: the label may be ahead of it. `cost` and `slope` spread a tile's samples over
@@ -35,7 +36,7 @@
 
 enum { ACC_PYR, ACC_COARSE, ACC_COST, ACC_PICK, ACC_SLOPE, ACC_SOLVE, ACC_VOTE, ACC_TALLY, ACC_PHASE, ACC_SMOOTH, ACC_HALF,
        ACC_MAIN, ACC_SHOW, ACC_MAIN_CELL, ACC_SHOW_CELL, ACC_PASSES };
-enum { ACC_LEVELS = 4, ACC_TAPS = 9 };
+enum { ACC_LEVELS = 3 /* above the raw picture */, ACC_TAPS = 9 };
 
 struct pc_acc { float ndc[4], size[4], jit[4], st[4], cfg[4], er[3][4]; };
 _Static_assert(sizeof(struct pc_acc) <= 128, "every device takes 128 bytes of push constants");
@@ -50,9 +51,9 @@ static struct {
 
 /* Images whose name takes [b] have a bank for the last frame and one for this. */
 struct jsr_acc_images {
-    struct jsr_img lvl[ACC_LEVELS], coarse, cost, pick, slope[2], step, fine, vote[3], tally[3], phase[2], tile[2], flow[2], box[2], moves[2], green[2], base[2], hist[2];
+    struct jsr_img raw[2], lvl[ACC_LEVELS], coarse, cost[2], pick, slope[2], step, fine, vote[3], tally[3], phase[2], tile[2], turn[2], flow[2], box[2], moves[2], green[2], base[2], hist[2];
 };
-struct jsr_acc_targets { VkFramebuffer lvl[ACC_LEVELS], coarse, cost, pick, slope, step, vote, tally, phase[2], tile[2], half[2]; };
+struct jsr_acc_targets { VkFramebuffer raw[2], lvl[ACC_LEVELS], coarse, cost, pick, slope, step, vote, tally, phase[2], tile[2], half[2]; };
 enum { ACC_IMAGES = sizeof(struct jsr_acc_images) / sizeof(struct jsr_img), ACC_TARGETS = sizeof(struct jsr_acc_targets) / sizeof(VkFramebuffer) };
 
 static struct jsr_acc_state {
@@ -113,14 +114,14 @@ static int jsr_acc_pipes(int first, int last, VkPipelineLayout pl) {
     const struct { const uint32_t *code; size_t size; int n; VkRenderPass rp; const char *name; } p[ACC_PASSES] = {
         [ACC_PYR]          = {ACC_CODE(jsr_acc_pyr_code), 1, g_acc_prog.rp_lvl, "zero_acc_pyr"},
         [ACC_COARSE]       = {ACC_CODE(jsr_acc_coarse_code), 1, VK_NULL_HANDLE, "zero_acc_coarse"},
-        [ACC_COST]         = {ACC_CODE(jsr_acc_cost_code), 1, VK_NULL_HANDLE, "zero_acc_cost"},
+        [ACC_COST]         = {ACC_CODE(jsr_acc_cost_code), 2, VK_NULL_HANDLE, "zero_acc_cost"},
         [ACC_PICK]         = {ACC_CODE(jsr_acc_pick_code), 1, VK_NULL_HANDLE, "zero_acc_pick"},
         [ACC_SLOPE]        = {ACC_CODE(jsr_acc_slope_code), 2, VK_NULL_HANDLE, "zero_acc_slope"},
         [ACC_SOLVE]        = {ACC_CODE(jsr_acc_solve_code), 1, VK_NULL_HANDLE, "zero_acc_solve"},
         [ACC_VOTE]         = {ACC_CODE(jsr_acc_vote_code), 4, VK_NULL_HANDLE, "zero_acc_vote"},
         [ACC_TALLY]        = {ACC_CODE(jsr_acc_tally_code), 3, VK_NULL_HANDLE, "zero_acc_tally"},
         [ACC_PHASE]        = {ACC_CODE(jsr_acc_phase_code), 1, VK_NULL_HANDLE, "zero_acc_phase"},
-        [ACC_SMOOTH]       = {ACC_CODE(jsr_acc_smooth_code), 1, VK_NULL_HANDLE, "zero_acc_smooth"},
+        [ACC_SMOOTH]       = {ACC_CODE(jsr_acc_smooth_code), 2, VK_NULL_HANDLE, "zero_acc_smooth"},
         [ACC_HALF]         = {ACC_CODE(jsr_acc_half_code), 5, g_acc_prog.rp_half, "zero_acc_half"},
         [ACC_MAIN]         = {ACC_CODE(jsr_acc_code), 2, g_acc_prog.rp_main, "zero_acc"},
         [ACC_SHOW]         = {ACC_CODE(jsr_acc_show_code), 2, g_acc_prog.rp_main, "zero_acc_show"},
@@ -228,18 +229,20 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
     const int hw = (iw + 1) / 2, hh = (ih + 1) / 2, tw = (hw + 7) / 8, th = (hh + 7) / 8;
 #define ACC_OUT(fb, w, h, ...) do { struct jsr_img *const im[] = {__VA_ARGS__}; const int n = (int)(sizeof(im) / sizeof(im[0])); \
         if (!jsr_acc_targets(fb, g_acc_prog.rp_f4[n], w, h, n, im, ACC_F4)) goto fail; } while (0)
-    for (int i = 0, w = hw, h = hh; i < ACC_LEVELS; ++i, w = w > 1 ? w / 2 : 1, h = h > 1 ? h / 2 : 1)
+    for (int b = 0; b < 2; ++b)
+        if (!jsr_acc_targets(&t->f.raw[b], g_acc_prog.rp_lvl, hw, hh, 1, (struct jsr_img *[]){&m->raw[b]}, &ACC_LVL)) goto fail;
+    for (int i = 0, w = hw / 2, h = hh / 2; i < ACC_LEVELS; ++i, w = w > 1 ? w / 2 : 1, h = h > 1 ? h / 2 : 1)
         if (!jsr_acc_targets(&t->f.lvl[i], g_acc_prog.rp_lvl, w, h, 1, (struct jsr_img *[]){&m->lvl[i]}, &ACC_LVL)) goto fail;
     ACC_OUT(&t->f.coarse, tw, th, &m->coarse);
-    ACC_OUT(&t->f.cost, tw * 4, th * 4, &m->cost);
+    ACC_OUT(&t->f.cost, tw * 4, th * 4, &m->cost[0], &m->cost[1]);
     ACC_OUT(&t->f.pick, tw, th, &m->pick);
     ACC_OUT(&t->f.slope, tw * 2, th * 2, &m->slope[0], &m->slope[1]);
     ACC_OUT(&t->f.step, tw, th, &m->step);
     ACC_OUT(&t->f.vote, tw, th, &m->fine, &m->vote[0], &m->vote[1], &m->vote[2]);
     ACC_OUT(&t->f.tally, 16, 9, &m->tally[0], &m->tally[1], &m->tally[2]);
     for (int b = 0; b < 2; ++b) {
-        ACC_OUT(&t->f.phase[b], 6, 1, &m->phase[b]);
-        ACC_OUT(&t->f.tile[b], tw, th, &m->tile[b]);
+        ACC_OUT(&t->f.phase[b], 7, 1, &m->phase[b]);
+        ACC_OUT(&t->f.tile[b], tw, th, &m->tile[b], &m->turn[b]);
         if (!jsr_acc_targets(&t->f.half[b], g_acc_prog.rp_half, hw, hh, 5, (struct jsr_img *[]){&m->flow[b], &m->box[b], &m->moves[b], &m->green[b], &m->base[b]}, ACC_HALF_FMT) ||
             !jsr_acc_targets(NULL, VK_NULL_HANDLE, ow, oh, 1, (struct jsr_img *[]){&m->hist[b]}, &ACC_HIST)) goto fail;
     }
@@ -254,19 +257,19 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
     ACC_SET(&t->solve, &m->slope[0], &m->slope[1], &m->pick);
     ACC_SET(&t->tally, &m->vote[0], &m->vote[1], &m->vote[2]);
     for (int b = 0; b < 2; ++b) {
-        for (int i = 1; i < ACC_LEVELS; ++i) ACC_SET(&t->pyr[b][i], &m->lvl[i - 1], &m->base[b]);
-        ACC_SET(&t->coarse[b], &m->lvl[1], &m->lvl[2], &m->lvl[3], &m->tile[b]);
-        ACC_SET(&t->cost[b], &m->lvl[1], &m->coarse, &m->tile[b], &m->phase[b]);
-        ACC_SET(&t->pick[b], &m->cost, &m->coarse, &m->tile[b]);
-        ACC_SET(&t->slope[b][0], &m->lvl[0], &m->base[b], &m->pick, &m->phase[b]);
-        ACC_SET(&t->slope[b][1], &m->lvl[0], &m->base[b], &m->step, &m->phase[b]);
-        ACC_SET(&t->vote[b], &m->slope[0], &m->slope[1], &m->pick, &m->step, &m->tile[b], &m->phase[b]);
+        for (int i = 0; i < ACC_LEVELS; ++i) ACC_SET(&t->pyr[b][i], i ? &m->lvl[i - 1] : &m->raw[!b], &m->raw[b]);
+        ACC_SET(&t->coarse[b], &m->lvl[0], &m->lvl[1], &m->lvl[2], &m->tile[b]);
+        ACC_SET(&t->cost[b], &m->lvl[0], &m->coarse, &m->tile[b], &m->phase[b]);
+        ACC_SET(&t->pick[b], &m->cost[0], &m->coarse, &m->tile[b], &m->cost[1]);
+        ACC_SET(&t->slope[b][0], &m->raw[!b], &m->base[b], &m->pick, &m->phase[b]);
+        ACC_SET(&t->slope[b][1], &m->raw[!b], &m->base[b], &m->step, &m->phase[b]);
+        ACC_SET(&t->vote[b], &m->slope[0], &m->slope[1], &m->pick, &m->step, &m->tile[b], &m->phase[b], &m->turn[b]);
         ACC_SET(&t->phase[b], &m->tally[0], &m->tally[1], &m->tally[2], &m->phase[b], &m->fine);
-        ACC_SET(&t->smooth[b], &m->fine, &m->tile[b], &m->phase[b], &m->phase[!b]);
+        ACC_SET(&t->smooth[b], &m->fine, &m->tile[b], &m->phase[b], &m->phase[!b], &m->turn[b]);
         for (int head = 0; head < g_jsr_slots; ++head) {
             const struct jsr_img *cur = &g_jsr_hist[head];
             ACC_SET(&t->pyr0[b][head], cur);
-            ACC_SET(&t->half[b][head], &m->lvl[0], &m->lvl[1], &m->tile[!b], &m->phase[!b], cur, &m->box[b], &m->moves[b], &m->green[b], &m->base[b]);
+            ACC_SET(&t->half[b][head], &m->raw[!b], &m->lvl[0], &m->tile[!b], &m->phase[!b], cur, &m->box[b], &m->moves[b], &m->green[b], &m->base[b]);
             /* 2 is spare: 3 is the phase wherever jsr_acc_quad.vert draws */
             ACC_SET(&t->accumulate[b][head], cur, &m->hist[b], &m->hist[b], &m->phase[!b], &m->flow[!b], &m->box[!b], &g_res_img);
         }
@@ -353,17 +356,18 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
         const struct jsr_acc_images *m = &t->i;
         jsr_acc_errors(head, last, pc.er);
 #define ACC_RUN(k, out, im, ds) jsr_acc_pass(cmd, k, k == ACC_HALF ? g_acc_prog.rp_half : k == ACC_PYR ? g_acc_prog.rp_lvl : g_acc_prog.rp_f4[acc_n[k]], out, (im).w, (im).h, ds, &pc)
-        static const int acc_n[ACC_PASSES] = {[ACC_COARSE] = 1, [ACC_COST] = 1, [ACC_PICK] = 1, [ACC_SLOPE] = 2, [ACC_SOLVE] = 1, [ACC_VOTE] = 4,
-                                              [ACC_TALLY] = 3, [ACC_PHASE] = 1, [ACC_SMOOTH] = 1};
+        static const int acc_n[ACC_PASSES] = {[ACC_COARSE] = 1, [ACC_COST] = 2, [ACC_PICK] = 1, [ACC_SLOPE] = 2, [ACC_SOLVE] = 1, [ACC_VOTE] = 4,
+                                              [ACC_TALLY] = 3, [ACC_PHASE] = 1, [ACC_SMOOTH] = 2};
+        ACC_RUN(ACC_PYR, t->f.raw[w], m->raw[w], t->pyr0[b][head]);     /* pc.st[3] is 0; the next frame looks for its motion in it */
         if (valid) for (int i = 0; i < ACC_LEVELS; ++i) {
-            pc.st[3] = (float)i;
-            ACC_RUN(ACC_PYR, t->f.lvl[i], m->lvl[i], i ? t->pyr[b][i] : t->pyr0[b][head]);
+            pc.st[3] = (float)(i + 1);
+            ACC_RUN(ACC_PYR, t->f.lvl[i], m->lvl[i], t->pyr[b][i]);
         }
         pc.st[1] = t->c.voted ? (float)((t->c.turn - turn) & 3) : 8.0f;
         pc.st[3] = (float)(valid && t->c.warm);          /* last frame's motion is known */
         if (valid) {
             ACC_RUN(ACC_COARSE, t->f.coarse, m->coarse, t->coarse[b]);
-            ACC_RUN(ACC_COST, t->f.cost, m->cost, t->cost[b]);
+            ACC_RUN(ACC_COST, t->f.cost, m->cost[0], t->cost[b]);
             ACC_RUN(ACC_PICK, t->f.pick, m->pick, t->pick[b]);
             ACC_RUN(ACC_SLOPE, t->f.slope, m->slope[0], t->slope[b][0]);
             ACC_RUN(ACC_SOLVE, t->f.step, m->step, t->solve);
@@ -381,7 +385,10 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
         t->c.head = head;
         t->c.warm = valid;
         t->c.valid = 1;
+        ++t->c.tick;
     }
+    /* The rounding noise must not come back with the jitter: a still picture would keep its pattern. */
+    pc.cfg[2] = (float)(t->c.tick * 2654435769u) * 0x1p-32f;
     const int w = t->c.bank;
     const VkPipelineLayout pl = cells ? g_acc_prog.cell_pl : g_acc_prog.pl;
     const VkDescriptorSet ds[2] = {t->accumulate[!w][head], cells};

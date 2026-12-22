@@ -52,7 +52,7 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
                 "2" -> "Split"
                 else -> "State map"
             } }
-            if (s[VIEW] == "2") ZeroNote("Split shows spatial on the left and temporal on the right when four phases match.")
+            if (s[VIEW] == "2") ZeroNote("Split shows spatial on the left and temporal on the right while jitter history is in use.")
         }
     }
     if (s.sr == "off") return
@@ -65,7 +65,7 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
         ZeroNote("The Vulkan layer shifts sampling by a fraction of a pixel each frame. Disable jitter if menus move or text softens.")
         if (s.requestsJitter) {
             edit.field("Filter", DETAIL) { if (it == "1") "Detail" else "Standard" }
-            ZeroNote("Detail can steady thin lines. Standard is the default for games with text and frequent camera motion.")
+            ZeroNote("Keep Standard. Detail belongs to the earlier filter: it no longer changes the picture and turns off frame matching for Adaptive pacing.")
             if (s[PATTERN] == "rgss4") edit.toggle("Pause jitter if the game already uses TAA", DETECT_TAA)
         }
     }
@@ -90,6 +90,7 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
                 edit.field("Motion end", MOTION_HIGH)
                 edit.field("Camera gate start", CAMERA_LOW)
                 edit.field("Camera gate end", CAMERA_HIGH)
+                ZeroNote("Edge weighting, the thresholds and the camera gates belong to the earlier filter. They no longer change the picture.")
                 ZeroNote("The following checks keep jitter away from menus and scaled passes. Change one at a time.")
                 edit.toggle("Skip upscaled passes", SKIP_UPSCALE)
                 edit.toggle("Skip scaled passes", SKIP_SCALED)
