@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run against a pristine 8283f43 source tree. No SDK, device or network.
+# Run against a pristine DroidDeck source tree: 0525a46, or 8283f43 for the older hooks.
+# No SDK, device or network.
 set -euo pipefail
 ulimit -c 0
 j=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,8 +14,13 @@ for dir in tools/tests app/src/main/cpp/{adrenotools/include,shaders,waylandcomp
     mkdir -p "$dir"
     cp -R "$stock/$dir/." "$dir/"
 done
-git apply --no-index "$j/compositor/droiddeck-c83d4bc-jitter-sr.patch"
-git apply --no-index "$j/native_tests/droiddeck-host.patch"
+hooks=droiddeck-0525a46-jitter-sr.patch host=droiddeck-host-0525a46.patch
+if ! git apply --check --no-index "$j/native_tests/$host" 2>/dev/null; then
+    hooks=droiddeck-c83d4bc-jitter-sr.patch host=droiddeck-host.patch
+fi
+echo "hooks: $hooks"
+git apply --no-index "$j/compositor/$hooks"
+git apply --no-index "$j/native_tests/$host"
 src=app/src/main/cpp/waylandcomp/src
 cp "$j"/compositor/{*.h,framegen_neuron.cpp} "$j"/suite/droiddeck/{zero_child,zero_metrics}.h \
    "$j/npu_sr/zsr_npu_proto.h" "$j/jitter_shm.h" "$link/inline.h" "$src/"

@@ -147,7 +147,8 @@ of the same source gets none. Immediately before writing, it reads
 the ledger again. If the game has published another frame, the stamp or
 process has changed, the record is inactive or more than 100 ms have
 passed, no receipt is written. The game's own deadline then applies.
-These receipts suggest the protocol's shortest period, 16.667 ms. A fixed
+These receipts suggest the protocol's shortest period, 16.667 ms, unless
+Adaptive Lite pacing is armed, which suggests 25 to 26.25 ms ([PACING.md](PACING.md)). A fixed
 `pace_fps` still sets the rate. Without one, a matching receipt lets the
 game present at up to 60 FPS. Unlike the paired route, these routes
 do not acknowledge an inactive record. This includes the period after

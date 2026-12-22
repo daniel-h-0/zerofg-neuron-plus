@@ -12,7 +12,7 @@ in Checks. The default is Normal. Presets reset the timing selection.
 ## Why check Grid coverage?
 
 In the [Skyrim timing trial](evidence/skyrim-timing-810.json), all four
-settings held four-step history throughout the 30 fps comparison. Only
+settings held four-step history (the older four-phase resolve) throughout the 30 fps comparison. Only
 Normal and Early applied Grid. At 1440×810 → 1920×1080 with Neuron+ ×4,
 the frame count alone hid the difference.
 

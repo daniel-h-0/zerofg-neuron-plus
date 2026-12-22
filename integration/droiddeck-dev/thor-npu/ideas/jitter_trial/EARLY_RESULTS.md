@@ -4,7 +4,9 @@ These notes preserve the original desktop and Thor measurements and the
 tools used for them. The Windows commands, release names and device state
 below belong to those runs. For current Android builds and the paired
 NPU path, see the [integration guide](suite/README.md). Do not run the
-old deployment commands against a Zero Lab installation.
+old deployment commands against a Zero Lab installation. The temporal resolve
+described here is no longer the default: since 2026-12-21 ZeroSR uses a
+recursive accumulator ([temporal bench](truth/README.md)).
 
 ## Desktop comparison of jitter methods
 

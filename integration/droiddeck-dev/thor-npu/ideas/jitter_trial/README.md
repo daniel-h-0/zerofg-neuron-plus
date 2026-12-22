@@ -2,8 +2,11 @@
 
 Start with the [Android guide](suite/droiddeck/README.md) to choose between
 the separate **DroidDeck Zero** app and the **Zero Lab 02** overlay. Both
-offer the same controls. Zero 03 is the private phone release. Results for
-the Zero 04 candidate apply to the tested builds and settings only.
+offer the same controls. The latest private pre-release is Zero 04 (app and
+overlay, for DroidDeck `8283f43`). It has the older temporal stage (TSR).
+No release has the accumulator described below; on the Thor it runs in a
+Zero Lab 02 build for DroidDeck `0525a46` (2026-12-22). Results apply to
+the tested builds and settings only.
 
 ## How a frame reaches the display
 
@@ -11,12 +14,16 @@ the Zero 04 candidate apply to the tested builds and settings only.
    selected 3D draws. Android uses the SPIR-V path for this. A draw count
    alone cannot show that the picture moved. The compositor checks the
    measured displacement against the labels in the layer's phase ledger.
-2. **Super-resolution (SR).** The compositor reconstructs stable detail
-   from several verified samples. It can still scale spatially when the
-   game, motion or missing labels prevent temporal reconstruction. A GPU
-   resolve can use a correction from the GPU or from the Hexagon Tensor
-   Processor (HTP). Count how often the matching correction arrived in
-   time separately from how often the temporal history stayed locked.
+2. **Super-resolution (SR).** ZeroSR's temporal stage is one recursive
+   accumulator at output size (`compositor/jsr_acc.h`, `tsr=1`, the default).
+   It adds each jittered input where it was sampled and counts the samples
+   each pixel stands for. Where the count is low, or motion does not explain
+   the pixel, it shows the spatial picture. It finds from the pictures how
+   far they lag their labels. `tsr=0` selects the older four-phase resolve.
+   Without temporal lock the compositor scales spatially. It can use a
+   correction from the GPU or from the Hexagon Tensor Processor (HTP).
+   Count how often the matching correction arrived in time separately from
+   how often the temporal history stayed locked.
 3. **Frame generation (FG).** ReallyZero uses the GPU. Neuron+ uses the
    NPU. If Neuron+ misses a frame, the app skips that generated frame.
    The paired NPU path [shares the DSP](suite/PAIR.md) between HTP
@@ -58,13 +65,15 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 | Build or inspect packages | [Integration suite](suite/README.md), [private app inputs](suite/droiddeck/README.md#private-build-inputs) |
 | Diagnose missed frames | [NPU scheduling](suite/SCHEDULING.md), [queue study](suite/QUEUE.md), [presentation](suite/PRESENTATION.md) |
 | Check a driver or title | [Turnip replay](suite/TURNIP.md), [Pathogenic](suite/PATHOGENIC.md) |
-| Change the pipeline | [Layer tests](layer_tests/README.md), [worker and queue tests](native_tests/README.md), [resolve tests](resolve_tests/README.md) |
+| Change the pipeline | [Temporal bench](truth/README.md) (accumulator), [layer tests](layer_tests/README.md), [worker and queue tests](native_tests/README.md), [resolve tests](resolve_tests/README.md) |
 | Investigate HUD or scene movement | [Scene input](resolve_tests/SCENE.md), [turn guard](resolve_tests/turns.md) |
 | Revisit early experiments | [Desktop benchmarks, original Thor tests and retired deployment](EARLY_RESULTS.md) |
 
 The game uses `VK_LAYER_THOR_jitter_trial` from `jitter_trial_layer.c`.
 The compositor uses `compositor/jitter_sr_hook.h` in
-`libdroiddeckwayland.so`. See [the app settings encoder](suite/droiddeck/core/ZeroSettings.kt)
+`libdroiddeckwayland.so`, put there by `compositor/droiddeck-0525a46-jitter-sr.patch`
+for DroidDeck `0525a46` or the `c83d4bc` patch for the older bases
+(`8283f43` included). See [the app settings encoder](suite/droiddeck/core/ZeroSettings.kt)
 for the exact files written by each profile.
 
 ## Settings
@@ -88,6 +97,10 @@ at frame boundaries every 500 ms for live overrides.
   or writing. `w_guard=1` (`JITTER_TRIAL_W_GUARD`) skips vertices with an
   exact `w == 1.0` in SPIR-V mode. Set any of these defaults to 0 to
   disable the corresponding check.
+- `skip_alpha_test=0|1` (`JITTER_TRIAL_SKIP_ALPHA_TEST`, default `0`) leaves alpha-tested
+  pipelines unjittered. `auto_skip_upscale` (default `1`) turns jitter off under DroidDeck's
+  in-game upscaler. `auto_skip_scaled` (default `1`) limits `match_res=auto` to passes at the
+  swapchain size, within 4 pixels.
 - `match_res=auto|any|WxH` (`JITTER_TRIAL_RES`, default `auto`)
 - `flip_y=auto|0|1` (`JITTER_TRIAL_FLIP_Y`, default `auto`, latched once per frame boundary)
 - `step_on=present|submit` (`JITTER_TRIAL_STEP_ON`, default `present`). Use `submit` for headless offscreen tests.
@@ -108,7 +121,9 @@ at frame boundaries every 500 ms for live overrides.
 
 ### Verifying projection jitter
 
-These `compositor.conf` settings control when the compositor trusts the labels.
+These `compositor.conf` settings control when the compositor trusts the labels. The other
+keys, among them `grid`, `temporal` (`0` = spatial only) and `tsr`, are listed at the top of
+`compositor/jitter_sr_hook.h`.
 
 - `auto_skip_taa=0|1` (default `1`): when the probe finds the game's own TAA damping the jitter (gain
   below `0.35`, fifteen windows at 50 or more draws), write `auto-skip.state` so the layer stops
@@ -130,26 +145,29 @@ These `compositor.conf` settings control when the compositor trusts the labels.
   nothing locks until the probe passes windows at that level. After any PASS the lock needs, in each
   of the last 8 frames, at least half the fewest draws seen in the passing windows (between 2 and
   50), so a batched renderer locks, a game verified at 60 draws still locks at 40, and a one-draw
-  menu does not. `2` locks only after a PASS. With `1` or `2` the probe runs even when
+  menu does not. The accumulator counts these 8 frames with gaps allowed, and after a PASS at 50
+  draws or more it asks for the newest frame only. `2` locks only after a PASS. With `1` or `2` the probe runs even when
   `auto_skip_taa=0`. Windows below 50 draws (by their fewest) have their own verdict, PASS or DEAD,
   never AUTO-SKIP, so a menu cannot write the skip file for play nor end play's probe. Verdicts hold
   for the game process and the layer's mode, pattern and flags. After DEAD the probe copies one
   5-frame window per 245 eligible frames, or at once when the draws more than double. Each reason
   for resolving spatially is logged once, for example `no jitter in this game's picture: temporal
   resolve off` (at 50 draws or more) or `no jitter in the picture on this screen (menu or 2D game)`.
-- **Automatic RGSS4 phase alignment** runs with verification enabled, at least 50 credited
-  draws per frame and the default `phase_lag=0`. The layer publishes before calling present.
+- **Automatic phase alignment** (RGSS4 and GRID2X2) runs with verification enabled, at least 50
+  credited draws per frame and the default `phase_lag=0`. The layer publishes before calling present.
   A coherent ledger head can run ahead of the image arriving through the compositor.
   Using the same three measured shifts, the probe compares all rotations with both vertical
   signs. The winning positive gain must fall within 0.55–1.45, leave at most 15% unexplained
   and beat the next fit by 25 percentage points. Four distinct starting phases must agree.
   `TAA probe PHASE` records the rotation added modulo four. This determines sample positions
   only. Producer indices, receipts, frame pacing and the layer stay unchanged.
-  The hook discards old history and requires a fresh high-draw PASS before accumulating.
+  The four-phase resolve then discards old history and waits for a fresh PASS. The accumulator
+  also finds the lag itself in every frame (`jsr_acc_phase.frag`): at the default
+  `verify_jitter=1` it keeps its history unless the vertical direction changed.
   After PASS it periodically checks another window and checks again after a sequence break.
   Changing game identity or rebuilding the history clears calibration. Explicit nonzero
-  `phase_lag` keeps manual control. GRID2X2 retains its direction test because a two-position
-  rotation there is indistinguishable from reversing the vertical axis.
+  `phase_lag` turns the probe's search off; the accumulator's own check still runs. With
+  GRID2X2 a vertical inversion equals a rotation by two, so only the four rotations are scored.
 
   In the Thor Skyrim SE outdoor test (t76, 2026-12-20 UTC), the same game process
   at 1280×720 with TAA off and auto-skip on followed **2 → 0 → 2** as the layer
@@ -167,18 +185,18 @@ These `compositor.conf` settings control when the compositor trusts the labels.
   inverted (gain in the PASS range, at most 15 % of the shift unexplained) and do not fit the labels
   as given. Four such windows in a row, over all four start phases, log `TAA probe FLIP-Y` and
   negate the vertical label the compositor uses for that game: in the probe, in the history and in
-  the resolve. The layer is left as it is. The first twelve such windows of a run count neither as
+  either resolve. The layer is left as it is. The first twelve such windows of a run count neither as
   LOW nor as DEAD, so a game with a working jitter is not switched off or held for the direction
   alone; a run that goes on longer without covering all four start phases votes as before. A PASS
   at 50 draws or more ends the try. The try is
   part of the probe, so it does not run with `auto_skip_taa=0` and `verify_jitter=0` together. The
-  resolve takes its sample positions from the labels it is given (`pc.j0..j3`), not from a phase
-  table, so it follows the inverted labels. Frame dumps end their record with `yflip=1` when the
+  four-phase resolve takes its sample positions from the labels it is given (`pc.j0..j3`), not from a
+  phase table, so it follows the inverted labels; the accumulator drops its history and does the same. Frame dumps end their record with `yflip=1` when the
   label in it is the inverted one. After DEAD the probe looks at one window per 245 frames, so a
   game that turns from a still picture to an inverted one waits about 1000 frames for the flip.
   Status: host-tested in `suite/verify_test.cpp` on synthetic pictures (the other 31 arrangements
-  of lag, exchange and signs never invert); the hook compiles and runs in the host chain, where
-  the scene is too small for the probe, so its flip has not run there; not yet run on a device.
+  of lag, exchange and signs never invert). On the Thor it flipped Gloomwood's label and then
+  passed (2026-12-19, log 13:45Z). Not yet shown there: that it leaves a correctly marked game alone.
 
 ### Why the temporal resolve is not running
 

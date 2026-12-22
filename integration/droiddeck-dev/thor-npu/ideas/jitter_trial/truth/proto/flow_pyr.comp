@@ -1,0 +1,12 @@
+// Half-size luma of a picture. mode 0: this frame, 2x2 texels, still jittered.
+// mode 1: the accumulated picture, which is anti-aliased and does not drift.
+layout(local_size_x=8, local_size_y=8) in;
+layout(location=0) uniform vec4 size; layout(location=3) uniform int mode;
+layout(binding=0) uniform sampler2D u_src; layout(binding=0, r16f) writeonly uniform image2D o;
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy); vec2 n = vec2(imageSize(o)); if (any(greaterThanEqual(p, ivec2(n)))) return;
+    vec2 u = (vec2(p) + .5) / n, d = .25 / n; vec3 c;
+    if (mode == 0) c = textureLod(u_src, u, 0.).rgb;
+    else c = .25 * (textureLod(u_src, u + d * vec2(1, 1), 0.).rgb + textureLod(u_src, u + d * vec2(-1, 1), 0.).rgb + textureLod(u_src, u + d * vec2(1, -1), 0.).rgb + textureLod(u_src, u - d, 0.).rgb);
+    imageStore(o, p, vec4(dot(c, vec3(.299, .587, .114))));
+}

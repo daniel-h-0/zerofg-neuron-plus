@@ -12,6 +12,8 @@ including its capture files, analysis scripts and
 
 This is an experimental 720p or 1080p RGBA8 replay client for Hexagon v73 and Android Turnip. The GPU control uses ZeroFG. The other paths run an independent block matcher and synthesizer with four vector workers. No neural weights or LSFG sources are required. The portable part lives in [engine.h](../../../../../../bench/resident/engine.h). It expects opaque inputs. The [DSP pool](../../../../../../rpc/tf_pool.cpp) and [power management](../../../../../../rpc/tf_power.cpp) are in the prepared tree’s `rpc/` directory. Review those dependencies separately before proposing code upstream.
 
+The mode sections below stop at 63. DroidDeck Zero uses 70 by default. Later modes are in the [algorithm guide](../../../../../../docs/algorithm.md).
+
 ## Adaptive motion experiments
 
 `adaptive/pipeline.h` uses an eighth-size search in both directions, full-resolution matching and spatial consensus. A tile can supply two velocities. The synthesizer picks between them per pixel using agreement across the real frames and a short horizontal neighborhood. A stationary guard protects matching pixels. Modes 10 and 11 refine in eight directions using two or four sample rows. Mode 12 refines one axis at a time with four rows. Modes 13 and 14 add fractional sampling to 11 and 12. Mode numbers identify experiments, without implying a quality order.
@@ -406,7 +408,7 @@ Open the generated HTML in a modern browser with DecompressionStream support. It
 
 ## Reproduce the report locally
 
-The capture is private. `root` below is `staging/zerofg-npu-20261212/resident/thor-20261213T0746Z`. Use the adjacent original builds and streams, with `paced` pointing at the earlier capture ending in `0540Z` (workbench `../hardware/fusion/paced/README.md`). Use an empty destination for independent verification.
+The capture is private and is not in this repository. `root` below is `staging/zerofg-npu-20261212/resident/thor-20261213T0746Z`. Use the adjacent original builds and streams, with `paced` pointing at the earlier capture ending in `0540Z` (workbench `../hardware/fusion/paced/README.md`). Use an empty destination for independent verification.
 
 ```sh
 python results.py "$root" "$destination"

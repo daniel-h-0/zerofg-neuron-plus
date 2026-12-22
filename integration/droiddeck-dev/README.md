@@ -2,6 +2,8 @@
 
 **Use the [Zero 04 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)** for the latest signed no-root APK (`DroidDeck-Zero-04-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-8283f43.zip`), and matching source archive. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck/README.md) remain available for comparison.
 
+**The source here is newer than that release.** ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware [accumulator](thor-npu/ideas/jitter_trial/compositor/jsr_acc.h) (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). It builds for DroidDeck `0525a46`, and the Lab carries a launch fix that version needs. No release contains it. The downloads, bases and report ID on this page are the release's unless it says otherwise.
+
 ## Zero 04 testers
 
 | Target | How it runs |
@@ -33,6 +35,9 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
 
 ## Known issues
 
+- DD-Turnip v1.8.0, which DroidDeck's `auto` driver setting picked on our
+  Thor (Adreno 740), can hang the GPU when it is full (22 December 2026). Our
+  Thor now runs a corrected copy.
 - The paired check still needs confirmation on SM8850. For a startup
   failure, send the last completed check and the copied report. See the
   [lab answers](LAB-ANSWERS.md) and [Zero 02 history](HISTORY-02.md).
@@ -67,6 +72,7 @@ the standalone mode 71 engine.
 | Path | Content |
 | --- | --- |
 | [thor-npu/ideas/jitter_trial](thor-npu/ideas/jitter_trial) | Android frontend, game layer, compositor, shaders, workers, tests and measurements |
+| [jitter_trial/truth](thor-npu/ideas/jitter_trial/truth/README.md) | Bench for the temporal stage: rendered scenes with a known true picture, replay through the real compositor code, scores |
 | [thor-npu/zerofg](thor-npu/zerofg) | Additional engine files and optional shared-motion experiments |
 | [engine-since-zero-02.patch](engine-since-zero-02.patch) | Changes to existing engine files since Zero 02 |
 | [zerofg-c9c8f14-clean-sync.patch](zerofg-c9c8f14-clean-sync.patch) | Separate synchronization fix for the public ZeroFG source |

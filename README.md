@@ -12,7 +12,9 @@ The private **Zero 04** pre-release ships both tester targets from the same sign
 - **No root:** `DroidDeck-Zero-04-arm64.apk` installs alongside DroidDeck with its own data (`com.droiddeck.launcher.zero`, report ID `8283f43 / 0548cfd8c0`). With the game closed, open **Zero Lab → Checks**, run the individual NPU/GPU checks and **Test NPU SR + Neuron+**, and use **Copy test report** even if a check stops early.
 - **Rooted:** `Zero-Lab-02-8283f43.zip` installs as an overlay onto regular DroidDeck `8283f43`, keeping your existing library, sign-in, and settings.
 
-Zero 04 adds separate NPU checks, faster fractional scaling on Thor, optional Lite pacing, Neuron+ foreground viewmodel protection during camera turns, outdoor phase-lag auto-lock (`RGSS4` + `GRID2X2`), YCoCg/Karis Soft-4× foliage resolve with a 2D isotropic Grid/NPU damper, and an `80×45` GPU optical-flow TSR stage for TAA-less jittered games. See the [Zero 04 guide](integration/droiddeck-dev/README.md) and [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md) for profiles and limits. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) reproduces both packages. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02 sources](integration/droiddeck/README.md) remain available for comparison.
+Zero 04 adds separate NPU checks, faster fractional scaling on Thor, optional Lite pacing, Neuron+ foreground viewmodel protection during camera turns, outdoor phase-lag auto-lock (`RGSS4` + `GRID2X2`), YCoCg/Karis Soft-4× foliage resolve with a 2D isotropic Grid/NPU damper, and an `80×45` GPU optical-flow TSR stage for TAA-less jittered games. See the [Zero 04 guide](integration/droiddeck-dev/README.md) and [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md) for profiles and limits. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) at tag `dd-zero-04` builds both packages. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02 sources](integration/droiddeck/README.md) remain available for comparison.
+
+The source is newer than the download. It replaces that TSR with one recursive, jitter-aware [accumulator](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/compositor/jsr_acc.h) and builds for DroidDeck `0525a46`. No release contains this yet.
 
 ## Standalone release candidate
 
@@ -41,7 +43,7 @@ Mode numbers are cumulative experiment labels, not a strict quality ranking. Cho
 | Image sizes | 1280×720 and 1920×1080 (one compiled worker per height) |
 | Shared motion (ZeroSR) | 720p only, experimental; modes 64–70 share the 7,392-byte record. See [Thor producer measurements](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) and the [mode 70 replay with ZeroSR](integration/droiddeck-dev/BUILDING.md#shared-motion-bench). |
 | Android boundary | Borrowed Vulkan device, separate FastRPC owner, and linear RGBA8 output buffers |
-| Hardware evidence | AYN Thor (Hexagon v73) with DD-Turnip 1.2.0, 1.4.2, and 1.5.0. Other devices/drivers need qualification. |
+| Hardware evidence | AYN Thor (Hexagon v73) with DD-Turnip 1.2.0, 1.4.2, and 1.5.0; DroidDeck tests also used 1.7.0. Other devices/drivers need qualification. |
 
 ## Latest evidence (modes 70, 69, and 46)
 

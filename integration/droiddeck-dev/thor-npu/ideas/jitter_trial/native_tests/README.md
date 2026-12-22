@@ -140,7 +140,7 @@ not estimate steady-state frame time on Android.
 ### Direct HTP cells
 
 `suite/build_turnip.ps1 -DirectCells` enables the experiment on a replay
-build. Ordinary replays and app builds keep the image path. A direct
+build (it calls Windows NDK tools, so it does not build on the laptop). Ordinary replays and app builds keep the image path. A direct
 worker copies folded cells to one of two coherent R8 buffers. The shader
 reads the buffer using the original HTP layout, avoiding the CPU shuffle
 and one image upload. Linear replies and unsupported Vulkan resources
@@ -414,7 +414,9 @@ number of migrations alongside the timings.
 ## DroidDeck route regression suite
 
 Run `bash native_tests/droiddeck_routes.sh /path/to/clean/DroidDeck` on Linux
-with GCC, Python, Git and Vulkan headers. The reference base is 8283f43.
+with GCC, Python, Git and Vulkan headers. The source tree must be a pristine
+DroidDeck 0525a46, or 8283f43 for the older hooks; the runner picks the hook
+and test patches to match and prints the hook patch it chose.
 The runner patches a disposable copy of the compositor and upstream tests.
 The attachment harness compiles the patched commit and scene selection
 blocks with stand-in buffers. It checks repeats, replacements, hidden

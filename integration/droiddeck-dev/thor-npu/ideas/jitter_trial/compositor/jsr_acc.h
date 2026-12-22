@@ -127,12 +127,14 @@ static int jsr_acc_pipes(int first, int last, VkPipelineLayout pl) {
         [ACC_MAIN_CELL]    = {ACC_CODE(jsr_acc_cell_code), 2, g_acc_prog.rp_main, "zero_acc_cell"},
         [ACC_SHOW_CELL]    = {ACC_CODE(jsr_acc_show_cell_code), 2, g_acc_prog.rp_main, "zero_acc_show_cell"},
     };
-    VkShaderModule vert = shader(ACC_CODE(jsr_acc_quad_code));
+    /* From ACC_HALF on the vertex shader reads the phase; before it there is none to read. */
+    VkShaderModule quad = shader(ACC_CODE(upscale_vert_code)), vert = shader(ACC_CODE(jsr_acc_quad_code));
 #undef ACC_CODE
-    int ok = !!vert;
+    int ok = quad && vert;
     for (int k = first; ok && k <= last; ++k) if (!g_acc_prog.pipe[k])
-        ok = !!(g_acc_prog.pipe[k] = jsr_targets_pipeline(vert, p[k].code, p[k].size, p[k].rp ? p[k].rp : g_acc_prog.rp_f4[p[k].n], pl, p[k].name, (uint32_t)p[k].n));
+        ok = !!(g_acc_prog.pipe[k] = jsr_targets_pipeline(k < ACC_HALF ? quad : vert, p[k].code, p[k].size, p[k].rp ? p[k].rp : g_acc_prog.rp_f4[p[k].n], pl, p[k].name, (uint32_t)p[k].n));
     if (vert) g_vk.DestroyShaderModule(g_dev, vert, NULL);
+    if (quad) g_vk.DestroyShaderModule(g_dev, quad, NULL);
     return ok;
 }
 
@@ -158,7 +160,9 @@ static int jsr_acc_program_ensure(void) {
     VkPipelineLayoutCreateInfo pl = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 1, .pSetLayouts = &g_acc_prog.dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pc};
     if (g_vk.CreatePipelineLayout(g_dev, &pl, NULL, &g_acc_prog.pl) != VK_SUCCESS) goto fail;
-    for (int n = 1; n < 5; ++n) if (!jsr_color_passes(ACC_F4, n, 0, &g_acc_prog.rp_f4[n])) goto fail;
+    /* ACC_PHASE draws through rp_f4[1], and jsr_acc_quad.vert reads what it drew. */
+    for (int n = 1; n < 5; ++n)
+        if (!jsr_color_passes(ACC_F4, n, n == 1 ? VK_PIPELINE_STAGE_VERTEX_SHADER_BIT : 0, &g_acc_prog.rp_f4[n])) goto fail;
     if (!jsr_color_passes(&ACC_LVL, 1, 0, &g_acc_prog.rp_lvl) || !jsr_color_passes(ACC_HALF_FMT, 5, 0, &g_acc_prog.rp_half) ||
         !jsr_color_passes((VkFormat[]){g_fx_fmt, ACC_HIST}, 2, VK_PIPELINE_STAGE_TRANSFER_BIT, &g_acc_prog.rp_main) ||
         !jsr_acc_pipes(0, ACC_SHOW, g_acc_prog.pl)) goto fail;
@@ -338,7 +342,8 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
             /* First use: whatever a pass may bind before it is written. */
             for (int i = 0; i < ACC_IMAGES; ++i)
                 barrier(cmd, t->image[i].img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+                        VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0,
+                        VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
             t->c.ready = 1;
         }
         pc.jit[0] = g_jsr_cfg.sign * g_jsr_jx[head]; pc.jit[1] = g_jsr_cfg.sign * g_jsr_jy[head];

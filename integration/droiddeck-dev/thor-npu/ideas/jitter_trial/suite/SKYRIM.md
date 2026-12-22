@@ -1,5 +1,8 @@
 # Skyrim SE on AYN Thor
 
+Measured with the older four-phase resolve. Since 2026-12-21 the default is the
+[accumulator](../truth/README.md), so the Lock columns do not describe it.
+
 **For a 120 Hz target, start at 30 fps with Neuron+ ×4.** Use **30 → 120**
 for NPU super-resolution or **Lite + N+ 30 → 120** for GPU reconstruction.
 At 75% input, each applied Grid corrections on over 99% of measured
@@ -16,7 +19,8 @@ on this device. They do not measure scanout, latency or image quality.
 per original. Game/s counts game publications. Groups/s counts the
 compositor's recorded frame groups. Slots/s adds their extra frame slots.
 Grid and Lock report the percentages of SR frames with Grid correction
-and four-step history, respectively. The counters run independently.
+and four-step history, respectively. The Checks counter still says
+four-step, see [its current meaning](droiddeck/README.md). The counters run independently.
 See [method and evidence](#method-and-evidence) for limitations.
 
 ## 30 fps
