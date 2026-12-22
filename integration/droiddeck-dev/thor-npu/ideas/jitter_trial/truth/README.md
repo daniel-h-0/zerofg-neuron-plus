@@ -37,6 +37,7 @@ Mean over the nine sequences, lower is better except detail:
 | Accumulator, first version | 7.3 | 5.2 | .54 | 12.1 | 8.5 |
 | Accumulator, a quarter of the GPU time | 7.4 | 5.6 | .54 | 12.1 | 9.1 |
 | Accumulator, after Ace Combat 7 (below) | 7.4 | 5.8 | .56 | 12.2 | 9.6 |
+| Accumulator, thin things repeat (below) | 7.4 | 5.7 | .56 | 12.2 | 9.4 |
 
 **Which phase is shown.** With Grid on the NPU, the compositor labels a picture with the newest frame announced in the ledger,
 while the picture shown is one or two frames older. Samples then land up to half a pixel off, which is most of the
@@ -47,10 +48,19 @@ of all tiles has to follow the pattern from frame to frame, which a walker's bob
 
 Weak spots: grass that moves by itself is softer than the spatial picture, walking through forest keeps less detail
 than standing, and HUD error is above the spatial floor (8.4 against 7.4; V6 9.8). Thin wires flicker more than in the
-spatial picture (13.7 against 11.8). Two frames of delay that come at once in the middle of a whip turn are not noticed before it ends.
+spatial picture (12.1 against 11.8). Two frames of delay that come at once in the middle of a whip turn are not noticed before it ends.
 
 **A display before a moving world.** What does not change against its own contrast from frame to frame, though the picture is
 jittered, is drawn over the scene. `jsr_acc_half.frag` counts that for each source pixel (`moves`) and shows the frame as it is there.
+
+**Thinner than a source pixel.** Seen from behind, the aerial on the back of Ace Combat 7's F/A-18F is less than a source
+pixel wide, and each phase of the jitter hits another part of it (83, 143, 144, 116 of 255, over and over). No frame is like the average of the
+four, so the misfit test threw the history away in every frame and showed the frame as it came: the aerial flashed at a quarter
+of the frame rate, and so did vents, fin lights and pieces of edge. `jsr_acc_half.frag` therefore also asks whether a cell is as
+it was four frames ago, at the same phase. Five frames of that and the average is trusted. Changes of more than 8 of 255 from
+frame to frame on the aerial: 79 pixels before, none after; on the whole jet a seventh to a third fewer. Trees that pass by smear as
+little as before (2.9, 1.4 and 3.1 % against 2.6, 1.2 and 2.8) and keep more detail (.81 to .85 against .77 to .80). What it
+cannot help is the haze behind the engines: the game bends the picture there anew in every frame, so nothing repeats.
 
 **A still camera.** The accumulator corrects its history only by what it got wrong at the samples. Left alone, that
 sharpens a still picture for ever: after ten seconds its finest texture was 1.5 times the truth's, seen in Skyrim as a
@@ -126,7 +136,8 @@ ZeroSR costs the GPU there, but for the read of the network's answer. 720p to 10
 | Accumulator, first version | 4.11 ms at 692 MHz |
 | Accumulator at the end of 2026-12-21 | 1.05 ms at 615 MHz |
 
-Over 24 frames of Ace Combat 7: 0.93 ms before the changes made for it, 1.01 ms with all of them, most of it the second search.
+Over 24 frames of Ace Combat 7: 0.93 ms before the changes made for it, 1.01 ms with all of them, most of it the second search. The test for
+what repeats with the jitter adds .03: 1.04 ms.
 
 The 1.05 ms are: pyramid .19, motion .20, phase .03, per 2 x 2 source pixels .20, output size .42.
 
