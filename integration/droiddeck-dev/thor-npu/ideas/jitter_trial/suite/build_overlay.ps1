@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Reference,
     [Parameter(Mandatory)][string]$Runtime,
     [string]$Ndk='28.2.13676358',
-    [ValidateSet('c83d4bc','8283f43')][string]$BaseRevision='c83d4bc',
+    [ValidateSet('c83d4bc','8283f43','0525a46')][string]$BaseRevision='c83d4bc',
     [int]$Jobs=6,
     [switch]$FromExport,
     [switch]$ZeroLab,
@@ -53,6 +53,7 @@ $runtimePath=(Resolve-Path -LiteralPath $Runtime).Path
 $ddPin=@{
     'c83d4bc'='c83d4bcec255bae98a2754b84294507ee485f8cd'
     '8283f43'='8283f43c2b4d7b720fcc297f1aaa44441c1db517'
+    '0525a46'='0525a46d8eb4df9b10d03578eccd6841c9b34ed5'
 }[$BaseRevision]
 $archiveFlags=@('--no-lazy-fetch','--no-replace-objects','-c','core.autocrlf=false')
 $cpp='app/src/main/cpp'
@@ -71,7 +72,9 @@ Export-NativeSources $DroidDeck $ddPin 'dd' @($cpp,'tools/upscale','tools/vr/src
 $fgJson=& $python -X utf8 "$PSScriptRoot/droiddeck/gpu/export_zerofg.py" $ZeroFG "$root/zfg"
 if ($LASTEXITCODE) { throw 'ZeroFG export failed' }
 $fgSpec=$fgJson | ConvertFrom-Json
-$patch="$c/droiddeck-c83d4bc-jitter-sr.patch"
+# DroidDeck changed frame generation after 8283f43 (compositor_patch in prepare.py).
+$hooks=if ($BaseRevision -ceq '0525a46') { '0525a46' } else { 'c83d4bc' }
+$patch="$c/droiddeck-$hooks-jitter-sr.patch"
 # A source archive may live inside a different Git checkout. Do not let
 # Git silently skip every hunk by rebasing paths onto that parent.
 $apply=@('-C',"$root/dd",'--git-dir=.git','--work-tree=.','apply','--no-index')

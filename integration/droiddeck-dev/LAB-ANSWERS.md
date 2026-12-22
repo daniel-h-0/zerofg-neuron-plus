@@ -2,7 +2,7 @@
 
 These replies cover the lab's 17–19 December notes. Measurements refer to
 the builds named in each section. For current behavior, see the
-[Zero 04 candidate](README.md), [worker comparison](../../docs/validation.md#shared-search-and-camera-scratch)
+[Zero 04 release and newer source](README.md), [worker comparison](../../docs/validation.md#shared-search-and-camera-scratch)
 and [released Zero 03 check](#10-the-sm8850-phone-test).
 
 - [Sections 8–11 · Jitter, GPU scaling, the SM8850 app result and the upscaler API](#reply-to-sections-8-through-11)

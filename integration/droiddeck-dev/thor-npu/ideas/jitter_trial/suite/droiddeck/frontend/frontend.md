@@ -28,7 +28,8 @@ Keep it outside the repository. It will contain private runtime files.
 
 Use the **signed Zero 04 APK paired with this export**. The `apk` digest
 in `frontend.json` must match. For a Zero 03 rebuild use the frontend in
-the Zero 03 source ZIP.
+the Zero 03 source ZIP. An export from current source is for DroidDeck `0525a46`.
+For the released Zero 04, export it with the exporter in its source ZIP.
 
 ```sh
 APK=/path/to/DroidDeck-Zero-04-arm64.apk OUT="$HOME/zero-04-work" bash rebuild.sh

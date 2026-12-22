@@ -2,7 +2,8 @@
 
 Start with the [phone checks](phone/README.md) or the
 [Lab installer guide](lab/README.md). The steps below use Zero 03 and
-the private Zero 04 candidate. Run a game you already know performs
+the private Zero 04 pre-release. Both predate the temporal accumulator, so
+report which commit your build shows. Run a game you already know performs
 consistently. Choose a GPU profile if the NPU is unavailable.
 
 The Neuron+ checks warm up eight times, then verify six midpoints.
@@ -13,7 +14,8 @@ Both results are normal.
 ## Set up a repeatable scene
 
 1. Try 1280×720 input, 1920×1080 output and 120 Hz. Keep both game and
-   compositor drivers fixed. Turn off extra frame limiters, dynamic
+   compositor drivers fixed. On an Adreno 740, DroidDeck's `DD-Turnip_v1.8.0`
+   as released can hang a full GPU. Turn off extra frame limiters, dynamic
    resolution and in-game upscaling for this comparison.
 2. Before launch, open **Steam → Zero Lab → Frames → Vulkan layer**.
    Choose **Preload** to switch jitter and caps during play. **As needed**
@@ -53,7 +55,7 @@ at exactly a 60 fps cap has its own [pacing policy](README.md#frame-pacing).
    small text and the HUD. Avoid changing settings or opening menus.
 3. Repeat with B in the same scene. Reopen **Checks** to compare **Latest**
    and **Previous**. Look for flicker, doubled edges or slower response.
-   Check correction coverage, four-step jitter history and generated frames.
+   Check correction coverage, **Four-step jitter history** and generated frames.
    Counters cover different intervals and stop before display scanout.
 4. Use **Copy test report**. Add the game, input and output dimensions,
    refresh rate, both driver versions and one observation. If the game

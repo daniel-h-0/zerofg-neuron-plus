@@ -11,9 +11,14 @@ SHADERS = (
     "jitter_sr.frag", "jitter_motion.frag", "jitter_cam.frag", "luma_fold.comp",
     "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp", "grid_continuous.comp",
 )
-TSR_SHADERS = (
-    "jsr_flow_pyr.comp", "jsr_flow_coarse.comp", "jsr_flow_fine.comp", "jsr_flow_med.comp", "jsr_tsr.frag",
+ACC_SHADERS = (
+    "jsr_acc_pyr.frag", "jsr_acc_coarse.frag", "jsr_acc_cost.frag", "jsr_acc_pick.frag", "jsr_acc_slope.frag", "jsr_acc_solve.frag",
+    "jsr_acc_tally.frag", "jsr_acc_phase.frag", "jsr_acc_smooth.frag", "jsr_acc_half.frag", "jsr_acc.frag", "jsr_acc_quad.vert",
 )
+ACC_VARIANTS = {"jsr_acc_cell.frag": ("jsr_acc.frag", ("JSR_HTP_CELLS",)),
+                "jsr_acc_show.frag": ("jsr_acc.frag", ("JSR_SHOW",)),
+                "jsr_acc_show_cell.frag": ("jsr_acc.frag", ("JSR_SHOW", "JSR_HTP_CELLS")),
+                "jsr_acc_vote.frag": ("jsr_acc_solve.frag", ("JSR_VOTE",))}
 VARIANTS = {
     "jitter_detail.frag": ("JSR_TEMPORAL_DETAIL",),
     "jitter_spatial.frag": ("JSR_SPATIAL_ONLY",),
@@ -31,7 +36,9 @@ def header(shader, binary):
     lines = [f"static const uint32_t {name}_code[] = {{", *rows, "};", ""]
     if name not in ("grid_first", "grid_hidden"):
         origin = shader
-        if shader in VARIANTS:
+        if shader in ACC_VARIANTS:
+            origin = "{} with {}=1".format(ACC_VARIANTS[shader][0], "=1 ".join(ACC_VARIANTS[shader][1]))
+        elif shader in VARIANTS:
             origin = "jitter_sr.frag with " + " ".join(f"{flag}=1" for flag in VARIANTS[shader])
         lines.insert(0, f"/* Auto-generated from {origin} ({len(binary)} bytes) */")
     return "\n".join(lines)
@@ -56,8 +63,8 @@ def check(src, tools, out, update, replay="jitter_sr.frag"):
     shaders = list(SHADERS)
     if (src / "jitter_rolling.frag").is_file() or (src / "jsr_motion.h").exists():
         shaders.append("jitter_rolling.frag")
-    if (src / "jsr_tsr.frag").is_file() or (src / "jsr_tsr.h").exists():
-        shaders.extend(TSR_SHADERS)
+    if (src / "jsr_acc.frag").is_file() or (src / "jsr_acc.h").exists():
+        shaders.extend((*ACC_SHADERS, *ACC_VARIANTS))
     for variant, flags in VARIANTS.items():
         if all(flag in resolve for flag in flags):
             shaders.append(variant)
@@ -67,8 +74,7 @@ def check(src, tools, out, update, replay="jitter_sr.frag"):
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         for shader in (*shaders, "quad.vert"):
             path = Path(tmp) / (shader + ".spv")
-            defines = VARIANTS.get(shader, ())
-            name = "jitter_sr.frag" if defines else shader
+            name, defines = ACC_VARIANTS.get(shader, ("jitter_sr.frag", VARIANTS[shader]) if shader in VARIANTS else (shader, ()))
             source = (here if shader == "quad.vert" else src) / name
             flags = [f"-D{flag}=1" for flag in defines]
             subprocess.run([compiler, "-O", *flags, str(source), "-o", str(path)], check=True)
@@ -109,6 +115,6 @@ if __name__ == "__main__":
     variants.add_argument("--spatial", action="store_const", dest="replay", const="jitter_spatial.frag",
                           help="replay the unlocked spatial variant")
     ap.set_defaults(replay="jitter_sr.frag")
-    ap.add_argument("--update", action="append", choices=(*SHADERS, "jitter_rolling.frag", *TSR_SHADERS), default=[],
+    ap.add_argument("--update", action="append", choices=(*SHADERS, "jitter_rolling.frag", *ACC_SHADERS), default=[],
                     help="regenerate headers from a named GLSL source")
     check(**vars(ap.parse_args()))

@@ -8,9 +8,15 @@ root, install the separate **DroidDeck Zero** app instead.
 ## Requirements
 
 - Rooted arm64 Android 11 or newer, primary Android user, ADB and Python 3.10+.
-- An exact DroidDeck APK match. The **8283f43** and **c83d4bc** releases have
-  different checksums. Match the ZIP suffix to the commit in About. A matching
-  version number alone is insufficient.
+- An exact DroidDeck APK match. The **0525a46**, **8283f43** and **c83d4bc**
+  releases have different checksums. Match the ZIP suffix to the commit in About.
+  A matching version number alone is insufficient.
+- The `dd-zero-04` release's ZIP (`8283f43`) predates the temporal accumulator.
+- As of 2026-12-22 plain DroidDeck `0525a46` cannot start Bionic Proton games
+  ("the wine server failed to run"). A Lab built for it fixes that while it is on.
+  The fix is merged upstream
+  ([Droid-Deck/DroidDeck#4661](https://github.com/Droid-Deck/DroidDeck/pull/4661),
+  2026-12-21) and comes with a DroidDeck version after `0525a46`.
 - A compatible Vulkan driver. NPU checks also need Android 13+, a supported
   v73 device or experimental SM8850 / v81, and app access to an active DSP.
   The installer never activates the DSP.
@@ -48,6 +54,8 @@ python3 install.py install --serial SERIAL --previous-bundle ../old
 ```
 
 Skip the first command if `status` shows `next`, `active` and `starts` absent.
+After a DroidDeck update the old ZIP's installer refuses to run. Start DroidDeck
+once so it turns the old overlay off, close it, and run only the second command.
 The installer checks both bundles, the installed runtime and its extracted
 library, the base APK, and the idle state. Android checks the signature on
 replacement. Only `com.droiddeck.zerolab.runtime.v2` is replaced. If the
@@ -131,7 +139,8 @@ If the frontend cannot start, close every DroidDeck task and run
 the matching overlay outside the load path. Start DroidDeck normally.
 
 The installer never stops DroidDeck or changes the installed DroidDeck APK.
-A DroidDeck update invalidates the overlay. Wait for a matching build.
+Each DroidDeck update, including one from its own updater, turns the overlay
+off. Wait for a matching build.
 Do not clear data, uninstall or downgrade DroidDeck. The Lab's profiles and
 assets stay in `files/zero-lab-02` inside its private data directory.
 To retire Lab 02, turn it off and remove its saved entry before removing

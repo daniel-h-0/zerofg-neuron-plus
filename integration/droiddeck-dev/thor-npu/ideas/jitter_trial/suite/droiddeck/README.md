@@ -7,6 +7,11 @@ Choose one private Android host. Both use the same **Zero Lab** controls.
 | **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is the latest private pre-release ([Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remains archived). |
 | **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) as `Zero-Lab-02-8283f43.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`8283f43`). Keeps the existing library. |
 
+**Released and current source differ (2026-12-22).** Zero 04 and its Lab ZIP are built for
+`8283f43` and use the older temporal resolve (TSR). A build from this source targets `0525a46`,
+replaces the four-phase resolve and TSR with one
+[jitter-aware accumulator](../../truth/README.md) and is not released.
+
 Use the [gameplay comparison](TESTING.md) to evaluate image quality and
 frame delivery. For menu changes, use the [frontend rebuild guide](frontend/frontend.md)
 with a matching export. The [full build](#private-build-inputs) requires
@@ -36,6 +41,10 @@ which reset both. A and B are shared across games. A session can override
 - **NPU SR only**, **Neuron+ only** and **ZeroFG GPU only** isolate one
   stage. **More pairs** offers **Reconstruct + N+**, **Lite + N+** and
   **NPU SR + GPU**.
+- On frames the accumulator resolves, **Image**'s **Filter**, **Edge weighting**, static
+  and motion thresholds and camera gate do nothing. **Phase delay in frames**
+  still acts. Any value but 0 turns off the probe's own search for that lag.
+  **Detail** still turns off Adaptive [pacing](#frame-pacing)'s frame matching.
 
 ### Combining the processors
 
@@ -111,8 +120,10 @@ The last two are experimental. While playing, open **Checks**.
 - **Current source** and **Parallel** count how often those paths ran.
   Both can reach 100% even with no corrections. If most frames on the
   current-source path lack corrections, compare with **Normal**.
-- **Four-step jitter history** tracks temporal lock. The optional **Detail**
-  filter has its own counter. Neither measures Grid coverage.
+- **Four-step jitter history** counts frames that got temporal reconstruction.
+  The name predates the accumulator. The **Detail** counter belongs to the older
+  filter and can count while the accumulator ignores it. Neither measures Grid
+  coverage.
 - **Groups/s** counts complete groups submitted by the compositor. Each
   has one real frame and any extras. **Submitted fps** counts the frames
   in those groups. A group with no extras still counts. Neither measure
@@ -160,8 +171,9 @@ four-step history stays at zero, switch to **Fixed**. See
 Try **30 → 120** or **Lite + N+ 30 → 120** if the game can sustain
 30 fps. With TAA off at 1440×810 → 1920×1080 on Thor, both held
 four-step history and applied Grid correction on over 99% of measured
-frames. The compositor counted about 120 output slots per second.
-The panel, unique frames and input latency were unmeasured.
+frames (measured before the accumulator). The compositor counted about 120
+output slots per second. The panel, unique frames and input latency were
+unmeasured.
 
 For [other routes and frame rates](../SKYRIM.md), compare lock,
 correction coverage and throughput together. See also the
@@ -205,7 +217,9 @@ activates the DSP or launches a root shell during gameplay.
 
 ## Private build inputs
 
-For the Zero 04 candidate use DroidDeck 0.8.0085 at `8283f43`. Keep SDK
+This source builds for DroidDeck 0.8.0085 at `0525a46` and still calls the app
+Zero 04. Tell it from the release by the commit in its report ID. To rebuild the
+released `8283f43` app, use the release's source ZIP. Keep SDK
 files, keys and binaries outside version control. Use disposable Linux
 directories. Export the named paths as absolute paths and run commands
 from this directory.
@@ -231,7 +245,7 @@ from this directory.
    `bash phone/compile.sh` for the v81 contexts and workers.
 4. Use a new output root `B` under workspace `staging/`. Place the same
    engine's `neuron_fg/libzfn.a` there.
-   Run [build_overlay.ps1](../build_overlay.ps1) with `-BaseRevision 8283f43`,
+   Run [build_overlay.ps1](../build_overlay.ps1) with `-BaseRevision 0525a46`,
    `-ZeroLab`, `-OutputRoot` set to `B`, local `-DroidDeck` and `-ZeroFG`
    repositories, and the publisher's `libdroiddeckwayland.so` (`-Reference`)
    and `libc++_shared.so` (`-Runtime`) for ABI checks. In the

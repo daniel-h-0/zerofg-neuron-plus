@@ -298,7 +298,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 27–32 | Duplicate and fade shortcuts. Odd modes draw from the local plan, even modes use neighboring overlap. Vote radius rises at 29 and again at 31. | **29** is the light two-layer option in the loaded replay. |
 | 33–36 | Modes 33–35 use the offset grid. Midpoint correction starts at 35. Mode 36 keeps correction with a single drawing grid. | Compare 35 and 36 to isolate the drawing path. |
 | **37** | Combines raw and corrected votes to retain a second layer. Uses the offset grid. | Client default and [GPU contention baseline](../RESULTS.md). |
-| **38** | Merges close, weakly supported motion alternatives and changes fractional rounding. | Start here for general image-quality evaluation. |
+| **38** | Merges close, weakly supported motion alternatives and changes fractional rounding. | Lightweight quality and timing baseline. |
 | 39 | Tests stationary edges during synthesis. | Compare the crosshair against 38. |
 | 40 | Shares a stationary-stroke map across phases and revisits background motion near those strokes. | Thin rules, small text and stationary overlays. |
 | 41 | Adjusts how the main and offset grid predictions blend. | Compare seams at 16- and 32-pixel intervals. |

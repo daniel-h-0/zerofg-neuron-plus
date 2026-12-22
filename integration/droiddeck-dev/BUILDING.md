@@ -1,5 +1,7 @@
 # Building DroidDeck Zero 04
 
+This source builds for DroidDeck `0525a46`, with the ZeroSR accumulator. The [Zero 04 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is for `8283f43` and has the TSR. To build that one, use tag `dd-zero-04` and its copy of this guide.
+
 Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone containing commit `108f5eb4`. The Android integration pins mode 70. For the standalone engine through mode 71, use the [separate build guide](../../BUILD.md).
 
 - [Build the app or its native components](#complete-android-candidate)
@@ -14,8 +16,8 @@ Export these variables as absolute paths.
 
 | Variable | Required input |
 | --- | --- |
-| `DROIDDECK` | Git checkout containing `8283f43c2b4d7b720fcc297f1aaa44441c1db517` |
-| `STOCK_APK` | Matching publisher APK, SHA-256 `f59dee578df6c73144fdede1fc8e71c937f42872d1e663278d40b5f0b40c972e` |
+| `DROIDDECK` | Git checkout containing `0525a46d8eb4df9b10d03578eccd6841c9b34ed5` |
+| `STOCK_APK` | Matching publisher APK, SHA-256 `3a4a3dbbf0e28230649c72ed1fc0d6ae64817ec5989660f5c8b98a4a3e00e856` |
 | `ZEROFG` | Git checkout containing both [pinned commits](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/zerofg.json) (`1e4b887` and `61f264b`). The builder applies the local RC7 compatibility patch. The second commit includes the public split-dispatch and HUD fixes. |
 | `ANDROID_HOME` | SDK with API 34, Build Tools 35.0.0, `cmdline-tools/latest` and NDKs 28.2.13676358 (app and client) and 30.0.16248370 (FG owners) |
 | `HEXAGON_SDK_ROOT` | Hexagon SDK 6.4.0.2 with Tools 19.0.04, including `qaic` and QuRT headers for v73 and v81 |
@@ -39,15 +41,15 @@ bash "$dev/build_candidate.sh" --signed ../zero-phone
 (cd ../zero-phone/staging && sha256sum -c DroidDeck-Zero-04-arm64.apk.sha256)
 ```
 
-The side-by-side APK is `../zero-phone/staging/DroidDeck-Zero-04-arm64.apk`. The matching Android frontend, manifest and rebuild instructions are in `../zero-phone/frontend/`. Keep the repository revision with the export for native rebuilds.
+The side-by-side APK is `../zero-phone/staging/DroidDeck-Zero-04-arm64.apk`. It has the released APK's file name but a different DroidDeck base. The matching Android frontend, manifest and rebuild instructions are in `../zero-phone/frontend/`. Keep the repository revision with the export for native rebuilds.
 
-**Optional rooted overlay.** The [Zero Lab 02 installer](thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) targets regular DroidDeck at `8283f43` and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
+**Optional rooted overlay.** The [Zero Lab 02 installer](thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) targets regular DroidDeck at `0525a46` and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
 
 ```sh
 bash integration/droiddeck-dev/build_lab.sh ../zero-phone ../zero-lab
 ```
 
-Keep `../zero-lab/staging/Zero-Lab-02-8283f43.zip` intact. The matching installer, manifest and runtime APK are also extracted into `../zero-lab/dist/`. The runtime alone has no launcher.
+Keep `../zero-lab/staging/Zero-Lab-02-0525a46.zip` intact. The matching installer, manifest and runtime APK are also extracted into `../zero-lab/dist/`. The runtime alone has no launcher. A Lab fits one exact DroidDeck APK: after a DroidDeck update it stays off until you build and install one for the new version. A signed candidate plus Lab has taken about 19 minutes on one Linux laptop, about 8 of them for the NPU workers.
 
 Keep the signed APK and its checksum with the measurements. Use the [frontend export](thor-npu/ideas/jitter_trial/suite/droiddeck/frontend/frontend.md) to reuse those exact native files.
 

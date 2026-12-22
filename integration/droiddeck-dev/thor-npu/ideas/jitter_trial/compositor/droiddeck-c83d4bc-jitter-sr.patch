@@ -155,7 +155,7 @@ diff --git a/app/src/main/cpp/waylandcomp/src/compositor_internal.h b/app/src/ma
 
  struct client_info {
 diff --git a/app/src/main/cpp/waylandcomp/src/effects_chain.c b/app/src/main/cpp/waylandcomp/src/effects_chain.c
-index 8820908..1da9f15 100644
+index 8820908..c74733e 100644
 --- a/app/src/main/cpp/waylandcomp/src/effects_chain.c
 +++ b/app/src/main/cpp/waylandcomp/src/effects_chain.c
 @@ -165,8 +165,15 @@ static void log_settings(const struct fx_settings *s) {
@@ -198,7 +198,19 @@ index 8820908..1da9f15 100644
      /* The menu's Linear is mode 0 (canonicalUpscaler folds 1 into it). */
      return (g_cur.scaling == 0 || g_cur.scaling == 1) && effect_count(&g_cur) == 0;
  }
-@@ -632,6 +640,7 @@ static void objects_destroy(void) {
+@@ -320,9 +328,11 @@ static VkImageView make_view(VkImage img, VkFormat fmt) {
+     return v;
+ }
+ 
++static void jsr_target_gone(VkImageView view);
+ static void target_destroy(struct fx_target *t) {
+     if (t->img) vkp_queue_settle();
+     if (vkp_completion_unknown()) return;
++    jsr_target_gone(t->view);
+     if (t->img) blendp_forget_image(t->img);
+     if (t->ds) g_vk.FreeDescriptorSets(g_dev, g_dpool, 1, &t->ds);
+     if (t->fb) g_vk.DestroyFramebuffer(g_dev, t->fb, NULL);
+@@ -632,6 +642,7 @@ static void objects_destroy(void) {
      queued_release();
      target_destroy(&g_smaa_edges); target_destroy(&g_smaa_weights);
      smaa_tables_destroy();
@@ -206,7 +218,7 @@ index 8820908..1da9f15 100644
      if (vkp_completion_unknown()) return;
      for (int i = 0; i < P_COUNT; i++) { if (g_pipe[i]) g_vk.DestroyPipeline(g_dev, g_pipe[i], NULL); g_pipe[i] = VK_NULL_HANDLE; }
      if (g_dpool) g_vk.DestroyDescriptorPool(g_dev, g_dpool, NULL);
-@@ -890,6 +899,8 @@ struct fx_source_state {
+@@ -890,6 +901,8 @@ struct fx_source_state {
      VkAccessFlags access;
  };
  
@@ -215,7 +227,7 @@ index 8820908..1da9f15 100644
  /* NIS here is the SDR implementation and is documented for <=2x upscales: other outputs run FSR instead. */
  static int nis_falls_back(int scene_w, int scene_h, int cw, int ch) {
      return g_scene_is_pq || cw < scene_w || ch < scene_h || (double)cw > (double)scene_w * 2.0 ||
-@@ -933,15 +944,17 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+@@ -933,15 +946,17 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
      } else if (was_nis_fallback && s->scaling == 7) {
          droiddeck_log("effects", "NIS supported again; NIS active");
      }
@@ -235,7 +247,7 @@ index 8820908..1da9f15 100644
          target_ensure(&g_t[0], cw, ch, FX_TARGET_USAGE, "chain") == 0 && (chain_passes < 2 || target_ensure(&g_t[1], cw, ch, FX_TARGET_USAGE, "chain") == 0) &&
          (!(spatial == 4 || spatial == 5) || s->sharp_pct == 0 ||
           target_ensure(&g_mid, cw, ch, FX_SCRATCH_USAGE, "EASU") == 0)) {
-@@ -967,7 +980,21 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+@@ -967,7 +982,21 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
          g_vk.CmdSetViewport(cmd, 0, 1, &chain_vp);
          g_vk.CmdSetScissor(cmd, 0, 1, &chain_sc);
  
@@ -258,7 +270,7 @@ index 8820908..1da9f15 100644
              if (source_state) *source_state = (struct fx_source_state){VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT};
              barrier(cmd, scene, input_layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-@@ -1128,12 +1155,29 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+@@ -1128,12 +1157,29 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
              barrier(cmd, cur->img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
@@ -288,7 +300,7 @@ index 8820908..1da9f15 100644
          return scene;
      }
  
-@@ -1154,6 +1198,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
+@@ -1154,6 +1200,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
  
  int vkp_effects_light_upscaler(void) {
      vkp_effects_sync();
@@ -296,7 +308,7 @@ index 8820908..1da9f15 100644
      return g_cur.scaling == 3 || g_cur.scaling == 8;
  }
  
-@@ -1165,6 +1210,7 @@ int vkp_effects_framegen_order(void) {
+@@ -1165,6 +1212,7 @@ int vkp_effects_framegen_order(void) {
  int vkp_effects_prepare_generated(int in_w, int in_h, int out_w, int out_h) {
      if (vkp_completion_unknown()) return 0;
      vkp_effects_sync();

@@ -81,7 +81,7 @@ static void retire(struct held_frame *frame) {
     complete(frame->command,frame->ticket);
 }
 
-static void test_pair(VkCommandPool pool, int w, int h) {
+static void test_pair(VkCommandPool pool, int w, int h, int tsr) {
     struct held_frame held[2] = {0};
     VkCommandBufferAllocateInfo ai = {.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
         .commandPool=pool,.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY,.commandBufferCount=1};
@@ -96,8 +96,10 @@ static void test_pair(VkCommandPool pool, int w, int h) {
     const int base = 110;
     int phase_id = 0;
     fg_mode = FGE_FG_NEURON;
-    settings("npu","temporal=1");
-    for (; phase_id<8; ++phase_id) {
+    settings("npu",tsr ? "temporal=1" : "temporal=1\ntsr=0");
+    /* The accumulator shows the spatial answer, and with it the correction,
+     * where nothing has moved for a while. Let this uniform field settle. */
+    for (; phase_id<(tsr ? 24 : 8); ++phase_id) {
         phase_at(phase_id,w,h);
         draw(w,h,CELL_WIDTH,CELL_HEIGHT,base,0);
     }
@@ -107,8 +109,9 @@ static void test_pair(VkCommandPool pool, int w, int h) {
     publish_slot(g_npu_delay.pending,1);
     for (int i=0; i<6; ++i) {
         int repeat = !(i&1);
-        if (i == 2) settings("npu","temporal=1\ntemporal_detail=1");
-        if (i == 4) settings("npu","temporal=1\ntemporal_detail=0");
+        /* Detail belongs to the four-phase resolve and must not touch the accumulator. */
+        if (i == 2) settings("npu",tsr ? "temporal=1\ntemporal_detail=1" : "temporal=1\ntsr=0\ntemporal_detail=1");
+        if (i == 4) settings("npu",tsr ? "temporal=1\ntemporal_detail=0" : "temporal=1\ntsr=0\ntemporal_detail=0");
         uint64_t prior = g_npu_out_source;
         int reading = g_npu_out_ready_idx;
         phase_at(phase_id++,w,h);
@@ -116,22 +119,27 @@ static void test_pair(VkCommandPool pool, int w, int h) {
         struct jsr_sample next = g_npu_delay.pending;
         assert(held[0].ticket == next.source && held[0].display == prior);
         assert(g_r8_slot == reading && g_r8.reader[reading] == held[0].ticket);
-        assert(g_npu_delay.display.locked && g_r8.pipe[(i==2 || i==3) ? 2 : 1]);
+        assert(g_npu_delay.display.locked);
 
-        assert(g_motion_history.state == 1 && g_motion_history.valid);
-        assert(g_motion_history.head == g_npu_delay.display.head &&
-            g_motion_history.frame == g_npu_delay.display.frame);
-        const int bank = g_motion_history.bank;
+        if (tsr) {
+            assert(g_acc_prog.pipe[ACC_MAIN_CELL] && g_acc.c.valid && g_acc.c.head == g_npu_delay.display.head);
+        } else {
+            assert(g_r8.pipe[(i==2 || i==3) ? 2 : 1]);
+            assert(g_motion_history.state == 1 && g_motion_history.valid);
+            assert(g_motion_history.head == g_npu_delay.display.head &&
+                g_motion_history.frame == g_npu_delay.display.frame);
+        }
+        const int bank = tsr ? g_acc.c.bank : g_motion_history.bank;
         if (!repeat) phase_at(phase_id++,w,h);
         enqueue(&held[1],w,h,base,repeat,1);
         assert(held[1].ticket == (repeat ? 0 : held[0].ticket + 1));
         assert(held[1].display == (repeat ? prior : next.source));
-        assert(g_motion_history.bank == (repeat ? bank : 1-bank));
+        assert((tsr ? g_acc.c.bank : g_motion_history.bank) == (repeat ? bank : 1-bank));
 
         /* The next reply lands while a repeat or a new source is still
          * waiting on its event. Neither command may read the new bytes. */
         retire(&held[0]);
-        int detail = i == 2 || i == 3;
+        int detail = !tsr && (i == 2 || i == 3);
         verify_pixels(output,base,prior,detail);
         assert(vkGetFenceStatus(g_dev,held[1].fence) == VK_NOT_READY);
         publish_slot(next,1);
@@ -150,7 +158,7 @@ static void test_pair(VkCommandPool pool, int w, int h) {
     draw(w,h,CELL_WIDTH,CELL_HEIGHT,base,1);
     verify_pixels(output,base,last,0);
     assert(g_r8.draws == 10 && !g_r8.conflicts);
-    assert(!motion_legacy && motion_fresh == 1 && motion_reuse == 9);
+    assert(!motion_legacy && motion_fresh == !tsr && motion_reuse == (tsr ? 0 : 9));
     for (int i=0; i<2; ++i) {
         vkDestroyFence(g_dev,held[i].fence,NULL);
         vkDestroyEvent(g_dev,held[i].gate,NULL);
@@ -269,6 +277,7 @@ static void run_cells(VkCommandPool pool, int extended) {
         assert(!g_r8.active && !g_npu_thr_alive);
     }
     g_vk = saved;
-    test_pair(pool,w,h);
+    test_pair(pool,w,h,1);
+    test_pair(pool,w,h,0);
     printf("PASS direct cells %dx%d\n",w,h);
 }

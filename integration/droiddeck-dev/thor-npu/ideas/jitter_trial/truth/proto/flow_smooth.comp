@@ -1,0 +1,20 @@
+// Tiles agree with the most of their neighbours: the vector median of 3x3, then the
+// mean of those in the 5x5 that lie near it, each by how well its texture fixes a move.
+layout(local_size_x=8, local_size_y=8) in;
+layout(binding=0) uniform sampler2D u_in; layout(binding=5) uniform sampler2D u_last; layout(binding=0, rgba16f) writeonly uniform image2D o;
+#ifndef NEAR
+#define NEAR 1.
+#endif
+#ifndef CALM
+#define CALM .5
+#endif
+void main() {
+    ivec2 t = ivec2(gl_GlobalInvocationID.xy), n = imageSize(o); if (any(greaterThanEqual(t, n))) return;
+    vec4 v[9]; for (int i = 0; i < 9; i++) v[i] = texelFetch(u_in, clamp(t + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), n - 1), 0);
+    int b = 4; float e = 1e9; for (int i = 0; i < 9; i++) { float k = i == 4 ? -2. : 0.; for (int j = 0; j < 9; j++) k += min(distance(v[i].xy, v[j].xy), 6.); if (k < e) { e = k; b = i; } }
+    vec2 m = v[b].xy, s = vec2(0); float w = 0.;
+    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec4 q = texelFetch(u_in, clamp(t + ivec2(x, y), ivec2(0), n - 1), 0); float d = distance(q.xy, m) / NEAR, k = exp(-d * d - .15 * float(x*x + y*y)) * (q.w + 1e-4) / (q.z * q.z + 4e-4); s += q.xy * k; w += k; }
+    m = w > 0. ? s / w : m; vec2 l = texelFetch(u_last, t, 0).xy;
+    m = mix(m, l, CALM * (1. - smoothstep(.3, .9, distance(m, l))));        // motion is steady from frame to frame, its measurement is not
+    imageStore(o, t, vec4(m, v[4].zw));
+}

@@ -1,5 +1,8 @@
 # Pathogenic on DroidDeck
 
+Measured with the older four-phase resolve. Since 2026-12-21 the default is the
+[accumulator](../truth/README.md), so the temporal and lock figures do not describe it.
+
 ## Paired ZeroSR and Neuron+ at 120 Hz
 
 **A one-minute run averaged 59.75 game submissions and 119.52 displayed

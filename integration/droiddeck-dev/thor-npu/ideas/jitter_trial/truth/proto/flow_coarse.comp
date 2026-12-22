@@ -1,0 +1,35 @@
+// Per 16-pixel tile: where this neighbourhood was in the accumulated picture.
+// Units are half-size texels (previous minus current); the label is taken out here.
+layout(local_size_x=8, local_size_y=8) in;
+layout(location=0) uniform vec4 size; layout(location=1) uniform vec4 jit;
+layout(binding=0) uniform sampler2D u_cur; layout(binding=1) uniform sampler2D u_old; layout(binding=2) uniform sampler2D u_last;
+layout(binding=0, rgba16f) writeonly uniform image2D o;
+vec2 half_size;
+#ifndef PREF
+#define PREF .85     // how much better a move must explain the tile than staying
+#endif
+#ifndef MEAN
+#define MEAN .5      // share of a uniform change of light that is not held against a move
+#endif
+
+float sad(vec2 at, vec2 d, int l, int r) {
+    float s = float(1 << l), e = 0., v[25], m = 0.; int i = 0; ivec2 n = textureSize(u_cur, l), b = ivec2(at / s);
+    for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) {
+        ivec2 q = clamp(b + ivec2(x, y), ivec2(0), n - 1);
+        v[i] = texelFetch(u_cur, q, l).r - textureLod(u_old, ((vec2(q) + .5) * s - .5 * jit.xy + d) / half_size, float(l)).r; m += v[i++];
+    }
+    m /= float(i); for (int j = 0; j < i; j++) e += abs(v[j] - MEAN * m); return e / float(i);
+}
+void main() {
+    ivec2 t = ivec2(gl_GlobalInvocationID.xy), nt = imageSize(o); if (any(greaterThanEqual(t, nt))) return;
+    half_size = vec2(textureSize(u_cur, 0)); vec2 at = (vec2(t) + .5) * 8.;
+    vec2 best = vec2(0); float e = sad(at, best, 3, 1) * PREF - .002;
+    vec2 g = texelFetch(u_last, t, 0).xy * .5 * size.xy / size.zw;          // last frame's answer for this tile
+    float k = sad(at, g, 3, 1) * PREF - .003; if (k < e) { e = k; best = g; }
+    for (int y = -4; y <= 4; y++) for (int x = -4; x <= 4; x++) { vec2 d = vec2(x, y) * 8.; k = sad(at, d, 3, 1) + .0004 * length(vec2(x, y)); if (k < e) { e = k; best = d; } }
+    for (int l = 2; l >= 1; l--) {
+        float s = float(1 << l); vec2 c = best; e = sad(at, c, l, 2) * PREF - .0005;
+        for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) if (x != 0 || y != 0) { vec2 d = c + vec2(x, y) * s; k = sad(at, d, l, 2); if (k < e) { e = k; best = d; } }
+    }
+    imageStore(o, t, vec4(best, e, 0));
+}
