@@ -742,8 +742,9 @@ static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_si
     return p;
 }
 
-static VkPipeline jsr_mrt_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
-                                   VkRenderPass rp, VkPipelineLayout pl, const char *name) {
+enum { JSR_TARGETS = 5 };      /* the most pictures one pass draws */
+static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
+                                       VkRenderPass rp, VkPipelineLayout pl, const char *name, uint32_t targets) {
     VkShaderModule frag = shader(frag_code, frag_size);
     if (!frag) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
     VkPipelineShaderStageCreateInfo st[2] = {
@@ -763,12 +764,10 @@ static VkPipeline jsr_mrt_pipeline(VkShaderModule vert, const uint32_t *frag_cod
                                                  .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f};
     VkPipelineMultisampleStateCreateInfo ms = {.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
                                                .rasterizationSamples = VK_SAMPLE_COUNT_1_BIT};
-    VkPipelineColorBlendAttachmentState ba[2] = {
-        {.blendEnable = VK_FALSE, .colorWriteMask = 0xF},
-        {.blendEnable = VK_FALSE, .colorWriteMask = 0xF}
-    };
+    VkPipelineColorBlendAttachmentState ba[JSR_TARGETS];
+    for (int i = 0; i < JSR_TARGETS; i++) ba[i] = (VkPipelineColorBlendAttachmentState){.blendEnable = VK_FALSE, .colorWriteMask = 0xF};
     VkPipelineColorBlendStateCreateInfo cb = {.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
-                                              .attachmentCount = 2, .pAttachments = ba};
+                                              .attachmentCount = targets, .pAttachments = ba};
     VkGraphicsPipelineCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .stageCount = 2,
                                        .pStages = st, .pVertexInputState = &vi, .pInputAssemblyState = &ia,
                                        .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
@@ -781,12 +780,19 @@ static VkPipeline jsr_mrt_pipeline(VkShaderModule vert, const uint32_t *frag_cod
     return p;
 }
 
-static int jsr_color_pass(VkFormat format, int n, VkRenderPass *out) {
-    VkAttachmentDescription atts[2];
-    VkAttachmentReference refs[2];
-    for (int i = 0; i < 2; i++) {
+static VkPipeline jsr_mrt_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
+                                   VkRenderPass rp, VkPipelineLayout pl, const char *name) {
+    return jsr_targets_pipeline(vert, frag_code, frag_size, rp, pl, name, 2);
+}
+
+/* later: stages that may use the pictures afterwards, besides shaders. */
+static int jsr_color_passes(const VkFormat *format, int n, VkPipelineStageFlags later, VkRenderPass *out) {
+    const VkAccessFlags use = later & VK_PIPELINE_STAGE_TRANSFER_BIT ? VK_ACCESS_TRANSFER_READ_BIT : 0;
+    VkAttachmentDescription atts[JSR_TARGETS];
+    VkAttachmentReference refs[JSR_TARGETS];
+    for (int i = 0; i < n; i++) {
         atts[i] = (VkAttachmentDescription){
-            .format = format,
+            .format = format[i],
             .samples = VK_SAMPLE_COUNT_1_BIT,
             .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             .storeOp = VK_ATTACHMENT_STORE_OP_STORE,
@@ -803,13 +809,13 @@ static int jsr_color_pass(VkFormat format, int n, VkRenderPass *out) {
     };
     VkSubpassDependency deps[2] = {
         {.srcSubpass = VK_SUBPASS_EXTERNAL, .dstSubpass = 0,
-         .srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+         .srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | later,
          .dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-         .srcAccessMask = VK_ACCESS_SHADER_READ_BIT, .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT},
+         .srcAccessMask = VK_ACCESS_SHADER_READ_BIT | use, .dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT},
         {.srcSubpass = 0, .dstSubpass = VK_SUBPASS_EXTERNAL,
          .srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-         .dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-         .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT}
+         .dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | later,
+         .srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, .dstAccessMask = VK_ACCESS_SHADER_READ_BIT | use}
     };
     VkRenderPassCreateInfo rpi = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
@@ -821,6 +827,10 @@ static int jsr_color_pass(VkFormat format, int n, VkRenderPass *out) {
     if (g_vk.CreateRenderPass(g_dev, &rpi, NULL, &pass) != VK_SUCCESS) return 0;
     *out = pass;
     return 1;
+}
+static int jsr_color_pass(VkFormat format, int n, VkRenderPass *out) {
+    const VkFormat f[2] = {format, format};
+    return jsr_color_passes(f, n, 0, out);
 }
 static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) { return jsr_color_pass(format, 2, out); }
 
@@ -2109,7 +2119,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         }
     }
 
-    const int use_acc = locked && want_acc && !resident && jsr_acc_ensure(scene_w, scene_h, cw, ch);
+    const int use_acc = locked && want_acc && !resident && jsr_acc_ensure(scene_w, scene_h, cw, ch) && jsr_acc_draws_into(dst->view);
     if (!use_acc) {
         jsr_acc_invalidate();
         if (g_jsr_history.count != JITTER_SHM_RING) locked = 0;
@@ -2170,7 +2180,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
             else side = 0;
         }
 #endif
-        jsr_acc_run(cmd, i0, dst, side, cells);
+        jsr_acc_run(cmd, i0, side, cells);
         goto resolved;
     }
     const VkClearValue clear = {0};

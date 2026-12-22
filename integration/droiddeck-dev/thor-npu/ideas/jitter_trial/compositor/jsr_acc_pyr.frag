@@ -1,7 +1,8 @@
 #version 450
 
-// Accumulator 1/9. Luma of this frame (R, still jittered) and of the accumulated
-// picture (G, anti-aliased, does not drift) at half size, then halved three times.
+// Accumulator 1/8. Luma at half size, of this frame (R, still jittered), and from level 1 on of
+// the accumulated picture as well (G, anti-aliased, does not drift; at level 0 it is an image of
+// its own, which jsr_acc_half.frag keeps).
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
@@ -12,16 +13,8 @@ layout(push_constant) uniform PC {
 layout(set = 0, binding = 0) uniform sampler2D u_a;
 layout(set = 0, binding = 1) uniform sampler2D u_b;
 layout(location = 0) out vec2 o;
-float luma(vec3 c) { return dot(c, vec3(.299, .587, .114)); }
 void main() {
-    if (pc.st.w > .5) {
-        ivec2 p = ivec2(gl_FragCoord.xy) * 2, m = textureSize(u_a, 0) - 1;
-        o = .25 * (texelFetch(u_a, min(p, m), 0).rg + texelFetch(u_a, min(p + ivec2(1, 0), m), 0).rg +
-                   texelFetch(u_a, min(p + ivec2(0, 1), m), 0).rg + texelFetch(u_a, min(p + 1, m), 0).rg);
-        return;
-    }
-    vec2 n = ceil(pc.size.xy * .5), u = gl_FragCoord.xy / n, d = .25 / n;
-    o = vec2(luma(textureLod(u_a, u, 0.).rgb),
-             .25 * luma(textureLod(u_b, u + d, 0.).rgb + textureLod(u_b, u - d, 0.).rgb +
-                        textureLod(u_b, u + vec2(d.x, -d.y), 0.).rgb + textureLod(u_b, u + vec2(-d.x, d.y), 0.).rgb));
+    vec2 u = gl_FragCoord.xy * 2. / (pc.st.w < .5 ? ceil(pc.size.xy * .5) * 2. : vec2(textureSize(u_a, 0)));
+    vec4 a = textureLod(u_a, u, 0.);
+    o = pc.st.w < .5 ? vec2(dot(a.rgb, vec3(.25, .5, .25)), 0) : pc.st.w < 1.5 ? vec2(a.r, textureLod(u_b, u, 0.).r) : a.rg;
 }

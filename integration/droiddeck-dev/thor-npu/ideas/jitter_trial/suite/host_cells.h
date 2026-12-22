@@ -122,7 +122,7 @@ static void test_pair(VkCommandPool pool, int w, int h, int tsr) {
         assert(g_npu_delay.display.locked);
 
         if (tsr) {
-            assert(g_acc_prog.cell_pipe && g_acc.c.valid && g_acc.c.head == g_npu_delay.display.head);
+            assert(g_acc_prog.pipe[ACC_MAIN_CELL] && g_acc.c.valid && g_acc.c.head == g_npu_delay.display.head);
         } else {
             assert(g_r8.pipe[(i==2 || i==3) ? 2 : 1]);
             assert(g_motion_history.state == 1 && g_motion_history.valid);
