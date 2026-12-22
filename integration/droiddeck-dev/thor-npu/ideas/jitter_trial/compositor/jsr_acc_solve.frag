@@ -78,6 +78,12 @@ void main() {
     // way, and that alone does not speak against the phase held; a slip goes one way everywhere.
     held = v - cur(prior);
     if (warm) held -= way * clamp(dot(held, way) / max(dot(way, way), 1e-4), -PACE, PACE);
+    // What carries no jitter seems to move by the label's own steps. Whoever does just that is no witness.
+    if (warm && pc.st.y < 7.5) {
+        vec4 bare = vec4(pc.jit.xy - seen, pc.jit.xy - MIX * seen) - cur(prior).xyxy - texelFetch(u_was, ivec2(6, 0), 0);
+        vec2 more = m - cur(prior) - (texelFetch(u_last, t, 0).xy * pc.size.xy / pc.size.zw - before.zw);
+        if (min(distance(more, bare.xy), distance(more, bare.zw)) < NEAR) says = 0.;
+    }
     [[unroll]] for (int i = 0; i < 4; i++) {
         // Wrong for a while already: then the history is off as well, and so is the last motion.
         vec2 off = old(i) - w0.xy, older = i == 0 ? e.xy : i == 1 ? e.zw : i == 2 ? g.xy : g.zw;

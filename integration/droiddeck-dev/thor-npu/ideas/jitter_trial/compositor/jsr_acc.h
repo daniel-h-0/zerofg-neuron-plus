@@ -241,7 +241,7 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
     ACC_OUT(&t->f.vote, tw, th, &m->fine, &m->vote[0], &m->vote[1], &m->vote[2]);
     ACC_OUT(&t->f.tally, 16, 9, &m->tally[0], &m->tally[1], &m->tally[2]);
     for (int b = 0; b < 2; ++b) {
-        ACC_OUT(&t->f.phase[b], 6, 1, &m->phase[b]);
+        ACC_OUT(&t->f.phase[b], 7, 1, &m->phase[b]);
         ACC_OUT(&t->f.tile[b], tw, th, &m->tile[b], &m->turn[b]);
         if (!jsr_acc_targets(&t->f.half[b], g_acc_prog.rp_half, hw, hh, 5, (struct jsr_img *[]){&m->flow[b], &m->box[b], &m->moves[b], &m->green[b], &m->base[b]}, ACC_HALF_FMT) ||
             !jsr_acc_targets(NULL, VK_NULL_HANDLE, ow, oh, 1, (struct jsr_img *[]){&m->hist[b]}, &ACC_HIST)) goto fail;

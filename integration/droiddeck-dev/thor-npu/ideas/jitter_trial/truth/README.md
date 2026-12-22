@@ -89,10 +89,13 @@ less of it than the spatial picture; now 1 to 3 %. Four causes, in the order the
 
 Averages hid all four: over the whole picture the accumulator was better than the spatial picture even then.
 
-**A jet that shakes in a cloud (2026-12-22).** Hardly any tile agrees with anything there, chance decides, and one false
-correction followed the next. More evidence is now asked for where agreement is rare, and just after a correction. On thirteen
-recordings the frames under a wrong phase went from 36 to 6 with the label right, from 51 to 33 with it one frame off and from
-95 to 84 with it two off.
+**Clouds (2026-12-22).** Ace Combat 7 draws them without jitter, like its HUD. By the label they then seem to move with a pattern of
+their own, which is close to that of a slip by one frame. Between cloud layers they are most of the picture and outvoted the jet: a new
+false correction in every frame, for seconds. A tile that moves just as something without jitter would now says nothing. In turbulence hardly
+any tile agrees with anything, and chance decides; so more evidence is asked for where agreement is rare, and just after a
+correction. On sixteen recordings the frames under a wrong phase went from 72 to 4 with the label right, from 89 to 40 with it one
+frame off and from 139 to 103 with it two off. `smear.py` cannot show this: `real.py` moves the whole picture back by its jitter, so what had
+none wobbles in the answer. Do not use it on recordings that are mostly cloud or HUD.
 
 **A lattice in still pictures (Skyrim, 2026-12-22).** The history has eight bits and is rounded with noise. The noise came back
 with the jitter every four frames, so a pixel at rest always rounded the same way: after a second a one-pixel pattern stood 1 to 2

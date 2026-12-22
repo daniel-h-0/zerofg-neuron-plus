@@ -14,7 +14,9 @@
 //   In doubt the search compares with the last frame alone (BASE in jsr_acc_half.frag). One
 //   tile then measures half a pixel badly, for that frame has jagged edges, but the mean of
 //   them all measures it well, and it has to follow the pattern from frame to frame.
-// Six texels:
+// Clouds, smoke and HUD are drawn without jitter. By this label they follow a pattern of their own,
+// close to that of a slip by one frame. Such tiles say nothing (jsr_acc_solve.frag).
+// Seven texels:
 //   0  this label's error in source pixels, the rotation it stands for, shares for the record
 //   1  the last label's error, and how far the history moves now because an older error came
 //      to light: that part of the flow is not motion
@@ -22,6 +24,7 @@
 //   3, 4  how far off the picture the search compares with was, if phase 0, 1; 2, 3 was right
 //   5  the share of tiles that usually agree; in doubt; the share that stand still: does the camera?
 //      and the share that usually agree to the point, with no allowance for uneven frame times
+//   6  how far what carries no jitter seemed to move, against the last frame alone; zw: against the mixture
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
@@ -122,5 +125,5 @@ void main() {
             share = floor(100. * max(now[t], ago[t]) / all) + min(next / all, .99);
         }
     }
-    o = at.x == 3 ? a : at.x == 4 ? b : at.x == 5 ? vec4(usual, doubt, rest, exact) : at.x == 0 ? vec4(cur(t), t, share) : at.x == 1 ? vec4(was.xy, jump) : sum;
+    o = at.x == 3 ? a : at.x == 4 ? b : at.x == 5 ? vec4(usual, doubt, rest, exact) : at.x == 6 ? vec4(pc.jit.xy - seen, pc.jit.xy - MIX * seen) - cur(t).xyxy : at.x == 0 ? vec4(cur(t), t, share) : at.x == 1 ? vec4(was.xy, jump) : sum;
 }
