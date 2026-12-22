@@ -21,6 +21,7 @@
 //   2  evidence for each of the phases
 //   3, 4  how far off the picture the search compares with was, if phase 0, 1; 2, 3 was right
 //   5  the share of tiles that usually agree; in doubt; the share that stand still: does the camera?
+//      and the share that usually agree to the point, with no allowance for uneven frame times
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
@@ -38,15 +39,17 @@ layout(location = 0) out vec4 o;
 vec2 cur(int t) { return t == 0 ? vec2(0) : pc.er[t - 1].xy; }
 vec2 old(int t) { return t == 0 ? vec2(0) : pc.er[t - 1].zw; }
 const float MIX = .5;       // the last frame's share of what the search compares with, in motion
-const float ENOUGH = .8;    // evidence to change the phase for, in units of the tiles that usually agree,
+const float ENOUGH = .8;    // evidence to change the phase for, in units of the tiles that usually agree to the point,
 const float MARGIN = .35;   // and by how much more than for the next best
+const float FEWEST = .08;   // but of no fewer than this share: in a tumbling view hardly any do, and chance is no evidence
 const float MOST = 3.;      // evidence there can be
 const float LAST = .9;      // of the evidence, what is left a frame later
 const float HINT = .3;      // evidence that is a doubt
 const float DROP = .55;     // and so it is while fewer than this agree of those that usually do
 const float STILL = .15;    // output pixels a tile that stands still may seem to move
 const float GAIN = .4;      // what jagged edges leave of a shift
-const float WEIGH = 1.4;    // evidence for a mean shift one source pixel nearer, squared
+const float WEIGH = 1.4;    // evidence for a mean shift one source pixel nearer, squared,
+const float FAR = 1.5;      // but for no more than this many times the shift itself: what goes further is motion
 void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     vec4 was = vec4(0), before = vec4(0), sum = vec4(0), a = vec4(0), b = vec4(0), state = vec4(0);
@@ -60,6 +63,7 @@ void main() {
     vec2 seen = pc.jit.zw - was.xy;                                        // where the last picture's samples were
     for (int i = 0; i < 4; i++) if (distance(pc.jit.xy - cur(i), seen) < .05) rep = i;    // its phase, by this label
     float usual = state.x > 0. ? state.x : .1;
+    float exact = state.w > 0. ? state.w : .1;
     bool alone = state.y > .5;                     // compared with the last frame alone
     // If phase i was right all along: how far off the last frame was put down, and so how much
     // further than the motion before it a tile's motion goes now.
@@ -93,10 +97,10 @@ void main() {
             float own = max(now[prior], prior == rep ? stood : 0.), next = 0., top = 0., second = 0.;
             vec4 x = max(now, ago);
             for (int i = 0; i < 4; i++) if (i != prior) {
-                float other = own, unit = max(usual, .04) * all;
+                float other = own, unit = max(exact, FEWEST) * all;
                 for (int q = 0; q < 4; q++) if (q != i && q != prior) other = max(other, x[q]);
                 vec2 p = GAIN * (cur(i) - cur(prior) - (i == 0 ? fura.xy : i == 1 ? fura.zw : i == 2 ? furb.xy : furb.zw));
-                float e = alone ? WEIGH * (2. * dot(went, p) - dot(p, p)) + max(x[i] - other, 0.) / unit : (x[i] - own) / unit;
+                float e = alone ? WEIGH * (min(dot(went, went), FAR * dot(p, p)) - dot(went - p, went - p)) + max(x[i] - other, 0.) / unit : (x[i] - own) / unit;
                 sum[i] = max(sum[i] * LAST + e, 0.);
                 if (sum[i] > top) { second = top; top = sum[i]; t = i; } else second = max(second, sum[i]);
                 doubt = doubt || sum[i] > HINT;
@@ -110,9 +114,10 @@ void main() {
             float says = max(now[t], ago[t]) / all;
             doubt = doubt || says < DROP * usual;
             usual = mix(usual, says, doubt ? .05 : .1);
+            exact = mix(exact, min(ago[t] / all, says), doubt ? .05 : .1);
             for (int i = 0; i < 4; i++) if (i != t) next = max(next, max(now[i], ago[i]));
             share = floor(100. * max(now[t], ago[t]) / all) + min(next / all, .99);
         }
     }
-    o = at.x == 3 ? a : at.x == 4 ? b : at.x == 5 ? vec4(usual, doubt, rest, 0) : at.x == 0 ? vec4(cur(t), t, share) : at.x == 1 ? vec4(was.xy, jump) : sum;
+    o = at.x == 3 ? a : at.x == 4 ? b : at.x == 5 ? vec4(usual, doubt, rest, exact) : at.x == 0 ? vec4(cur(t), t, share) : at.x == 1 ? vec4(was.xy, jump) : sum;
 }
