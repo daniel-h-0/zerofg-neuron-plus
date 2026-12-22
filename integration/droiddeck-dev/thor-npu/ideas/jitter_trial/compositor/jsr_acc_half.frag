@@ -17,7 +17,8 @@
 //   the cell repeats itself with the jitter, below.
 // GREEN: this cell's own pixels, for the next frame to compare with.
 // BASE: the accumulated picture's luma at this size, for the next frame's motion. While it is in
-//   doubt which phase the pictures show it is this frame's alone (jsr_acc_phase.frag).
+//   doubt which phase the pictures show it is this frame's alone (jsr_acc_phase.frag). Beside it,
+//   how far this frame has lately been off it, with its sign: ODD below.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
@@ -41,7 +42,7 @@ layout(location = 0) out vec2 flow;
 layout(location = 1) out mediump vec4 box;
 layout(location = 2) out mediump vec2 moves;
 layout(location = 3) out mediump vec4 green;
-layout(location = 4) out mediump float base;
+layout(location = 4) out mediump vec2 base;
 const float COUNT = 16.;  // samples the history may stand for: NMAX in jsr_acc.frag
 const float LOSS = 1.8;   // forgetting when a fractional move resamples the history
 const float SPD = .1;     // forgetting per output pixel moved
@@ -50,10 +51,16 @@ const float HOLD = .65, HOLD_CALM = .8;   // of what the range was, how much is 
 const float WIDER = .1;   // where all around is calm; there the range is wider by this, too, for steadiness is worth more
 // The misfit at which trust begins to end and has ended. At rest it is held against the range of
 // the last frames: leaves that glitter from phase to phase are to be averaged. While the camera
-// travels, or what is around moves, it is held against this frame's own range, and less will do:
-// a crown put down a little off its place every time is a smear, and dark woods in the haze have
-// so little contrast that nothing else would tell.
-const vec2 FIT = vec2(.06, .24), FIT_FAST = vec2(.05, .15);
+// travels, or what is around moves, it is held against this frame's own range. What stands still
+// there, a held item or a display, has to fit closely (FIT_HELD).
+const vec2 FIT = vec2(.06, .24), FIT_FAST = vec2(.12, .4), FIT_HELD = vec2(.05, .15);
+// For the rest that is generous, and has to be: one frame's jagged edges never fit a smooth
+// picture. But a jag is off to the one side in this frame and to the other in the next, while a
+// crown put down a little off its place every time, a smear, is off to the same side every time.
+// So the misfit is also kept with its sign and averaged along the motion, and little of that ends
+// the trust. The faster it goes the less, for errors grow with the speed, and there is less to win.
+const vec2 ODD = vec2(.1, .3), ODD_FAST = vec2(.04, .12), QUICK = vec2(2, 5);   // the last: output pixels a frame
+const float LATELY = .3;  // this frame's share of that average
 // What is thinner than a source pixel shows another part in every phase of the jitter: an aerial seen
 // from behind is dark, light, light and neither, over and over. No frame is like the average, so
 // by the misfit alone the average would never be trusted and the thing would flash at a quarter of
@@ -83,7 +90,7 @@ void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     mediump float mid0 = textureLod(u_l0, gl_FragCoord.xy / half_size, 0.).r;
     vec2 j = move * half_size / pc.size.xy, best = vec2(0), h = 1. / half_size;
-    mediump float e = 0., count = 0., calm = 0., lost = 0., fast = 0., pinned = 1.;
+    mediump float e = 0., count = 0., calm = 0., lost = 0., fast = 0., pinned = 1., odd = 0., over = 0.;
     bool known = pc.st.x > .5;
     vec2 state = texelFetch(u_phase, ivec2(5, 0), 0).yz;      // in doubt about the phase; tiles that stand still
     bool alone = state.x > .5;
@@ -111,7 +118,8 @@ void main() {
         float step2 = max(dot(back, back), .01);
         vec2 off = best - clamp(dot(best, back) / step2, .5, 1.) * back;
         pinned = dot(off, off) / step2;
-        mediump float a = misfit(vec2(0)) - .001;
+        // Where most of what is around moves, whatever stands still has to be plainly that.
+        mediump float a = misfit(vec2(0)) * (1. + fast) - .001;
         // What moves is asked for its motion first. But while the camera rests, less than half a pixel
         // is as likely a glint that differs from phase to phase, and following it would never settle.
         mediump float sure = 1. - smoothstep(.5, .75, state.y) * max(1. - 4. * dot(best, best), 0.);
@@ -175,8 +183,13 @@ void main() {
             a.x = min(a.x, mix(a.x, was.x, hold));
             z.x = max(z.x, mix(z.x, was.y, hold));
             ext = max(ext, was.z * hold);
-            mediump vec2 fit = mix(FIT, FIT_FAST, fast);
-            count = (1. - lost) * max(was.w * COUNT, SAMPLE) * (1. - smoothstep(fit.x, fit.y, e / mix(z.x - a.x + .03, now + .008, fast)));
+            mediump vec2 there = textureLod(u_base, uv + best / pc.size.zw, 0.).rg;
+            over = mid0 - there.r;
+            odd = mix(there.g, (mid - there.r) / (now + .03), LATELY);
+            bool stays = dot(best, best) < .01;
+            mediump vec2 fit = mix(FIT, stays ? FIT_HELD : FIT_FAST, fast), kept = mix(ODD, ODD_FAST, smoothstep(QUICK.x, QUICK.y, length(best)));
+            count = (1. - lost) * max(was.w * COUNT, SAMPLE) * (1. - smoothstep(fit.x, fit.y, e / mix(z.x - a.x + .03, now + .008, fast)))
+                    * (stays ? 1. : 1. - fast * smoothstep(kept.x, kept.y, abs(odd)));
             vec2 f = fract(best);                                                  // the same for every pixel of the cell
             count /= 1. + (LOSS * dot(f, 1. - f) + SPD * length(best)) * count;    // each resampling costs detail
         }
@@ -189,11 +202,11 @@ void main() {
     mediump float three = floor(again * (1. / 3.) + .01);
     moves = (left.xy + 9. * left.zw + 81. * vec2(again - 3. * three, three)) * (1. / 255.);
     vec2 u = gl_FragCoord.xy * h;
-    base = alone || !known ? textureLod(u_l0, (gl_FragCoord.xy + j) * h, 0.).r : mid0;
+    base = vec2(alone || !known ? textureLod(u_l0, (gl_FragCoord.xy + j) * h, 0.).r : mid0, odd);
     if (known && !still && !alone) {
         vec2 x = u + best / pc.size.zw, f = fract(x * half_size - .5); f -= f * f;
-        mediump float B = textureLod(u_base, x, 0.).r, D = mid0 - textureLod(u_base, uv + best / pc.size.zw, 0.).r;
+        mediump float B = textureLod(u_base, x, 0.).r;
         B += .5 * (f.x + f.y) * (B - .25 * (textureLod(u_base, x - h, 0.).r + textureLod(u_base, x + h, 0.).r + textureLod(u_base, x + vec2(h.x, -h.y), 0.).r + textureLod(u_base, x + vec2(-h.x, h.y), 0.).r));
-        base = clamp(B + D * SAMPLE / (count + SAMPLE), a.x, z.x);
+        base.r = clamp(B + over * SAMPLE / (count + SAMPLE), a.x, z.x);
     }
 }

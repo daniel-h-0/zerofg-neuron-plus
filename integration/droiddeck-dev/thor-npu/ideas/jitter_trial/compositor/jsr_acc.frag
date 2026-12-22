@@ -31,7 +31,9 @@ layout(location = 4) in float noise;
 layout(location = 0) out mediump vec4 col;   // the picture shown
 layout(location = 1) out mediump vec4 keep;
 const float SPAN = .5, GAIN = 2.25;
-const float W0 = .5;      // weight of a frame while its spatial answer stands in: as good in every phase
+const float W0 = .5, W0_FAST = .9;   // weight of a frame while its spatial answer stands in: as good in every phase. The
+                                     // second where the picture moves: there the history loses by each resampling, and holds fewer frames
+const float TRAVEL = .5;  // sharpening for what each resampling of a moving picture softens, on top of the caller's
 const float NMAX = 16.;   // samples the history may stand for
 const float SAMPLE = .73; // jsr_acc_half.frag
 const float NONE = SAMPLE + .032;     // no history: this frame alone, and half a step of the eight bits it comes in
@@ -89,7 +91,8 @@ void main() {
     float H = M + (qh.x + qh.y) * was, old = clamp(H, B.x, B.y);
     mediump vec2 hue = clamp(tint, now.yz - B.z, now.yz + B.z);
     mediump float cnt = max(B.w * NMAX - NONE, 0.) * clamp(1.1 - 5.5 * abs(H - old) - 3.85 * (abs(tint.x - hue.x) + abs(tint.y - hue.y)), 0., 1.);
-    mediump float t = min(cnt * (1. / 3.), 1.), w = mix(W0, 1. - 1.26 * dot(near, near), t), n = min(cnt + w, NMAX);
+    mediump float between = min(4. * dot(F, F), 1.);         // how far from its pixels the history is read: 0 at rest
+    mediump float t = min(cnt * (1. / 3.), 1.), w = mix(mix(W0, W0_FAST, min(16. * between, 1.)), 1. - 1.26 * dot(near, near), t), n = min(cnt + w, NMAX);
     mediump vec2 zoom = pc.size.zw * kc;
     now.x = mix(x, now.x + (1. - CALM) * (old - M + zoom.x * zoom.y * (qs.x + qs.y) * was), t);
     mediump float part = w / n;
@@ -97,8 +100,8 @@ void main() {
     hue += (now.yz - hue) * part;
     mediump vec3 shown = vec3(luma, hue);
     // Shown: that, with the softness of its resampling taken back as far as the samples behind
-    // it carry detail, within the range.
-    shown.x += clamp(pc.st.w * 2. * was * clamp(.4 * n - .2, 0., 1.), min(B.x - shown.x, 0.), max(B.y - shown.x, 0.));
+    // it carry detail, within the range. In motion there is more of that, as soon as there is any history.
+    shown.x += clamp(was * (pc.st.w * 2. * clamp(.4 * n - .2, 0., 1.) + TRAVEL * between * min(cnt, 1.)), min(B.x - shown.x, 0.), max(B.y - shown.x, 0.));
     mediump float rb = shown.x - shown.z;
     shown = vec3(rb + shown.y, shown.x + shown.z, rb - shown.y);
 #ifdef JSR_SHOW

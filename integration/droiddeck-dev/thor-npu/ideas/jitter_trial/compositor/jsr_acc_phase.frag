@@ -56,6 +56,8 @@ const float STILL = .15;    // output pixels a tile that stands still may seem t
 const float GAIN = .4;      // what jagged edges leave of a shift
 const float WEIGH = 1.4;    // evidence for a mean shift one source pixel nearer, squared,
 const float FAR = 1.5;      // but for no more than this many times the shift itself: what goes further is motion
+const float AGREE = .4;     // and in full only if so many of the tiles that usually agree to the point do: a jolt
+                            // of any size and direction has a mean as well
 void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     vec4 was = vec4(0), before = vec4(0), sum = vec4(0), a = vec4(0), b = vec4(0), state = vec4(0);
@@ -106,7 +108,9 @@ void main() {
                 float other = own, unit = max(exact, FEWEST) * all;
                 for (int q = 0; q < 4; q++) if (q != i && q != prior) other = max(other, x[q]);
                 vec2 p = GAIN * (cur(i) - cur(prior) - (i == 0 ? fura.xy : i == 1 ? fura.zw : i == 2 ? furb.xy : furb.zw));
-                float e = alone ? WEIGH * (min(dot(went, went), FAR * dot(p, p)) - dot(went - p, went - p)) + max(x[i] - other, 0.) / unit : (x[i] - own) / unit;
+                float mean = WEIGH * (min(dot(went, went), FAR * dot(p, p)) - dot(went - p, went - p));
+                if (mean > 0.) mean *= min(x[i] / (AGREE * unit), 1.);
+                float e = alone ? mean + max(x[i] - other, 0.) / unit : (x[i] - own) / unit;
                 sum[i] = max(sum[i] * LAST + e, min(sum[i] * LAST, 0.));
                 if (sum[i] > top) { second = top; top = sum[i]; t = i; } else second = max(second, sum[i]);
                 doubt = doubt || sum[i] > HINT;
