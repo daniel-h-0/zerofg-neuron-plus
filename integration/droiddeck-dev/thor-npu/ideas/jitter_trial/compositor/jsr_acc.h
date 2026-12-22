@@ -392,8 +392,10 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
         t->c.valid = 1;
         ++t->c.tick;
     }
-    /* The rounding noise must not come back with the jitter: a still picture would keep its pattern. */
-    pc.cfg[2] = (float)(t->c.tick * 2654435769u) * 0x1p-32f;
+    /* The rounding noise must not come back with the jitter: a still picture would keep its pattern.
+     * Nor may it always run the same way: it takes longer from its top to its bottom than back, so
+     * all that is stored would sit a little low. It turns round every 21 frames. */
+    pc.cfg[2] = (float)((t->c.tick / 21u & 1u ? 0u - t->c.tick : t->c.tick) * 2654435769u) * 0x1p-32f;
     const int w = t->c.bank;
     const VkPipelineLayout pl = cells ? g_acc_prog.cell_pl : g_acc_prog.pl;
     const VkDescriptorSet ds[2] = {t->accumulate[!w][head], cells};
