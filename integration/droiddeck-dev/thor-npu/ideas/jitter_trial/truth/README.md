@@ -14,6 +14,7 @@ real chain exactly what a game would, and scores the result by class of content.
 | `score.cpp`, `score.py` | Error, flicker along the true motion, and in-phase detail, per class |
 | `still.py` | Ten seconds of a still picture: does the resolve settle, and on the truth's texture? |
 | `slip.py` | Labels that slip by 1, 2 or 3 frames, as a hitch makes them: how long is the wrong phase shown? The scores do not show this |
+| `real.py`, `smear.py` | Real footage with a known answer: recorded frames sampled again at 852 x 480 with a jitter of their own, and what motion then costs, tile by tile |
 | `look.py` | The same crop from several arms beside the truth |
 | `proto.cpp`, `proto/`, `try.sh` | A resolve tried in OpenGL before it is moved to the compositor, with true or estimated motion |
 
@@ -35,6 +36,7 @@ Mean over the nine sequences, lower is better except detail:
 | V6 | 8.0 | 7.7 | .52 | 13.0 | 12.4 |
 | Accumulator, first version | 7.3 | 5.2 | .54 | 12.1 | 8.5 |
 | Accumulator, a quarter of the GPU time | 7.4 | 5.6 | .54 | 12.1 | 9.1 |
+| Accumulator, after Ace Combat 7 (below) | 7.4 | 5.8 | .56 | 12.2 | 9.6 |
 
 **Which phase is shown.** With Grid on the NPU, the compositor labels a picture with the newest frame announced in the ledger,
 while the picture shown is one or two frames older. Samples then land up to half a pixel off, which is most of the
@@ -44,7 +46,8 @@ leave. If too few did, no tile agrees with anything any more; then the search co
 of all tiles has to follow the pattern from frame to frame, which a walker's bob does not.
 
 Weak spots: grass that moves by itself is softer than the spatial picture, walking through forest keeps less detail
-than standing, and HUD error is above the spatial floor (8.8 against 7.4; V6 9.8).
+than standing, and HUD error is above the spatial floor (8.4 against 7.4; V6 9.8). Thin wires flicker more than in the
+spatial picture (13.7 against 11.8). Two frames of delay that come at once in the middle of a whip turn are not noticed before it ends.
 
 **A display before a moving world.** What does not change against its own contrast from frame to frame, though the picture is
 jittered, is drawn over the scene. `jsr_acc_half.frag` counts that for each source pixel (`moves`) and shows the frame as it is there.
@@ -65,6 +68,31 @@ only along last frame's motion. Beyond that, single cells still match something 
 chance, and kept a patch of the old ground on a stone (Skyrim, a whip turn over dropped frames; no score showed it). So
 `jsr_acc_smooth.frag` tells every cell how badly the tiles around it are explained, in texels: below 1 where motion is found, 2 and more
 where it is not.
+
+**Trees that smear in flight (Ace Combat 7, 2026-12-22).** The owner saw crowns run together in motion. None of the rendered scenes showed it, so
+`real.py` makes streams with a known answer from recordings of the game. Of the tiles with any detail, 8 to 20 % kept clearly
+less of it than the spatial picture; now 1 to 3 %. Four causes, in the order they were found:
+
+1. Motion was searched against the accumulated picture. In haze, where trees differ from their surroundings by 2 or 3 of 255, that picture
+   goes soft once a motion is missed, and a soft picture fits "it did not move" best. So it stays soft. The search now compares with the
+   last frame as it came; only the last fraction of a pixel is settled against the accumulated picture.
+2. Tree crowns have no contrast left at 1/16 size, where the search began. It searches at 1/8 as well, and tiles ask what their neighbours did in the last frame.
+3. A match was trusted by the range of colours of the last frames, widened. In dark woods that range is several times the
+   contrast, so a wrong match kept 40 % of its weight. While the camera travels, or what is around moves, it is now this frame's own range,
+   and less misfit is allowed. Under a resting camera the old rule holds for what stands still, for there it costs flicker (foliage 4.7 to 6.2).
+4. The worst, and also in Labs installed before: a turning jet was taken for a slip of the label. Every tile's motion changes by a pixel or so
+   from frame to frame, now and then by a step of the jitter pattern, and as hardly any tile agreed with anything, 8 % of them were enough
+   to decide. In two recordings that was 25 of 128 frames, each with 80 % of its detailed tiles lost, a flash of soft picture. The vote now
+   expects a turn to go on, allows a tile 15 % more or less of its own way, because games do not keep time, and counts
+   evidence against no fewer than 8 % of all tiles. 2 of 128 frames are left. A slip by one frame, the usual
+   kind, is still found within 1 to 4 frames; one by two frames now takes up to 8, where it took 1 to 4.
+
+Averages hid all four: over the whole picture the accumulator was better than the spatial picture even then.
+
+**A lattice in still pictures (Skyrim, 2026-12-22).** The history has eight bits and is rounded with noise. The noise came back
+with the jitter every four frames, so a pixel at rest always rounded the same way: after a second a one-pixel pattern stood 1 to 2
+steps strong, in every accumulator so far. It now differs in every frame: 1.1 steps became .1, and the finest texture of a still
+picture settles on the truth's (.53; it was .57).
 
 `score.py` averages over the sequences every named arm has: compare means only between runs that cover the same ones.
 
@@ -88,9 +116,11 @@ ZeroSR costs the GPU there, but for the read of the network's answer. 720p to 10
 |---|---|
 | Spatial only | 0.34 ms at 615 MHz |
 | Accumulator, first version | 4.11 ms at 692 MHz |
-| Accumulator now | 1.05 ms at 615 MHz |
+| Accumulator at the end of 2026-12-21 | 1.05 ms at 615 MHz |
 
-The time of that: pyramid .19, motion .20, phase .03, per 2 x 2 source pixels .20, output size .42.
+Over 24 frames of Ace Combat 7: 0.94 ms before the changes made for it, 1.01 ms with them, most of it the second search.
+
+The 1.05 ms are: pyramid .19, motion .20, phase .03, per 2 x 2 source pixels .20, output size .42.
 
 What was learnt of this GPU (Adreno 740 under Turnip): the output-size pass costs by its reads (9 to 28 us each) and the bytes
 of its targets, hardly by its arithmetic. A read with a constant offset is slower than one with the place worked out by hand. Small passes
