@@ -59,8 +59,12 @@ four, so the misfit test threw the history away in every frame and showed the fr
 of the frame rate, and so did vents, fin lights and pieces of edge. `jsr_acc_half.frag` therefore also asks whether a cell is as
 it was four frames ago, at the same phase. Five frames of that and the average is trusted. Changes of more than 8 of 255 from
 frame to frame on the aerial: 79 pixels before, none after; on the whole jet a seventh to a third fewer. Trees that pass by smear as
-little as before (2.9, 1.4 and 3.1 % against 2.6, 1.2 and 2.8) and keep more detail (.81 to .85 against .77 to .80). What it
+little as before (2.8, 1.4 and 3.1 % against 2.6, 1.2 and 2.8) and keep more detail (.81 to .85 against .77 to .80). What it
 cannot help is the haze behind the engines: the game bends the picture there anew in every frame, so nothing repeats.
+
+The first version averaged the last digit of the game's clock into a smudge: at 40 frames a second hundredths repeat every four
+frames, too. A display carries no jitter, so its tile seems to move by the jitter's own step, or half of it; such tiles are left
+out. A display that repeats every four frames in front of a moving, textured world would still be taken in.
 
 **A still camera.** The accumulator corrects its history only by what it got wrong at the samples. Left alone, that
 sharpens a still picture for ever: after ten seconds its finest texture was 1.5 times the truth's, seen in Skyrim as a
