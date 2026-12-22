@@ -12,11 +12,13 @@ SHADERS = (
     "grid_first.frag", "grid_hidden.frag", "grid_head15.comp", "grid_head20.comp", "grid_continuous.comp",
 )
 ACC_SHADERS = (
-    "jsr_acc_pyr.frag", "jsr_acc_coarse.frag", "jsr_acc_fine.frag", "jsr_acc_phase.frag", "jsr_acc_smooth.frag", "jsr_acc_dense.frag",
-    "jsr_acc_box.frag", "jsr_acc.frag", "jsr_acc_sharp.frag",
+    "jsr_acc_pyr.frag", "jsr_acc_coarse.frag", "jsr_acc_cost.frag", "jsr_acc_pick.frag", "jsr_acc_slope.frag", "jsr_acc_solve.frag",
+    "jsr_acc_tally.frag", "jsr_acc_phase.frag", "jsr_acc_smooth.frag", "jsr_acc_half.frag", "jsr_acc.frag", "jsr_acc_quad.vert",
 )
 ACC_VARIANTS = {"jsr_acc_cell.frag": ("jsr_acc.frag", ("JSR_HTP_CELLS",)),
-                "jsr_acc_tally.frag": ("jsr_acc_phase.frag", ("JSR_TALLY",))}
+                "jsr_acc_show.frag": ("jsr_acc.frag", ("JSR_SHOW",)),
+                "jsr_acc_show_cell.frag": ("jsr_acc.frag", ("JSR_SHOW", "JSR_HTP_CELLS")),
+                "jsr_acc_vote.frag": ("jsr_acc_solve.frag", ("JSR_VOTE",))}
 VARIANTS = {
     "jitter_detail.frag": ("JSR_TEMPORAL_DETAIL",),
     "jitter_spatial.frag": ("JSR_SPATIAL_ONLY",),

@@ -92,7 +92,7 @@ static void test_motion_failures(void) {
 static int acc_fault;
 static VkResult VKAPI_CALL reject_acc_layout(VkDevice dev, const VkDescriptorSetLayoutCreateInfo *ci,
         const VkAllocationCallbacks *alloc, VkDescriptorSetLayout *layout) {
-    if (ci->bindingCount == ACC_TAPS && g_jsr_dsl) {   /* the four-phase layout, made before, has as many */
+    if (ci->bindingCount == ACC_TAPS && (ci->pBindings[0].stageFlags & VK_SHADER_STAGE_VERTEX_BIT)) {   /* the older motion layout has as many */
         ++acc_fault;
         *layout = VK_NULL_HANDLE;
         return VK_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -101,7 +101,7 @@ static VkResult VKAPI_CALL reject_acc_layout(VkDevice dev, const VkDescriptorSet
 }
 static VkResult VKAPI_CALL reject_acc_target(VkDevice dev, const VkFramebufferCreateInfo *ci,
         const VkAllocationCallbacks *alloc, VkFramebuffer *fb) {
-    if (ci->renderPass == g_acc_prog.rp_box && g_acc_prog.rp_box) {
+    if (ci->renderPass == g_acc_prog.rp_half && g_acc_prog.rp_half) {
         ++acc_fault;
         *fb = VK_NULL_HANDLE;
         return VK_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -123,7 +123,7 @@ static void test_accumulator(void) {
         }
         g_vk = saved;
         if (mode < 2) {      /* the four-phase resolve takes over, and the fault is not retried */
-            assert(acc_fault == 1 && g_acc.state <= 0 && !g_acc.pool && !g_acc.hist[0].img);
+            assert(acc_fault == 1 && g_acc.state <= 0 && !g_acc.pool && !g_acc.i.hist[0].img);
             assert(g_motion_history.valid && g_motion_history.frame == 209);
             continue;
         }
