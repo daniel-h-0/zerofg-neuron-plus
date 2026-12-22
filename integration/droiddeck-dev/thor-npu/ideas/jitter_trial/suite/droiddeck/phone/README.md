@@ -1,12 +1,12 @@
 # DroidDeck Zero for Android
 
-Use the [private Zero 04 pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)
-for the latest signed arm64 APK (`DroidDeck-Zero-04-arm64.apk`), matching source ZIP,
-and optional rooted overlay (`Zero-Lab-02-8283f43.zip`). The earlier
-[Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
-remains available for comparison. Both versions share one package and have
-different report IDs. Neither has the newer temporal accumulator, which is only
-in unreleased builds from source.
+Use the [private Zero 05 pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05)
+for the latest signed arm64 APK (`DroidDeck-Zero-05-arm64.apk`), matching source ZIP,
+and optional rooted overlay (`Zero-Lab-02-0525a46.zip`). It is the first release with
+the [jitter-aware accumulator](../../../TEMPORAL.md). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)
+and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03), with the older temporal stages, remain available for
+comparison. All share one package and have different report IDs. Android does not
+install an older one over a newer one: remove DroidDeck Zero first, with its data.
 
 ## Install and check
 
@@ -15,12 +15,12 @@ in unreleased builds from source.
    library and data, separate from regular DroidDeck. A matching signature
    allows an update over an earlier Zero build. Stop on a signature conflict.
 2. With no game running, open **Zero Lab → Checks** from the app drawer.
-   Confirm the version in the footer. Zero 04 shows
-   **DroidDeck Zero 04 · DD 8283f43 / 0548cfd8c0** (Zero 03 shows
-   **DroidDeck Zero 03 · DD 8283f43 / 1aa579ca31**).
-3. On Zero 04, run the [individual checks](#zero-04-independent-checks) first.
-   The latest candidate shows approximate elapsed time including setup and
-   cleanup. On Zero 03 or a build without timings, note roughly how long
+   Confirm the version in the footer. Zero 05 shows
+   **DroidDeck Zero 05 · DD 0525a46 /** and ten digits, which the release page lists.
+   Zero 04 shows **8283f43 / 0548cfd8c0**, Zero 03 **8283f43 / 1aa579ca31**.
+3. Run the [individual checks](#individual-checks) first (Zero 04 and newer).
+   They show approximate elapsed time including setup and
+   cleanup. On a build without timings, note roughly how long
    each check takes. Run **Test NPU SR + Neuron+** if available. Otherwise
    include the device line. After a failure, **Copy test report** before
    the next test. If the app closes, stop and report the last button tapped.
@@ -40,7 +40,7 @@ confirm execution. Zero never starts the DSP. A **Last SR step** on a
 failed check identifies the last reported startup operation. The cause
 can still be a later timeout, loader error or failed recovery.
 
-## Zero 04 independent checks
+## Individual checks
 
 Run one at a time. Continue after a failed verdict while the app stays open.
 
@@ -68,8 +68,9 @@ Results last until cleared or the app restarts.
 
 - For motion, pacing and frame delivery, use the [gameplay comparison](../TESTING.md).
   A compute check cannot establish what reached the screen.
-- Zero 03 includes the Skyrim jitter verification fix. Zero 04 (version
-  code 25) adds [new profiles and optional Neuron+ fitting](../README.md#development-profiles).
+- Zero 04 added [new profiles and optional Neuron+ fitting](../README.md#development-profiles).
+  Zero 05 (version code 26) adds the accumulator and starts at sharpening 0.20.
+  Profiles you saved keep their values.
   Use each APK with its own frontend export. For an older build, see the
   [Zero 02 archive](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02).
 - To remove Zero, back up its saves and uninstall **DroidDeck Zero**

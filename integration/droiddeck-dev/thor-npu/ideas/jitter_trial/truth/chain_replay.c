@@ -104,7 +104,8 @@ int main(int argc, char **argv) {
     int w = 1280, h = 720, ow = 1920, oh = 1080, pattern = 1, drop = 0, ms = 33, loops = 0, lead = 0, slip = 0, then = 0;
     FILE *fstate = NULL;   /* state=FILE: what the accumulator believes: per frame the tiles' motion as smoothed, searched, picked and solved, then per 2 x 2 source pixels its motion, box and accumulated luma */
     FILE *fi = fopen(argv[1], "rb"), *fl = fopen(argv[2], "r"), *fo = fopen(argv[3], "wb"), *fc = fopen(JSR_CONF_PATH, "w"); NEED(fi && fl && fo && fc);
-    fputs("enable=1\nmode=1\ntemporal=1\ngrid=lite\ngrid_strength=1.0\nshm=ledger.bin\n", fc);
+    /* The sharpness all scores of this bench were taken at. The app's default is 0.20 since 2026-12-22. */
+    fputs("enable=1\nmode=1\ntemporal=1\ngrid=lite\ngrid_strength=1.0\nsharp=0.40\nshm=ledger.bin\n", fc);
     for (int i = 4; i < argc; i++) {
         if (sscanf(argv[i], "size=%dx%d", &w, &h) == 2 || sscanf(argv[i], "out=%dx%d", &ow, &oh) == 2 || sscanf(argv[i], "pattern=%d", &pattern) == 1 ||
             sscanf(argv[i], "drop=%d", &drop) == 1 || sscanf(argv[i], "ms=%d", &ms) == 1 ||

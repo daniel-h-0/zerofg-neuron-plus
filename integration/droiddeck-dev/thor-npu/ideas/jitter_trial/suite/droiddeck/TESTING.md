@@ -1,9 +1,9 @@
 # Compare two gameplay settings
 
 Start with the [phone checks](phone/README.md) or the
-[Lab installer guide](lab/README.md). The steps below use Zero 03 and
-the private Zero 04 pre-release. Both predate the temporal accumulator, so
-report which commit your build shows. Run a game you already know performs
+[Lab installer guide](lab/README.md). Use the private Zero 05
+pre-release. Zero 04 and Zero 03 predate the temporal accumulator, so
+report which version and ID your build shows. Run a game you already know performs
 consistently. Choose a GPU profile if the NPU is unavailable.
 
 The Neuron+ checks warm up eight times, then verify six midpoints.

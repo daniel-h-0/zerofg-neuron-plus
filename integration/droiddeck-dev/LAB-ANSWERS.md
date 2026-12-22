@@ -530,7 +530,7 @@ reports the last recognized SR startup step. With no game open, run
 **Zero Lab → Checks → Test NPU SR + Neuron+**, then **Copy test report**.
 SM8850 confirmation is still pending.
 
-[Zero 04](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#zero-04-independent-checks)
+[Zero 04](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#individual-checks)
 adds separate checks for SR, 720p generation and 1080p generation.
 A completed step identifies progress. It cannot establish why the next step failed.
 
