@@ -1,5 +1,7 @@
 # Jitter reconstruction followed by Neuron+ ×2
 
+Record of 17 December 2026. The hybrid and cross resolves tested here are four-phase ones. ZeroSR's default temporal stage is now the [accumulator](../../../../../ideas/jitter_trial/truth/README.md), which this page did not test.
+
 ## Integration handoff
 
 Keep mode 70 and the inline pair contract unchanged. The most useful opt-in

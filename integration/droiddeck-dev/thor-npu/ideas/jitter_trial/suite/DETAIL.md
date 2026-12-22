@@ -1,6 +1,10 @@
 # ZeroSR Temporal Detail
 
-Use **Detail** with temporal NPU SR when lettering shimmers or a wire
+This filter belongs to the older four-phase resolve (`tsr=0`). Since 2026-12-21
+the default is the [accumulator](../truth/README.md) (`tsr=1`), which does
+not use `temporal_detail` for the picture.
+
+With `tsr=0`, use **Detail** with temporal NPU SR when lettering shimmers or a wire
 appears to pulse as the camera starts moving. Leave **Standard** selected
 for the lowest cost. Both modes need trustworthy jitter samples. Neither
 can correct a mismatch between the image and its reported sample position.

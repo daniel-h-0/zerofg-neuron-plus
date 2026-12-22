@@ -5,7 +5,8 @@ for the latest signed arm64 APK (`DroidDeck-Zero-04-arm64.apk`), matching source
 and optional rooted overlay (`Zero-Lab-02-8283f43.zip`). The earlier
 [Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
 remains available for comparison. Both versions share one package and have
-different report IDs.
+different report IDs. Neither has the newer temporal accumulator, which is only
+in unreleased builds from source.
 
 ## Install and check
 

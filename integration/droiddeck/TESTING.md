@@ -2,6 +2,8 @@
 
 **[Download the arm64 APK](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Source and measurements](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/main/integration/droiddeck)
 
+These steps are for Zero 02. [Zero 04](../droiddeck-dev/README.md) replaced it (21 December 2026).
+
 ## First test without a game
 
 1. Sign into GitHub with a collaborator account and download **DroidDeck-Zero-02-arm64.apk**. Use the APK under Assets. Install it in the primary Android profile. No root, ADB or PC is required. If Android asks, allow installs for the app opening this file, then turn that permission back off.

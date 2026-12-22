@@ -3,22 +3,26 @@
 **Private integration review · arm64 · December 2026**
 
 For the private **DroidDeck Zero** app, see [phone installation and checks](droiddeck/phone/README.md)
-(Zero 03 release and Zero 04 candidate), [gameplay comparisons](droiddeck/TESTING.md)
+(Zero 04 is the latest private pre-release, Zero 03 stays available), [gameplay comparisons](droiddeck/TESTING.md)
 and [build notes](droiddeck/README.md). To keep an existing Steam library on regular DroidDeck
 `0.8.0085` (`c83d4bc` or `8283f43`), see the reversible [Zero Lab 02 overlay](droiddeck/lab/README.md).
 Its private workers run under the app UID. The standalone suite below uses a different service setup.
+Zero 04 and its overlay ZIP have the older TSR stage. This source has the
+[jitter-aware accumulator](../truth/README.md) instead (since 2026-12-21), in no release yet.
+The overlay also builds from source for DroidDeck `0525a46`.
 
 For Skyrim SE on Thor, see the [private gameplay results](SKYRIM.md).
 At 75% input, try **30 → 120** for NPU SR or **Lite + N+ 30 → 120**
-for GPU reconstruction. The presets below belong to the standalone suite.
+for GPU reconstruction (measured with the older four-phase resolve). The presets below belong to the standalone suite.
 
 Start with **Neuron Light** for GPU-heavy games at 720p to 1080p ×2. Try
 **Neuron** for Grid Lite detail with GPU headroom. Both leave motion
 estimation and frame generation on Hexagon. **Paired** moves the spatial
 CNN to Hexagon too. Its default timing buffers one extra source frame.
 The [timing options](SCHEDULING.md) can remove that dependency.
-For flicker on wires or small type, compare the optional
-[Temporal Detail filter](DETAIL.md) with Standard.
+With the older four-phase resolve (`tsr=0`), for flicker on wires or small type
+compare the optional [Temporal Detail filter](DETAIL.md) with Standard.
+The default accumulator does not use that setting for the picture.
 In [paired worker tests](HVX.md), in-place motion votes and a faster
 camera search reduced average generation time from 8.64 to 8.36 ms.
 Reusing the initial camera estimate and row data in the wide motion search
@@ -94,11 +98,11 @@ as experiments when comparing tail latency.
 real game draw
   └─ optional vertex offset ── phase record keyed by process and frame
                 ↓                            ↓
-             real color ────── eight motion samples
+             real color ────── motion search
                 │                            │
-         spatial residual              motion and camera gate
+         spatial residual              motion and phase check
          HTP / GPU / none                    │
-                └───────── current scene + consistent subpixel samples
+                └───────── current scene + accumulated history
                                              ↓
                                   reconstructed real A, B
                                              ↓
@@ -119,19 +123,24 @@ Turnip tests. Keep that method out of the default profiles.
 
 **Admission.** The game publishes a ring through `JITTER_TRIAL_SHM`. The
 compositor checks the version and sequence, source size, freshness, applied
-draws, game PID, cadence, pattern and actual offsets. It needs eight consecutive
-observations, two complete cycles. A repeated record on the same image does
+draws, game PID, cadence, pattern and actual offsets. The four-phase resolve
+needs eight consecutive observations, two complete cycles. The accumulator
+needs eight, which may have gaps, and only one once the picture check has
+passed on frames of 50 draws or more. A repeated record on the same image does
 not advance history. Missing, ambiguous or invalid records refresh live color
 and break the lock. A process, orientation, size or pattern change starts
 another run. The timestamp and frame index remain a heuristic across Wayland.
 The record is written before present returns. Multiple swapchains, failed
 presents and rapid cuts need an explicit source token or a conservative reset.
 
-**Reconstruction.** Four same-phase differences estimate motion. A separate
-global check limits accumulation while the camera moves. A static HUD stays
-on the current spatial path. Stable geometry with a verified phase response
-can use all four offsets. Motion reduces the contribution of old samples.
-The TAA probe can request that the injector stand down. Generated frames
+**Reconstruction.** By default (`tsr=1`) one recursive accumulator at output
+size registers each frame against its history and adds its samples where the
+jitter put them ([jsr_acc.h](../compositor/jsr_acc.h)). A pixel that motion does
+not explain falls back to the spatial picture. There is no whole-screen motion
+gate. With NPU Grid the picture can be older than its label, so the accumulator
+finds that lag from the pictures. `tsr=0` selects the older four-phase resolve,
+which estimates motion from same-phase differences and gates on camera motion.
+See [the bench and limits](../truth/README.md). The TAA probe can request that the injector stand down. Generated frames
 never supply fresh history. Both GPU Grid and HTP use the same R8 residual
 contract and final Vulkan resolve. `grid=off` keeps that resolve.
 
@@ -183,11 +192,14 @@ phase record left by the previous game. Older config files default to
 | Off | 1 image · 3.52 MiB | 2 images · 7.03 MiB |
 | On | 8 images · 28.13 MiB | 9 images · 31.64 MiB |
 
+The table counts the input history only. The accumulator keeps its own
+images on top.
+
 Changing this setting waits for the previous GPU work once and starts
 a new history. Sharpness and correction strength preserve it.
 
 GPU Grid now skips its convolution on a repeated, unchanged history entry.
-The motion and camera passes can reuse their previous results too. Paths
+With `tsr=0` the motion and camera passes can reuse their previous results too. Paths
 without GPU Grid avoid four full-input RGBA16F feature images, **28.125 MiB
 at 720p** before alignment. This is an allocation calculation. Measure
 GPU time and resident bytes on Turnip before assigning a speedup.
@@ -202,7 +214,11 @@ a single unused texel in place of a full output-sized residual.
 On Linux, point `python3 host_chain.py` at the patched DroidDeck source
 directory produced by `build_overlay.ps1` (`native/dd`). It needs Vulkan
 headers, a Vulkan loader, the Khronos validation layer and a driver such
-as lavapipe. Pass `-I` for a separate header directory. The test creates
+as lavapipe. Without the layer it draws everything and then stops with
+"validation failed or incomplete". Any copy of the layer will do, such as
+the one in Steam's runtime (`steamrt64/libVkLayer_khronos_validation.so`):
+write a manifest for it and name its folder in `VK_LAYER_PATH`.
+`--continuous` also compares the pixels with NumPy. Pass `-I` for a separate header directory. The test creates
 devices with and without extended formats, renders through the real
 effects chain and changes resolution and backend in one session. It
 uses controlled corrections and a simulated source clock to verify
@@ -223,7 +239,10 @@ without a DSP and does not measure frame time.
 
 Earlier measurements from the original jitter trial explain the choice of
 profiles. At 720p the light resolve took 1.02–1.42 ms, Grid Lite 4.11–4.49
-and full Grid 7.45–7.83. Those are isolated GPU figures on earlier binaries.
+and full Grid 7.45–7.83. Those are isolated GPU figures on earlier binaries,
+and the two Grid figures include the network. Today all of ZeroSR takes 1.05
+to 1.11 ms of GPU time a frame at 615 MHz, 720p to 1080p, 0.34 ms of it
+spatial, network not counted since it runs on the NPU (log 2026-12-22 04:51Z).
 Earlier Gloomwood captures gave 0.031 pixel phase error over 41,754 edges.
 Gloomwood locked 300/300 frames and Ace Combat 7 locked 296/300. Noita
 exercised 2D exclusion and Deadzone exercised native upscaling exclusion.
@@ -279,6 +298,10 @@ session owner in the paired profile.
 To reproduce in the Thor workspace, follow [the probe build](PAIR.md)
 using a fresh output root in staging. Set `$dd` and `$fg` to local repositories
 containing the pinned commits. Set `$stock` to the extracted app library directory.
+
+`build_overlay.ps1` has a Linux path and takes `-BaseRevision c83d4bc`
+(default), `8283f43` or `0525a46`. `build.ps1` and `build_turnip.ps1` below
+still call Windows NDK tools, so they do not run on Linux as written.
 
 ```powershell
 & "$j/build.ps1" -WorkRoot "$t/layer" -TestSpv

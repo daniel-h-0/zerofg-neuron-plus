@@ -2,6 +2,7 @@
 
 See the [counter experiment and separate replay packet](DETAIL.md) for
 the follow-up. This page describes the original sparse reference.
+The follow-up has since [run on Thor](HARDWARE.md) (18 December 2026).
 
 **Test cost first. Keep the feature out of production.** The
 [full pass](../THOR.md) recovered more text on the symmetric SR graph.

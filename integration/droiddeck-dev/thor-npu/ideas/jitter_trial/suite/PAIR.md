@@ -71,6 +71,9 @@ Use PowerShell 7 in this workspace with the existing Android NDK, Hexagon
 SDK, WSL and local QNN prerequisites. The runner requires trusted local
 binaries and matching opt3 contexts from the lab under
 `staging/jitter_trial/npu_sr/ctx`. No SDK, context or capture is included.
+These steps date from the Windows host: `build_neuron_fg.ps1` uses WSL, and it,
+`build_npu_sr.ps1` and `build_probe.ps1` call Windows NDK tools. They do not run
+on Linux as written.
 
 ```powershell
 $j = 'tools/thor-npu/ideas/jitter_trial'

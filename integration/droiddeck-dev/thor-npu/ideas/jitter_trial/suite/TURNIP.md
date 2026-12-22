@@ -2,6 +2,10 @@
 
 **17–18 December 2026 UTC · 540p and 720p → 1080p · one midpoint per pair**
 
+These replays predate the [accumulator](../truth/README.md), the default since
+2026-12-21. The Thor now runs `DD-Turnip_v1.8.0-thor`; the driver versions below
+are earlier ones.
+
 Use **Neuron Light** for the most headroom or **Neuron** for Grid Lite detail.
 Both generate frames on Hexagon. Choose **Paired** for experiments that move
 the spatial CNN onto Hexagon as well. It can sustain a short 60 Hz input
@@ -73,13 +77,14 @@ The paired queue now handles three real pictures at once.
 | Operation during input C | Picture |
 |---|---|
 | Copy into history, record the luma fold | C |
-| Select the color, phase, motion window, camera gate and matching correction | B |
+| Select the color, phase, matching correction and, with `tsr=0`, motion window and camera gate | B |
 | Send reconstructed B to Neuron+ and retain it for display | B |
 | Wait for the submitted input fence on a worker, then run HTP | C |
 | Unpack the correction into a private staging slot while HVX runs | C |
 | Generate the midpoint | A → B |
 
-The ninth history image holds C while B still needs eight samples. At 60 Hz,
+The ninth history image holds C while the eight-image history keeps B and,
+for `tsr=0`, its earlier samples. At 60 Hz,
 B is already 16.67 ms old when input C arrives. That delay is **in addition**
 to processing and presentation. A repeat keeps the same history position.
 A discontinuity restarts the sequence. The first picture can appear twice
@@ -199,6 +204,13 @@ It does not install the compositor or contact the installed listeners.
 The runner copies a pinned driver from the device for each test. The
 review archive contains the replay source. The workspace supplies the
 toolchain, matching hooks, runtime dependencies and private footage.
+
+`build_turnip.ps1` still calls Windows NDK tools, so it does not build on
+Linux as written. `run_isolated.ps1` offers only `1.2.0-thor`, `1.6.0`
+and `1.7.0`, not the driver in use. The workspace's `THOR_NPU.md`,
+"A full GPU", records a GPU-hang register value in every DD-Turnip since 0.6.0
+as released. Before a replay that fills the GPU, read that section and
+[Timing on the Thor](../truth/README.md#timing-on-the-thor).
 
 The runner checks the recorder and kernel log before each case. Add
 `-IdleOnly` to require launcher focus too. The runner always requires a fresh

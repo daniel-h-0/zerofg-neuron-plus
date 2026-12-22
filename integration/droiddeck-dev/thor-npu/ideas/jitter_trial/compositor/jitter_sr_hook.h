@@ -1,20 +1,23 @@
 /*
- * jitter_sr_hook.h — Hybrid 3-State Period-K Jitter-Aware Super-Resolution +
- * Astra ZeroSR Grid15 / Grid15Lite / Grid20 / Grid20Lite + closed-loop TAA auto-skip probe +
- * raw compositor frame dumper for DroidDeck's effects_chain.c (commit c83d4bc).
+ * jitter_sr_hook.h — ZeroSR in DroidDeck's effects_chain.c: jitter-aware temporal super-resolution
+ * (the accumulator of jsr_acc.h, or the older four-phase resolve), the Grid network on the GPU or the
+ * NPU, the probe that checks the jitter labels against the picture, and a raw frame dumper.
+ * The patches droiddeck-*-jitter-sr.patch put it into the DroidDeck commits they name; the one for
+ * c83d4bc also fits 8283f43.
  *
  * Included as static-only helpers inside effects_chain.c so zero extra dynamic
  * symbols are exported (100% ABI parity with stock libdroiddeckwayland.so).
  *
  * Control file (hot-reloaded every 250 ms via stat mtime):
+ *   ZERO_ROOT "compositor.conf" (zero_transport.h); in regular DroidDeck with Zero Lab that is
  *   /data/user/0/com.droiddeck.launcher/files/jitter-trial/compositor.conf
  *
  * Keys:
  *   enable=0|1           (0 = 100% stock DroidDeck behavior, default 0)
- *   mode=0|1|2|3         (0 = stock upscaler + optional dump, 1 = Hybrid Jitter-SR + Grid,
- *                         2 = 50/50 split A/B [left = Astra Grid, right = Hybrid],
- *                         3 = 3-state diagnostic overlay)
- *   grid=lite|full|npu|off (Astra ZeroSR spatial core: GPU Grid continuous/15/20 or Hexagon HTP ZeroSR15/20, default lite)
+ *   mode=0|1|2|3         (0 = stock upscaler + optional dump, 1 = ZeroSR, default,
+ *                         2 = split screen: left = spatial only, right = with the temporal stage,
+ *                         3 = diagnostic colours; accumulator: green = many samples, red = few)
+ *   grid=lite|full|npu|off (the spatial network: GPU Grid continuous/15/20 or Hexagon HTP ZeroSR15/20, default lite)
  *   npu_sync=0|1         (grid=npu mode: 0 = async, 1 = wait up to 12 ms for HTP after GPU completion)
  *   same_source=0|1      (paired Early only, hold up to 6.2 ms for this source)
  *   async_source=0|1     (same_source only, let a timeline release the queued tail)
@@ -22,25 +25,29 @@
  *   grid_strength=1.0    (residual blend scale, default 1.0)
  *   temporal=0|1         (0 = the spatial picture only, default 1)
  *   tsr=0|1              (1 = the recursive accumulator, jsr_acc.h, default; 0 = the older four-phase
- *                         resolve, whose own keys below have no effect on the accumulator:
- *                         temporal_detail, phase_lag, sigma_inv, static_thresh, motion_lo, motion_hi)
- *   temporal_detail=0|1 (optional thin-edge filter when locked, default 0)
+ *                         resolve, whose own keys below do not change the accumulator's picture:
+ *                         temporal_detail, sigma_inv, static_thresh, motion_lo, motion_hi,
+ *                         cam_lo, cam_hi, cam_gate)
+ *   temporal_detail=0|1 (optional thin-edge filter when locked, default 0; also turns off the frame
+ *                         matching of Adaptive Lite pacing, with either temporal stage)
  *   auto_skip_taa=0|1    (closed-loop RGSS4 shift-gain probe -> auto-skip.state, default 1)
  *   verify_jitter=0|1|2  (temporal lock gate, jitter_verify.h: 0 = labels alone, 1 = provisional at
- *                         >= 50 jittered draws until the probe refutes it, 2 = only after a probe PASS; default 1.
- *                         Levels 1 and 2 have not run in this hook: host tests cover jitter_verify.h, the hook
- *                         compiles, and the one fixture reaching the hook sets verify_jitter=0)
+ *                         >= 50 jittered draws until the probe refutes it, 2 = only after a probe PASS; default 1,
+ *                         which is what has run on the Thor; suite/host_chain.c runs 0, 1 and 2)
  *   auto_flip_y=0|1      (direction try, jitter_verify.h: when the picture moves as labelled in x and
  *                         opposite in y, negate the vertical label for that game instead of voting LOW or
  *                         DEAD; default 1. It runs inside the probe, so not with auto_skip_taa=0 and
  *                         verify_jitter=0 together)
- *   phase_lag=0..3       (cyclic ring lookup lag in frames, default 0)
+ *   phase_lag=0..3       (label every picture with the jitter of N frames earlier, default 0; anything else
+ *                         turns off the probe's own search for that lag)
  *   sign=1|-1            (jitter offset sign, default 1)
- *   sharp=0.40           (bounded local contrast polish in State 2, 0..1)
+ *   sharp=0.40           (bounded local contrast polish, 0..1)
  *   sigma_inv=7.0        (radial kernel sharpness in src px^-2)
  *   static_thresh=0.008  (State 1 static/HUD cross-phase threshold)
- *   motion_lo=0.020      (State 2->3 same-phase motion start threshold)
- *   motion_hi=0.065      (State 2->3 full single-frame motion threshold)
+ *   motion_lo=0.012      (State 2->3 same-phase motion start threshold)
+ *   motion_hi=0.032      (State 2->3 full single-frame motion threshold)
+ *   cam_lo=0.22 cam_hi=0.38 (whole-screen camera motion: gate start and full; cam_gate=0 turns it off)
+ *   taa_epoch=N          (written by the app: a new number starts the probe afresh)
  *   shm=/path/to/jitter-state.bin
  *   autoskip_file=/path/to/auto-skip.state
  *   dump_dir=/path/to/dumps
@@ -785,7 +792,7 @@ static VkPipeline jsr_mrt_pipeline(VkShaderModule vert, const uint32_t *frag_cod
     return jsr_targets_pipeline(vert, frag_code, frag_size, rp, pl, name, 2);
 }
 
-/* later: stages that may use the pictures afterwards, besides shaders. */
+/* later: stages that may use the pictures afterwards, besides fragment and compute shaders. */
 static int jsr_color_passes(const VkFormat *format, int n, VkPipelineStageFlags later, VkRenderPass *out) {
     const VkAccessFlags use = later & VK_PIPELINE_STAGE_TRANSFER_BIT ? VK_ACCESS_TRANSFER_READ_BIT : 0;
     VkAttachmentDescription atts[JSR_TARGETS];

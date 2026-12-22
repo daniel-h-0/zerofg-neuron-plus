@@ -1,5 +1,8 @@
 # Fixed HUD edges during camera turns
 
+This concerns the four-phase resolve (`tsr=0`). The accumulator, the default since 2026-12-21,
+has no camera gate; see [the temporal bench](../truth/README.md).
+
 At a camera score of 0.995 or higher the resolve uses the current color frame.
 At that point Standard decides whether to undo jitter once per 2×2 input cell.
 A single moving background texel can shift a fixed letter by the current phase.
