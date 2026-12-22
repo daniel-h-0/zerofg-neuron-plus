@@ -148,7 +148,9 @@ keys, among them `grid`, `temporal` (`0` = spatial only) and `tsr`, are listed a
   menu does not. The accumulator counts these 8 frames with gaps allowed, and after a PASS at 50
   draws or more it asks for the newest frame only. `2` locks only after a PASS. With `1` or `2` the probe runs even when
   `auto_skip_taa=0`. Windows below 50 draws (by their fewest) have their own verdict, PASS or DEAD,
-  never AUTO-SKIP, so a menu cannot write the skip file for play nor end play's probe. Verdicts hold
+  never AUTO-SKIP, so a menu cannot write the skip file for play nor end play's probe. At 50 draws or
+  more a window counts towards AUTO-SKIP only with 600 responsive edges: HUD glyphs over a drifting cloud
+  have fewer, and had switched the jitter off for a whole session of Ace Combat 7. Verdicts hold
   for the game process and the layer's mode, pattern and flags. After DEAD the probe copies one
   5-frame window per 245 eligible frames, or at once when the draws more than double. Each reason
   for resolving spatially is logged once, for example `no jitter in this game's picture: temporal
