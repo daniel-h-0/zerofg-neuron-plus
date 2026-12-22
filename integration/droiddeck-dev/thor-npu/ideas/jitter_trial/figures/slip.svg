@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="500" viewBox="0 0 1080 500" role="img" aria-labelledby="title desc">
+  <title id="title">When the label is ahead of the picture</title>
+  <desc id="desc">The ledger names the newest frame the game announced, phase 2, while the picture shown is still phase 1. The sample is then put 0.79 pixels from where it was taken, and the whole scene seems to jump by exactly that much.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#bdd0e5"/></marker></defs>
+  <rect width="1080" height="500" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">A label one frame ahead of its picture</text>
+    <text x="42" y="94" font-size="20" fill="#bdd0e5">The compositor sees the newest entry of the ledger, but the picture on hand can be one or two frames older.</text>
+    <text x="42" y="205" font-size="20" fill="#f2f7ff" font-weight="bold">Ledger says</text>
+    <rect x="196" y="172" width="70" height="52" rx="6" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="231" y="206" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">1</text>
+    <rect x="274" y="172" width="70" height="52" rx="6" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="309" y="206" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">2</text>
+    <rect x="352" y="172" width="70" height="52" rx="6" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="387" y="206" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">3</text>
+    <rect x="430" y="172" width="70" height="52" rx="6" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="465" y="206" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">0</text>
+    <rect x="508" y="172" width="70" height="52" rx="6" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="543" y="206" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">1</text>
+    <text x="42" y="291" font-size="20" fill="#f2f7ff" font-weight="bold">Picture shows</text>
+    <rect x="196" y="258" width="70" height="52" rx="6" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="231" y="292" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">0</text>
+    <rect x="274" y="258" width="70" height="52" rx="6" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="309" y="292" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">1</text>
+    <rect x="352" y="258" width="70" height="52" rx="6" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="387" y="292" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">2</text>
+    <rect x="430" y="258" width="70" height="52" rx="6" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="465" y="292" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">3</text>
+    <rect x="508" y="258" width="70" height="52" rx="6" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="543" y="292" font-size="24" fill="#f2f7ff" text-anchor="middle" font-weight="bold">0</text>
+    <text x="42" y="372" font-size="19" fill="#f2f7ff">The scene then seems to move by the same wrong step everywhere.</text>
+    <text x="42" y="400" font-size="19" fill="#bdd0e5">Tiles that see just that step vote for the other label. Once the</text>
+    <text x="42" y="426" font-size="19" fill="#bdd0e5">evidence is clear, the samples are put where they belong, and</text>
+    <text x="42" y="452" font-size="19" fill="#bdd0e5">what the wrong label has misplaced is moved back.</text>
+    <rect x="720" y="150" width="270" height="270" rx="0" fill="#16263c" stroke="#bdd0e5" stroke-width="2.2"/>
+    <path d="M753.8 318.8L956.2 251.2" stroke="#bdd0e5" stroke-width="2" fill="none" stroke-dasharray="6 6"/>
+    <circle cx="753.75" cy="318.75" r="12" fill="#3987e5" stroke="#16263c" stroke-width="2"/>
+    <circle cx="956.25" cy="251.25" r="12" fill="#d95926" stroke="#16263c" stroke-width="2"/>
+    <text x="773.75" y="344.75" font-size="18" fill="#f2f7ff">taken here</text>
+    <text x="936.25" y="229.25" font-size="18" fill="#f2f7ff" text-anchor="end">put here</text>
+    <text x="855" y="452" font-size="18" fill="#bdd0e5" text-anchor="middle">one source pixel: 0.79 of its width off</text>
+  </g>
+</svg>

@@ -59,7 +59,7 @@ const vec2 FIT = vec2(.06, .24), FIT_FAST = vec2(.05, .15);
 // by the misfit alone the average would never be trusted and the thing would flash at a quarter of
 // the frame rate. But each frame is like the one four before it. A cell that changed within the
 // cycle and yet is as it was a cycle ago, but for a share of its range and the film grain (LIKE),
-// repeats itself; far from it (UNLIKE) it does not. After five such frames the average is trusted
+// repeats itself; far from it (UNLIKE) it does not. After four such frames the average is trusted
 // for as far as they agree. A crown of leaves passing by does not come back four frames later.
 // The last digit of a clock may: hundredths repeat every four frames at 40 a second. But a display
 // carries no jitter, so its tile seems to move by the jitter's step, or by half of it where that

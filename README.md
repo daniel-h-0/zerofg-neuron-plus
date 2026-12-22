@@ -14,7 +14,13 @@ The private **Zero 04** pre-release ships both tester targets from the same sign
 
 Zero 04 adds separate NPU checks, faster fractional scaling on Thor, optional Lite pacing, Neuron+ foreground viewmodel protection during camera turns, outdoor phase-lag auto-lock (`RGSS4` + `GRID2X2`), YCoCg/Karis Soft-4× foliage resolve with a 2D isotropic Grid/NPU damper, and an `80×45` GPU optical-flow TSR stage for TAA-less jittered games. See the [Zero 04 guide](integration/droiddeck-dev/README.md) and [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md) for profiles and limits. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) at tag `dd-zero-04` builds both packages. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02 sources](integration/droiddeck/README.md) remain available for comparison.
 
-The source is newer than the download. It replaces that TSR with one recursive, jitter-aware [accumulator](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/compositor/jsr_acc.h) and builds for DroidDeck `0525a46`. No release contains this yet.
+### Newer than the download: one accumulator
+
+The source replaces that TSR with one recursive, jitter-aware accumulator and builds for DroidDeck `0525a46`. No release contains this yet. **[How ZeroSR adds up frames](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/TEMPORAL.md)** explains it with drawings and pictures: how the motion is found, when history is trusted, what it costs and where it still fails.
+
+![Crops of a railing and of spruce needles at rest: the game's frame, spatial only, the accumulator and the true picture.](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/figures/still.png)
+
+*Rendered test scenes, camera at rest. In fast motion the accumulator is close to the spatial picture.*
 
 ## Standalone release candidate
 

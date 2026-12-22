@@ -1,5 +1,8 @@
 # Judging a temporal resolve against a known-correct picture
 
+This page is the record of the bench and of what it decided. For how the accumulator works, with drawings, read
+[How ZeroSR adds up frames](../TEMPORAL.md) first.
+
 Game captures cannot say whether a resolve is right: there is no reference, and the in-line dump breaks the
 pacing the resolve depends on. This bench renders scenes whose correct output is known, feeds the compositor's
 real chain exactly what a game would, and scores the result by class of content.
@@ -48,7 +51,7 @@ of all tiles has to follow the pattern from frame to frame, which a walker's bob
 
 Weak spots: grass that moves by itself is softer than the spatial picture, walking through forest keeps less detail
 than standing, and HUD error is above the spatial floor (8.4 against 7.4; V6 9.8). Thin wires flicker more than in the
-spatial picture (12.1 against 11.8). Two frames of delay that come at once in the middle of a whip turn are not noticed before it ends.
+spatial picture (12.2 against 11.8). Two frames of delay that come at once in the middle of a whip turn are not noticed before it ends.
 
 **A display before a moving world.** What does not change against its own contrast from frame to frame, though the picture is
 jittered, is drawn over the scene. `jsr_acc_half.frag` counts that for each source pixel (`moves`) and shows the frame as it is there.
@@ -57,7 +60,7 @@ jittered, is drawn over the scene. `jsr_acc_half.frag` counts that for each sour
 pixel wide, and each phase of the jitter hits another part of it (83, 143, 144, 116 of 255, over and over). No frame is like the average of the
 four, so the misfit test threw the history away in every frame and showed the frame as it came: the aerial flashed at a quarter
 of the frame rate, and so did vents, fin lights and pieces of edge. `jsr_acc_half.frag` therefore also asks whether a cell is as
-it was four frames ago, at the same phase. Five frames of that and the average is trusted. Changes of more than 8 of 255 from
+it was four frames ago, at the same phase. Four such frames in a row and the average is trusted, where nothing else moves or where this explains the cell far better than motion does. Changes of more than 8 of 255 from
 frame to frame on the aerial: 79 pixels before, none after; on the whole jet a seventh to a third fewer. Trees that pass by smear as
 little as before (2.8, 1.4 and 3.1 % against 2.6, 1.2 and 2.8) and keep more detail (.81 to .85 against .77 to .80). What it
 cannot help is the haze behind the engines: the game bends the picture there anew in every frame, so nothing repeats.
@@ -139,11 +142,14 @@ ZeroSR costs the GPU there, but for the read of the network's answer. 720p to 10
 | Spatial only | 0.34 ms at 615 MHz |
 | Accumulator, first version | 4.11 ms at 692 MHz |
 | Accumulator at the end of 2026-12-21 | 1.05 ms at 615 MHz |
+| Accumulator now (2026-12-22) | 1.11 ms at 615 MHz |
 
-Over 24 frames of Ace Combat 7: 0.93 ms before the changes made for it, 1.01 ms with all of them, most of it the second search. The test for
-what repeats with the jitter adds .03: 1.04 ms.
+The 1.11 ms are: pyramid .15, motion .28, phase .04, per 2 x 2 source pixels .24, output size .40 ([chart](../TEMPORAL.md#what-it-costs)). Each is
+the median over the frames from the twelfth on, and the total is their sum.
 
-The 1.05 ms are: pyramid .19, motion .20, phase .03, per 2 x 2 source pixels .20, output size .42.
+What the changes for Ace Combat 7 added was measured over 24 frames of it: 0.93 ms before, 1.01 ms with all of them, most of it the second search, and
+1.04 ms with the test for what repeats with the jitter. Compare these three with each other only. They are means from the eighth frame on, and in so short a
+stream one or two of those are still spatial, which makes them about .07 too low. `chain_replay` now reports the median frame.
 
 What was learnt of this GPU (Adreno 740 under Turnip): the output-size pass costs by its reads (9 to 28 us each) and the bytes
 of its targets, hardly by its arithmetic. A read with a constant offset is slower than one with the place worked out by hand. Small passes
