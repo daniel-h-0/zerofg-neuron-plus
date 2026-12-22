@@ -28,8 +28,8 @@
  *                         resolve, whose own keys below do not change the accumulator's picture:
  *                         temporal_detail, sigma_inv, static_thresh, motion_lo, motion_hi,
  *                         cam_lo, cam_hi, cam_gate)
- *   temporal_detail=0|1 (optional thin-edge filter when locked, default 0; also turns off the frame
- *                         matching of Adaptive Lite pacing, with either temporal stage)
+ *   temporal_detail=0|1 (thin-edge filter of the four-phase resolve when locked, default 1. Where that
+ *                         resolve is in use it also turns off the frame matching of Adaptive Lite pacing)
  *   auto_skip_taa=0|1    (closed-loop RGSS4 shift-gain probe -> auto-skip.state, default 1)
  *   verify_jitter=0|1|2  (temporal lock gate, jitter_verify.h: 0 = labels alone, 1 = provisional at
  *                         >= 50 jittered draws until the probe refutes it, 2 = only after a probe PASS; default 1,
@@ -41,7 +41,7 @@
  *   phase_lag=0..3       (label every picture with the jitter of N frames earlier, default 0; anything else
  *                         turns off the probe's own search for that lag)
  *   sign=1|-1            (jitter offset sign, default 1)
- *   sharp=0.40           (bounded local contrast polish, 0..1)
+ *   sharp=0.20           (bounded local contrast polish, 0..1)
  *   sigma_inv=7.0        (radial kernel sharpness in src px^-2)
  *   static_thresh=0.008  (State 1 static/HUD cross-phase threshold)
  *   motion_lo=0.012      (State 2->3 same-phase motion start threshold)
@@ -130,7 +130,7 @@ struct jsr_img {
 struct jsr_conf {
     int enable;
     int temporal;     /* consume the phase ledger and allocate motion history */
-    int temporal_detail; /* opt-in, only while a full phase cycle is available */
+    int temporal_detail; /* the four-phase resolve's filter, only while a full phase cycle is available */
     int tsr;          /* 1 (default): the recursive accumulator (jsr_acc.h); 0: the four-phase resolve */
     int mode;         /* 0=stock+dump, 1=Hybrid, 2=split, 3=statemap */
     int grid_mode;    /* 0=off, 1=lite, 2=full, 3=npu */
@@ -159,10 +159,10 @@ struct jsr_conf {
 };
 
 static struct jsr_conf g_jsr_cfg = {
-    .temporal = 1, .tsr = 1,
+    .temporal = 1, .tsr = 1, .temporal_detail = 1,
     .enable = 0, .mode = 1, .grid_mode = JSR_GRID_LITE, .npu_sync = 0, .grid_str = 1.0f,
     .auto_skip_taa = 1, .verify = 1, .auto_flip_y = 1, .phase_lag = 0, .sign = 1.0f,
-    .sharp = 0.40f, .sigma_inv = 7.0f,
+    .sharp = 0.20f, .sigma_inv = 7.0f,
     .static_thr = 0.008f, .motion_lo = 0.012f, .motion_hi = 0.032f,
     .cam_lo = 0.22f, .cam_hi = 0.38f,
     .dump_frames = 0,
@@ -335,10 +335,10 @@ static void jsr_poll_conf(void) {
         st.st_mtim.tv_nsec == g_jsr_conf_nsec && st.st_size == g_jsr_conf_size) return;
 
     struct jsr_conf c = {
-        .temporal = 1, .tsr = 1,
+        .temporal = 1, .tsr = 1, .temporal_detail = 1,
         .enable = 0, .mode = 1, .grid_mode = JSR_GRID_LITE, .npu_sync = 0, .grid_str = 1.0f,
         .auto_skip_taa = 1, .verify = 1, .auto_flip_y = 1, .phase_lag = 0, .sign = 1.0f,
-        .sharp = 0.40f, .sigma_inv = 7.0f,
+        .sharp = 0.20f, .sigma_inv = 7.0f,
         .static_thr = 0.008f, .motion_lo = 0.012f, .motion_hi = 0.032f,
         .cam_lo = 0.22f, .cam_hi = 0.38f,
         .dump_frames = 0,
@@ -956,6 +956,9 @@ static int jsr_compute_available(void) {
 }
 
 #include "jsr_acc.h"
+
+/* The accumulator has no use for the detail filter. Asked for all the same, it changes nothing. */
+static int jsr_detail(void) { return g_jsr_cfg.temporal_detail && !(g_jsr_cfg.tsr && g_acc_prog.state >= 0); }
 
 static struct jsr_acc_cursor *jsr_acc_cursors(void) { return &g_acc.c; }
 
@@ -1782,7 +1785,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     const int tagged = have_shm && (shm.pad1 & JITTER_IMAGES_PRESENT) &&
         (shm.flags & JITTER_SHM_FLAG_FEEDBACK) && (shm.flags & JITTER_SHM_FLAG_ACTIVE) &&
         !g_jsr_cfg.phase_lag && g_jsr_cfg.grid_mode == JSR_GRID_LITE &&
-        !g_jsr_cfg.temporal_detail && scene_w == 1280 && scene_h == 720 && cw == 1920 && ch == 1080;
+        !jsr_detail() && scene_w == 1280 && scene_h == 720 && cw == 1920 && ch == 1080;
     if (!tagged) g_jsr_identity.serial = 0;
     if (have_shm && (shm.flags & JITTER_SHM_FLAG_ACTIVE) &&
         shm.target_w > 0 && shm.target_h > 0 &&
@@ -2231,7 +2234,7 @@ resolved:
         const unsigned flags = (supported ? 1u : 0u) | (g_jsr_cfg.temporal ? 2u : 0u) |
             (g_jsr_cfg.grid_str > 0.0f ? 4u : 0u) |
             (g_jsr_cfg.auto_skip_taa && g_verify.verdict == JSR_VERIFY_SKIP ? 8u : 0u) |
-            (g_jsr_cfg.temporal_detail ? 16u : 0u) |
+            (jsr_detail() ? 16u : 0u) |
             (g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_npu_direct && cmd != g_npu_direct && g_npu_paired ? 32u : 0u) |
             (g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_npu_same && draw.source ? 64u : 0u);
         if (g_async_draw) {
@@ -2258,7 +2261,7 @@ resolved:
 #endif
     if (cmd == g_jsr_submit.command && locked && have_shm &&
         (shm.flags & JITTER_SHM_FLAG_FEEDBACK) && gside == 3 &&
-        g_jsr_cfg.grid_mode == JSR_GRID_LITE && !g_jsr_cfg.temporal_detail &&
+        g_jsr_cfg.grid_mode == JSR_GRID_LITE && !jsr_detail() &&
         scene_w == 1280 && scene_h == 720 && cw == 1920 && ch == 1080)
         g_jsr_submit.eligible = 1;
     if (locked) g_jsr_frames_locked++;

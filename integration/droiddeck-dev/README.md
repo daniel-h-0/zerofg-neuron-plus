@@ -1,21 +1,21 @@
 # DroidDeck Zero development source
 
-**Use the [Zero 04 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)** for the latest signed no-root APK (`DroidDeck-Zero-04-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-8283f43.zip`), and matching source archive. [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck/README.md) remain available for comparison.
+**Use the [Zero 05 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05)** for the latest signed no-root APK (`DroidDeck-Zero-05-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-0525a46.zip`), and matching source archive. [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck/README.md) remain available for comparison.
 
-**The source here is newer than that release.** ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware accumulator (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). [How ZeroSR adds up frames](thor-npu/ideas/jitter_trial/TEMPORAL.md) explains it with drawings and pictures. It builds for DroidDeck `0525a46`, and the Lab carries a launch fix that version needs. No release contains it. The downloads, bases and report ID on this page are the release's unless it says otherwise.
+**Zero 05 is for DroidDeck `0525a46`.** ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware accumulator (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). [How ZeroSR adds up frames](thor-npu/ideas/jitter_trial/TEMPORAL.md) explains it with drawings and pictures. Both packages carry a launch fix that DroidDeck version needs. Its report ID is on the release page. For DroidDeck `8283f43`, use Zero 04.
 
-## Zero 04 testers
+## Zero 05 testers
 
 | Target | How it runs |
 | --- | --- |
-| [DroidDeck Zero 04](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) | Side-by-side app with its own data. No root required. Open **Zero Lab → Checks** in this installation. |
-| [Zero Lab 02](thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) | Optional rooted overlay for regular DroidDeck at `8283f43`. It uses that installation's library, sign-in and settings. |
+| [DroidDeck Zero 05](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) | Side-by-side app with its own data. No root required. Open **Zero Lab → Checks** in this installation. |
+| [Zero Lab 02](thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) | Optional rooted overlay for regular DroidDeck at `0525a46`. It uses that installation's library, sign-in and settings. |
 
 The [Linux build](BUILDING.md#complete-android-candidate) produces the app first. The optional overlay reuses its signed worker payload and has its own installer. The overlay version is independent of the app version.
 
 ## What to try
 
-- With the game closed, run [Checks](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#zero-04-independent-checks).
+- With the game closed, run [Checks](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#individual-checks).
   Test system GPU and Turnip separately. The NPU checks isolate fixed SR,
   fractional SR and each Neuron+ size. The pair uses a 720p correction
   and 1080p generation. It can run even if 720p generation failed.
@@ -28,7 +28,7 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
   120 output slots/s with Grid correction and jitter history
   each above 99%. Check both percentages. A high rate can hide lost detail.
   These runs did not measure how many frames reached the panel. They used
-  the release's four-phase resolve, not the accumulator.
+  an earlier release's four-phase resolve, not the accumulator.
 - For 75% game input and native output, set the session to **Match screen**.
   With **Start without Steam**, set **Game resolution** to **75%**.
   [Scaling both](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#render-size-and-neuron-fitting)

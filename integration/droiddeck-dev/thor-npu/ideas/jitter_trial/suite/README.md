@@ -3,13 +3,12 @@
 **Private integration review · arm64 · December 2026**
 
 For the private **DroidDeck Zero** app, see [phone installation and checks](droiddeck/phone/README.md)
-(Zero 04 is the latest private pre-release, Zero 03 stays available), [gameplay comparisons](droiddeck/TESTING.md)
+(Zero 05 is the latest private pre-release, Zero 04 and 03 stay available), [gameplay comparisons](droiddeck/TESTING.md)
 and [build notes](droiddeck/README.md). To keep an existing Steam library on regular DroidDeck
-`0.8.0085` (`c83d4bc` or `8283f43`), see the reversible [Zero Lab 02 overlay](droiddeck/lab/README.md).
+`0.8.0085` (`0525a46`, or an earlier release for `8283f43`), see the reversible [Zero Lab 02 overlay](droiddeck/lab/README.md).
 Its private workers run under the app UID. The standalone suite below uses a different service setup.
-Zero 04 and its overlay ZIP have the older TSR stage. This source has the
-[jitter-aware accumulator](../truth/README.md) instead (since 2026-12-21), in no release yet.
-The overlay also builds from source for DroidDeck `0525a46`.
+Zero 05 and its overlay ZIP are for DroidDeck `0525a46` and have the
+[jitter-aware accumulator](../TEMPORAL.md). Zero 04 has the older TSR stage.
 
 For Skyrim SE on Thor, see the [private gameplay results](SKYRIM.md).
 At 75% input, try **30 → 120** for NPU SR or **Lite + N+ 30 → 120**
@@ -83,7 +82,7 @@ DroidDeck and disables the trial. It does not uninstall files.
   2048×1152 panel uses a 1536×864 input. See
   [continuous Grid Lite timings](HTP.md#continuous-grid-lite-on-thor).
 - **Neuron+** accepts linear RGBA8 at 1280×720 or 1920×1080. It requires
-  queue support and importable hardware buffers. Zero 04 can also
+  queue support and importable hardware buffers. Zero 04 and newer can also
   [fit a copy for generation](droiddeck/README.md#render-size-and-neuron-fitting).
   This optional step leaves the SR input and output dimensions unchanged.
 

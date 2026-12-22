@@ -108,6 +108,12 @@ private fun settingsTest() {
     println("PASS settings cases=$cases")
 }
 
+/**
+ * Sharpening went from 0.40 to 0.20 and the filter from Standard to Detail on 2026-12-22. Digests in
+ * these tests are of files with the earlier two values: with those put back, nothing else may differ.
+ */
+private fun ZeroSettings.earlier() = with(ZeroKey.SHARP, "0.40").with(ZeroKey.DETAIL, "0")
+
 private fun digest(text: String) = java.security.MessageDigest.getInstance("SHA-256")
     .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
@@ -139,7 +145,7 @@ private fun deferredCapTest() {
     """.trimIndent() + "\n"
     check(digest(complete) == "fba841803fcc158ba42d76decbc5ac15746f3db98d6cf60d8e713ba7346bafa7")
     for ((preset, compositor) in measured) {
-        val files = preset.settings().with(ZeroKey.CAP, "60").encode()
+        val files = preset.settings().earlier().with(ZeroKey.CAP, "60").encode()
         check(files.layer == complete && digest(files.compositor) == compositor) { preset.name }
     }
 
@@ -166,7 +172,7 @@ private fun deferredCapTest() {
     for (preset in originalPresets) {
         val text = StringBuilder()
         for (cap in listOf("0", "30", "40", "60", "120")) {
-            val (comp, layer) = preset.settings().with(ZeroKey.CAP, cap).encode()
+            val (comp, layer) = preset.settings().earlier().with(ZeroKey.CAP, cap).encode()
             val expected = preset in measured && cap == "60"
             check(("queue_next" in layer) == expected) { "${preset.name} at $cap" }
             if (expected) {
@@ -577,7 +583,7 @@ private fun layerLogSettingsTest() {
     )
     check(before.keys == originalPresets.map { it.name }.toSet())
     for (preset in originalPresets) {
-        val (comp, layer) = preset.settings().encode()
+        val (comp, layer) = preset.settings().earlier().encode()
         check(sha256(comp, layer).take(16) == before[preset.name]) { preset.name }
     }
 
@@ -592,7 +598,8 @@ private fun layerLogSettingsTest() {
         // Freeze the original 1624 cases. New pacing selections are tested separately.
         if (edit == key || edit == ZeroKey.LITE_PACING || edit == ZeroKey.NEURON_FIT) continue
         for (value in edit.values) {
-            val off = preset.settings().with(edit, value)
+            val was = preset.settings().earlier()
+            val off = was.with(edit, value)
             val on = off.logged()
             val (comp, layer) = off.encode()
             if (off[ZeroKey.CAP] != "60") files.update((comp + layer).toByteArray())
@@ -609,8 +616,9 @@ private fun layerLogSettingsTest() {
             check(ZeroSettings.decode(on.profile()) == on && on != off)
             // The switch is no part of what the settings are called or compared as.
             check(on.same(off) && off.same(on) && on.same(on) && off.same(off))
-            check(off.same(preset.settings()) == (off == preset.settings()))
-            check(on.same(preset.settings()) == (off == preset.settings()))
+            // Without reconstruction its sharpening and filter do nothing, so they tell no two apart.
+            val alike = off == was || (off.sr == "off" && was.sr == "off" && edit in listOf(ZeroKey.SHARP, ZeroKey.DETAIL))
+            check(off.same(was) == alike && on.same(was) == alike)
             check(ZeroSummary.selection(on) == ZeroSummary.selection(off))
             cases++
         }
@@ -622,10 +630,10 @@ private fun layerLogSettingsTest() {
     // The complete key set of a build without the switch, in the order it writes them.
     val stock = linkedMapOf(
         "sr" to "off", "fg" to "ui", "mult" to "2", "pattern" to "off", "layer" to "auto",
-        "pace_fps" to "0", "queue_us" to "0", "mode" to "1", "sharp" to "0.40",
+        "pace_fps" to "0", "queue_us" to "0", "mode" to "1", "sharp" to "0.20",
         "grid_strength" to "1.0", "sigma_inv" to "7.0", "static_thresh" to "0.008",
         "motion_lo" to "0.012", "motion_hi" to "0.032", "cam_lo" to "0.22", "cam_hi" to "0.38",
-        "temporal_detail" to "0", "npu_sync" to "0", "npu_schedule" to "normal",
+        "temporal_detail" to "1", "npu_sync" to "0", "npu_schedule" to "normal",
         "neuron_mode" to "70", "neuron_workers" to "4", "neuron_corner" to "1", "phase_lag" to "0",
         "sign" to "1", "flip_y" to "auto", "auto_skip_taa" to "1", "auto_skip_upscale" to "1",
         "auto_skip_scaled" to "1", "w_guard" to "1", "require_depth" to "1",
@@ -719,15 +727,15 @@ private fun layerLogSettingsTest() {
     // The copied report names the switch only when it is on. Nothing else in it changes,
     // for stock settings too.
     fun report(s: ZeroSettings) = ZeroSummary.report("Test", 33, "SM8550", "v73", true, s, ZeroLive(), emptyMap())
-    val plain = report(ZeroPreset.PAIRED_60.settings())
+    val plain = report(ZeroPreset.PAIRED_60.settings().earlier())
     // Keep the original report snapshot apart from the new worker results and selection details.
     val extra = "NPU SR only · Not checked\nNPU SR features at 75% · Not checked\n" +
         "Neuron+ 720p only · Not checked\nNeuron+ 1080p only · Not checked\n"
     val details = " · RGSS 4 · queue wait ≤25 ms"
     check(extra in plain && details in plain)
     check(sha256(plain.replaceFirst(extra, "").replaceFirst(details, "")) == "2118f48f6f6f3a93d4542b1a6281b92b58ce0ae999739f2b36e9ce645c11ae52")
-    check(report(paired) == plain.replace("require_depth_state=1\n", "require_depth_state=1 layer_log=1\n"))
-    check(report(paired) != plain && "layer_log" !in plain)
+    check(report(paired.earlier()) == plain.replace("require_depth_state=1\n", "require_depth_state=1 layer_log=1\n"))
+    check(report(paired.earlier()) != plain && "layer_log" !in plain)
     for (preset in ZeroPreset.entries) {
         val off = preset.settings()
         val line = off.listed().map { (k, v) -> "$k=$v" }.joinToString(" ") + "\n"
@@ -1685,7 +1693,7 @@ private fun mixedProfilesTest() {
     val paired = ZeroPreset.PAIRED_120.settings()
     check(paired == lite.with(ZeroKey.SR, "npu"))
     check(paired.paired && paired.resolve(false) == ZeroSettings.disabled)
-    val npuTest = paired.with(ZeroKey.LAYER_LOG, "1").encode()
+    val npuTest = paired.earlier().with(ZeroKey.LAYER_LOG, "1").encode()
     check(digest(npuTest.compositor) == "3ded2513f6350cf19aeb987efe691fbec6920947d67d30335c7b1caa0eae0695")
     check(npuTest.layer == lite.with(ZeroKey.LAYER_LOG, "1").encode().layer)
     val gpu = ZeroPreset.GPU_ONLY.settings()
@@ -1695,7 +1703,7 @@ private fun mixedProfilesTest() {
     check(lite.encode().layer.fields()["log_every"] == "0")
     check(lite.encode().layer.fields()["queue_us"] == "0")
     // The t87 810p camera orbit used logging. The preset leaves that diagnostic up to the user.
-    val test = ZeroPreset.LITE_120.settings(lite.with(ZeroKey.LAYER_LOG, "1")).encode()
+    val test = ZeroPreset.LITE_120.settings(lite.with(ZeroKey.LAYER_LOG, "1")).earlier().encode()
     check(digest(test.compositor) == "10b6c0743e3c97527660a1ed86d1f0166e079ab41256d8c043b3ed3505f5e1c3")
     check(digest(test.layer) == "92cc15472f9886aaf2b6889dfc8cb32203b42f88bbecffb7c81769c28a69bcc0")
     val omit = ZeroPreset.LITE_120.settings(lite.with(ZeroKey.LAYER, "never"))
@@ -1712,6 +1720,11 @@ private fun mixedProfilesTest() {
     check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1444, h = 806))) == null)
     check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1440, h = 805))) != null)
     check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1435, h = 810))) != null)
+    // New installs, resets and presets start at 0.20 with Detail. What was saved earlier is read as saved.
+    for (preset in ZeroPreset.entries) check(preset.settings()[ZeroKey.SHARP] == "0.20" && preset.settings()[ZeroKey.DETAIL] == "1")
+    check("sharp=0.20\n" in lite.encode().compositor && "temporal_detail=1\n" in lite.encode().compositor)
+    check(ZeroSettings.decode(lite.earlier().profile()).let { it == lite.earlier() && !it.same(lite) })
+    for (s in listOf(ZeroSettings.defaults, ZeroSettings.disabled)) check(s.earlier() != s && s.earlier().same(s))
     println("PASS GPU-only and 30 ×4 profiles, input mismatch detection")
 }
 

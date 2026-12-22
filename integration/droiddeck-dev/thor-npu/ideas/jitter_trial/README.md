@@ -2,11 +2,10 @@
 
 Start with the [Android guide](suite/droiddeck/README.md) to choose between
 the separate **DroidDeck Zero** app and the **Zero Lab 02** overlay. Both
-offer the same controls. The latest private pre-release is Zero 04 (app and
-overlay, for DroidDeck `8283f43`). It has the older temporal stage (TSR).
-No release has the accumulator described below; on the Thor it runs in a
-Zero Lab 02 build for DroidDeck `0525a46` (2026-12-22). Results apply to
-the tested builds and settings only.
+offer the same controls. The latest private pre-release is Zero 05 (app and
+overlay, for DroidDeck `0525a46`), the first with the accumulator described
+below. Zero 04, for DroidDeck `8283f43`, has the older temporal stage (TSR).
+Results apply to the tested builds and settings only.
 
 ## How a frame reaches the display
 
@@ -138,10 +137,10 @@ when a game starts and whenever a setting changes, so an edit by hand does not l
 | `npu_sync=0\|1` (0) | With `grid=npu`: 1 waits up to 12 ms for the correction, 0 uses it only if it is there |
 | `temporal=0\|1` (1) | 0 shows the spatial picture only |
 | `tsr=0\|1` (1) | 1 the accumulator, 0 the older four-phase resolve |
-| `sharp=0..1` (0.40) | Sharpening of the picture shown. The history is never sharpened |
+| `sharp=0..1` (0.20) | Sharpening of the picture shown. The history is never sharpened |
 | `sign=1\|-1` (1), `phase_lag=0..3` (0) | Corrections to the labels, for diagnosis |
 | `shm`, `autoskip_file` | Where the phase ledger and the skip file are |
-| `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `cam_gate`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture |
+| `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `cam_gate`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture. `temporal_detail` is on unless set to 0 |
 | `dump_dir`, `dump_frames`, `dump_burst` | [Recording a game](truth/README.md#recording-a-game) |
 
 Frame generation reads the same file:
@@ -164,7 +163,7 @@ These `compositor.conf` settings control when the compositor trusts the labels.
   below `0.35`, fifteen windows at 50 or more draws), write `auto-skip.state` so the layer stops
   jittering that process. With `0` (DroidDeck writes it for any pattern but `rgss4`, or when the user
   turns TAA detection off) a LOW vote counts for nothing: no file and no hold.
-  Zero 04 also gives each run of RGSS 4 detection a positive `taa_epoch` in both
+  Since Zero 04 each run of RGSS 4 detection has a positive `taa_epoch` in both
   configuration files. The layer accepts only `skip_pid=PID@epoch` for its own process
   and current run. Turning detection off or choosing another pattern disables the pause.
   Turning it back on starts a new run, so a late write from the old one is ignored.
