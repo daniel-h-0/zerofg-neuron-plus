@@ -40,7 +40,8 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
 
 - DD-Turnip v1.8.0, which DroidDeck's `auto` driver setting picked on our
   Thor (Adreno 740), can hang the GPU when it is full (22 December 2026). Our
-  Thor now runs a corrected copy.
+  Thor runs a copy with the fix, which no release has yet. If the picture freezes at
+  full GPU load, choose another DD-Turnip version in the game's settings.
 - The paired check still needs confirmation on SM8850. For a startup
   failure, send the last completed check and the copied report. See the
   [lab answers](LAB-ANSWERS.md) and [Zero 02 history](../droiddeck-zero-02/HISTORY.md).
@@ -57,7 +58,7 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
 
 ## Engine changes
 
-[Continuous Grid](zerosr/README.md) handles fractional
+[Continuous Grid](https://github.com/daniel-h-0/ZeroSR/blob/main/networks/CONTINUOUS.md) handles fractional
 input and output sizes. The GPU projects Lite or Full weights once per
 geometry. The fractional NPU path extracts Lite features at source
 resolution for GPU reconstruction. At 1440×810 → 1920×1080 on Thor,
@@ -80,6 +81,8 @@ the standalone mode 71 engine.
 | [htp_models/](htp_models/README.md) | The quantized spatial network for the NPU |
 | [zerofg/](zerofg) | **Neuron+, mode 70**: engine files added since Zero 02, and the shared-motion experiment. Together with the patch below they make the app's engine |
 | [BUILDING.md](BUILDING.md), `build_*.sh` | Building the app, the overlay and the workers |
+| [prepare_engine.py](prepare_engine.py), [prepare_motion.py](prepare_motion.py) | Put together the mode 70 engine, and the shared-motion experiment (with `motion.patch`) |
+| [droiddeck/](droiddeck) | The check that a rebuilt compositor library fits the original app |
 | [LAB-ANSWERS.md](LAB-ANSWERS.md) | Answers to testers' notes, 18 to 20 December 2026 |
 | [engine-since-zero-02.patch](engine-since-zero-02.patch) | Changes to existing engine files since Zero 02 |
 | [zerofg-c9c8f14-clean-sync.patch](zerofg-c9c8f14-clean-sync.patch) | Separate synchronization fix for the public ZeroFG source |
@@ -89,7 +92,7 @@ the standalone mode 71 engine.
 
 ### Applying the engine patch
 
-Use [prepare_engine.py](prepare_engine.py) from the repository root. It verifies the manifest, extracts the recorded `private_repo_main` commit (`108f5eb4`), applies [neuron.patch](../droiddeck-zero-02/neuron.patch) (at its place in that commit) and [engine-since-zero-02.patch](engine-since-zero-02.patch) in order, then copies the listed engine files and [worker builder](build_workers.sh). The checkout stays untouched.
+Use [prepare_engine.py](prepare_engine.py) from the repository root. It verifies the manifest, extracts commit `108f5eb4` of this repository, which the manifest names, applies [neuron.patch](../droiddeck-zero-02/neuron.patch) (at its place in that commit) and [engine-since-zero-02.patch](engine-since-zero-02.patch) in order, then copies the listed engine files and [worker builder](build_workers.sh). The checkout stays untouched.
 
 **Do not apply the patches directly to standalone HEAD.** Both can apply cleanly while pulling mode 71 code into the mode 70 build.
 

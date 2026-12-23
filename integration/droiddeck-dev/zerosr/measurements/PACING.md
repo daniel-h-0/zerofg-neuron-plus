@@ -1,5 +1,7 @@
 # Matching delayed frames and measuring pacing
 
+> Measured with the older four-phase resolve. Since 21 December 2026 the default is the [accumulator](../TEMPORAL.md). What this page says about lost or rebuilt history does not describe it. The pacing itself is unchanged.
+
 For setup see [Frame pacing](../app/README.md#frame-pacing).
 For route selection see [Skyrim gameplay](SKYRIM.md).
 

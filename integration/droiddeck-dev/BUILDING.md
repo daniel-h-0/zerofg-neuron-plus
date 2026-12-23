@@ -87,7 +87,7 @@ python3 -B integration/droiddeck-dev/prepare_engine.py ../neuron-dev
 
 Omit `ARCHS=v81` to build both v73 and v81. Both variants produce the same two arm64 owners. The DSP target selects `-mv73` or `-mv81` and the corresponding QuRT headers. The FastRPC interface is shared.
 
-**Use [build_workers.sh](build_workers.sh) inside the prepared tree.** Its owners link [owner_stack_init.cpp](../droiddeck-zero-02/workers/owner_stack_init.cpp) to request a 128 KiB FastRPC stack before the first call. The historical `bench/resident/build.sh` in this tree builds v73 only and omits that request.
+**Use [build_workers.sh](build_workers.sh) inside the prepared tree.** Its owners link [owner_stack_init.cpp](../droiddeck-zero-02/workers/owner_stack_init.cpp) to request a 128 KiB FastRPC stack before the first call. The prepared tree has its own copy from commit `108f5eb4`, so change that one. The historical `bench/resident/build.sh` in this tree builds v73 only and omits that request.
 
 ## Outputs
 

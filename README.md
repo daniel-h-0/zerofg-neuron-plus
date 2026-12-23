@@ -58,7 +58,7 @@ A mode is a set of rules for finding motion and drawing with it. The numbers cou
 | --- | --- |
 | Output cadence | ×2, ×3, and ×4 (one, two, or three intermediate images per source pair) |
 | Image sizes | 1280×720 and 1920×1080 (one compiled worker per height) |
-| Shared motion (ZeroSR) | 720p only, experimental; modes 64–70 share the 7,392-byte record. See [Thor producer measurements](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) and the [mode 70 replay with ZeroSR](integration/droiddeck-dev/BUILDING.md#shared-motion-bench). |
+| Shared motion (ZeroSR) | 720p only, experimental; modes 64–71 share the 7,392-byte record. See [Thor producer measurements](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) and the [mode 70 replay with ZeroSR](integration/droiddeck-dev/BUILDING.md#shared-motion-bench). |
 | Android boundary | Borrowed Vulkan device, separate FastRPC owner, and linear RGBA8 output buffers |
 | Hardware evidence | AYN Thor (Hexagon v73) with DD-Turnip 1.2.0, 1.4.2, and 1.5.0; DroidDeck tests also used 1.7.0. Other devices/drivers need qualification. |
 

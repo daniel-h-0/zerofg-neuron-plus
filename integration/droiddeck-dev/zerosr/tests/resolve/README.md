@@ -21,9 +21,9 @@ For command recording, routing and the full effects chain, use the [suite replay
 ## Shader and pixel checks
 
 On Linux use PowerShell 7, a Vulkan graphics driver, a C++ compiler and Python with NumPy.
-Take `glslc` and `spirv-val` from the NDK named in `config/thor_droiddeck_npu.json`
-(`build.ndk`): another `glslc` emits other words. From the workspace root, save a reference
-before editing any shader. The binary is named `replay.exe` so the commands below work as
+Take `glslc` and `spirv-val` from Android NDK 28.2.13676358: another `glslc` emits other words.
+Save a reference before editing any shader. The paths are those of the development workspace; in the
+Neuron+ repository `$x` is `integration/droiddeck-dev/zerosr/tests/resolve`. The binary is named `replay.exe` so the commands below work as
 written. (`build_host.ps1` is the old Windows build and does not run on Linux.)
 
 ```powershell
