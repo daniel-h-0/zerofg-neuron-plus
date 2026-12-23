@@ -38,6 +38,7 @@ Each part can fail without stopping the next:
 | [`suite/`](suite/README.md) | Programs that build, package and check the parts together, and the older standalone setup for a rooted device |
 | [`tests/`](tests/README.md) | Checks of single parts: layer, workers, shaders |
 | [`temporal_bench/`](temporal_bench/README.md) | Rendered scenes with a known true picture, to judge the accumulator |
+| [`cost_bench/`](cost_bench/README.md) | What each stage costs on the Thor, without a game |
 | [`measurements/`](measurements/README.md) | Dated results from the Thor and what they decided |
 | [`early/`](early/README.md) | The first experiments, kept for their results |
 
@@ -50,6 +51,7 @@ Each part can fail without stopping the next:
 | Look up a setting or a state file | [Settings and state files](SETTINGS.md) |
 | Find out why it isn't sharper than the spatial picture | [Why the temporal part is not running](SETTINGS.md#why-the-temporal-part-is-not-running) |
 | Change the accumulator | [Temporal bench](temporal_bench/README.md) |
+| See what a stage costs | [What each stage costs](measurements/COST.md) |
 | Change the layer, a worker or a shader | [Tests](tests/README.md) |
 | Build it | [App and overlay](app/README.md#private-build-inputs), [compositor](suite/README.md#review-files-and-build) |
 | Find missed frames | [NPU scheduling](measurements/SCHEDULING.md), [pacing](measurements/PACING.md), [queue depth](measurements/QUEUE.md) |

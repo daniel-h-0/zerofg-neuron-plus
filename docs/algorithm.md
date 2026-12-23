@@ -197,6 +197,19 @@ On a roll the center can barely move while the edges cover hundreds of pixels. T
 
 The [controlled turns](../bench/resident/adaptive/stack/README.md#camera-rolls-at-720p) and [OpenMW tests](progress/turns/README.md) compare outputs. Matching images on these inputs do not establish a speedup or rule out differences on other inputs.
 
+### When a camera fit stops
+
+Every step of a fit measures the images on another sparse grid. Close to the answer the steps therefore do not shrink to nothing; they wander about it by up to a pixel. A fit that waits for a tiny step runs to its limit every time. Two rules end it earlier:
+
+* **[Settled](../bench/resident/adaptive/settled.h).** The fit ends when its last four steps together lead less than half as far as they are long, and takes the mean of those four positions.
+* **[Out of reach](../bench/resident/adaptive/bank.h).** A new camera has to get its residual below a limit. At step 6 and step 9 the fit gives up if it is still too far above that limit.
+
+Neither saves work in a slow pan. In a fast one the camera fit was a large part of the pair. On 2,146 recorded pairs at both sizes the camera's residual ratio changed by −0.0002 on average, one pair lost its camera and another gained one.
+
+### What a camera turn costs
+
+A projected image takes about twice as long to draw as a shifted one, and the fit and the foreground search come on top. [What each stage costs](../integration/droiddeck-dev/zerosr/measurements/COST.md#fast-camera-turns) has the times on the Thor, before and after the changes of 23 December 2026. [Project](../bench/resident/adaptive/project.h) keeps the drawing affordable by evaluating the camera only at tile corners and edge centers. In between it interpolates, within 1/16 pixel of the exact position.
+
 ### Mode 71 scrolling foregrounds
 
 Mode 71 extends [mode 70](#mode-70-midpoint-sampling). It changes only a single halfway request. A batch of three quarters still uses the established multi-output path, including its middle picture.
@@ -342,7 +355,7 @@ The supported resolutions share the estimator. Their full-resolution working set
 | 1280×720 | 7,372,800 bytes | Two full sources | 3 |
 | 1920×1080 | 16,588,800 bytes | Two 520-row windows, 7,987,200 bytes total | 18 |
 
-Both configurations also place the two eighth-resolution levels in local memory. At 720p, reusing a Vulkan source across pairs still allows the DSP to reload its pixels into local memory. The default does not assume that local pixels survive a power transition.
+The two eighth-resolution levels stay in cached memory. Until 23 December 2026 they were in local memory as well, which the scalar units read without a cache: every byte the foreground detector looked at had to wait. Flag 2 is still accepted and still required by the clocked calls. At 720p, reusing a Vulkan source across pairs still allows the DSP to reload its pixels into local memory. The default does not assume that local pixels survive a power transition.
 
 At 1080p, [`Bands`](../bench/resident/adaptive/bands.h) keeps overlapping source rows as the window advances. The extra rows cover motion, neighboring votes and visibility checks beyond the output stripe. Grid coordinates stay global. The renderer writes into the final shared planes. If the completed motion field indicates a cut, it replaces the speculative output before publishing anything.
 

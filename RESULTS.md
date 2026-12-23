@@ -133,6 +133,8 @@ The private reader does not capture physical display timing. Actual game FPS, in
 
 ## Cost of one warm pair
 
+These are older modes on small motion. For mode 70, fast camera turns and ZeroSR beside it see [what each stage costs](integration/droiddeck-dev/zerosr/measurements/COST.md).
+
 This separate, unpaced experiment measured staging the incoming real image, synchronization and generation of every requested phase into shared Vulkan images. These are median **milliseconds per source pair**. An ×4 result covers three synthetic images together. Presentation and a competing workload were absent.
 
 | Setting | ReallyZero | Neuron+ 37 | Neuron+ 38 |

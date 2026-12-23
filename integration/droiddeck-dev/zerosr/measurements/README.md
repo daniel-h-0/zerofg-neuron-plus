@@ -4,7 +4,7 @@ Results from the AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Hexagon v73), each wi
 they say what was found then and why something was decided, not how the current release behaves in general. The raw figures are in
 [`evidence/`](evidence); the workspace's tests check several pages against them.
 
-**All pages but [JITTER_REACH](JITTER_REACH.md) were measured from 16 to 20 December 2026, when the temporal stage was the older four-phase resolve.** Their figures about
+**All pages but [JITTER_REACH](JITTER_REACH.md) and [COST](COST.md) were measured from 16 to 20 December 2026, when the temporal stage was the older four-phase resolve.** Their figures about
 history, lock or resolve time don't describe today's accumulator. Its own figures are in [How ZeroSR adds up frames](../TEMPORAL.md#how-good-it-is) and the
 [temporal bench](../temporal_bench/README.md#timing-on-the-thor).
 
@@ -12,6 +12,7 @@ history, lock or resolve time don't describe today's accumulator. Its own figure
 
 | Page | Question | Answer in short |
 |---|---|---|
+| [COST](COST.md) | What does each stage cost, on the NPU and on the GPU? | The network 0.8 to 0.95 ms on the NPU; Neuron+ 7 ms a pair at 1080p, 12 in the fastest turn (was 24) |
 | [HTP](HTP.md) | How long does the spatial network take? | 720p: 1.32 ms, down from 5.48, by compiling the borders differently |
 | [HVX](HVX.md) | What do changes to Neuron+'s worker save? | 0.28 ms a call for two changes to the motion estimate |
 | [PAIR](PAIR.md) | Can both NPU programs run side by side? | Yes, once Neuron+ holds the fast memory only while it works |

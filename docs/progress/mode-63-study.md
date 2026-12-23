@@ -20,7 +20,7 @@ In the 422 fixed-origin images at horizontal fields of view of 155° or more, me
 | 24 | 46.28 | 72.18 |
 | 31, just before the next tile | 40.60 | 38.23 |
 
-The peaks are eight pixels apart. The [projection code](../../bench/resident/adaptive/project.h#L465-L497) can divide tiles into strips 8, 16 or 32 pixels wide and 4, 8 or 16 pixels tall. That makes strip sampling worth testing. This measurement combines both axes and all rendering paths. It cannot identify the cause of an individual patch. To isolate sampling, hold the fitted motion and source selection constant, vary only the strip size, and compare horizontal and vertical jumps separately.
+The peaks are eight pixels apart. The [projection code](../../bench/resident/adaptive/project.h) can divide tiles into strips 8, 16 or 32 pixels wide and 4, 8 or 16 pixels tall. That makes strip sampling worth testing. This measurement combines both axes and all rendering paths. It cannot identify the cause of an individual patch. To isolate sampling, hold the fitted motion and source selection constant, vary only the strip size, and compare horizontal and vertical jumps separately.
 
 ### Effect of field of view
 
