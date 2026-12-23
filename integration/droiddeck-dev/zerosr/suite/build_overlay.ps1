@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Reference,
     [Parameter(Mandatory)][string]$Runtime,
     [string]$Ndk='28.2.13676358',
-    [ValidateSet('c83d4bc','8283f43','0525a46')][string]$BaseRevision='c83d4bc',
+    [ValidateSet('c83d4bc','8283f43','0525a46','2943af0')][string]$BaseRevision='c83d4bc',
     [int]$Jobs=6,
     [switch]$FromExport,
     [switch]$ZeroLab,
@@ -54,6 +54,7 @@ $ddPin=@{
     'c83d4bc'='c83d4bcec255bae98a2754b84294507ee485f8cd'
     '8283f43'='8283f43c2b4d7b720fcc297f1aaa44441c1db517'
     '0525a46'='0525a46d8eb4df9b10d03578eccd6841c9b34ed5'
+    '2943af0'='2943af017cfa683e311a07a18f1fa28de286c393'
 }[$BaseRevision]
 $archiveFlags=@('--no-lazy-fetch','--no-replace-objects','-c','core.autocrlf=false')
 $cpp='app/src/main/cpp'
@@ -72,8 +73,8 @@ Export-NativeSources $DroidDeck $ddPin 'dd' @($cpp,'tools/upscale','tools/vr/src
 $fgJson=& $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" $ZeroFG "$root/zfg"
 if ($LASTEXITCODE) { throw 'ZeroFG export failed' }
 $fgSpec=$fgJson | ConvertFrom-Json
-# DroidDeck changed frame generation after 8283f43 (compositor_patch in prepare.py).
-$hooks=if ($BaseRevision -ceq '0525a46') { '0525a46' } else { 'c83d4bc' }
+# 8283f43 shares the hooks of c83d4bc (compositor_patch in prepare.py).
+$hooks=if ($BaseRevision -ceq '8283f43') { 'c83d4bc' } else { $BaseRevision }
 $patch="$c/droiddeck-$hooks-jitter-sr.patch"
 # A source archive may live inside a different Git checkout. Do not let
 # Git silently skip every hunk by rebasing paths onto that parent.
@@ -106,6 +107,16 @@ if ($ZeroLab -or $DroidDeckLab) {
     if ($LASTEXITCODE) { throw 'private worker test build failed' }
     & "$llvm/llvm-strip$($tools.Exe)" --strip-unneeded "$root/libzerocheck.so"
     if ($LASTEXITCODE) { throw 'private worker test strip failed' }
+}
+# DroidDeck compiles its Wayland library from sources that CMake downloads. This
+# build is offline and doesn't ship that library: link with the one in the app.
+$wayland="$src/../wayland-server/CMakeLists.txt"
+if (Test-Path -LiteralPath $wayland) {
+    $linked=Join-Path (Split-Path $ref) 'libwayland-server.so'
+    if (!(Test-Path -LiteralPath $linked -PathType Leaf)) { throw "Missing $linked from DroidDeck's APK" }
+    @('add_library(wayland-server SHARED IMPORTED GLOBAL)',
+      "set_target_properties(wayland-server PROPERTIES IMPORTED_LOCATION `"$($linked.Replace('\','/'))`")") |
+        Set-Content -LiteralPath $wayland
 }
 # CMake configures XR siblings. Only the unrelated Wayland target is built.
 'add_library(OpenXR::openxr_loader INTERFACE IMPORTED)' | Set-Content "$root/OpenXRConfig.cmake"

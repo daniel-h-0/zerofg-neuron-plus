@@ -8,16 +8,15 @@ root, install the separate **DroidDeck Zero** app instead.
 ## Requirements
 
 - Rooted arm64 Android 11 or newer, primary Android user, ADB and Python 3.10+.
-- An exact DroidDeck APK match. The **0525a46**, **8283f43** and **c83d4bc**
-  releases have different checksums. Match the ZIP suffix to the commit in About.
+- An exact DroidDeck APK match. The builds **2943af0**, **0525a46**, **8283f43** and **c83d4bc**
+  have different checksums. Match the ZIP suffix to the commit in About.
   A matching version number alone is insufficient.
-- The [Zero 07 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07)'s ZIP is for **0525a46** and has the temporal
-  accumulator. Zero 04's ZIP is for **8283f43** and predates it.
-- As of 2026-12-22 plain DroidDeck `0525a46` cannot start Bionic Proton games
-  ("the wine server failed to run"). A Lab built for it fixes that while it is on.
-  The fix is merged upstream
-  ([Droid-Deck/DroidDeck#4661](https://github.com/Droid-Deck/DroidDeck/pull/4661),
-  2026-12-21) and comes with a DroidDeck version after `0525a46`.
+- The [Zero 08 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08)'s ZIP is for **2943af0**, those of Zero 05 to 07
+  are for **0525a46**. All have the temporal accumulator. Zero 04's ZIP is for
+  **8283f43** and predates it.
+- Plain DroidDeck `0525a46` cannot start Bionic Proton games ("the wine server
+  failed to run"). Its Labs fix that while they are on. `2943af0` has DroidDeck's own
+  fix ([#4661](https://github.com/Droid-Deck/DroidDeck/pull/4661)) and needs none.
 - A compatible Vulkan driver. NPU checks also need Android 13+, a supported
   v73 device or experimental SM8850 / v81, and app access to an active DSP.
   The installer never activates the DSP.

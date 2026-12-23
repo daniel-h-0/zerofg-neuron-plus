@@ -1,5 +1,5 @@
-DroidDeck Zero 07 · private development build · 2026-12-23
-Changes to DroidDeck 0.8.0085 (0525a46) include the Zero controls and checks,
+DroidDeck Zero 08 · private development build · 2026-12-23
+Changes to DroidDeck 0.8.0085 (2943af0) include the Zero controls and checks,
 compositor integration, render scaling and jitter processing. See COPYING.
 
 ZeroFG — frame generation for mobile GPUs

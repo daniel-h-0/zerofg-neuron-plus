@@ -36,7 +36,7 @@ class ZeroControlsTest {
         val choice = com.droiddeck.launcher.core.GameResolution.Scaled(100f / 75f)
         fun scaled(w: Int, h: Int): Pair<Int, Int> {
             val output = com.droiddeck.launcher.session.UpscaleComponent.launchOutput(app, true, w to h)
-            return com.droiddeck.launcher.core.GameResolution.resolve(choice, output)
+            return com.droiddeck.launcher.core.GameResolution.resolve(choice, output.unscaled)
         }
 
         // A fresh no-Steam session defaults to 720p, unlike native Steam.
@@ -46,8 +46,9 @@ class ZeroControlsTest {
         assertEquals(1200 to 540, scaled(2400, 1080))
         prefs.setResolutionChoice(app, mode, display.MATCH_SCREEN)
         assertEquals(1536 to 864, scaled(2048, 1152))
+        // A Follow window is scaled already. The game's percentage counts from the full screen, not from that window.
         prefs.setResolutionChoice(app, mode, "follow/75%")
-        assertEquals(1152 to 648, scaled(2048, 1152))
+        assertEquals(1536 to 864, scaled(2048, 1152))
         prefs.setOrientation(app, "steam", android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
         prefs.setResolutionChoice(app, mode, "720p", portrait = true)
         assertEquals(540 to 960, scaled(1920, 1080))
