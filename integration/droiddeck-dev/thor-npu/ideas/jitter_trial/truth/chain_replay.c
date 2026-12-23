@@ -119,7 +119,7 @@ int main(int argc, char **argv) {
     uint8_t *up = host_buffer(in, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &ub, &um), *down = host_buffer(out, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &rb, &rm);
     struct jsr_img scene; NEED(jsr_img_create(&scene, w, h, FX_FORMAT, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) == 0);
     VkBuffer vb; VkDeviceMemory vm; uint16_t *vote = (uint16_t *)host_buffer(16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &vb, &vm);
-    const int hw = (w + 1) / 2, hh = (h + 1) / 2, tw = (hw + 7) / 8, th = (hh + 7) / 8; const size_t tl = (size_t)tw * th * 8, at[8] = {0, tl, 2 * tl, 3 * tl, 4 * tl, 4 * tl + (size_t)hw * hh * 4, 4 * tl + (size_t)hw * hh * 8, 4 * tl + (size_t)hw * hh * 10};
+    const int hw = (w + 1) / 2, hh = (h + 1) / 2, tw = (hw + 7) / 8, th = (hh + 7) / 8; const size_t tl = (size_t)tw * th * 8, at[8] = {0, tl, 2 * tl, 3 * tl, 4 * tl, 4 * tl + (size_t)hw * hh * 4, 4 * tl + (size_t)hw * hh * 8, 4 * tl + (size_t)hw * hh * 12};
     VkBuffer sb; VkDeviceMemory sm; uint8_t *believe = host_buffer(at[7], VK_BUFFER_USAGE_TRANSFER_DST_BIT, &sb, &sm);
     static struct jitter_shm_state s; int f, pid; float jx, jy; int cnt = 0, n = 0;
     while (fscanf(fl, "%d %d %f %f", &f, &pid, &jx, &jy) == 4 && fread(up, 1, in, fi) == in) {

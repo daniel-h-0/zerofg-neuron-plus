@@ -1,14 +1,14 @@
 # DroidDeck Zero development source
 
-**Use the [Zero 05 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05)** for the latest signed no-root APK (`DroidDeck-Zero-05-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-0525a46.zip`), and matching source archive. [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck/README.md) remain available for comparison.
+**Use the [Zero 06 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06)** for the latest signed no-root APK (`DroidDeck-Zero-06-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-0525a46.zip`), and matching source archive. [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck/README.md) remain available for comparison.
 
-**Zero 05 is for DroidDeck `0525a46`.** ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware accumulator (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). [How ZeroSR adds up frames](thor-npu/ideas/jitter_trial/TEMPORAL.md) explains it with drawings and pictures. Both packages carry a launch fix that DroidDeck version needs. Its report ID is on the release page. For DroidDeck `8283f43`, use Zero 04.
+**Zero 06 is for DroidDeck `0525a46`, as is Zero 05.** It keeps more detail and flickers less while the picture moves. Since Zero 05, ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware accumulator (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). [How ZeroSR adds up frames](thor-npu/ideas/jitter_trial/TEMPORAL.md) explains it with drawings and pictures. Both packages carry a launch fix that DroidDeck version needs. Its report ID is on the release page. For DroidDeck `8283f43`, use Zero 04.
 
-## Zero 05 testers
+## Zero 06 testers
 
 | Target | How it runs |
 | --- | --- |
-| [DroidDeck Zero 05](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) | Side-by-side app with its own data. No root required. Open **Zero Lab → Checks** in this installation. |
+| [DroidDeck Zero 06](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) | Side-by-side app with its own data. No root required. Open **Zero Lab → Checks** in this installation. |
 | [Zero Lab 02](thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) | Optional rooted overlay for regular DroidDeck at `0525a46`. It uses that installation's library, sign-in and settings. |
 
 The [Linux build](BUILDING.md#complete-android-candidate) produces the app first. The optional overlay reuses its signed worker payload and has its own installer. The overlay version is independent of the app version.

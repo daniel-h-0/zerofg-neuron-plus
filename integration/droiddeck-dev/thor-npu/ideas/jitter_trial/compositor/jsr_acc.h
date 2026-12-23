@@ -107,7 +107,7 @@ static const VkFormat ACC_F4[4] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G
 /* The pyramid; the history, at the output size: luma, two colour differences and how luma bends;
  * the solver's sums; what jsr_acc_half.frag writes: flow, box, moves, green, base. */
 static const VkFormat ACC_LVL = VK_FORMAT_R16G16_SFLOAT, ACC_HIST = VK_FORMAT_R8G8B8A8_UNORM, ACC_LUMA = VK_FORMAT_R16_SFLOAT,
-    ACC_HALF_FMT[5] = {VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16_SFLOAT};
+    ACC_HALF_FMT[5] = {VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SFLOAT};
 
 /* Pipelines `first` to `last` over a layout; n: targets, of rp_f4 where there is no other pass. */
 static int jsr_acc_pipes(int first, int last, VkPipelineLayout pl) {

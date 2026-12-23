@@ -4,6 +4,8 @@
 // Accumulator 4/8. A damped least-squares step for each tile, taken twice. Built with
 // JSR_VOTE for the second: the result then has to pay for itself, and each tile says which
 // phases of the jitter it speaks for (jsr_acc_phase.frag).
+// The eight tiles around are asked as well, each from where it began itself, and count for less
+// the further from here that was: one tile alone has too little in it to be exact.
 // Out: the first time, texels of level 0 and the misfit before it. Then output pixels,
 // previous minus current; residual; how well texture fixes it.
 layout(push_constant) uniform PC {
@@ -32,6 +34,7 @@ const float PACE = .15;              // by this share a frame may take longer or
 vec2 cur(int t) { return t == 0 ? vec2(0) : pc.er[t - 1].xy; }
 vec2 old(int t) { return t == 0 ? vec2(0) : pc.er[t - 1].zw; }
 #endif
+const float BESIDE = .5;             // what a tile next to this one counts, one at a corner that squared
 const float KEEP = .85, SCALE = 64., SUM = 144. / SCALE, DAMP = 1e-4;
 void main() {
     vec2 z = 1. / vec2(textureSize(u_a, 0)), u = gl_FragCoord.xy * 2. * z;
@@ -43,9 +46,24 @@ void main() {
     vec4 was = texelFetch(u_step, t, 0);
     d = was.xy;
 #endif
+    vec3 q = a.xyz;
+    ivec2 last = textureSize(u_pick, 0) - 1;
+    [[unroll]] for (int i = 0; i < 9; i++) if (i != 4) {
+        ivec2 to = ivec2(i % 3 - 1, i / 3 - 1), n = clamp(t + to, ivec2(0), last);
+#ifdef JSR_VOTE
+        vec2 off = texelFetch(u_step, n, 0).xy - d;
+#else
+        vec2 off = texelFetch(u_pick, n, 0).xy - d;
+#endif
+        u = (vec2(n) + .5) * 2. * z;
+        vec3 A = textureLod(u_a, u, 0.).xyz * SUM;
+        float w = (to.x * to.y == 0 ? BESIDE : BESIDE * BESIDE) * exp2(-dot(off, off));
+        q += w * A;
+        r += w * (textureLod(u_b, u, 0.).xy * SUM + vec2(A.x * off.x + A.z * off.y, A.z * off.x + A.y * off.y));
+    }
     r -= DAMP * (d - best);
-    float x = a.x + DAMP, y = a.y + DAMP;
-    vec2 s = vec2(y * r.x - a.z * r.y, x * r.y - a.z * r.x) / (x * y - a.z * a.z);
+    float x = q.x + DAMP, y = q.y + DAMP;
+    vec2 s = vec2(y * r.x - q.z * r.y, x * r.y - q.z * r.x) / (x * y - q.z * q.z);
     d += s / max(length(s) * .5, 1.);
 #ifndef JSR_VOTE
     o = vec4(d, a.w, 0);
@@ -75,7 +93,7 @@ void main() {
     vec2 way = (texelFetch(u_last, t, 0).xy + turn) * pc.size.xy / pc.size.zw - before.zw, held;
     if (warm) v -= way;
     // Games do not keep time. A frame that took longer has carried everything further along its own
-    // way, and that alone does not speak against the phase held; a slip goes one way everywhere.
+    // way, and that alone does not speak against the phase held, nor for a slip, which goes one way everywhere.
     held = v - cur(prior);
     if (warm) held -= way * clamp(dot(held, way) / max(dot(way, way), 1e-4), -PACE, PACE);
     // What carries no jitter seems to move by the label's own steps. Whoever does just that is no witness.
@@ -90,6 +108,6 @@ void main() {
         now[i] = says * float((i == prior ? length(held) : distance(v, cur(i))) < NEAR);
         ago[i] = says * float(distance(v, cur(i) - mix(older, off, alone ? 1. : MIX) - (warm ? off - older : vec2(0))) < NEAR);
     }
-    all = vec4(says, says * float(distance(m, cur(rep)) < NEAR), says * clamp(v - cur(prior), -1.5, 1.5));
+    all = vec4(says, says * float(distance(m, cur(rep)) < NEAR), says * clamp(held, -1.5, 1.5));
 #endif
 }
