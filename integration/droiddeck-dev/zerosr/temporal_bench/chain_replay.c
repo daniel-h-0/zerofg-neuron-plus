@@ -29,6 +29,9 @@ static int sim_clock(clockid_t id, struct timespec *ts) {
 }
 #define clock_gettime sim_clock
 #include "effects_chain.c"
+#ifdef __ANDROID__
+int droiddeck_vsync_wake(void) { return 0; }   // the app defines it next to its Java side
+#endif
 #undef clock_gettime
 
 struct vk_api g_vk;

@@ -22,7 +22,7 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 - `DroidDeck-Zero-08-arm64.apk` needs no root and installs beside DroidDeck with its own data. [Installation and checks](integration/droiddeck-dev/zerosr/app/phone/README.md)
 - `Zero-Lab-02-2943af0.zip` is an overlay for a rooted device and keeps your library, sign-in and settings. [Installer](integration/droiddeck-dev/zerosr/app/lab/README.md)
 
-More: [release guide and known issues](integration/droiddeck-dev/README.md), [Skyrim comparisons](integration/droiddeck-dev/zerosr/measurements/SKYRIM.md), [earlier answers to testers](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11).
+More: [release guide and known issues](integration/droiddeck-dev/README.md), [what each stage costs](integration/droiddeck-dev/zerosr/measurements/COST.md), [Skyrim comparisons](integration/droiddeck-dev/zerosr/measurements/SKYRIM.md), [earlier answers to testers](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11).
 
 **The standalone engine, for other hosts.** [RC1](distribution/README.md) has a [Windows command line](distribution/windows.md) that turns a recorded sequence into ×2, ×3 or ×4,
 and an [Android kit](distribution/android.md) with a C client and workers for v73 and v81. They are private test kits, and the Android kits still need [integration testing](distribution/android.md#acceptance).

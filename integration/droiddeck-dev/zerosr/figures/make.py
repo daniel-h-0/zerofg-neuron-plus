@@ -40,6 +40,12 @@ COST = [('Pyramid', '640 × 360 down to 80 × 45', 'Shrinks this frame, for the 
 SCORES = {'All': ((7.8, 6.2), (8.0, 7.7), (7.3, 5.6)), 'Foliage': ((13.0, 10.4), (13.0, 12.4), (12.1, 9.1)),
           'Wires': ((14.8, 11.8), (15.7, 17.8), (12.4, 11.8)), 'People': ((4.4, 4.6), (4.7, 5.0), (4.7, 4.5)),
           'Held items': ((3.9, 1.2), (3.8, 4.1), (2.9, 2.3)), 'HUD': ((7.4, 6.3), (9.8, 12.4), (8.4, 9.2))}
+# Thor, resident worker alone, 1080p, x2, mode 70, corner 1, 4 workers: recordings of Skyrim at 40 fps, 2026-12-23. Milliseconds a pair,
+# median and longest of 39, with the worker of Zero 08 and with the present one. The held-weapon kernel at the picture's edge is not in yet.
+PANS = [('Slow pan', '40 % stick', (6.8, 7.5), (6.9, 7.6)), ('Medium pan', '55 % stick', (14.5, 17.8), (7.2, 7.7)),
+        ('Fast pan', '85 % stick', (20.7, 23.1), (9.2, 11.3)), ('Fastest pan', 'full stick', (24.1, 28.9), (12.2, 16.1)),
+        ('Flick', 'from rest to full', (22.6, 29.1), (10.9, 16.8)), ('Diagonal', 'both axes', (20.8, 22.4), (9.1, 11.1)),
+        ('Looking up', '', (21.2, 21.9), (11.2, 11.9)), ('Walk and turn', '', (21.2, 22.2), (11.2, 11.7))]
 ARMS = ('Spatial only', 'Older: two stages', 'Accumulator')
 # --------------------------------------------------------------------------------------------
 
@@ -346,6 +352,32 @@ def cost():
     return total
 
 
+def pans():
+    s = Svg(1080, 236 + 62 * len(PANS), 'Neuron+ in camera turns', 'Milliseconds a pair, median and longest. ' + '; '.join(f'{a}: before {b[0]} and {b[1]}, now {c[0]} and {c[1]}' for a, _, b, c in PANS) + '.')
+    s.top('What one pair costs Neuron+ when the camera turns', 'AYN Thor, NPU, 1920 × 1080, one generated picture. Milliseconds: bar = median, line = longest pair.')
+    for i, (n, c) in enumerate((('Zero 08', ORANGE), ('Now', BLUE))):
+        s.rect(42 + 130 * i, 116, 16, 16, c, 3)
+        s.text(66 + 130 * i, 131, n, 18)
+    x0, k, low = 232, 25.6, 168 + 62 * len(PANS)
+    X = lambda v: x0 + v * k
+    for v in (0, 10, 20, 30):
+        s.path(f'M{X(v):g} 156V{low - 8}', LINE, 1.5 if not v else 1)
+        s.text(X(v), low + 14, str(v), 15, SOFT, 'middle')
+    for i, (a, what, *two) in enumerate(PANS):
+        y = 166 + 62 * i
+        s.text(42, y + 19, a, 19, bold=True)
+        s.text(42, y + 39, what, 15, SOFT)
+        for r, ((m, top), c) in enumerate(zip(two, (ORANGE, BLUE))):
+            yy, w = y + 23 * r, m * k
+            s.add(f'<path d="M{x0} {yy}h{w - 4:.1f}a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-{w - 4:.1f}z" fill="{c}"/>')
+            s.path(f'M{X(m) + 2:.1f} {yy + 10}H{X(top):.1f}M{X(top):.1f} {yy + 4}v12', c, 2)
+            s.text(X(top) + 9, yy + 16, f'{m:.1f}', 16, INK if r else SOFT)
+    s.path(f'M{X(25):g} 150V{low - 8}', INK, 1.5, extra=' stroke-dasharray="5 5"')
+    s.text(X(25), 144, 'one frame at 40 fps', 15, INK, 'middle')
+    s.text(42, low + 46, 'Recordings of Skyrim, replayed without the game. In play, only Zero 08 has been timed: 18 to 21 ms from 55 % stick up.', 16, SOFT)
+    s.save('pans.svg')
+
+
 def scores():
     s = Svg(1080, 640, 'Error and flicker by content', 'Mean of nine made sequences. ' + '; '.join(f'{k}: ' + ', '.join(f'{ARMS[i].lower()} {v[i][0]} and {v[i][1]}' for i in range(3)) for k, v in SCORES.items()) + '.')
     s.top('Against the true picture, by kind of content', 'Mean of nine made sequences, 0 to 255, lower is better.')
@@ -432,7 +464,7 @@ def pictures(root, chain):
 def main(a):
     if a[:1] == ['pictures']:
         return pictures(a[1], os.environ.get('CHAIN', 'chain'))
-    for f in (overview, frame, jitter, flow, search, trust, slip, thin, cost, scores):
+    for f in (overview, frame, jitter, flow, search, trust, slip, thin, cost, pans, scores):
         f()
 
 
