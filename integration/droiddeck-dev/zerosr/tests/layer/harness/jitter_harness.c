@@ -440,7 +440,7 @@ static void set_view(VkCommandBuffer cb, int with_count, const VkViewport *vp, c
     }
 }
 
-static const VkFormat gbuffer_formats[2] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
+static VkFormat gbuffer_formats[2] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
 
 static void begin_gbuffer(VkCommandBuffer cb, const struct img_res *colors[2], const struct img_res *depth,
                           VkRect2D area, const VkClearValue *clear, int secondary) {
@@ -585,6 +585,7 @@ int main(int argc, char **argv) {
     uint32_t gpu_idx = 0, out_w = 960, out_h = 540, frames = 24, ssaa = 1;
     int flip_y = 0, use_secondary = 0, use_static_vp = 0;
     int with_count = 0, submit2 = 0, reuse_vp = 0, dynamic = 0, dxvk_features = 0;
+    VkFormat gbuffer = VK_FORMAT_R16G16B16A16_SFLOAT;
     const char *scene = "still";
     const char *out_path = NULL;
     for (int i = 1; i < argc; i++) {
@@ -601,6 +602,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--submit2")) submit2 = 1;
         else if (!strcmp(argv[i], "--reuse-vp")) reuse_vp = 1;
         else if (!strcmp(argv[i], "--dynamic")) dynamic = 1;
+        else if (!strcmp(argv[i], "--ldr")) gbuffer = gbuffer_formats[0] = gbuffer_formats[1] = VK_FORMAT_R8G8B8A8_UNORM; /* a scene lit in 8 bits */
         else if (!strcmp(argv[i], "--dxvk-features")) dxvk_features = 1;
         else if (!strcmp(argv[i], "--out") && i + 1 < argc) out_path = argv[++i];
     }
@@ -833,9 +835,9 @@ int main(int argc, char **argv) {
                                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
     struct img_res img_depth  = make_img(dev, &mp, W, H, VK_FORMAT_D32_SFLOAT,
                                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
-    struct img_res img_albedo = make_img(dev, &mp, W, H, VK_FORMAT_R16G16B16A16_SFLOAT,
+    struct img_res img_albedo = make_img(dev, &mp, W, H, gbuffer,
                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    struct img_res img_normal = make_img(dev, &mp, W, H, VK_FORMAT_R16G16B16A16_SFLOAT,
+    struct img_res img_normal = make_img(dev, &mp, W, H, gbuffer,
                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     struct img_res img_final  = make_img(dev, &mp, W, H, VK_FORMAT_R8G8B8A8_UNORM,
                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -882,9 +884,9 @@ int main(int argc, char **argv) {
     }
     {
         VkAttachmentDescription atts[3] = {
-            { 0, VK_FORMAT_R16G16B16A16_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
+            { 0, gbuffer, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
               VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
-            { 0, VK_FORMAT_R16G16B16A16_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
+            { 0, gbuffer, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
               VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
             { 0, VK_FORMAT_D32_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
               VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },

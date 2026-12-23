@@ -447,15 +447,17 @@ static int jsr_read_shm(struct jitter_shm_state *out) {
     return 0;
 }
 
-static void jsr_write_autoskip_pid(uint32_t pid) {
+/* what: skip_pid ends the jitter of that process, classic_pid sends its layer
+ * from the wide pass rules back to the classic ones. */
+static void jsr_write_autoskip_pid(const char *what, uint32_t pid) {
     if (!g_jsr_cfg.autoskip_path[0] || !pid) return;
     char tmp_path[300];
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", g_jsr_cfg.autoskip_path);
     FILE *f = fopen(tmp_path, "w");
     if (!f) return;
     /* An old layer parses only a plain integer, so it ignores tagged verdicts. */
-    if (g_jsr_cfg.taa_epoch > 0) fprintf(f, "skip_pid=%u@%d\n", pid, g_jsr_cfg.taa_epoch);
-    else fprintf(f, "skip_pid=%u\n", pid);
+    if (g_jsr_cfg.taa_epoch > 0) fprintf(f, "%s=%u@%d\n", what, pid, g_jsr_cfg.taa_epoch);
+    else fprintf(f, "%s=%u\n", what, pid);
     fclose(f);
     rename(tmp_path, g_jsr_cfg.autoskip_path);
 }
@@ -1524,9 +1526,16 @@ static int jsr_probe_consume_ready(int slot_idx, int layout) {
                       g_verify.game, r.gain, r.follow, r.edges, g_verify.lo_draws, jsr_verify_floor(&g_verify));
     } else if (event == JSR_EVENT_SKIP) {
         /* Only reachable with auto_skip_taa=1: without it LOW votes count for nothing. */
-        jsr_write_autoskip_pid(g_verify.game);
-        droiddeck_log("effects", "thor-jitter-sr: TAA probe AUTO-SKIP pid=%u gain=%.3f mad_same=%.2f mad_cross=%.2f edges=%d (weak or uncorrelated jitter; signaling layer off -> pure ZeroSR Grid)",
-                      g_verify.game, r.gain, r.mad_same, r.mad_cross, r.edges);
+        const int wide = (g_verify.flags & JITTER_SHM_FLAG_WIDE) != 0;
+        jsr_write_autoskip_pid(wide ? "classic_pid" : "skip_pid", g_verify.game);
+        droiddeck_log("effects", "thor-jitter-sr: TAA probe AUTO-SKIP pid=%u gain=%.3f mad_same=%.2f mad_cross=%.2f edges=%d (%s)",
+                      g_verify.game, r.gain, r.mad_same, r.mad_cross, r.edges, wide
+                          ? "the picture does not follow the wide pass rules; the layer tries the classic ones"
+                          : "weak or uncorrelated jitter; signaling layer off -> pure ZeroSR Grid");
+    } else if (event == JSR_EVENT_ORTHO) {
+        jsr_write_autoskip_pid("ortho_pid", g_verify.game);
+        droiddeck_log("effects", "thor-jitter-sr: TAA probe ORTHO pid=%u follow=%.3f rest_gain=%.3f texels=%d (nothing has followed the labels so far; the layer now moves an orthographic scene too)",
+                      g_verify.game, r.follow, r.rest_gain, r.texels);
     } else if (event == JSR_EVENT_DEAD) {
         droiddeck_log("effects", "thor-jitter-sr: TAA probe DEAD pid=%u follow=%.3f rest_gain=%.3f mad_same=%.2f texels=%d %s50 draws (labels present, picture does not move with them; spatial only, layer left on, one window every %u frames)",
                       g_verify.game, r.follow, r.rest_gain, r.mad_same, r.texels, cls ? "<" : ">=", JSR_PROBE_BACKOFF + 5u);

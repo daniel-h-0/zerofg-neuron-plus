@@ -15,6 +15,12 @@
  *   pattern=rgss4|halton8|diag2|fixed|off  env JITTER_TRIAL_PATTERN  (default rgss4)
  *   fixed_x=4  fixed_y=-4                  (in 1/16 px steps, for pattern=fixed)
  *   skip=swapchain,ldr,fullscreen,small    env JITTER_TRIAL_SKIP     (default swapchain,ldr,fullscreen,small)
+ *   reach=wide|classic|ortho               env JITTER_TRIAL_REACH    (default wide: mode=spirv finds the scene by where the
+ *                                        game draws solid geometry, see "which passes show the scene"; classic:
+ *                                        skip, require_depth and match_res decide, as in the other modes, and as they
+ *                                        do when skip or match_res is set without reach; ortho: wide, and vertices
+ *                                        with w == 1 move too. The compositor's check can choose classic or ortho
+ *                                        for one process: classic_pid, ortho_pid in the skip file)
  *   require_depth=1                        env JITTER_TRIAL_REQ_DEPTH (default 1: pass must have depth attachment)
  *   require_depth_state=1                  env JITTER_TRIAL_REQ_DSTATE (default 1: pipeline depthTest||depthWrite)
  *   w_guard=1                              env JITTER_TRIAL_W_GUARD  (default 1: spirv skips bit-exact w==1.0)
@@ -218,6 +224,10 @@ static struct {
     jt_atomic mode, pattern, fixed_x, fixed_y, arm;
     jt_atomic skip, req_depth, req_dstate, w_guard, skip_alpha_test;
     jt_atomic auto_skip_upscale, auto_skip_scaled, pid_autoskipped;
+    jt_atomic reach;     /* 1: the wide pass rules ("which passes show the scene") */
+    jt_atomic classic;   /* the compositor's check sent this process back to the classic rules */
+    jt_atomic ortho;     /* and this: nothing followed, so vertices with w == 1 may be the scene */
+    int classic_epoch;   /* the settings epoch of those decisions. Guarded by lock. */
     jt_atomic res_mode, res_w, res_h;
     jt_atomic flip_y, step_on, log_every, dump;
     jt_atomic queue_us, pace_fps, queue_next, queue_feedback;
@@ -231,6 +241,8 @@ static struct {
     int state_code;      /* what this process last published, 0 before the first */
     uint64_t state_at;   /* CLOCK_BOOTTIME ms of that state's first publication */
     int upscaler;        /* the in-game upscaler switched the jitter off at the last reload */
+    uint32_t upscaler_status; /* hash of its last status, and when that last changed */
+    uint64_t upscaler_at;
     int shm_fd;
     uint32_t shm_seq;
     struct jitter_shm_state shm_buf;
@@ -264,6 +276,8 @@ enum {
 static struct {
     jt_atomic frames, passes, passes_jit, draws, draws_jit, draws_skipped_fs, draws_skipped_dstate, draws_skipped_alpha;
     jt_atomic shaders_seen, shaders_patched, pipelines, pipes_static_vp, pipes_sl;
+    jt_atomic lost[8], unpatched; /* lost: one for each enum rule */
+    jt_atomic asked;              /* pipelines refused once, to get the shader behind a fingerprint */
 } counts;
 
 static void phase_of_q16(long frame_idx, int pat, int *ix_out, int *iy_out, int *pid_out, uint32_t *period_out) {
@@ -410,30 +424,48 @@ static void copy_env(char *dst, int cap, const char *name) {
 
 static int atoi_simple(const char *s) { int v = 0; return (s && parse_int(s, (int)strlen(s), &v)) ? v : 0; }
 
-static int env_upscaler_active(const char **why_out) {
+/* DroidDeck's in-game upscaler. The variable only says that its layer is loaded: a
+ * game may never call it. That layer writes its status once, with an empty render
+ * size, when the game starts, and four times a second while the game calls it. So a
+ * status that changes says that it is in use, for ten seconds. No file yet means that
+ * nothing has called it. Only without a name for the file does the variable alone count.
+ * DROIDDECK_UPSCALE_MODE is the player's choice and no sign: "auto" stays there for a
+ * game in which nothing can be replaced. Called with cfg.lock held. */
+#define UPSCALER_HOLD_MS 10000u
+
+static int upscaler_in_use(void) {
     const char *u = getenv("DROIDDECK_UPSCALE");
-    if (u && u[0] && strcmp(u, "0") != 0 && strcmp(u, "off") != 0) {
-        if (why_out) *why_out = "DROIDDECK_UPSCALE";
-        return 1;
+    if (!u || !u[0] || !strcmp(u, "0") || !strcmp(u, "off")) return 0;
+    const char *path = getenv("DROIDDECK_UPSCALE_STATUS_FILE");
+    if (!path || !path[0]) return 1;
+    static const char none[] = "render=0x0\n";
+    char text[1024];
+    int n = read_small_file(path, text, sizeof(text)), idle = 0, m = 0;
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < n; i++) {
+        h = (h ^ (uint8_t)text[i]) * 16777619u;
+        m = text[i] == none[m] ? m + 1 : text[i] == none[0];
+        if (!none[m]) { idle = 1; m = 0; }
     }
-    const char *m = getenv("DROIDDECK_UPSCALE_MODE");
-    if (m && m[0] && strcmp(m, "0") != 0 && strcmp(m, "off") != 0) {
-        if (why_out) *why_out = "DROIDDECK_UPSCALE_MODE";
-        return 1;
+    if (n > 0) {
+        /* The first status read may be left over from another game. */
+        if (idle) cfg.upscaler_at = 0;
+        else if (cfg.upscaler_status && h != cfg.upscaler_status) cfg.upscaler_at = now_ms();
+        cfg.upscaler_status = h ? h : 1;
     }
-    return 0;
+    return cfg.upscaler_at && now_ms() - cfg.upscaler_at < UPSCALER_HOLD_MS;
 }
 
 /* An unversioned config accepts only legacy decisions. A delayed verdict from
  * the previous detector run must not pause a newly armed one for the same PID. */
-static int file_skips_my_pid(const char *path, int epoch) {
+static int file_names_my_pid(const char *path, int epoch, const char *word) {
     if (!epoch || !path || !path[0]) return 0;
     char text[1024];
     int n = read_small_file(path, text, sizeof(text));
     if (n <= 0) return 0;
     unsigned long me = proc_id();
     char tagged[64];
-    if (epoch > 0) jt_snprintf(tagged, sizeof(tagged), "skip_pid=%lu@%d", me, epoch);
+    if (epoch > 0) jt_snprintf(tagged, sizeof(tagged), "%s=%lu@%d", word, me, epoch);
     int i = 0;
     while (i < n) {
         int j = i;
@@ -442,7 +474,7 @@ static int file_skips_my_pid(const char *path, int epoch) {
         while (k < j && text[k] != '=') k++;
         if (epoch > 0) {
             if (word_is(text + i, j - i, tagged)) return 1;
-        } else if (k < j && word_is(text + i, k - i, "skip_pid")) {
+        } else if (k < j && word_is(text + i, k - i, word)) {
             int p = 0;
             if (parse_int(text + k + 1, j - k - 1, &p) && (unsigned long)p == me) return 1;
         }
@@ -458,18 +490,21 @@ static void reload(int first) {
     int auto_up = 1, auto_sc = 1, taa_epoch = -1;
     int queue_us = 0, pace_fps = 0, queue_next = 0, feedback = 0;
     int rmode = RES_AUTO, rw = 0, rh = 0, flip_y = FLIP_AUTO, step_on = STEP_PRESENT, every = 5;
+    int reach = -1; /* unset: wide, unless the settings choose passes by hand */
     const char *e; int tmp;
     if ((e = getenv("JITTER_TRIAL_MODE")) && (tmp = parse_mode(e, (int)strlen(e))) >= 0) mode = tmp;
     if ((e = getenv("JITTER_TRIAL_PATTERN")) && (tmp = parse_pat(e, (int)strlen(e))) >= 0) pat = tmp;
     if ((e = getenv("JITTER_TRIAL_ARM")) && parse_int(e, (int)strlen(e), &tmp)) arm = tmp != 0;
     if ((e = getenv("JITTER_TRIAL_FIXED_X")) && parse_int(e, (int)strlen(e), &tmp)) fx = tmp;
     if ((e = getenv("JITTER_TRIAL_FIXED_Y")) && parse_int(e, (int)strlen(e), &tmp)) fy = tmp;
-    if ((e = getenv("JITTER_TRIAL_SKIP"))) skip = parse_skip(e, (int)strlen(e));
+    int by_hand = 0;
+    if ((e = getenv("JITTER_TRIAL_REACH"))) reach = !strcmp(e, "ortho") ? 2 : strcmp(e, "classic") != 0;
+    if ((e = getenv("JITTER_TRIAL_SKIP"))) { skip = parse_skip(e, (int)strlen(e)); by_hand = 1; }
     if ((e = getenv("JITTER_TRIAL_REQ_DEPTH")) && parse_int(e, (int)strlen(e), &tmp)) req_depth = tmp != 0;
     if ((e = getenv("JITTER_TRIAL_REQ_DSTATE")) && parse_int(e, (int)strlen(e), &tmp)) req_dstate = tmp != 0;
     if ((e = getenv("JITTER_TRIAL_W_GUARD")) && parse_int(e, (int)strlen(e), &tmp)) w_guard = tmp != 0;
     if ((e = getenv("JITTER_TRIAL_SKIP_ALPHA_TEST")) && parse_int(e, (int)strlen(e), &tmp)) skip_alpha = tmp != 0;
-    if ((e = getenv("JITTER_TRIAL_RES"))) parse_res(e, (int)strlen(e), &rmode, &rw, &rh);
+    if ((e = getenv("JITTER_TRIAL_RES"))) { parse_res(e, (int)strlen(e), &rmode, &rw, &rh); by_hand |= rmode != RES_AUTO; }
     if ((e = getenv("JITTER_TRIAL_FLIP_Y"))) {
         if (!strcmp(e, "0")) flip_y = FLIP_OFF;
         else if (!strcmp(e, "1")) flip_y = FLIP_ON;
@@ -505,7 +540,8 @@ static void reload(int first) {
                     pace_fps = tmp >= 30 && tmp <= 120 ? tmp : 0;
                 else if (word_is(key, kl, "fixed_x") && parse_int(val, vl, &tmp)) fx = tmp;
                 else if (word_is(key, kl, "fixed_y") && parse_int(val, vl, &tmp)) fy = tmp;
-                else if (word_is(key, kl, "skip")) skip = parse_skip(val, vl);
+                else if (word_is(key, kl, "skip")) { skip = parse_skip(val, vl); by_hand = 1; }
+                else if (word_is(key, kl, "reach")) reach = word_is(val, vl, "ortho") ? 2 : !word_is(val, vl, "classic");
                 else if (word_is(key, kl, "require_depth") && parse_int(val, vl, &tmp)) req_depth = tmp != 0;
                 else if (word_is(key, kl, "require_depth_state") && parse_int(val, vl, &tmp)) req_dstate = tmp != 0;
                 else if (word_is(key, kl, "w_guard") && parse_int(val, vl, &tmp)) w_guard = tmp != 0;
@@ -514,7 +550,7 @@ static void reload(int first) {
                     taa_epoch = parse_int(val, vl, &tmp) && tmp > 0 ? tmp : 0;
                 else if (word_is(key, kl, "auto_skip_upscale") && parse_int(val, vl, &tmp)) auto_up = tmp != 0;
                 else if (word_is(key, kl, "auto_skip_scaled") && parse_int(val, vl, &tmp)) auto_sc = tmp != 0;
-                else if (word_is(key, kl, "match_res")) parse_res(val, vl, &rmode, &rw, &rh);
+                else if (word_is(key, kl, "match_res")) { parse_res(val, vl, &rmode, &rw, &rh); by_hand |= rmode != RES_AUTO; }
                 else if (word_is(key, kl, "flip_y")) {
                     if (word_is(val, vl, "0")) flip_y = FLIP_OFF;
                     else if (word_is(val, vl, "1")) flip_y = FLIP_ON;
@@ -531,14 +567,33 @@ static void reload(int first) {
             i = j + 1;
         }
     }
-    const char *up_why = NULL;
-    cfg.upscaler = auto_up && env_upscaler_active(&up_why);
+    int upscaler = auto_up && upscaler_in_use();
+    if (upscaler != cfg.upscaler)
+        jlog(upscaler ? "auto-skip: in-game upscaler in use; jitter disabled" : "in-game upscaler no longer in use");
+    cfg.upscaler = upscaler;
     if (cfg.upscaler) {
-        if (first) jlog("auto-skip: in-game upscaler active (%s); jitter disabled", up_why);
         mode = MODE_OFF;
         arm = 0;
     }
-    if (pat == PAT_RGSS4 && file_skips_my_pid(cfg.autoskip_path, taa_epoch)) {
+    if (reach < 0) reach = !by_hand;
+    /* One step before "no jitter": a picture that did not follow the shift
+     * under the wide rules goes back to the classic ones and is checked
+     * again. The file names one process, so the decision is kept here. */
+    if (cfg.classic_epoch != taa_epoch || pat != PAT_RGSS4) { at_set(&cfg.classic, 0); at_set(&cfg.ortho, 0); }
+    if (reach == 2) at_set(&cfg.ortho, 1); /* by hand */
+    if (reach && pat == PAT_RGSS4 && !at_get(&cfg.classic) && !at_get(&cfg.ortho) &&
+        file_names_my_pid(cfg.autoskip_path, taa_epoch, "ortho_pid")) {
+        at_set(&cfg.ortho, 1);
+        jlog("nothing in the picture followed the shift: moving vertices with w == 1 as well for pid %lu", proc_id());
+    }
+    if (reach && pat == PAT_RGSS4 && !at_get(&cfg.classic) &&
+        file_names_my_pid(cfg.autoskip_path, taa_epoch, "classic_pid")) {
+        at_set(&cfg.classic, 1);
+        jlog("the picture did not follow the shift under the wide pass rules: classic rules for pid %lu", proc_id());
+    }
+    cfg.classic_epoch = taa_epoch;
+    at_set(&cfg.reach, reach);
+    if (pat == PAT_RGSS4 && file_names_my_pid(cfg.autoskip_path, taa_epoch, "skip_pid")) {
         if (!at_get(&cfg.pid_autoskipped)) {
             at_set(&cfg.pid_autoskipped, 1);
             jlog("auto-skip: compositor detected native TAA / low shift gain for pid %lu; jitter disabled", proc_id());
@@ -570,8 +625,8 @@ static void reload(int first) {
     else if (first && getenv("JITTER_TRIAL_DUMP") && atoi_simple(getenv("JITTER_TRIAL_DUMP"))) at_set(&cfg.dump, 2);
     cfg.dump_hash = dump_hash;
     if (first || mode != old_mode || pat != old_pat)
-        jlog("%s mode=%s pattern=%s skip=0x%x req_depth=%d req_dstate=%d w_guard=%d skip_alpha=%d step_on=%s",
-             first ? "settings:" : "settings changed:", mode_name(mode), pat_name(pat),
+        jlog("%s mode=%s pattern=%s reach=%s skip=0x%x req_depth=%d req_dstate=%d w_guard=%d skip_alpha=%d step_on=%s",
+             first ? "settings:" : "settings changed:", mode_name(mode), pat_name(pat), reach == 2 ? "ortho" : reach ? "wide" : "classic",
              skip, req_depth, req_dstate, w_guard, skip_alpha, step_on == STEP_SUBMIT ? "submit" : "present");
 }
 
@@ -749,11 +804,26 @@ struct phase {
     uint32_t period, flags, w, h;
 };
 
+/* Solid draws (depth test and depth write on, so a scene and not a screen
+ * effect or a 2D page) by the size of the target they went to, with the
+ * largest viewport they used. */
+struct scene_vote { uint32_t w, h, vw, vh, draws; };
+#define SCENE_VOTES 4
+
+/* Why a pass gets no jitter. The names are for the log. */
+enum rule { RULE_NONE, RULE_OFF, RULE_UNTRACKED, RULE_SWAPCHAIN, RULE_DEPTHONLY, RULE_LDR, RULE_NO_DEPTH, RULE_SIZE, RULES };
+static const char *const rule_name[RULES] = { "", "off", "untracked_attachment", "swapchain", "depthonly", "ldr", "no_depth", "size" };
+
 struct rendered {
     struct phase phase;
     int mixed;
+    int wide;               /* some of these draws only the wide rules accept */
     uint32_t passes_jit, draws_jit;
     uint32_t passes, draws, skip_fs, skip_depth, skip_alpha;
+    uint32_t flat_draws;    /* draws without a depth attachment at the output's size */
+    uint32_t unpatched;     /* draws of accepted passes whose shader could not be patched */
+    uint32_t lost[RULES];   /* draws of refused passes, by the rule */
+    struct scene_vote votes[SCENE_VOTES];
 };
 
 enum viewport_command { VP_RANGE, VP_COUNT, VP_COUNT_EXT };
@@ -766,6 +836,11 @@ struct cb_state {
     int pass_is_secondary;
     int pass_counted;
     uint32_t inherited_draws;
+    int pass_rule, pass_wide, pass_flat, pass_ortho, votes_here;
+    uint32_t pass_w, pass_h;
+    struct scene_vote solid; /* this pass's own, credited when it ends */
+    uint32_t solid_small; /* no viewport of the solid draws is large enough for a scene */
+    int solid_vp_old;
     struct phase current;
     struct rendered recorded;
 
@@ -843,6 +918,11 @@ struct dev {
     jt_atomic swap_w, swap_h;
     jt_atomic inferred_flip_y;  /* 0 unknown, 1 normal (h>0), 2 flipped (h<0) */
     jt_atomic latched_flip_y;   /* latched at frame boundary so flip_y never changes mid-frame! */
+    jt_atomic flip_kept;        /* the latched direction was seen again in this frame */
+    /* What the last frames showed, for the wide rules. Written at the frame
+     * boundary, so that every pass of one frame gets the same shift. */
+    jt_atomic scene_w, scene_h, view_w, view_h, flat;
+    int scene_other, flat_run, wide_used; /* guarded by submit_lock */
     jt_atomic submit_lock, pace_last_ns;
 #ifndef _WIN32
     /* Guarded by cfg.lock. A pending receipt belongs to one live swapchain. */
@@ -1193,24 +1273,180 @@ static int pass_res_matches(struct dev *d, uint32_t w, uint32_t h) {
     return 1;
 }
 
-static int decide_pass(struct dev *d, const struct pass_desc *p, const struct phase *phase) {
+/* ---- which passes show the scene
+ *
+ * The classic rules above ask what a pass looks like: a colour format with
+ * more than 8 bits, a target that is not the swapchain's, exactly the
+ * swapchain's size. They come from the viewport mode, which moves everything a
+ * pass draws, and they refuse whole games: one that lights its scene in 8-bit
+ * targets, one that renders at a fraction of the output, one that draws
+ * straight into the swapchain.
+ *
+ * The SPIR-V mode moves single vertices, and only those with w != 1. A 2D
+ * page, a HUD and a full-screen effect have w == 1 and stay where they are,
+ * whatever pass they are in. So the wide rules ask only for the scene:
+ *
+ *  - a depth attachment, and the size of the scene. The scene's size is where
+ *    the solid draws went in the last frame, not the size of the window.
+ *  - the shift is one offset in clip space for the whole frame, as an engine's
+ *    own jitter would be, and it is measured in pixels of the output. A scene
+ *    at 75 % then moves in the output by what the ledger says.
+ *  - a game that never draws anything solid (no depth buffer at all) gets its
+ *    passes at the output's size, and the ledger says so: the compositor then
+ *    waits until it has seen the picture follow.
+ *
+ * When the compositor finds that the picture does not follow the shift under
+ * these rules, it names the process (classic_pid) and the classic rules are
+ * tried before the jitter is given up. */
+static int output_size(struct dev *d, uint32_t *w, uint32_t *h) {
+    *w = (uint32_t)at_get(&d->swap_w);
+    *h = (uint32_t)at_get(&d->swap_h);
+    if ((!*w || !*h) && at_get(&cfg.res_mode) == RES_EXACT) {
+        *w = (uint32_t)at_get(&cfg.res_w);
+        *h = (uint32_t)at_get(&cfg.res_h);
+    }
+    return *w && *h;
+}
+
+static int wide_rules(struct dev *d, int mode) {
+    uint32_t w, h;
+    return mode == MODE_SPIRV && at_get(&cfg.reach) && !at_get(&cfg.classic) && at_get(&cfg.w_guard) &&
+           output_size(d, &w, &h);
+}
+
+/* The same shape as the output, give or take the rows an engine rounds to. */
+static int same_shape(uint32_t w, uint32_t h, uint32_t ow, uint32_t oh) {
+    uint64_t a = (uint64_t)w * oh, b = (uint64_t)h * ow;
+    return (a > b ? a - b : b - a) <= b / 64 + ow;
+}
+
+/* A size the output could show: the whole picture at some scale, a
+ * letterboxed one, or one half of a split screen. Not a shadow map, a cube
+ * face or a small copy for a blur. */
+static int picture_size(uint32_t w, uint32_t h, uint32_t ow, uint32_t oh) {
+    if ((uint64_t)w * 3 < ow || (uint64_t)h * 3 < oh || w / 4 > ow || h / 4 > oh) return 0;
+    if (w == h && ow != oh) return 0;
+    if (same_shape(w, h, ow, oh)) return 1;
+    if (w + 4 >= ow && w <= ow + 4) return h <= oh + 4 && (uint64_t)h * 2 >= oh;
+    if (h + 4 >= oh && h <= oh + 4) return w <= ow + 4 && (uint64_t)w * 2 >= ow;
+    return 0;
+}
+
+/* Close enough to the scene's size to be another pass of it: the size of a
+ * game with a dynamic resolution moves from frame to frame. A mirror at half
+ * the size is not. */
+static int near_size(uint32_t w, uint32_t h, uint32_t sw, uint32_t sh) {
+    return (uint64_t)w * 5 >= (uint64_t)sw * 3 && (uint64_t)w * 20 <= (uint64_t)sw * 23 + 80 &&
+           (uint64_t)h * 5 >= (uint64_t)sh * 3 && (uint64_t)h * 20 <= (uint64_t)sh * 23 + 80;
+}
+
+static int scene_size(struct dev *d, uint32_t w, uint32_t h) {
+    uint32_t ow, oh, sw = (uint32_t)at_get(&d->scene_w), sh = (uint32_t)at_get(&d->scene_h);
+    if (!w || !h) return 1; /* a secondary command buffer without its extent */
+    if (!output_size(d, &ow, &oh) || !picture_size(w, h, ow, oh)) return 0;
+    return sw && sh ? near_size(w, h, sw, sh) : near_size(w, h, ow, oh);
+}
+
+/* Vertices with w == 1 count as the scene too: only in a game that draws solid
+ * geometry. Sprites and pages have the same w and gain nothing from a shift. */
+static int ortho_scene(struct dev *d) {
+    return at_get(&cfg.ortho) && at_get(&d->scene_w);
+}
+
+static int output_sized(struct dev *d, uint32_t w, uint32_t h) {
+    uint32_t ow, oh;
+    return output_size(d, &ow, &oh) && w + 4 >= ow && w <= ow + 4 && h + 4 >= oh && h <= oh + 4;
+}
+
+/* The size whose width and height turn an offset in output pixels into clip
+ * space: the output's own for a picture of its shape at any scale. A view of
+ * another shape (bars, a split screen, a 3D preview on a page) fills only a part
+ * of its target, so its own viewport counts, enlarged as the output enlarges the
+ * target. A target of another shape is taken to keep it, with bars. */
+static void shift_size(struct dev *d, float *w, float *h) {
+    uint32_t ow = 0, oh = 0, vw = (uint32_t)at_get(&d->view_w), vh = (uint32_t)at_get(&d->view_h);
+    uint32_t tw = (uint32_t)at_get(&d->scene_w), th = (uint32_t)at_get(&d->scene_h);
+    output_size(d, &ow, &oh);
+    *w = (float)ow;
+    *h = (float)oh;
+    if (!vw || !vh || !tw || !th || same_shape(vw, vh, ow, oh)) return;
+    float kx = (float)tw / (float)ow, ky = (float)th / (float)oh, k = kx > ky ? kx : ky;
+    *w = (float)vw / k;
+    *h = (float)vh / k;
+}
+
+static void add_vote(struct rendered *dst, const struct scene_vote *v) {
+    struct scene_vote *slot = NULL;
+    if (!v->draws) return;
+    for (int i = 0; i < SCENE_VOTES && !slot; ++i)
+        if (!dst->votes[i].draws || (dst->votes[i].w == v->w && dst->votes[i].h == v->h)) slot = &dst->votes[i];
+    if (!slot) {
+        /* More sizes than slots: the one with the fewest draws goes. */
+        slot = &dst->votes[0];
+        for (int i = 1; i < SCENE_VOTES; ++i) if (dst->votes[i].draws < slot->draws) slot = &dst->votes[i];
+        if (slot->draws >= v->draws) return;
+        memset(slot, 0, sizeof(*slot));
+    }
+    slot->w = v->w;
+    slot->h = v->h;
+    slot->draws += v->draws;
+    if ((uint64_t)v->vw * v->vh > (uint64_t)slot->vw * slot->vh) { slot->vw = v->vw; slot->vh = v->vh; }
+}
+
+/* At the frame boundary, under submit_lock: where the scene was drawn. The
+ * largest size with a real share of the solid draws, so that neither a mirror
+ * with as many draws nor a 3D ornament on a page takes its place. Another size
+ * has to stay for eight frames, one close by counts at once. */
+static void latch_scene(struct dev *d, const struct rendered *f) {
+    const struct scene_vote *best = NULL;
+    uint32_t top = 0, sw = (uint32_t)at_get(&d->scene_w), sh = (uint32_t)at_get(&d->scene_h);
+    for (int i = 0; i < SCENE_VOTES; ++i) if (f->votes[i].draws > top) top = f->votes[i].draws;
+    if (!top) {
+        d->scene_other = 0;
+        /* A game that has shown a solid scene has flat pages, not flat scenes. */
+        if (!sw && f->flat_draws && d->flat_run < 60 && ++d->flat_run == 60) at_set(&d->flat, 1);
+        return;
+    }
+    d->flat_run = 0;
+    at_set(&d->flat, 0);
+    for (int i = 0; i < SCENE_VOTES; ++i) {
+        const struct scene_vote *v = &f->votes[i];
+        if ((uint64_t)v->draws * 4 >= top && (!best || (uint64_t)v->w * v->h > (uint64_t)best->w * best->h)) best = v;
+    }
+    if (sw && sh && !near_size(best->w, best->h, sw, sh) && ++d->scene_other < 8) return;
+    d->scene_other = 0;
+    at_set(&d->scene_w, best->w); at_set(&d->scene_h, best->h);
+    at_set(&d->view_w, best->vw); at_set(&d->view_h, best->vh);
+}
+
+static enum rule classic_rule(struct dev *d, const struct pass_desc *p) {
     int skip = (int)at_get(&cfg.skip);
-    const char *why = NULL;
-    if (!supports_mode(d, phase->mode) || (!phase->ix && !phase->iy)) why = "off";
-    else if (p->unknown_attachment) why = "untracked_attachment";
-    else if ((skip & SKIP_SWAPCHAIN) && p->swapchain) why = "swapchain";
-    else if ((skip & SKIP_DEPTHONLY) && !p->colours) why = "depthonly";
-    else if ((skip & SKIP_LDR) && p->colours && p->all_ldr) why = "ldr";
-    else if (at_get(&cfg.req_depth) && !p->has_depth) why = "no_depth";
-    else if ((skip & SKIP_SMALL) && !pass_res_matches(d, p->w, p->h)) why = "res_mismatch";
+    if ((skip & SKIP_SWAPCHAIN) && p->swapchain) return RULE_SWAPCHAIN;
+    if ((skip & SKIP_DEPTHONLY) && !p->colours) return RULE_DEPTHONLY;
+    if ((skip & SKIP_LDR) && p->colours && p->all_ldr) return RULE_LDR;
+    if (at_get(&cfg.req_depth) && !p->has_depth) return RULE_NO_DEPTH;
+    if ((skip & SKIP_SMALL) && !pass_res_matches(d, p->w, p->h)) return RULE_SIZE;
+    return RULE_NONE;
+}
+
+static enum rule wide_rule(struct dev *d, const struct pass_desc *p) {
+    if (!p->has_depth && !(at_get(&d->flat) && p->colours && (!p->w || output_sized(d, p->w, p->h)))) return RULE_NO_DEPTH;
+    if (p->has_depth && !scene_size(d, p->w, p->h)) return RULE_SIZE;
+    return RULE_NONE;
+}
+
+static enum rule decide_pass(struct dev *d, const struct pass_desc *p, const struct phase *phase, int wide) {
+    enum rule rule = wide ? wide_rule(d, p) : classic_rule(d, p);
+    if (!supports_mode(d, phase->mode) || (!phase->ix && !phase->iy)) rule = RULE_OFF;
+    else if (p->unknown_attachment) rule = RULE_UNTRACKED;
 
     if (at_get(&cfg.dump) == 2) {
         jlog("dump: pass%s%s %ux%u col=%d fmt=%u ldr=%d depth=%d sc=%d -> %s%s",
              p->is_secondary ? "(sec)" : "", p->outer ? "(outer)" : "",
              p->w, p->h, p->colours, (unsigned)p->first_colour, p->all_ldr, p->has_depth, p->swapchain,
-             why ? "SKIP:" : "JITTER", why ? why : "");
+             rule ? "SKIP:" : "JITTER", rule_name[rule]);
     }
-    return why == NULL;
+    return rule;
 }
 
 /* ---------------------------------------------------------------- mode helpers */
@@ -1237,12 +1473,13 @@ static void apply_sample_locations(struct dev *d, VkCommandBuffer cb, int enable
 }
 
 static int update_bda_for_pass(struct dev *d, VkCommandBuffer cb, struct cb_state *st,
-                               int eligible, uint32_t w, uint32_t h, float jx, float jy) {
+                               int eligible, float w, float h, float jx, float jy) {
     if (!d->has_bda || !d->bda_buf || !d->update_buf || !d->barrier) return 0;
     float data[4] = { 0.0f, 0.0f, (st->current.flags & JITTER_SHM_FLAG_WGUARD) ? 1.0f : 0.0f, 0.0f };
+    if (st->pass_ortho) data[2] = 2.0f;
     if (eligible && w > 0 && h > 0 && st->current.flip_known) {
-        float h_signed = (st->current.flags & JITTER_SHM_FLAG_FLIP_Y) ? -(float)h : (float)h;
-        data[0] = (2.0f * jx) / (float)w;
+        float h_signed = (st->current.flags & JITTER_SHM_FLAG_FLIP_Y) ? -h : h;
+        data[0] = (2.0f * jx) / w;
         data[1] = (2.0f * jy) / h_signed;
     }
     int shifted = (data[0] != 0.0f || data[1] != 0.0f);
@@ -1289,12 +1526,17 @@ static void infer_viewport(struct dev *d, struct cb_state *st) {
         const VkViewport *v = &st->orig_vps[i];
         float bottom = v->height < 0 ? v->y : v->y + v->height;
         float top = v->height < 0 ? v->y + v->height : v->y;
-        if (v->x + v->width <= 0 || bottom <= 0 || (st->current.w && v->x >= (float)st->current.w) ||
-            (st->current.h && top >= (float)st->current.h)) continue;
-        uint32_t w, h;
-        if (viewport_extent(v, &w, &h) && w >= 320 && h >= 180 && w != h &&
-            (!(at_get(&cfg.skip) & SKIP_SMALL) || pass_res_matches(d, w, h))) {
-            at_set(&d->inferred_flip_y, v->height < 0 ? 2 : 1);
+        if (v->x + v->width <= 0 || bottom <= 0 || (st->pass_w && v->x >= (float)st->pass_w) ||
+            (st->pass_h && top >= (float)st->pass_h)) continue;
+        uint32_t w, h, ow, oh;
+        if (!viewport_extent(v, &w, &h)) continue;
+        /* A view inside a larger target is as good a witness as a full one.
+         * The pass itself has passed the rules. */
+        if (st->pass_wide ? output_size(d, &ow, &oh) && (uint64_t)w * 4 >= ow && (uint64_t)h * 4 >= oh :
+            w >= 320 && h >= 180 && w != h && (!(at_get(&cfg.skip) & SKIP_SMALL) || pass_res_matches(d, w, h))) {
+            const long dir = v->height < 0 ? 2 : 1;
+            at_set(&d->inferred_flip_y, dir);
+            if (dir == at_get(&d->latched_flip_y)) at_set(&d->flip_kept, 1);
             st->infer_vp = 0;
             break;
         }
@@ -1340,6 +1582,8 @@ static void emit_viewports(struct dev *d, VkCommandBuffer cb, struct cb_state *s
 static void end_pass_common(struct dev *d, VkCommandBuffer cb) {
     struct cb_state *st = cb_get(d, cb, 0);
     if (!st) return;
+    add_vote(&st->recorded, &st->solid);
+    st->solid.draws = 0;
     /* Dynamic viewport state persists across render passes. Undo a scene
      * shift before a HUD pass can inherit the same game viewport. */
     if (st->vp_jittered) emit_viewports(d, cb, st, 0);
@@ -1383,6 +1627,11 @@ static void merge_recording(struct rendered *dst, const struct rendered *src) {
     dst->skip_fs += src->skip_fs;
     dst->skip_depth += src->skip_depth;
     dst->skip_alpha += src->skip_alpha;
+    dst->wide |= src->wide;
+    dst->flat_draws += src->flat_draws;
+    dst->unpatched += src->unpatched;
+    for (int i = 1; i < RULES; ++i) dst->lost[i] += src->lost[i];
+    for (int i = 0; i < SCENE_VOTES; ++i) add_vote(dst, &src->votes[i]);
 }
 
 static void credit_draws(struct cb_state *st, uint32_t n) {
@@ -1392,6 +1641,29 @@ static void credit_draws(struct cb_state *st, uint32_t n) {
         ++st->recorded.passes_jit;
     }
     st->recorded.draws_jit += n;
+    st->recorded.wide |= st->pass_wide == 2;
+}
+
+/* A draw that tests and writes depth, for latch_scene(). */
+static void note_solid(struct cb_state *st) {
+    const int test = st->pipe.has_dyn_depth_test ? !st->dyn_depth_test_set || st->dyn_depth_test : st->pipe.depth_test;
+    const int write = st->pipe.has_dyn_depth_write ? !st->dyn_depth_write_set || st->dyn_depth_write : st->pipe.depth_write;
+    if (!test || !write) return;
+    if (!st->solid_vp_old) {
+        st->solid_vp_old = 1;
+        st->solid_small = 0;
+        for (uint32_t i = 0; i < st->orig_vp_count; ++i) {
+            uint32_t w, h;
+            if (!(st->orig_vp_mask & (1u << i))) continue;
+            /* DXVK's stand-in for a viewport that a game never set is 1x1, and an
+             * icon is not the scene: a quarter of the target each way, as for the direction. */
+            if (!viewport_extent(&st->orig_vps[i], &w, &h) || w < 64 || h < 36 ||
+                (uint64_t)w * 4 < st->pass_w || (uint64_t)h * 4 < st->pass_h) { ++st->solid_small; continue; }
+            if ((uint64_t)w * h > (uint64_t)st->solid.vw * st->solid.vh) { st->solid.vw = w; st->solid.vh = h; }
+        }
+        st->solid_small = st->solid_small && st->solid_small == st->orig_vp_count;
+    }
+    if (!st->solid_small) ++st->solid.draws;
 }
 
 static void prepare_draw(struct dev *d, VkCommandBuffer cb, uint32_t vertex_count, int indexed) {
@@ -1408,6 +1680,12 @@ static void prepare_draw(struct dev *d, VkCommandBuffer cb, uint32_t vertex_coun
     int mode = st->current.mode;
     int want = st->pass_eligible;
     if (mode == MODE_SPIRV) {
+        if (st->votes_here && st->pipe.patched) note_solid(st);
+        if (!st->pass_is_secondary) {
+            st->recorded.flat_draws += st->pass_flat && st->pipe.patched;
+            st->recorded.unpatched += !st->pass_rule && !st->pipe.patched;
+            if (st->pass_rule && st->pipe.patched) ++st->recorded.lost[st->pass_rule];
+        }
         if (want && st->pipe.patched && !st->pass_is_secondary) credit_draws(st, 1);
         else if (want && !st->pipe.patched && st->pipe.alpha_test && !st->pass_is_secondary)
             ++st->recorded.skip_alpha;
@@ -1438,12 +1716,33 @@ static void begin_pass_common(struct dev *d, VkCommandBuffer cb, const struct pa
     struct cb_state *st = cb_get(d, cb, 1);
     if (!st) return;
     st->current = phase_at(d, at_get(&d->frame_seq), p->w, p->h);
+    const int wide = wide_rules(d, st->current.mode);
+    float shift_w = (float)p->w, shift_h = (float)p->h;
+    if (wide) {
+        output_size(d, &st->current.w, &st->current.h);
+        shift_size(d, &shift_w, &shift_h);
+    }
     st->jx = (float)st->current.ix / 16.0f;
     st->jy = (float)st->current.iy / 16.0f;
     st->in_pass = 1;
     st->pass_counted = 0;
     st->pass_is_secondary = p->is_secondary;
-    st->pass_eligible = decide_pass(d, p, &st->current);
+    st->pass_rule = decide_pass(d, p, &st->current, wide);
+    st->pass_eligible = !st->pass_rule;
+    /* 2: the classic rules would refuse this pass or move it by another amount. */
+    st->pass_wide = !wide ? 0 : st->pass_eligible && !p->is_secondary &&
+        (classic_rule(d, p) || ortho_scene(d) || shift_w != (float)st->current.w || shift_h != (float)st->current.h) ? 2 : 1;
+    st->pass_ortho = wide && st->pass_eligible && p->has_depth && ortho_scene(d);
+    st->pass_w = p->w;
+    st->pass_h = p->h;
+    memset(&st->solid, 0, sizeof(st->solid));
+    st->solid.w = p->w;
+    st->solid.h = p->h;
+    st->solid_vp_old = 0;
+    uint32_t ow = 0, oh = 0;
+    st->votes_here = wide && p->has_depth && (p->is_secondary ||
+        (output_size(d, &ow, &oh) && picture_size(p->w, p->h, ow, oh)));
+    st->pass_flat = wide && !p->has_depth && p->colours && output_sized(d, p->w, p->h);
     st->infer_vp = st->pass_eligible && at_get(&cfg.flip_y) == FLIP_AUTO;
     st->vp_checked = 0;
     if (!p->is_secondary) ++st->recorded.passes;
@@ -1451,12 +1750,13 @@ static void begin_pass_common(struct dev *d, VkCommandBuffer cb, const struct pa
     int mode = st->current.mode;
     if (p->resuming) {
         /* Vulkan forbids new synchronization and action commands between
-         * suspend and resume. Only the original begin may update the BDA. */
+         * suspend and resume. Only the original begin may update the BDA; the
+         * draws here move with it, so they count like any others. On a tiled
+         * GPU vkd3d splits most passes of a D3D12 frame this way. */
         st->bda_valid = 0;
-        if (mode == MODE_SPIRV) st->pass_eligible = 0;
     } else if (d->has_bda && !p->is_secondary) {
         int shifted = update_bda_for_pass(d, cb, st, mode == MODE_SPIRV && st->pass_eligible,
-                                          p->w, p->h, st->jx, st->jy);
+                                          shift_w, shift_h, st->jx, st->jy);
         if (mode == MODE_SPIRV && !shifted) st->pass_eligible = 0;
     }
     if (mode == MODE_SAMPLELOC && d->has_sampleloc_1x)
@@ -1682,6 +1982,17 @@ static void VKAPI_CALL jt_CmdExecuteCommands(VkCommandBuffer cb, uint32_t count,
             const struct cb_state *child = cb_get(d, cbs[i], 0);
             if (!child) continue;
             if (child->pass_is_secondary && st->in_pass) {
+                if (st->votes_here) {
+                    st->solid.draws += child->solid.draws;
+                    if ((uint64_t)child->solid.vw * child->solid.vh > (uint64_t)st->solid.vw * st->solid.vh) {
+                        st->solid.vw = child->solid.vw;
+                        st->solid.vh = child->solid.vh;
+                    }
+                }
+                if (st->current.mode == MODE_SPIRV && !st->pass_is_secondary) {
+                    if (st->pass_flat) st->recorded.flat_draws += child->inherited_draws;
+                    if (st->pass_rule) st->recorded.lost[st->pass_rule] += child->inherited_draws;
+                }
                 if (st->pass_is_secondary) st->inherited_draws += child->inherited_draws;
                 else if (st->current.mode == MODE_SPIRV && st->pass_eligible && child->inherited_draws)
                     credit_draws(st, child->inherited_draws);
@@ -1712,6 +2023,7 @@ static void VKAPI_CALL jt_CmdExecuteCommands(VkCommandBuffer cb, uint32_t count,
 static void record_viewports(struct dev *d, VkCommandBuffer cb, struct cb_state *st, enum viewport_command command,
                              uint32_t first, uint32_t count, const VkViewport *vps) {
     if (!st) return;
+    st->solid_vp_old = 0;
     /* A range update may leave previously shifted slots untouched. Restore
      * them first, then track only slots that the application initialized. */
     if (st->vp_jittered && command == VP_RANGE && (first || count < st->orig_vp_count))
@@ -1867,7 +2179,8 @@ static struct spv_patch_result patch_module(const struct dev *d, const VkShaderM
     struct spv_patch_result none = {0};
     if (!d->has_bda || !ci || !ci->pCode || ci->codeSize < 20 || ci->codeSize % 4) return none;
     return spv_patch_jitter(ci->pCode, ci->codeSize / 4, d->bda_addr,
-                            (d->bda_stages & VK_PIPELINE_STAGE_TESSELLATION_EVALUATION_SHADER_BIT) != 0);
+                            (d->bda_stages & VK_PIPELINE_STAGE_TESSELLATION_EVALUATION_SHADER_BIT ? SPV_PATCH_TES : 0) |
+                            (d->bda_stages & VK_PIPELINE_STAGE_GEOMETRY_SHADER_BIT ? SPV_PATCH_GEOMETRY : 0));
 }
 
 static VkResult VKAPI_CALL jt_CreateShaderModule(VkDevice device, const VkShaderModuleCreateInfo *ci,
@@ -1884,8 +2197,8 @@ static VkResult VKAPI_CALL jt_CreateShaderModule(VkDevice device, const VkShader
         lock_give(&d->variant_lock);
     }
     if (!d->has_bda) return r;
-    at_add(&counts.shaders_seen, 1);
     struct spv_patch_result pr = patch_module(d, ci);
+    if (pr.has_vertex) at_add(&counts.shaders_seen, 1); /* not the pixel and compute shaders */
     if (!pr.code) return r;
 
     VkShaderModuleCreateInfo mine = *ci;
@@ -1949,21 +2262,47 @@ struct stage_edit {
     VkPipelineShaderStageCreateInfo *stages;
     VkShaderModuleCreateInfo inline_module;
     uint32_t *code;
+    uint8_t only_named; /* the game gave a shader's fingerprint instead of the shader */
 };
+
+/* D3D12 games (vkd3d) and DXVK give only a fingerprint of a shader that an
+ * earlier run already compiled. There is nothing to patch in it, so such a game
+ * would move on its first start and stand still on every later one. A game that
+ * does this must be ready to hear that the driver does not know the shader: it
+ * then sends the shader itself. */
+static int only_named(const VkGraphicsPipelineCreateInfo *gp, const VkPipelineShaderStageCreateInfo *stage) {
+    int named = 0;
+    uint64_t flags = gp->flags;
+#ifdef VK_EXT_shader_module_identifier
+    for (const VkBaseInStructure *p = (const VkBaseInStructure *)stage->pNext; p; p = p->pNext)
+        if (p->sType == VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_MODULE_IDENTIFIER_CREATE_INFO_EXT)
+            named = ((const VkPipelineShaderStageModuleIdentifierCreateInfoEXT *)p)->identifierSize != 0;
+#else
+    (void)stage;
+#endif
+#ifdef VK_KHR_maintenance5
+    /* These replace the flags in the main structure. */
+    for (const VkBaseInStructure *p = (const VkBaseInStructure *)gp->pNext; p; p = p->pNext)
+        if (p->sType == VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO_KHR)
+            flags = ((const VkPipelineCreateFlags2CreateInfoKHR *)p)->flags;
+#endif
+    return named && (flags & VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT);
+}
 
 static int patch_last_stage(struct dev *d, VkGraphicsPipelineCreateInfo *gp, struct stage_edit *edit) {
     if (!d->has_bda || !gp->stageCount || !gp->pStages) return 0;
     uint32_t last = UINT32_MAX;
-    int tes = 0, control = 0;
+    int tes = 0, control = 0, geometry = 0;
     for (uint32_t i = 0; i < gp->stageCount; ++i) {
         switch (gp->pStages[i].stage) {
-        case VK_SHADER_STAGE_VERTEX_BIT: if (!tes) last = i; break;
-        case VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT: last = i; tes = 1; break;
+        case VK_SHADER_STAGE_VERTEX_BIT: if (!tes && !geometry) last = i; break;
+        case VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT: if (!geometry) last = i; tes = 1; break;
+        case VK_SHADER_STAGE_GEOMETRY_BIT: last = i; geometry = 1; break;
         case VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT: control = 1; break;
         case VK_SHADER_STAGE_FRAGMENT_BIT: break;
         default:
             /* An earlier vertex stage is not a safe substitute for patching
-             * a geometry or mesh shader's emitted positions. */
+             * the positions a mesh shader emits. */
             return 0;
         }
     }
@@ -1977,7 +2316,10 @@ static int patch_last_stage(struct dev *d, VkGraphicsPipelineCreateInfo *gp, str
         /* maintenance5 and GPL support inline SPIR-V. Leave unknown chains,
          * identifiers and binaries untouched. Never splice the game's pNext. */
         const VkBaseInStructure *p = (const VkBaseInStructure *)stage.pNext;
-        if (!p || p->sType != VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) return 0;
+        if (!p || p->sType != VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) {
+            edit->only_named = (uint8_t)only_named(gp, &stage);
+            return 0;
+        }
         const VkShaderModuleCreateInfo *ci = (const VkShaderModuleCreateInfo *)p;
         at_add(&counts.shaders_seen, 1);
         struct spv_patch_result pr = patch_module(d, ci);
@@ -2274,7 +2616,13 @@ static VkResult VKAPI_CALL jt_CreateGraphicsPipelines(VkDevice device, VkPipelin
         edit_pipeline(d, &copy[i], &edits[i]);
     }
 
-    VkResult r = d->create_gp(device, cache, count, copy, alloc, out);
+    /* Both translators create one pipeline at a time. Leave a batch alone. */
+    const int refuse = count == 1 && edits[0].shader.only_named;
+    if (refuse) {
+        at_add(&counts.asked, 1);
+        out[0] = VK_NULL_HANDLE;
+    }
+    VkResult r = refuse ? VK_PIPELINE_COMPILE_REQUIRED : d->create_gp(device, cache, count, copy, alloc, out);
     if (count == 1 && edits[0].shader.stages && !out[0] &&
         (r == VK_ERROR_UNKNOWN || r == VK_ERROR_INVALID_SHADER_NV)) {
         /* Retry a rejected shader with the app's unmodified stage. Never
@@ -2386,6 +2734,8 @@ static VkResult VKAPI_CALL jt_CreateSwapchainKHR(VkDevice device, const VkSwapch
                 lock_give(&d->submit_lock);
                 at_set(&d->inferred_flip_y, 0);
                 at_set(&d->latched_flip_y, 0);
+                at_set(&d->scene_w, 0); at_set(&d->scene_h, 0);
+                at_set(&d->view_w, 0); at_set(&d->view_h, 0);
             }
         }
         jlog("swapchain %ux%u fmt=%u", ci->imageExtent.width, ci->imageExtent.height, (unsigned)ci->imageFormat);
@@ -2589,6 +2939,7 @@ struct closed_frame {
     struct phase expected;
     const VkPresentInfoKHR *present;
     long completed, inf;
+    int wide, flat, ortho, offer;
 };
 
 static void close_frame_held(struct dev *d, const struct rendered *batch, struct closed_frame *c) {
@@ -2601,7 +2952,19 @@ static void close_frame_held(struct dev *d, const struct rendered *batch, struct
     c->completed = at_get(&d->frame_seq);
     c->expected = phase_at(d, c->completed, 0, 0);
     c->inf = at_get(&d->inferred_flip_y);
-    if (c->inf != 0) at_set(&d->latched_flip_y, c->inf);
+    /* A game can draw both ways up in one frame, into a texture and into the
+     * window under OpenGL. Under the wide rules, which accept both, the first
+     * direction stays while it is still seen. */
+    const int wide = wide_rules(d, c->expected.mode);
+    if (c->inf != 0 && (!wide || !at_get(&d->latched_flip_y) || !at_get(&d->flip_kept))) at_set(&d->latched_flip_y, c->inf);
+    at_set(&d->flip_kept, 0);
+    c->flat = (int)at_get(&d->flat);
+    latch_scene(d, &c->frame);
+    if (at_get(&cfg.classic) || !at_get(&cfg.reach)) d->wide_used = 0;
+    else d->wide_used |= c->frame.wide;
+    c->wide = d->wide_used;
+    c->ortho = ortho_scene(d);
+    c->offer = wide && !c->ortho && at_get(&d->scene_w);
     at_set(&d->frame_seq, (long)((unsigned long)c->completed + 1u));
     lock_give(&d->submit_lock);
 }
@@ -2621,6 +2984,10 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
      * coordinates. The inferred convention describes them on frame zero. */
     if (active && frame.phase.mode != MODE_SPIRV && !frame.phase.flip_known && inf == 2)
         frame.phase.flags |= JITTER_SHM_FLAG_FLIP_Y;
+    if (active && c->wide) frame.phase.flags |= JITTER_SHM_FLAG_WIDE;
+    if (active && c->wide && c->flat) frame.phase.flags |= JITTER_SHM_FLAG_FLAT;
+    if (active && c->wide && c->ortho) frame.phase.flags |= JITTER_SHM_FLAG_ORTHO;
+    if (active && c->offer) frame.phase.flags |= JITTER_SHM_FLAG_ORTHO_OFFER;
     const struct phase *phase = active ? &frame.phase : &expected;
     uint32_t pj = active ? frame.passes_jit : 0;
     uint32_t dj = active ? frame.draws_jit : 0;
@@ -2638,6 +3005,8 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
     at_add(&counts.draws_skipped_fs, (long)frame.skip_fs);
     at_add(&counts.draws_skipped_dstate, (long)frame.skip_depth);
     at_add(&counts.draws_skipped_alpha, (long)frame.skip_alpha);
+    at_add(&counts.unpatched, (long)frame.unpatched);
+    for (int i = 1; i < RULES; ++i) if (frame.lost[i]) at_add(&counts.lost[i], (long)frame.lost[i]);
     uint64_t t = now_ms();
     long dump = at_get(&cfg.dump);
     if (dump == 2) { at_set(&cfg.dump, 0); jlog("dump: end of frame %ld", completed); }
@@ -2661,6 +3030,13 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
              at_get(&counts.draws_skipped_fs), at_get(&counts.draws_skipped_dstate), at_get(&counts.draws_skipped_alpha),
              at_get(&counts.shaders_seen), at_get(&counts.shaders_patched),
              at_get(&counts.pipelines), at_get(&counts.pipes_static_vp), at_get(&counts.pipes_sl));
+        jlog("scene %ldx%ld view %ldx%ld%s%s, draws refused: untracked=%ld swapchain=%ld depthonly=%ld ldr=%ld no_depth=%ld size=%ld, not patched=%ld, shaders asked for=%ld",
+             at_get(&d->scene_w), at_get(&d->scene_h), at_get(&d->view_w), at_get(&d->view_h),
+             at_get(&d->flat) ? " flat" : "", at_get(&cfg.classic) ? " classic" : at_get(&cfg.ortho) ? " ortho" : "",
+             at_get(&counts.lost[RULE_UNTRACKED]), at_get(&counts.lost[RULE_SWAPCHAIN]), at_get(&counts.lost[RULE_DEPTHONLY]),
+             at_get(&counts.lost[RULE_LDR]), at_get(&counts.lost[RULE_NO_DEPTH]), at_get(&counts.lost[RULE_SIZE]), at_get(&counts.unpatched), at_get(&counts.asked));
+        for (int i = 1; i < RULES; ++i) at_set(&counts.lost[i], 0);
+        at_set(&counts.unpatched, 0);
         at_set(&counts.frames, 0); at_set(&counts.passes, 0); at_set(&counts.passes_jit, 0);
         at_set(&counts.draws, 0); at_set(&counts.draws_jit, 0);
         at_set(&counts.draws_skipped_fs, 0); at_set(&counts.draws_skipped_dstate, 0); at_set(&counts.draws_skipped_alpha, 0);
@@ -2975,7 +3351,7 @@ static int init_bda_buffer(struct inst *in, VkPhysicalDevice pd, struct dev *d) 
 }
 
 struct requested_features {
-    VkBool32 tessellation;
+    VkBool32 tessellation, geometry;
     int bda_declared, bda_enabled, protected_queue;
 };
 
@@ -3079,10 +3455,14 @@ static void *build_bda_copy(const VkDeviceCreateInfo *ci, const struct bda_copy_
 
 static struct requested_features requested_features(const VkDeviceCreateInfo *ci) {
     struct requested_features f = {0};
-    if (ci->pEnabledFeatures) f.tessellation = ci->pEnabledFeatures->tessellationShader;
+    if (ci->pEnabledFeatures) {
+        f.tessellation = ci->pEnabledFeatures->tessellationShader;
+        f.geometry = ci->pEnabledFeatures->geometryShader;
+    }
     for (const VkBaseInStructure *s = (const VkBaseInStructure *)ci->pNext; s; s = s->pNext) {
         if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2) {
             f.tessellation = ((const VkPhysicalDeviceFeatures2 *)s)->features.tessellationShader;
+            f.geometry = ((const VkPhysicalDeviceFeatures2 *)s)->features.geometryShader;
         } else if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES) {
             f.bda_declared = 1;
             f.bda_enabled = ((const VkPhysicalDeviceVulkan12Features *)s)->bufferDeviceAddress != VK_FALSE;
@@ -3277,6 +3657,7 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     d->has_bda = (active_mode == MODE_SPIRV && dev_has_bda_feat);
     d->bda_stages = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT;
     if (app.tessellation) d->bda_stages |= VK_PIPELINE_STAGE_TESSELLATION_EVALUATION_SHADER_BIT;
+    if (app.geometry) d->bda_stages |= VK_PIPELINE_STAGE_GEOMETRY_SHADER_BIT;
 
 #define GET(field, name) do { PFN_vkVoidFunction _fn = d->gdpa(d->handle, name); memcpy(&d->field, &_fn, sizeof(_fn)); } while (0)
     GET(destroy, "vkDestroyDevice");

@@ -11,7 +11,8 @@ Checks of single parts, on a Linux PC unless a page says otherwise. The checks o
 
 Run the commands from the `zerosr` folder. What to put in:
 
-- `BUILD`: a new folder for the compiled tests. `OUT`: a new folder for the compiled shaders
+- `BUILD`: the finished output of `layer/build.ps1`, with its Vulkan headers and shader samples; the tests are compiled in a temporary folder. `OUT`: a new
+  folder for the compiled shaders
 - `DROIDDECK`: DroidDeck's source, unpacked and unpatched, as in [the build guide](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/main/integration/droiddeck-dev/BUILDING.md#cross-repository-checks)
 - `NDK_SHADER_TOOLS`: `shader-tools/linux-x86_64` in the Android NDK
 

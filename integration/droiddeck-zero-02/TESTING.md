@@ -2,7 +2,7 @@
 
 **[Download the arm64 APK](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Source and measurements](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/dd-zero-02/integration/droiddeck)
 
-These steps are for Zero 02. [Zero 06](../droiddeck-dev/README.md) is the current one (22 December 2026).
+These steps are for Zero 02. [Zero 07](../droiddeck-dev/README.md) is the current one (23 December 2026).
 
 ## First test without a game
 

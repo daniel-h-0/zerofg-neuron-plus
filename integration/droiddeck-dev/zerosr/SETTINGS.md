@@ -9,7 +9,7 @@ together, start at the [overview](README.md).
 | `jitter-trial.conf` (`JITTER_TRIAL_CONFIG`) | the app | the game layer | [Layer settings](#layer-settings) |
 | `compositor.conf` | the app | the compositor | [Compositor settings](#compositor-settings) |
 | `jitter-state.bin`, the phase ledger (`JITTER_TRIAL_SHM`) | the game layer | the compositor | Which shift each frame was drawn with ([`jitter_shm.h`](layer/jitter_shm.h)) |
-| `auto-skip.state` | the compositor | the game layer | A game whose own TAA makes the jitter useless |
+| `auto-skip.state` | the compositor | the game layer | A game whose picture does not follow the jitter, and [what to try](#which-parts-of-a-frame-are-jittered) |
 | `layer.state`, `hold.live` | layer, compositor | the app | [Why the temporal part is not running](#why-the-temporal-part-is-not-running) |
 
 **Defaults on this page are those of the layer and the compositor**, for a key that is missing. The app writes the keys it manages itself, so what you
@@ -31,16 +31,20 @@ at frame boundaries every 500 ms for live overrides.
   of a pixel. Each axis stays between −7/16 and +7/16.
 - `fixed_x` and `fixed_y` (`JITTER_TRIAL_FIXED_X`, `JITTER_TRIAL_FIXED_Y`) set the offset for `pattern=fixed`. The defaults
   are 4 and −4. The layer clamps both integers to the same bounds.
-- `skip=swapchain,ldr,depthonly,fullscreen,small` (`JITTER_TRIAL_SKIP`, default `swapchain,ldr,fullscreen,small`)
-- `require_depth=1` (`JITTER_TRIAL_REQ_DEPTH`) requires a depth attachment.
+- `reach=wide|classic|ortho` (`JITTER_TRIAL_REACH`, default `wide`): [which parts of a frame are jittered](#which-parts-of-a-frame-are-jittered)
+  with `mode=spirv`. The other modes always use the classic rules. So does a file or an environment that sets `skip` or `match_res` and no `reach`.
+- `skip=swapchain,ldr,depthonly,fullscreen,small` (`JITTER_TRIAL_SKIP`, default `swapchain,ldr,fullscreen,small`), a classic rule
+- `require_depth=1` (`JITTER_TRIAL_REQ_DEPTH`) requires a depth attachment under the classic rules.
   `require_depth_state=1` (`JITTER_TRIAL_REQ_DSTATE`) requires depth testing
   or writing. `w_guard=1` (`JITTER_TRIAL_W_GUARD`) skips vertices with an
   exact `w == 1.0` in SPIR-V mode. Set any of these defaults to 0 to
   disable the corresponding check.
 - `skip_alpha_test=0|1` (`JITTER_TRIAL_SKIP_ALPHA_TEST`, default `0`) leaves alpha-tested
-  pipelines unjittered. `auto_skip_upscale` (default `1`) turns jitter off under DroidDeck's
-  in-game upscaler, which the layer knows by `DROIDDECK_UPSCALE` or `DROIDDECK_UPSCALE_MODE`. `auto_skip_scaled` (default `1`) limits `match_res=auto` to passes at the
-  swapchain size, within 4 pixels.
+  pipelines unjittered. `auto_skip_upscale` (default `1`) turns jitter off while the game
+  uses DroidDeck's in-game upscaler. The layer reads that from the upscaler's live status
+  (`DROIDDECK_UPSCALE_STATUS_FILE`): an upscaler that is loaded, but that the game has not called
+  for ten seconds, does not count. `auto_skip_scaled` (default `1`) limits `match_res=auto` to passes at the
+  swapchain size, within 4 pixels, under the classic rules.
 - `match_res=auto|any|WxH` (`JITTER_TRIAL_RES`, default `auto`)
 - `flip_y=auto|0|1` (`JITTER_TRIAL_FLIP_Y`, default `auto`, latched once per frame boundary)
 - `step_on=present|submit` (`JITTER_TRIAL_STEP_ON`, default `present`). Use `submit` for headless offscreen tests.
@@ -60,6 +64,45 @@ at frame boundaries every 500 ms for live overrides.
 - `log_every=<sec>` (`JITTER_TRIAL_LOG_EVERY`, default `5`), `dump=<token>` (dumps one frame's passes/draws; `JITTER_TRIAL_DUMP=1` does it at the start),
   `JITTER_TRIAL_LOG` (log file, else stderr), `JITTER_TRIAL_PHASE_LOG` (optional per-frame phase ledger),
   `JITTER_TRIAL_AUTOSKIP` (where `auto-skip.state` is; beside the ledger if not set).
+
+### Which parts of a frame are jittered
+
+A frame is made of many passes: shadow maps, the scene, effects, the page of text over it. Only the scene may move. The layer cannot ask the
+game which pass is which, so it has rules, the same for every game.
+
+**Wide rules** (`reach=wide`). The layer moves single vertices and leaves those with `w == 1` alone, so flat pages and full-screen effects stay where
+they are in any pass. The rules only have to find the scene:
+
+- A pass needs a depth buffer and the size of the scene. That size is where the draws that test and write depth went in the last frame: the largest size
+  with at least a quarter as many of them as the busiest one. It may be the output's shape at a third to four times its size, or a part of the
+  output with bars or for one player. Square targets and small copies are no scene. A new size counts after eight frames, one between 0.6 and 1.15 times
+  the present one at once, for games that change their resolution as they run.
+- Colour format and swapchain do not matter. A game that lights its scene in 8-bit targets, or draws straight into the window, is jittered like any other.
+- The shift is measured in pixels of the output. A scene drawn at 70 % of it moves 70 % as many of its own pixels.
+- Direct3D 12 games, through vkd3d, and some through DXVK give the driver only a fingerprint of a shader that an earlier run already compiled. The layer
+  needs the shader, so it answers that the driver does not know it, and the game sends the shader. Without this such a game moved on its first
+  start only. `shaders asked for=` in the log counts them; loading takes a little longer for it.
+- vkd3d also splits passes on this kind of GPU: it suspends one and resumes it later. The resumed half counts like the first, because most of the solid draws can be there.
+- OpenGL games run through zink, which is Vulkan as well, so the same rules hold for them.
+- A game that has drawn nothing with a depth buffer for its first 60 frames gets the jitter in its passes at the output's size. The compositor then waits for a `PASS`
+  before it uses the history, also with `verify_jitter=1`.
+
+**Classic rules** (`reach=classic`), those of Zero 06 and before: more than 8 bits of colour or none, a depth buffer, not the swapchain, and
+exactly the swapchain's size. Many games light their scene in 8 bits and were not jittered at all, others only in part of their passes.
+
+The compositor's check decides what happens when the picture does not follow. It writes one line for one process and one run of the detection:
+
+| Line in `auto-skip.state` | When | The layer then |
+|---|---|---|
+| `classic_pid=PID@epoch` | `AUTO-SKIP` under the wide rules. Also when the picture moves twice as far as labelled in fifteen windows: then a picture of the scene was moved once more | goes back to the classic rules, and the check starts again |
+| `ortho_pid=PID@epoch` | `DEAD` with 50 or more draws in a frame, three more such windows, and never a `PASS` in this process | also moves vertices with `w == 1` in passes with a depth buffer, because an orthographic camera gives that to every vertex. Only the corners of a full-screen quad or triangle stay (`x` and `y` both at 1 or 3) |
+| `skip_pid=PID@epoch` | `AUTO-SKIP` under the classic rules | stops jittering |
+
+[Which games the jitter reaches](measurements/JITTER_REACH.md) has the results from the Thor.
+
+What stays without jitter: a game whose own TAA or upscaler averages the shift away, a purely flat 2D game (also one with a depth buffer), particles drawn without a depth buffer over
+a scene that has one, mirrors at another size, and geometry from mesh shaders. With `log_every` the layer logs the scene's size and the draws refused by
+each rule, and `dump` names the rule for each pass.
 
 ## Compositor settings
 
@@ -105,8 +148,8 @@ over, or show an older frame. So the compositor has a **probe**. It compares fou
 | Word | What the window showed | What follows |
 |---|---|---|
 | `PASS` | The picture moves as labelled | After 2, the probe stops |
-| `LOW` | It moves less than 0.35 of the shift, because the game's own TAA averages it away | After 15, `AUTO-SKIP`: the layer stops jittering this game |
-| `DEAD` | At rest, almost nothing moves with the label | After 4, no history until a later window passes |
+| `LOW` | It moves less than 0.35 of the shift, because the game's own TAA averages it away | After 15, `AUTO-SKIP`: the layer tries its [classic rules](#which-parts-of-a-frame-are-jittered), and after the next one stops jittering this game |
+| `DEAD` | At rest, almost nothing moves with the label | After 4, no history until a later window passes. After 7, the layer tries an [orthographic camera](#which-parts-of-a-frame-are-jittered), once |
 | `FLIP-Y` | It moves as labelled sideways and opposite up and down | After 4, the compositor turns the label over |
 | `PHASE` | It moves like the label of a neighbouring frame | The compositor shifts the labels to match |
 
@@ -117,7 +160,7 @@ These `compositor.conf` settings control it. *Lock* means that the history may b
   jittering that process. With `0` (DroidDeck writes it for any pattern but `rgss4`, or when the user
   turns TAA detection off) a LOW vote counts for nothing: no file and no hold.
   Since Zero 04 each run of RGSS 4 detection has a positive `taa_epoch` in both
-  configuration files. The layer accepts only `skip_pid=PID@epoch` for its own process
+  configuration files. The layer accepts only a line with `PID@epoch` for its own process
   and current run. Turning detection off or choosing another pattern disables the pause.
   Turning it back on starts a new run, so a late write from the old one is ignored.
   Ordinary settings writes and focus changes keep the same run. Legacy configurations
@@ -216,7 +259,7 @@ directly without parsing log text.
   | 11 | the device was not prepared for the mode now asked for |
   | 12 | created with `mode=off` and unarmed: no hooks, so it cannot follow the settings |
   | 20 | settings: `mode=off` |
-  | 21 | in-game upscaler active |
+  | 21 | the game is using DroidDeck's in-game upscaler (in the last ten seconds) |
   | 22 | the compositor's check named this process in `auto-skip.state` |
   | 100 | the device can jitter in the mode asked for |
 

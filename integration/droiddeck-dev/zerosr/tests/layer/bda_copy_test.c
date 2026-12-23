@@ -598,9 +598,33 @@ static void state_file_checks(void) {
     unlink(skip_file);
     present_frame();
     state_is(JT_WHY_UPSCALER);
+    /* Loaded is not in use: its status tells, and an old one from another game does not. */
+    char status[1100];
+    snprintf(status, sizeof(status), "%s.upscaler", state_file);
+    unlink(status);
+    setenv("DROIDDECK_UPSCALE", "1", 1);
+    setenv("DROIDDECK_UPSCALE_STATUS_FILE", status, 1);
+    present_frame(); state_is(JT_STATE_ACTIVE);
+    spill(status, "active=1\nrender=640x360\nts_ms=100\n");
+    cfg.upscaler_status = 0;
+    present_frame(); state_is(JT_STATE_ACTIVE);
+    present_frame(); state_is(JT_STATE_ACTIVE);
+    spill(status, "active=0\nrender=0x0\nts_ms=200\n"); /* the game starts */
+    present_frame(); state_is(JT_STATE_ACTIVE);
+    spill(status, "active=1\nrender=640x360\nts_ms=300\n"); /* and calls it */
+    present_frame(); state_is(JT_WHY_UPSCALER);
+    present_frame(); state_is(JT_WHY_UPSCALER);
+    cfg.upscaler_at -= UPSCALER_HOLD_MS; /* ten seconds without a call */
+    present_frame(); state_is(JT_STATE_ACTIVE);
+    spill(status, "active=1\nrender=640x360\nts_ms=400\n");
+    present_frame(); state_is(JT_WHY_UPSCALER);
+    unlink(status);
+    unsetenv("DROIDDECK_UPSCALE_STATUS_FILE");
     unsetenv("DROIDDECK_UPSCALE");
-    present_frame();
-    state_is(JT_STATE_ACTIVE);
+    /* The player's choice alone is no upscaler: "auto" in a game without one. */
+    setenv("DROIDDECK_UPSCALE_MODE", "auto", 1);
+    present_frame(); state_is(JT_STATE_ACTIVE);
+    unsetenv("DROIDDECK_UPSCALE_MODE");
     /* The settings say off. */
     setenv("JITTER_TRIAL_MODE", "off", 1);
     present_frame();

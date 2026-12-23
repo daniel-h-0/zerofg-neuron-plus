@@ -5,7 +5,7 @@ This page explains the temporal part, the **accumulator**: how it combines many 
 finer picture, what it does when that goes wrong, and which other ways were tried.
 
 It describes the code in [`compositor/`](compositor/jsr_acc.h) as of 22 December 2026 (`tsr=1`, the default).
-Zero 06 is the release with it as described here. Zero 05 has its first version, which keeps less in motion (*Zero 05* against *Now* in [the scores](#how-good-it-is)). For settings see [the reference](SETTINGS.md), for the measurements
+Zero 06 and 07 are the releases with it as described here. Zero 05 has its first version, which keeps less in motion (*Zero 05* against *Now* in [the scores](#how-good-it-is)). For settings see [the reference](SETTINGS.md), for the measurements
 [the bench](temporal_bench/README.md), and for words you don't know the [glossary](#glossary).
 
 - [The idea in one minute](#the-idea-in-one-minute)
@@ -39,7 +39,8 @@ the picture can shimmer a little more than with the whole temporal part switched
 ZeroSR is not built into the game. Two pieces make it work from outside:
 
 - A **Vulkan layer** in the game's process ([`jitter_trial_layer.c`](layer/jitter_trial_layer.c)) shifts where 3D draws land on the screen by a part of a
-  pixel. It tries to leave out the HUD, full-screen effects and off-screen pictures of other sizes. There are four shifts, taken in turn; which one a frame has is its
+  pixel. It finds the scene by where the game draws solid geometry and leaves out the HUD, full-screen effects and off-screen pictures of other
+  sizes ([the rules](SETTINGS.md#which-parts-of-a-frame-are-jittered)). There are four shifts, taken in turn; which one a frame has is its
   *phase*. The layer writes it into a small shared file, the *phase ledger*. That entry is the frame's *label*.
 - The **compositor** ([`jitter_sr_hook.h`](compositor/jitter_sr_hook.h), inside DroidDeck) receives finished pictures. It has no depth
   buffer, no motion vectors and no list of objects. Everything below is worked out from the pictures and the ledger.
@@ -173,7 +174,7 @@ before a sample has faded, so whatever is a little off each time adds up.
 
 A game that already anti-aliases over time takes out most of the jitter before ZeroSR sees the picture. The *probe* in the compositor measures how far the picture really moves with
 the labels. If it moves much less, the compositor tells the layer to stop jittering, and ZeroSR goes on with the spatial picture. If it does not move at all, the temporal part
-just waits. Some games turn their picture upside down at the end; then the shift goes the wrong way vertically, and the compositor turns the label round. Details and settings are under
+just waits, and the jitter stays on: in the [one game measured](measurements/JITTER_REACH.md#is-it-harmful-where-a-games-own-taa-takes-the-shift-in) the game's own TAA used it as more samples. Some games turn their picture upside down at the end; then the shift goes the wrong way vertically, and the compositor turns the label round. Details and settings are under
 [verifying the jitter](SETTINGS.md#verifying-the-jitter).
 
 ## How good it is

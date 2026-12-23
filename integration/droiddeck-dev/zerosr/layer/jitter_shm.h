@@ -20,6 +20,19 @@
 /* Producer accepts a bounded extension on the ordinary queue receipt.
  * Older consumers ignore the bit and respond with the original period. */
 #define JITTER_SHM_FLAG_FEEDBACK (1u << 3)
+/* Some of this process's shift reached passes that only the wide rules accept
+ * (jitter_trial_layer.c, "which passes show the scene"). The consumer can send
+ * the process back to the classic rules with classic_pid in the skip file. */
+#define JITTER_SHM_FLAG_WIDE (1u << 4)
+/* The game draws nothing with a depth buffer, so nothing tells a scene from a
+ * page. The consumer waits for a picture that follows before it uses a phase. */
+#define JITTER_SHM_FLAG_FLAT (1u << 5)
+/* The scene's passes also move vertices with w == 1 (an orthographic camera),
+ * because the consumer named the process with ortho_pid in the skip file. */
+#define JITTER_SHM_FLAG_ORTHO (1u << 6)
+/* They do not yet, but would: the wide rules are in force and the game draws solid
+ * geometry. Without this bit ortho_pid changes nothing. */
+#define JITTER_SHM_FLAG_ORTHO_OFFER (1u << 7)
 #define JITTER_FEEDBACK_MAX_US 26250u
 
 struct jitter_shm_slot {
