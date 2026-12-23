@@ -8,9 +8,10 @@ umask 077
 for input in "$ANDROID_HOME" "$DROIDDECK" "$ZEROFG" "$KEY_STORE" "$KEY_PASSWORD_FILE";do
     [[ "$input" = /* && -e "$input" ]] || { echo 'Use existing absolute input paths.' >&2;exit 2; }
 done
-suite=$(cd "$(dirname "$0")/thor-npu/ideas/jitter_trial/suite" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
+suite="$here/zerosr/suite"
 candidate=$(cd "$1" && pwd)
-app="$suite/droiddeck"
+app="$here/zerosr/app"
 export PATH="$ANDROID_HOME/build-tools/35.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
 export B="$candidate/base"

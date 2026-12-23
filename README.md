@@ -1,36 +1,47 @@
 # ZeroFG Neuron+
 
-ZeroFG Neuron+ runs motion estimation and frame synthesis on Qualcomm Hexagon HVX vector units, pairing with the [ZeroFG portable presenter](https://github.com/ZeroFGLabs/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable) over Vulkan for capture, synchronization, postprocessing, and presentation.
+Neuron+ is a frame generator for the NPU of Qualcomm phones (Hexagon, its HVX vector units). It takes two finished pictures of a game, works out what moved between
+them, and draws one to three pictures in between. The GPU, which the game needs, only hands over the pictures and shows them. It uses explicit rules, not a trained network.
 
-[Algorithm](docs/algorithm.md) · [Build for Android](BUILD.md) · [Results](RESULTS.md) · [Validate & troubleshoot](docs/validation.md) · [Presenter](bench/resident/present/link/APP.md) · [Inline timing](bench/resident/present/link/INLINE.md) · [Gameplay demos](examples/gameplay.md)
+**[Get Zero 06 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06)** · [How it works](docs/algorithm.md) · [Results](RESULTS.md) · [Build](BUILD.md) · [Gameplay demos](examples/gameplay.md)
 
-## DroidDeck Zero for Android
+## How it relates to ZeroFG and ZeroSR
 
-[**Download Zero 06 (no-root APK, rooted Lab 02 ZIP, and source)**](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) · [Phone test (no root)](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md) · [Lab 02 overlay (root)](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) · [Earlier results](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11)
+| Project | What it does | Relation |
+|---|---|---|
+| **Neuron+** (here) | Makes frames **between** real ones, on the NPU | |
+| [ZeroFG](https://github.com/ZeroFGLabs/ZeroFG) | Makes frames between real ones, on the GPU. Its engine is called ReallyZero | Neuron+ grew out of experiments that moved ZeroFG's motion search to the NPU. It is now an engine of its own: it finds the motion *and* draws the pictures. The standalone version still uses ZeroFG's [portable presenter](https://github.com/ZeroFGLabs/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable) to capture, synchronize and show |
+| [ZeroSR](https://github.com/daniel-h-0/ZeroSR) | Makes each **real** frame larger and steadier | Runs before Neuron+. They share the NPU, not their motion. Its networks are in its own repository. **The part that runs on a device is in this one**, in [`integration/droiddeck-dev/zerosr`](integration/droiddeck-dev/zerosr/README.md) |
 
-The private **Zero 06** pre-release ships both tester targets from the same signed runtime, for DroidDeck `0525a46`:
-- **No root:** `DroidDeck-Zero-06-arm64.apk` installs alongside DroidDeck with its own data (`com.droiddeck.launcher.zero`). With the game closed, open **Zero Lab → Checks**, run the individual NPU/GPU checks and **Test NPU SR + Neuron+**, and use **Copy test report** even if a check stops early.
-- **Rooted:** `Zero-Lab-02-0525a46.zip` installs as an overlay onto regular DroidDeck `0525a46`, keeping your existing library, sign-in, and settings.
+![Diagram. The game, the GPU and the NPU are three lanes. The jitter layer in the game shifts each frame. On the GPU the compositor upscales it with a network from the NPU, accumulates frames and sharpens the result. Neuron+ on the NPU makes the frames between two results.](integration/droiddeck-dev/zerosr/figures/overview.svg)
 
-New in Zero 06: ZeroSR keeps more detail and flickers less while the picture moves, most of all in slow and medium pans. Its temporal part is the recursive, jitter-aware accumulator that came with Zero 05. **[How ZeroSR adds up frames](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/TEMPORAL.md)** explains it with drawings and pictures: how the motion is found, when history is trusted, what it costs and where it still fails.
+## Two ways to use it
 
-See the [Zero 06 guide](integration/droiddeck-dev/README.md) and [Skyrim comparisons](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/suite/SKYRIM.md) for profiles and limits. The [Linux build](integration/droiddeck-dev/BUILDING.md#complete-android-candidate) makes both packages. [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), for DroidDeck `8283f43` and with the older temporal stage (TSR), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02 sources](integration/droiddeck/README.md) remain available for comparison.
+**DroidDeck Zero, for playing.** [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) is a private pre-release for DroidDeck `0525a46` with ZeroSR and Neuron+ in it:
 
-![Crops of a railing and of spruce needles at rest: the game's frame, spatial only, the accumulator and the true picture.](integration/droiddeck-dev/thor-npu/ideas/jitter_trial/figures/still.png)
+- `DroidDeck-Zero-06-arm64.apk` needs no root and installs beside DroidDeck with its own data. [Installation and checks](integration/droiddeck-dev/zerosr/app/phone/README.md)
+- `Zero-Lab-02-0525a46.zip` is an overlay for a rooted device and keeps your library, sign-in and settings. [Installer](integration/droiddeck-dev/zerosr/app/lab/README.md)
 
-*Rendered test scenes, camera at rest. In fast motion the accumulator is close to the spatial picture.*
+More: [release guide and known issues](integration/droiddeck-dev/README.md), [Skyrim comparisons](integration/droiddeck-dev/zerosr/measurements/SKYRIM.md), [earlier answers to testers](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11).
 
-## Standalone release candidate
+**The standalone engine, for other hosts.** [RC1](distribution/README.md) has a [Windows command line](distribution/windows.md) that turns a recorded sequence into ×2, ×3 or ×4,
+and an [Android kit](distribution/android.md) with a C client and workers for v73 and v81. They are private test kits, and the Android kits still need [integration testing](distribution/android.md#acceptance).
 
-[**RC1 packages and test instructions**](distribution/README.md) · [Windows CLI](distribution/windows.md) · [Android integration kit](distribution/android.md) · [Mode 71 results](docs/progress/scroll/README.md)
+## What is in this repository
 
-The Windows reference streams a complete sequence at ×2, ×3, or ×4. The Android source builds separate v73 and v81 kits with a C client and matching 720p and 1080p workers. Start with **mode 69** for general footage; **mode 71** improved seven scrolling levels but added severe misses in a broader recording sweep. See [validation](docs/validation.md) and the [Thor comparison](docs/validation.md#thor-standalone-comparison-20-december-2026). Both Android kits still need [integration testing](distribution/android.md#acceptance).
+| Folder | What it is |
+|---|---|
+| [`bench/resident/`](bench/resident) | **The engine.** The name is left from its first benchmarks. [`worker.cpp`](bench/resident/worker.cpp) runs on the NPU, [`adaptive/`](bench/resident/adaptive) holds the rules for motion and drawing, [`present/link/`](bench/resident/present/link/INLINE.md) the client that a host links |
+| [`rpc/`](rpc) | The thread pool and power settings on the NPU |
+| [`examples/`](examples/README.md) | Programs for a PC: one pair, whole clips, scores, a player |
+| [`distribution/`](distribution/README.md) | Builds the standalone packages |
+| [`integration/`](integration/README.md) | **ZeroSR and Neuron+ in DroidDeck.** Current source and the archived Zero 02 |
+| [`docs/`](docs/README.md) | Guides, and dated records of every mode |
+| [`third_party/`](third_party) | ZeroFG files the build needs, under their own licence |
 
-These are private test kits. The [source license](LICENSE.md) excludes release downloads.
+## Which mode
 
-## Recommended defaults (Pareto frontier)
-
-Mode numbers are cumulative experiment labels, not a strict quality ranking. Choose from the frontier below; use matching client and worker builds. The estimator requires no trained weights; ReallyZero is the GPU reference.
+A mode is a set of rules for finding motion and drawing with it. The numbers count experiments: most modes contain the ones before them, but a higher number is not always better. These are the ones worth choosing. [Older modes](docs/progress/README.md#modes-that-later-ones-contain) are in the records. Use a client and workers from the same build. ReallyZero is ZeroFG's GPU engine, used here as the reference.
 
 | Mode | Role | Use when | Key evidence / tradeoff |
 |---|---|---|---|
@@ -41,15 +52,17 @@ Mode numbers are cumulative experiment labels, not a strict quality ranking. Cho
 | **38** | General-quality baseline with Thor pair timings | Lightweight quality/timing comparisons | 2.613 vs ReallyZero 2.615 MAE across 135 recorded clips (2,700 withheld frames); 3.44–12.84 ms warm pair on Thor. |
 | **37** | `consumer.cpp` client default | Reproducing the standalone presenter baseline | +12.9% to +43.7% competing GPU throughput vs ReallyZero on Thor. |
 
+### What it accepts
+
 | Configuration | Details |
 | --- | --- |
 | Output cadence | ×2, ×3, and ×4 (one, two, or three intermediate images per source pair) |
 | Image sizes | 1280×720 and 1920×1080 (one compiled worker per height) |
-| Shared motion (ZeroSR) | 720p only, experimental; modes 64–70 share the 7,392-byte record. See [Thor producer measurements](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) and the [mode 70 replay with ZeroSR](integration/droiddeck-dev/BUILDING.md#shared-motion-bench). |
+| Shared motion (ZeroSR) | 720p only, experimental; modes 64–71 share the 7,392-byte record. See [Thor producer measurements](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) and the [mode 70 replay with ZeroSR](integration/droiddeck-dev/BUILDING.md#shared-motion-bench). |
 | Android boundary | Borrowed Vulkan device, separate FastRPC owner, and linear RGBA8 output buffers |
 | Hardware evidence | AYN Thor (Hexagon v73) with DD-Turnip 1.2.0, 1.4.2, and 1.5.0; DroidDeck tests also used 1.7.0. Other devices/drivers need qualification. |
 
-## Latest evidence (modes 70, 69, and 46)
+## Evidence
 
 - **Mode 70 at ×2:** [Interactive viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-70-substep/Neuron-Substep-70.html) · [OpenMW & F1 scores](docs/progress/substep/README.md) · [Algorithm](docs/algorithm.md#mode-70-midpoint-sampling) · [F1 cadence report](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/reference-v1/Neuron-F1.html) ([details](docs/progress/reference/README.md)).
 - **Mode 69 camera acceleration:** [Interactive viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-69-clock/Neuron-Clock-69.html) · [OpenMW results](docs/progress/clock/README.md) · [Source timestamps](bench/resident/present/link/INLINE.md#optional-source-timestamps).
@@ -62,7 +75,7 @@ Mode 68 · 23.9884 | Mode 69 · 11.2477 | Withheld frame
 
 - **Thor GPU contention (modes 46 and 37):** in matched runs with a competing 720p ReallyZero workload, mode 46 raised competing throughput by **12.7–46.4%** across six settings (`720p/1080p ×2–×4`); mode 37 raised it **12.9–43.7%**. See [RESULTS.md](RESULTS.md#gpu-contention).
 
-## Desktop examples
+## Try it on a PC
 
 The [gameplay player](examples/gameplay.md) compares modes side by side at ×2, ×3, and ×4 with split views and crops. For a dependency-free single-pair check (Linux/WSL, C++17):
 
@@ -75,25 +88,13 @@ build/pair 40 4 build/strokes
 
 Open `build/filtered/index.html` and `build/strokes/index.html` (use a fresh output directory per run). See the [example guide](examples/README.md) for using your own frame pair.
 
-## Frame processing and buffer ownership
+## How one pair becomes pictures
 
 1. **Vulkan** waits for the real inputs (captures A and B on a new sequence, then only C when reusing B).
 2. **Hexagon** estimates motion per pair and writes intermediate images (`¼, ½, ¾` at ×4) into shared linear RGBA8 buffers.
 3. **The presenter** polls completion, acquires images for sampling, and releases each slot after its last reader retires. The [polling patch](BUILD.md#presenter) is required.
 
-## Superseded mode lineage
-
-Intermediate modes are folded into modes **69** and **70**; their records remain for regression analysis and reproducibility:
-
-| Modes | What they added | Archive |
-|---|---|---|
-| 67–68 | Wide camera turn/roll recovery and early exit for stalled fits | [Turns viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-68-gallery/Neuron-Turns-68.html) · [details](docs/progress/turns/README.md) |
-| 65–66 | Low-overlap/overlay checks and seam blending between dual grids | [Mode 66](docs/progress/seams/README.md) · [patch viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) · [mode 65](docs/progress/README.md#mode-65-on-openmw) |
-| 63–64 | Wide rolling-turn searches and fractional strip sampling | [Mode 64 study](docs/progress/mode-64-study.md) · [mode 63 study](docs/progress/mode-63-study.md) |
-| 50–62 | Camera rotation, scrolling, parallax, repeating textures, steep/diagonal turns, roll, and cut checks | [Algorithm](docs/algorithm.md#mode-guide) · [results](RESULTS.md) |
-| 39–49 | Stationary strokes, two-surface/cut separation, stripe disambiguation, overlay protection | [Midpoint viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [details](docs/progress/changes/README.md) |
-
-## Contributing
+## Working on it
 
 | Task | Reference | Check |
 | --- | --- | --- |

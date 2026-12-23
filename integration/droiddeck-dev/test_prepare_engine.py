@@ -62,11 +62,14 @@ class EngineTest(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 prepare_motion.stage_motion(output, sr)
             self.assertFalse(output.exists())
-            (sr / "vulkan").mkdir(parents=True)
-            for name in ("motion_pair.h", "neuron_pair.h", "neuron_motion.cpp", "vulkan/verify.py"):
-                (sr / name).touch()
+            for folder in ("networks", "shared_motion", "vulkan"):
+                (sr / folder).mkdir(parents=True)
+            for name in ("motion_pair.h", "neuron_pair.h", "neuron_motion.cpp"):
+                (sr / "shared_motion" / name).touch()
             prepare_motion.stage_motion(output, sr)
-            self.assertTrue((output / "ideas/neural_upscale").samefile(sr))
+            lab = output / "ideas/neural_upscale"
+            self.assertTrue((lab / "direct15").samefile(sr / "networks"))
+            self.assertTrue((lab / "neuron_motion.cpp").samefile(sr / "shared_motion/neuron_motion.cpp"))
             with self.assertRaises(FileExistsError):
                 prepare_motion.stage_motion(output, sr)
             fg = output / "zerofg"

@@ -1,6 +1,6 @@
 # ZeroSR motion export at 720p
 
-[Neuron+](../../../../README.md) · [ZeroSR adapter](https://github.com/daniel-h-0/ZeroSR/blob/main/neuron_pair.h) · [Consumer tests](https://github.com/daniel-h-0/ZeroSR/tree/main/tools/diagnostics)
+[Neuron+](../../../../README.md) · [ZeroSR adapter](https://github.com/daniel-h-0/ZeroSR/blob/main/shared_motion/neuron_pair.h) · [Consumer tests](https://github.com/daniel-h-0/ZeroSR/tree/main/tools/diagnostics)
 
 Neuron+ can export motion once per real frame pair, before it draws any intermediate frames. ZeroSR uses the record to initialize its own search. The timing tests measure when the record becomes available inside the estimator. Live transfer to a second processor remains untested.
 
@@ -39,7 +39,7 @@ set -e
 out=$(mktemp -d)
 export ZEROSR="${ZEROSR:-../../../../../ZeroSR}"
 clang++-18 -std=c++17 -O3 -march=native -ffp-contract=on -pthread -Wall -Wextra -Werror \
-  -I"$ZEROSR" -I../../../.. profile.cpp -o "$out/profile"
+  -I"$ZEROSR/shared_motion" -I../../../.. profile.cpp -o "$out/profile"
 python3 -B -m unittest test_rolls test_turns
 ids=(0 1 2 3 8 10 14 18 24 32 45 54 69 74 85 95 97 107 112 119 122 126 130 131 132 154 160 180 202 208 211 242 245 258 260 272 290 321 333 349 353 364 370 381 390 395)
 for suite in grid random; do
@@ -140,7 +140,7 @@ about 39 MiB for a single reproduction.
 python3 -B test_turns.py
 export ZEROSR="${ZEROSR:-../../../../../ZeroSR}"
 clang++-18 -O3 -march=native -ffp-contract=on -std=c++17 -pthread \
-  -I../../../.. -I"$ZEROSR" profile.cpp -o profile
+  -I../../../.. -I"$ZEROSR/shared_motion" profile.cpp -o profile
 python3 -B turns.py ./profile turns.csv --modes 62 63 64
 python3 -B turns.py ./profile one.csv --modes 62 63 64 --case rolling 22 --save replay
 ```
@@ -265,7 +265,7 @@ fd8e829fd33125a622b637d66c1bd892b698ef7adb16cf19f8b56a574b5beb68  reverse/m65.bi
 
 ## Record format
 
-[ZSM1](https://github.com/daniel-h-0/ZeroSR/blob/main/motion_pair.h) uses 7,392 little-endian bytes per pair. Frame A is older. Frame B is current. Both are tightly packed 1280 × 720 RGBA8.
+[ZSM1](https://github.com/daniel-h-0/ZeroSR/blob/main/shared_motion/motion_pair.h) uses 7,392 little-endian bytes per pair. Frame A is older. Frame B is current. Both are tightly packed 1280 × 720 RGBA8.
 
 - The eight 32-bit header words give the magic, width, height, pair index, flags, two FNV-1a input checksums and a reserved zero. Each isolated fixture uses pair index 1.
 - The 40 × 23 grid starts at (16, 16) and advances by 32 input pixels. The partial last row is included.
