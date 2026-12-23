@@ -27,7 +27,7 @@ struct Session {
     uint8_t* history;
     uint8_t* band;
     bool scroll;
-    adaptive::Eighth* local;
+    bool leveled;
     int previous_source,calls,reloads,losses;
     bool reuse;
     bool pending;
@@ -122,8 +122,15 @@ int resident_cache(remote_handle64 h,int flags){
     if(!s || !s->ready || s->next || s->vtcm.ctx || flags<1 || (flags>7 && !banded) ||
        ((flags&4) && !(flags&1)) || (H>720 && (flags&1)))return AEE_EBADPARM;
     const int n=banded ? adaptive::Bands::storage : (flags&1 ? 2*bytes : 0);
-    const int total=n+(flags&2 ? 2*sizeof(adaptive::Eighth) : 0);
-    int rc=tf_vtcm_acquire(&s->vtcm,total,20000);
+    // Flag 2 used to place the eighth-size levels in local memory too.
+    // Only the coarse search reads them as vectors, and it is as fast
+    // from the cache. Every later search and the foreground detector
+    // read single bytes, which local memory serves without a cache:
+    // that alone cost 5 to 6 ms of a 1080p pair in a fast pan. Accept
+    // the flag for callers that still ask for it.
+    s->leveled=bool(flags&2);
+    if(!n)return 0;
+    int rc=tf_vtcm_acquire(&s->vtcm,n,20000);
     if(rc)return rc;
     auto* ptr=static_cast<uint8_t*>(s->vtcm.ptr);
     if(!ptr || (uintptr_t(ptr)&127))return AEE_EBADPARM;
@@ -131,7 +138,6 @@ int resident_cache(remote_handle64 h,int flags){
     if(banded)s->band=ptr;
     s->scroll=bool(flags&16);
     s->reuse=bool(flags&4);
-    if(flags&2)s->local=reinterpret_cast<adaptive::Eighth*>(ptr+n);
     return 0;
 }
 // Experimental retention policy. A power transition can discard local
@@ -192,7 +198,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
             s->reloads+=job.reload;
             s->losses+=job.reload && s->reuse;
         }
-        Work work{job,s->local?s->local:s->levels,count,s->local!=nullptr};
+        Work work{job,s->levels,count};
         work.plans=&s->plans;
         if((rc=tf_pool_run(&s->pool,dispatch<&Work::prepare_row>,&work,eh))) return rc;
         work.prepared();
@@ -296,7 +302,7 @@ int resident_timed(remote_handle64 h,int slot,int mode,unsigned int schedule,con
 int resident_leading(remote_handle64 h,int slot,int mode,unsigned int schedule,const int* indices,int ni,
                      int* stamps,int n){
     Session* s=get(h);
-    if(!s || !s->ready || !s->local || (H==720?!s->history:!s->band) || s->reuse ||
+    if(!s || !s->ready || !s->leveled || (H==720?!s->history:!s->band) || s->reuse ||
        mode<52 || !schedule || !indices || ni<4 || ni>5 || !Schedule::valid(schedule,ni-2))
         return AEE_EBADPARM;
     return generate(s,slot,mode,ni-2,indices,stamps,n,schedule,true);
@@ -308,7 +314,7 @@ int resident_clocked(remote_handle64 h,int slot,int mode,unsigned int schedule,u
     Session* s=get(h);
     if(!s || mode<Schedule::clock_mode || !elapsed_ns || !schedule || !indices ||
        ni<3 || ni>5 || !Schedule::valid(schedule,ni-2) || unsigned(leading)>1 ||
-       (leading && (ni<4 || !s->local || (H==720?!s->history:!s->band) || s->reuse)))
+       (leading && (ni<4 || !s->leveled || (H==720?!s->history:!s->band) || s->reuse)))
         return AEE_EBADPARM;
     return generate(s,slot,mode,ni-2,indices,stamps,n,schedule,leading!=0,elapsed_ns);
 }

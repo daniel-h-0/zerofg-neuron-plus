@@ -245,6 +245,28 @@ python check_results.py
 
 Supply 33 consecutive tightly packed raw RGBA8 pictures per stream, 121,651,200 bytes each stream. The simulator takes the first five, uses 0→2→4 as inputs, and checks two consecutive pairs. It compares a scalar x86 build with fused HVX for each luma grid pair, coarse and refined fields, and all six output hashes. Use separate build and scratch directories. No device is required for these checks.
 
+### Fast camera turns
+
+Once the worker recognizes a camera turn, it does work that a slow pan never needs: fit a camera, look for a weapon or
+hand that stays with the screen, and draw every tile through the camera's projection. Until 23 December 2026 that took
+18 to 29 ms a pair at 1080p in Skyrim on the Thor, against 4.5 to 7.5 ms for a slow pan. Now it takes 7.5 to 12 ms. Tracing each task on the device showed
+where the time went.
+
+| Cause | Change | Where |
+|---|---|---|
+| The foreground detector read the eighth-size images one byte at a time from VTCM, which the scalar units reach without a cache | The images stay in cached memory, and the detector works on whole vectors | [worker.cpp](../../../../../bench/resident/worker.cpp), [foreground.h](adaptive/foreground.h) |
+| Parts of the detector ran on one thread | They run on all four | [foreground.h](adaptive/foreground.h) |
+| Every strip evaluated the camera's projection again for each corner and output | A drawing task evaluates it at tile corners and edge centers and interpolates; the result is within 1/16 pixel of the exact one | `Project::Mesh` in [project.h](../../../../../bench/resident/adaptive/project.h) |
+| Every sample was looked up in the foreground mask | One lookup clears a whole strip | `Project::clear` |
+| Strips that cross the picture's edge fell back to single pixels | They have a vector path | `Project::fringe` |
+| A camera fit measures another sparse grid at each step, so its last steps wander about the answer by up to a pixel and never got small enough to stop | A fit ends when its last four steps lead less than half as far as they are long, and takes their mean | [settled.h](adaptive/settled.h) |
+| Fits that had no chance ran all their steps | A new fit stops at step 6 or 9 if it can no longer reach the residual it needs | `Bank::fit` in [bank.h](../../../../../bench/resident/adaptive/bank.h) |
+
+The scalar code is the reference and the vector code equals it byte for byte. The first five changes do not alter a
+decision; the interpolated displacements move some samples by 1/16 pixel. The two about fits change which of several equally good cameras is
+chosen. `check_mesh.cpp` compares the interpolation and the lookup with what they replace. The measured times are in
+[What each stage costs](../../../zerosr/measurements/COST.md#fast-camera-turns).
+
 ## Android presenter callbacks
 
 The [portable kit experiment](../../../../../bench/resident/present/kit.hpp) accepts the public per-frame generation, poll, release and shutdown callbacks. It borrows the host's Device B, converts packed 10-bit or copies 8-bit sources, and publishes sampled linear views from a bounded pool. Enable the build explicitly. A host change is required before using this adapter.
@@ -270,7 +292,7 @@ Set `RESIDENT_VTCM` for the lifetime of a standalone replay. Leave it unset to k
 | Value | Local memory policy |
 |---|---|
 | 1 | Place both reals in vector tightly coupled memory (VTCM) during each call. Refill the previous real on every pair. |
-| 2 | Place only the two eighth-size images in VTCM. Regenerate both from the retained external quarter-size images. |
+| 2 | Neither real is placed. Until 23 December 2026 this put the two eighth-size images in VTCM; see [Fast camera turns](#fast-camera-turns). The worker still accepts the flag and the clocked calls still require it, but the levels now stay in cached memory. |
 | 3 | Combine 1 and 2. No dependence on VTCM surviving between calls. |
 | 5, 7 | Experimental reuse variants of 1 and 3. Sample the previous real against its pinned original every 64 KiB and at the end. On a failed check restore the entire prior image from that same original. |
 
@@ -280,7 +302,7 @@ For an untimed diagnostic set `RESIDENT_PLANES=1 RESIDENT_INSPECT=1` with raw fr
 
 ### Higher resolutions
 
-Build the Android client and the DSP module together. The IDL now has a geometry check, and the host must see the expected width, height and row pitch before it registers any frame buffers. The default build uses 1280×720. Set `RESIDENT_HEIGHT=1080` on `build.sh` and `adaptive/simulate.sh` for 1920×1080. Supply 33 successive opaque RGBA frames of that size to the Android harness. Only modes 10 and up support the wider frame. Use `RESIDENT_PLANES=1` and `RESIDENT_VTCM=2` to keep just the two small matching images in local memory.
+Build the Android client and the DSP module together. The IDL now has a geometry check, and the host must see the expected width, height and row pitch before it registers any frame buffers. The default build uses 1280×720. Set `RESIDENT_HEIGHT=1080` on `build.sh` and `adaptive/simulate.sh` for 1920×1080. Supply 33 successive opaque RGBA frames of that size to the Android harness. Only modes 10 and up support the wider frame. Use `RESIDENT_PLANES=1` and `RESIDENT_VTCM=2` for the two small matching images alone.
 
 For modes 24 and up, `RESIDENT_VTCM=10` copies a complete band of both source images at a time. With `18`, the overlapping rows move inside local memory and only the incoming rows need another read. Neither retains full-resolution data across calls. Band boundaries leave room for the maximum motion, the secondary visibility check, the vote radius and any edge smoothing. The DSP refines, votes and writes each row once. A subsequent scene cut replaces all speculative outputs before publishing them. The banded timing includes copying and shifting in the refinement column.
 

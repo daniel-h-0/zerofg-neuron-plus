@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="732" viewBox="0 0 1080 732" role="img" aria-labelledby="title desc">
+  <title id="title">Neuron+ in camera turns</title>
+  <desc id="desc">Milliseconds a pair, median and longest. Slow pan: before 6.8 and 7.5, now 7.0 and 7.9; Medium pan: before 14.5 and 17.8, now 7.1 and 7.7; Fast pan: before 20.7 and 23.1, now 9.2 and 11.2; Fastest pan: before 24.1 and 28.9, now 11.9 and 16.1; Flick: before 22.6 and 29.1, now 10.7 and 16.7; Diagonal: before 20.8 and 22.4, now 9.0 and 10.6; Looking up: before 21.2 and 21.9, now 11.3 and 12.0; Walk and turn: before 21.2 and 22.2, now 11.3 and 11.9.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#bdd0e5"/></marker></defs>
+  <rect width="1080" height="732" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">What one pair costs Neuron+ when the camera turns</text>
+    <text x="42" y="94" font-size="20" fill="#bdd0e5">AYN Thor, NPU, 1920 × 1080, one generated picture. Milliseconds: bar = median, line = longest pair.</text>
+    <rect x="42" y="116" width="16" height="16" rx="3" fill="#d95926"/>
+    <text x="66" y="131" font-size="18" fill="#f2f7ff">Zero 08</text>
+    <rect x="172" y="116" width="16" height="16" rx="3" fill="#3987e5"/>
+    <text x="196" y="131" font-size="18" fill="#f2f7ff">Zero 09</text>
+    <path d="M232 156V656" stroke="#405673" stroke-width="1.5" fill="none"/>
+    <text x="232" y="678" font-size="15" fill="#bdd0e5" text-anchor="middle">0</text>
+    <path d="M488 156V656" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="488" y="678" font-size="15" fill="#bdd0e5" text-anchor="middle">10</text>
+    <path d="M744 156V656" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="744" y="678" font-size="15" fill="#bdd0e5" text-anchor="middle">20</text>
+    <path d="M1000 156V656" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="1000" y="678" font-size="15" fill="#bdd0e5" text-anchor="middle">30</text>
+    <text x="42" y="185" font-size="19" fill="#f2f7ff" font-weight="bold">Slow pan</text>
+    <text x="42" y="205" font-size="15" fill="#bdd0e5">40 % stick</text>
+    <path d="M232 166h170.1a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-170.1z" fill="#d95926"/>
+    <path d="M408.1 176H424.0M424.0 170v12" stroke="#d95926" stroke-width="2" fill="none"/>
+    <text x="433" y="182" font-size="16" fill="#bdd0e5">6.8</text>
+    <path d="M232 189h175.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-175.2z" fill="#3987e5"/>
+    <path d="M413.2 199H434.2M434.2 193v12" stroke="#3987e5" stroke-width="2" fill="none"/>
+    <text x="443.24" y="205" font-size="16" fill="#f2f7ff">7.0</text>
+    <text x="42" y="247" font-size="19" fill="#f2f7ff" font-weight="bold">Medium pan</text>
+    <text x="42" y="267" font-size="15" fill="#bdd0e5">55 % stick</text>
+    <path d="M232 228h367.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-367.2z" fill="#d95926"/>
+    <path d="M605.2 238H687.7M687.7 232v12" stroke="#d95926" stroke-width="2" fill="none"/>
+    <text x="696.68" y="244" font-size="16" fill="#bdd0e5">14.5</text>
+    <path d="M232 251h177.8a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-177.8z" fill="#3987e5"/>
+    <path d="M415.8 261H429.1M429.1 255v12" stroke="#3987e5" stroke-width="2" fill="none"/>
+    <text x="438.12" y="267" font-size="16" fill="#f2f7ff">7.1</text>
+    <text x="42" y="309" font-size="19" fill="#f2f7ff" font-weight="bold">Fast pan</text>
+    <text x="42" y="329" font-size="15" fill="#bdd0e5">85 % stick</text>
+    <path d="M232 290h525.9a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-525.9z" fill="#d95926"/>
+    <path d="M763.9 300H823.4M823.4 294v12" stroke="#d95926" stroke-width="2" fill="none"/>
+    <text x="832.36" y="306" font-size="16" fill="#bdd0e5">20.7</text>
+    <path d="M232 313h231.5a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-231.5z" fill="#3987e5"/>
+    <path d="M469.5 323H518.7M518.7 317v12" stroke="#3987e5" stroke-width="2" fill="none"/>
+    <text x="527.72" y="329" font-size="16" fill="#f2f7ff">9.2</text>
+    <text x="42" y="371" font-size="19" fill="#f2f7ff" font-weight="bold">Fastest pan</text>
+    <text x="42" y="391" font-size="15" fill="#bdd0e5">full stick</text>
+    <path d="M232 352h613.0a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-613.0z" fill="#d95926"/>
+    <path d="M851.0 362H971.8M971.8 356v12" stroke="#d95926" stroke-width="2" fill="none"/>
+    <text x="980.84" y="368" font-size="16" fill="#bdd0e5">24.1</text>
+    <path d="M232 375h300.6a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-300.6z" fill="#3987e5"/>
+    <path d="M538.6 385H644.2M644.2 379v12" stroke="#3987e5" stroke-width="2" fill="none"/>
+    <text x="653.16" y="391" font-size="16" fill="#f2f7ff">11.9</text>
+    <text x="42" y="433" font-size="19" fill="#f2f7ff" font-weight="bold">Flick</text>
+    <text x="42" y="453" font-size="15" fill="#bdd0e5">from rest to full</text>
+    <path d="M232 414h574.6a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-574.6z" fill="#d95926"/>
+    <path d="M812.6 424H977.0M977.0 418v12" stroke="#d95926" stroke-width="2" fill="none"/>
+    <text x="985.96" y="430" font-size="16" fill="#bdd0e5">22.6</text>
+    <path d="M232 437h269.9a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-269.9z" fill="#3987e5"/>
+    <path d="M507.9 447H659.5M659.5 441v12" stroke="#3987e5" stroke-width="2" fill="none"/>
+    <text x="668.52" y="453" font-size="16" fill="#f2f7ff">10.7</text>
+    <text x="42" y="495" font-size="19" fill="#f2f7ff" font-weight="bold">Diagonal</text>
+    <text x="42" y="515" font-size="15" fill="#bdd0e5">both axes</text>
+    <path d="M232 476h528.5a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-528.5z" fill="#d95926"/>
+    <path d="M766.5 486H805.4M805.4 480v12" stroke="#d95926" stroke-width="2" fill="none"/>
+    <text x="814.44" y="492" font-size="16" fill="#bdd0e5">20.8</text>
+    <path d="M232 499h226.4a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-226.4z" fill="#3987e5"/>
+    <path d="M464.4 509H503.4M503.4 503v12" stroke="#3987e5" stroke-width="2" fill="none"/>
+    <text x="512.36" y="515" font-size="16" fill="#f2f7ff">9.0</text>
+    <text x="42" y="557" font-size="19" fill="#f2f7ff" font-weight="bold">Looking up</text>
+    <text x="42" y="577" font-size="15" fill="#bdd0e5"></text>
+    <path d="M232 538h538.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-538.7z" fill="#d95926"/>
+    <path d="M776.7 548H792.6M792.6 542v12" stroke="#d95926" stroke-width="2" fill="none"/>
+    <text x="801.64" y="554" font-size="16" fill="#bdd0e5">21.2</text>
+    <path d="M232 561h285.3a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-285.3z" fill="#3987e5"/>
+    <path d="M523.3 571H539.2M539.2 565v12" stroke="#3987e5" stroke-width="2" fill="none"/>
+    <text x="548.2" y="577" font-size="16" fill="#f2f7ff">11.3</text>
+    <text x="42" y="619" font-size="19" fill="#f2f7ff" font-weight="bold">Walk and turn</text>
+    <text x="42" y="639" font-size="15" fill="#bdd0e5"></text>
+    <path d="M232 600h538.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-538.7z" fill="#d95926"/>
+    <path d="M776.7 610H800.3M800.3 604v12" stroke="#d95926" stroke-width="2" fill="none"/>
+    <text x="809.32" y="616" font-size="16" fill="#bdd0e5">21.2</text>
+    <path d="M232 623h285.3a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-285.3z" fill="#3987e5"/>
+    <path d="M523.3 633H536.6M536.6 627v12" stroke="#3987e5" stroke-width="2" fill="none"/>
+    <text x="545.64" y="639" font-size="16" fill="#f2f7ff">11.3</text>
+    <path d="M872 150V656" stroke="#f2f7ff" stroke-width="1.5" fill="none" stroke-dasharray="5 5"/>
+    <text x="872" y="144" font-size="15" fill="#f2f7ff" text-anchor="middle">one frame at 40 fps</text>
+    <text x="42" y="710" font-size="16" fill="#bdd0e5">Recordings of Skyrim, replayed without the game. In the game, a full-stick pan went from 22.6 to 12.3 ms on average.</text>
+  </g>
+</svg>

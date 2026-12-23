@@ -266,15 +266,38 @@ struct Bank {
         }
     }
     enum class Refine { Normal, Existing, Extreme };
+    // The error, as a part of the difference between the frames, that
+    // a new proposal has to end below. The second is for a narrow lens
+    // whose turn leaves only a part of the image to compare.
+    static constexpr float limit=.30f,narrow=.36f;
+    // A valid camera is only replaced by a clearly better one.
+    static constexpr float margin=.07f;
+    static float goal(const View& target){
+        float v=target.valid?target.ratio-margin:narrow;
+        return v<narrow?v:narrow;
+    }
     template<class Run>
     int fit(const Job& j,Run run,View& result,const Eighth* levels,int start=0,bool ring=false,
-            bool dense=false,Stencil* edges=nullptr,Refine refine=Refine::Normal){
+            bool dense=false,Stencil* edges=nullptr,Refine refine=Refine::Normal,float goal=1){
         Fit t{j,*this,levels};t.ring=ring;t.final=dense;
         float residual=0,short_loss=0;
         int reference=0,count=0,short_base=0;
         // Keep the original dynamic bound through mode 62.
-        int limit=refine==Refine::Extreme?30:dense?22:ring?28:k>4?36:25;
-        for(int i=start;i<(j.mode>=63?limit:k>4?36:25);i++){
+        int last=refine==Refine::Extreme?30:dense?22:ring?28:k>4?36:25;
+        // A fresh proposal first widens its disc and tightens its
+        // weights. Track the steps after that. The last part of an
+        // extreme fit shrinks its steps by itself.
+        Settled<4> track;
+        bool level=k>2;
+        const int settle=ring?early+8:start>=9?start-1:early+3;
+        auto place=[&](){
+            // The same unknowns as the solver, in pixels at the edge.
+            float v[4]={x,y,r,k*(W/4)};
+            if(level){v[0]=x*k;v[1]=y*k;v[3]=W/(4*k);}
+            return track.add(v);
+        };
+        if(settle<start)place();
+        for(int i=start;i<(j.mode>=63?last:k>4?36:25);i++){
             // Wait until the weak proposals have failed their early
             // checks. A later fit of this pair can reuse the same table.
             if(edges && (edges->ready || i>early)){
@@ -298,6 +321,10 @@ struct Bank {
             if(!start && i>=4 && i<=6){
                 residual+=e.residual;reference+=e.reference;count+=e.count;
                 if(i==6 && residual>0.72f*reference+count)return 0;
+                // Most proposals that fail do so against a goal which
+                // was out of sight here already. The last twenty
+                // steps are a good part of the cost of a fast turn.
+                if(i==6 && residual>goal*reference+count)return 0;
                 if(i==6){residual=0;reference=count=0;}
             }
             // Reject a poor fresh hypothesis on three finer grids.
@@ -305,7 +332,7 @@ struct Bank {
             // patch on a very wide turn cannot overrule the full fit.
             if(!start && j.mode>=64 && i>=7 && i<10){
                 residual+=e.residual;reference+=e.reference;count+=e.count;
-                if(i==9 && count>=256 && residual>.60f*reference+.75f*count)return 0;
+                if(i==9 && count>=256 && residual>(goal<.60f?goal:.60f)*reference+.75f*count)return 0;
             }
             float d[4];
             if(!e.solve(d))return 0;
@@ -344,8 +371,18 @@ struct Bank {
                mag(y)>(shallow?.73f:.69f)*H)return 0;
             // A short focal estimate may still be moving toward a
             // narrow lens at the last regular iteration.
-            if(ring && i==27 && k<2 && norm>4)limit=36;
+            if(ring && i==27 && k<2 && norm>4)last=36;
             if(!dense && i>=early+3 && norm<(k>45?.025f:.16f))break;
+            if(j.mode<63 || refine==Refine::Extreme || i<settle)continue;
+            if(level!=(k>2)){level=k>2;track.reset();}
+            if(place()){
+                float v[4];
+                track.mean(v);
+                x=v[0];y=v[1];r=v[2];
+                if(level){k=W/(4*v[3]);x=v[0]/k;y=v[1]/k;}
+                else k=v[3]*(4.f/W);
+                break;
+            }
         }
         // With a short focal length the center can move only a few
         // pixels while the outer image still moves by tens of pixels.
@@ -363,9 +400,9 @@ struct Bank {
             result.valid=accept&&result.continuity;
             return 0;
         }
-        result.valid=accept&&result.continuity&&result.ratio<.30f&&result.relative<.50f;
+        result.valid=accept&&result.continuity&&result.ratio<Bank::limit&&result.relative<.50f;
         if(j.mode>=65 && accept && k<.55f && !result.valid && mag(x)+mag(y)>W*.08f &&
-           result.ratio<.36f && result.relative<.58f && supported(b)){
+           result.ratio<narrow && result.relative<.58f && supported(b)){
             View::Batch extra{j,m};
             extra.shifted=true;extra.u=m.p[0];extra.v=m.p[1];extra.fixed=t.fixed;
             if((rc=run(View::Batch::validate,&extra,jobs)))return rc;
@@ -764,7 +801,7 @@ struct Bank {
         }
     };
     static void consider(View& target,const View& out){
-        if(out.valid && (!target.valid || (out.ratio+.07f<target.ratio && out.relative<target.relative)))target=out;
+        if(out.valid && (!target.valid || (out.ratio+margin<target.ratio && out.relative<target.relative)))target=out;
     }
     template<class Run>
     static int third(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr){
@@ -777,7 +814,7 @@ struct Bank {
         for(auto p:w.best)if(p.cost<choice.cost)choice=p;
         Bank model{8.f*best.x,8.f*best.y,choice.r,choice.k};
         View out;
-        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges)))return rc;
+        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges,Refine::Normal,goal(target))))return rc;
         consider(target,out);
         return 0;
     }
@@ -797,7 +834,7 @@ struct Bank {
         for(auto p:w.tests)if(p.cost<trial.cost)trial=p;
         Bank model{trial.x,trial.y,trial.r,trial.k};
         View out;
-        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges)))return rc;
+        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges,Refine::Normal,goal(target))))return rc;
         if(out.valid)consider(target,out);
         else return third(turn,j,target,run,edges);
         return 0;
@@ -818,7 +855,7 @@ struct Bank {
         for(auto v:g.result)if(v.cost<p.cost)p=v;
         Bank model{turn.model.p[0],turn.model.p[1],p.r,p.k};
         View out;
-        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges)))return rc;
+        if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges,Refine::Normal,goal(target))))return rc;
         if(out.valid)consider(target,out);
         else return second(turn,j,target,run,edges);
         return 0;

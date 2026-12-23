@@ -3,6 +3,7 @@
 // Constant scrolling, roll and uniform zoom are nested within the model.
 // No focal length, depth, pose or motion data from the game are required.
 #pragma once
+#include "settled.h"
 #include "warp.h"
 namespace zr::adaptive {
 struct View {
@@ -945,6 +946,7 @@ struct View {
         // Three passes above reweight the coarse vectors. Refine
         // from independent luma samples and stop at convergence.
         int loops=wide?(probe?6:8):10;
+        Settled<8> track;
         for(int k=0;k<loops;k++){
             if(probe && k==2){
                 if((rc=run(Batch::spread,&b,jobs)))return rc;
@@ -968,6 +970,8 @@ struct View {
                model.classify())loops=k+1+4;
             if(model.shape)model.calibrate();
             if(k==0 && !wide && (model.variation()<1.20f || !credible(j,model)))return 0;
+            // The weights keep their final scale from the fourth step.
+            if(k>=2 && track.add(model.p)){track.mean(model.p);break;}
         }
         if(model.variation()<=1.5f)return 0;
         // Quantize the fitted coefficients once, before validation.
@@ -1167,6 +1171,7 @@ struct View {
         if(model.shape==Model::Depth){
             p[6]*=scale;p[7]*=scale;
         }
+        Settled<8> track;
         for(int k=0;k<16;k++){
             b.k=k;
             // Let the fit near the center settle before testing the edges.
@@ -1218,6 +1223,8 @@ struct View {
             if(!model.legal(true,true))return 0;
             if(k>=5 && m<.13f)break;
             if(k>=9 && m<.5f)break;
+            // The pull toward one focal length ends at the tenth step.
+            if(k>=9 && track.add(p)){track.mean(p);break;}
         }
         for(auto& v:model.p)v=nearest(v*128.f)*(1.f/128);
         b.u=p[0];b.v=p[1];

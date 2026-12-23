@@ -1,8 +1,8 @@
 # Compare two gameplay settings
 
 Start with the [phone checks](phone/README.md) or the
-[Lab installer guide](lab/README.md). Use the private Zero 08
-pre-release. Zero 07 has the same image on an older DroidDeck. Zero 06 jitters fewer games. Zero 05 also keeps less detail
+[Lab installer guide](lab/README.md). Use the Zero 09 test
+pre-release. Zero 08 has the same image, but Neuron+ falls behind in fast camera turns. Zero 07 has the same image on an older DroidDeck. Zero 06 jitters fewer games. Zero 05 also keeps less detail
 in motion. Zero 04 and Zero 03 predate the temporal accumulator, so report which version and ID your build shows. Run a game you already know performs
 consistently. Choose a GPU profile if the NPU is unavailable.
 
