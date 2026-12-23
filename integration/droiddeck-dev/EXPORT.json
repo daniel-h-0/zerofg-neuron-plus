@@ -8,7 +8,7 @@
     "droiddeck/compare_lib.py": "207458a4a35a8e347b652e7f51db3c7400f2ef221a749cfd6baa28b9d42e81af",
     "engine-since-zero-02.patch": "91b3263221c77509483398eb7e1afdf254b1a96456f2724021d5732045893d3c",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
-    "zerofg/bench/resident/README.md": "ea9cd888caa650525dfabd0a6a82d50ae69f0901dce1d37d4d72e91115302146",
+    "zerofg/bench/resident/README.md": "cd5a23e2ea478e844573936758174290a9198aff9b6b3f82c9ca402034f45047",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "0079f353ce47a3df147ea8a8df6288476135be47f28016d5cba5ee7f3fde2277",
     "zerofg/bench/resident/adaptive/foreground.h": "b7fd7c45bf098849a24445d3e89db18b9382907efa6b3ee94ac891c8be55cb4d",
     "zerofg/bench/resident/adaptive/joined/README.md": "6c0b37989fe7cf14d70f3781c09a7ad3ad651b17f80af9d301c0b019453c512c",
@@ -31,7 +31,7 @@
     "zerofg/bench/resident/adaptive/joined/protect/study.py": "a3ffa5e2cfb10bf58ed103144c0705ab8d1ef069e2f96eedd73bb3ed1c9938e7",
     "zerofg/bench/resident/adaptive/joined/protect/verify.cpp": "6cbfa5825e7ddaf77a80edc0e73248b9700ec05f078b6b2808baaff6f48efc34",
     "zerofg/bench/resident/adaptive/joined/protect/verify.py": "51617cc98dd593e8f46aeab1097cfe8b3ee033496895644c377c2b7a5907ae60",
-    "zerofg/bench/resident/adaptive/joined/protect/weak/README.md": "8b04fe03907b0e8981db5e95ca1d2470d94a20ed62a825e480cf65522c64f231",
+    "zerofg/bench/resident/adaptive/joined/protect/weak/README.md": "a8e7e9c6f8fe744c5b7768a14a4eea0637e5566aeb370827c0befd6e51c9c48d",
     "zerofg/bench/resident/adaptive/joined/protect/weak/check.py": "df003b11ae3d268d61ce2b72742a8bc4b24cad94c2ac5380c3f232fa33949966",
     "zerofg/bench/resident/adaptive/joined/protect/weak/measure.py": "9c1558e975e6fe7477d1ac0849d532a5364bc1be0bc758b37d039ad3d386ddd3",
     "zerofg/bench/resident/adaptive/joined/protect/weak/probe.cpp": "6664ecb9cde358e3a0e1b59552773d8fc7218ef6010e1d056a44eb443362ee1a",
@@ -587,7 +587,7 @@
       "base": "src/df/df_context.cc at c9c8f14 of the public repository, blob a916200c71972c161c01ed96c5284b1f1bd65de8"
     },
     "zerofg/bench/resident/README.md": {
-      "sha256": "ea9cd888caa650525dfabd0a6a82d50ae69f0901dce1d37d4d72e91115302146",
+      "sha256": "cd5a23e2ea478e844573936758174290a9198aff9b6b3f82c9ca402034f45047",
       "source": "Mode 70 workbench guide with links adapted for the staged engine and standalone repository."
     },
     "zerofg/bench/resident/adaptive/joined/README.md": {
@@ -599,7 +599,7 @@
       "source": "Mode 70 workbench guide with links adapted for the staged engine and standalone repository."
     },
     "zerofg/bench/resident/adaptive/joined/protect/weak/README.md": {
-      "sha256": "8b04fe03907b0e8981db5e95ca1d2470d94a20ed62a825e480cf65522c64f231",
+      "sha256": "a8e7e9c6f8fe744c5b7768a14a4eea0637e5566aeb370827c0befd6e51c9c48d",
       "source": "Mode 70 workbench guide with links adapted for the staged engine and standalone repository."
     }
   },
