@@ -91,7 +91,7 @@ internal object ZeroSummary {
     }
 
     const val WAITING = "Waiting for layer activity. A game already running without the layer needs a restart."
-    private const val SKIPPED = "The picture did not follow the jitter. Jitter paused."
+    private const val SKIPPED = "The picture did not follow the jitter. Jitter paused. If the game has its own TAA, try turning it off."
 
     /** The layer's reason for not jittering, by its number (jitter_trial_layer.c, JT_WHY_*). */
     private fun layerReason(code: Int): String? = when (code) {

@@ -1,13 +1,15 @@
 // Host checks for jitter_verify.h: the probe arithmetic against the hook's
 // former code, and the lock gate on synthetic pictures with known jitter.
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 #include <vector>
 #include "../compositor/jitter_verify.h"
 
-static int checks;
+static std::atomic<int> checks;
 #define CHECK(c) do { ++checks; if (!(c)) { std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #c); std::exit(1); } } while (0)
 
 static const int W = JSR_PROBE_W, H = JSR_PROBE_H, N = JSR_PROBE_N;
@@ -116,7 +118,7 @@ static void legacy_frame(legacy &g, uint32_t draws, uint64_t fidx, float jx, flo
 
 // ---------------------------------------------------------------------------
 // Synthetic pictures. Content is drawn at x - gain * j, so it moves by +gain * j.
-static uint32_t rng_state = 12345u;
+static thread_local uint32_t rng_state = 12345u;
 static double noise() { // uniform in [-0.5, 0.5)
     rng_state = rng_state * 1664525u + 1013904223u;
     return (double)(rng_state >> 8) / 16777216.0 - 0.5;
@@ -176,8 +178,8 @@ static double picture_value(const Scene &s, uint64_t frame, float jx, float jy, 
 // itself: every pixel is the same double as without the store.
 static const double *still_picture(const Scene &s, uint64_t frame, float jx, float jy) {
     struct Entry { int kind = -1; double gain = 0, hud = 0; float jx = 0, jy = 0; std::vector<double> v; };
-    static Entry store[16];
-    static int next = 0;
+    static thread_local Entry store[16];
+    static thread_local int next = 0;
     if (s.kind != TEXTURED || s.pan != 0.0 || s.sky != 0.0) return nullptr;
     for (Entry &e : store) {
         if (e.kind == s.kind && e.gain == s.gain && e.hud == s.hud && e.jx == jx && e.jy == jy) return e.v.data();
@@ -220,7 +222,7 @@ struct Sim {
     jsr_verify *v = nullptr;
     int guard = 1, detect = 1, try_flip = 1;
     uint64_t time = 1000000000ull;
-    int events[JSR_EVENT_PHASE + 1] = {};
+    int events[JSR_EVENTS] = {};
     bool phase = false;
     int flip_frame = -1;
     int told = 0, pushes = 0, locked_frames = 0, admitted_frames = 0, first_lock = -1, refuted = 0, locked_refuted = 0;
@@ -294,7 +296,7 @@ struct Sim {
     }
 };
 
-static jsr_verify state_a, state_b;
+static thread_local jsr_verify state_a, state_b; // each part of the test runs in its own thread
 
 static void run(Sim &sim, uint64_t from, int n, const Scene &scene, uint32_t draws) {
     for (int k = 0; k < n; k++) sim.frame(from + (uint64_t)k, scene, draws);
@@ -465,12 +467,12 @@ static void test_direction_window() {
     }
 }
 
-static void test_direction() {
+static void test_direction_inverted(int pattern) {
     // (n1) The picture moves opposite to the labels vertically (slot t66, Gloomwood). One
     // FLIP at the fourth window, then the check passes against the inverted labels and the
     // lock holds: at every guard level, with and without the skip, both patterns, and with
     // the weaker responses and coarser grain of a real picture.
-    for (int pattern : {1, 5}) {
+    {
         for (int guard : {0, 1, 2}) {
             for (int detect : {0, 1}) {
                 if (!guard && !detect) continue; // the hook runs no probe then
@@ -490,6 +492,9 @@ static void test_direction() {
             }
         }
     }
+}
+
+static void test_direction_off() {
     // (n2) The try switched off: with the skip on the same picture ends in AUTO-SKIP, as on
     // the Thor (slot t65); with the skip off it is never verified.
     {
@@ -505,11 +510,14 @@ static void test_direction() {
         CHECK(dead.events[JSR_EVENT_PASS] == 0 && dead.events[JSR_EVENT_SKIP] == 0);
         CHECK(dead.v->verdict == JSR_VERIFY_NONE && dead.v->lo_verdict == JSR_VERIFY_NONE);
     }
+}
+
+static std::atomic<int> streams, flips;
+static void test_direction_arranged(int lead, int exch) {
     // (n3) Must not flip, RGSS4: every other arrangement of lead, exchange and signs, at
     // four responses and three grains, 160 frames each. Right labels are in the list.
-    int streams = 0, flips = 0;
-    for (int lead = 0; lead < 4; lead++) {
-        for (int exch : {0, 1}) {
+    {
+        {
             for (int hinv : {0, 1}) {
                 for (int vinv : {0, 1}) {
                     if (!lead && !exch && !hinv && vinv) continue; // the one that must flip
@@ -525,12 +533,13 @@ static void test_direction() {
             }
         }
     }
-    std::printf("direction try, must not flip: %d streams, %d flipped\n", streams, flips);
-    CHECK(streams == 31 * 12 && flips == 0);
+}
+
+static void test_direction_right(int guard) {
     // (n4) Must not flip: right labels from full response down to none, a picture that is
     // partly static art, a slow pan, a blink in step with the cycle, flat and near-flat
     // pictures, and one credited draw. None of the earlier verdicts changes either.
-    for (int guard : {0, 1, 2}) {
+    {
         for (uint32_t draws : {1u, 300u}) {
             for (const Scene &scene : {Scene{}, Scene{TEXTURED, 0.65, 0, 0.8, 0}, Scene{TEXTURED, 0.33, 0, 0.8, 0},
                                        Scene{TEXTURED, 0.2, 0, 0.8, 0}, Scene{TEXTURED, 0.05, 0, 0.8, 0},
@@ -549,6 +558,9 @@ static void test_direction() {
             }
         }
     }
+}
+
+static void test_direction_rules() {
     // (n5) The label follows the picture until a window at >= 50 draws passes. Inverted below
     // 50 draws (a PASS there), then the picture at >= 50 draws turns the other way: a second
     // flip, which also withdraws the PASS from below 50, and the check passes as labelled.
@@ -764,7 +776,66 @@ static void test_glyphs_over_cloud() {
     CHECK(sim.v->verdict == JSR_VERIFY_PASS);
 }
 
-int main() {
+// The wide pass rules of the layer. A picture that follows twice as far as labelled was moved
+// twice; that sends the layer back to the classic rules, and only under the wide ones. A game
+// without any depth buffer waits for its PASS at level 1 too, because a page looks like a scene.
+static void test_wide_rules() {
+    Scene twice{}; twice.gain = 2.0;
+    for (int guard : {1, 2}) {
+        for (int wide : {0, 1}) {
+            Sim sim(&state_a, guard);
+            if (wide) sim.s.flags |= JITTER_SHM_FLAG_WIDE;
+            run(sim, 7, 160, twice, 297);
+            CHECK(sim.events[JSR_EVENT_SKIP] == wide && sim.events[JSR_EVENT_PASS] == 0);
+            if (!wide) continue;
+            CHECK(sim.v->verdict == JSR_VERIFY_SKIP);
+            // The layer obeys: the flag goes, and the same process is checked afresh.
+            sim.s.flags &= ~JITTER_SHM_FLAG_WIDE;
+            run(sim, 167, 60, Scene{}, 297);
+            CHECK(sim.v->verdict == JSR_VERIFY_PASS && sim.events[JSR_EVENT_PASS] == 1);
+        }
+        // A picture that follows as labelled passes as ever under the wide rules.
+        Sim good(&state_a, guard);
+        good.s.flags |= JITTER_SHM_FLAG_WIDE;
+        run(good, 7, 60, Scene{}, 297);
+        CHECK(good.v->verdict == JSR_VERIFY_PASS && good.events[JSR_EVENT_SKIP] == 0);
+    }
+    Sim page(&state_a, 1);
+    page.s.flags |= JITTER_SHM_FLAG_WIDE | JITTER_SHM_FLAG_FLAT;
+    run(page, 7, 200, Scene{TEXTURED, 0.0, 0, 0.8, 0}, 297);
+    CHECK(page.locked_frames == 0);
+    // An orthographic scene: every vertex has w == 1, so nothing follows. The layer is asked
+    // once to move such vertices too, and the picture then passes. Never after a PASS, never
+    // for a menu below 50 draws, never under the classic rules.
+    const Scene rest{TEXTURED, 0.0, 0, 0.8, 0};
+    Sim ortho(&state_a, 1);
+    ortho.s.flags |= JITTER_SHM_FLAG_ORTHO_OFFER;
+    run(ortho, 7, 1100, rest, 297);
+    CHECK(ortho.events[JSR_EVENT_DEAD] == 1 && ortho.events[JSR_EVENT_ORTHO] == 1);
+    ortho.s.flags = (ortho.s.flags & ~JITTER_SHM_FLAG_ORTHO_OFFER) | JITTER_SHM_FLAG_WIDE | JITTER_SHM_FLAG_ORTHO;
+    run(ortho, 1107, 60, Scene{}, 297);
+    CHECK(ortho.v->verdict == JSR_VERIFY_PASS);
+    Sim tried(&state_a, 1);
+    tried.s.flags |= JITTER_SHM_FLAG_WIDE | JITTER_SHM_FLAG_ORTHO;
+    run(tried, 7, 2500, rest, 297);
+    Sim menu(&state_a, 1);
+    menu.s.flags |= JITTER_SHM_FLAG_WIDE | JITTER_SHM_FLAG_ORTHO_OFFER;
+    run(menu, 7, 2500, rest, 12);
+    Sim played(&state_a, 1);
+    played.s.flags |= JITTER_SHM_FLAG_WIDE | JITTER_SHM_FLAG_ORTHO_OFFER;
+    run(played, 7, 60, Scene{}, 297);
+    run(played, 67, 2500, rest, 297);
+    Sim classic(&state_a, 1);
+    run(classic, 7, 2500, rest, 297);
+    CHECK(!tried.events[JSR_EVENT_ORTHO] && !menu.events[JSR_EVENT_ORTHO] && !played.events[JSR_EVENT_ORTHO] &&
+          !classic.events[JSR_EVENT_ORTHO]);
+    Sim scene(&state_b, 1);
+    scene.s.flags |= JITTER_SHM_FLAG_WIDE | JITTER_SHM_FLAG_FLAT;
+    run(scene, 7, 60, Scene{}, 297);
+    CHECK(scene.v->verdict == JSR_VERIFY_PASS && scene.first_lock == 7 + 7 + 9);
+}
+
+static void test_lock_rules() {
     test_glyphs_over_cloud();
     test_gaps();
     test_phase();
@@ -773,7 +844,6 @@ int main() {
     test_guard_off_matches_former_probe();
     test_state_for_the_app();
     test_direction_window();
-    test_direction();
 
     const Scene still{TEXTURED, 0.0, 0, 0.8, 0};
     // (a) Jittered textured scene at gain 1: PASS, and the lock engages.
@@ -1074,6 +1144,21 @@ int main() {
             CHECK(sim.told == 0);
         }
     }
-    std::printf("jitter_verify checks=%d\n", checks);
+}
+
+// The parts share nothing but the counters, so they run side by side.
+int main() {
+    std::vector<std::thread> parts;
+    parts.emplace_back(test_lock_rules);
+    parts.emplace_back(test_wide_rules);
+    for (int pattern : {1, 5}) parts.emplace_back(test_direction_inverted, pattern);
+    parts.emplace_back(test_direction_off);
+    for (int lead = 0; lead < 4; lead++) for (int exch : {0, 1}) parts.emplace_back(test_direction_arranged, lead, exch);
+    for (int guard : {0, 1, 2}) parts.emplace_back(test_direction_right, guard);
+    parts.emplace_back(test_direction_rules);
+    for (std::thread &part : parts) part.join();
+    std::printf("direction try, must not flip: %d streams, %d flipped\n", streams.load(), flips.load());
+    CHECK(streams == 31 * 12 && flips == 0);
+    std::printf("jitter_verify checks=%d\n", checks.load());
     return 0;
 }
