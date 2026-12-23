@@ -91,7 +91,7 @@ void main() {
     float H = M + (qh.x + qh.y) * was, old = clamp(H, B.x, B.y);
     mediump vec2 hue = clamp(tint, now.yz - B.z, now.yz + B.z);
     mediump float cnt = max(B.w * NMAX - NONE, 0.) * clamp(1.1 - 5.5 * abs(H - old) - 3.85 * (abs(tint.x - hue.x) + abs(tint.y - hue.y)), 0., 1.);
-    mediump float between = min(4. * dot(F, F), 1.);         // how far from its pixels the history is read: 0 at rest
+    mediump float between = min(4. * dot(F, F), 1.);         // 0 at rest, 1 from half a pixel a frame on: then the history is read between its pixels
     mediump float t = min(cnt * (1. / 3.), 1.), w = mix(mix(W0, W0_FAST, min(16. * between, 1.)), 1. - 1.26 * dot(near, near), t), n = min(cnt + w, NMAX);
     mediump vec2 zoom = pc.size.zw * kc;
     now.x = mix(x, now.x + (1. - CALM) * (old - M + zoom.x * zoom.y * (qs.x + qs.y) * was), t);

@@ -178,13 +178,13 @@ void main() {
             }
         }
         vec2 w = (vec2(p * 2 + 1) - move + best * pc.size.xy / pc.size.zw + moved) * .5;
+        mediump vec2 there = textureLod(u_base, uv + best / pc.size.zw, 0.).rg;
+        over = mid0 - there.r;                                  // what enters the picture is simply as it is now
         if (all(greaterThan(w, vec2(0))) && all(lessThan(w, half_size))) {
             mediump vec4 was = texelFetch(u_box, ivec2(w), 0);
             a.x = min(a.x, mix(a.x, was.x, hold));
             z.x = max(z.x, mix(z.x, was.y, hold));
             ext = max(ext, was.z * hold);
-            mediump vec2 there = textureLod(u_base, uv + best / pc.size.zw, 0.).rg;
-            over = mid0 - there.r;
             odd = mix(there.g, (mid - there.r) / (now + .03), LATELY);
             bool stays = dot(best, best) < .01;
             mediump vec2 fit = mix(FIT, stays ? FIT_HELD : FIT_FAST, fast), kept = mix(ODD, ODD_FAST, smoothstep(QUICK.x, QUICK.y, length(best)));

@@ -6,8 +6,9 @@
 // weighted. The next pass adds up a tile's 4 x 4 of these and takes the step.
 // Both pictures are softened first, by the mean of 2 x 2 texels, which moves both by the same half.
 // A frame has one sample a pixel and jagged edges, and the slope of a jag says little about where
-// the edge is: without this the motion came out .16 to .6 output pixels wrong, now .05 to .11, and
-// what is accumulated in motion hangs on it. 1 2 1 each way is a little better still and costs more.
+// the edge is: without this the motion of a panning tile came out .16 to .6 output pixels wrong,
+// now .05 to .11, and what is accumulated in motion hangs on it. 1 2 1 each way does no better in
+// the picture and costs more.
 layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h

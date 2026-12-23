@@ -93,7 +93,7 @@ void main() {
     vec2 way = (texelFetch(u_last, t, 0).xy + turn) * pc.size.xy / pc.size.zw - before.zw, held;
     if (warm) v -= way;
     // Games do not keep time. A frame that took longer has carried everything further along its own
-    // way, and that alone does not speak against the phase held; a slip goes one way everywhere.
+    // way, and that alone does not speak against the phase held, nor for a slip, which goes one way everywhere.
     held = v - cur(prior);
     if (warm) held -= way * clamp(dot(held, way) / max(dot(way, way), 1e-4), -PACE, PACE);
     // What carries no jitter seems to move by the label's own steps. Whoever does just that is no witness.
@@ -108,8 +108,6 @@ void main() {
         now[i] = says * float((i == prior ? length(held) : distance(v, cur(i))) < NEAR);
         ago[i] = says * float(distance(v, cur(i) - mix(older, off, alone ? 1. : MIX) - (warm ? off - older : vec2(0))) < NEAR);
     }
-    vec2 on = v - cur(prior);                                              // nor is a frame that took longer a slip
-    if (warm) on -= way * clamp(dot(on, way) / max(dot(way, way), 1e-4), -PACE, PACE);
-    all = vec4(says, says * float(distance(m, cur(rep)) < NEAR), says * clamp(on, -1.5, 1.5));
+    all = vec4(says, says * float(distance(m, cur(rep)) < NEAR), says * clamp(held, -1.5, 1.5));
 #endif
 }
