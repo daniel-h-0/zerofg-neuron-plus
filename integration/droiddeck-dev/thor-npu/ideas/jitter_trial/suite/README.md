@@ -3,11 +3,11 @@
 **Private integration review · arm64 · December 2026**
 
 For the private **DroidDeck Zero** app, see [phone installation and checks](droiddeck/phone/README.md)
-(Zero 05 is the latest private pre-release, Zero 04 and 03 stay available), [gameplay comparisons](droiddeck/TESTING.md)
+(Zero 06 is the latest private pre-release, Zero 05 to 03 stay available), [gameplay comparisons](droiddeck/TESTING.md)
 and [build notes](droiddeck/README.md). To keep an existing Steam library on regular DroidDeck
 `0.8.0085` (`0525a46`, or an earlier release for `8283f43`), see the reversible [Zero Lab 02 overlay](droiddeck/lab/README.md).
 Its private workers run under the app UID. The standalone suite below uses a different service setup.
-Zero 05 and its overlay ZIP are for DroidDeck `0525a46` and have the
+Zero 05 and 06 and their overlay ZIPs are for DroidDeck `0525a46` and have the
 [jitter-aware accumulator](../TEMPORAL.md). Zero 04 has the older TSR stage.
 
 For Skyrim SE on Thor, see the [private gameplay results](SKYRIM.md).
@@ -241,7 +241,7 @@ without a DSP and does not measure frame time.
 Earlier measurements from the original jitter trial explain the choice of
 profiles. At 720p the light resolve took 1.02–1.42 ms, Grid Lite 4.11–4.49
 and full Grid 7.45–7.83. Those are isolated GPU figures on earlier binaries,
-and the two Grid figures include the network. Today all of ZeroSR takes 1.1 ms
+and the two Grid figures include the network. Today all of ZeroSR takes 1.2 ms
 of GPU time a frame at 615 MHz, 720p to 1080p, network not counted since it
 runs on the NPU. The spatial picture alone takes 0.34 ms
 ([breakdown](../TEMPORAL.md#what-it-costs)).

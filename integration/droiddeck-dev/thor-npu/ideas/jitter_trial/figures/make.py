@@ -4,7 +4,8 @@
   make.py                 the drawings and charts (SVG), from the numbers below and in the shaders
   make.py pictures ROOT   the crops, the sample maps and the animation (PNG, GIF) from the bench's
                           own scenes: ROOT/seq from truth/render.cpp, ROOT/bin/CHAIN (CHAIN=chain)
-                          from truth/build_chain.sh. No game picture is used.
+                          from truth/build_chain.sh. No game picture is used. town_p480 and
+                          forest_p120 are render.cpp's pan with fps=480 and fps=120.
 
 What the shaders say is read from them, so a changed constant changes its chart. What was
 measured stands here with its date.
@@ -28,17 +29,17 @@ AERIAL = {'In the game\'s frame': [88, 146, 139, 130, 82, 143, 138, 128, 88, 146
           'Shown before': [90, 132, 138, 112, 84, 133, 138, 118, 90, 132, 138, 112, 84, 133, 138, 118],
           'Shown now': [116, 118, 118, 118, 117, 118, 118, 118, 116, 118, 118, 118, 117, 118, 118, 118]}
 # Thor (Adreno 740 at 615 MHz), 1280 x 720 to 1920 x 1080, grid=off, medians in microseconds, 2026-12-22.
-COST = [('Pyramid', '640 × 360 down to 80 × 45', 'Shrinks this frame, for the search', 114 + 23 + 10 + 7),
+COST = [('Pyramid', '640 × 360 down to 80 × 45', 'Shrinks this frame, for the search', 112 + 23 + 11 + 7),
         ('Search', 'per 16 × 16 pixels', 'Finds each tile\'s motion, whole texels', 108 + 23 + 29),
-        ('Fit', 'per 16 × 16 pixels', 'Two least-squares steps, then a vote', 34 + 13 + 34 + 18),
+        ('Fit', 'per 16 × 16 pixels', 'Two least-squares steps, then a vote', 57 + 19 + 55 + 21),
         ('Phase', '7 texels', 'Which jitter phase is really shown?', 12 + 25),
         ('Smooth', 'per 16 × 16 pixels', 'Neighbouring tiles settle on a motion', 20),
-        ('Half', 'per 2 × 2 pixels', 'Motion, trust and colour range', 242),
-        ('Accumulate', '1920 × 1080', 'Adds the samples, writes the picture', 402)]
+        ('Half', 'per 2 × 2 pixels', 'Motion, trust and colour range', 253),
+        ('Accumulate', '1920 × 1080', 'Adds the samples, writes the picture', 449)]
 # truth/score.py, mean of the nine made sequences, 2026-12-22: error and flicker, 0 to 255, by content.
-SCORES = {'All': ((7.8, 6.2), (8.0, 7.7), (7.4, 5.7)), 'Foliage': ((13.0, 10.4), (13.0, 12.4), (12.2, 9.4)),
-          'Wires': ((14.8, 11.8), (15.7, 17.8), (12.6, 12.2)), 'People': ((4.4, 4.6), (4.7, 5.0), (4.9, 4.9)),
-          'Held items': ((3.9, 1.2), (3.8, 4.1), (2.8, 2.2)), 'HUD': ((7.4, 6.3), (9.8, 12.4), (8.4, 8.6))}
+SCORES = {'All': ((7.8, 6.2), (8.0, 7.7), (7.3, 5.6)), 'Foliage': ((13.0, 10.4), (13.0, 12.4), (12.1, 9.1)),
+          'Wires': ((14.8, 11.8), (15.7, 17.8), (12.4, 11.8)), 'People': ((4.4, 4.6), (4.7, 5.0), (4.7, 4.5)),
+          'Held items': ((3.9, 1.2), (3.8, 4.1), (2.9, 2.3)), 'HUD': ((7.4, 6.3), (9.8, 12.4), (8.4, 9.2))}
 ARMS = ('Spatial only', 'Older: two stages', 'Accumulator')
 # --------------------------------------------------------------------------------------------
 
@@ -304,7 +305,7 @@ def cost():
         y = 134 + 54 * i
         s.text(42, y + 17, a, 20, bold=True)
         s.text(42, y + 38, size, 15, SOFT)
-        w = v / 402 * 400
+        w = v / max(q[3] for q in COST) * 400
         s.add(f'<path d="M262 {y}h{w - 4:.1f}a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-{w - 4:.1f}z" fill="{BLUE}"/>')
         s.text(262 + w + 10, y + 18, str(v), 18)
         s.text(742, y + 18, what, 17, SOFT)
@@ -378,7 +379,7 @@ def pictures(root, chain):
         heads = ('Game\'s frame', 'Spatial only', 'Accumulator', 'True picture')
         sheet([[crop(q, a, f, b, 3) for a in four] for q, f, b in (('town_rest', 44, (1120, 690, 120, 90)), ('forest_rest', 44, (120, 40, 120, 90)))], heads).save(HERE / 'still.png', optimize=True)
         print('still.png')
-        sheet([[crop(q, a, f, b, 3) for a in four] for q, f, b in (('town_pan', 40, (780, 460, 120, 90)), ('forest_pan', 40, (900, 500, 120, 90)))], heads).save(HERE / 'moving.png', optimize=True)
+        sheet([[crop(q, a, f, b, 3) for a in four] for q, f, b in (('town_p480', 39, (1130, 730, 120, 90)), ('forest_p120', 39, (1450, 380, 120, 90)), ('town_pan', 40, (780, 460, 120, 90)))], heads).save(HERE / 'moving.png', optimize=True)
         print('moving.png')
         whole = (0, 0, 1920, 1080)
         small = lambda q, f: crop(q, 'map', f, whole, 1).resize((480, 270), Image.LANCZOS)
