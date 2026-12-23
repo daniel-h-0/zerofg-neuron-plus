@@ -1,6 +1,6 @@
 # Zero Lab 02 for DroidDeck 0.8.0085
 
-Use this private overlay to keep your regular DroidDeck library, Steam
+Use this test overlay to keep your regular DroidDeck library, Steam
 sign-in and game settings. It runs inside DroidDeck and has the same
 access to data. Back up saves and use a trusted ZIP. For a phone without
 root, install the separate **DroidDeck Zero** app instead.
@@ -11,7 +11,7 @@ root, install the separate **DroidDeck Zero** app instead.
 - An exact DroidDeck APK match. The builds **2943af0**, **0525a46**, **8283f43** and **c83d4bc**
   have different checksums. Match the ZIP suffix to the commit in About.
   A matching version number alone is insufficient.
-- The ZIPs of [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09) and Zero 08 are for **2943af0**, those of Zero 05 to 07
+- The ZIPs of [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10), Zero 09 and Zero 08 are for **2943af0**, those of Zero 05 to 07
   are for **0525a46**. All have the temporal accumulator. Zero 04's ZIP is for
   **8283f43** and predates it.
 - Plain DroidDeck `0525a46` cannot start Bionic Proton games ("the wine server
@@ -131,7 +131,11 @@ Close the game before changing Lab builds. Check **Updates → Lab builds**.
 - **DroidDeck did not start on it twice** — on the next launch DroidDeck
   turns the overlay off and keeps it in Updates. Stay on regular DroidDeck
   while investigating. Check that the installed runtime matches your ZIP
-  before using a kept entry.
+  before you choose **Use** on the kept entry.
+  Up to Zero 09 this also happened without a fault. Some devices start
+  often-used apps ahead of time, for example when you close or install
+  another app. DroidDeck counted each such start as a failed one. Later
+  versions take it back out of the count. Crashes still count.
 
 To disable a loaded overlay, choose **Updates → Lab builds → Turn off**.
 If the frontend cannot start, close every DroidDeck task and run
