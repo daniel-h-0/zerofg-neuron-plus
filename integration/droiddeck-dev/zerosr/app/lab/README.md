@@ -132,10 +132,10 @@ Close the game before changing Lab builds. Check **Updates → Lab builds**.
   turns the overlay off and keeps it in Updates. Stay on regular DroidDeck
   while investigating. Check that the installed runtime matches your ZIP
   before you choose **Use** on the kept entry.
-  Up to Zero 09 this also happened without a fault: Android can start
-  DroidDeck without a window, for example when you install other apps, and
-  DroidDeck counted that as a failed start. Later versions take such a start
-  back out of the count. Crashes still count.
+  Up to Zero 09 this also happened without a fault. Some devices start
+  often-used apps ahead of time, for example when you close or install
+  another app. DroidDeck counted each such start as a failed one. Later
+  versions take it back out of the count. Crashes still count.
 
 To disable a loaded overlay, choose **Updates → Lab builds → Turn off**.
 If the frontend cannot start, close every DroidDeck task and run

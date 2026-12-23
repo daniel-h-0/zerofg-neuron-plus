@@ -6,9 +6,9 @@ import java.io.File
  * Keeps DroidDeck from turning the Lab off when Android starts it without a window.
  *
  * DroidDeck's LabOverlay adds one to [file] each time its main process starts, and deletes the file ten
- * seconds after a window opened. A third start in a row turns the Lab off. Android also starts the
- * process for a broadcast, such as another app's installation, or for a service. No window opens
- * then, so healthy starts add up to "did not start on it twice".
+ * seconds after a window opened. A third start in a row turns the Lab off. Some phones also start
+ * often-used apps ahead of time, for example each time another app closes. No window opens then, so
+ * healthy starts add up to "did not start on it twice".
  *
  * A start without a window gives back only its own count. Crashed starts stay counted.
  * All calls come from the main thread.
