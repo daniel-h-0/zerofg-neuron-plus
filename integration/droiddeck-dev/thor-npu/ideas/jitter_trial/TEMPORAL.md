@@ -5,7 +5,7 @@ This page explains the temporal part, the **accumulator**: how it combines many 
 finer picture, what it does when that goes wrong, and which other ways were tried.
 
 It describes the code in [`compositor/`](compositor/jsr_acc.h) as of 22 December 2026 (`tsr=1`, the default).
-Zero 05 has the accumulator, but not yet the changes for motion made after it (*Now* against *Zero 05* in [the scores](#how-good-it-is)). For settings see [the overview](README.md#settings), for the measurements
+Zero 06 is the release with it as described here. Zero 05 has its first version, which keeps less in motion (*Zero 05* against *Now* in [the scores](#how-good-it-is)). For settings see [the overview](README.md#settings), for the measurements
 [the bench](truth/README.md), and for words you don't know the [glossary](#glossary).
 
 - [The idea in one minute](#the-idea-in-one-minute)
