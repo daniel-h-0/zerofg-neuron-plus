@@ -15,7 +15,13 @@ ZeroSR on the GPU is measured with [`chain_replay`](../temporal_bench/README.md#
 `zsr_npud --bench` from [`npu_sr`](../npu_sr).
 
 - **Close DroidDeck first.** A full GPU has hung with it open. Each GPU line ends with the number of hangs during that case.
-- **Compare GPU figures only at the same clock.** Each line shows it. The replays repeat their work to bring the clock up before they measure.
+- **Compare GPU figures only at the same clock.** `costs.sh` raises the clock's floor to 692 MHz before each case, watches the clock while the case runs and
+  repeats the case if it dropped, because AYN's system lowers the floor again after some 8 s. Each line shows the lowest clock seen. The old floor is put back
+  at the end.
+- **Look at the pictures before you trust a low figure.** In the fastest pan ReallyZero repeats the newer frame for most pairs, which is cheap but no frame
+  generation. Both replays write their pictures to a file when you name one.
+- **Changing Neuron+ by hand in a running game can start an old worker.** The app unpacks the worker when Neuron+ is chosen in the panel or at the start of a game that has it on. A
+  test that only edits `compositor.conf` skips that, and the game then runs the file of the build before.
 - **Use the ZeroFG commit that DroidDeck pins.** ReallyZero has to be asked for by name: ZeroFG 1.3.0 holds a second engine that costs over four times
   as much on a PC, and takes that one by default.
 - Recordings are of games and stay out of the repository. `neuron_replay` and `reallyzero_replay` take 1280 × 720 RGBA frames, one after the other in one file.

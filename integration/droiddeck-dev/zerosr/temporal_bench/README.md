@@ -211,9 +211,10 @@ ZeroSR costs the GPU there, but for the read of the network's answer. 720p to 10
 | Accumulator, first version | 4.11 ms at 692 MHz |
 | Accumulator at the end of 2026-12-21 | 1.05 ms at 615 MHz |
 | Accumulator in Zero 05 | 1.15 ms at 615 MHz (1.13 in an earlier run) |
-| Accumulator now (2026-12-22) | 1.22 ms at 615 MHz |
+| Accumulator on 2026-12-22 | 1.22 ms at 615 MHz |
+| Accumulator in Zero 08 (2026-12-23) | 1.30 ms at 615 MHz, 1.17 at 692 |
 
-The 1.22 ms are: pyramid .15, motion .33, phase .04, per 2 x 2 source pixels .25, output size .45 ([chart](../TEMPORAL.md#what-it-costs)). Each is
+The 1.17 ms are: pyramid .17, motion .30, phase .03, per 2 x 2 source pixels .24, output size .42 ([chart](../TEMPORAL.md#what-it-costs)). Each is
 the median over the frames from the twelfth on, and the total is their sum.
 
 What the changes for Ace Combat 7 added was measured over 24 frames of it: 0.93 ms before, 1.01 ms with all of them, most of it the second search, and
