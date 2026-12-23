@@ -7,7 +7,7 @@ things into it: **ZeroSR**, which makes each real frame larger and steadier, and
 
 | Folder | What it is |
 |---|---|
-| **[`droiddeck-dev/`](droiddeck-dev/README.md)** | **The current source**, which Zero 06 is built from. Start here |
+| **[`droiddeck-dev/`](droiddeck-dev/README.md)** | **The current source**, which Zero 07 is built from. Start here |
 | [`droiddeck-zero-02/`](droiddeck-zero-02/README.md) | The source of the Zero 02 app of December 2026, kept for its measurements and because the engine recipe starts from it. Not for new work |
 
 ## Three processes and what passes between them

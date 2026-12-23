@@ -76,7 +76,8 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 
 | Release | DroidDeck | Temporal stage |
 |---|---|---|
-| [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), the latest | `0525a46` | Accumulator, as described here |
+| [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07), the latest | `0525a46` | Accumulator, as described here; the jitter [reaches more games](measurements/JITTER_REACH.md) |
+| [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) | `0525a46` | The same accumulator, with the older rules for which passes are jittered |
 | [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) | `0525a46` | Accumulator, first version: less detail in motion |
 | [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) | `8283f43` | Four-phase resolve, then a TSR pass |
 

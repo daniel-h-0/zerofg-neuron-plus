@@ -2,15 +2,15 @@
 
 This folder builds **DroidDeck Zero** (a separate app, no root) and **Zero Lab 02** (an overlay for regular DroidDeck, root). For how the parts fit together see [ZeroSR and Neuron+ in DroidDeck](../README.md).
 
-**Use the [Zero 06 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06)** for the latest signed no-root APK (`DroidDeck-Zero-06-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-0525a46.zip`), and matching source archive. [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck-zero-02/README.md) remain available for comparison.
+**Use the [Zero 07 private pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07)** for the latest signed no-root APK (`DroidDeck-Zero-07-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-0525a46.zip`), and matching source archive. [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck-zero-02/README.md) remain available for comparison.
 
-**Zero 06 is for DroidDeck `0525a46`, as is Zero 05.** It keeps more detail and flickers less while the picture moves. Since Zero 05, ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware accumulator (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). [How ZeroSR adds up frames](zerosr/TEMPORAL.md) explains it with drawings and pictures. Both packages carry a launch fix that DroidDeck version needs. Its report ID is on the release page. For DroidDeck `8283f43`, use Zero 04.
+**Zero 07 is for DroidDeck `0525a46`, as are Zero 05 and 06.** It [jitters many more games](zerosr/measurements/JITTER_REACH.md), which ZeroSR needs to add up frames. Zero 06 brought more detail and less flicker while the picture moves. Since Zero 05, ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware accumulator (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). [How ZeroSR adds up frames](zerosr/TEMPORAL.md) explains it with drawings and pictures. Both packages carry a launch fix that DroidDeck version needs. Its report ID is on the release page. For DroidDeck `8283f43`, use Zero 04.
 
-## Zero 06 testers
+## Zero 07 testers
 
 | Target | How it runs |
 | --- | --- |
-| [DroidDeck Zero 06](zerosr/app/phone/README.md) | Side-by-side app with its own data. No root required. Open **Zero Lab → Checks** in this installation. |
+| [DroidDeck Zero 07](zerosr/app/phone/README.md) | Side-by-side app with its own data. No root required. Open **Zero Lab → Checks** in this installation. |
 | [Zero Lab 02](zerosr/app/lab/README.md) | Optional rooted overlay for regular DroidDeck at `0525a46`. It uses that installation's library, sign-in and settings. |
 
 The [Linux build](BUILDING.md#complete-android-candidate) produces the app first. The optional overlay reuses its signed worker payload and has its own installer. The overlay version is independent of the app version.

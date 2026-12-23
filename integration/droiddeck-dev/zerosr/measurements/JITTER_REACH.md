@@ -1,7 +1,7 @@
 # Which games the jitter reaches
 
 Measured on 22 and 23 December 2026 on the AYN Thor, with today's accumulator. The question was why so many games were not jittered: ROBOBEAT, for one, had
-no shift in any of its draws. The left column is Zero 06, the right one the [wide rules](../SETTINGS.md#which-parts-of-a-frame-are-jittered). No game has a rule of its own.
+no shift in any of its draws. The left column is Zero 06, the right one the [wide rules](../SETTINGS.md#which-parts-of-a-frame-are-jittered) of Zero 07. No game has a rule of its own.
 
 The figure is the share of all draws the layer moved in a run of about a minute. It need not be 100 %: shadow maps, effects and text must stay where they are.
 
