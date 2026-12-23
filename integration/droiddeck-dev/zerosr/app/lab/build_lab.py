@@ -184,7 +184,7 @@ def build():
     for k in ("GITHUB_ACTIONS","SGDB_API_KEY","DROIDDECK_PR_NUMBER"):
         env.pop(k,None)
     subprocess.run(["./gradlew","--offline","--no-configuration-cache","--max-workers=5",
-        "-PskipRust=true","-x","buildVkBridgeServer","--init-script",work/"link.gradle",
+        "-PskipRust=true","-x","buildVkBridgeServer","-x","stageSessionScripts","-x","stageRuntimeAssets","--init-script",work/"link.gradle",
         "-PdroiddeckLabStableIds="+str(work/"ids.txt"),":app:processReleaseResources",":app:mergeDexRelease"],
         cwd=dd,env=env,check=True)
     inter = dd/"app/build/intermediates"

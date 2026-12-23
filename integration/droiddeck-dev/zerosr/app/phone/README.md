@@ -1,9 +1,10 @@
 # DroidDeck Zero for Android
 
-Use the [private Zero 07 pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07)
-for the latest signed arm64 APK (`DroidDeck-Zero-07-arm64.apk`), matching source ZIP,
-and optional rooted overlay (`Zero-Lab-02-0525a46.zip`). It
-[jitters many more games](../../measurements/JITTER_REACH.md) than [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06). Both have a
+Use the [private Zero 08 pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08)
+for the latest signed arm64 APK (`DroidDeck-Zero-08-arm64.apk`), matching source ZIP,
+and optional rooted overlay (`Zero-Lab-02-2943af0.zip`). It is [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07)
+on a newer DroidDeck. Both [jitter many more games](../../measurements/JITTER_REACH.md) than
+[Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06). All three have a
 [jitter-aware accumulator](../../TEMPORAL.md) that keeps more detail in motion than the first one
 in [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)
 and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03), with the older temporal stages, remain available for
@@ -17,9 +18,9 @@ install an older one over a newer one: remove DroidDeck Zero first, with its dat
    library and data, separate from regular DroidDeck. A matching signature
    allows an update over an earlier Zero build. Stop on a signature conflict.
 2. With no game running, open **Zero Lab → Checks** from the app drawer.
-   Confirm the version in the footer. Zero 07 shows
-   **DroidDeck Zero 07 · DD 0525a46 /** and ten letters and digits, which the release page lists.
-   Zero 06 shows **0525a46 / 1678e78a69**, Zero 05 **0525a46 / d4d64b9df7**, Zero 04 **8283f43 / 0548cfd8c0**
+   Confirm the version in the footer. Zero 08 shows
+   **DroidDeck Zero 08 · DD 2943af0 /** and ten letters and digits, which the release page lists.
+   Zero 07 shows **0525a46 / 1c9469f982**, Zero 06 **0525a46 / 1678e78a69**, Zero 05 **0525a46 / d4d64b9df7**, Zero 04 **8283f43 / 0548cfd8c0**
    and Zero 03 **8283f43 / 1aa579ca31**.
 3. Run the [individual checks](#individual-checks) first (Zero 04 and newer).
    They show approximate elapsed time including setup and
@@ -75,6 +76,7 @@ Results last until cleared or the app restarts.
   Zero 05 (version code 26) adds the accumulator and starts at sharpening 0.20.
   Zero 06 (version code 27) keeps more detail in motion.
   Zero 07 (version code 28) jitters many more games.
+  Zero 08 (version code 29) moves to DroidDeck `2943af0`.
   Profiles you saved keep their values.
   Use each APK with its own frontend export. For an older build, see the
   [Zero 02 archive](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02).
