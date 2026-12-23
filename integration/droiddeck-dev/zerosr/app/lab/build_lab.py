@@ -84,7 +84,7 @@ def patch_lab(edit):
                 Box(Modifier.padding(12.dp)) { ZeroLabEntry(compact = true) }
             }"""))
     edit(JAVA+"runtime/NativeGuest.kt", lambda s: once(s, "    fun init(context: Context) {",
-         "    fun init(context: Context) {\n        com.droiddeck.launcher.ui.ZeroRuntime.attach(context)"))
+         "    fun init(context: Context) {\n        com.droiddeck.launcher.ui.ZeroRuntime.started(context)"))
     for name in ("wayland/WaylandCompositor.java","gpu/LsfgNative.java","hud/HudFrames.kt"):
         edit(JAVA+name, lambda s: once(s, 'System.loadLibrary("droiddeckwayland")',
                                       "com.droiddeck.launcher.ui.ZeroRuntime.load()"))
