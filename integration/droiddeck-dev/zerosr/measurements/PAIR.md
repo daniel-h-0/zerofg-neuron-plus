@@ -76,14 +76,14 @@ These steps date from the Windows host: `build_neuron_fg.ps1` uses WSL, and it,
 on Linux as written.
 
 ```powershell
-$j = 'tools/thor-npu/ideas/jitter_trial'
+$j = 'tools/thor-npu/zerosr'
 $t = 'staging/zero-pair'
 & "$j/neuron_fg/build_neuron_fg.ps1" -OutputRoot $t
 & "$j/npu_sr/build_npu_sr.ps1" -OutputRoot $t
 & "$j/suite/build_probe.ps1" -OutputRoot $t
 . ./scripts/workspace_runtime.ps1
 $python = Resolve-WorkspacePython
-& $python "$j/suite/metrics.py" "$j/suite/evidence/f1"
+& $python "$j/suite/metrics.py" "$j/measurements/evidence/f1"
 ```
 
 For F1, take 64 consecutive frames starting at 140 s of the 3840×2160

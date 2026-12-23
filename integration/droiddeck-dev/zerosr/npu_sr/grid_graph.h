@@ -76,7 +76,7 @@ struct GridGraph {
         scheme.paramType = QNN_PARAMTYPE_SCALAR; scheme.name = QNN_OP_PAD_PARAM_SCHEME;
         scheme.scalarParam.dataType = QNN_DATATYPE_UINT_32;
         // One cell per side makes inclusive mirror exactly edge replication.
-        // Wider borders need a fresh equivalence check. See suite/HTP.md.
+        // Wider borders need a fresh equivalence check. See measurements/HTP.md.
         scheme.scalarParam.uint32Value = QNN_OP_PAD_SCHEME_MIRROR_SYMMETRIC;
         auto stride = param(QNN_OP_CONV_2D_PARAM_STRIDE,"stride",{2},unit,sizeof unit);
         auto dilation = param(QNN_OP_CONV_2D_PARAM_DILATION,"dilation",{2},unit,sizeof unit);

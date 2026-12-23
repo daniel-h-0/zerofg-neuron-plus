@@ -39,10 +39,10 @@ def digest(path):
 
 def verify_overlay(metadata, root=ROOT):
     """Bind the compositor to the current layer protocol, worker ABI, GPU shaders and app paths."""
-    trial = HERE.parent.parent
+    trial = HERE.parent
     compositor = trial / "compositor"
     sources = [*compositor.glob("*.h"), compositor / "framegen_neuron.cpp",
-               compositor / compositor_patch(metadata["droiddeck"]), trial / "jitter_shm.h",
+               compositor / compositor_patch(metadata["droiddeck"]), trial / "layer/jitter_shm.h",
                trial / "npu_sr/zsr_npu_proto.h", HERE / "zero_metrics.h", HERE / "zero_child.h"]
     expected = {p.name: digest(p) for p in sources}
     cfg = '#pragma once\n#define ZERO_ROOT "' + root + '"\n'
@@ -57,7 +57,7 @@ def verify_pair(native, metadata):
     if metadata.get("pairCheck") != digest(native / "libzerocheck.so"):
         raise ValueError("paired test program does not match the compositor build")
     for name in ("pair_probe.cpp", "pair_check.hpp", "private_child.hpp"):
-        if metadata["overlay"].get(name) != digest(HERE.parent / name):
+        if metadata["overlay"].get(name) != digest(HERE.parent / "suite" / name):
             raise ValueError("paired test sources changed after the native build")
 
 

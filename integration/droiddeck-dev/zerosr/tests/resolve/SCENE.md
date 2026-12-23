@@ -13,7 +13,7 @@ Run [the full effects test](../../suite/host_chain.py) from this directory on a
 patched DD export under Linux with Vulkan synchronization validation.
 
 ```sh
-python3 ../suite/host_chain.py "$DD" -I "$VK_INCLUDE" --cc clang
+python3 ../../suite/host_chain.py "$DD" -I "$VK_INCLUDE" --cc clang
 ```
 
 It counts copies on both

@@ -24,7 +24,7 @@ $out=(Resolve-Path $Output).Path
 $opts=@('--target=aarch64-linux-android33','-fPIE','-O2',"-I$src","-I$build/build/gen","-I$build/build/include")
 & "$bin/clang.exe" @opts -c "$src/vk_loader.c" -o "$out/vk_loader.o"
 if ($LASTEXITCODE) { throw 'DD Vulkan loader compile failed' }
-& "$bin/clang.exe" @opts -DJITTER_TEST_CHAIN -std=c11 -Wall -Werror -c "$PSScriptRoot/../harness/jitter_harness.c" -o "$out/harness.o"
+& "$bin/clang.exe" @opts -DJITTER_TEST_CHAIN -std=c11 -Wall -Werror -c "$PSScriptRoot/harness/jitter_harness.c" -o "$out/harness.o"
 if ($LASTEXITCODE) { throw 'Renderer compile failed' }
 & "$bin/clang.exe" @opts -std=c11 -Wall -Werror -c "$PSScriptRoot/test_chain.c" -o "$out/chain.o"
 if ($LASTEXITCODE) { throw 'Layer link adapter compile failed' }

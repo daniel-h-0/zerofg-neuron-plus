@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-SUITE = Path(__file__).resolve().parents[1] / "suite"
+SUITE = Path(__file__).resolve().parents[2] / "suite"
 sys.path.insert(0, str(SUITE))
 import verify_sr as sr
 
@@ -141,7 +141,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotEqual(axis[:2][::-1], [axis[0]] * 2)
 
     def test_hardware_summary(self):
-        folder = SUITE / "evidence/turnip"
+        folder = SUITE.parent / "measurements/evidence/turnip"
         ref = json.loads((folder / "f1-window.json").read_text())
         data = json.loads((folder / "symmetric.json").read_text())
         self.assertEqual(data["driver_sha256"], ref["binaries"]["libvulkan_freedreno.so"])

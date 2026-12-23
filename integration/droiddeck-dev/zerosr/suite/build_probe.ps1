@@ -5,7 +5,7 @@ param(
     [string]$Ndk='28.2.13676358'
 )
 $ErrorActionPreference='Stop'
-$ws=(Resolve-Path "$PSScriptRoot\..\..\..\..\..").Path
+$ws=(Resolve-Path "$PSScriptRoot\..\..\..\..").Path
 . "$ws\scripts\android_build_toolchain.ps1"
 $sdk=Resolve-AndroidSdk -AndroidSdk ''
 $compiler=Join-Path $sdk "ndk\$Ndk\toolchains\llvm\prebuilt\windows-x86_64\bin\clang++.exe"

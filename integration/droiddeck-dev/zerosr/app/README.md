@@ -212,7 +212,7 @@ activates the DSP or launches a root shell during gameplay.
   A process can report setup trouble before presenting a frame. Helper
   processes also write records. The reader uses process identity to match
   records and leaves IDs out of reports. The layer formats are
-  documented in `jitter_trial/README.md` in the source tree.
+  documented in [SETTINGS.md](../SETTINGS.md#why-the-temporal-part-is-not-running).
 
 ## Private build inputs
 
@@ -237,7 +237,7 @@ from this directory.
    Set `NEURON` to that engine source,
    `RPC` to its FastRPC helpers and `MODEL` to `selftest_model.cpp`.
 3. Set `V73` to an empty directory. Build the v73 contexts with
-   `OUT="$V73" bash ../compile_sr.sh v73`.
+   `OUT="$V73" bash ../suite/compile_sr.sh v73`.
    Stage those contexts under `PAYLOAD/ctx` and the matching v73 QAIRT
    libraries in `PAYLOAD` as listed in [prepare.py](prepare.py).
    Export `OUT` as a different, fresh directory and run

@@ -226,8 +226,8 @@ native export before building the probe again.
 
 ```powershell
 $Tools = "$Sdk/ndk/28.2.13676358/shader-tools/linux-x86_64"
-& $python ../../../resolve_tests/check.py "$Out/spirv" --tools $Tools
-& $python ../../../resolve_tests/check.py "$Out/spirv" --tools $Tools --update grid_head15.comp
+& $python ../../tests/resolve/check.py "$Out/spirv" --tools $Tools
+& $python ../../tests/resolve/check.py "$Out/spirv" --tools $Tools --update grid_head15.comp
 ```
 
 ## Linux verification

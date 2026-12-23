@@ -18,7 +18,7 @@
 
 /* Count the layer's malloc calls so one can be made to fail. */
 #define malloc test_malloc
-#include "../jitter_trial_layer.c"
+#include "../../layer/jitter_trial_layer.c"
 #undef malloc
 
 static int malloc_calls, fail_malloc_at;

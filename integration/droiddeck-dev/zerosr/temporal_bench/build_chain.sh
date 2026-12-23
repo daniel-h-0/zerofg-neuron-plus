@@ -10,7 +10,9 @@ mkdir -p "$work/stub/android"; cp -r "$src/waylandcomp/src" "$work/src"; cp -r "
 echo 'typedef struct ANativeWindow ANativeWindow;' >"$work/stub/android/native_window.h"
 echo 'typedef struct AHardwareBuffer AHardwareBuffer;' >"$work/stub/android/hardware_buffer.h"
 if [ -n "$rev" ]; then
-    git -C "$(git -C "$here" rev-parse --show-toplevel)" archive "$rev" tools/thor-npu/ideas/jitter_trial/compositor | tar -x -C "$work"
+    top=$(git -C "$here" rev-parse --show-toplevel); at=tools/thor-npu/zerosr/compositor
+    git -C "$top" cat-file -e "$rev:$at" 2>/dev/null || at=tools/thor-npu/ideas/jitter_trial/compositor   # its place until 22 December 2026
+    git -C "$top" archive "$rev" "$at" | tar -x -C "$work"
     new=$(find "$work" -type d -name compositor | head -1)
 else new="$here/../compositor"; fi
 for h in "$new"/*.h; do n=$(basename "$h"); for d in "$work/src" "$work/generated" "$work/shaders"; do [ -e "$d/$n" ] && cp "$h" "$d/$n"; done; [ -e "$work/src/$n" ] || cp "$h" "$work/src/$n"; done

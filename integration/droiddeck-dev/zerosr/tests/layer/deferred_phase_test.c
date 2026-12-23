@@ -40,7 +40,7 @@
 #define close mock_close
 #define read mock_text
 #define write mock_log
-#include "../jitter_trial_layer.c"
+#include "../../layer/jitter_trial_layer.c"
 
 enum { BEFORE_PRESENT, BEGUN_IN_SLEEP, SUBMITTED_IN_SLEEP, BEFORE_PREVIOUS_PRESENT };
 static const char *const CASES[] = {"begun and submitted before its present", "begun in the previous present's sleep",

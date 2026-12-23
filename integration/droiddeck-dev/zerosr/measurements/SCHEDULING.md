@@ -130,7 +130,7 @@ three of 96 corrections, one after each wrap. Early start missed none.
 All 12 retained real frames and 12 midpoints agreed between runs.
 The [receipts](evidence/turnip/current.json) include run-level times,
 source and image digests, and the misses. In the workspace, run
-`python native_tests/current_test.py` from the trial root to audit them.
+`python tests/native/current_test.py` from the `zerosr` folder to audit them.
 The paired replay takes `-EarlyFold` for the control and adds
 `-SameSource` for the trial. In the app, Checks counts early submissions,
 current-source draws and corrections separately.
@@ -162,7 +162,7 @@ within each input and phase case. Only those images were retained.
 
 The [measurements](evidence/turnip/parallel.json) include the timeline
 counters, image digests, driver and per-run p95. Run
-`python native_tests/current_test.py` at the trial root to check the
+`python tests/native/current_test.py` from the `zerosr` folder to check the
 archive, or append `--parallel DIRECTORY` to compare the raw runs in
 recording order. The control uses `-EarlyFold -SameSource`. The trial
 adds `-AsyncSource`.
@@ -222,9 +222,9 @@ Each pin passed 256 frames with policy changes, 19 blocked resolves,
 and injected settlement and quarantine paths. No Android presentation
 surface or DSP was involved in these checks.
 
-In the source workspace, run `python native_tests/scheduling_test.py` from
-the trial root to check the archive. With the original local receipts, append
+In the source workspace, run `python tests/native/scheduling_test.py` from
+the `zerosr` folder to check the archive. With the original local receipts, append
 `--replay DIRECTORY --traces SINGLE_DIRECTORY EARLY_DIRECTORY` to rebuild
 and compare both measurement sections. Fresh timing results will differ.
-The workspace file `native_tests/README.md` describes the live-change and
+The workspace file `tests/native/README.md` describes the live-change and
 fault-injection tests.

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 import numpy as np
 
-WS = Path(__file__).resolve().parents[5]
+WS = Path(__file__).resolve().parents[4]
 DIRECT15 = WS / "tools" / "thor-npu" / "ideas" / "neural_upscale" / "direct15"
 sys.path.insert(0, str(DIRECT15))
 import grid  # noqa: E402

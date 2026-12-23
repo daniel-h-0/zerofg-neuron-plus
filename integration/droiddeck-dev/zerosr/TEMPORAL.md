@@ -5,7 +5,7 @@ This page explains the temporal part, the **accumulator**: how it combines many 
 finer picture, what it does when that goes wrong, and which other ways were tried.
 
 It describes the code in [`compositor/`](compositor/jsr_acc.h) as of 22 December 2026 (`tsr=1`, the default).
-Zero 06 is the release with it as described here. Zero 05 has its first version, which keeps less in motion (*Zero 05* against *Now* in [the scores](#how-good-it-is)). For settings see [the overview](README.md#settings), for the measurements
+Zero 06 is the release with it as described here. Zero 05 has its first version, which keeps less in motion (*Zero 05* against *Now* in [the scores](#how-good-it-is)). For settings see [the reference](SETTINGS.md), for the measurements
 [the bench](temporal_bench/README.md), and for words you don't know the [glossary](#glossary).
 
 - [The idea in one minute](#the-idea-in-one-minute)
@@ -174,7 +174,7 @@ before a sample has faded, so whatever is a little off each time adds up.
 A game that already anti-aliases over time takes out most of the jitter before ZeroSR sees the picture. The *probe* in the compositor measures how far the picture really moves with
 the labels. If it moves much less, the compositor tells the layer to stop jittering, and ZeroSR goes on with the spatial picture. If it does not move at all, the temporal part
 just waits. Some games turn their picture upside down at the end; then the shift goes the wrong way vertically, and the compositor turns the label round. Details and settings are under
-[verifying projection jitter](README.md#verifying-projection-jitter).
+[verifying the jitter](SETTINGS.md#verifying-the-jitter).
 
 ## How good it is
 
@@ -252,7 +252,7 @@ The numbers and dates are in [the bench's record](temporal_bench/README.md#what-
 
 ## Looking at it yourself
 
-In `compositor.conf`, which needs root ([where it is](README.md#compositor-settings)). A change shows at once while the game runs. The app writes the file anew when a game
+In `compositor.conf`, which needs root ([where it is](SETTINGS.md#compositor-settings)). A change shows at once while the game runs. The app writes the file anew when a game
 starts or a setting changes.
 
 | Setting | Shows |
@@ -281,7 +281,7 @@ These words also appear on the neighbouring pages.
 | **Accumulator** | The temporal part described here: one picture at output size that every frame adds to |
 | **Compositor** | The part of DroidDeck that takes finished game pictures and brings them to the display. ZeroSR runs in it |
 | **Four-phase resolve** | The older temporal part, which joins the last four frames |
-| **Grid Lite, Grid Full** | The two sizes of ZeroSR's spatial network. Its answer is a small correction for each output pixel, also called the residual |
+| **Grid Lite, Grid Full** | The two sizes of ZeroSR's spatial network on the GPU. The NPU runs Grid Lite too, except from 720p or 540p to 1080p: there it runs the older ZeroSR15 or ZeroSR20. The answer of all of them is a small correction for each output pixel, also called the residual |
 | **History** | The accumulated picture as it was after the last frame |
 | **HTP, HVX** | Two units of the NPU, Qualcomm's Hexagon processor. HTP runs the network, HVX runs Neuron+ |
 | **Jitter** | Shifting what the game draws by a part of a pixel, differently in each frame |

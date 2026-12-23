@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../jitter_trial_layer.c"
+#include "../../layer/jitter_trial_layer.c"
 #ifdef NDEBUG
 #error This benchmark checks each operation using assertions.
 #endif

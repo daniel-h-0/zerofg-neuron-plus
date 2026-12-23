@@ -128,7 +128,7 @@ static const struct {
     PFN_vkQueueSubmit QueueSubmit;
 } g_vk = {create, destroy, allocate, check, reset_cmd, begin, barrier, end, reset_fences, submit};
 
-#include "../compositor/zero_fold.h"
+#include "../../compositor/zero_fold.h"
 
 static void record_motion(VkCommandBuffer cmd) {
     assert(cmd == motion && !motions && submits == 1);

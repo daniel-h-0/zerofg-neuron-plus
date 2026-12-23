@@ -78,7 +78,7 @@ the warm-up window. Pixel comparisons cover only those samples.
 
 The source tree includes the focused vote and tie checks in
 `adaptive/check.cpp` and `adaptive/test.cpp`.
-`native_tests/hvx_test.py` checks the archived counts and timings offline.
+`tests/native/hvx_test.py` checks the archived counts and timings offline.
 The input digests cover the replay manifests with the worker removed. The
 record contains no game footage, device paths or worker binaries.
 

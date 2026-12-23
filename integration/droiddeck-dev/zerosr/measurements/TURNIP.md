@@ -279,14 +279,14 @@ repeats each source, then skips another source. It compares seven textured
 1920×1080 outputs per path, including the next frames. This tests recovery
 after abandoned commands. It does not simulate a GPU hang.
 
-From the `suite` directory, set `overlay` to a current [overlay build](../suite/README.md#review-files-and-build)
+From this directory, set `overlay` to a current [overlay build](../suite/README.md#review-files-and-build)
 with patched `native/dd` sources. For Linux synchronization validation, use
 the [host test dependencies](../suite/README.md#performance-and-limits) and select
 one ICD. For example, with lavapipe installed at the path below, run
 
 ```sh
 lvp=/usr/share/vulkan/icd.d/lvp_icd.json
-VK_DRIVER_FILES="$lvp" VK_ICD_FILENAMES="$lvp" python3 host_chain.py "$overlay/native/dd" --grid-retry
+VK_DRIVER_FILES="$lvp" VK_ICD_FILENAMES="$lvp" python3 ../suite/host_chain.py "$overlay/native/dd" --grid-retry
 ```
 
 For Android, point `ANDROID_NDK_HOME` at the Linux NDK. Use the same
@@ -301,7 +301,7 @@ a="$overlay/native/build/adrenotools"
 out=$(mktemp -d)
 "$bin/aarch64-linux-android33-clang" -std=gnu11 -O2 -fPIE -DZERO_GRID_RETRY=1 \
   -I"$cpp/waylandcomp/src" -I"$cpp/waylandcomp/generated" -I"$cpp/shaders" \
-  -I"$cpp/adrenotools/include" -c host_chain.c -o "$out/grid_retry.o"
+  -I"$cpp/adrenotools/include" -c ../suite/host_chain.c -o "$out/grid_retry.o"
 "$bin/aarch64-linux-android33-clang++" -static-libstdc++ -pie "$out/grid_retry.o" \
   "$a/libadrenotools.a" "$a/lib/linkernsbypass/liblinkernsbypass.a" \
   -landroid -llog -ldl -lnativewindow -o "$out/grid_retry"

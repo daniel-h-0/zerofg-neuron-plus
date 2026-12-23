@@ -1,7 +1,7 @@
 // Host-only checks, using the same QAIRT headers as the worker.
 // No accelerator runtime is loaded.
 #define main zsr_npud_entrypoint
-#include "../npu_sr/zsr_npud.cpp"
+#include "../../npu_sr/zsr_npud.cpp"
 #undef main
 #include <cassert>
 

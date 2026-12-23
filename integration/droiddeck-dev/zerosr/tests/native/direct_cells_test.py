@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-SUITE = Path(__file__).resolve().parents[1] / "suite"
+SUITE = Path(__file__).resolve().parents[2] / "suite"
 sys.path.insert(0, str(SUITE))
 from check_cells import compare, digest
 from turnip_metrics import COLUMNS
@@ -100,7 +100,7 @@ class ComparisonTests(unittest.TestCase):
 
 class ReceiptTests(unittest.TestCase):
     def test_recorded_matrix(self):
-        evidence = SUITE / "evidence/turnip"
+        evidence = SUITE.parent / "measurements/evidence/turnip"
         reference = json.loads((evidence / "f1-window.json").read_text(encoding="utf8"))
         data = json.loads((evidence / "direct-cells.json").read_text(encoding="utf8"))
         windows, samples, standalone, timed, paired = 0, 0, 0, 0, [0, 0, 0]

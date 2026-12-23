@@ -19,13 +19,13 @@ $ErrorActionPreference='Stop'
 # and the ABI reader. It has no device config, host launcher or Thor scripts.
 if ($FromExport) {
     if (!$IsLinux) { throw 'The standalone export build requires Linux' }
-    $exportRoot=(Resolve-Path "$PSScriptRoot/../../../..").Path
+    $exportRoot=(Resolve-Path "$PSScriptRoot/../..").Path
     if (!(Test-Path -LiteralPath "$exportRoot/EXPORT.json" -PathType Leaf)) { throw 'Missing development export' }
     if (!$Sdk) { throw 'Set ANDROID_HOME or pass -Sdk' }
     $python=(Get-Command python3 -CommandType Application).Source
-    $abiReader="$exportRoot/thor-npu/droiddeck/compare_lib.py"
+    $abiReader="$exportRoot/droiddeck/compare_lib.py"
 } else {
-    $ws=(Resolve-Path "$PSScriptRoot/../../../../..").Path
+    $ws=(Resolve-Path "$PSScriptRoot/../../../..").Path
     . "$ws/scripts/android_build_toolchain.ps1"
     $sdk=Resolve-AndroidSdk -AndroidSdk $Sdk
     . "$ws/scripts/workspace_runtime.ps1"
@@ -34,7 +34,7 @@ if ($FromExport) {
 }
 if (!(Test-Path -LiteralPath $abiReader -PathType Leaf)) { throw 'Missing ABI reader' }
 $nd="$sdk/ndk/$Ndk"
-. "$PSScriptRoot/droiddeck/gpu/ndk_host.ps1"
+. "$PSScriptRoot/../app/gpu/ndk_host.ps1"
 $tools = Get-ZeroNdkHost $nd
 $llvm = $tools.Bin
 $out=(Resolve-Path -LiteralPath $OutputRoot).Path
@@ -69,7 +69,7 @@ function Export-NativeSources($Repo,$Pin,$Name,$Parts) {
 }
 Export-NativeSources $DroidDeck $ddPin 'dd' @($cpp,'tools/upscale','tools/vr/src','tools/gpuload/src','xr-core/src/main/cpp')
 # The compositor and Checks use the same pinned, offline export on every host.
-$fgJson=& $python -X utf8 "$PSScriptRoot/droiddeck/gpu/export_zerofg.py" $ZeroFG "$root/zfg"
+$fgJson=& $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" $ZeroFG "$root/zfg"
 if ($LASTEXITCODE) { throw 'ZeroFG export failed' }
 $fgSpec=$fgJson | ConvertFrom-Json
 # DroidDeck changed frame generation after 8283f43 (compositor_patch in prepare.py).
@@ -88,7 +88,7 @@ if(![IO.File]::ReadAllText("$src/effects_chain.c").Contains('#include "jitter_sr
     throw 'missing Zero compositor hooks after applying patch'
 }
 $files=@(Get-ChildItem $c -Filter '*.h' -File) + @(Get-Item "$c/framegen_neuron.cpp",
-    "$j/npu_sr/zsr_npu_proto.h","$j/jitter_shm.h",$inline,
+    "$j/npu_sr/zsr_npu_proto.h","$j/layer/jitter_shm.h",$inline,
     "$out/neuron_fg/libzfn.a")
 foreach($file in $files){
     if(Test-Path -LiteralPath "$src/$($file.Name)"){throw "duplicate $file"}
@@ -100,7 +100,7 @@ if ($ZeroLab -or $DroidDeckLab) {
     if ($ZeroLab -and $DroidDeckLab) { throw 'Choose standalone or DroidDeck Lab, not both' }
     $options = @()
     if ($DroidDeckLab) { $options += '--lab' }
-    & $python -X utf8 "$PSScriptRoot/droiddeck/native.py" $src @options
+    & $python -X utf8 "$PSScriptRoot/../app/native.py" $src @options
     if ($LASTEXITCODE) { throw 'private worker integration failed' }
     & "$llvm/clang++$($tools.Exe)" --target=aarch64-linux-android33 -std=c++20 -O3 -fPIE -pie -static-libstdc++ -DZERO_CHECK -DDD_ZERO_PRIVATE=1 "-I$src" "$PSScriptRoot/pair_probe.cpp" "$src/libzfn.a" -landroid -llog -ldl -o "$root/libzerocheck.so"
     if ($LASTEXITCODE) { throw 'private worker test build failed' }

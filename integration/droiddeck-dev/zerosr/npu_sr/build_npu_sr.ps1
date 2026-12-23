@@ -9,7 +9,7 @@ param(
     [string]$OutputRoot = ''
 )
 $ErrorActionPreference = 'Stop'
-$ws = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))))
+$ws = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 . (Join-Path $ws 'scripts\android_build_toolchain.ps1')
 . (Join-Path $ws 'scripts\workspace_runtime.ps1')
 $AndroidSdk = Resolve-AndroidSdk -AndroidSdk ''

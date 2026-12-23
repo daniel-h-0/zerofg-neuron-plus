@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../jitter_trial_layer.c"
+#include "../../layer/jitter_trial_layer.c"
 
 static int updates, barriers, executions, pool_destroys;
 static float value[4];

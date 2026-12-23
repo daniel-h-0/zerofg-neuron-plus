@@ -18,7 +18,7 @@ With --registry-layouts, structures the header lacks (newer extensions a
 current DXVK may chain, such as maintenance7 or Vulkan 1.4) are added by sType
 number with the size their vk.xml member list gives on a 64-bit target, for
 non-provisional Vulkan structures whose every member has a known layout.
-layer_tests/dci_sizes_check.c compares each such size with sizeof under a
+tests/layer/dci_sizes_check.c compares each such size with sizeof under a
 header that defines the structure.
 
 Usage (the committed table):
@@ -190,7 +190,7 @@ class RegistryLayout:
     LLP64: pointers, handles, size_t 8 bytes, enums 4), computed from vk.xml
     member lists the way a C compiler lays them out. None when a member's
     type is unknown or a bit-field is involved. Checked at test time against
-    sizeof under real headers (layer_tests/dci_sizes_check.c)."""
+    sizeof under real headers (tests/layer/dci_sizes_check.c)."""
 
     BASIC = {"char": (1, 1), "int8_t": (1, 1), "uint8_t": (1, 1), "int16_t": (2, 2), "uint16_t": (2, 2),
              "int32_t": (4, 4), "uint32_t": (4, 4), "float": (4, 4), "int64_t": (8, 8),

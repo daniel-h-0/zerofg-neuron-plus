@@ -5,9 +5,9 @@
     on the AYN Thor for DroidDeck's live NPU Frame Generation lane.
     Never starts or stops the cDSP (requires Thor NPU Kit's cDSP already running).
 .EXAMPLE
-    .\tools\thor-npu\ideas\jitter_trial\neuron_fg\thor_neuron_npud.ps1 -Action start
-    .\tools\thor-npu\ideas\jitter_trial\neuron_fg\thor_neuron_npud.ps1 -Action status
-    .\tools\thor-npu\ideas\jitter_trial\neuron_fg\thor_neuron_npud.ps1 -Action stop
+    .\tools\thor-npu\zerosr\neuron_fg\thor_neuron_npud.ps1 -Action start
+    .\tools\thor-npu\zerosr\neuron_fg\thor_neuron_npud.ps1 -Action status
+    .\tools\thor-npu\zerosr\neuron_fg\thor_neuron_npud.ps1 -Action stop
 #>
 param(
     [Parameter(Mandatory)][ValidateSet('start', 'stop', 'status')]
@@ -15,7 +15,7 @@ param(
     [string]$Endpoint = ''
 )
 $ErrorActionPreference = 'Stop'
-$ws = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))))
+$ws = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $cfg = Get-Content -LiteralPath (Join-Path $ws 'config\thor.json') -Raw | ConvertFrom-Json
 $adb = Join-Path $ws $cfg.paths.adb
 if (-not $Endpoint) { $Endpoint = $cfg.device.adb_serial }
@@ -46,7 +46,7 @@ echo "neuron_npud stopped and cleaned"
     }
     foreach ($req in @('neuron_npud', 'owner720', 'owner1080', '720\libresident_skel.so', '1080\libresident_skel.so')) {
         if (-not (Test-Path -LiteralPath (Join-Path $nfgOut $req))) {
-            throw "Missing $req; run .\tools\thor-npu\ideas\jitter_trial\neuron_fg\build_neuron_fg.ps1 first"
+            throw "Missing $req; run .\tools\thor-npu\zerosr\neuron_fg\build_neuron_fg.ps1 first"
         }
     }
     & $adb -s $Endpoint shell "su -c 'pkill -TERM -x neuron_npud 2>/dev/null || true; pkill -TERM -x owner720 2>/dev/null || true; pkill -TERM -x owner1080 2>/dev/null || true'; rm -rf /data/local/tmp/thor_neuron_npud && mkdir -p /data/local/tmp/thor_neuron_npud/720 /data/local/tmp/thor_neuron_npud/1080"

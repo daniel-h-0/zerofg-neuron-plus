@@ -11,12 +11,12 @@ from statistics import median
 import sys
 import unittest
 
-SUITE = Path(__file__).resolve().parents[1] / "suite"
+SUITE = Path(__file__).resolve().parents[2] / "suite"
 sys.path.insert(0, str(SUITE))
 from check_cells import digest, driver, payload, timing
 from turnip_metrics import summarize
 
-ARCHIVE = SUITE / "evidence/turnip/scheduling.json"
+ARCHIVE = SUITE.parent / "measurements/evidence/turnip/scheduling.json"
 REFERENCE = json.loads(ARCHIVE.with_name("symmetric.json").read_text(encoding="utf8"))
 SIZES = ("1280x720", "960x540")
 PROFILES = ("npu60", "npu60j")

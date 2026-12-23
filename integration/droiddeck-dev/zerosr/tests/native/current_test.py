@@ -8,8 +8,8 @@ import sys
 import tempfile
 import unittest
 
-METRICS = runpy.run_path(str(Path(__file__).resolve().parents[1] / "suite/turnip_metrics.py"))
-ARCHIVE = Path(__file__).resolve().parents[1] / "suite/evidence/turnip/current.json"
+METRICS = runpy.run_path(str(Path(__file__).resolve().parents[2] / "suite/turnip_metrics.py"))
+ARCHIVE = Path(__file__).resolve().parents[2] / "measurements/evidence/turnip/current.json"
 PARALLEL = ARCHIVE.with_name("parallel.json")
 
 

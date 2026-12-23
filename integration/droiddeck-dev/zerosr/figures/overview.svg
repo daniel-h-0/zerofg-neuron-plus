@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="620" viewBox="0 0 1080 620" role="img" aria-labelledby="title desc">
+  <title id="title">The stages of ZeroSR, and Neuron+ after them</title>
+  <desc id="desc">Three lanes: the game, the GPU in the compositor, the NPU. The jitter layer shifts each frame in the game. The compositor upscales it with a correction from a small network on the NPU, adds it to the frames before in the accumulator and sharpens the picture shown. Two finished pictures go to Neuron+ on the NPU, which makes the ones between. All of them go to the panel in order.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#bdd0e5"/></marker></defs>
+  <rect width="1080" height="620" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">The four stages of ZeroSR, and Neuron+ after them</text>
+    <text x="42" y="94" font-size="20" fill="#bdd0e5">Orange runs in the game, blue on the GPU in the compositor, green on the NPU.</text>
+    <rect x="24" y="128" width="1032" height="132" rx="10" fill="#101f33"/>
+    <text x="44" y="156" font-size="17" fill="#bdd0e5" font-weight="bold">Game</text>
+    <rect x="24" y="276" width="1032" height="170" rx="10" fill="#101f33"/>
+    <text x="44" y="304" font-size="17" fill="#bdd0e5" font-weight="bold">GPU</text>
+    <rect x="24" y="462" width="1032" height="132" rx="10" fill="#101f33"/>
+    <text x="44" y="490" font-size="17" fill="#bdd0e5" font-weight="bold">NPU</text>
+    <rect x="108" y="146" width="190" height="96" rx="8" fill="#16263c" stroke="#d95926" stroke-width="2"/>
+    <text x="124" y="176" font-size="20" fill="#f2f7ff" font-weight="bold">1 · Jitter</text>
+    <text x="124" y="202" font-size="17" fill="#bdd0e5">shifts the 3D scene</text>
+    <text x="124" y="225" font-size="17" fill="#bdd0e5">by part of a pixel</text>
+    <rect x="108" y="312" width="190" height="96" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="124" y="342" font-size="20" fill="#f2f7ff" font-weight="bold">2 · Spatial</text>
+    <text x="124" y="368" font-size="17" fill="#bdd0e5">upscales this frame</text>
+    <text x="124" y="391" font-size="17" fill="#bdd0e5">1280 × 720 to 1080p</text>
+    <rect x="348" y="312" width="190" height="96" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="364" y="342" font-size="20" fill="#f2f7ff" font-weight="bold">3 · Temporal</text>
+    <text x="364" y="368" font-size="17" fill="#bdd0e5">adds it to the</text>
+    <text x="364" y="391" font-size="17" fill="#bdd0e5">frames before</text>
+    <rect x="588" y="312" width="170" height="96" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="604" y="342" font-size="20" fill="#f2f7ff" font-weight="bold">4 · Sharpen</text>
+    <text x="604" y="368" font-size="17" fill="#bdd0e5">only what</text>
+    <text x="604" y="391" font-size="17" fill="#bdd0e5">is shown</text>
+    <rect x="866" y="312" width="172" height="96" rx="8" fill="#16263c" stroke="#3987e5" stroke-width="2"/>
+    <text x="882" y="342" font-size="20" fill="#f2f7ff" font-weight="bold">Pacing</text>
+    <text x="882" y="368" font-size="17" fill="#bdd0e5">real and generated</text>
+    <text x="882" y="391" font-size="17" fill="#bdd0e5">frames in order</text>
+    <rect x="108" y="480" width="190" height="96" rx="8" fill="#16263c" stroke="#199e70" stroke-width="2"/>
+    <text x="124" y="510" font-size="20" fill="#f2f7ff" font-weight="bold">Small network</text>
+    <text x="124" y="536" font-size="17" fill="#bdd0e5">corrects each</text>
+    <text x="124" y="559" font-size="17" fill="#bdd0e5">pixel&#x27;s brightness</text>
+    <rect x="666" y="480" width="262" height="96" rx="8" fill="#16263c" stroke="#199e70" stroke-width="2"/>
+    <text x="682" y="510" font-size="20" fill="#f2f7ff" font-weight="bold">Neuron+</text>
+    <text x="682" y="536" font-size="17" fill="#bdd0e5">motion and new pictures</text>
+    <text x="682" y="559" font-size="17" fill="#bdd0e5">from two finished ones</text>
+    <path d="M180 242V308" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <text x="168" y="268" font-size="16" fill="#bdd0e5" text-anchor="end">frame</text>
+    <path d="M298 194H429C441 194 443 200 443 210V308" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <text x="455" y="268" font-size="16" fill="#bdd0e5">which shift it was drawn with</text>
+    <path d="M170 408V476" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M236 476V412" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M298 360H344" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M538 360H584" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M758 360H862" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <path d="M700 408V476" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <text x="688" y="456" font-size="16" fill="#bdd0e5" text-anchor="end">two finished pictures</text>
+    <path d="M900 476V412" stroke="#bdd0e5" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+    <text x="888" y="456" font-size="16" fill="#bdd0e5" text-anchor="end">generated</text>
+  </g>
+</svg>
