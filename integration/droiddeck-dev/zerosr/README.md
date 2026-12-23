@@ -78,7 +78,8 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 
 | Release | DroidDeck | Temporal stage |
 |---|---|---|
-| [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08), the latest | `2943af0` | Accumulator, as described here |
+| [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09), the latest | `2943af0` | Accumulator, as described here. Neuron+ costs [half as much in fast turns](measurements/COST.md#fast-camera-turns) |
+| [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08) | `2943af0` | The same |
 | [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07) | `0525a46` | The same |
 | [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) | `0525a46` | The same accumulator, before the jitter [reached more games](measurements/JITTER_REACH.md) |
 | [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) | `0525a46` | Accumulator, first version: less detail in motion |

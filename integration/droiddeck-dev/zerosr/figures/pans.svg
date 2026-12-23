@@ -9,7 +9,7 @@
     <rect x="42" y="116" width="16" height="16" rx="3" fill="#d95926"/>
     <text x="66" y="131" font-size="18" fill="#f2f7ff">Zero 08</text>
     <rect x="172" y="116" width="16" height="16" rx="3" fill="#3987e5"/>
-    <text x="196" y="131" font-size="18" fill="#f2f7ff">Now</text>
+    <text x="196" y="131" font-size="18" fill="#f2f7ff">Zero 09</text>
     <path d="M232 156V656" stroke="#405673" stroke-width="1.5" fill="none"/>
     <text x="232" y="678" font-size="15" fill="#bdd0e5" text-anchor="middle">0</text>
     <path d="M488 156V656" stroke="#405673" stroke-width="1" fill="none"/>
