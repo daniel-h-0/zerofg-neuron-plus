@@ -221,7 +221,7 @@ struct Compass {
             auto best=secondary[0];
             for(int i=1;i<count;i++)if(secondary[i].score<best.score)best=secondary[i];
             View v;
-            if((rc=best.z.fit(j,run,v,t.levels,0,true,false,edges)))return rc;
+            if((rc=best.z.fit(j,run,v,t.levels,0,true,false,edges,Bank::Refine::Normal,Bank::narrow)))return rc;
             if(v.valid && Project{v}.strong())out=v;
             return 0;
         }
@@ -292,7 +292,7 @@ struct Compass {
             int still=Bank::score<4,20>(turn.a,turn.b,Bank{}.axes());
             if(20*best.cost>=17*still || best.cost>=1580)return 0;
             View v;
-            if((rc=best.z.fit(j,run,v,turn.levels,0,true,false,edges)))return rc;
+            if((rc=best.z.fit(j,run,v,turn.levels,0,true,false,edges,Bank::Refine::Normal,Bank::narrow)))return rc;
             if(v.valid && Project{v}.strong())out=v;
             return 0;
         }
@@ -320,7 +320,7 @@ struct Compass {
         for(int n=0;n<keep;n++)if(c.choice[n].cost<q.cost){q=c.choice[n];picked=n;}
         if(q.cost>=(spread?1100:1<<28))return 0;
         View v;
-        if((rc=q.z.fit(j,run,v,turn.levels,0,true,false,edges)))return rc;
+        if((rc=q.z.fit(j,run,v,turn.levels,0,true,false,edges,Bank::Refine::Normal,Bank::goal(target))))return rc;
         if(!spread || (v.valid && Project{v}.strong()))Bank::consider(target,v);
         if(!spread && spare && !v.valid && j.mode>=67){
             for(int n=0;n<keep;n++){
