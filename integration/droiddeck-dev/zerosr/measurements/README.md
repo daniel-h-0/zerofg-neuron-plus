@@ -12,7 +12,7 @@ history, lock or resolve time don't describe today's accumulator. Its own figure
 
 | Page | Question | Answer in short |
 |---|---|---|
-| [COST](COST.md) | What does each stage cost, on the NPU and on the GPU? | The network 0.8 to 0.95 ms on the NPU; Neuron+ 7 ms a pair at 1080p, 12 in the fastest turn (was 24) |
+| [COST](COST.md) | What does each stage cost, on the NPU and on the GPU? | The network 0.96 ms on the NPU, 1.6 to 3.3 on the GPU; Neuron+ 7 ms a pair at 1080p, 12 in the fastest turn (was 24); ReallyZero 2.8 on the GPU |
 | [HTP](HTP.md) | How long does the spatial network take? | 720p: 1.32 ms, down from 5.48, by compiling the borders differently |
 | [HVX](HVX.md) | What do changes to Neuron+'s worker save? | 0.28 ms a call for two changes to the motion estimate |
 | [PAIR](PAIR.md) | Can both NPU programs run side by side? | Yes, once Neuron+ holds the fast memory only while it works |

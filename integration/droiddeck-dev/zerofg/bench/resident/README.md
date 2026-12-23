@@ -249,7 +249,7 @@ Supply 33 consecutive tightly packed raw RGBA8 pictures per stream, 121,651,200 
 
 Once the worker recognizes a camera turn, it does work that a slow pan never needs: fit a camera, look for a weapon or
 hand that stays with the screen, and draw every tile through the camera's projection. Until 23 December 2026 that took
-18 to 29 ms a pair at 1080p in Skyrim on the Thor, against 4.5 ms for a slow pan. Tracing each task on the device showed
+18 to 29 ms a pair at 1080p in Skyrim on the Thor, against 4.5 to 7.5 ms for a slow pan. Now it takes 7.5 to 12 ms. Tracing each task on the device showed
 where the time went.
 
 | Cause | Change | Where |

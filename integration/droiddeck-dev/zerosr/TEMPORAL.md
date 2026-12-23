@@ -220,10 +220,10 @@ A slow pan now has nearly all the detail of a picture at rest. The faster it goe
 
 ## What it costs
 
-![Bar chart of the GPU time by step in microseconds: pyramid 153, search 160, fit 152, phase 37, smooth 20, half size 253, accumulate 449.](figures/cost.svg)
+![Bar chart of the GPU time by step in microseconds: pyramid 166, search 146, fit 136, phase 33, smooth 17, half size 243, accumulate 424.](figures/cost.svg)
 
-About **1.2 ms** of GPU time a frame on the Thor at 615 MHz. Without the temporal part it is 0.34 ms. The first version of the accumulator took
-4.1 ms, at a higher clock. What made the difference on this GPU is in
+About **1.2 ms** of GPU time a frame on the Thor at 692 MHz. Without the temporal part it is 0.30 ms. The first version of the accumulator took
+4.1 ms at the same clock. What made the difference on this GPU is in
 [Timing on the Thor](temporal_bench/README.md#timing-on-the-thor). In short: reads cost and arithmetic hardly does, so everything
 that can be decided for 2 × 2 source pixels at once is decided there.
 

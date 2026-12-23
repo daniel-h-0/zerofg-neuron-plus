@@ -28,24 +28,24 @@ COMP = HERE.parent / 'compositor'
 AERIAL = {'In the game\'s frame': [88, 146, 139, 130, 82, 143, 138, 128, 88, 146, 139, 130, 82, 143, 138, 128],
           'Shown before': [90, 132, 138, 112, 84, 133, 138, 118, 90, 132, 138, 112, 84, 133, 138, 118],
           'Shown now': [116, 118, 118, 118, 117, 118, 118, 118, 116, 118, 118, 118, 117, 118, 118, 118]}
-# Thor (Adreno 740 at 615 MHz), 1280 x 720 to 1920 x 1080, grid=off, medians in microseconds, 2026-12-22.
-COST = [('Pyramid', '640 × 360 down to 80 × 45', 'Shrinks this frame, for the search', 112 + 23 + 11 + 7),
-        ('Search', 'per 16 × 16 pixels', 'Finds each tile\'s motion, whole texels', 108 + 23 + 29),
-        ('Fit', 'per 16 × 16 pixels', 'Two least-squares steps, then a vote', 57 + 19 + 55 + 21),
-        ('Phase', '7 texels', 'Which jitter phase is really shown?', 12 + 25),
-        ('Smooth', 'per 16 × 16 pixels', 'Neighbouring tiles settle on a motion', 20),
-        ('Half', 'per 2 × 2 pixels', 'Motion, trust and colour range', 253),
-        ('Accumulate', '1920 × 1080', 'Adds the samples, writes the picture', 449)]
+# Thor (Adreno 740 at 692 MHz), 1280 x 720 to 1920 x 1080, grid=off, medians in microseconds, 2026-12-23 (cost_bench/costs.sh upscaler).
+COST = [('Pyramid', '640 × 360 down to 80 × 45', 'Shrinks this frame, for the search', 128 + 21 + 10 + 7),
+        ('Search', 'per 16 × 16 pixels', 'Finds each tile\'s motion, whole texels', 96 + 21 + 29),
+        ('Fit', 'per 16 × 16 pixels', 'Two least-squares steps, then a vote', 51 + 17 + 49 + 19),
+        ('Phase', '7 texels', 'Which jitter phase is really shown?', 11 + 22),
+        ('Smooth', 'per 16 × 16 pixels', 'Neighbouring tiles settle on a motion', 17),
+        ('Half', 'per 2 × 2 pixels', 'Motion, trust and colour range', 243),
+        ('Accumulate', '1920 × 1080', 'Adds the samples, writes the picture', 424)]
 # temporal_bench/score.py, mean of the nine made sequences, 2026-12-22: error and flicker, 0 to 255, by content.
 SCORES = {'All': ((7.8, 6.2), (8.0, 7.7), (7.3, 5.6)), 'Foliage': ((13.0, 10.4), (13.0, 12.4), (12.1, 9.1)),
           'Wires': ((14.8, 11.8), (15.7, 17.8), (12.4, 11.8)), 'People': ((4.4, 4.6), (4.7, 5.0), (4.7, 4.5)),
           'Held items': ((3.9, 1.2), (3.8, 4.1), (2.9, 2.3)), 'HUD': ((7.4, 6.3), (9.8, 12.4), (8.4, 9.2))}
 # Thor, resident worker alone, 1080p, x2, mode 70, corner 1, 4 workers: recordings of Skyrim at 40 fps, 2026-12-23. Milliseconds a pair,
-# median and longest of 39, with the worker of Zero 08 and with the present one. The held-weapon kernel at the picture's edge is not in yet.
-PANS = [('Slow pan', '40 % stick', (6.8, 7.5), (6.9, 7.6)), ('Medium pan', '55 % stick', (14.5, 17.8), (7.2, 7.7)),
-        ('Fast pan', '85 % stick', (20.7, 23.1), (9.2, 11.3)), ('Fastest pan', 'full stick', (24.1, 28.9), (12.2, 16.1)),
-        ('Flick', 'from rest to full', (22.6, 29.1), (10.9, 16.8)), ('Diagonal', 'both axes', (20.8, 22.4), (9.1, 11.1)),
-        ('Looking up', '', (21.2, 21.9), (11.2, 11.9)), ('Walk and turn', '', (21.2, 22.2), (11.2, 11.7))]
+# median and longest of 39, with the worker of Zero 08 and with the present one.
+PANS = [('Slow pan', '40 % stick', (6.8, 7.5), (7.0, 7.9)), ('Medium pan', '55 % stick', (14.5, 17.8), (7.1, 7.7)),
+        ('Fast pan', '85 % stick', (20.7, 23.1), (9.2, 11.2)), ('Fastest pan', 'full stick', (24.1, 28.9), (11.9, 16.1)),
+        ('Flick', 'from rest to full', (22.6, 29.1), (10.7, 16.7)), ('Diagonal', 'both axes', (20.8, 22.4), (9.0, 10.6)),
+        ('Looking up', '', (21.2, 21.9), (11.3, 12.0)), ('Walk and turn', '', (21.2, 22.2), (11.3, 11.9))]
 ARMS = ('Spatial only', 'Older: two stages', 'Accumulator')
 # --------------------------------------------------------------------------------------------
 
@@ -335,9 +335,9 @@ def thin():
 
 
 def cost():
-    s = Svg(1080, 160 + 54 * len(COST) + 60, 'GPU time by pass', 'On the Thor at 615 MHz: ' + ', '.join(f'{a} {v} microseconds' for a, _, _, v in COST) + '.')
+    s = Svg(1080, 160 + 54 * len(COST) + 60, 'GPU time by pass', 'On the Thor at 692 MHz: ' + ', '.join(f'{a} {v} microseconds' for a, _, _, v in COST) + '.')
     total = sum(v for *_, v in COST)
-    s.top(f'{total / 1000:.2f} ms of GPU time a frame, by step', 'AYN Thor at 615 MHz, 1280 × 720 to 1920 × 1080, network left out. Microseconds, medians.')
+    s.top(f'{total / 1000:.2f} ms of GPU time a frame, by step', 'AYN Thor at 692 MHz, 1280 × 720 to 1920 × 1080, network left out. Microseconds, medians.')
     for i, (a, size, what, v) in enumerate(COST):
         y = 134 + 54 * i
         s.text(42, y + 17, a, 20, bold=True)
@@ -374,7 +374,7 @@ def pans():
             s.text(X(top) + 9, yy + 16, f'{m:.1f}', 16, INK if r else SOFT)
     s.path(f'M{X(25):g} 150V{low - 8}', INK, 1.5, extra=' stroke-dasharray="5 5"')
     s.text(X(25), 144, 'one frame at 40 fps', 15, INK, 'middle')
-    s.text(42, low + 46, 'Recordings of Skyrim, replayed without the game. In play, only Zero 08 has been timed: 18 to 21 ms from 55 % stick up.', 16, SOFT)
+    s.text(42, low + 46, 'Recordings of Skyrim, replayed without the game. In the game, a full-stick pan went from 22.6 to 12.3 ms on average.', 16, SOFT)
     s.save('pans.svg')
 
 
