@@ -13,7 +13,7 @@ nothing. This reads the two libraries themselves:
 
     compare_lib.py --nm <llvm-nm> --readelf <llvm-readelf> --reference <the app's .so> --candidate <ours>
                    [--runtime <the app's libc++_shared.so>] [--stock]      (--stock: the candidate has no NPU mode)
-    compare_lib.py --from-apk <DroidDeck.apk> --out <folder>               (only unpacks the two libraries there)
+    compare_lib.py --from-apk <DroidDeck.apk> --out <folder>               (only unpacks the two libraries there, and the Wayland one to link with)
 
 Exit 0 and one line when the candidate can take the reference's place; 1 and the reasons when not.
 """
@@ -30,6 +30,7 @@ OURS = re.compile(r"^(lsfg_npu_[a-z0-9_]+|Java_com_droiddeck_launcher_wayland_Wa
 RUNTIME = re.compile(r"^(_ZNSt|_ZNKSt|_ZSt|_ZT[IVS]|_Zn[wa]|_Zd[la]|__cxa_|__gxx_|_Unwind_)")
 FROM_LIBC = {"__cxa_atexit", "__cxa_finalize", "__cxa_thread_atexit_impl"}   # bionic's own, not the C++ runtime's
 LIBS = ("libdroiddeckwayland.so", "libc++_shared.so")
+WAYLAND = "libwayland-server.so"   # DroidDeck builds it since #4666; before that its source held a finished one
 
 
 def names(nm: str, path: Path, defined: bool) -> set:
@@ -88,9 +89,9 @@ def main() -> int:
             ap.error("--from-apk needs --out")
         a.out.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(a.from_apk) as z:
-            for lib in LIBS:
+            for lib in (*LIBS, WAYLAND):
                 (a.out / lib).write_bytes(z.read(f"lib/arm64-v8a/{lib}"))   # (named members only: nothing of the archive chooses a path)
-        print(f"unpacked {', '.join(LIBS)} to {a.out}")
+        print(f"unpacked {', '.join((*LIBS, WAYLAND))} to {a.out}")
         return 0
     if not (a.nm and a.readelf and a.reference and a.candidate):
         ap.error("--nm, --readelf, --reference and --candidate are needed")
