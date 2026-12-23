@@ -241,7 +241,7 @@ without a DSP and does not measure frame time.
 Earlier measurements from the original jitter trial explain the choice of
 profiles. At 720p the light resolve took 1.02–1.42 ms, Grid Lite 4.11–4.49
 and full Grid 7.45–7.83. Those are isolated GPU figures on earlier binaries,
-and the two Grid figures include the network. Today all of ZeroSR takes 1.1 ms
+and the two Grid figures include the network. Today all of ZeroSR takes 1.2 ms
 of GPU time a frame at 615 MHz, 720p to 1080p, network not counted since it
 runs on the NPU. The spatial picture alone takes 0.34 ms
 ([breakdown](../TEMPORAL.md#what-it-costs)).

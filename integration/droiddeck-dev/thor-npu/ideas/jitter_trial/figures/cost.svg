@@ -1,45 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="598" viewBox="0 0 1080 598" role="img" aria-labelledby="title desc">
   <title id="title">GPU time by pass</title>
-  <desc id="desc">On the Thor at 615 MHz: Pyramid 154 microseconds, Search 160 microseconds, Fit 99 microseconds, Phase 37 microseconds, Smooth 20 microseconds, Half 242 microseconds, Accumulate 402 microseconds.</desc>
+  <desc id="desc">On the Thor at 615 MHz: Pyramid 153 microseconds, Search 160 microseconds, Fit 152 microseconds, Phase 37 microseconds, Smooth 20 microseconds, Half 253 microseconds, Accumulate 449 microseconds.</desc>
   <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#bdd0e5"/></marker></defs>
   <rect width="1080" height="598" rx="16" fill="#0d1929"/>
   <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
-    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">1.11 ms of GPU time a frame, by step</text>
+    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">1.22 ms of GPU time a frame, by step</text>
     <text x="42" y="94" font-size="20" fill="#bdd0e5">AYN Thor at 615 MHz, 1280 × 720 to 1920 × 1080, network left out. Microseconds, medians.</text>
     <text x="42" y="151" font-size="20" fill="#f2f7ff" font-weight="bold">Pyramid</text>
     <text x="42" y="172" font-size="15" fill="#bdd0e5">640 × 360 down to 80 × 45</text>
-    <path d="M262 134h149.2a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-149.2z" fill="#3987e5"/>
-    <text x="425.234" y="152" font-size="18" fill="#f2f7ff">154</text>
+    <path d="M262 134h132.3a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-132.3z" fill="#3987e5"/>
+    <text x="408.303" y="152" font-size="18" fill="#f2f7ff">153</text>
     <text x="742" y="152" font-size="17" fill="#bdd0e5">Shrinks this frame, for the search</text>
     <text x="42" y="205" font-size="20" fill="#f2f7ff" font-weight="bold">Search</text>
     <text x="42" y="226" font-size="15" fill="#bdd0e5">per 16 × 16 pixels</text>
-    <path d="M262 188h155.2a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-155.2z" fill="#3987e5"/>
-    <text x="431.204" y="206" font-size="18" fill="#f2f7ff">160</text>
+    <path d="M262 188h138.5a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-138.5z" fill="#3987e5"/>
+    <text x="414.539" y="206" font-size="18" fill="#f2f7ff">160</text>
     <text x="742" y="206" font-size="17" fill="#bdd0e5">Finds each tile&#x27;s motion, whole texels</text>
     <text x="42" y="259" font-size="20" fill="#f2f7ff" font-weight="bold">Fit</text>
     <text x="42" y="280" font-size="15" fill="#bdd0e5">per 16 × 16 pixels</text>
-    <path d="M262 242h94.5a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-94.5z" fill="#3987e5"/>
-    <text x="370.507" y="260" font-size="18" fill="#f2f7ff">99</text>
+    <path d="M262 242h131.4a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-131.4z" fill="#3987e5"/>
+    <text x="407.412" y="260" font-size="18" fill="#f2f7ff">152</text>
     <text x="742" y="260" font-size="17" fill="#bdd0e5">Two least-squares steps, then a vote</text>
     <text x="42" y="313" font-size="20" fill="#f2f7ff" font-weight="bold">Phase</text>
     <text x="42" y="334" font-size="15" fill="#bdd0e5">7 texels</text>
-    <path d="M262 296h32.8a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-32.8z" fill="#3987e5"/>
-    <text x="308.816" y="314" font-size="18" fill="#f2f7ff">37</text>
+    <path d="M262 296h29.0a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-29.0z" fill="#3987e5"/>
+    <text x="304.962" y="314" font-size="18" fill="#f2f7ff">37</text>
     <text x="742" y="314" font-size="17" fill="#bdd0e5">Which jitter phase is really shown?</text>
     <text x="42" y="367" font-size="20" fill="#f2f7ff" font-weight="bold">Smooth</text>
     <text x="42" y="388" font-size="15" fill="#bdd0e5">per 16 × 16 pixels</text>
-    <path d="M262 350h15.9a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-15.9z" fill="#3987e5"/>
-    <text x="291.9" y="368" font-size="18" fill="#f2f7ff">20</text>
+    <path d="M262 350h13.8a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-13.8z" fill="#3987e5"/>
+    <text x="289.817" y="368" font-size="18" fill="#f2f7ff">20</text>
     <text x="742" y="368" font-size="17" fill="#bdd0e5">Neighbouring tiles settle on a motion</text>
     <text x="42" y="421" font-size="20" fill="#f2f7ff" font-weight="bold">Half</text>
     <text x="42" y="442" font-size="15" fill="#bdd0e5">per 2 × 2 pixels</text>
-    <path d="M262 404h236.8a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-236.8z" fill="#3987e5"/>
-    <text x="512.796" y="422" font-size="18" fill="#f2f7ff">242</text>
+    <path d="M262 404h221.4a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-221.4z" fill="#3987e5"/>
+    <text x="497.39" y="422" font-size="18" fill="#f2f7ff">253</text>
     <text x="742" y="422" font-size="17" fill="#bdd0e5">Motion, trust and colour range</text>
     <text x="42" y="475" font-size="20" fill="#f2f7ff" font-weight="bold">Accumulate</text>
     <text x="42" y="496" font-size="15" fill="#bdd0e5">1920 × 1080</text>
     <path d="M262 458h396.0a4 4 0 0 1 4 4v16a4 4 0 0 1 -4 4h-396.0z" fill="#3987e5"/>
-    <text x="672" y="476" font-size="18" fill="#f2f7ff">402</text>
+    <text x="672" y="476" font-size="18" fill="#f2f7ff">449</text>
     <text x="742" y="476" font-size="17" fill="#bdd0e5">Adds the samples, writes the picture</text>
     <path d="M262 126v364" stroke="#405673" stroke-width="1.5" fill="none"/>
     <text x="42" y="564" font-size="17" fill="#bdd0e5">The step at the output size is over a third of it, so whatever can be decided for 2 × 2 pixels at once is decided before.</text>
