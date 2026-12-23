@@ -42,6 +42,7 @@ Mean over the nine sequences, lower is better except detail:
 | Accumulator, a quarter of the GPU time | 7.4 | 5.6 | .54 | 12.1 | 9.1 |
 | Accumulator, after Ace Combat 7 (below) | 7.4 | 5.8 | .56 | 12.2 | 9.6 |
 | Accumulator, thin things repeat (below) | 7.4 | 5.7 | .56 | 12.2 | 9.4 |
+| Accumulator, finer motion (below) | 7.3 | 5.6 | .57 | 12.1 | 9.1 |
 
 **Which phase is shown.** With Grid on the NPU, the compositor labels a picture with the newest frame announced in the ledger,
 while the picture shown is one or two frames older. Samples then land up to half a pixel off, which is most of the
@@ -51,8 +52,8 @@ leave. If too few did, no tile agrees with anything any more; then the search co
 of all tiles has to follow the pattern from frame to frame, which a walker's bob does not.
 
 Weak spots: grass that moves by itself is softer than the spatial picture, walking through forest keeps less detail
-than standing, and HUD error is above the spatial floor (8.4 against 7.4; V6 9.8). Thin wires flicker more than in the
-spatial picture (12.2 against 11.8). Two frames of delay that come at once in the middle of a whip turn are not noticed before it ends.
+than standing, and HUD error is above the spatial floor (8.4 against 7.4; V6 9.8), as is its flicker (9.2 against 6.3).
+Two frames of delay that come at once in the middle of a whip turn are not noticed before it ends.
 
 **A display before a moving world.** What does not change against its own contrast from frame to frame, though the picture is
 jittered, is drawn over the scene. `jsr_acc_half.frag` counts that for each source pixel (`moves`) and shows the frame as it is there.
@@ -97,7 +98,7 @@ less of it than the spatial picture; now 1 to 3 %. Four causes, in the order the
 2. Tree crowns have no contrast left at 1/16 size, where the search began. It searches at 1/8 as well, and tiles ask what their neighbours did in the last frame.
 3. A match was trusted by the range of colours of the last frames, widened. In dark woods that range is several times the
    contrast, so a wrong match kept 40 % of its weight. While the camera travels, or what is around moves, it is now this frame's own range,
-   and less misfit is allowed. Under a resting camera the old rule holds for what stands still, for there it costs flicker (foliage 4.7 to 6.2).
+   and less misfit is allowed (loosened since, see *More detail in motion* below). Under a resting camera the old rule holds for what stands still, for there it costs flicker (foliage 4.7 to 6.2).
 4. The worst, and also in Labs installed before: a turning jet was taken for a slip of the label. Every tile's motion changes by a pixel or so
    from frame to frame, now and then by a step of the jitter pattern, and as hardly any tile agreed with anything, 8 % of them were enough
    to decide. In two recordings that was 25 of 128 frames, each with 80 % of its detailed tiles lost, a flash of soft picture. The vote now
@@ -141,6 +142,53 @@ camera circles: a first attempt that always took the accumulated picture first m
 
 `score.py` averages over the sequences every named arm has: compare means only between runs that cover the same ones.
 
+**More detail in motion (2026-12-22).** The owner noted that a still view gathers far more detail than a moving one. In a pan of 2 output pixels a frame
+Zero 05 was in fact behind the spatial picture on walls (error 4.3 against 4.1, detail .59 against .66). What was lost where, stage by stage against the true motion:
+
+1. **The motion was not exact.** After the least-squares steps and the smoothing it was .16 of an output pixel off in the slowest pan, .26 at 2 pixels a frame, .61 in the forest and .65 while walking (medians over tiles).
+   A frame has one sample a pixel; the slope of a jagged edge is steep in the wrong places. With both pictures softened by the mean of 2 x 2 texels before the slopes are taken, and with
+   the eight tiles around asked as well (`BESIDE`, less the further from here they began), it is .05, .08, .11 and .50. A slightly wider softening, 1 2 1 each way, was tried first; the picture scores the same and it costs .03 ms more.
+2. **"Nothing moved" won too often** in cells whose tile moves. Where most of the surroundings move, it now has to fit twice as well.
+3. **Trust ended at too small a misfit**, set that strict against the smear in Ace Combat 7 when motion was still wrong. Just loosening it brought the smear back (tiles smeared in a turn: 3.2 to 9 %). What
+   tells the two apart is the sign: a jag is off to one side and then the other, a smear to the same side every time. The misfit is therefore also kept with its sign, relative to the local contrast, and averaged
+   along the motion (`ODD`; the average is the second channel of `BASE`, the copy of the history's luma at 640 x 360). The plain limit is generous now, the signed one strict, more so with speed.
+4. **A new frame** weighs up to .9 instead of .5 in motion while the history is short (`W0_FAST`), and the picture shown is sharpened more in motion, against the softness of resampling (`TRAVEL`). Both go by speed, not by the
+   fraction of a pixel: going by the fraction scored the same.
+
+By speed, at the app's sharpness .20, error / flicker / detail. Flicker is `score.py`'s `flick2`, taken after a small blur:
+
+| Sequence | Walls: spatial | Zero 05 | Now | Leaves: spatial | Zero 05 | Now |
+|---|---:|---:|---:|---:|---:|---:|
+| `town rest` | 4.0/0.4/.67 | 3.4/0.9/.74 | 3.4/0.9/.74 | 12.2/1.9/.60 | 9.3/2.1/.76 | 9.7/2.3/.74 |
+| `town pan fps=480`, .5 px | 4.0/2.1/.67 | 3.8/1.6/.64 | 3.5/1.3/.73 | 11.6/7.3/.59 | 10.8/4.8/.57 | 10.4/3.6/.66 |
+| `town pan fps=120`, 2 px | 4.1/2.3/.66 | 4.3/2.1/.59 | 3.8/1.6/.66 | 11.7/7.6/.58 | 11.5/6.7/.54 | 11.4/5.6/.56 |
+| `forest pan fps=120`, 2 px | 8.3/5.1/.55 | 8.2/4.6/.47 | 7.3/3.0/.58 | 14.2/7.9/.51 | 14.0/7.5/.43 | 12.5/5.2/.51 |
+| `town pan`, 8 px | 4.1/2.5/.66 | 4.1/2.1/.61 | 3.9/2.0/.65 | 11.3/8.0/.60 | 10.7/6.8/.60 | 10.5/6.2/.63 |
+| `town walk` | 3.7/2.1/.66 | 3.9/2.0/.58 | 3.7/1.8/.62 | 8.8/5.0/.60 | 8.8/4.8/.57 | 8.9/4.7/.59 |
+| `forest walk` | 6.7/4.2/.58 | 6.6/3.9/.54 | 6.5/3.7/.55 | 12.7/7.1/.52 | 12.4/6.8/.49 | 12.4/6.6/.48 |
+
+Recorded games (`smear.py`, rms error / share of tiles with less detail than the spatial picture):
+
+| Recording | Zero 05 | Now |
+|---|---:|---:|
+| Ace Combat 7, in a turn | 2.71 / 3.2 % | 2.62 / 2.2 % |
+| Ace Combat 7, low over trees | 2.72 / 2.9 % | 2.64 / 2.7 % |
+| Ace Combat 7, level | 2.80 / 1.4 % | 2.70 / 0.8 % |
+| Skyrim, walking, two recordings | 7.11 / 0.3 %, 6.78 / 1.8 % | 6.99 / 0.2 %, 6.56 / 0.2 % |
+| Skyrim, panning slowly, two recordings | 6.00 / 0 %, 6.90 / 1.4 % | 5.83 / 0 %, 6.88 / 1.2 % |
+| Skyrim, panning | 6.39 / 0 % | 6.21 / 0 % |
+
+*Slips* gain most from the finer motion. Frames shown under a wrong phase over 45 streams, with the label right / one / two / three frames too new: 18 / 81 / 185 / 71 before, 21 / 52 / 51 / 57 now. Two rules went with it: what the mean of all tiles says for a slip counts in full only if 40 %
+of those that usually agree do so closely (`AGREE`), and the 15 % a tile's way may be longer or shorter (`PACE`) now hold for that mean as well.
+
+*Ace Combat 7's displays*: the aerial is as steady as before. The running clock counts hundredths, so its last digits are new in every frame; they are up to .8 of 255 further from the game's own frame than in Zero 05. Every rule tried that took some of
+it back cost more in flicker of walls, leaves or wires.
+
+*The price*: .07 ms a frame, measured in one run with Zero 05. Leaves at rest are a little less exact (9.3 to 9.7), and a HUD before a moving scene flickers more (8.6 to 9.2), for the cells around it now follow the scene.
+
+*What did not help* in the real chain: Catmull-Rom or a history that is not resampled, less forgetting (`LOSS`, `SPD`), and a choice for each cell among the motions of the tiles around it. With the
+true motion of the scene fed in, walls are 2 to 5 % closer to the truth than now, leaves and wires up to 12 %.
+
 ## Recording a game
 
 `dump_burst=1` with `dump_frames=N` (at most 64) and `dump_dir=` in `compositor.conf` keeps N consecutive inputs in
@@ -162,9 +210,10 @@ ZeroSR costs the GPU there, but for the read of the network's answer. 720p to 10
 | Spatial only | 0.34 ms at 615 MHz |
 | Accumulator, first version | 4.11 ms at 692 MHz |
 | Accumulator at the end of 2026-12-21 | 1.05 ms at 615 MHz |
-| Accumulator now (2026-12-22) | 1.13 ms at 615 MHz: 1.11 and .02 for the colour at rest |
+| Accumulator in Zero 05 | 1.15 ms at 615 MHz (1.13 in an earlier run) |
+| Accumulator now (2026-12-22) | 1.22 ms at 615 MHz |
 
-The 1.11 ms are: pyramid .15, motion .28, phase .04, per 2 x 2 source pixels .24, output size .40 ([chart](../TEMPORAL.md#what-it-costs)). Each is
+The 1.22 ms are: pyramid .15, motion .33, phase .04, per 2 x 2 source pixels .25, output size .45 ([chart](../TEMPORAL.md#what-it-costs)). Each is
 the median over the frames from the twelfth on, and the total is their sum.
 
 What the changes for Ace Combat 7 added was measured over 24 frames of it: 0.93 ms before, 1.01 ms with all of them, most of it the second search, and

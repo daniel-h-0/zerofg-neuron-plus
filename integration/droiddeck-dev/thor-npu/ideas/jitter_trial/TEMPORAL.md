@@ -5,7 +5,7 @@ This page explains the temporal part, the **accumulator**: how it combines many 
 finer picture, what it does when that goes wrong, and which other ways were tried.
 
 It describes the code in [`compositor/`](compositor/jsr_acc.h) as of 22 December 2026 (`tsr=1`, the default).
-Zero 05 is the first release with it. For settings see [the overview](README.md#settings), for the measurements
+Zero 05 has the accumulator, but not yet the changes for motion made after it (*Now* against *Zero 05* in [the scores](#how-good-it-is)). For settings see [the overview](README.md#settings), for the measurements
 [the bench](truth/README.md), and for words you don't know the [glossary](#glossary).
 
 - [The idea in one minute](#the-idea-in-one-minute)
@@ -77,21 +77,24 @@ If the camera moved, the history has to be moved along. The compositor gets no m
 - **Against the last frame as it came.** Not against the accumulated picture: in haze that one goes soft once a motion is missed, a soft
   picture fits "it did not move" best, and so it stays soft.
 - **The last fraction of a pixel** ([`slope`](compositor/jsr_acc_slope.frag), [`solve`](compositor/jsr_acc_solve.frag)) comes from two least-squares steps against
-  the accumulated picture, on a copy of 640 × 360. That one has smooth edges and does not drift.
+  the accumulated picture, on a copy of 640 × 360. That one has smooth edges and does not drift. Both pictures are softened a little first, for the slope of a jagged edge
+  says little about where the edge is, and a tile asks the eight around it as well. In a pan the motion found is then typically off by a twentieth to a tenth of an output pixel.
+  Everything that adds up in motion hangs on that figure.
 - **Neighbours agree** ([`smooth`](compositor/jsr_acc_smooth.frag)). The vector median of 3 × 3 tiles removes strays. The mean of the similar ones among
   5 × 5, and a pull towards the last frame's motion, steady the rest.
 
 ### 2. Find out which phase is shown
 
 A sample is only useful if it is put where it was taken. The ledger says where, but it names the newest frame the game has announced, and the picture on hand
-may be one or two frames older. The number changes whenever the game hitches.
+may be one or two frames older, rarely three. The number changes whenever the game hitches.
 
 ![Diagram. The ledger runs one frame ahead of the pictures. A sample is then put 0.79 of a source pixel away from where it was taken.](figures/slip.svg)
 
 A wrong label moves the whole scene by one of the pattern's own steps, on top of its real motion.
 [`jsr_acc_phase.frag`](compositor/jsr_acc_phase.frag) looks for that: tiles whose motion jumped by such a step vote for the label that would explain it. A step on uneven ground looks alike, so one frame decides only if
 nearly the whole picture says so. Otherwise the evidence is added up over several. Then the label is corrected. If the wrong one had been in use for a while, the history is moved back, too.
-A slip by one frame is found within 1 to 4 frames, one by two frames within about 8.
+In most of 45 test streams the wrong phase is never shown, whether the slip is by one, two or three frames; in nine of ten it is gone after two frames.
+A frame that took up to 15 % longer or shorter than the last is not taken for a slip.
 
 Before this step existed, much of the fizzle in foliage came from here, whatever was done with the samples afterwards.
 
@@ -101,7 +104,10 @@ Before this step existed, much of the fizzle in foliage came from here, whatever
 history here stands for**. A frame adds about 0.73, up to 16. Whatever lowers trust lowers that number:
 
 - **The motion does not explain the cell.** The more this frame differs from the moved history, measured against the local contrast, the fewer samples are kept. Where something new
-  comes out from behind an edge, the history counts for nothing.
+  comes out from behind an edge, the history counts for nothing. In motion a second test asks **which way** it is off. A jagged edge is off to one side in this frame and to the other in the
+  next, and that is just what is to be averaged. A tree put down a little off its place is off to the same side every time, and that is a smear. So the first test may be generous
+  and the second strict, more so the faster it goes.
+- **It seems to stand still while most of the picture moves.** A cell is only taken for that if it fits more than twice as well as the motion found there, and its history then has to fit closely.
 - **The history had to be resampled.** Moving a picture by a fraction of a pixel blurs it a little, every time. The count goes down for that, so that the blur cannot pile up.
 - **It moved.** Each pixel of motion costs a little, even without resampling.
 - **The motion around was not found at all**, as in a whip turn, or it leads off the screen.
@@ -125,6 +131,7 @@ as they come, and there is nothing to gain there.
   towards whichever sample is nearest.
 - The more samples the history stands for, the smaller the share of the new frame. Samples close to the output pixel weigh more.
 - Below three samples the spatial picture, with the network's correction, takes over by degrees.
+- While the history is short, a new frame weighs up to nearly twice as much in motion as at rest. And the picture shown is sharpened a little more in motion, against the softness of resampling.
 - What is kept for the next frame is not sharpened. Only the picture shown is.
 
 ## Special cases
@@ -175,9 +182,9 @@ The [bench](truth/README.md) renders scenes whose correct picture is known. At r
 
 ![Crops of a railing and of spruce needles at rest: the game's frame, spatial only, the accumulator and the true picture. The accumulator joins the bars and the needles that the spatial picture breaks.](figures/still.png)
 
-While the camera pans, few samples add up, and the picture is close to the spatial one. Thin wires stay stepped:
+While the camera pans, few samples add up, but they are put in the right place. Edges are smoother than in the spatial picture. The thinnest wires still show steps. The rows are pans of half an output pixel, 2 and 8 pixels a frame, top to bottom.
 
-![Crops of wires and of branches during a pan. The wires are stepped in the spatial picture and in the accumulator's, and straight in the true picture.](figures/moving.png)
+![Crops from three pans, slow, medium and fast. Fence bars and needles are stepped and speckled in the spatial picture; the accumulator's bars are smoother and its needles are lines. Wires in the fast pan are broken into steps in the spatial picture, less so in the accumulator's, and straight in the true picture.](figures/moving.png)
 
 ![Bar charts of error and flicker by content for spatial only, the older two stages and the accumulator. The numbers are in the table below.](figures/scores.svg)
 
@@ -185,30 +192,44 @@ While the camera pans, few samples add up, and the picture is close to the spati
 
 | Mean of nine sequences, error / flicker | Spatial only | Older: two stages | Accumulator |
 |---|---:|---:|---:|
-| All | 7.8 / 6.2 | 8.0 / 7.7 | **7.4 / 5.7** |
-| Foliage | 13.0 / 10.4 | 13.0 / 12.4 | **12.2 / 9.4** |
-| Wires | 14.8 / **11.8** | 15.7 / 17.8 | **12.6** / 12.2 |
-| People | **4.4 / 4.6** | 4.7 / 5.0 | 4.9 / 4.9 |
-| Held items | 3.9 / **1.2** | 3.8 / 4.1 | **2.8** / 2.2 |
-| HUD | **7.4 / 6.3** | 9.8 / 12.4 | 8.4 / 8.6 |
+| All | 7.8 / 6.2 | 8.0 / 7.7 | **7.3 / 5.6** |
+| Foliage | 13.0 / 10.4 | 13.0 / 12.4 | **12.1 / 9.1** |
+| Wires | 14.8 / **11.8** | 15.7 / 17.8 | **12.4 / 11.8** |
+| People | **4.4** / 4.6 | 4.7 / 5.0 | 4.7 / **4.5** |
+| Held items | 3.9 / **1.2** | 3.8 / 4.1 | **2.9** / 2.3 |
+| HUD | **7.4 / 6.3** | 9.8 / 12.4 | 8.4 / 9.2 |
 
-The sequences are a forest and a town, at rest and in different motion. Averaged like that, the scores understate the gain at rest and hide how little there is in motion.
-**Not everything is better than the spatial picture:** the HUD flickers a third more, people come out a little worse, and held items and wires flicker more although their
+The sequences are a forest and a town, at rest and in different motion. Averaged like that, the scores understate the gain at rest and hide what depends on speed.
+**Not everything is better than the spatial picture:** the HUD flickers nearly half as much again, people come out a little less exact, and held items flicker more although their
 error is lower. "Spatial only" is with the jitter off, as one would then play.
+
+What is left of the gain in motion, for walls and ground at the app's own sharpness of 0.20. The three numbers are error, flicker and detail, where 1 is all of it.
+Flicker here is measured after a small blur, closer to what an eye at the panel sees, so it cannot be compared with the table above:
+
+| Camera | Spatial only | Zero 05 | Now |
+|---|---:|---:|---:|
+| Town, at rest | 4.0 / 0.4 / .67 | 3.4 / 0.9 / .74 | 3.4 / 0.9 / .74 |
+| Town, slow pan, half an output pixel a frame | 4.0 / 2.1 / .67 | 3.8 / 1.6 / .64 | **3.5 / 1.3 / .73** |
+| Town, pan, 2 pixels a frame | 4.1 / 2.3 / .66 | 4.3 / 2.1 / .59 | **3.8 / 1.6 / .66** |
+| Forest, pan, 2 pixels a frame | 8.3 / 5.1 / .55 | 8.2 / 4.6 / .47 | **7.3 / 3.0 / .58** |
+| Town, pan, 8 pixels a frame | 4.1 / 2.5 / .66 | 4.1 / 2.1 / .61 | **3.9 / 2.0** / .65 |
+| Town, walking | 3.7 / 2.1 / .66 | 3.9 / 2.0 / .58 | 3.7 / **1.8** / .62 |
+
+A slow pan now has nearly all the detail of a picture at rest. The faster it goes, the less remains. While walking the picture is calmer than the spatial one, but has slightly less detail.
 
 ## What it costs
 
-![Bar chart of the GPU time by step in microseconds: pyramid 154, search 160, fit 99, phase 37, smooth 20, half size 242, accumulate 402.](figures/cost.svg)
+![Bar chart of the GPU time by step in microseconds: pyramid 153, search 160, fit 152, phase 37, smooth 20, half size 253, accumulate 449.](figures/cost.svg)
 
-About **1.1 ms** of GPU time a frame on the Thor at 615 MHz. The colour fix of 2026-12-22 added .02 ms, not in the chart. Without the temporal part it is 0.34 ms. The first version of the accumulator took
+About **1.2 ms** of GPU time a frame on the Thor at 615 MHz. Without the temporal part it is 0.34 ms. The first version of the accumulator took
 4.1 ms, at a higher clock. What made the difference on this GPU is in
 [Timing on the Thor](truth/README.md#timing-on-the-thor). In short: reads cost and arithmetic hardly does, so everything
 that can be decided for 2 × 2 source pixels at once is decided there.
 
 ## What it cannot do
 
-- **Smooth edges in motion.** One or two samples are too few for that. More would need a history that survives resampling, or
-  smoothing within the frame.
+- **Edges as smooth in motion as at rest.** One or two samples are too few for that. Fed the exact motion from outside, the accumulator would be 2 to 5 % closer to the true
+  picture on walls and ground, and up to 12 % on leaves and wires in front of other things. That much is left to win by a better search, not more.
 - **Haze and heat.** Where the game bends the picture anew in every frame, nothing repeats and nothing adds up.
 - **Grass that moves by itself** is a little softer than in the spatial picture.
 - **Motion over 76 source pixels a frame** is only followed if it was steady before. Otherwise the picture is spatial until it slows down.
@@ -222,6 +243,8 @@ that can be decided for 2 × 2 source pixels at once is decided there.
 | Four-phase resolve, then a TSR (V1 to V6) | A second stage added up what the first had resolved, along a motion found on 80 × 45 tiles | Each stage solved half of the problem and blurred what the other had won. In the bench the result was behind the spatial picture |
 | Accumulator, searching in the accumulated picture | One stage, motion found against its own history | Trees in haze smeared in flight: a soft history fits "it did not move" best |
 | Trust by the colours of the last frames, in motion too | A generous limit for what counts as fitting | In dark woods the limit was several times the contrast, so wrong matches kept their weight |
+| Fitting the motion on the raw pictures (up to Zero 05) | Least-squares steps on one-sample frames, each tile for itself | The motion was .16 to .6 of an output pixel off. In slow and medium pans what was added up did not match, and the result was softer than the spatial picture |
+| A better filter for moving the history; choosing the motion for each cell among all the tiles around | Less loss for each move; finer borders of motion | In the real chain neither gained anything that could be measured |
 | Trusting the ledger's label | No check which phase is shown | Samples were put in the wrong place whenever the picture lagged behind |
 | A vote that took any jump in motion for a slip | Few agreeing tiles were enough | Turning jets and layers of clouds looked like slips, and each gave a soft flash. The vote now expects a turn to go on, leaves out what moves like something without jitter, and asks for more where few tiles agree |
 
