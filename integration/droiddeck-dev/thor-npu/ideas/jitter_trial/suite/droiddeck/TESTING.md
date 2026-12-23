@@ -1,8 +1,8 @@
 # Compare two gameplay settings
 
 Start with the [phone checks](phone/README.md) or the
-[Lab installer guide](lab/README.md). Use the private Zero 05
-pre-release. Zero 04 and Zero 03 predate the temporal accumulator, so
+[Lab installer guide](lab/README.md). Use the private Zero 06
+pre-release. Zero 05 keeps less detail in motion. Zero 04 and Zero 03 predate the temporal accumulator, so
 report which version and ID your build shows. Run a game you already know performs
 consistently. Choose a GPU profile if the NPU is unavailable.
 

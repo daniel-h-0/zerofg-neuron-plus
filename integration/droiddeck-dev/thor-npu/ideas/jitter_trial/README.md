@@ -2,9 +2,9 @@
 
 Start with the [Android guide](suite/droiddeck/README.md) to choose between
 the separate **DroidDeck Zero** app and the **Zero Lab 02** overlay. Both
-offer the same controls. The latest private pre-release is Zero 05 (app and
-overlay, for DroidDeck `0525a46`), the first with the accumulator described
-below. Zero 04, for DroidDeck `8283f43`, has the older temporal stage (TSR).
+offer the same controls. The latest private pre-release is Zero 06 (app and
+overlay, for DroidDeck `0525a46`), with the accumulator described
+below. Zero 05 has its first version. Zero 04, for DroidDeck `8283f43`, has the older temporal stage (TSR).
 Results apply to the tested builds and settings only.
 
 ## How a frame reaches the display

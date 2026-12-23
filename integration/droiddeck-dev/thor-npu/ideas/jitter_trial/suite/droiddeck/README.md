@@ -4,11 +4,11 @@ Choose one private Android host. Both use the same **Zero Lab** controls.
 
 | Host | Start here |
 |---|---|
-| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) is the latest private pre-release ([Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remain archived). |
-| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) as `Zero-Lab-02-0525a46.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`0525a46`). Keeps the existing library. |
+| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) is the latest private pre-release ([Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remain archived). |
+| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) as `Zero-Lab-02-0525a46.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`0525a46`). Keeps the existing library. |
 
-Zero 05 replaces the four-phase resolve and TSR of the earlier releases with one
-[jitter-aware accumulator](../../TEMPORAL.md) and is built for `0525a46`. Zero 04 and its
+Since Zero 05 one [jitter-aware accumulator](../../TEMPORAL.md) replaces the four-phase resolve
+and TSR of the earlier releases. Zero 06 keeps more detail in motion. Both are built for `0525a46`. Zero 04 and its
 Lab ZIP are built for `8283f43`. For DroidDeck at that version, Zero 04 stays the one to use.
 
 Use the [gameplay comparison](TESTING.md) to evaluate image quality and
@@ -216,7 +216,7 @@ activates the DSP or launches a root shell during gameplay.
 
 ## Private build inputs
 
-This source builds Zero 05 for DroidDeck 0.8.0085 at `0525a46`. The report ID in the
+This source builds Zero 06 for DroidDeck 0.8.0085 at `0525a46`. The report ID in the
 app's footer tells two builds of the same version apart. To rebuild a release, use
 its own source ZIP. Keep SDK
 files, keys and binaries outside version control. Use disposable Linux
@@ -264,7 +264,7 @@ directory, export the paired frontend and run the Kotlin host tests.
 
 ```sh
 python3 -B export_frontend.py --output "$FRONTEND" --dd-source "$DD_REPO" \
-  --apk "$B/DroidDeck-Zero-05-arm64.apk"
+  --apk "$B/DroidDeck-Zero-06-arm64.apk"
 bash phone/test_phone.sh
 ```
 
