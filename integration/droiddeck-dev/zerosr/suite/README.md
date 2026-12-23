@@ -2,15 +2,15 @@
 
 **Private integration review · arm64 · December 2026**
 
-For the private **DroidDeck Zero** app, see [phone installation and checks](droiddeck/phone/README.md)
-(Zero 06 is the latest private pre-release, Zero 05 to 03 stay available), [gameplay comparisons](droiddeck/TESTING.md)
-and [build notes](droiddeck/README.md). To keep an existing Steam library on regular DroidDeck
-`0.8.0085` (`0525a46`, or an earlier release for `8283f43`), see the reversible [Zero Lab 02 overlay](droiddeck/lab/README.md).
+For the private **DroidDeck Zero** app, see [phone installation and checks](../app/phone/README.md)
+(Zero 06 is the latest private pre-release, Zero 05 to 03 stay available), [gameplay comparisons](../app/TESTING.md)
+and [build notes](../app/README.md). To keep an existing Steam library on regular DroidDeck
+`0.8.0085` (`0525a46`, or an earlier release for `8283f43`), see the reversible [Zero Lab 02 overlay](../app/lab/README.md).
 Its private workers run under the app UID. The standalone suite below uses a different service setup.
 Zero 05 and 06 and their overlay ZIPs are for DroidDeck `0525a46` and have the
 [jitter-aware accumulator](../TEMPORAL.md). Zero 04 has the older TSR stage.
 
-For Skyrim SE on Thor, see the [private gameplay results](SKYRIM.md).
+For Skyrim SE on Thor, see the [private gameplay results](../measurements/SKYRIM.md).
 At 75% input, try **30 → 120** for NPU SR or **Lite + N+ 30 → 120**
 for GPU reconstruction (measured with the older four-phase resolve). The presets below belong to the standalone suite.
 
@@ -18,17 +18,17 @@ Start with **Neuron Light** for GPU-heavy games at 720p to 1080p ×2. Try
 **Neuron** for Grid Lite detail with GPU headroom. Both leave motion
 estimation and frame generation on Hexagon. **Paired** moves the spatial
 CNN to Hexagon too. Its default timing buffers one extra source frame.
-The [timing options](SCHEDULING.md) can remove that dependency.
+The [timing options](../measurements/SCHEDULING.md) can remove that dependency.
 With the older four-phase resolve (`tsr=0`), for flicker on wires or small type
-compare the optional [Temporal Detail filter](DETAIL.md) with Standard.
+compare the optional [Temporal Detail filter](../measurements/DETAIL.md) with Standard.
 The default accumulator does not use that setting for the picture.
-In [paired worker tests](HVX.md), in-place motion votes and a faster
+In [paired worker tests](../measurements/HVX.md), in-place motion votes and a faster
 camera search reduced average generation time from 8.64 to 8.36 ms.
 Reusing the initial camera estimate and row data in the wide motion search
 reduced it from 8.24 to 8.07 ms in a second comparison. These measure
 the worker. Output cadence also depends on the compositor and the game.
 
-For games that already hold 60 FPS, see the [Pathogenic comparison](PATHOGENIC.md).
+For games that already hold 60 FPS, see the [Pathogenic comparison](../measurements/PATHOGENIC.md).
 In a 29-window Pathogenic 1.5.7 comparison on `8283f43` (with temporary Godot `thread_model=1`),
 a one-minute paired run averaged **59.75 game submissions and 119.52 displayed buffers/s** at 75% GPU
 busy (versus 90% for Grid Lite + GPU generation), matching 3,625/3,625 corrections and 3,636/3,636
@@ -37,7 +37,7 @@ with 1,914 of 1,920 matching spatial corrections across two movement tests; movi
 the game layer accounted for most of the gain in coverage. Two game processes exited unexpectedly on
 Godot's default rendering thread during the earlier tests, so keep this profile experimental.
 
-For the [standalone 720p ×2 test in Skyrim](QUEUE.md), **paired-40** produced
+For the [standalone 720p ×2 test in Skyrim](../measurements/QUEUE.md), **paired-40** produced
 79.94 presentations/s through four turns, kept every measured correction
 and never left more than two refreshes between pictures. **paired-adaptive**
 uses GPU timing to change the input rate as the view changes. It reached
@@ -45,7 +45,7 @@ uses GPU timing to change the input rate as the view changes. It reached
 114–116/s with reduced game detail and spatial-only SR, at the cost of
 missed corrections. All three are opt-in. The profiles leave game graphics
 settings unchanged.
-See [earlier live tests](PRESENTATION.md) and the [three-driver replay](TURNIP.md)
+See [earlier live tests](../measurements/PRESENTATION.md) and the [three-driver replay](../measurements/TURNIP.md)
 for the distinction between game throughput and pipeline cost.
 
 ## Profiles
@@ -80,10 +80,10 @@ DroidDeck and disables the trial. It does not uninstall files.
   the requested output. The protocol requires at least 64 pixels on each
   input axis and at most 4096 on each output axis. For example, 75% of a
   2048×1152 panel uses a 1536×864 input. See
-  [continuous Grid Lite timings](HTP.md#continuous-grid-lite-on-thor).
+  [continuous Grid Lite timings](../measurements/HTP.md#continuous-grid-lite-on-thor).
 - **Neuron+** accepts linear RGBA8 at 1280×720 or 1920×1080. It requires
   queue support and importable hardware buffers. Zero 04 and newer can also
-  [fit a copy for generation](droiddeck/README.md#render-size-and-neuron-fitting).
+  [fit a copy for generation](../app/README.md#render-size-and-neuron-fitting).
   This optional step leaves the SR input and output dimensions unchanged.
 
 A missing HTP correction leaves the base reconstruction. A missed Neuron+
@@ -140,7 +140,7 @@ jitter, as things thinner than a pixel do. There is no whole-screen motion
 gate. With NPU Grid the picture can be older than its label, so the accumulator
 finds that lag from the pictures. `tsr=0` selects the older four-phase resolve,
 which estimates motion from same-phase differences and gates on camera motion.
-See [how it works](../TEMPORAL.md) and [the bench and limits](../truth/README.md).
+See [how it works](../TEMPORAL.md) and [the bench and limits](../temporal_bench/README.md).
 The TAA probe can request that the injector stand down. Generated frames
 never supply fresh history. Both GPU Grid and HTP use the same R8 residual
 contract and final Vulkan resolve. `grid=off` keeps that resolve.
@@ -155,23 +155,23 @@ protects the old binaries from an incompatible pairing.
 
 ## Performance and limits
 
-[Paired measurements](PAIR.md) include the pre-symmetric hardware results, methodology
+[Paired measurements](../measurements/PAIR.md) include the pre-symmetric hardware results, methodology
 and raw timing files (512-pair F1 at **15.68 ms median and 16.40 ms p95**, prebuffered with one
 extra real frame of lookahead). Switching the six 3×3 convolutions to bit-identical one-cell
-`MIRROR_SYMMETRIC` padding ([HTP build and timings](HTP.md)) cut 720p HTP `graphExecute` from
+`MIRROR_SYMMETRIC` padding ([HTP build and timings](../measurements/HTP.md)) cut 720p HTP `graphExecute` from
 **5.48 to 1.32 ms** under concurrent Neuron+ replay (isolated `4,875 → 781 µs`) and paired worker
 median from **16.00 to 11.65 ms** (`92 → 0` over 16.67 ms). Opt-in split submission (`early_fold=1`,
-[paired NPU scheduling](SCHEDULING.md)) further lowered estimated ready median from `13.38` to
+[paired NPU scheduling](../measurements/SCHEDULING.md)) further lowered estimated ready median from `13.38` to
 `12.80 ms` (spatial) and `14.25` to `13.19 ms` (jitter fixture, `5 → 0` over 16.67 ms). On the GPU
-FG route, [ReallyZero direct RGBA8 output](droiddeck/gpu/DIRECT.md) saves `118–138 µs` per generated
+FG route, [ReallyZero direct RGBA8 output](../app/gpu/DIRECT.md) saves `118–138 µs` per generated
 frame across three Turnip builds. None of these offscreen timings alone establishes 120 Hz scanout
 or input latency.
 
-ZeroSR now leaves [FastRPC polling](POLLING.md) to the driver. In the paired 720p test,
+ZeroSR now leaves [FastRPC polling](../measurements/POLLING.md) to the driver. In the paired 720p test,
 the service used 0.47 ms of CPU time per call, down from 1.43 ms. The graph took 0.12 ms
 longer on average. Both versions applied all 184 corrections in this test.
 
-The [Turnip replay](TURNIP.md) adds the GPU upload, real compositor
+The [Turnip replay](../measurements/TURNIP.md) adds the GPU upload, real compositor
 shaders, Neuron input fences and readback of both pictures. Paired uses
 the queued input fence and renders the preceding source with its own
 residual and phase. A late result leaves that frame without neural detail.
@@ -289,7 +289,7 @@ workspace revision above. Keep the upstream Neuron+ tree separate.
 
 ZeroFG keeps the RC7 API from `1e4b887c` and takes the DenseFlow, HUD and
 Vulkan updates from [PR 8 at 61f264b](https://github.com/ZeroFGLabs/ZeroFG/commit/61f264b2e524675a5eeadbf21bab0f126060b6a3).
-The [GPU exporter](droiddeck/gpu/README.md#engine-and-abi) needs both trees
+The [GPU exporter](../app/gpu/README.md#engine-and-abi) needs both trees
 in a local checkout or bare mirror. It never fetches. The review archive
 keeps the exporter, patch and pin together in `droiddeck/gpu/`.
 Place the matched `neuron_fg/libzfn.a` in `app/src/main/cpp/waylandcomp/src`.
@@ -297,7 +297,7 @@ The full workspace is required to rebuild the DSP artifacts. Build the
 owner, skeleton and client together. Never mix a new client with an old
 session owner in the paired profile.
 
-To reproduce in the Thor workspace, follow [the probe build](PAIR.md)
+To reproduce in the Thor workspace, follow [the probe build](../measurements/PAIR.md)
 using a fresh output root in staging. Set `$dd` and `$fg` to local repositories
 containing the pinned commits. Set `$stock` to the extracted app library directory.
 

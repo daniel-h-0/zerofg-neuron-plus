@@ -2,7 +2,7 @@
 
 **17–18 December 2026 UTC · 540p and 720p → 1080p · one midpoint per pair**
 
-These replays predate the [accumulator](../truth/README.md), the default since
+These replays predate the [accumulator](../temporal_bench/README.md), the default since
 2026-12-21. The Thor now runs `DD-Turnip_v1.8.0-thor`; the driver versions below
 are earlier ones.
 
@@ -196,7 +196,7 @@ system driver and was excluded.
 
 ## Reproduction
 
-Use the [workspace build](README.md#review-files-and-build) and the
+Use the [workspace build](../suite/README.md#review-files-and-build) and the
 [device precautions](PAIR.md). The isolated program compiles the same
 effects chain, loader and Neuron bridge, redirects the configuration and
 service descriptors, and supplies its own offscreen queue and input fences.
@@ -210,7 +210,7 @@ Linux as written. `run_isolated.ps1` offers only `1.2.0-thor`, `1.6.0`
 and `1.7.0`, not the driver in use. The workspace's `THOR_NPU.md`,
 "A full GPU", records a GPU-hang register value in every DD-Turnip since 0.6.0
 as released. Before a replay that fills the GPU, read that section and
-[Timing on the Thor](../truth/README.md#timing-on-the-thor).
+[Timing on the Thor](../temporal_bench/README.md#timing-on-the-thor).
 
 The runner checks the recorder and kernel log before each case. Add
 `-IdleOnly` to require launcher focus too. The runner always requires a fresh
@@ -279,9 +279,9 @@ repeats each source, then skips another source. It compares seven textured
 1920×1080 outputs per path, including the next frames. This tests recovery
 after abandoned commands. It does not simulate a GPU hang.
 
-From the `suite` directory, set `overlay` to a current [overlay build](README.md#review-files-and-build)
+From the `suite` directory, set `overlay` to a current [overlay build](../suite/README.md#review-files-and-build)
 with patched `native/dd` sources. For Linux synchronization validation, use
-the [host test dependencies](README.md#performance-and-limits) and select
+the [host test dependencies](../suite/README.md#performance-and-limits) and select
 one ICD. For example, with lavapipe installed at the path below, run
 
 ```sh

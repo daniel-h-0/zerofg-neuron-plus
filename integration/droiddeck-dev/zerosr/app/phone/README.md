@@ -3,7 +3,7 @@
 Use the [private Zero 06 pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06)
 for the latest signed arm64 APK (`DroidDeck-Zero-06-arm64.apk`), matching source ZIP,
 and optional rooted overlay (`Zero-Lab-02-0525a46.zip`). Its
-[jitter-aware accumulator](../../../TEMPORAL.md) keeps more detail in motion than the first one
+[jitter-aware accumulator](../../TEMPORAL.md) keeps more detail in motion than the first one
 in [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)
 and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03), with the older temporal stages, remain available for
 comparison. All share one package and have different report IDs. Android does not

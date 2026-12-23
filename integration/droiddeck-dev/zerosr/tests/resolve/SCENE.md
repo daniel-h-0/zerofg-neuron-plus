@@ -9,7 +9,7 @@ This path requires a matching SDR RGBA8 scene and an active GPU Grid model.
 A missing descriptor, pipeline failure, active dump or temporal setting uses
 the original copy and shader. HTP keeps its separate history and output path.
 
-Run [the full effects test](../suite/host_chain.py) from this directory on a
+Run [the full effects test](../../suite/host_chain.py) from this directory on a
 patched DD export under Linux with Vulkan synchronization validation.
 
 ```sh

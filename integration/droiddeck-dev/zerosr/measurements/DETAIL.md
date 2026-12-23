@@ -1,7 +1,7 @@
 # ZeroSR Temporal Detail
 
 This filter belongs to the older four-phase resolve (`tsr=0`). Since 2026-12-21
-the default is the [accumulator](../truth/README.md) (`tsr=1`), which does
+the default is the [accumulator](../temporal_bench/README.md) (`tsr=1`), which does
 not use `temporal_detail` for the picture.
 
 With `tsr=0`, use **Detail** with temporal NPU SR when lettering shimmers or a wire

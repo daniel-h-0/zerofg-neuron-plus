@@ -1,7 +1,7 @@
 # Pathogenic on DroidDeck
 
 Measured with the older four-phase resolve. Since 2026-12-21 the default is the
-[accumulator](../truth/README.md), so the temporal and lock figures do not describe it.
+[accumulator](../temporal_bench/README.md), so the temporal and lock figures do not describe it.
 
 ## Paired ZeroSR and Neuron+ at 120 Hz
 
@@ -74,7 +74,7 @@ It cannot prove that the phase belongs to the actual image. A high lock
 rate alone is a poor reason to increase the wait.
 
 [All 29 windows and tested binary hashes](evidence/lab-gameplay.json)
-include the source, display and worker counters. [gameplay.py](gameplay.py)
+include the source, display and worker counters. [gameplay.py](../suite/gameplay.py)
 checks the game and output clocks, ignores initial stale sample files,
 counts repeated polls once, and rejects inconsistent captures. One
 incomplete collection had no display snapshots and was repeated. Raw

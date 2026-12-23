@@ -7,7 +7,7 @@ Choose one private Android host. Both use the same **Zero Lab** controls.
 | **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) is the latest private pre-release ([Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remain archived). |
 | **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) as `Zero-Lab-02-0525a46.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`0525a46`). Keeps the existing library. |
 
-Since Zero 05 one [jitter-aware accumulator](../../TEMPORAL.md) replaces the four-phase resolve
+Since Zero 05 one [jitter-aware accumulator](../TEMPORAL.md) replaces the four-phase resolve
 and TSR of the earlier releases. Zero 06 keeps more detail in motion. Both are built for `0525a46`. Zero 04 and its
 Lab ZIP are built for `8283f43`. For DroidDeck at that version, Zero 04 stays the one to use.
 
@@ -132,7 +132,7 @@ The last two are experimental. While playing, open **Checks**.
 Paired scheduling needs a supported canvas and a ready generation queue.
 A worker still opening or a failed queue can leave only base reconstruction.
 A rejected size uses the separate real-frame path. See
-[scheduling](../SCHEDULING.md) and [worker sharing](../PAIR.md).
+[scheduling](../measurements/SCHEDULING.md) and [worker sharing](../measurements/PAIR.md).
 
 ## Frame pacing
 
@@ -163,7 +163,7 @@ drew. If Zero cannot match the frame to a jitter offset, it uses spatial
 reconstruction and sends no receipt. This can persist after startup or a
 mode change. If **Checks** shows “Waiting for a matching game frame” and
 jitter history stays at zero, switch to **Fixed**. See
-[delayed frames](../PACING.md#delayed-frames).
+[delayed frames](../measurements/PACING.md#delayed-frames).
 
 ### Skyrim at 75% input
 
@@ -174,9 +174,9 @@ frames (measured before the accumulator). The compositor counted about 120
 output slots per second. The panel, unique frames and input latency were
 unmeasured.
 
-For [other routes and frame rates](../SKYRIM.md), compare lock,
+For [other routes and frame rates](../measurements/SKYRIM.md), compare lock,
 correction coverage and throughput together. See also the
-[earlier pacing comparisons](../PACING.md#earlier-skyrim-timing-comparisons).
+[earlier pacing comparisons](../measurements/PACING.md#earlier-skyrim-timing-comparisons).
 
 ## Runtime and diagnostics
 
@@ -233,7 +233,7 @@ from this directory.
    `git archive --format=tar` source at `OLD/pinned.tar`. Extract it to a
    fresh `V/dd`. Verify the publisher digest and signer. Prepare `KIT`
    with the pinned mode 70 Neuron+ owners and v73 workers, their generated
-   stubs, and [both quantized SR plans](../HTP.md#build-both-contexts).
+   stubs, and [both quantized SR plans](../measurements/HTP.md#build-both-contexts).
    Set `NEURON` to that engine source,
    `RPC` to its FastRPC helpers and `MODEL` to `selftest_model.cpp`.
 3. Set `V73` to an empty directory. Build the v73 contexts with
@@ -244,7 +244,7 @@ from this directory.
    `bash phone/compile.sh` for the v81 contexts and workers.
 4. Use a new output root `B` under workspace `staging/`. Place the same
    engine's `neuron_fg/libzfn.a` there.
-   Run [build_overlay.ps1](../build_overlay.ps1) with `-BaseRevision 0525a46`,
+   Run [build_overlay.ps1](../suite/build_overlay.ps1) with `-BaseRevision 0525a46`,
    `-ZeroLab`, `-OutputRoot` set to `B`, local `-DroidDeck` and `-ZeroFG`
    repositories, and the publisher's `libdroiddeckwayland.so` (`-Reference`)
    and `libc++_shared.so` (`-Runtime`) for ABI checks. In the

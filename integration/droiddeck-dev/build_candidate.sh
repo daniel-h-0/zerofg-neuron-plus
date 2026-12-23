@@ -13,9 +13,9 @@ if [[ $1 == --signed ]];then
     test -f "$KEY_STORE" && test -f "$KEY_PASSWORD_FILE" || exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
-suite="$here/thor-npu/ideas/jitter_trial/suite"
-app="$suite/droiddeck"
-abi="$here/thor-npu/droiddeck/compare_lib.py"
+suite="$here/zerosr/suite"
+app="$here/zerosr/app"
+abi="$here/droiddeck/compare_lib.py"
 export HEX="$HEXAGON_SDK_ROOT" SDK="$QAIRT_ROOT"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
 export ZERO_OWNER_NDK="$ANDROID_HOME/ndk/30.0.16248370"
@@ -38,7 +38,7 @@ PY
 mkdir -- "$2"
 out=$(cd "$2" && pwd)
 export B="$out/staging" V="$out/phone" OLD="$out/base" KIT="$out/kit" OUT="$out/v81" PAYLOAD="$out/payload"
-export MODEL="$here/../droiddeck/workers/selftest_model.cpp"
+export MODEL="$here/htp_models/selftest_model.cpp"
 export DROIDDECK_SOURCE_COMMIT="$pin" DROIDDECK_BUILD_TREE_STATE=clean GIT_CEILING_DIRECTORIES="$out"
 unset GITHUB_ACTIONS GITHUB_HEAD_REF DROIDDECK_PR_NUMBER SGDB_API_KEY
 mkdir -p "$OLD" "$B" "$PAYLOAD/ctx" "$V/dd" "$KIT/neuron_fg"
@@ -55,7 +55,8 @@ bash "$out/engine/bench/resident/present/link/build_inline_checks.sh" "$B/neuron
     if [[ -n ${HEXAGON_HOST_LIBS:-} ]];then export LD_LIBRARY_PATH="$HEXAGON_HOST_LIBS";fi
     ARCHS="v73 v81" bash "$out/engine/integration/droiddeck-dev/build_workers.sh" "$out/workers"
 )
-cp -R "$here/../droiddeck/workers/npu_sr" "$KIT/"
+mkdir "$KIT/npu_sr"
+cp -R "$here/htp_models/"zerosr{15,20} "$KIT/npu_sr/"
 for arch in v73 v81;do
     OUT="$out/$arch" bash "$suite/compile_sr.sh" "$arch" symmetric
 done

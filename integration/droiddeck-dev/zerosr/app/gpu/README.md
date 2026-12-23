@@ -69,7 +69,7 @@ images and driver-specific memory alignment.
 ## Android build
 
 Run these commands in `gpu/` with PowerShell 7. Set `$Out` to the staging
-root used by [build_overlay.ps1](../../build_overlay.ps1), `$Sdk` to the
+root used by [build_overlay.ps1](../../suite/build_overlay.ps1), `$Sdk` to the
 Android SDK root and `$python` to your Python 3 executable. The existing
 `$Out/native` supplies the patched DroidDeck sources, ZeroFG export,
 NDK version and build receipt. Use a fresh `$Out/gpu`.
