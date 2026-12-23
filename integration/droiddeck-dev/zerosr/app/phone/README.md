@@ -1,6 +1,6 @@
 # DroidDeck Zero for Android
 
-Use the [private Zero 09 pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09)
+Use the [Zero 09 test pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09)
 for the latest signed arm64 APK (`DroidDeck-Zero-09-arm64.apk`), matching source ZIP,
 and optional rooted overlay (`Zero-Lab-02-2943af0.zip`). Its Neuron+ costs [half as much
 in fast camera turns](../../measurements/COST.md#fast-camera-turns) as the one in [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08), which is [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07)
@@ -34,7 +34,7 @@ install an older one over a newer one: remove DroidDeck Zero first, with its dat
    Test drivers leave game settings unchanged. Switching drivers clears
    the Turnip result. On Android 8, skip both GPU checks even if listed.
 5. Copy the report again before closing the app. Paste it with any manual timings
-   in the [private test thread](https://github.com/daniel-h-0/zerofg-neuron-plus/issues/1#issuecomment-7878419750).
+   in the [test thread](https://github.com/daniel-h-0/zerofg-neuron-plus/issues/1#issuecomment-7878419750).
    Nothing is sent automatically. The report includes the chip, Android
    API level, settings, checks, recent counters and any gameplay samples.
    It excludes game titles, screenshots and logs.

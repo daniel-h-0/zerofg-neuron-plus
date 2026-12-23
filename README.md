@@ -17,7 +17,7 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 
 ## Two ways to use it
 
-**DroidDeck Zero, for playing.** [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09) is a private pre-release for DroidDeck `2943af0` with ZeroSR and Neuron+ in it:
+**DroidDeck Zero, for playing.** [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09) is a test pre-release for DroidDeck `2943af0` with ZeroSR and Neuron+ in it:
 
 - `DroidDeck-Zero-09-arm64.apk` needs no root and installs beside DroidDeck with its own data. [Installation and checks](integration/droiddeck-dev/zerosr/app/phone/README.md)
 - `Zero-Lab-02-2943af0.zip` is an overlay for a rooted device and keeps your library, sign-in and settings. [Installer](integration/droiddeck-dev/zerosr/app/lab/README.md)

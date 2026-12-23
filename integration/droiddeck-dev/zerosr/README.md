@@ -85,7 +85,7 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 | [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) | `0525a46` | Accumulator, first version: less detail in motion |
 | [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) | `8283f43` | Four-phase resolve, then a TSR pass |
 
-All are private pre-releases. The four-phase resolve is still in the code (`tsr=0`), the TSR pass is not.
+All are test pre-releases. The four-phase resolve is still in the code (`tsr=0`), the TSR pass is not.
 
 ## Names that differ from what they name
 
