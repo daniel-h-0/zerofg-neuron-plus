@@ -4,7 +4,7 @@ Results from the AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Hexagon v73), each wi
 they say what was found then and why something was decided, not how the current release behaves in general. The raw figures are in
 [`evidence/`](evidence); the workspace's tests check several pages against them.
 
-**All pages here were measured from 16 to 20 December 2026, when the temporal stage was the older four-phase resolve.** Their figures about
+**All pages but [JITTER_REACH](JITTER_REACH.md) were measured from 16 to 20 December 2026, when the temporal stage was the older four-phase resolve.** Their figures about
 history, lock or resolve time don't describe today's accumulator. Its own figures are in [How ZeroSR adds up frames](../TEMPORAL.md#how-good-it-is) and the
 [temporal bench](../temporal_bench/README.md#timing-on-the-thor).
 
@@ -27,6 +27,7 @@ history, lock or resolve time don't describe today's accumulator. Its own figure
 | [PACING](PACING.md) | How is a delayed frame matched to its label? | The layer tags the last eight frames |
 | [QUEUE](QUEUE.md) | How even is the spacing with a full GPU? | Capping the game at 40 fps was the most reliable |
 | [PRESENTATION](PRESENTATION.md) | The same, a first live comparison (17 December) | 40 fps ×2 for detail, 30 fps ×2 for evenness |
+| [JITTER_REACH](JITTER_REACH.md) | Which games does the jitter reach? | Most of those tried, after five reasons that kept games out were removed |
 | [TURNIP](TURNIP.md) | What does the driver version change? | Replay of the same frames on several Turnip versions |
 
 ## Only the older resolve
