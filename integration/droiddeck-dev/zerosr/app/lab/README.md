@@ -11,7 +11,7 @@ root, install the separate **DroidDeck Zero** app instead.
 - An exact DroidDeck APK match. The builds **2943af0**, **0525a46**, **8283f43** and **c83d4bc**
   have different checksums. Match the ZIP suffix to the commit in About.
   A matching version number alone is insufficient.
-- The [Zero 08 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08)'s ZIP is for **2943af0**, those of Zero 05 to 07
+- The ZIPs of [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09) and Zero 08 are for **2943af0**, those of Zero 05 to 07
   are for **0525a46**. All have the temporal accumulator. Zero 04's ZIP is for
   **8283f43** and predates it.
 - Plain DroidDeck `0525a46` cannot start Bionic Proton games ("the wine server

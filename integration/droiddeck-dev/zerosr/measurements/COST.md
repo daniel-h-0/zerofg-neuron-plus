@@ -39,10 +39,10 @@ pairs did not fit at all.
 ![Milliseconds a pair for eight camera movements, before and now. Slow pan 6.8 and 7.0, medium 14.5 and 7.1, fast 20.7 and 9.2, fastest 24.1 and 11.9, flick 22.6 and 10.7, diagonal 20.8 and 9.0, looking up 21.2 and 11.3, walking and turning 21.2 and 11.3.](../figures/pans.svg)
 
 Median / longest pair in ms, ×2, mode 70, NPU level 1, four workers, the worker alone. Recordings of Skyrim at 40 fps, 39 pairs each,
-2026-12-23. "Twice as far" uses every second frame, which is the same turn at 20 fps; those figures of the new version are from the build before its last
+2026-12-23. "Twice as far" uses every second frame, which is the same turn at 20 fps; those figures of Zero 09 are from the build before its last
 change, which made fast movements another 1 to 3 % cheaper.
 
-| Camera | 1080p, Zero 08 | 1080p, now | Twice as far, Zero 08 | Twice as far, now | 720p, Zero 08 | 720p, now |
+| Camera | 1080p, Zero 08 | 1080p, Zero 09 | Twice as far, Zero 08 | Twice as far, Zero 09 | 720p, Zero 08 | 720p, Zero 09 |
 |---|---:|---:|---:|---:|---:|---:|
 | Slow pan, 40 % stick | 6.8 / 7.5 | 7.0 / 7.9 | 7.7 / 8.5 | 7.7 / 8.4 | 3.1 / 3.6 | 3.2 / 3.8 |
 | Medium pan, 55 % | 14.5 / 17.8 | 7.1 / 7.7 | 17.9 / 18.6 | 7.3 / 8.2 | 3.9 / 9.2 | 3.7 / 5.5 |
@@ -54,13 +54,13 @@ change, which made fast movements another 1 to 3 % cheaper.
 | Walking and turning | 21.2 / 22.2 | 11.3 / 11.9 | 29.5 / 30.5 | 15.5 / 16.4 | 10.0 / 10.5 | 5.5 / 5.8 |
 
 Of the 273 pairs at 1080p in the seven recordings faster than the slow pan, 230 took longer than one frame at 60 fps (16.7 ms) and 20 longer than one at 40 fps
-(25 ms) with Zero 08. Now it is 1 and none.
+(25 ms) with Zero 08. With Zero 09 it is 1 and none.
 
 ### In the game
 
 Skyrim at 40 fps, 720p to 1080p, the right stick held for five seconds, both workers in the same session and place. The game's own counter over 120 pairs, average / longest in ms, ×2:
 
-| Stick | Zero 08 | Now |
+| Stick | Zero 08 | Zero 09 |
 |---|---:|---:|
 | 55 % | 16.8 / 21.5 | 8.2 / 10.4 |
 | 70 % | 18.1 / 22.1 | 7.5 / 9.1 |
@@ -73,7 +73,7 @@ the worker files swapped in between:
 | | Pictures | On time | One refresh late | Later | Longest gap |
 |---|---:|---:|---:|---:|---:|
 | ×3, Zero 08 | 607 | 502 (83 %) | 62 | 43 | 41.7 ms |
-| ×3, now | 708 | 695 (98 %) | 13 | 0 | 16.7 ms |
+| ×3, Zero 09 | 708 | 695 (98 %) | 13 | 0 | 16.7 ms |
 
 Three source frames at 40 fps leave 25 ms for a pair. The old worker needed 28 to 29 ms there, the new one 15 to 16. With ×2 both kept up: 80 pictures a second,
 one or two refreshes apart, as 80 pictures on a 120 Hz panel have to be.
@@ -85,7 +85,7 @@ the same as standing still. That depends on the view, not on the worker.
 
 In the fastest pan at 1080p (medians of each step, so they don't add up exactly to the median pair). From the build before the last change:
 
-| Step | Zero 08 | Now |
+| Step | Zero 08 | Zero 09 |
 |---|---:|---:|
 | Take in the frame, shrink it | 0.56 | 0.55 |
 | Search, fit the camera, find what stays with the screen | 14.36 | 4.59 |

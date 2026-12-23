@@ -41,7 +41,7 @@ SCORES = {'All': ((7.8, 6.2), (8.0, 7.7), (7.3, 5.6)), 'Foliage': ((13.0, 10.4),
           'Wires': ((14.8, 11.8), (15.7, 17.8), (12.4, 11.8)), 'People': ((4.4, 4.6), (4.7, 5.0), (4.7, 4.5)),
           'Held items': ((3.9, 1.2), (3.8, 4.1), (2.9, 2.3)), 'HUD': ((7.4, 6.3), (9.8, 12.4), (8.4, 9.2))}
 # Thor, resident worker alone, 1080p, x2, mode 70, corner 1, 4 workers: recordings of Skyrim at 40 fps, 2026-12-23. Milliseconds a pair,
-# median and longest of 39, with the worker of Zero 08 and with the present one.
+# median and longest of 39, with the workers of Zero 08 and Zero 09.
 PANS = [('Slow pan', '40 % stick', (6.8, 7.5), (7.0, 7.9)), ('Medium pan', '55 % stick', (14.5, 17.8), (7.1, 7.7)),
         ('Fast pan', '85 % stick', (20.7, 23.1), (9.2, 11.2)), ('Fastest pan', 'full stick', (24.1, 28.9), (11.9, 16.1)),
         ('Flick', 'from rest to full', (22.6, 29.1), (10.7, 16.7)), ('Diagonal', 'both axes', (20.8, 22.4), (9.0, 10.6)),
@@ -355,7 +355,7 @@ def cost():
 def pans():
     s = Svg(1080, 236 + 62 * len(PANS), 'Neuron+ in camera turns', 'Milliseconds a pair, median and longest. ' + '; '.join(f'{a}: before {b[0]} and {b[1]}, now {c[0]} and {c[1]}' for a, _, b, c in PANS) + '.')
     s.top('What one pair costs Neuron+ when the camera turns', 'AYN Thor, NPU, 1920 × 1080, one generated picture. Milliseconds: bar = median, line = longest pair.')
-    for i, (n, c) in enumerate((('Zero 08', ORANGE), ('Now', BLUE))):
+    for i, (n, c) in enumerate((('Zero 08', ORANGE), ('Zero 09', BLUE))):
         s.rect(42 + 130 * i, 116, 16, 16, c, 3)
         s.text(66 + 130 * i, 131, n, 18)
     x0, k, low = 232, 25.6, 168 + 62 * len(PANS)

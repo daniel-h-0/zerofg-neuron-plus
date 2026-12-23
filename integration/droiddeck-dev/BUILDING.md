@@ -1,6 +1,6 @@
-# Building DroidDeck Zero 08
+# Building DroidDeck Zero 09
 
-This source builds for DroidDeck `2943af0`, with the ZeroSR accumulator, as does the [Zero 08 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is for `8283f43` and has the TSR. To build that one, use tag `dd-zero-04` and its copy of this guide.
+This source builds for DroidDeck `2943af0`, with the ZeroSR accumulator, as does the [Zero 09 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is for `8283f43` and has the TSR. To build that one, use tag `dd-zero-04` and its copy of this guide.
 
 Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone containing commit `108f5eb4`. The Android integration pins mode 70. For the standalone engine through mode 71, use the [separate build guide](../../BUILD.md).
 
@@ -38,10 +38,10 @@ bash "$dev/build_candidate.sh" --native ../zero-native
 ```sh
 dev=integration/droiddeck-dev
 bash "$dev/build_candidate.sh" --signed ../zero-phone
-(cd ../zero-phone/staging && sha256sum -c DroidDeck-Zero-08-arm64.apk.sha256)
+(cd ../zero-phone/staging && sha256sum -c DroidDeck-Zero-09-arm64.apk.sha256)
 ```
 
-The side-by-side APK is `../zero-phone/staging/DroidDeck-Zero-08-arm64.apk`. The matching Android frontend, manifest and rebuild instructions are in `../zero-phone/frontend/`. Keep the repository revision with the export for native rebuilds.
+The side-by-side APK is `../zero-phone/staging/DroidDeck-Zero-09-arm64.apk`. The matching Android frontend, manifest and rebuild instructions are in `../zero-phone/frontend/`. Keep the repository revision with the export for native rebuilds.
 
 **Optional rooted overlay.** The [Zero Lab 02 installer](zerosr/app/lab/README.md) targets regular DroidDeck at `2943af0` and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
 
