@@ -60,6 +60,6 @@ have different windows. The replay drops its first 32 source submissions
 before counting corrections. A late reply cannot correct another frame.
 
 The [aggregated measurements](evidence/turnip/polling.json) include worker,
-input and output hashes. Run `python native_tests/polling_test.py` from the
-`jitter_trial` source tree to check the figures. The production worker
+input and output hashes. Run `python tests/native/polling_test.py` from the
+`zerosr` source folder to check the figures. The production worker
 does not collect these counters.

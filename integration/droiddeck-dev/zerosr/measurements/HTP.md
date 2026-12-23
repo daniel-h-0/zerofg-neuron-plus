@@ -182,9 +182,9 @@ If libc++ is unpacked locally, export its library directory as
 
 ```bash
 export CXX=clang++-18
-OUT=build/sr73 bash compile_sr.sh v73
-OUT=build/sr73-control bash compile_sr.sh v73 edge
-OUT=build/sr81 bash compile_sr.sh v81
+OUT=build/sr73 bash ../suite/compile_sr.sh v73
+OUT=build/sr73-control bash ../suite/compile_sr.sh v73 edge
+OUT=build/sr81 bash ../suite/compile_sr.sh v81
 ```
 
 The v73 target requests 4 MiB of VTCM and four HVX threads. v81 uses the
@@ -198,13 +198,13 @@ The compiler itself never replaces a kit, starts an NPU or changes a
 running worker.
 
 Two clean v73 builds matched the measured symmetric graphs byte for byte.
-The phone build (`droiddeck/phone/compile.sh`) uses the same compiler for
+The phone build (`app/phone/compile.sh`) uses the same compiler for
 v81. Set `SR_BORDER=edge` for its control build. That reproduced both
 contexts from the previous v81 build recipe. The full phone build and
 standalone v81 compilation agreed on both symmetric contexts. **v81 has only
 been cross-compiled.** Run the in-app worker test on the target phone to
 check graph import and execution before measuring gameplay.
 
-Run `python3 -B ../native_tests/sr_context_test.py` from the workspace
+Run `python3 -B ../tests/native/sr_context_test.py` from the workspace
 suite directory to check the build and evidence logic without an SDK or
 device.

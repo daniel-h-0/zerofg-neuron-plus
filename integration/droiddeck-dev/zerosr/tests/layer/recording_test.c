@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../jitter_trial_layer.c"
+#include "../../layer/jitter_trial_layer.c"
 /* The freestanding layer declares the ABI of these two time functions.
  * Do not redeclare them with the host libc's struct timespec spelling. */
 #define clock_gettime unused_host_clock_gettime

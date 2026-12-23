@@ -5,10 +5,10 @@
     on the AYN Thor for `grid=npu` mode in DroidDeck's Hybrid Jitter-SR compositor.
     Never starts or stops the cDSP (requires Thor NPU Kit's cDSP already running).
 .EXAMPLE
-    .\tools\thor-npu\ideas\jitter_trial\npu_sr\thor_zsr_npud.ps1 -Action start
-    .\tools\thor-npu\ideas\jitter_trial\thor_jitter_deploy.ps1 -Action enable -GridMode npu
-    .\tools\thor-npu\ideas\jitter_trial\npu_sr\thor_zsr_npud.ps1 -Action status
-    .\tools\thor-npu\ideas\jitter_trial\npu_sr\thor_zsr_npud.ps1 -Action stop
+    .\tools\thor-npu\zerosr\npu_sr\thor_zsr_npud.ps1 -Action start
+    .\tools\thor-npu\zerosr\early\thor_jitter_deploy.ps1 -Action enable -GridMode npu
+    .\tools\thor-npu\zerosr\npu_sr\thor_zsr_npud.ps1 -Action status
+    .\tools\thor-npu\zerosr\npu_sr\thor_zsr_npud.ps1 -Action stop
 #>
 param(
     [Parameter(Mandatory)][ValidateSet('start', 'stop', 'status')]
@@ -16,7 +16,7 @@ param(
     [string]$Endpoint = ''
 )
 $ErrorActionPreference = 'Stop'
-$ws = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))))
+$ws = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 $cfg = Get-Content -LiteralPath (Join-Path $ws 'config\thor.json') -Raw | ConvertFrom-Json
 $adb = Join-Path $ws $cfg.paths.adb
 if (-not $Endpoint) { $Endpoint = $cfg.device.adb_serial }
@@ -45,7 +45,7 @@ echo "zsr_npud stopped and cleaned"
         return
     }
     if (-not (Test-Path -LiteralPath (Join-Path $npuOut 'zsr_npud'))) {
-        throw "zsr_npud not built; run .\tools\thor-npu\ideas\jitter_trial\npu_sr\build_npu_sr.ps1 first"
+        throw "zsr_npud not built; run .\tools\thor-npu\zerosr\npu_sr\build_npu_sr.ps1 first"
     }
     & $adb -s $Endpoint shell "su -c 'pkill -TERM -x zsr_npud 2>/dev/null || true'; rm -rf /data/local/tmp/thor_zsr_npud && mkdir -p /data/local/tmp/thor_zsr_npud/ctx /data/local/tmp/thor_zsr_npud/zerosr15 /data/local/tmp/thor_zsr_npud/zerosr20"
     & $adb -s $Endpoint push "$npuOut\zsr_npud" /data/local/tmp/thor_zsr_npud/zsr_npud | Out-Null

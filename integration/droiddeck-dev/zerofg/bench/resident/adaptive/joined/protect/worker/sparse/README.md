@@ -36,7 +36,7 @@ on both the plain sequence and phase sample. Keep mode 69 as a bypass
 control. Run each command separately for each arm.
 
 ```powershell
-$s = 'tools/thor-npu/ideas/jitter_trial/suite'
+$s = 'tools/thor-npu/zerosr/suite'
 $base = 'staging/zerofg-npu-20261212/paired-phase'
 $fixture = "$base/worker-ab/fixture"
 $kit = "$base/stroke-cost/ready"

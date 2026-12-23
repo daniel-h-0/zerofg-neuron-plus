@@ -5,10 +5,10 @@
     stack (Bionic VK_LAYER_THOR_jitter_trial with auto-skip + hybrid libdroiddeckwayland.so)
     for DroidDeck 0.8.0085 (main at c83d4bc).
 .EXAMPLE
-    .\tools\thor-npu\ideas\jitter_trial\thor_jitter_deploy.ps1 -Action install -Global -GridMode full
-    .\tools\thor-npu\ideas\jitter_trial\thor_jitter_deploy.ps1 -Action enable -CompositorMode 1 -GridMode lite
-    .\tools\thor-npu\ideas\jitter_trial\thor_jitter_deploy.ps1 -Action status
-    .\tools\thor-npu\ideas\jitter_trial\thor_jitter_deploy.ps1 -Action rollback
+    .\tools\thor-npu\zerosr\early\thor_jitter_deploy.ps1 -Action install -Global -GridMode full
+    .\tools\thor-npu\zerosr\early\thor_jitter_deploy.ps1 -Action enable -CompositorMode 1 -GridMode lite
+    .\tools\thor-npu\zerosr\early\thor_jitter_deploy.ps1 -Action status
+    .\tools\thor-npu\zerosr\early\thor_jitter_deploy.ps1 -Action rollback
 #>
 param(
     [Parameter(Mandatory)][ValidateSet('install', 'enable', 'disable', 'rollback', 'status')]
@@ -145,7 +145,7 @@ echo "Rolled back stock libdroiddeckwayland.so ($(sha256sum "$D/$LIB" | cut -c1-
     }
 
     if ($Action -eq 'install') {
-        if (-not (Test-Path "$layerDir\libVkLayer_thor_jitter_trial.so")) { throw "Build layer first: .\tools\thor-npu\ideas\jitter_trial\build.ps1" }
+        if (-not (Test-Path "$layerDir\libVkLayer_thor_jitter_trial.so")) { throw "Build layer first: .\tools\thor-npu\zerosr\layer\build.ps1" }
         if (-not (Test-Path $compLib)) { throw "Missing custom compositor library: $compLib" }
         $wantLibSha = (Get-FileHash $compLib -Algorithm SHA256).Hash.ToLower()
         $useGlobal = $Global -or ($AppIds.Count -eq 0)

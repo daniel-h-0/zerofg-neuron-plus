@@ -9,7 +9,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 TRIAL = HERE.parent
-THOR = TRIAL.parents[1]
+THOR = TRIAL.parent
 RESIDENT = THOR / "zerofg/bench/resident"
 BASE = "6bd843f84368ce005aa4e87919f87e51720e16e1"
 # The Android workers, stub generator, owners, inline client and their checks.
@@ -128,7 +128,7 @@ def archive(path, payload):
 
 
 def engine_manifest(receipt):
-    data = file_data(HERE / "droiddeck/gpu/zerofg.json")
+    data = file_data(TRIAL / "app/gpu/zerofg.json")
     pins = json.loads(data)
     for field in ("zerofg", "directRgba8", "denseFlow", "zeroFgPatch"):
         if receipt.get(field) != pins["revision" if field == "zerofg" else field]:
@@ -158,10 +158,10 @@ def neuron_patches():
     return {"neuron-resident.patch": resident, "neuron-motion.patch": motion}
 
 
-def measurements(suite):
+def measurements(folder):
     """Read committed reports by object ID, never through a staging file or symlink."""
     tree = {}
-    for row in git(suite, "ls-tree", "-rz", "HEAD", "--", "evidence", "SKYRIM.md").split(b"\0"):
+    for row in git(folder, "ls-tree", "-rz", "HEAD", "--", "evidence", "SKYRIM.md").split(b"\0"):
         if row:
             entry, name = row.split(b"\t", 1)
             mode, _, oid = entry.split()
@@ -170,7 +170,7 @@ def measurements(suite):
     def read(name):
         if name not in tree or tree[name][0] not in (b"100644", b"100755"):
             raise ValueError(f"missing or invalid committed report: {name}")
-        return git(suite, "cat-file", "blob", tree[name][1])
+        return git(folder, "cat-file", "blob", tree[name][1])
 
     reports = {}
     results = None
@@ -208,7 +208,7 @@ def assemble(root, dest):
     c = TRIAL / "compositor"
     patch_input = file_data(c / PATCH)
     patch = patch_input.replace(b"\r\n", b"\n")
-    sources = [c / "framegen_neuron.cpp", TRIAL / "jitter_shm.h",
+    sources = [c / "framegen_neuron.cpp", TRIAL / "layer/jitter_shm.h",
                TRIAL / "npu_sr/zsr_npu_proto.h", RESIDENT / "present/link/inline.h"]
     # build_overlay copies every top-level header. Match its receipt, but
     # never pick up untracked headers in the source archive.
@@ -226,19 +226,19 @@ def assemble(root, dest):
             review["source/" + src.relative_to(TRIAL).as_posix()] = data
     review["droiddeck.patch"] = patch
     # Preserve both the documented exporter path and build_overlay's relative imports.
-    gpu = HERE / "droiddeck/gpu"
+    gpu = TRIAL / "app/gpu"
     export = {"export_zerofg.py": file_data(gpu / "export_zerofg.py"),
               "ndk_host.ps1": file_data(gpu / "ndk_host.ps1"), "zerofg.json": engine,
               FG_PATCH: checked(file_data(gpu / FG_PATCH), receipt["zeroFgPatch"], FG_PATCH)}
-    for prefix in ("droiddeck/gpu/", "source/suite/droiddeck/gpu/"):
+    for prefix in ("app/gpu/", "source/app/gpu/"):
         review.update({prefix + name: data for name, data in export.items()})
-    for name in ("build.ps1", "harness/jitter_harness.c", "harness/geom.vert", "harness/geom.frag",
-                 "harness/deferred.vert", "harness/deferred.frag", "harness/hud.vert",
-                 "harness/hud.frag", "harness/hud_ldr.frag",
+    for name in ("layer/build.ps1", *("tests/layer/harness/" + n for n in (
+                     "jitter_harness.c", "geom.vert", "geom.frag", "deferred.vert", "deferred.frag",
+                     "hud.vert", "hud.frag", "hud_ldr.frag")),
                  "neuron_fg/build_neuron_fg.ps1", "neuron_fg/neuron_fg_bench.cpp",
                  "npu_sr/build_npu_sr.ps1", "compositor/gen_grid_weights.py",
-                 "jitter_trial_layer.c", "jitter_dci_sizes.h", "gen_dci_sizes.py", "spirv_jitter.h", "test_spirv_patch.c",
-                 "stub_libc.c", "npu_sr/zsr_npud.cpp", "npu_sr/grid_graph.h", "npu_sr/grid_q8.h",
+                 "layer/jitter_trial_layer.c", "layer/jitter_dci_sizes.h", "layer/gen_dci_sizes.py",
+                 "layer/spirv_jitter.h", "layer/stub_libc.c", "tests/layer/test_spirv_patch.c", "npu_sr/zsr_npud.cpp", "npu_sr/grid_graph.h", "npu_sr/grid_q8.h",
                  "neuron_fg/neuron_npud.cpp", "neuron_fg/owner_stack_init.cpp"):
         review["source/" + name] = file_data(TRIAL / name)
     for name in ("jitter_sr.frag", "jitter_cam.frag", "jitter_motion.frag", "jitter_rolling.frag", "luma_fold.comp",
@@ -250,15 +250,15 @@ def assemble(root, dest):
                  "check_cells.py", "presentation.py", "presentation.sh",
                  "gameplay.py", "order_linear.py", "order_integrated.py", "order_integrated.patch",
                  "test_order_linear.py", "test_order_integrated.py"):
-        review[name] = file_data(HERE / name)
+        review["suite/" + name] = file_data(HERE / name)
     for name in ("pair_probe.cpp", "pair_check.hpp", "sequence_test.cpp", "verify_test.cpp",
                  "verify_bounds_test.cpp", "protocol_test.cpp", "private_child.hpp",
                  "turnip_replay.cpp", "turnip_replay.c", "host_chain.c", "host_chain.py",
                  "host_cells.h", "host_motion.h", "build_overlay.ps1", "build_probe.ps1",
-                 "build_turnip.ps1", "run_isolated.ps1", "compile_sr.sh", "verify_sr.py",
-                 "droiddeck/phone/compile.sh"):
+                 "build_turnip.ps1", "run_isolated.ps1", "compile_sr.sh", "verify_sr.py"):
         review["source/suite/" + name] = file_data(HERE / name)
-    reports, tested = measurements(HERE)
+    review["source/app/phone/compile.sh"] = file_data(TRIAL / "app/phone/compile.sh")
+    reports, tested = measurements(TRIAL / "measurements")
     # Rebuilds may have different build IDs. Never claim that historical
     # timing receipts were taken on a different set of binaries.
     comparison = {name: digest(data) == tested[name] for name, data in runtime.items() if name in tested}
@@ -268,16 +268,15 @@ def assemble(root, dest):
     for abi in ("android-bionic-aarch64", "linux-aarch64"):
         for name in ("libVkLayer_thor_jitter_trial.so", "VkLayer_thor_jitter_trial.json"):
             runtime[f"layer/{abi}/{name}"] = file_data(root / "layer/out" / f"jitter-trial-{abi}" / name)
-    # Keep the measurement notes and their evidence usable in either archive.
-    shared = {**reports, "build.json": meta, "droiddeck/gpu/zerofg.json": engine,
+    # Either archive keeps the folders of the source tree, so the guides, the
+    # measurements and their evidence still find each other.
+    shared = {**{"measurements/" + name: data for name, data in reports.items()},
+              "build.json": meta, "app/gpu/zerofg.json": engine,
               "profiles.json": (json.dumps(PROFILES, indent=2) + "\n").encode(),
               "turnip-build-match.json": (json.dumps(comparison, indent=2, sort_keys=True) + "\n").encode()}
-    for name in ("README.md", "PAIR.md", "TURNIP.md", "HTP.md", "SCHEDULING.md", "POLLING.md",
-                 "HVX.md", "DETAIL.md", "PRESENTATION.md", "presentation.patch", "PACING.md",
-                 "QUEUE.md", "PATHOGENIC.md", "droiddeck/README.md", "droiddeck/TESTING.md",
-                 "droiddeck/frontend/frontend.md", "droiddeck/phone/README.md", "droiddeck/lab/README.md",
-                 "droiddeck/gpu/README.md", "droiddeck/gpu/DIRECT.md"):
-        shared[name] = file_data(HERE / name)
+    for name in ("suite/presentation.patch", *git(TRIAL, "ls-files", "-z", "--", "*.md").decode("utf-8").split("\0")):
+        if name:
+            shared[name] = file_data(TRIAL / name)
     for profile, (_, _, level) in PROFILES.items():
         for name, data in configs(profile).items():
             shared[f"profiles/{level}/{profile}/{name}"] = data

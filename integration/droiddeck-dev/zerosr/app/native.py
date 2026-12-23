@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SUITE = HERE.parent
+SUITE = HERE.parent / "suite"
 ROOT = "/data/user/0/com.droiddeck.launcher.zero/files/jitter-trial/"
 LAB_ROOT = "/data/user/0/com.droiddeck.launcher/files/zero-lab-02/"
 
@@ -26,9 +26,9 @@ def patch(src, lab=False):
     root = LAB_ROOT if lab else ROOT
     # Both Android hosts and the replay compile exactly the same implementation.
     # Supply a fixed application root and the private worker adapter at build time.
-    if not (src / "zero_transport.h").read_bytes() == (HERE.parent.parent / "compositor/zero_transport.h").read_bytes():
+    if not (src / "zero_transport.h").read_bytes() == (HERE.parent / "compositor/zero_transport.h").read_bytes():
         raise ValueError("unexpected Zero transport version")
-    if (src / "zero_timeline.h").read_bytes() != (HERE.parent.parent / "compositor/zero_timeline.h").read_bytes():
+    if (src / "zero_timeline.h").read_bytes() != (HERE.parent / "compositor/zero_timeline.h").read_bytes():
         raise ValueError("unexpected Zero timeline version")
     for name in ("zero_child.h", "zero_metrics.h"):
         (src / name).write_bytes((HERE / name).read_bytes())

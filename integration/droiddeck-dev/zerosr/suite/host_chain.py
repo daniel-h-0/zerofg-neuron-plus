@@ -17,11 +17,12 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None, 
     if zerosr is not None and not continuous:
         raise ValueError("--zerosr requires --continuous")
     if continuous:
-        direct = (zerosr / 'direct15' if zerosr is not None else
-                  Path(__file__).resolve().parents[2] / 'neural_upscale/direct15')
+        # The ZeroSR repository calls the folder networks. Up to 22 December 2026 it was direct15.
+        direct = (next((zerosr / n for n in ('networks', 'direct15') if (zerosr / n).is_dir()), zerosr) if zerosr is not None else
+                  Path(__file__).resolve().parents[2] / 'ideas/neural_upscale/direct15')
         script = direct / 'check_continuous.py'
         if not script.is_file():
-            raise ValueError("use --zerosr with a ZeroSR checkout containing direct15/check_continuous.py")
+            raise ValueError("use --zerosr with a ZeroSR checkout containing networks/check_continuous.py")
         header = direct / 'grid_continuous.h' if zerosr is not None else Path(__file__).resolve().parents[1] / 'compositor/grid_continuous.h'
         if header.read_bytes() != (src / 'grid_continuous.h').read_bytes():
             raise ValueError("ZeroSR decoder weights differ from the compositor under test")

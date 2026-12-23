@@ -15,7 +15,7 @@ build would also change the code layout. Do not install these files.
 # From Thor Workspace
 . ./scripts/workspace_runtime.ps1
 $python = Resolve-WorkspacePython
-$s = 'tools/thor-npu/ideas/jitter_trial/suite'
+$s = 'tools/thor-npu/zerosr/suite'
 $p = 'tools/thor-npu/zerofg/bench/resident/adaptive/joined/protect/worker'
 $z = 'staging/zerofg-npu-20261212/paired-phase/worker-ab'
 $glyphs = 'staging/zerosr-resolve/monoD'

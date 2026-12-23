@@ -1,6 +1,6 @@
 // Linux QAIRT host compiler only. Exercise the exact graph code used on Android.
 #define main zsr_npud_entrypoint
-#include "../npu_sr/zsr_npud.cpp"
+#include "../../npu_sr/zsr_npud.cpp"
 #undef main
 #include "HTP/QnnHtpSystemContext.h"
 #include <cassert>

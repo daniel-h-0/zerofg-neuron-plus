@@ -17,7 +17,7 @@
 #define write mock_log
 #define rename mock_rename
 #define unlink mock_unlink
-#include "../jitter_trial_layer.c"
+#include "../../layer/jitter_trial_layer.c"
 
 static struct dev device;
 static char dispatch;

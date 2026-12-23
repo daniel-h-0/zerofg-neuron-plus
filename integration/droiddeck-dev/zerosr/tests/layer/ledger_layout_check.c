@@ -1,6 +1,6 @@
 /* Pins the v1 phase ledger (jitter_shm.h) to the byte offsets its readers
  * hard-code: the layer and compositor read the receipt at
- * sizeof(struct jitter_shm_state), the app (suite/droiddeck/core/ZeroLive.kt)
+ * sizeof(struct jitter_shm_state), the app (app/core/ZeroLive.kt)
  * reads the first 384 bytes at fixed little-endian offsets, and both readers
  * accept only version 1 and that exact size. Compile-time only; also builds
  * freestanding for aarch64:
@@ -9,7 +9,7 @@
  *   clang --target=aarch64-linux-gnu -ffreestanding -std=c11 -fsyntax-only -I.. ledger_layout_check.c
  */
 #include <stddef.h>
-#include "../jitter_shm.h"
+#include "../../layer/jitter_shm.h"
 
 #define AT(T, m, off) _Static_assert(offsetof(struct T, m) == (off), #T "." #m " moved")
 

@@ -1,6 +1,6 @@
 # Native worker checks
 
-Run from `jitter_trial` on Linux. Use a separate output directory. The
+Run from the `zerosr` folder on Linux. Use a separate output directory. The
 checks exercise the app protocol and worker logic without contacting Android.
 
 The Android paired diagnostic checks 13,299 interior samples in each of six
@@ -11,7 +11,7 @@ fixtures for 540p and 720p inputs with
 
 ```sh
 out=$(mktemp -d)
-c++ -std=c++17 -O2 -Wall -Wextra -Werror native_tests/pair_check_test.cpp -o "$out/pixels"
+c++ -std=c++17 -O2 -Wall -Wextra -Werror tests/native/pair_check_test.cpp -o "$out/pixels"
 "$out/pixels"
 ```
 
@@ -49,7 +49,7 @@ against its own tensor and packet validation code.
 
 ```sh
 clang++ -std=c++17 -O2 -I"$QA/include/QNN" -I"$QA/share/QNN/converter/jni" \
-  -Wno-c99-designator -Wno-reorder-init-list native_tests/sr_service_test.cpp \
+  -Wno-c99-designator -Wno-reorder-init-list tests/native/sr_service_test.cpp \
   -ldl -o "$out/sr-service"
 timeout 8 "$out/sr-service"
 ```
@@ -73,7 +73,7 @@ directory. Scope it to the linker and the two test processes.
 ```sh
 lib="$QA/lib/x86_64-linux-clang"
 clang++ -std=c++17 -O2 -I"$QA/include/QNN" -I"$QA/share/QNN/converter/jni" \
-  -Wno-c99-designator -Wno-reorder-init-list native_tests/grid_graph_test.cpp \
+  -Wno-c99-designator -Wno-reorder-init-list tests/native/grid_graph_test.cpp \
   -L"$lib" -Wl,-rpath-link="${QNN_HOST_LIBS:-$lib}" -lQnnHtp -lQnnSystem -ldl -o "$out/grid-graph"
 for arch in 73 81; do
     LD_LIBRARY_PATH="${QNN_HOST_LIBS:+$QNN_HOST_LIBS:}$lib" "$out/grid-graph" "$arch" || exit 1
@@ -116,7 +116,7 @@ NDK headers are available, add `-idirafter path/to/ndk/sysroot/usr/include`.
 
 ```sh
 cc -std=gnu11 -O2 -pthread -I. -Icompositor -Inpu_sr \
-  native_tests/grid_worker_test.c -o "$out/grid"
+  tests/native/grid_worker_test.c -o "$out/grid"
 timeout 8 "$out/grid"
 ```
 
@@ -148,7 +148,7 @@ use the existing image upload from the same HTP result.
 
 ```sh
 cc -std=gnu11 -O2 -pthread -DZERO_HTP_DIRECT_R8=1 -I. -Icompositor -Inpu_sr \
-  native_tests/grid_worker_test.c -o "$out/grid-cells"
+  tests/native/grid_worker_test.c -o "$out/grid-cells"
 timeout 8 "$out/grid-cells"
 ```
 
@@ -192,27 +192,27 @@ two completed replay directories with the same profiles and inputs.
 
 ```sh
 python suite/check_cells.py IMAGE_RUN CELL_RUN
-python native_tests/direct_cells_test.py
+python tests/native/direct_cells_test.py
 ```
 
 The tool reports any difference in the saved pixels. It rejects mismatched
 drivers or payloads, incorrect source IDs and direct reader conflicts.
 `common_sha256` covers the sorted payload manifest except the two different
 replay executables. Direct draw counts include warm-up. Correction counts
-only cover timed frames. Use `--verify suite/evidence/turnip/direct-cells.json`
+only cover timed frames. Use `--verify measurements/evidence/turnip/direct-cells.json`
 to recheck the archived measurements, since fresh runs have different timings.
 
 ## Neuron+ Vulkan queue
 
 Run on Linux with a single lavapipe ICD and a Vulkan loader. Set
 `VK_DRIVER_FILES` to the installed lavapipe JSON path on your machine.
-The two headers under `native_tests/include` belong only on this test's
+The two headers under `tests/native/include` belong only on this test's
 include path. The Android app uses DroidDeck and NDK headers.
 
 ```sh
 export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
-c++ -std=c++20 -O2 -pthread -Inative_tests/include \
-  -I../../zerofg/bench/resident/present/link native_tests/neuron_queue_test.cpp \
+c++ -std=c++20 -O2 -pthread -Itests/native/include \
+  -I../zerofg/bench/resident/present/link tests/native/neuron_queue_test.cpp \
   -l:libvulkan.so.1 -ldl -o "$out/queue"
 timeout 30 "$out/queue"
 TEST_FAIL_TAIL=1 timeout 30 "$out/queue"
@@ -246,7 +246,7 @@ for the real frame. A failure after only the first submit requires queue
 settlement. Neither case permits a GPU-generated replacement.
 
 ```sh
-cc -std=c11 -O2 native_tests/zero_fold_test.c -o "$out/fold"
+cc -std=c11 -O2 tests/native/zero_fold_test.c -o "$out/fold"
 "$out/fold"
 ```
 
@@ -263,7 +263,7 @@ instrumented worker estimate from paced readback. Separate spatial
 sequence runs of the prototype matched both real and generated images
 across 12 pairs at each size. The tracked replay reports
 `early_fold requested=… submitted=…` including warm-up submissions.
-`python native_tests/scheduling_test.py` checks the archived evidence.
+`python tests/native/scheduling_test.py` checks the archived evidence.
 
 ### Neuron+ startup
 
@@ -332,14 +332,14 @@ plays one of the worker roles. It checks argument and library paths, sends
 its process ID through the inherited socket and exits.
 
 `zero_child.h` includes `zero_app_config.h`, which only a build writes
-(`suite/droiddeck/native.py` and `suite/droiddeck/lab/build_lab.py`). Write
+(`app/native.py` and `app/lab/build_lab.py`). Write
 the same one-line header into the output first:
 
 ```sh
 mkdir "$out/launch" "$out/cfg"
 printf '#pragma once\n#define ZERO_ROOT "/data/user/0/com.droiddeck.launcher.zero/files/jitter-trial/"\n' \
   > "$out/cfg/zero_app_config.h"
-c++ -std=c++20 -O2 -pthread -I"$out/cfg" native_tests/child_test.cpp -ldl -o "$out/launch/child-test"
+c++ -std=c++20 -O2 -pthread -I"$out/cfg" tests/native/child_test.cpp -ldl -o "$out/launch/child-test"
 (
   cd "$out/launch" || exit 1
   for worker in owner1080 zsr_npud libzero720.so libzero1080.so libzerosr.so
@@ -365,10 +365,10 @@ an unaligned destination without requiring word alignment.
 
 ```sh
 cc -std=gnu11 -O2 -Icompositor -fsanitize=address,undefined \
-  native_tests/unfold_test.c -o "$out/unfold"
+  tests/native/unfold_test.c -o "$out/unfold"
 "$out/unfold"
 aarch64-linux-gnu-gcc -std=gnu11 -O3 -static -Icompositor \
-  native_tests/unfold_test.c -o "$out/unfold-arm"
+  tests/native/unfold_test.c -o "$out/unfold-arm"
 qemu-aarch64-static "$out/unfold-arm"
 ```
 
@@ -403,7 +403,7 @@ To compare the two implementations independently, copy the older header to
 
 ```sh
 git show 75eaa069:tools/thor-npu/ideas/jitter_trial/compositor/zsr_unfold.h > "$out/unfold_before.h"
-"$CC" -std=gnu11 -O3 -I"$out" -Icompositor native_tests/unfold_compare.c -o "$out/unfold_compare"
+"$CC" -std=gnu11 -O3 -I"$out" -Icompositor tests/native/unfold_compare.c -o "$out/unfold_compare"
 ```
 
 Run `unfold_compare` on the target CPU. The comparison alternates the
@@ -413,7 +413,7 @@ number of migrations alongside the timings.
 
 ## DroidDeck route regression suite
 
-Run `bash native_tests/droiddeck_routes.sh /path/to/clean/DroidDeck` on Linux
+Run `bash tests/native/droiddeck_routes.sh /path/to/clean/DroidDeck` on Linux
 with GCC, Python, Git and Vulkan headers. The source tree must be a pristine
 DroidDeck 0525a46, or 8283f43 for the older hooks; the runner picks the hook
 and test patches to match and prints the hook patch it chose.

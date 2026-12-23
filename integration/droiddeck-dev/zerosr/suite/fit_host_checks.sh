@@ -2,7 +2,7 @@
 # Linux. Set FIT_VK_VALIDATION to a local validation layer prefix if not installed system-wide.
 set -euo pipefail
 j=$(cd "$(dirname "$0")/.." && pwd)
-link=$(cd "${ZERO_NEURON_LINK_DIR:-$j/../../zerofg/bench/resident/present/link}" && pwd)
+link=$(cd "${ZERO_NEURON_LINK_DIR:-$j/../zerofg/bench/resident/present/link}" && pwd)
 o=$(mktemp -d)
 trap 'rm -r -- "$o"' EXIT
 cd "$o"
@@ -19,8 +19,8 @@ g++ -O1 -g "${san[@]}" "${geo[@]}" -o fit-gcc
 ./fit-gcc
 clang++ -O2 "${geo[@]}" -o fit-clang
 ./fit-clang
-common=(-std=c++20 -pthread -I"$j/native_tests/include" -I"${FIT_VK_INCLUDE:-/usr/include}" -I"$link")
-c++ -O2 "${common[@]}" "$j/native_tests/neuron_queue_test.cpp" -lvulkan -ldl -o queue
+common=(-std=c++20 -pthread -I"$j/tests/native/include" -I"${FIT_VK_INCLUDE:-/usr/include}" -I"$link")
+c++ -O2 "${common[@]}" "$j/tests/native/neuron_queue_test.cpp" -lvulkan -ldl -o queue
 timeout 60 ./queue
 TEST_FAIL_TAIL=1 timeout 60 ./queue
 c++ -O1 -g -Wall -Wextra -Wno-missing-field-initializers "${common[@]}" "${san[@]}" \

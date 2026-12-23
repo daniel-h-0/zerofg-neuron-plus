@@ -10,7 +10,7 @@ param(
     [string]$OutputRoot = ''
 )
 $ErrorActionPreference = 'Stop'
-$ws = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))))
+$ws = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)))
 . (Join-Path $ws 'scripts\android_build_toolchain.ps1')
 $AndroidSdk = Resolve-AndroidSdk -AndroidSdk ''
 $ndkBin = Join-Path $AndroidSdk "ndk\$Ndk\toolchains\llvm\prebuilt\windows-x86_64\bin"
@@ -21,7 +21,7 @@ $ar      = Join-Path $ndkBin 'llvm-ar.exe'
 $resDir  = Join-Path $ws 'tools\thor-npu\zerofg\bench\resident'
 $linkDir = Join-Path $resDir 'present\link'
 $nfgDir  = $PSScriptRoot
-$npuSr   = Join-Path $ws 'tools\thor-npu\ideas\jitter_trial\npu_sr'
+$npuSr   = Join-Path $ws 'tools\thor-npu\zerosr\npu_sr'
 $sdkDir  = Join-Path $ws 'staging\hexagon_sdk\6.4.0.2\Hexagon_SDK\6.4.0.2'
 if (!$OutputRoot) { $OutputRoot = Join-Path $ws 'staging\jitter_trial' }
 $out = [IO.Path]::GetFullPath((Join-Path $OutputRoot 'neuron_fg'))

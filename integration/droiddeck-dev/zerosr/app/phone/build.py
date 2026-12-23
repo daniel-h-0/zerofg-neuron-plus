@@ -14,7 +14,7 @@ from native import ROOT, LAB_ROOT
 from phone.components import verify as verify_components
 from prepare import PHONE_APK, PHONE_BADGE, PHONE_LABEL, BASES, install_controls, prepare, verify, SO, digest
 from lab.build_lab import focus_guard, read, signer, CERT
-sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE.parents[1] / "suite"))
 from verify_sr import validate as verify_context
 
 

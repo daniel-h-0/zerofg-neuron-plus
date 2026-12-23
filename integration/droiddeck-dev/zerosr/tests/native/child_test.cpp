@@ -17,7 +17,7 @@
 
 namespace {
 void check(bool ok, const char *why) { if (!ok) throw std::runtime_error(why); }
-#include "../suite/private_child.hpp"
+#include "../../suite/private_child.hpp"
 
 bool refuse_waiter;
 int witness[2];
@@ -35,7 +35,7 @@ int observe_exec(const char *path, char *const *args, char *const *env) {
 #define ZERO_CHECK
 #define pthread_create create_waiter
 #define execve observe_exec
-#include "../suite/droiddeck/zero_child.h"
+#include "../../app/zero_child.h"
 #undef execve
 #undef pthread_create
 

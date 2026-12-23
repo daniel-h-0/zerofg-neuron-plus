@@ -29,7 +29,7 @@ written. (`build_host.ps1` is the old Windows build and does not run on Linux.)
 ```powershell
 $python = 'python3'
 $tools = '<that NDK>/shader-tools/linux-x86_64'
-$x = 'tools/thor-npu/ideas/jitter_trial/resolve_tests'
+$x = 'tools/thor-npu/zerosr/tests/resolve'
 $r = 'staging/resolve-replay'
 New-Item -ItemType Directory -Force -Path $r | Out-Null
 c++ -std=c++17 -O2 "$x/replay.cpp" -lvulkan -o "$r/replay.exe"
@@ -42,7 +42,7 @@ with the embedded array. It also
 compiles the test vertex shader. Use `--src` to point to a reference checkout. For an
 intentional change, regenerate only the affected headers. For example, after editing
 `jitter_sr.frag`, run these checks and review the resulting diff. For the accumulator shaders,
-`../truth/regen.sh SHADER_TOOLS TMP` updates all their headers.
+`../../temporal_bench/regen.sh SHADER_TOOLS TMP` updates all their headers.
 
 ```powershell
 & $python -B "$x/check.py" "$r/test" --tools $tools --update jitter_sr.frag

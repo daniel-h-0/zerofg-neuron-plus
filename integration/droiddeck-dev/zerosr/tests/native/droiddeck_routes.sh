@@ -3,8 +3,8 @@
 # No SDK, device or network.
 set -euo pipefail
 ulimit -c 0
-j=$(cd "$(dirname "$0")/.." && pwd)
-link=$(cd "${ZERO_NEURON_LINK_DIR:-$j/../../zerofg/bench/resident/present/link}" && pwd)
+j=$(cd "$(dirname "$0")/../.." && pwd)
+link=$(cd "${ZERO_NEURON_LINK_DIR:-$j/../zerofg/bench/resident/present/link}" && pwd)
 stock=$(cd "${1:?supply a clean DroidDeck source tree}" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -r -- "$tmp"' EXIT
@@ -15,17 +15,17 @@ for dir in tools/tests app/src/main/cpp/{adrenotools/include,shaders,waylandcomp
     cp -R "$stock/$dir/." "$dir/"
 done
 hooks=droiddeck-0525a46-jitter-sr.patch host=droiddeck-host-0525a46.patch
-if ! git apply --check --no-index "$j/native_tests/$host" 2>/dev/null; then
+if ! git apply --check --no-index "$j/tests/native/$host" 2>/dev/null; then
     hooks=droiddeck-c83d4bc-jitter-sr.patch host=droiddeck-host.patch
 fi
 echo "hooks: $hooks"
 git apply --no-index "$j/compositor/$hooks"
-git apply --no-index "$j/native_tests/$host"
+git apply --no-index "$j/tests/native/$host"
 src=app/src/main/cpp/waylandcomp/src
-cp "$j"/compositor/{*.h,framegen_neuron.cpp} "$j"/suite/droiddeck/{zero_child,zero_metrics}.h \
-   "$j/npu_sr/zsr_npu_proto.h" "$j/jitter_shm.h" "$link/inline.h" "$src/"
+cp "$j"/compositor/{*.h,framegen_neuron.cpp} "$j"/app/{zero_child,zero_metrics}.h \
+   "$j/npu_sr/zsr_npu_proto.h" "$j/layer/jitter_shm.h" "$link/inline.h" "$src/"
 printf '#pragma once\n#define ZERO_ROOT "/tmp/zero/"\n' > "$src/zero_app_config.h"
-python3 -B "$j/native_tests/droiddeck_attachment.py" "$src"
+python3 -B "$j/tests/native/droiddeck_attachment.py" "$src"
 # Fail if a required module or a Vulkan compiler check was skipped.
 PYTHONPATH=tools/tests python3 -B - <<'PY'
 import unittest

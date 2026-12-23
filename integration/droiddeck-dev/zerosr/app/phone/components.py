@@ -6,7 +6,7 @@ import re
 import subprocess
 import tempfile
 
-TRIAL = Path(__file__).resolve().parents[3]
+TRIAL = Path(__file__).resolve().parents[2]
 LAYER = Path("layer/out/jitter-trial-android-bionic-aarch64")
 LIB = "libVkLayer_thor_jitter_trial.so"
 MANIFEST = "VkLayer_thor_jitter_trial.json"
@@ -20,9 +20,9 @@ def sha(path):
 
 
 def inputs(source):
-    files = [source / "jitter_trial_layer.c", source / "npu_sr/zsr_npud.cpp",
-             source / "compositor/zsr_unfold.h", source / "suite/droiddeck/phone/components.py",
-             *source.glob("*.h"), *(source / "npu_sr").glob("*.h")]
+    files = [source / "layer/jitter_trial_layer.c", source / "npu_sr/zsr_npud.cpp",
+             source / "compositor/zsr_unfold.h", source / "app/phone/components.py",
+             *(source / "layer").glob("*.h"), *(source / "npu_sr").glob("*.h")]
     return {p.relative_to(source).as_posix(): sha(p) for p in files}
 
 
@@ -57,7 +57,7 @@ def build(out, ndk, sdk):
                         "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-shared", "-fuse-ld=lld",
                         "-Wl,-soname," + LIB, "-Wl,--version-script=" + str(version_map),
                         "-Wl,--no-undefined,--as-needed,-z,relro,-z,now,-z,noexecstack,-Bsymbolic,--build-id=sha1",
-                        TRIAL/"jitter_trial_layer.c", "-lc", "-o", layer/LIB], check=True)
+                        TRIAL/"layer/jitter_trial_layer.c", "-lc", "-o", layer/LIB], check=True)
         subprocess.run([binary/"llvm-strip", "--strip-unneeded", layer/LIB], check=True)
         dynamic = subprocess.check_output([binary/"llvm-readelf", "-d", layer/LIB], text=True)
         defined = subprocess.check_output([binary/"llvm-nm", "-D", "--defined-only", layer/LIB], text=True)

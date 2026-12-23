@@ -7,7 +7,7 @@ import sys
 import numpy as np
 
 HERE=Path(__file__).resolve().parent
-SUITE=HERE.parents[6]/"ideas/jitter_trial/suite"
+SUITE=HERE.parents[6]/"zerosr/suite"
 sys.path.insert(0,str(HERE.parent))
 from moving import digits
 from study import RGSS, check, overlays, paint, sha, world

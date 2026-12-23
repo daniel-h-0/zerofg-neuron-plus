@@ -3,8 +3,8 @@ import json
 from pathlib import Path
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
-ARCHIVE = ROOT / "suite/evidence/turnip/polling.json"
+ROOT = Path(__file__).resolve().parents[2]
+ARCHIVE = ROOT / "measurements/evidence/turnip/polling.json"
 DATA = json.loads(ARCHIVE.read_text(encoding="utf8"))
 A = "poll_9999_us"
 B = "driver"

@@ -9,7 +9,7 @@ import numpy as np
 HERE=Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent))
 from study import H, W, analytic_regions, check, evaluate, region_ids, sha
-sys.path.insert(0,str(HERE.parents[6]/"ideas/jitter_trial/suite"))
+sys.path.insert(0,str(HERE.parents[6]/"zerosr/suite"))
 from turnip_metrics import summarize
 
 SHAPE=(H,W,4)

@@ -10,7 +10,7 @@ static void *try_realloc(void *old, size_t n) {
     return fail_grow ? NULL : realloc(old, n);
 }
 #define realloc try_realloc
-#include "../spirv_jitter.h"
+#include "../../layer/spirv_jitter.h"
 #undef realloc
 
 static const uint64_t addr = 0x123456780ull;

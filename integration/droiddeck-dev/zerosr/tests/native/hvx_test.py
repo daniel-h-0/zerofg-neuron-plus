@@ -4,8 +4,8 @@ from pathlib import Path
 import unittest
 
 
-ROOT = Path(__file__).resolve().parents[1]
-DATA = json.loads((ROOT / "suite/evidence/turnip/hvx.json").read_text(encoding="utf8"))
+ROOT = Path(__file__).resolve().parents[2]
+DATA = json.loads((ROOT / "measurements/evidence/turnip/hvx.json").read_text(encoding="utf8"))
 
 
 class WorkerReplay(unittest.TestCase):
@@ -96,7 +96,7 @@ class WorkerReplay(unittest.TestCase):
         self.assertAlmostEqual(mean_ms("both"), 8.364, places=3)
 
 
-SEARCH = json.loads((ROOT / "suite/evidence/turnip/hvx-search.json").read_text(encoding="utf8"))
+SEARCH = json.loads((ROOT / "measurements/evidence/turnip/hvx-search.json").read_text(encoding="utf8"))
 
 
 class MotionSearch(unittest.TestCase):

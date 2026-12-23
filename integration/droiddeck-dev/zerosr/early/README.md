@@ -1,12 +1,18 @@
-# Early reconstruction experiments
+# Early experiments (December 2026)
 
-These notes preserve the original desktop and Thor measurements and the
-tools used for them. The Windows commands, release names and device state
-below belong to those runs. For current Android builds and the paired
-NPU path, see the [integration guide](../suite/README.md). Do not run the
-old deployment commands against a Zero Lab installation. The temporal resolve
-described here is no longer the default: since 2026-12-21 ZeroSR uses a
-recursive accumulator ([temporal bench](../temporal_bench/README.md)).
+**This is a record, not a guide.** It keeps the first desktop and Thor measurements of the jitter idea and the tools they were made with.
+The commands, release names and device states belong to those runs: don't run the old deployment on a device with a Zero Lab installation.
+The temporal stage described here is the four-phase resolve. Since 21 December 2026 the [accumulator](../TEMPORAL.md) is the default. For everything
+current, start at the [overview](../README.md).
+
+| File | What it was for |
+|---|---|
+| `run_matrix.py` | The layer on two desktop GPUs in 11 kinds of frame |
+| `run_phase4_final.py`, `run_zerosr_bench.py` | Jittered frames through the offline Lines 4 reconstruction (`live.exe`) |
+| `thor_jitter_deploy.ps1` | Install, enable, disable and roll back the first rooted setup on DroidDeck `35e2b7269b3c` |
+| `npu_hvx/` | A jitter-aware reconstruction on the NPU's vector units, with a motion bridge to Neuron+. It never got a usable way to hand over its pictures |
+
+The layer, compositor and workers of those days have moved on in [`layer/`](../layer), [`compositor/`](../compositor), [`npu_sr/`](../npu_sr) and [`neuron_fg/`](../neuron_fg).
 
 ## Desktop comparison of jitter methods
 
@@ -33,42 +39,19 @@ pull `(+0.75, -0.25)` down to `(+0.365, -0.106)` (`wobble RMS = 11.82`).
 The prototype instead used a two-bit phase label and a per-pixel
 comparison over the jitter period. See the measurements below.
 
-## Layout
-
-| File | Purpose |
-|---|---|
-| `jitter_trial_layer.c` | `VK_LAYER_THOR_jitter_trial` (`off`, `viewport`, `spirv`, `sampleloc`, GPL, static-VP promotion, DXVK flip-Y & secondary CBs) |
-| `spirv_jitter.h` | Standalone C11 SPIR-V binary rewriter (`PhysicalStorageBuffer64` BDA load, `floatBitsToUint(pos.w) == 0x3f800000u` guard, branchless `OpSelect`) |
-| `stub_libc.c` | Minimal `GLIBC_2.17` link stub for cross-building `aarch64` `.so` without a glibc sysroot (never shipped) |
-| `test_spirv_patch.c` | CLI test harness validating 6 shader archetypes against NDK `spirv-val --target-env vulkan1.2` |
-| `build.ps1` | Cross-builds aarch64 `.so` (with `llvm-readelf` ABI/BTI+PAC/TLS checks), Windows x64 `.dll`, harness, manifests, and `-TestSpv` |
-| `harness/` | Zero-cooperation 5-pass 3D Vulkan stress renderer (`jitter_harness.c` + 7 GLSL shaders: shadow map, depth prepass, `EQUAL` G-buffer, deferred lighting, 3 HUD types, `--flip-y`, `--secondary`, `--static-vp`, `--ssaa`) |
-| `run_matrix.py` | Multi-GPU (RTX 5080 + AMD Radeon) & 11-topology verification runner |
-| `run_zerosr_bench.py` | Real ZeroSR Lines 4 (`live.exe`) 540p/720p + `pan_stop` benchmark runner |
-| `compositor/` | Fused DroidDeck Wayland compositor hook (`jitter_sr_hook.h`, `jitter_npu_grid.h`, `jitter_sequence.h`, `jitter_verify.h` (probe and lock gate, host-tested by `suite/verify_test.cpp`), `zsr_unfold.h`, `zero_fold.h`, `zero_transport.h`), async ZeroFG `Neuron+` HVX backend (`framegen_neuron.h/.cpp`), shared-memory/constant-tap compute Grid heads (`grid_head15.comp`, `grid_head20.comp`), `luma_fold.comp`, rolling 8-frame periodicity + `g_cam` gate (`jitter_motion.frag`, `jitter_rolling.frag`, `jitter_cam.frag`), and Standard / Spatial / Temporal Detail / Direct-R8 `jitter_sr.frag` variants |
-| `npu_sr/` | Hexagon QNN HTP `ZeroSR15`/`ZeroSR20` worker (`zsr_npud.cpp`), `rpcmem` `SCM_RIGHTS` protocol (`zsr_npu_proto.h`, linear and cells-only layouts), build (`build_npu_sr.ps1`), and legacy daemon helper (`thor_zsr_npud.ps1`) for `grid=npu` |
-| `neuron_fg/` | Hexagon HVX `ZeroFG Neuron+` worker (`neuron_npud.cpp`, session-resident and per-pair `ZFN_CACHE_PAIR` VTCM lease), 128 KiB FastRPC RPC stack initializer (`owner_stack_init.cpp`), benchmarker (`neuron_fg_bench.cpp`), build (`build_neuron_fg.ps1` from `zerofg/bench/resident/`), and legacy daemon helper (`thor_neuron_npud.ps1`) for `fg=neuron` |
-| `npu_hvx/` | Pure-integer 4-thread Hexagon v73 HVX Jitter-SR prototype (`hvx_jitter_core.h`) + `40×23` `ZSM1` jitter-aware `Neuron+` motion bridge (`jitter_neuron_bridge.h`), FastRPC skeleton (`worker.cpp`, `jitter_hvx.idl`), bench/bit-exact verifier (`jitter_hvx_bench.cpp`), and WSL+NDK build (`build_hvx.ps1`) |
-| `suite/` | Combined ZeroSR + ZeroFG + Neuron+ integration suite: dual-NPU per-pair VTCM probe (`PAIR.md`), `MIRROR_SYMMETRIC` HTP compiler & verifier (`compile_sr.sh`, `verify_sr.py`, `HTP.md`), `early_fold` scheduler evidence (`SCHEDULING.md`), Turnip 3-driver replay (`TURNIP.md`), live Skyrim/Pathogenic presentation & 29-window gameplay analyzers (`presentation.py`, `gameplay.py`, `PRESENTATION.md`, `QUEUE.md`, `PATHOGENIC.md`), and review archive packager (`package.py`) |
-| [`suite/droiddeck/`](../app/README.md) | Android controls, gameplay sampling and private workers shared by the [standalone app](../app/phone/README.md) and the [Zero Lab 02 overlay](../app/lab/README.md). Includes the [offscreen GPU check](../app/gpu/README.md). |
-| `layer_tests/` | Multi-GPU, Lavapipe sync-validation, Turnip replay, Vulkan 1.3 dynamic rendering, static-viewport, cadence, and CPU/memory cost tests for `VK_LAYER_THOR_jitter_trial` |
-| `native_tests/` | Host socket protocol, SR service, Grid worker ownership, direct-R8 cell, Lavapipe Neuron+ queue, `early_fold`, private child launch, and ARM64 NEON unfold verification suites |
-| `resolve_tests/` | Shader SPIR-V parity (`check.py`), 304-case resolve/rolling/Temporal Detail/HUD-stroke/camera-turn/scene-input/Grid20 pixel & Turnip timestamp suites |
-| `thor_jitter_deploy.ps1` | Legacy rooted-daemon install/enable/status/disable/rollback helper for the earlier `35e2b7269b3c` DroidDeck global setup (`-GridMode`, `-FgMode`, `-FgMult`, `-NeuronMode`, `-NpuSync`, `-NoTaaSkip`) |
-
 ## Original Windows build and PC verification
 
 ```powershell
 # Build aarch64 .so + Windows x64 .dll + harness + run 6-archetype spirv-val suite
-.\tools\thor-npu\ideas\jitter_trial\build.ps1 -TestSpv
+.\tools\thor-npu\zerosr\layer\build.ps1 -TestSpv
 
 # Multi-GPU & 11-topology matrix (writes to staging\jitter_trial\matrix\)
 . .\scripts\workspace_runtime.ps1; $py = Resolve-WorkspacePython
-& $py -X utf8 .\tools\thor-npu\ideas\jitter_trial\run_matrix.py
+& $py -X utf8 .\tools\thor-npu\zerosr\early\run_matrix.py
 
 # ZeroSR Lines 4 + lines4-bridge + 4-phase HUD mask benchmarks (writes to staging\jitter_trial\zerosr_bench\)
-& $py -X utf8 .\tools\thor-npu\ideas\jitter_trial\run_zerosr_bench.py
-& $py -X utf8 .\tools\thor-npu\ideas\jitter_trial\run_phase4_final.py
+& $py -X utf8 .\tools\thor-npu\zerosr\early\run_zerosr_bench.py
+& $py -X utf8 .\tools\thor-npu\zerosr\early\run_phase4_final.py
 ```
 
 Build outputs land in `staging\jitter_trial\build_out\out\` (`jitter-trial-linux-aarch64\` and

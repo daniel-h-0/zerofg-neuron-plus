@@ -1,5 +1,5 @@
-// c++ -std=c++17 -O2 native_tests/pair_check_test.cpp && ./a.out
-#include "../suite/pair_check.hpp"
+// c++ -std=c++17 -O2 tests/native/pair_check_test.cpp && ./a.out
+#include "../../suite/pair_check.hpp"
 #include <cassert>
 #include <cstdio>
 

@@ -104,7 +104,7 @@ def check(src, tools, out, update, replay="jitter_sr.frag"):
 
 
 if __name__ == "__main__":
-    default = Path(__file__).resolve().parents[1] / "compositor"
+    default = Path(__file__).resolve().parents[2] / "compositor"
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("out", type=Path, help="output directory for the runner's SPIR-V")
     ap.add_argument("--src", type=Path, default=default)

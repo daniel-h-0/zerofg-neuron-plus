@@ -17,7 +17,7 @@ $out = Join-Path $ws 'staging\jitter_trial\npu_hvx'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 $wslWs = '/mnt/' + $ws.Substring(0, 1).ToLower() + $ws.Substring(2).Replace('\', '/')
-$wslSrc = "$wslWs/tools/thor-npu/ideas/jitter_trial/npu_hvx"
+$wslSrc = "$wslWs/tools/thor-npu/zerosr/early/npu_hvx"
 $wslRpc = "$wslWs/tools/thor-npu/flow/rpc"
 $wslOut = "$wslWs/staging/jitter_trial/npu_hvx"
 $wslSdk = "$wslWs/staging/hexagon_sdk/6.4.0.2/Hexagon_SDK/6.4.0.2"

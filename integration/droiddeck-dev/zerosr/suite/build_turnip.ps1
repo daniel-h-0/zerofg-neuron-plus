@@ -2,7 +2,7 @@
 # Use build_overlay's exact sources. Only the config path and service transport change.
 param([Parameter(Mandatory)][string]$OutputRoot,[string]$Ndk='28.2.13676358',[switch]$DirectCells)
 $ErrorActionPreference='Stop'
-$ws=(Resolve-Path "$PSScriptRoot\..\..\..\..\..").Path
+$ws=(Resolve-Path "$PSScriptRoot\..\..\..\..").Path
 . "$ws\scripts\android_build_toolchain.ps1"
 $sdk=Resolve-AndroidSdk -AndroidSdk ''
 $bin=Join-Path $sdk "ndk\$Ndk\toolchains\llvm\prebuilt\windows-x86_64\bin"

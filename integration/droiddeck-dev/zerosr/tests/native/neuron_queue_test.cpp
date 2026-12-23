@@ -20,7 +20,7 @@ static int local_socket(int fd, const sockaddr *, socklen_t) {
     return 0;
 }
 #define connect local_socket
-#include "../compositor/framegen_neuron.cpp"
+#include "../../compositor/framegen_neuron.cpp"
 #undef connect
 
 #define OK(call) assert((call) == VK_SUCCESS)

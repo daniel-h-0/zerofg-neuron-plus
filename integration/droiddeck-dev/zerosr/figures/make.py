@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Draw the figures of ../TEMPORAL.md.
+"""Draw the figures of ../TEMPORAL.md and the overview in ../README.md.
 
   make.py                 the drawings and charts (SVG), from the numbers below and in the shaders
   make.py pictures ROOT   the crops, the sample maps and the animation (PNG, GIF) from the bench's
-                          own scenes: ROOT/seq from truth/render.cpp, ROOT/bin/CHAIN (CHAIN=chain)
-                          from truth/build_chain.sh. No game picture is used. town_p480 and
+                          own scenes: ROOT/seq from temporal_bench/render.cpp, ROOT/bin/CHAIN (CHAIN=chain)
+                          from temporal_bench/build_chain.sh. No game picture is used. town_p480 and
                           forest_p120 are render.cpp's pan with fps=480 and fps=120.
 
 What the shaders say is read from them, so a changed constant changes its chart. What was
@@ -36,7 +36,7 @@ COST = [('Pyramid', '640 × 360 down to 80 × 45', 'Shrinks this frame, for the 
         ('Smooth', 'per 16 × 16 pixels', 'Neighbouring tiles settle on a motion', 20),
         ('Half', 'per 2 × 2 pixels', 'Motion, trust and colour range', 253),
         ('Accumulate', '1920 × 1080', 'Adds the samples, writes the picture', 449)]
-# truth/score.py, mean of the nine made sequences, 2026-12-22: error and flicker, 0 to 255, by content.
+# temporal_bench/score.py, mean of the nine made sequences, 2026-12-22: error and flicker, 0 to 255, by content.
 SCORES = {'All': ((7.8, 6.2), (8.0, 7.7), (7.3, 5.6)), 'Foliage': ((13.0, 10.4), (13.0, 12.4), (12.1, 9.1)),
           'Wires': ((14.8, 11.8), (15.7, 17.8), (12.4, 11.8)), 'People': ((4.4, 4.6), (4.7, 5.0), (4.7, 4.5)),
           'Held items': ((3.9, 1.2), (3.8, 4.1), (2.9, 2.3)), 'HUD': ((7.4, 6.3), (9.8, 12.4), (8.4, 9.2))}
@@ -95,6 +95,37 @@ class Svg:
         print(name)
 
 
+def overview():
+    s = Svg(1080, 620, 'The stages of ZeroSR, and Neuron+ after them', 'Three lanes: the game, the GPU in the compositor, the NPU. The jitter layer shifts each frame in the game. The compositor '
+            'upscales it with a correction from a small network on the NPU, adds it to the frames before in the accumulator and sharpens the picture shown. Two finished pictures go to '
+            'Neuron+ on the NPU, which makes the ones between. All of them go to the panel in order.')
+    s.top('The four stages of ZeroSR, and Neuron+ after them', 'Orange runs in the game, blue on the GPU in the compositor, green on the NPU.')
+    for y, name in ((128, 'Game'), (276, 'GPU'), (462, 'NPU')):
+        s.rect(24, y, 1032, 132 if name != 'GPU' else 170, '#101f33', 10)
+        s.text(44, y + 28, name, 17, SOFT, bold=True)
+    s.box(108, 146, 190, 96, '1 · Jitter', 'shifts the 3D scene', 'by part of a pixel', accent=ORANGE)
+    s.box(108, 312, 190, 96, '2 · Spatial', 'upscales this frame', '1280 × 720 to 1080p', accent=BLUE)
+    s.box(348, 312, 190, 96, '3 · Temporal', 'adds it to the', 'frames before', accent=BLUE)
+    s.box(588, 312, 170, 96, '4 · Sharpen', 'only what', 'is shown', accent=BLUE)
+    s.box(866, 312, 172, 96, 'Pacing', 'real and generated', 'frames in order', accent=BLUE)
+    s.box(108, 480, 190, 96, 'Small network', 'corrects each', 'pixel\'s brightness', accent=GREEN)
+    s.box(666, 480, 262, 96, 'Neuron+', 'motion and new pictures', 'from two finished ones', accent=GREEN)
+    s.arrow('M180 242V308')
+    s.text(168, 268, 'frame', 16, SOFT, 'end')
+    s.arrow('M298 194H429C441 194 443 200 443 210V308')
+    s.text(455, 268, 'which shift it was drawn with', 16, SOFT)
+    s.arrow('M170 408V476')
+    s.arrow('M236 476V412')
+    s.arrow('M298 360H344')
+    s.arrow('M538 360H584')
+    s.arrow('M758 360H862')
+    s.arrow('M700 408V476')
+    s.text(688, 456, 'two finished pictures', 16, SOFT, 'end')
+    s.arrow('M900 476V412')
+    s.text(888, 456, 'generated', 16, SOFT, 'end')
+    s.save('overview.svg')
+
+
 def frame():
     s = Svg(1080, 620, 'From the game to the panel', 'The layer shifts what the game draws by a part of a pixel and writes down by how much. The compositor checks that and adds the '
             'frame to its accumulated picture on the GPU. The network on the NPU corrects the spatial picture, and Neuron+ on the NPU makes the frames between.')
@@ -102,7 +133,7 @@ def frame():
     s.box(42, 296, 270, 100, 'Game', 'draws at 1280 × 720,', 'one sample a pixel', accent=ORANGE)
     s.box(430, 296, 270, 100, 'Accumulator', 'adds the frame\'s samples', 'to the picture so far', accent=BLUE)
     s.box(810, 296, 228, 100, 'Neuron+', 'makes frames between', 'two finished ones', accent=GREEN)
-    s.box(236, 130, 270, 100, 'Grid network', 'a correction for each', 'output pixel', accent=GREEN)
+    s.box(236, 130, 270, 100, 'Spatial network', 'a correction for each', 'output pixel', accent=GREEN)
     s.box(42, 470, 270, 100, 'Jitter layer', 'shifts the 3D scene by up to', '⅜ of a pixel, 4 ways in turn', accent=ORANGE)
     s.box(376, 470, 270, 100, 'Phase ledger', 'shared memory: which shift', 'each frame was drawn with', accent=ORANGE)
     s.box(710, 470, 328, 100, 'Label check', 'does the picture really move', 'as the ledger says?', accent=BLUE)
@@ -338,7 +369,7 @@ def scores():
 def pictures(root, chain):
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
-    root, run = Path(root), HERE.parent / 'truth' / 'run_chain.sh'
+    root, run = Path(root), HERE.parent / 'temporal_bench' / 'run_chain.sh'
     font = subprocess.run(['fc-match', '-f', '%{file}', 'Arial:bold'], capture_output=True, text=True).stdout
     with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
         made = {}
@@ -401,7 +432,7 @@ def pictures(root, chain):
 def main(a):
     if a[:1] == ['pictures']:
         return pictures(a[1], os.environ.get('CHAIN', 'chain'))
-    for f in (frame, jitter, flow, search, trust, slip, thin, cost, scores):
+    for f in (overview, frame, jitter, flow, search, trust, slip, thin, cost, scores):
         f()
 
 

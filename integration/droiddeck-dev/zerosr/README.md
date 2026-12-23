@@ -1,281 +1,96 @@
-# Zero in DroidDeck
+# ZeroSR in DroidDeck
 
-Start with the [Android guide](app/README.md) to choose between
-the separate **DroidDeck Zero** app and the **Zero Lab 02** overlay. Both
-offer the same controls. The latest private pre-release is Zero 06 (app and
-overlay, for DroidDeck `0525a46`), with the accumulator described
-below. Zero 05 has its first version. Zero 04, for DroidDeck `8283f43`, has the older temporal stage (TSR).
-Results apply to the tested builds and settings only.
+ZeroSR turns a small, aliased game picture into a large, steady one: every real 1280 × 720 frame becomes one 1920 × 1080 picture.
+This folder is its whole working version for Android: the part that runs in the game, the part in DroidDeck's compositor, the NPU
+workers, the app that controls them, and the tests and measurements behind them. It also holds the
+adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
-## How a frame reaches the display
+![Diagram. The game, the GPU and the NPU are three lanes. The jitter layer in the game shifts each frame. On the GPU the compositor upscales it with a network from the NPU, accumulates frames and sharpens the result. Neuron+ on the NPU makes the frames between two results.](figures/overview.svg)
 
-1. **Scene sampling.** The Vulkan layer can offset the projection for
-   selected 3D draws. Android uses the SPIR-V path for this. A draw count
-   alone cannot show that the picture moved. The compositor checks the
-   measured displacement against the labels in the layer's phase ledger.
-2. **Super-resolution (SR).** ZeroSR's temporal stage is one recursive
-   accumulator at output size (`compositor/jsr_acc.h`, `tsr=1`, the default).
-   It adds each jittered input where it was sampled and counts the samples
-   each pixel stands for. Where the count is low, or motion does not explain
-   the pixel, it shows the spatial picture. What is thinner than a pixel
-   differs from phase to phase, so it is known by repeating every four frames.
-   It finds from the pictures how far they lag their labels. `tsr=0` selects
-   the older four-phase resolve. **[How ZeroSR adds up frames](TEMPORAL.md)**
-   explains all of this with drawings, pictures and a [glossary](TEMPORAL.md#glossary).
-   Without temporal lock the compositor scales spatially. It can use a
-   correction from the GPU or from the Hexagon Tensor Processor (HTP).
-   Count how often the matching correction arrived in time separately from
-   how often the temporal history stayed locked.
-3. **Frame generation (FG).** ReallyZero uses the GPU. Neuron+ uses the
-   NPU. If Neuron+ misses a frame, the app skips that generated frame.
-   The paired NPU path [shares the DSP](measurements/PAIR.md) between HTP
-   scaling and HVX generation.
-4. **Submission.** The [pacing controls](measurements/PACING.md) can wait for a
-   compositor receipt. The separate P2 counter reports complete output
-   groups. Each contains a real frame and any extra frames submitted with
-   it. The panel may skip or repeat frames.
+## The four stages
 
-Use the [gameplay checklist](app/TESTING.md) to compare two
-profiles. Record the input and panel sizes, game frame rate, generated
-frames, correction coverage and temporal lock. Check motion and text in
-the game as well. The [offscreen checks](app/gpu/README.md)
-exercise the engines without a game.
+| Stage | What it does | Runs on | Code | Read |
+|---|---|---|---|---|
+| **1. Jitter** | Shifts what the game draws by a part of a pixel, a different way each frame, and writes down which way | the game's process | [`layer/`](layer/jitter_trial_layer.c) | [Why the picture is jittered](TEMPORAL.md#why-the-picture-is-jittered) |
+| **2. Spatial** | Upscales the frame; a small network corrects the brightness of each output pixel | GPU, the network on GPU or NPU | [`compositor/`](compositor/jitter_sr_hook.h), [`npu_sr/`](npu_sr/zsr_npud.cpp) | [Continuous Grid](https://github.com/daniel-h-0/ZeroSR/blob/main/networks/CONTINUOUS.md), [timings](measurements/HTP.md) |
+| **3. Temporal** | Follows what moves and adds the frame's samples to those of earlier frames (the *accumulator*). Where it is not sure, it shows the spatial picture | GPU | [`compositor/jsr_acc.h`](compositor/jsr_acc.h), `jsr_acc*.frag` | **[How ZeroSR adds up frames](TEMPORAL.md)** |
+| **4. Sharpening** | Sharpens the picture shown, never the one that is kept | GPU | [`compositor/jsr_acc.frag`](compositor/jsr_acc.frag) | [Settings](SETTINGS.md#compositor-settings) |
 
-## Choosing a scale
+Neuron+ comes after ZeroSR and is a separate engine. It takes two finished pictures and makes the ones between them on the NPU. The adapter is
+[`compositor/framegen_neuron.cpp`](compositor/framegen_neuron.cpp) and its worker is in [`neuron_fg/`](neuron_fg/neuron_npud.cpp). It does not use ZeroSR's motion.
+ReallyZero, the GPU engine of ZeroFG, can take its place.
 
-[Continuous Grid](https://github.com/daniel-h-0/ZeroSR/blob/main/networks/CONTINUOUS.md)
-uses the actual input and output dimensions. For example, 75% can mean
-1440×810 → 1920×1080 or 1536×864 → 2048×1152. It does not resize through
-a fixed 540p or 720p image. The compositor projects the Lite or Full
-weights when geometry changes. GPU features and packed NPU features
-use the same projection, with 18 vectors per head instead of 54.
+Each part can fail without stopping the next:
 
-The [HTP measurements](measurements/HTP.md) cover 11 geometries on Thor. They
-time the worker in isolation. Six software Vulkan comparisons matched
-the previous projection across 4,710,462 pixels per head. To check the
-model bytes, projected blocks and rendered output from this directory,
-run the following with a patched DroidDeck tree and a ZeroSR checkout.
+- The network's correction is late: the frame is upscaled without it.
+- The jitter is not in the picture, or its label is wrong: there is no history, and the spatial picture is shown.
+- Neuron+ misses its time: that generated frame is left out. The GPU never fills in for it.
+
+## Folders
+
+| Folder | What is in it |
+|---|---|
+| [`layer/`](layer) | The Vulkan layer in the game: jitter, frame cap, the phase ledger |
+| [`compositor/`](compositor) | Everything that goes into DroidDeck's `libdroiddeckwayland.so`: the hook, the shaders with their compiled headers, the Neuron+ adapter, and the patch for each DroidDeck version |
+| [`npu_sr/`](npu_sr) | The NPU worker for the spatial network, and its protocol |
+| [`neuron_fg/`](neuron_fg) | The NPU worker for Neuron+ |
+| [`app/`](app/README.md) | The Zero Lab controls, and the two packages: [separate app](app/phone/README.md) (no root) and [overlay](app/lab/README.md) (root) |
+| [`suite/`](suite/README.md) | Programs that build, package and check the parts together, and the older standalone setup for a rooted device |
+| [`tests/`](tests/README.md) | Checks of single parts: layer, workers, shaders |
+| [`temporal_bench/`](temporal_bench/README.md) | Rendered scenes with a known true picture, to judge the accumulator |
+| [`measurements/`](measurements/README.md) | Dated results from the Thor and what they decided |
+| [`early/`](early/README.md) | The first experiments, kept for their results |
+
+## Where to start
+
+| You want to | Go to |
+|---|---|
+| Play with it | [Android guide](app/README.md), then the [gameplay checklist](app/TESTING.md) |
+| Understand it | [How ZeroSR adds up frames](TEMPORAL.md), with a [glossary](TEMPORAL.md#glossary) |
+| Look up a setting or a state file | [Settings and state files](SETTINGS.md) |
+| Find out why it isn't sharper than the spatial picture | [Why the temporal part is not running](SETTINGS.md#why-the-temporal-part-is-not-running) |
+| Change the accumulator | [Temporal bench](temporal_bench/README.md) |
+| Change the layer, a worker or a shader | [Tests](tests/README.md) |
+| Build it | [App and overlay](app/README.md#private-build-inputs), [compositor](suite/README.md#review-files-and-build) |
+| Find missed frames | [NPU scheduling](measurements/SCHEDULING.md), [pacing](measurements/PACING.md), [queue depth](measurements/QUEUE.md) |
+
+## Sizes
+
+ZeroSR takes the real input and output sizes. 75 % can mean 1440 × 810 to 1920 × 1080 or 1536 × 864 to 2048 × 1152; nothing is resized
+through a fixed 540p or 720p picture. Which network runs depends on where and for what size:
+
+| | 720p or 540p to 1080p | Any other upscale |
+|---|---|---|
+| On the GPU (`grid=lite`, `grid=full`) | Grid Lite or Grid Full, with the last layer made for 1.5 × or 2 × | The same, with a last layer [computed for the sizes in use](https://github.com/daniel-h-0/ZeroSR/blob/main/networks/CONTINUOUS.md) |
+| On the NPU (`grid=npu`) | The stock network, ZeroSR15 or ZeroSR20. It returns the finished correction | Grid Lite. It returns eight features a pixel, and the GPU does the last layer ([timings at 11 sizes](measurements/HTP.md#continuous-grid-lite-on-thor)) |
+
+To check the weights, the projection and the picture against a ZeroSR checkout:
 
 ```sh
 python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr ZEROSR_CHECKOUT
 ```
 
-## Developer references
+## Releases
 
-| Task | Start here |
+| Release | DroidDeck | Temporal stage |
+|---|---|---|
+| [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), the latest | `0525a46` | Accumulator, as described here |
+| [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) | `0525a46` | Accumulator, first version: less detail in motion |
+| [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) | `8283f43` | Four-phase resolve, then a TSR pass |
+
+All three are private pre-releases. The four-phase resolve is still in the code (`tsr=0`), the TSR pass is not.
+
+## Names that differ from what they name
+
+The first experiment was called *jitter trial*. The folder has a better name now, but what is installed on devices keeps the old one, so that updates and
+rollbacks still find it:
+
+| Name | What it is |
 |---|---|
-| Understand the temporal part | [How ZeroSR adds up frames](TEMPORAL.md) |
-| Build or inspect packages | [Integration suite](suite/README.md), [private app inputs](app/README.md#private-build-inputs) |
-| Diagnose missed frames | [NPU scheduling](measurements/SCHEDULING.md), [queue study](measurements/QUEUE.md), [presentation](measurements/PRESENTATION.md) |
-| Check a driver or title | [Turnip replay](measurements/TURNIP.md), [Pathogenic](measurements/PATHOGENIC.md) |
-| Change the pipeline | [Temporal bench](temporal_bench/README.md) (accumulator), [layer tests](tests/layer/README.md), [worker and queue tests](tests/native/README.md), [resolve tests](tests/resolve/README.md) |
-| Investigate HUD or scene movement | [Scene input](tests/resolve/SCENE.md), [turn guard](tests/resolve/turns.md) |
-| Revisit early experiments | [Desktop benchmarks, original Thor tests and retired deployment](early/README.md) |
-
-The game uses `VK_LAYER_THOR_jitter_trial` from `jitter_trial_layer.c`.
-The compositor uses `compositor/jitter_sr_hook.h` in
-`libdroiddeckwayland.so`, put there by `compositor/droiddeck-0525a46-jitter-sr.patch`
-for DroidDeck `0525a46` or the `c83d4bc` patch for the older bases
-(`8283f43` included). See [the app settings encoder](app/core/ZeroSettings.kt)
-for the exact files written by each profile.
-
-## Settings
-
-The layer starts with environment defaults. It checks `JITTER_TRIAL_CONFIG`
-at frame boundaries every 500 ms for live overrides.
-
-- `mode=off|viewport|spirv|sampleloc` (`JITTER_TRIAL_MODE`). The standalone
-  default is `viewport`. Android uses `spirv` for scene jitter on Adreno 740.
-- `arm=0|1` (`JITTER_TRIAL_ARM`, default `0`). Starting with `mode=off`
-  and `arm=1` prepares the device for later changes. With both off,
-  changing the file alone cannot install hooks in the running game.
-- `pattern=off|rgss4|grid2x2|diag2|halton8|fixed` (`JITTER_TRIAL_PATTERN`,
-  default `rgss4`). Android exposes the first three. Offsets use sixteenths
-  of a pixel. Each axis stays between −7/16 and +7/16.
-- `fixed_x` and `fixed_y` set the offset for `pattern=fixed`. The defaults
-  are 4 and −4. The layer clamps both integers to the same bounds.
-- `skip=swapchain,ldr,depthonly,fullscreen,small` (`JITTER_TRIAL_SKIP`, default `swapchain,ldr,fullscreen,small`)
-- `require_depth=1` (`JITTER_TRIAL_REQ_DEPTH`) requires a depth attachment.
-  `require_depth_state=1` (`JITTER_TRIAL_REQ_DSTATE`) requires depth testing
-  or writing. `w_guard=1` (`JITTER_TRIAL_W_GUARD`) skips vertices with an
-  exact `w == 1.0` in SPIR-V mode. Set any of these defaults to 0 to
-  disable the corresponding check.
-- `skip_alpha_test=0|1` (`JITTER_TRIAL_SKIP_ALPHA_TEST`, default `0`) leaves alpha-tested
-  pipelines unjittered. `auto_skip_upscale` (default `1`) turns jitter off under DroidDeck's
-  in-game upscaler. `auto_skip_scaled` (default `1`) limits `match_res=auto` to passes at the
-  swapchain size, within 4 pixels.
-- `match_res=auto|any|WxH` (`JITTER_TRIAL_RES`, default `auto`)
-- `flip_y=auto|0|1` (`JITTER_TRIAL_FLIP_Y`, default `auto`, latched once per frame boundary)
-- `step_on=present|submit` (`JITTER_TRIAL_STEP_ON`, default `present`). Use `submit` for headless offscreen tests.
-- `pace_fps=<30..120>` (optional game-side present rate cap; e.g. `40` for `paired-40`, `60` for `paired-60`)
-- `queue_us=<0..25000>` (optional bounded wait for the compositor's receipt, its notice that it has submitted the frame, after present; e.g. `25000` for `paired-adaptive` / `paired-60`)
-- `queue_feedback=1` enables Adaptive feedback only with `mode=spirv`, `pattern=rgss4`,
-  `step_on=present`, `pace_fps=40`, `queue_us=25000` and no deferred receipt.
-  The [Android profile](app/README.md#frame-pacing) has additional eligibility checks.
-- `queue_next=2` (optional, non-paired SPIR-V test profiles only, with a positive `pace_fps` and `queue_us`; Linux/Android):
-  the previous present's receipt is awaited and the cap applied on entry to the next present instead of after the current one.
-  With exactly `pace_fps=60` and `queue_us=25000`, each entry into this mode first spaces four publications 25 ms apart
-  (40 fps) to drain a compositor backlog, then resumes 60 fps. A changed `queue_next`, `pace_fps`, `queue_us`, `mode`, `pattern` or `step_on` counts as a new entry. Rereading
-  an unchanged file does not. Once 5 s have passed since the last drain, a new swapchain, or a gap of at least 33.3 ms
-  after 120 stable periods, re-arms it. Only the literal value `2` is recognised. Any other value, or no key, keeps the
-  post-present receipt and cap. The layer cannot detect a paired route, so leave this key out of paired configs.
-- `log_every=<sec>` (`JITTER_TRIAL_LOG_EVERY`, default `5`), `dump=<token>` (dumps one frame's passes/draws),
-  `JITTER_TRIAL_LOG` (log file, else stderr), `JITTER_TRIAL_PHASE_LOG` (optional per-frame phase ledger).
-
-### Compositor settings
-
-The compositor looks at `compositor.conf` four times a second and reads it again when it has changed. With
-Zero Lab in regular DroidDeck the file is in `files/jitter-trial/` of DroidDeck's own data, which needs root. The app writes it anew
-when a game starts and whenever a setting changes, so an edit by hand does not last. Keys for ZeroSR, with their defaults:
-
-| Key | Meaning |
-|---|---|
-| `enable=0\|1` (0) | Off leaves DroidDeck as it is |
-| `mode=0..3` (1) | 0 DroidDeck's own scaler, 1 ZeroSR, 2 split screen (left spatial only), 3 the sample count in colours |
-| `grid=lite\|full\|npu\|off` (lite) | The spatial network: on the GPU in two sizes, on the NPU, or none |
-| `grid_strength` (1.0) | How much of the network's correction is applied |
-| `npu_sync=0\|1` (0) | With `grid=npu`: 1 waits up to 12 ms for the correction, 0 uses it only if it is there |
-| `temporal=0\|1` (1) | 0 shows the spatial picture only |
-| `tsr=0\|1` (1) | 1 the accumulator, 0 the older four-phase resolve |
-| `sharp=0..1` (0.20) | Sharpening of the picture shown. The history is never sharpened |
-| `sign=1\|-1` (1), `phase_lag=0..3` (0) | Corrections to the labels, for diagnosis |
-| `shm`, `autoskip_file` | Where the phase ledger and the skip file are |
-| `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `cam_gate`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture. `temporal_detail` is on unless set to 0 |
-| `dump_dir`, `dump_frames`, `dump_burst` | [Recording a game](temporal_bench/README.md#recording-a-game) |
-
-Frame generation reads the same file:
-
-| Key | Meaning |
-|---|---|
-| `fg=ui\|off\|gpu\|neuron` (ui) | Who makes the frames between: as set in DroidDeck, nobody, ReallyZero, Neuron+ |
-| `fg_force_mult=0\|2\|3\|4` (0) | A fixed multiplier. 0 leaves it to DroidDeck |
-| `neuron_mode=52..70` (70), `neuron_corner=1..3` (1), `neuron_workers=1..4` (4) | [Mode](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/main/docs/algorithm.md#mode-guide), NPU power level and threads of Neuron+ |
-| `neuron_fit`, `neuron_fit_canvas`, `neuron_fit_route`, `neuron_fit_check`, `neuron_fit_time` | [Sizes other than 720p and 1080p](tests/native/README.md#neuron-sizes) |
-
-The pacing keys (`same_source`, `async_source`, `early_fold`) are described at the top of
-`compositor/jitter_sr_hook.h`.
-
-### Verifying projection jitter
-
-These `compositor.conf` settings control when the compositor trusts the labels.
-
-- `auto_skip_taa=0|1` (default `1`): when the probe finds the game's own TAA damping the jitter (gain
-  below `0.35`, fifteen windows at 50 or more draws), write `auto-skip.state` so the layer stops
-  jittering that process. With `0` (DroidDeck writes it for any pattern but `rgss4`, or when the user
-  turns TAA detection off) a LOW vote counts for nothing: no file and no hold.
-  Since Zero 04 each run of RGSS 4 detection has a positive `taa_epoch` in both
-  configuration files. The layer accepts only `skip_pid=PID@epoch` for its own process
-  and current run. Turning detection off or choosing another pattern disables the pause.
-  Turning it back on starts a new run, so a late write from the old one is ignored.
-  Ordinary settings writes and focus changes keep the same run. Legacy configurations
-  without an epoch still use `skip_pid=PID` with RGSS 4.
-- `verify_jitter=0|1|2` (default `1`): the lock gate in `compositor/jitter_verify.h`. The layer credits a
-  draw when it patched it, not when it moved pixels, and one draw per draw call whatever its instance
-  count, so labels alone can name jitter that is not in the picture. `0` locks on admitted labels alone
-  (the behaviour before this key). `1` locks provisionally while each of the last 8 frames had at least
-  50 jittered draws, as perspective play does, until the probe refutes it (DEAD: at rest, fewer than
-  10 % of the textured pixels move with the labels and their median gain is below `0.10`, in four
-  windows the former probe left without a vote; or AUTO-SKIP); a PASS confirms it. Below 50 draws
-  nothing locks until the probe passes windows at that level. After any PASS the lock needs, in each
-  of the last 8 frames, at least half the fewest draws seen in the passing windows (between 2 and
-  50), so a batched renderer locks, a game verified at 60 draws still locks at 40, and a one-draw
-  menu does not. The accumulator counts these 8 frames with gaps allowed, and after a PASS at 50
-  draws or more it asks for the newest frame only. `2` locks only after a PASS. With `1` or `2` the probe runs even when
-  `auto_skip_taa=0`. Windows below 50 draws (by their fewest) have their own verdict, PASS or DEAD,
-  never AUTO-SKIP, so a menu cannot write the skip file for play nor end play's probe. At 50 draws or
-  more a window counts towards AUTO-SKIP only with 600 responsive edges: HUD glyphs over a drifting cloud
-  have fewer, and had switched the jitter off for a whole session of Ace Combat 7. Verdicts hold
-  for the game process and the layer's mode, pattern and flags. After DEAD the probe copies one
-  5-frame window per 245 eligible frames, or at once when the draws more than double. Each reason
-  for resolving spatially is logged once, for example `no jitter in this game's picture: temporal
-  resolve off` (at 50 draws or more) or `no jitter in the picture on this screen (menu or 2D game)`.
-- **Automatic phase alignment** (RGSS4 and GRID2X2) runs with verification enabled, at least 50
-  credited draws per frame and the default `phase_lag=0`. The layer publishes before calling present.
-  A coherent ledger head can run ahead of the image arriving through the compositor.
-  Using the same three measured shifts, the probe compares all rotations with both vertical
-  signs. The winning positive gain must fall within 0.55–1.45, leave at most 15% unexplained
-  and beat the next fit by 25 percentage points. Four distinct starting phases must agree.
-  `TAA probe PHASE` records the rotation added modulo four. This determines sample positions
-  only. Producer indices, receipts, frame pacing and the layer stay unchanged.
-  The four-phase resolve then discards old history and waits for a fresh PASS. The accumulator
-  also finds the lag itself in every frame (`jsr_acc_phase.frag`): at the default
-  `verify_jitter=1` it keeps its history unless the vertical direction changed.
-  After PASS it periodically checks another window and checks again after a sequence break.
-  Changing game identity or rebuilding the history clears calibration. Explicit nonzero
-  `phase_lag` turns the probe's search off; the accumulator's own check still runs. With
-  GRID2X2 a vertical inversion equals a rotation by two, so only the four rotations are scored.
-
-  In the Thor Skyrim SE outdoor test (t76, 2026-12-20 UTC), the same game process
-  at 1280×720 with TAA off and auto-skip on followed **2 → 0 → 2** as the layer
-  changed from ordinary delivery (~40 fps) to 30 fps and back. Verification stayed
-  enabled throughout. The two recalibrations passed on fresh windows after 600 and
-  450 ms respectively, measured from the PHASE events. Detection can take longer
-  because checks run after 240 eligible frames and need stationary texture.
-  Rotation counts positions in a repeating pattern. It cannot measure latency or
-  identify the responsible buffer queue. Keep the default lag at zero.
-- `auto_flip_y=0|1` (default `1`): the direction try in `compositor/jitter_verify.h`. The layer picks the
-  vertical direction of the jitter from the viewport of the scene pass. It cannot see whether the game
-  turns its picture over afterwards (a scene drawn upside down into a render texture and turned in
-  the final copy), and then the picture moves as labelled in x and opposite in y. The probe sees
-  this in the three shifts it already solves for each window: they fit the labels with the vertical
-  inverted (gain in the PASS range, at most 15 % of the shift unexplained) and do not fit the labels
-  as given. Four such windows in a row, over all four start phases, log `TAA probe FLIP-Y` and
-  negate the vertical label the compositor uses for that game: in the probe, in the history and in
-  either resolve. The layer is left as it is. The first twelve such windows of a run count neither as
-  LOW nor as DEAD, so a game with a working jitter is not switched off or held for the direction
-  alone; a run that goes on longer without covering all four start phases votes as before. A PASS
-  at 50 draws or more ends the try. The try is
-  part of the probe, so it does not run with `auto_skip_taa=0` and `verify_jitter=0` together. The
-  four-phase resolve takes its sample positions from the labels it is given (`pc.j0..j3`), not from a
-  phase table, so it follows the inverted labels; the accumulator drops its history and does the same. Frame dumps end their record with `yflip=1` when the
-  label in it is the inverted one. After DEAD the probe looks at one window per 245 frames, so a
-  game that turns from a still picture to an inverted one waits about 1000 frames for the flip.
-  Status: host-tested in `suite/verify_test.cpp` on synthetic pictures (the other 31 arrangements
-  of lag, exchange and signs never invert). On the Thor it flipped Gloomwood's label and then
-  passed (2026-12-19, log 13:45Z). Not yet shown there: that it leaves a correctly marked game alone.
-
-### Why the temporal resolve is not running
-
-Check `layer.state` for device and process status, then `hold.live` for the
-compositor’s decision. Both live beside the ledger. The app reads them
-directly without parsing log text.
-
-- `layer.state` (Linux and Android builds of the layer; `JITTER_TRIAL_SHM`'s folder). One line per
-  process that loaded the layer: `L1 <CLOCK_BOOTTIME ms> <process id> <code>`, the time being when
-  that process first gave that code. Written after `vkCreateDevice` and from the 500 ms settings
-  tick of the present hook, when the code changed or the line is no longer in the file. A process
-  rewrites the file through its own temporary file (`layer.state.<pid>.tmp`, mode 0600) and a
-  rename, keeping the other processes' lines, the newest seven. A failed write is tried again at
-  the next tick and never reaches the game.
-
-  | Code | Meaning |
-  |---:|---|
-  | 1 | the device lacks `bufferDeviceAddress` |
-  | 2 | the application declared `bufferDeviceAddress` off and its feature list cannot be copied |
-  | 3 | protected queue requested |
-  | 4 | legacy buffer address extension enabled |
-  | 5 | sample locations: no 1x count, or no variable locations |
-  | 6 | the device lacks `VK_EXT_sample_locations` |
-  | 7 | `vkCreateDevice` rejected the injected features |
-  | 8 | the feature list could not be allocated |
-  | 9 | the uniform buffer could not be allocated |
-  | 10 | `vkCmdSetSampleLocationsEXT` missing |
-  | 11 | the device was not prepared for the mode now asked for |
-  | 12 | created with `mode=off` and unarmed: no hooks, so it cannot follow the settings |
-  | 20 | settings: `mode=off` |
-  | 21 | in-game upscaler active |
-  | 22 | the compositor's check named this process in `auto-skip.state` |
-  | 100 | the device can jitter in the mode asked for |
-
-  The process-wide states (21, 22, 20) come first. A device that is off and unarmed has no hooks:
-  its line is written once, at `vkCreateDevice`. A process with several devices has one line,
-  which follows the device that presented last.
-- `hold.live` (the compositor's private build, beside `sr.live`, same publishing and mode):
-  `H1 <CLOCK_BOOTTIME ms> <hold> <verdict> <low> <process id>`. `hold` is the OR of the
-  `JSR_HOLD_*` bits of the frames since the last 500 ms boundary (1 UNVERIFIED, 2 DRAWS, 4 DEAD,
-  8 SKIP, 16 NOPROBE, 32 SCREEN); `verdict` and `low` are the check's verdicts for the two draw
-  classes (0 none, 1 PASS, 2 SKIP) and the process they belong to (0 when none is bound). It is
-  written at each 500 ms boundary while frames arrive and, at most once in 100 ms, when a bit, a
-  verdict or the process is new.
-  A verdict outlives its game: after AUTO-SKIP the layer stops jittering, no frame is admitted,
-  and the line keeps `verdict` 2 for that process.
+| `VK_LAYER_THOR_jitter_trial`, `libVkLayer_thor_jitter_trial.so`, `jitter_trial_layer.c` | The game layer |
+| `files/jitter-trial/`, `jitter-trial.conf` | The folder of DroidDeck's data with the settings and state files, and the layer's settings in it |
+| `JITTER_TRIAL_*` | The layer's environment variables |
+| `jitter_sr_*`, `jsr_*` | ZeroSR in the compositor. `jsr_acc*` is the accumulator |
+| `zsr_*` | The spatial network's NPU worker and protocol |
+| `zfn_*`, `neuron_*` | Neuron+ in DroidDeck |
+| `zero_*`, `Zero*.kt` | The app and what it shares with the compositor |

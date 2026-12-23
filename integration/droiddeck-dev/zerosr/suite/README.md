@@ -1,6 +1,18 @@
-# ZeroSR, ZeroFG and Neuron+ for DroidDeck
+# Building and checking the parts together
 
-**Private integration review · arm64 · December 2026**
+This folder has two things: the programs that build, package and check ZeroSR and Neuron+ as a whole, and the older **standalone suite**,
+a setup for a rooted device with its own services. The app and the overlay have replaced the suite for playing. Its profiles, checks and
+[limits](#performance-and-limits) are described here because the measurements refer to them.
+
+| Programs | For |
+|---|---|
+| `build_overlay.ps1`, `build_turnip.ps1`, `build_probe.ps1`, `compile_sr.sh` | [Building](#review-files-and-build) the compositor, the driver replay, the probe and the network for the NPU |
+| `host_chain.py`, `fit_host_checks.sh` | The compositor's whole chain on a PC, with Vulkan validation |
+| `sequence_test.cpp`, `verify_test.cpp`, `verify_bounds_test.cpp`, `protocol_test.cpp` | The rules for labels and history, and the worker protocol |
+| `run_isolated.ps1`, `turnip_replay.*`, `pair_probe.cpp`, `metrics.py`, `presentation.*`, `gameplay.py` | Replays and recordings on the Thor, and their analysis |
+| `package.py` | The private review archives |
+
+## The standalone suite
 
 For the private **DroidDeck Zero** app, see [phone installation and checks](../app/phone/README.md)
 (Zero 06 is the latest private pre-release, Zero 05 to 03 stay available), [gameplay comparisons](../app/TESTING.md)
@@ -268,7 +280,7 @@ the committed evidence tree. Commit a new report before packaging it.
 
 - **Zero-review.zip** includes source, readable shaders, patches,
   build helpers, profiles and analysis tools. The `source/` subtree
-  follows the layout of `tools/thor-npu/ideas/jitter_trial/`.
+  follows the layout of `tools/thor-npu/zerosr/`.
 - **Zero-private-arm64.zip** includes the inline library, compositor,
   game layers, owners, DSP skeletons, launchers and probe. Open source
   and script references in the review ZIP or the full workspace.
@@ -291,7 +303,7 @@ ZeroFG keeps the RC7 API from `1e4b887c` and takes the DenseFlow, HUD and
 Vulkan updates from [PR 8 at 61f264b](https://github.com/ZeroFGLabs/ZeroFG/commit/61f264b2e524675a5eeadbf21bab0f126060b6a3).
 The [GPU exporter](../app/gpu/README.md#engine-and-abi) needs both trees
 in a local checkout or bare mirror. It never fetches. The review archive
-keeps the exporter, patch and pin together in `droiddeck/gpu/`.
+keeps the exporter, patch and pin together in `app/gpu/`.
 Place the matched `neuron_fg/libzfn.a` in `app/src/main/cpp/waylandcomp/src`.
 The full workspace is required to rebuild the DSP artifacts. Build the
 owner, skeleton and client together. Never mix a new client with an old
@@ -306,7 +318,7 @@ containing the pinned commits. Set `$stock` to the extracted app library directo
 still call Windows NDK tools, so they do not run on Linux as written.
 
 ```powershell
-& "$j/build.ps1" -WorkRoot "$t/layer" -TestSpv
+& "$j/layer/build.ps1" -WorkRoot "$t/layer" -TestSpv
 & "$j/suite/build_overlay.ps1" -DroidDeck $dd -ZeroFG $fg -OutputRoot $t `
     -Reference "$stock/libdroiddeckwayland.so" -Runtime "$stock/libc++_shared.so"
 & "$j/suite/build_turnip.ps1" -OutputRoot $t

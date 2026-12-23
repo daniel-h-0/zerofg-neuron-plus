@@ -1,6 +1,6 @@
 // Lavapipe test of the Neuron+ fit stage in compositor/framegen_neuron.cpp.
 //
-// It includes the production backend the way native_tests/neuron_queue_test.cpp does, and stubs
+// It includes the production backend the way tests/native/neuron_queue_test.cpp does, and stubs
 // only DroidDeck's submission boundary, the DMA-BUF import (the worker's linear planes become
 // local linear or optimal images), foreign ownership and the DSP. The "worker" here generates nothing: the
 // test copies the input plane into the output plane, so the generated frame that comes back is the
@@ -154,7 +154,7 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL on_message(VkDebugUtilsMessageSeverityFlag
     return VK_FALSE;
 }
 
-// ── Emulation of the DMA-BUF import (as in native_tests/neuron_queue_test.cpp) ──────────────────
+// ── Emulation of the DMA-BUF import (as in tests/native/neuron_queue_test.cpp) ──────────────────
 static void install_emulation() {
     std::printf("worker plane tiling: %s\n", getenv("FIT_LINEAR") ? "linear" : "optimal");
     assert(g_ready && g_nvk.CmdPipelineBarrier && g_nvk.CmdBlitImage);

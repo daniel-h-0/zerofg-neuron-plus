@@ -68,7 +68,7 @@ absent, choose **Omit** after the preset and restart the game.
 ## Audit a captured counter window
 
 For a lab trace with one `START`, `METRIC` lines and one `END`, run
-`python3 ../gameplay.py --counters run.log` from this directory.
+`python3 ../suite/gameplay.py --counters run.log` from this directory.
 The first clock in each boundary line is boot time in microseconds.
 Metric timestamps use milliseconds. The reader drops the opening SR
 and Neuron+ batches, whose start times are unknown. It keeps a compositor

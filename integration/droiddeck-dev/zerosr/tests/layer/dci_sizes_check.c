@@ -16,7 +16,7 @@
  */
 #include <stdint.h>
 #include <vulkan/vulkan.h>
-#include "../jitter_dci_sizes.h"
+#include "../../layer/jitter_dci_sizes.h"
 
 #ifdef JT_DCI_STATIC
 
@@ -27,7 +27,7 @@
 #else
 #define JT_DCI_REGISTRY(T, E, V, S)
 #endif
-#include "../jitter_dci_sizes.h"
+#include "../../layer/jitter_dci_sizes.h"
 int main(void) { return 0; }
 
 #else
@@ -62,7 +62,7 @@ static void verify(void) {
 #else
 #define JT_DCI_REGISTRY(T, E, V, S)
 #endif
-#include "../jitter_dci_sizes.h"
+#include "../../layer/jitter_dci_sizes.h"
 }
 
 int main(void) {

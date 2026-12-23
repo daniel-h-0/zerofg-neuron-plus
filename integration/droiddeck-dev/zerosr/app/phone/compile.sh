@@ -7,7 +7,7 @@ mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 # Verify the host toolchain and both graph plans before the slower DSP build.
 # v81 leaves HVX and VTCM at their defaults. SR_BORDER=edge builds the control.
-bash "$(dirname "$0")/../../compile_sr.sh" v81 "${SR_BORDER:-symmetric}"
+bash "$(dirname "$0")/../../suite/compile_sr.sh" v81 "${SR_BORDER:-symmetric}"
 tools="$HEX/tools/HEXAGON_Tools/19.0.04/Tools/bin"
 src="$NEURON/bench/resident"
 rpc="${RPC:-$NEURON/rpc}"

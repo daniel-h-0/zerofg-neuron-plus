@@ -24,7 +24,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $t=(Resolve-Path -LiteralPath $OutputRoot).Path
-$ws=(Resolve-Path "$PSScriptRoot\..\..\..\..\..").Path
+$ws=(Resolve-Path "$PSScriptRoot\..\..\..\..").Path
 $Tag=[guid]::NewGuid().ToString('N')
 $cfg=Get-Content "$ws/config/thor.json" -Raw|ConvertFrom-Json
 $kit=$cfg.android.aynram.kit_package
