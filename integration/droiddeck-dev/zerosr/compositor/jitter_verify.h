@@ -63,6 +63,7 @@
 #define JSR_PROBE_PASS_VOTES 2
 #define JSR_PROBE_LOW_VOTES 15
 #define JSR_PROBE_DEAD_VOTES 4
+#define JSR_PROBE_ORTHO_VOTES 3       /* DEAD windows after that, one every JSR_PROBE_BACKOFF frames */
 /* DEAD needs this many stationary textured pixels in every pair, three times
  * the responsive-edge floor, of which fewer than this share follow the labels,
  * and their median gain this close to 0. A pixel follows when its own gain lies
@@ -107,7 +108,8 @@
 enum { JSR_PROBE_RGBA8, JSR_PROBE_BGRA8, JSR_PROBE_RGB10A2 };
 enum { JSR_VOTE_NONE, JSR_VOTE_PASS, JSR_VOTE_LOW, JSR_VOTE_DEAD };
 enum { JSR_VERIFY_NONE, JSR_VERIFY_PASS, JSR_VERIFY_SKIP };
-enum { JSR_EVENT_NONE, JSR_EVENT_PASS, JSR_EVENT_SKIP, JSR_EVENT_DEAD, JSR_EVENT_FLIP, JSR_EVENT_PHASE };
+enum { JSR_EVENT_NONE, JSR_EVENT_PASS, JSR_EVENT_SKIP, JSR_EVENT_DEAD, JSR_EVENT_FLIP, JSR_EVENT_PHASE,
+       JSR_EVENT_ORTHO, JSR_EVENTS };
 /* Why an admitted frame was held on the spatial path. Bits, told once each. */
 enum { JSR_HOLD_NONE = 0, JSR_HOLD_UNVERIFIED = 1, JSR_HOLD_DRAWS = 2, JSR_HOLD_DEAD = 4,
        JSR_HOLD_SKIP = 8, JSR_HOLD_NOPROBE = 16, JSR_HOLD_SCREEN = 32 };
@@ -576,6 +578,11 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
         }
     }
     if (out) *out = r;
+    /* Under the wide rules a picture that follows twice as far was moved twice:
+     * the scene, and once more a picture of it drawn as a tilted quad. The
+     * classic rules leave the second pass alone. */
+    if ((v->flags & JITTER_SHM_FLAG_WIDE) && vote == JSR_VOTE_NONE && r.solved && r.miss <= JSR_PROBE_DIR_MISS &&
+        r.gain > 1.6 && r.gain < 2.6) vote = JSR_VOTE_LOW;
     const int thin = guard && vote == JSR_VOTE_LOW && r.edges < JSR_PROBE_LOW_EDGES; /* too little to say anything */
     if (vote == JSR_VOTE_LOW && (cls != 0 || !detect || thin)) vote = JSR_VOTE_NONE;
     /* DEAD only fills a window the former probe left without a vote. A PASS
@@ -646,6 +653,12 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
             *told = 1;
             event = JSR_EVENT_DEAD;
         }
+        /* Hundreds of draws, and for a long time nothing has moved with them,
+         * nor ever before in this process: an orthographic camera gives every
+         * vertex w == 1, which the layer spares as a page. It may try once. */
+        if (cls == 0 && v->dead == JSR_PROBE_DEAD_VOTES + JSR_PROBE_ORTHO_VOTES &&
+            (v->flags & JITTER_SHM_FLAG_ORTHO_OFFER) &&
+            v->verdict == JSR_VERIFY_NONE && v->lo_verdict == JSR_VERIFY_NONE) event = JSR_EVENT_ORTHO;
     }
     /* Once DEAD is declared, a window that did not pass is followed by a pause. */
     if (*told && vote != JSR_VOTE_PASS) {
@@ -663,6 +676,8 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
  *      or a PASS in either class with those frames at jsr_verify_floor. A
  *      working 3D game at >= 50 draws therefore locks as early as today.
  *   2  admission and a PASS in either class, with the frames at its floor.
+ *      Also at level 1 for a game without any depth buffer: nothing but the
+ *      picture tells its scenes from its pages.
  * AUTO-SKIP holds every frame: the layer stops jittering the game. *hold says
  * why an admitted frame was held. */
 static inline int jsr_verify_lock(const struct jsr_verify *v, int admitted, int guard, int *hold) {
@@ -677,7 +692,7 @@ static inline int jsr_verify_lock(const struct jsr_verify *v, int admitted, int 
         else if (v->need == 1 ? v->candidate >= 4 : v->confirming || v->candidate) why = JSR_HOLD_UNVERIFIED;
         else if (high && v->verdict == JSR_VERIFY_PASS) why = JSR_HOLD_NONE;
         else if (high && v->dead_told) why = JSR_HOLD_DEAD;
-        else if (high && (guard == 1 || low)) why = JSR_HOLD_NONE;
+        else if (high && ((guard == 1 && !(v->flags & JITTER_SHM_FLAG_FLAT)) || low)) why = JSR_HOLD_NONE;
         else if (low) why = JSR_HOLD_NONE;
         else if (verified) why = JSR_HOLD_DRAWS;
         else if (v->lo_dead_told) why = JSR_HOLD_SCREEN;

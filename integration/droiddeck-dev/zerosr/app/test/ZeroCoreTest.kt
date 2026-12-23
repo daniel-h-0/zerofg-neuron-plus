@@ -960,7 +960,7 @@ private fun liveTest() {
     println("PASS bounded live records and phase ledger")
 }
 
-private const val SKIPPED = "The picture did not follow the jitter. Jitter paused."
+private const val SKIPPED = "The picture did not follow the jitter. Jitter paused. If the game has its own TAA, try turning it off."
 
 /** A ledger as the layer writes it. Without a size and inactive is a device it could not jitter on. */
 private fun ledgerOf(process: Int, stamp: Long, w: Int = 0, h: Int = 0, active: Boolean = false): ByteArray {

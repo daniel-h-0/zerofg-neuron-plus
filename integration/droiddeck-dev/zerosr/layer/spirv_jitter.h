@@ -6,6 +6,8 @@
  * (encoded via uvec2 OpBitcast — requires PhysicalStorageBufferAddresses, NOT shaderInt64)
  * and apply gl_Position.xy += jitter_ndc * gl_Position.w immediately before every OpReturn
  * of the entry point function, unless (w_guard > 0.0 && floatBitsToUint(gl_Position.w) == 0x3f800000u).
+ * With w_guard > 1.5 only the corners of a full-screen quad or triangle are spared, x and y both
+ * at 1 or 3 give or take 1 %: an orthographic camera gives every vertex w == 1.
  *
  * Zero descriptor-set changes, zero push-constant changes, zero CFG/branch additions (uses OpSelect).
  * Designed to pass spirv-val cleanly on SPIR-V 1.0 .. 1.6 modules.
@@ -47,10 +49,13 @@
 #define SPV_OP_BITCAST                    124u
 #define SPV_OP_FADD                       129u
 #define SPV_OP_FMUL                       133u
+#define SPV_OP_LOGICAL_OR                 166u
 #define SPV_OP_LOGICAL_AND                167u
 #define SPV_OP_SELECT                     169u
 #define SPV_OP_IEQUAL                     170u
 #define SPV_OP_FORD_GREATER_THAN          186u
+#define SPV_OP_EMIT_VERTEX                218u
+#define SPV_OP_EMIT_STREAM_VERTEX         220u
 #define SPV_OP_KILL                       252u
 #define SPV_OP_RETURN                     253u
 #define SPV_OP_TERMINATE_INVOCATION       4416u
@@ -74,6 +79,11 @@
 #define SPV_DEC_OFFSET                    35u
 
 #define SPV_BUILTIN_POSITION              0u
+#define SPV_MODE_XFB                      11u
+
+/* Which last stages besides the vertex shader may be patched */
+#define SPV_PATCH_TES                     1
+#define SPV_PATCH_GEOMETRY                2
 #define SPV_MEM_ALIGNED                   2u
 
 #define SPV_WORD(op, wc) (((uint32_t)(wc) << 16) | ((uint32_t)(op) & 0xffffu))
@@ -152,7 +162,7 @@ struct spv_patch_result {
     uint32_t *code;       /* malloc'd patched SPIR-V if patched == 1, else NULL */
     size_t word_count;
     int patched;          /* 1 = patched, 0 = untouched */
-    int has_vertex;
+    int has_vertex; /* a stage that may be patched */
     int has_position;
     int returns_patched;
     int error;            /* non-zero if malformed/unsupported */
@@ -163,7 +173,7 @@ struct spv_patch_result {
  * bda_addr: 64-bit VkDeviceAddress of a 16-byte struct { float jx_ndc, jy_ndc, w_guard, pad; }.
  * patch_tes: also patch TessellationEvaluation shaders (usually 1).
  */
-static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nwords, uint64_t bda_addr, int patch_tes) {
+static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nwords, uint64_t bda_addr, int stages) {
     struct spv_patch_result res;
     memset(&res, 0, sizeof(res));
     if (!in || nwords < 5 || nwords > SIZE_MAX / sizeof(uint32_t) - 224 || in[0] != SPV_MAGIC) {
@@ -187,12 +197,14 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
     /* BuiltIn Position tracking (up to 8 candidates for struct member or bare var) */
     struct pos_member { uint32_t type, index, output_ptr; int is_vec4; } members[8];
     int n_pos_structs = 0;
-    uint32_t pos_bare_var = 0;
+    uint32_t pos_bare_vars[4]; /* a geometry shader has an input one too */
+    int n_pos_bare = 0, geometry = 0;
 
     /* Scalar/vector types used by the injected epilogue. */
     uint32_t ty_bool = 0, ty_u32 = 0, ty_f32 = 0, ty_v4f = 0, ty_v2u = 0;
     uint32_t ty_ptr_out_v4f = 0;
     uint32_t const_u32_0 = 0, const_f32_0 = 0, const_w_one = 0;
+    uint32_t const_m1 = 0, const_m9 = 0, const_near = 0, const_ortho = 0;
 
     uint32_t pos_var_id = 0;
     uint32_t pos_member_idx = 0;
@@ -235,21 +247,25 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
              * variable to this entry point. Leave multi-entry modules alone. */
             if (entry_func || wc < 4) return res;
             uint32_t em = in[pc + 1];
-            if (em != SPV_EXEC_VERTEX && !(patch_tes && em == SPV_EXEC_TESS_EVAL)) return res;
+            geometry = em == SPV_EXEC_GEOMETRY;
+            if (em != SPV_EXEC_VERTEX && !((stages & SPV_PATCH_TES) && em == SPV_EXEC_TESS_EVAL) &&
+                !((stages & SPV_PATCH_GEOMETRY) && geometry)) return res;
             entry_func = in[pc + 2];
             if (!entry_func || entry_func >= bound) return res;
             res.has_vertex = 1;
             iface_begin = pc + 3;
             iface_end = pc + wc;
             while (iface_begin < iface_end && (in[iface_begin++] & 0xff000000u)) {}
+        } else if (op == SPV_OP_EXECUTION_MODE && wc >= 3 && in[pc + 2] == SPV_MODE_XFB) {
+            /* The game reads these positions back. A shift would add up in them. */
+            return res;
         } else if (op == SPV_OP_MEMBER_DECORATE && wc >= 5) {
             if (in[pc + 3] == SPV_DEC_BUILTIN && in[pc + 4] == SPV_BUILTIN_POSITION && n_pos_structs < 8) {
                 members[n_pos_structs++] = (struct pos_member){in[pc + 1], in[pc + 2], 0, 0};
             }
         } else if (op == SPV_OP_DECORATE && wc >= 4) {
-            if (in[pc + 2] == SPV_DEC_BUILTIN && in[pc + 3] == SPV_BUILTIN_POSITION) {
-                pos_bare_var = in[pc + 1];
-            }
+            if (in[pc + 2] == SPV_DEC_BUILTIN && in[pc + 3] == SPV_BUILTIN_POSITION && n_pos_bare < 4)
+                pos_bare_vars[n_pos_bare++] = in[pc + 1];
         } else if (op == SPV_OP_TYPE_BOOL && wc == 2) {
             if (!ty_bool) ty_bool = in[pc + 1];
         } else if (op == SPV_OP_TYPE_INT && wc == 4) {
@@ -279,7 +295,9 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
         } else if (op == SPV_OP_VARIABLE && wc >= 4 && pc < first_func) {
             if (in[pc + 3] == SPV_SC_OUTPUT) {
                 uint32_t vty = in[pc + 1], vid = in[pc + 2];
-                if (pos_bare_var && vid == pos_bare_var && vty && vty == ty_ptr_out_v4f) {
+                int bare = 0;
+                for (int k = 0; k < n_pos_bare; k++) bare |= pos_bare_vars[k] == vid;
+                if (bare && vty && vty == ty_ptr_out_v4f) {
                     if (pos_var_id) return res;
                     pos_var_id = vid;
                     pos_is_struct_member = 0;
@@ -322,6 +340,7 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
     if (!const_u32_0)    { const_u32_0 = next_id++; emit_c_u32_0 = 1; }
     if (!const_f32_0)    { const_f32_0 = next_id++; emit_c_f32_0 = 1; }
     if (!const_w_one)    { const_w_one = next_id++; emit_c_w_one = 1; }
+    const_m1 = next_id++; const_m9 = next_id++; const_near = next_id++; const_ortho = next_id++;
 
     uint32_t const_member_id = const_u32_0;
     if (pos_is_struct_member && pos_member_idx != 0) {
@@ -367,7 +386,8 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
         if (!wc || wc > nwords - pc ||
             (op == SPV_OP_FUNCTION && (wc != 5 || cur_func)) ||
             (op == SPV_OP_FUNCTION_END && (wc != 1 || !cur_func)) ||
-            (op == SPV_OP_RETURN && wc != 1)) {
+            (op == SPV_OP_RETURN && wc != 1) || (op == SPV_OP_EMIT_VERTEX && wc != 1) ||
+            (op == SPV_OP_EMIT_STREAM_VERTEX && wc != 2)) {
             free(out.data);
             res.error = 3;
             return res;
@@ -405,6 +425,10 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
             if (emit_c_u32_0)     spv_emit4(&out, SPV_OP_CONSTANT, ty_u32, const_u32_0, 0u);
             if (emit_c_f32_0)     spv_emit4(&out, SPV_OP_CONSTANT, ty_f32, const_f32_0, 0u);
             if (emit_c_w_one)     spv_emit4(&out, SPV_OP_CONSTANT, ty_u32, const_w_one, 0x3f800000u);
+            spv_emit4(&out, SPV_OP_CONSTANT, ty_f32, const_m1, 0xbf800000u);    /* -1 */
+            spv_emit4(&out, SPV_OP_CONSTANT, ty_f32, const_m9, 0xc1100000u);    /* -9 */
+            spv_emit4(&out, SPV_OP_CONSTANT, ty_f32, const_near, 0x3cf5c28fu);  /* 0.03 */
+            spv_emit4(&out, SPV_OP_CONSTANT, ty_f32, const_ortho, 0x3fc00000u); /* 1.5 */
             if (emit_c_member)    spv_emit4(&out, SPV_OP_CONSTANT, ty_u32, const_member_id, pos_member_idx);
 
             spv_emit4(&out, SPV_OP_CONSTANT, ty_u32, const_addr_lo, (uint32_t)(bda_addr & 0xffffffffull));
@@ -426,13 +450,15 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
             cur_func = in[pc + 2];
         } else if (op == SPV_OP_FUNCTION_END) {
             cur_func = 0;
-        } else if (op == SPV_OP_RETURN && cur_func == entry_func) {
-            if (next_id > ((1u << 22) - 1) - 23u) {
+        } else if (geometry ? cur_func && (op == SPV_OP_EMIT_VERTEX || op == SPV_OP_EMIT_STREAM_VERTEX)
+                            : op == SPV_OP_RETURN && cur_func == entry_func) {
+            if (next_id > ((1u << 22) - 1) - 48u) {
                 free(out.data);
                 res.error = 2;
                 return res;
             }
-            /* Inject jitter epilogue right before OpReturn */
+            /* Inject the jitter right before OpReturn. A geometry shader hands over
+             * each vertex as it emits it, from any of its functions. */
             uint32_t pos_ptr = pos_var_id;
             if (pos_is_struct_member) {
                 pos_ptr = next_id++;
@@ -479,7 +505,24 @@ static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nword
             spv_emit5(&out, SPV_OP_COMPOSITE_EXTRACT, ty_f32, w_guard, hdr_val, 2u);
 
             spv_emit5(&out, SPV_OP_FORD_GREATER_THAN, ty_bool, guard_on, w_guard, const_f32_0);
-            spv_emit5(&out, SPV_OP_LOGICAL_AND, ty_bool, skip, is_one, guard_on);
+            /* (v^2 - 1)(v^2 - 9) is 0 at 1 and at 3, either side of the middle. */
+            uint32_t corner[2];
+            for (int k = 0; k < 2; k++) {
+                uint32_t v = k ? pos_y : pos_x, sq = next_id++, a = next_id++, b = next_id++, q = next_id++, qq = next_id++;
+                corner[k] = next_id++;
+                spv_emit5(&out, SPV_OP_FMUL, ty_f32, sq, v, v);
+                spv_emit5(&out, SPV_OP_FADD, ty_f32, a, sq, const_m1);
+                spv_emit5(&out, SPV_OP_FADD, ty_f32, b, sq, const_m9);
+                spv_emit5(&out, SPV_OP_FMUL, ty_f32, q, a, b);
+                spv_emit5(&out, SPV_OP_FMUL, ty_f32, qq, q, q);
+                spv_emit5(&out, SPV_OP_FORD_GREATER_THAN, ty_bool, corner[k], const_near, qq);
+            }
+            uint32_t full = next_id++, perspective = next_id++, spared = next_id++, flat = next_id++;
+            spv_emit5(&out, SPV_OP_LOGICAL_AND, ty_bool, full, corner[0], corner[1]);
+            spv_emit5(&out, SPV_OP_FORD_GREATER_THAN, ty_bool, perspective, const_ortho, w_guard);
+            spv_emit5(&out, SPV_OP_LOGICAL_OR, ty_bool, spared, perspective, full);
+            spv_emit5(&out, SPV_OP_LOGICAL_AND, ty_bool, flat, is_one, guard_on);
+            spv_emit5(&out, SPV_OP_LOGICAL_AND, ty_bool, skip, flat, spared);
 
             spv_emit5(&out, SPV_OP_FMUL, ty_f32, dx, jx, pos_w);
             spv_emit5(&out, SPV_OP_FMUL, ty_f32, dy, jy, pos_w);

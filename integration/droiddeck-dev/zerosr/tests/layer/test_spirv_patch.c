@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
     fclose(f);
 
     uint64_t addr = argc >= 4 ? strtoull(argv[3], NULL, 16) : 0x0000000123456780ull;
-    struct spv_patch_result r = spv_patch_jitter(buf, (size_t)sz / 4, addr, 1);
+    struct spv_patch_result r = spv_patch_jitter(buf, (size_t)sz / 4, addr, SPV_PATCH_TES | SPV_PATCH_GEOMETRY);
     printf("file=%s patched=%d has_v=%d has_pos=%d rets=%d err=%d in_words=%zu out_words=%zu\n",
            argv[1], r.patched, r.has_vertex, r.has_position, r.returns_patched, r.error,
            (size_t)sz / 4, r.patched ? r.word_count : (size_t)sz / 4);

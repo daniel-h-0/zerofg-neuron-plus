@@ -296,6 +296,33 @@ static void pipeline_test(void) {
     assert(pipeline(&d, pipe).patched && stages[0].pNext == &ci && ci.pCode == vert);
     jt_DestroyPipeline(DEVICE, pipe, NULL);
 
+    /* A shader given only by its fingerprint cannot be patched. Ask for the
+     * shader when the game allows that answer, by either kind of flags; else
+     * leave the pipeline to the driver. */
+    const int driver_calls = pipeline_ops;
+    VkPipelineShaderStageModuleIdentifierCreateInfoEXT name = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_MODULE_IDENTIFIER_CREATE_INFO_EXT, .identifierSize = 16};
+    expect_inline = 0;
+    stages[0].pNext = &name;
+    gp.flags |= VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT;
+    pipe = lib;
+    assert(jt_CreateGraphicsPipelines(DEVICE, NULL, 1, &gp, NULL, &pipe) == VK_PIPELINE_COMPILE_REQUIRED);
+    assert(!pipe && pipeline_ops == driver_calls && at_get(&counts.asked) == 1);
+#ifdef VK_KHR_maintenance5
+    VkPipelineCreateFlags2CreateInfoKHR flags2 = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO_KHR,
+        .pNext = &part, .flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR | VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT};
+    gp.flags = 0; gp.pNext = &flags2;
+    assert(jt_CreateGraphicsPipelines(DEVICE, NULL, 1, &gp, NULL, &pipe) == VK_PIPELINE_COMPILE_REQUIRED);
+    assert(!pipe && pipeline_ops == driver_calls && at_get(&counts.asked) == 2);
+    gp.pNext = &part;
+#endif
+    gp.flags = VK_PIPELINE_CREATE_LIBRARY_BIT_KHR;
+    expected_module = NULL;
+    assert(jt_CreateGraphicsPipelines(DEVICE, NULL, 1, &gp, NULL, &pipe) == VK_SUCCESS);
+    assert(!pipeline(&d, pipe).patched && pipeline_ops == driver_calls + 1);
+    jt_DestroyPipeline(DEVICE, pipe, NULL);
+    pipeline_ops = driver_calls; --destroyed_pipes;
+
     expect_inline = 0; expected_module = SM(201);
     stages[0].module = SM(10); stages[0].pNext = NULL;
     driver_status = VK_ERROR_UNKNOWN;
