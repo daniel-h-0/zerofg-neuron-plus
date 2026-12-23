@@ -168,7 +168,8 @@ def compile_frontend(args):
                else [":app:assembleRelease", "-x", "lintVitalRelease"])
     subprocess.run(["./gradlew", "--offline", "--no-configuration-cache", "--max-workers=4",
                     "-PskipRust=true", "-PsgdbApiKey=", *targets, "-x", "stageShortcuts",
-                    "-x", "buildVkBridgeServer", "-x", "verifyRuntimeInputs"], cwd=dd, env=env, check=True)
+                    "-x", "buildVkBridgeServer", "-x", "verifyRuntimeInputs",
+                    "-x", "stageSessionScripts", "-x", "stageRuntimeAssets"], cwd=dd, env=env, check=True)
     if args.lab:
         print("Lab frontend compiled. No runtime or installer was built.")
         return

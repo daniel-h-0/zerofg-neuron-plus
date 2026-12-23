@@ -140,7 +140,8 @@ def main():
     install_controls(dd, workers, revision=revision, programs=expected)
     subprocess.run(["./gradlew","--offline","--no-configuration-cache","--max-workers=5","-PskipRust=true",
                     "-PsgdbApiKey=",":app:assembleRelease","-x","stageShortcuts","-x","lintVitalRelease",
-                    "-x","buildVkBridgeServer","-x","verifyRuntimeInputs"],
+                    "-x","buildVkBridgeServer","-x","verifyRuntimeInputs",
+                    "-x","stageSessionScripts","-x","stageRuntimeAssets"],
                    cwd=dd, env=dict(os.environ, DROIDDECK_BUILD_LABEL=PHONE_LABEL, DROIDDECK_SOURCE_COMMIT=revision, SGDB_API_KEY=""), check=True)
     result = dest/PHONE_APK
     check(not result.exists() and not result.is_symlink(), "choose a fresh APK output")

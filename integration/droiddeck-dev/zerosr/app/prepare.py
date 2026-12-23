@@ -10,12 +10,12 @@ import tarfile
 import zipfile
 
 from native import HERE, LAB_ROOT, ROOT, between, once
-from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT
+from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, PREVIOUS
 
 PACKAGE = "com.droiddeck.launcher.zero"
 # The side-by-side app, Lab input guard and exported frontend must agree.
-PHONE_RELEASE = 7
-PHONE_CODE = 28
+PHONE_RELEASE = 8
+PHONE_CODE = 29
 PHONE_LABEL = f"Zero {PHONE_RELEASE:02}"
 PHONE_VERSION = f"0.8.0085-zero.{PHONE_RELEASE}"
 PHONE_BADGE = f"package: name='{PACKAGE}' versionCode='{PHONE_CODE}' versionName='{PHONE_VERSION}'"
@@ -29,8 +29,8 @@ FLOW_SHA = FG_PIN["denseFlow"]
 
 
 def compositor_patch(revision):
-    """DroidDeck changed frame generation after 8283f43, so its hooks need their own patch."""
-    return f"droiddeck-{revision[:7] if revision == CURRENT else COMMIT[:7]}-jitter-sr.patch"
+    """DroidDeck's frame generation keeps changing: each base has its own hooks, except 8283f43 with c83d4bc's."""
+    return f"droiddeck-{(COMMIT if revision == PREVIOUS else revision)[:7]}-jitter-sr.patch"
 
 
 def digest(path):
@@ -117,67 +117,23 @@ def patch_focus(source):
             val waylandLog = File(SessionPaths.beginOrCurrent(this), "wayland.log")"""
     source = once(source, start, start +
                   "\n            com.droiddeck.launcher.session.zero.ZeroController.beforeStart(this)")
-    if "fun activeFrameGenProfile(request: Int): FrameGen.Profile {" in source:
-        return patch_focus_profile(source)
-    source = once(source, "fun frameGenModeForActiveGame(request: Int): FrameGen.Mode",
-                  "fun frameGenModeForActiveGame(request: Int, onGame: (Long) -> Unit): FrameGen.Mode")
-    source = once(source, "        return FrameGen.mode(this, activeAppId.toString())",
-                  "        onGame(activeAppId)\n        return FrameGen.mode(this, activeAppId.toString())")
     source = once(source, """        val pip = pipUi && mirrorRefreshLimit() <= 0
         Thread({
-            val mode = if (pip) FrameGen.Mode.OFF else frameGenModeForActiveGame(request)""",
+            val target = if (pip) null else activeFrameGenTarget(request)""",
                   """        val pip = pipUi && mirrorRefreshLimit() <= 0
         val zeroSession = SessionState.sessionId
         Thread({
-            var zeroGame: Long? = null
-            val mode = if (pip) FrameGen.Mode.OFF else frameGenModeForActiveGame(request) { zeroGame = it }""")
-    anchor = """                val lastAppliedHz = appliedFrameGenHz
-                frameGenForcePending.get() || appliedFrameGenMode == null ||"""
-    return once(source, anchor, """                com.droiddeck.launcher.session.zero.ZeroController.foreground(
-                    this, zeroSession, zeroGame, pip,
-                )
-""" + anchor)
-
-
-def patch_focus_profile(source):
-    """The same hook where DroidDeck passes a frame generation profile instead of a mode."""
-    source = once(source, "fun activeFrameGenProfile(request: Int): FrameGen.Profile",
-                  "fun activeFrameGenProfile(request: Int, onGame: (Long) -> Unit): FrameGen.Profile")
-    source = once(source, "        val gameId = activeAppId.toString()\n        return FrameGen.profile(this, gameId)",
-                  "        onGame(activeAppId)\n        val gameId = activeAppId.toString()\n"
-                  "        return FrameGen.profile(this, gameId)")
-    source = once(source, """        val pip = pipUi && mirrorRefreshLimit() <= 0
-        Thread({
-            val profile = if (pip) FrameGen.Profile(null, FrameGen.Mode.OFF) else activeFrameGenProfile(request)""",
-                  """        val pip = pipUi && mirrorRefreshLimit() <= 0
-        val zeroSession = SessionState.sessionId
-        Thread({
-            var zeroGame: Long? = null
-            val profile = if (pip) FrameGen.Profile(null, FrameGen.Mode.OFF)
-                else activeFrameGenProfile(request) { zeroGame = it }""")
+            val target = if (pip) null else activeFrameGenTarget(request)""")
     anchor = """                val lastAppliedHz = appliedFrameGenHz
                 frameGenForcePending.get() || !profile.canReuse(appliedFrameGen) ||"""
     return once(source, anchor, """                com.droiddeck.launcher.session.zero.ZeroController.foreground(
-                    this, zeroSession, zeroGame, pip,
+                    this, zeroSession, target?.game?.toLongOrNull(), pip,
                 )
 """ + anchor)
 
 
-def patch_handoff(s):
-    """Droid-Deck/DroidDeck#4661, until a supported base has it: without it no Bionic Proton
-    game starts on 0525a46 ("the wine server failed to run"). Older bases have no such hook."""
-    if "internal fun withHook(" not in s:
-        return s
-    return once(s, "            withHook(env, root)\n", """            // Bionic's handoff.c passes the loader variables in Android env's argv, on purpose: with the hook
-            // back in the environment the worker's glibc shell translates paths that are the host's already.
-            val bionicLoader = file == "/system/bin/env" && argv.firstOrNull() == file &&
-                argv.getOrNull(1)?.let { it.startsWith("LD_PRELOAD=") || it.startsWith("LD_LIBRARY_PATH=") } == true
-            if (!bionicLoader) withHook(env, root)
-""")
-
-
 def patch_scale(edit):
-    """Follow scales the window. Game resolution scales that session output."""
+    """Follow scales the window. A game's own percentage scales the screen its menu shows (SessionDisplay.Output)."""
     def display(s):
         s = once(s, '    fun isFollow(choice:', '''    // Persist the percentage, not a rounded reciprocal such as 1.3.
     fun percentScale(text: String): Float? = text.trim().replace(',', '.').toFloatOrNull()
@@ -241,21 +197,21 @@ def patch_scale(edit):
 
     def preview(s):
         return once(s, '''    /** The output a new session gets from the display settings (SessionActivity.outputSize, landscape). */
-    private fun launchOutput(context: Context, noSteam: Boolean): Pair<Int, Int> = runCatching {
+    private fun launchOutput(context: Context, noSteam: Boolean): SessionDisplay.Output = runCatching {
         val panel = SessionDisplay.panelSize(context)
         val mode = SessionPrefs.displayMode(context, if (noSteam) SessionService.MODE_RUN else SessionService.MODE_STEAM,
             if (noSteam) NoSteamLaunch.PROTON_RUN else null)
-        SessionDisplay.resolveChoice(panel, SessionPrefs.resolutionChoice(context, mode, panel, nativeSteamDefault = !noSteam))
-    }.getOrElse { SessionDisplay.screenSize(SessionDisplay.panelSize(context)) }''',
+        SessionDisplay.resolveOutput(panel, SessionPrefs.resolutionChoice(context, mode, panel, nativeSteamDefault = !noSteam))
+    }.getOrElse { SessionDisplay.Output(SessionDisplay.screenSize(SessionDisplay.panelSize(context))) }''',
                     '''    /** Estimate the next session. A live Follow window may resize after launch. */
     internal fun launchOutput(context: Context, noSteam: Boolean,
-                             panel: Pair<Int, Int> = SessionDisplay.panelSize(context)): Pair<Int, Int> = runCatching {
+                             panel: Pair<Int, Int> = SessionDisplay.panelSize(context)): SessionDisplay.Output = runCatching {
         val session = if (noSteam) SessionService.MODE_RUN else SessionService.MODE_STEAM
         val mode = SessionPrefs.displayMode(context, session, if (noSteam) NoSteamLaunch.PROTON_RUN else null)
         val portrait = SessionPrefs.portrait(context, session)
         val choice = SessionPrefs.resolutionChoice(context, mode, panel, portrait, nativeSteamDefault = !noSteam)
-        SessionDisplay.resolveChoice(panel, choice, portrait)
-    }.getOrElse { SessionDisplay.screenSize(panel) }''')
+        SessionDisplay.resolveOutput(panel, choice, portrait)
+    }.getOrElse { SessionDisplay.Output(SessionDisplay.screenSize(panel)) }''')
 
     def setup(s):
         s = once(s, '''    val screen = remember { com.droiddeck.launcher.session.SessionDisplay.screenSize(com.droiddeck.launcher.session.SessionDisplay.panelSize(appContext)) }
@@ -264,12 +220,13 @@ def patch_scale(edit):
     val screen = remember(context, androidx.compose.ui.platform.LocalConfiguration.current) {
         com.droiddeck.launcher.session.SessionDisplay.panelSize(context)
     }
-    // Fixed options are limited by the panel. Scale percentages use the session, as in NoSteamLaunch.
-    val output = if (noSteam) com.droiddeck.launcher.session.UpscaleComponent.launchOutput(context, true, screen) else screen
-    val matchScreen = "Session output (≈${output.first}×${output.second})"''')
+    // Fixed options are limited by the panel. Percentages scale the unscaled output, as in SessionService.
+    val output = if (noSteam) com.droiddeck.launcher.session.UpscaleComponent.launchOutput(context, true, screen)
+        else com.droiddeck.launcher.session.SessionDisplay.Output(screen)
+    val matchScreen = "Session output (≈${output.size.first}×${output.size.second})"''')
         # Reuse the same estimate for the selected value and every scaled menu option.
         s = once(s, '    fun resolutionLabel(choice:', '''    fun scaledSize(choice: com.droiddeck.launcher.core.GameResolution.Scaled) =
-        "≈" + sizeLabel(com.droiddeck.launcher.core.GameResolution.resolve(choice, output))
+        "≈" + sizeLabel(com.droiddeck.launcher.core.GameResolution.resolve(choice, output.unscaled))
     fun resolutionLabel(choice:''')
         size = 'sizeLabel(com.droiddeck.launcher.core.GameResolution.resolve(choice, screen))'
         s = once(s, '" · " + ' + size, '" · " + scaledSize(choice)')
@@ -302,7 +259,6 @@ def patch_scale(edit):
 def patch_controls(edit):
     patch_scale(edit)
     edit(JAVA+"SessionActivity.kt", patch_focus)
-    edit(JAVA+"runtime/GuestWorkers.kt", patch_handoff)
     edit(JAVA+"ui/FrameGenMenu.kt", lambda s: once(s, "    val sessionEngineAnchor =",
          "    ZeroLabEntry(engine = if (sessionHost != null) ZeroSessionEngine() else null)\n    val sessionEngineAnchor ="))
     edit(JAVA+"ui/SessionOverlay.kt", lambda s: once(s, 'key = "frame-generation", detail = summary(fgLabel, scope)',
@@ -450,7 +406,7 @@ def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
         raise ValueError("use a disposable export")
     official = build / "official.apk"
     revision = BASES.get(digest(official))
-    if not revision:
+    if revision != CURRENT:
         raise ValueError("publisher APK digest")
     binary = lab / "binary"
     pins = packs(subprocess.check_output([analyzer, "dex", "code", "--class",

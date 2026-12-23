@@ -4,12 +4,13 @@ Choose one private Android host. Both use the same **Zero Lab** controls.
 
 | Host | Start here |
 |---|---|
-| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07) is the latest private pre-release ([Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remain archived). |
-| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07) as `Zero-Lab-02-0525a46.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`0525a46`). Keeps the existing library. |
+| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08) is the latest private pre-release ([Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07), [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remain archived). |
+| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08) as `Zero-Lab-02-2943af0.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`2943af0`). Keeps the existing library. |
 
 Since Zero 05 one [jitter-aware accumulator](../TEMPORAL.md) replaces the four-phase resolve
-and TSR of the earlier releases. Zero 06 keeps more detail in motion, and Zero 07 jitters many more games. All three are built for `0525a46`. Zero 04 and its
-Lab ZIP are built for `8283f43`. For DroidDeck at that version, Zero 04 stays the one to use.
+and TSR of the earlier releases. Zero 06 keeps more detail in motion, and Zero 07 jitters many more games. Zero 08 is Zero 07 on a newer
+DroidDeck. A Lab ZIP fits one DroidDeck build: Zero 08's is for `2943af0`, those of Zero 05 to 07 for `0525a46`,
+Zero 04's for `8283f43`.
 
 Use the [gameplay comparison](TESTING.md) to evaluate image quality and
 frame delivery. For menu changes, use the [frontend rebuild guide](frontend/frontend.md)
@@ -72,13 +73,15 @@ Choose one percentage for the size you want to change.
 - **Session resolution** determines the output Zero sees. **Follow screen**
   tracks the window. Choosing **75%** here reduces the session itself.
 - **Game resolution** is available with **Start without Steam**. It uses
-  the session output as its base. To upscale from 75% to the full panel,
+  the session output as its base. With **Follow screen** the base is the whole
+  window, whatever percentage the session has. To upscale from 75% to the full panel,
   set the session to **Match screen**, then choose **75%** for the game.
   To render at the session resolution, choose **Session output** instead.
 
 At 75%, a 1920×1080 session requests 1440×810. A 2048×1152 session
-requests 1536×864. Setting *both* controls to 75% on that second panel
-first reduces the session to 1536×864, then the game to 1152×648.
+requests 1536×864. With *both* controls at 75% on that second panel, session
+and game are both 1536×864, and nothing is left to upscale. (Up to Zero 07 the
+game got 1152×648. DroidDeck changed what a game's percentage counts from.)
 
 **Custom %** accepts 12.50–99.99%. Both dimensions round to the nearest
 pixel, then down to an even size. Game resolution has a 320×240 minimum.
@@ -216,7 +219,7 @@ activates the DSP or launches a root shell during gameplay.
 
 ## Private build inputs
 
-This source builds Zero 07 for DroidDeck 0.8.0085 at `0525a46`. The report ID in the
+This source builds Zero 08 for DroidDeck 0.8.0085 at `2943af0`. The report ID in the
 app's footer tells two builds of the same version apart. To rebuild a release, use
 its own source ZIP. Keep SDK
 files, keys and binaries outside version control. Use disposable Linux
@@ -244,7 +247,7 @@ from this directory.
    `bash phone/compile.sh` for the v81 contexts and workers.
 4. Use a new output root `B` under workspace `staging/`. Place the same
    engine's `neuron_fg/libzfn.a` there.
-   Run [build_overlay.ps1](../suite/build_overlay.ps1) with `-BaseRevision 0525a46`,
+   Run [build_overlay.ps1](../suite/build_overlay.ps1) with `-BaseRevision 2943af0`,
    `-ZeroLab`, `-OutputRoot` set to `B`, local `-DroidDeck` and `-ZeroFG`
    repositories, and the publisher's `libdroiddeckwayland.so` (`-Reference`)
    and `libc++_shared.so` (`-Runtime`) for ABI checks. In the
@@ -264,7 +267,7 @@ directory, export the paired frontend and run the Kotlin host tests.
 
 ```sh
 python3 -B export_frontend.py --output "$FRONTEND" --dd-source "$DD_REPO" \
-  --apk "$B/DroidDeck-Zero-07-arm64.apk"
+  --apk "$B/DroidDeck-Zero-08-arm64.apk"
 bash phone/test_phone.sh
 ```
 
