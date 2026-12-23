@@ -11,7 +11,7 @@ src=$(cd "$(dirname "$0")" && pwd)
 root=$(realpath -e -- "$src/../../../..")
 rpc="$root/rpc"
 sr=$(realpath -e -- "${ZEROSR:-$root/../ZeroSR}")
-[[ -f $sr/neuron_pair.h ]] || { echo "Set ZEROSR to the ZeroSR checkout" >&2; exit 2; }
+[[ -f $sr/shared_motion/neuron_pair.h ]] || { echo "Set ZEROSR to the ZeroSR checkout" >&2; exit 2; }
 sdk=$(realpath -e -- "$1")
 parent=$(realpath -e -- "$2")
 clip=$(realpath -e -- "$3")
@@ -40,7 +40,7 @@ for index in "$first" "$second"; do
 done
 [[ $(wc -c < "$work/input.bin") == $((2*bytes)) ]] || { echo "missing endpoint" >&2; exit 3; }
 
-common=(-I"$root" -I"$sr" -std=c++17 -O3 -Wall -DRESIDENT_HEIGHT=720 -DPAIR_POOL="$pool")
+common=(-I"$root" -I"$sr/shared_motion" -std=c++17 -O3 -Wall -DRESIDENT_HEIGHT=720 -DPAIR_POOL="$pool")
 g++ "${common[@]}" -Wextra -Werror "$src/profile.cpp" -o "$work/host"
 "$work/host" "$work/input.bin" "$work/ids.bin" "$work/ref.bin" "$factor" "$mode" "$passes"
 tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)

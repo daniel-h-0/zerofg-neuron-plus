@@ -1,0 +1,98 @@
+# ZeroSR in DroidDeck
+
+ZeroSR turns a small, aliased game picture into a large, steady one: every real frame, usually 1280 × 720, becomes one picture for the screen, usually 1920 × 1080.
+This folder is its whole working version for Android: the part that runs in the game, the part in DroidDeck's compositor, the NPU
+workers, the app that controls them, and the tests and measurements behind them. It also holds the
+adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
+
+![Diagram. The game, the GPU and the NPU are three lanes. The jitter layer in the game shifts each frame. On the GPU the compositor upscales it with a network from the NPU, accumulates frames and sharpens the result. Neuron+ on the NPU makes the frames between two results.](figures/overview.svg)
+
+## The four stages
+
+| Stage | What it does | Runs on | Code | Read |
+|---|---|---|---|---|
+| **1. Jitter** | Shifts what the game draws by a part of a pixel, a different way each frame, and writes down which way | the game's process | [`layer/`](layer/jitter_trial_layer.c) | [Why the picture is jittered](TEMPORAL.md#why-the-picture-is-jittered) |
+| **2. Spatial** | Upscales the frame; a small network corrects the brightness of each output pixel | GPU, the network on GPU or NPU | [`compositor/`](compositor/jitter_sr_hook.h), [`npu_sr/`](npu_sr/zsr_npud.cpp) | [Continuous Grid](https://github.com/daniel-h-0/ZeroSR/blob/main/networks/CONTINUOUS.md), [timings](measurements/HTP.md) |
+| **3. Temporal** | Follows what moves and adds the frame's samples to those of earlier frames (the *accumulator*). Where it is not sure, it shows the spatial picture | GPU | [`compositor/jsr_acc.h`](compositor/jsr_acc.h), `jsr_acc*.frag` | **[How ZeroSR adds up frames](TEMPORAL.md)** |
+| **4. Sharpening** | Sharpens the picture shown, never the one that is kept | GPU | [`compositor/jsr_acc.frag`](compositor/jsr_acc.frag) | [Settings](SETTINGS.md#compositor-settings) |
+
+Neuron+ comes after ZeroSR and is a separate engine. It takes two finished pictures and makes the ones between them on the NPU. The adapter is
+[`compositor/framegen_neuron.cpp`](compositor/framegen_neuron.cpp). The engine itself is not in this folder: the build [puts it together](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/main/integration/README.md#where-the-code-comes-from) from the Neuron+ repository. It does not use ZeroSR's motion.
+ReallyZero, the GPU engine of ZeroFG, can take its place.
+
+Each part can fail without stopping the next:
+
+- The network's correction is late: the frame is upscaled without it.
+- The jitter is not in the picture, or its label is wrong: there is no history, and the spatial picture is shown.
+- Neuron+ misses its time: that generated frame is left out. The GPU never fills in for it.
+
+## Folders
+
+| Folder | What is in it |
+|---|---|
+| [`layer/`](layer) | The Vulkan layer in the game: jitter, frame cap, the phase ledger |
+| [`compositor/`](compositor) | What goes into DroidDeck's `libdroiddeckwayland.so`, apart from a few headers it shares with the layer, the worker and the app: the hook, the shaders with their compiled headers, the Neuron+ adapter, and the patch for each DroidDeck version |
+| [`npu_sr/`](npu_sr) | The NPU worker for the spatial network, and its protocol |
+| [`neuron_fg/`](neuron_fg) | Starts Neuron+'s workers in the older setup for a rooted device. The app [starts them itself](app/zero_child.h) |
+| [`app/`](app/README.md) | The Zero Lab controls, and the two packages: [separate app](app/phone/README.md) (no root) and [overlay](app/lab/README.md) (root) |
+| [`suite/`](suite/README.md) | Programs that build, package and check the parts together, and the older standalone setup for a rooted device |
+| [`tests/`](tests/README.md) | Checks of single parts: layer, workers, shaders |
+| [`temporal_bench/`](temporal_bench/README.md) | Rendered scenes with a known true picture, to judge the accumulator |
+| [`measurements/`](measurements/README.md) | Dated results from the Thor and what they decided |
+| [`early/`](early/README.md) | The first experiments, kept for their results |
+
+## Where to start
+
+| You want to | Go to |
+|---|---|
+| Play with it | [Android guide](app/README.md), then the [gameplay checklist](app/TESTING.md) |
+| Understand it | [How ZeroSR adds up frames](TEMPORAL.md), with a [glossary](TEMPORAL.md#glossary) |
+| Look up a setting or a state file | [Settings and state files](SETTINGS.md) |
+| Find out why it isn't sharper than the spatial picture | [Why the temporal part is not running](SETTINGS.md#why-the-temporal-part-is-not-running) |
+| Change the accumulator | [Temporal bench](temporal_bench/README.md) |
+| Change the layer, a worker or a shader | [Tests](tests/README.md) |
+| Build it | [App and overlay](app/README.md#private-build-inputs), [compositor](suite/README.md#review-files-and-build) |
+| Find missed frames | [NPU scheduling](measurements/SCHEDULING.md), [pacing](measurements/PACING.md), [queue depth](measurements/QUEUE.md) |
+
+## Sizes
+
+ZeroSR takes the real input and output sizes. 75 % can mean 1440 × 810 to 1920 × 1080 or 1536 × 864 to 2048 × 1152; nothing is resized
+through a fixed 540p or 720p picture. Which network runs depends on where and for what size:
+
+| Where | Size | Network |
+|---|---|---|
+| GPU (`grid=lite`, `grid=full`) | Exactly 1.5 × or 2 × | Grid Lite or Grid Full, with the last layer trained for that ratio |
+| | Any other | The same, with a last layer [computed for the sizes in use](https://github.com/daniel-h-0/ZeroSR/blob/main/networks/CONTINUOUS.md) |
+| NPU (`grid=npu`) | 720p or 540p to 1080p | The stock network, ZeroSR15 or ZeroSR20. It returns the finished correction |
+| | Any other | Grid Lite. It returns eight features a pixel, and the GPU does the last layer ([timings at 11 sizes](measurements/HTP.md#continuous-grid-lite-on-thor)) |
+
+To check the weights, the projection and the picture against a ZeroSR checkout:
+
+```sh
+python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr ZEROSR_CHECKOUT
+```
+
+## Releases
+
+| Release | DroidDeck | Temporal stage |
+|---|---|---|
+| [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), the latest | `0525a46` | Accumulator, as described here |
+| [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) | `0525a46` | Accumulator, first version: less detail in motion |
+| [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) | `8283f43` | Four-phase resolve, then a TSR pass |
+
+All three are private pre-releases. The four-phase resolve is still in the code (`tsr=0`), the TSR pass is not.
+
+## Names that differ from what they name
+
+The first experiment was called *jitter trial*. The folder has a better name now, but what is installed on devices keeps the old one, so that updates and
+rollbacks still find it:
+
+| Name | What it is |
+|---|---|
+| `VK_LAYER_THOR_jitter_trial`, `libVkLayer_thor_jitter_trial.so`, `jitter_trial_layer.c` | The game layer |
+| `files/jitter-trial/`, `jitter-trial.conf` | The folder with the settings and state files in the data of the DroidDeck Zero app, and the layer's settings in it. With the Zero Lab overlay the folder is `files/zero-lab-02/` |
+| `JITTER_TRIAL_*` | The layer's environment variables |
+| `jitter_sr_*`, `jsr_*` | ZeroSR in the compositor. `jsr_acc*` is the accumulator |
+| `zsr_*` | The spatial network's NPU worker and protocol |
+| `zfn_*`, `neuron_*` | Neuron+ in DroidDeck |
+| `zero_*`, `Zero*.kt` | The app and what it shares with the compositor |

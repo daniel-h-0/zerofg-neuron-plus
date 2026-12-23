@@ -21,14 +21,15 @@ def prepare(output, *, motion=False):
         overlays.extend(manifest["motion_new_files"])
     for name in overlays:
         path = Path(name)
-        if not path.is_relative_to("bench") or ".." in path.parts or f"thor-npu/zerofg/{name}" not in manifest["files"]:
+        if not path.is_relative_to("bench") or ".." in path.parts or f"zerofg/{name}" not in manifest["files"]:
             raise ValueError(f"unverified overlay: {name}")
     for name, digest in manifest["files"].items():
         if hashlib.sha256((HERE / name).read_bytes()).hexdigest() != digest:
             raise ValueError(f"export mismatch: {name}")
 
     # The patches also apply to the standalone engine, but that produces
-    # different workers. Start from the export's exact historical base.
+    # different workers. Start from the export's exact historical base. In that
+    # commit integration/droiddeck-zero-02 is still called integration/droiddeck.
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp)
         archive = stage / "base.tar"
@@ -50,7 +51,7 @@ def prepare(output, *, motion=False):
         for name in overlays:
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(HERE / "thor-npu/zerofg" / name, target)
+            shutil.copy(HERE / "zerofg" / name, target)
         tool = stage / "integration/droiddeck-dev/build_workers.sh"
         tool.parent.mkdir()
         shutil.copy(HERE / tool.name, tool)

@@ -12,14 +12,14 @@ import pair
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 SR = Path(os.environ.get("ZEROSR", ROOT.parent / "ZeroSR")).resolve()
-ADAPTER = SR / "neuron_motion.cpp"
+ADAPTER = SR / "shared_motion/neuron_motion.cpp"
 if not ADAPTER.is_file():
     raise SystemExit("Set ZEROSR to a ZeroSR checkout with the mode 69 pair adapter.")
 
 
 def build(src, exe, *flags):
     subprocess.run([os.getenv("CXX", "g++"), "-std=c++17", "-O3", "-Wall", "-Wextra",
-                    "-Werror", "-pthread", "-I", str(ROOT), "-I", str(SR), *flags, src, "-o", exe], check=True)
+                    "-Werror", "-pthread", "-I", str(ROOT), "-I", str(ADAPTER.parent), *flags, src, "-o", exe], check=True)
 
 
 def require(cond, why):

@@ -18,7 +18,7 @@ Export these variables as absolute paths.
 | --- | --- |
 | `DROIDDECK` | Git checkout containing `0525a46d8eb4df9b10d03578eccd6841c9b34ed5` |
 | `STOCK_APK` | Matching publisher APK, SHA-256 `3a4a3dbbf0e28230649c72ed1fc0d6ae64817ec5989660f5c8b98a4a3e00e856` |
-| `ZEROFG` | Git checkout containing both [pinned commits](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/zerofg.json) (`1e4b887` and `61f264b`). The builder applies the local RC7 compatibility patch. The second commit includes the public split-dispatch and HUD fixes. |
+| `ZEROFG` | Git checkout containing both [pinned commits](zerosr/app/gpu/zerofg.json) (`1e4b887` and `61f264b`). The builder applies the local RC7 compatibility patch. The second commit includes the public split-dispatch and HUD fixes. |
 | `ANDROID_HOME` | SDK with API 34, Build Tools 35.0.0, `cmdline-tools/latest` and NDKs 28.2.13676358 (app and client) and 30.0.16248370 (FG owners) |
 | `HEXAGON_SDK_ROOT` | Hexagon SDK 6.4.0.2 with Tools 19.0.04, including `qaic` and QuRT headers for v73 and v81 |
 | `QAIRT_ROOT` | QAIRT 2.52.0.261104 with matching host, Android, v73 and v81 libraries |
@@ -43,7 +43,7 @@ bash "$dev/build_candidate.sh" --signed ../zero-phone
 
 The side-by-side APK is `../zero-phone/staging/DroidDeck-Zero-06-arm64.apk`. The matching Android frontend, manifest and rebuild instructions are in `../zero-phone/frontend/`. Keep the repository revision with the export for native rebuilds.
 
-**Optional rooted overlay.** The [Zero Lab 02 installer](thor-npu/ideas/jitter_trial/suite/droiddeck/lab/README.md) targets regular DroidDeck at `0525a46` and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
+**Optional rooted overlay.** The [Zero Lab 02 installer](zerosr/app/lab/README.md) targets regular DroidDeck at `0525a46` and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
 
 ```sh
 bash integration/droiddeck-dev/build_lab.sh ../zero-phone ../zero-lab
@@ -51,7 +51,7 @@ bash integration/droiddeck-dev/build_lab.sh ../zero-phone ../zero-lab
 
 Keep `../zero-lab/staging/Zero-Lab-02-0525a46.zip` intact. The matching installer, manifest and runtime APK are also extracted into `../zero-lab/dist/`. The runtime alone has no launcher. A Lab fits one exact DroidDeck APK: after a DroidDeck update it stays off until you build and install one for the new version. A signed candidate plus Lab has taken about 19 minutes on one Linux laptop, about 8 of them for the NPU workers.
 
-Keep the signed APK and its checksum with the measurements. Use the [frontend export](thor-npu/ideas/jitter_trial/suite/droiddeck/frontend/frontend.md) to reuse those exact native files.
+Keep the signed APK and its checksum with the measurements. Use the [frontend export](zerosr/app/frontend/frontend.md) to reuse those exact native files.
 
 The compositor and the Neuron+ worker launchers use different Android NDKs.
 The candidate script passes the launcher NDK as `ZERO_OWNER_NDK` so the
@@ -87,7 +87,7 @@ python3 -B integration/droiddeck-dev/prepare_engine.py ../neuron-dev
 
 Omit `ARCHS=v81` to build both v73 and v81. Both variants produce the same two arm64 owners. The DSP target selects `-mv73` or `-mv81` and the corresponding QuRT headers. The FastRPC interface is shared.
 
-**Use [build_workers.sh](build_workers.sh) inside the prepared tree.** Its owners link [owner_stack_init.cpp](../droiddeck/workers/owner_stack_init.cpp) to request a 128 KiB FastRPC stack before the first call. The historical `bench/resident/build.sh` in this tree builds v73 only and omits that request.
+**Use [build_workers.sh](build_workers.sh) inside the prepared tree.** Its owners link [owner_stack_init.cpp](../droiddeck-zero-02/workers/owner_stack_init.cpp) to request a 128 KiB FastRPC stack before the first call. The prepared tree has its own copy from commit `108f5eb4`, so change that one. The historical `bench/resident/build.sh` in this tree builds v73 only and omits that request.
 
 ## Outputs
 
@@ -101,19 +101,19 @@ All paths below are relative to `../neuron-dev/build/`.
 | `inline/timing/` | Client archive and headers with `zfn_last_timing` |
 | `inline/probe720`, `inline/probe1080` | Android test programs linked with the timing client |
 
-Link the client with compatible libc++ and Android hardware buffer support. Only the owners link `libcdsprpc.so`. The raw DSP files contain linker command lines with absolute build paths. The [phone packager](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/build.py) strips `.comment` from the workers and checks for host paths.
+Link the client with compatible libc++ and Android hardware buffer support. Only the owners link `libcdsprpc.so`. The raw DSP files contain linker command lines with absolute build paths. The [phone packager](zerosr/app/phone/build.py) strips `.comment` from the workers and checks for host paths.
 
 ## Placing the files
 
 Keep the owner and DSP worker at the same height. The probe's `launch.hpp` in the prepared `bench/resident/present/link/` starts the owner with one inherited end of a connected Unix `SOCK_SEQPACKET` pair. The host passes the other end to the client. The owner requests an unsigned module on the cDSP.
 
-Put the selected worker directory first in the owner's `ADSP_LIBRARY_PATH`, followed by the device's DSP directories. The [app launcher](thor-npu/ideas/jitter_trial/suite/droiddeck/zero_child.h) does this for the app. The APK contains `lib/arm64-v8a/libzero720.so` and `libzero1080.so`. The worker directories are `assets/zero/workers/HEIGHT/` for v73 and `assets/zero/v81/workers/HEIGHT/` for v81.
+Put the selected worker directory first in the owner's `ADSP_LIBRARY_PATH`, followed by the device's DSP directories. The [app launcher](zerosr/app/zero_child.h) does this for the app. The APK contains `lib/arm64-v8a/libzero720.so` and `libzero1080.so`. The worker directories are `assets/zero/workers/HEIGHT/` for v73 and `assets/zero/v81/workers/HEIGHT/` for v81.
 
 ## Timing probe
 
 On a configured Android target, use `probe720 OWNER FILE pair` with the matching owner and at least 17 consecutive tightly packed 1280×720 RGBA8 images. For `probe1080`, use 1920×1080. Each line reports the client round trip, owner time, cut decision and six DSP stage durations.
 
-- The probe opens mode 70 with four workers, corner 1 and `ZFN_CACHE_PAIR`. The [app](thor-npu/ideas/jitter_trial/compositor/framegen_neuron.cpp) uses that lease alongside NPU SR and `ZFN_CACHE_DEFAULT` otherwise.
+- The probe opens mode 70 with four workers, corner 1 and `ZFN_CACHE_PAIR`. The [app](zerosr/compositor/framegen_neuron.cpp) uses that lease alongside NPU SR and `ZFN_CACHE_DEFAULT` otherwise.
 - Read `zfn_last_timing` after a successful ordinary or clocked call. Progressive batches return a sample only for a single output.
 - Client and owner times are in nanoseconds. The six stage counts exclude lease acquisition and release. Thor v73 uses 19,200 hardware ticks per millisecond. The v81 rate remains unverified.
 
@@ -129,24 +129,24 @@ bash integration/droiddeck-dev/check_search.sh ../neuron-dev build/pinned-search
 
 ## Hardware coverage
 
-The [Thor v73 comparison](../../docs/validation.md#shared-search-and-camera-scratch) covers both FG sizes, three multipliers and two cache policies. It explains why the build keeps only the camera stack change. The [Grid Lite results](thor-npu/ideas/jitter_trial/suite/HTP.md#continuous-grid-lite-on-thor) cover the continuous SR worker. Both are offscreen tests. Earlier v81 lab results used different workers. The current app still needs a successful paired check on SM8850.
+The [Thor v73 comparison](../../docs/validation.md#shared-search-and-camera-scratch) covers both FG sizes, three multipliers and two cache policies. It explains why the build keeps only the camera stack change. The [Grid Lite results](zerosr/measurements/HTP.md#continuous-grid-lite-on-thor) cover the continuous SR worker. Both are offscreen tests. Earlier v81 lab results used different workers. The current app still needs a successful paired check on SM8850.
 
 ## Cross-repository checks
 
-Use a [ZeroSR checkout](https://github.com/daniel-h-0/ZeroSR) containing `direct15/check_continuous.py`. Set `SR` to its absolute path. These tests use GCC, Clang, C++20, Vulkan headers, Mesa lavapipe, Khronos validation layers and NumPy. If the layers are outside the system path, expose them to the Vulkan loader for both tests. `FIT_VK_VALIDATION` configures only the fit script.
+Use a [ZeroSR checkout](https://github.com/daniel-h-0/ZeroSR) containing `networks/check_continuous.py`. Set `SR` to its absolute path. These tests use GCC, Clang, C++20, Vulkan headers, Mesa lavapipe, Khronos validation layers and NumPy. If the layers are outside the system path, expose them to the Vulkan loader for both tests. `FIT_VK_VALIDATION` configures only the fit script.
 
 The example uses the native build above. Set `candidate` to `../zero-phone` for a signed build. The routing tests patch pristine source from the pinned archive. The compositor test uses the already patched build tree.
 
 ```bash
 dev=integration/droiddeck-dev
-j="$dev/thor-npu/ideas/jitter_trial"
+j="$dev/zerosr"
 candidate=../zero-native
 out=$(mktemp -d)
 python3 -B "$dev/test_prepare_engine.py"
 mkdir "$out/stock"
 tar xf "$candidate/base/pinned.tar" -C "$out/stock"
 export ZERO_NEURON_LINK_DIR="$(realpath "$candidate/engine/bench/resident/present/link")"
-bash "$j/native_tests/droiddeck_routes.sh" "$out/stock"
+bash "$j/tests/native/droiddeck_routes.sh" "$out/stock"
 bash "$j/suite/fit_host_checks.sh"
 python3 -B "$j/suite/host_chain.py" "$candidate/staging/native/dd" --continuous --direct-r8 --zerosr "$SR"
 ```
