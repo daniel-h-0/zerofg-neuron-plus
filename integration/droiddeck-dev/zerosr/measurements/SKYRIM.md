@@ -1,7 +1,7 @@
 # Skyrim SE on AYN Thor
 
 Measured with the older four-phase resolve. Since 2026-12-21 the default is the
-[accumulator](../truth/README.md), so the Lock columns do not describe it.
+[accumulator](../temporal_bench/README.md), so the Lock columns do not describe it.
 
 **For a 120 Hz target, start at 30 fps with Neuron+ ×4.** Use **30 → 120**
 for NPU super-resolution or **Lite + N+ 30 → 120** for GPU reconstruction.
@@ -10,7 +10,7 @@ SR frames and held four-step history on over 99%.
 For GPU generation, try 30 ×3 first. A 60 fps cap with both effects off
 only reached about 40 game frames/s here.
 
-These private [Zero Lab 02](droiddeck/lab/README.md) runs used an outdoor
+These private [Zero Lab 02](../app/lab/README.md) runs used an outdoor
 orbit with game TAA off and a 1920×1080 target. The
 camera moved automatically. The results describe workload and timing
 on this device. They do not measure scanout, latency or image quality.
@@ -20,7 +20,7 @@ per original. Game/s counts game publications. Groups/s counts the
 compositor's recorded frame groups. Slots/s adds their extra frame slots.
 Grid and Lock report the percentages of SR frames with Grid correction
 and four-step history, respectively. The Checks counter said
-four-step then, see [its current meaning](droiddeck/README.md). The counters run independently.
+four-step then, see [its current meaning](../app/README.md). The counters run independently.
 See [method and evidence](#method-and-evidence) for limitations.
 
 ## 30 fps
@@ -186,14 +186,14 @@ The totals below cover the two earlier sessions only.
   session. The two Lab builds used different APKs.
 - Each window covers about 25 s after settling. The game rate divides
   summed intervals (record count minus one per window) by their summed
-  time. Keep long gaps. Use only [complete intervals](droiddeck/TESTING.md)
+  time. Keep long gaps. Use only [complete intervals](../app/TESTING.md)
   for each SR, worker and compositor series. Divide summed counts by
   summed time or frame count for that series.
 - These builds counted P2 groups at the frame generation bridge, sometimes
   before the original was handed off. A slot could contain a repeated
   image. Output counts cannot establish successful presentation. Worker
   jobs and generated extras have separate counters. Later versions of
-  [Checks](droiddeck/README.md) count only complete submitted groups.
+  [Checks](../app/README.md) count only complete submitted groups.
 - The paired rows used [Normal, Early, Current or Parallel](SCHEDULING.md),
   RGSS 4 and Standard. Neuron+ used mode 70 with four workers. With SR
   off it processed 720p directly or padded the 810p frame to 1080p.

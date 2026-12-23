@@ -1,8 +1,8 @@
-# DroidDeck Zero 02
+# DroidDeck Zero 02 (archive)
+
+> **The source of the Zero 02 app of December 2026, not the current one.** That is in [droiddeck-dev](../droiddeck-dev/README.md). The folder was called `integration/droiddeck`, as it still is at the tag [`dd-zero-02`](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/dd-zero-02/integration/droiddeck). Its two quantized networks have moved to [droiddeck-dev/htp_models](../droiddeck-dev/htp_models), because the current build uses them. To rebuild Zero 02, take the tag.
 
 **[Download the private APK](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02)** · [Phone instructions](TESTING.md) · [Pathogenic](measurements/PATHOGENIC.md) · [Skyrim](measurements/QUEUE.md)
-
-Zero 06 is the newest release. Its source, with known issues, is in [droiddeck-dev](../droiddeck-dev/README.md). This folder stays as the source of the Zero 02 APK.
 
 Install the single arm64 APK and open **Zero Lab → Status**. Run **Test both NPU workers** if enabled. **Copy test report** provides a short summary for a reply. This step requires no root, computer, Steam account or game. The second icon opens the full DroidDeck Zero launcher. The app uses its own library.
 
@@ -37,7 +37,7 @@ Use Linux, JDK 17, Python 3, Android SDK 34, build tools 35.0.0 and an Android G
 export DD_REPO=/path/to/DroidDeck
 export APK=/path/to/DroidDeck-Zero-02-arm64.apk
 export OUT=/path/to/new-build
-bash integration/droiddeck/rebuild.sh
+bash integration/droiddeck-zero-02/rebuild.sh
 ```
 
 The script checks the APK hash, exports the pinned tree, applies [the app changes](android.patch) and copies the three Kotlin sources from [ui](ui). It reuses the signed test package's runtime assets and native files. Sign your result with your own Android test key. A differently signed package cannot update Zero 02. Use a separate test device or a fresh test installation. Leave normal DroidDeck installed. No signing keys are included.
@@ -62,6 +62,6 @@ The changes here are opt-in. The rest of this repo still builds the independent 
 1. Apply [neuron.patch](neuron.patch) to the Neuron+ repository at `8b501d32018b7276cfa6cc3c0582810195f20611` in a clean export. This adds the per-pair cache policy to the client, owner, worker and flag definitions. Rebuild them together. [Inline build](../../BUILD.md).
 2. Apply [compositor.patch](compositor.patch) to the pinned DD export. Copy [compositor](compositor) files into `app/src/main/cpp/waylandcomp/src` along with the matching `libzfn.a`. Build the droiddeckwayland CMake target using NDK 28.2.13676358, arm64 Android API 26, shared libc++, and [ZeroFG 1e4b887](https://github.com/ZeroFGLabs/ZeroFG/tree/1e4b887c535d68d94051a9603026d04f60994e0b). The packaged helpers target API 33. Build zero_check.cpp as a separate executable linked against the inline library. The source headers contain the compiled SPIR-V. The [GLSL](shaders) is provided for review.
 3. [compile.sh](workers/compile.sh) rebuilds the v81 skeletons and contexts. Set NEURON to the patched repository, KIT to the absolute workers directory, MODEL to its selftest_model.cpp, SDK to QAIRT 2.52.0.261104, HEX to Hexagon SDK 6.4.0.2, CXX to clang++-18 and OUT to an empty directory. The host needs libc++, libc++abi and libunwind. Compare the generated graph names, shapes, quantization, target and stub against the shipped build before changing any hashes.
-4. The two [quantized plans](workers/npu_sr) include model notices. [test_phone.sh](workers/test_phone.sh) exercises phone routing with the cached Kotlin 2.1.0 compiler. Native changes require repackaging and updating the asset hashes in ZeroLab.kt. The short rebuild intentionally reuses the shipped native code.
+4. The two [quantized plans](../droiddeck-dev/htp_models) include model notices. [test_phone.sh](workers/test_phone.sh) exercises phone routing with the cached Kotlin 2.1.0 compiler. Native changes require repackaging and updating the asset hashes in ZeroLab.kt. The short rebuild intentionally reuses the shipped native code.
 
 The Zero 02 build is for private review only. The project's own source in this folder is licensed as [LICENSE.md](../../LICENSE.md) scopes it, which leaves out the weights and the lines quoted from DroidDeck. DroidDeck is GPLv3. Its license, Qualcomm notices and model attribution are in the APK under `assets/zero`. The SDKs and signing keys are excluded.

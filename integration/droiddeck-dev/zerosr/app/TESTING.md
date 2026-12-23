@@ -80,14 +80,14 @@ size, fit method and picture rectangle. A saved setting alone cannot
 establish that a frame was fitted.
 
 Current P2 adds a group after submission of the real frame and all
-surviving extras. The [Skyrim runs](../SKYRIM.md#method-and-evidence)
+surviving extras. The [Skyrim runs](../measurements/SKYRIM.md#method-and-evidence)
 used an earlier counter that could record slots before the real frame
 was submitted. Check the source revision when comparing logs. Neither
 counter measures presentation on the panel.
 
 Omit `--counters` for a
-[Pathogenic display trace](../PATHOGENIC.md). For comparisons based on
-source and compositor counters, see [Skyrim](../SKYRIM.md).
+[Pathogenic display trace](../measurements/PATHOGENIC.md). For comparisons based on
+source and compositor counters, see [Skyrim](../measurements/SKYRIM.md).
 
 ## Historical builds
 

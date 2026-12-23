@@ -1,6 +1,6 @@
 # Zero in DroidDeck
 
-Start with the [Android guide](suite/droiddeck/README.md) to choose between
+Start with the [Android guide](app/README.md) to choose between
 the separate **DroidDeck Zero** app and the **Zero Lab 02** overlay. Both
 offer the same controls. The latest private pre-release is Zero 06 (app and
 overlay, for DroidDeck `0525a46`), with the accumulator described
@@ -28,29 +28,29 @@ Results apply to the tested builds and settings only.
    how often the temporal history stayed locked.
 3. **Frame generation (FG).** ReallyZero uses the GPU. Neuron+ uses the
    NPU. If Neuron+ misses a frame, the app skips that generated frame.
-   The paired NPU path [shares the DSP](suite/PAIR.md) between HTP
+   The paired NPU path [shares the DSP](measurements/PAIR.md) between HTP
    scaling and HVX generation.
-4. **Submission.** The [pacing controls](suite/PACING.md) can wait for a
+4. **Submission.** The [pacing controls](measurements/PACING.md) can wait for a
    compositor receipt. The separate P2 counter reports complete output
    groups. Each contains a real frame and any extra frames submitted with
    it. The panel may skip or repeat frames.
 
-Use the [gameplay checklist](suite/droiddeck/TESTING.md) to compare two
+Use the [gameplay checklist](app/TESTING.md) to compare two
 profiles. Record the input and panel sizes, game frame rate, generated
 frames, correction coverage and temporal lock. Check motion and text in
-the game as well. The [offscreen checks](suite/droiddeck/gpu/README.md)
+the game as well. The [offscreen checks](app/gpu/README.md)
 exercise the engines without a game.
 
 ## Choosing a scale
 
-[Continuous Grid](https://github.com/daniel-h-0/ZeroSR/blob/main/direct15/CONTINUOUS.md)
+[Continuous Grid](https://github.com/daniel-h-0/ZeroSR/blob/main/networks/CONTINUOUS.md)
 uses the actual input and output dimensions. For example, 75% can mean
 1440×810 → 1920×1080 or 1536×864 → 2048×1152. It does not resize through
 a fixed 540p or 720p image. The compositor projects the Lite or Full
 weights when geometry changes. GPU features and packed NPU features
 use the same projection, with 18 vectors per head instead of 54.
 
-The [HTP measurements](suite/HTP.md) cover 11 geometries on Thor. They
+The [HTP measurements](measurements/HTP.md) cover 11 geometries on Thor. They
 time the worker in isolation. Six software Vulkan comparisons matched
 the previous projection across 4,710,462 pixels per head. To check the
 model bytes, projected blocks and rendered output from this directory,
@@ -65,18 +65,18 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 | Task | Start here |
 |---|---|
 | Understand the temporal part | [How ZeroSR adds up frames](TEMPORAL.md) |
-| Build or inspect packages | [Integration suite](suite/README.md), [private app inputs](suite/droiddeck/README.md#private-build-inputs) |
-| Diagnose missed frames | [NPU scheduling](suite/SCHEDULING.md), [queue study](suite/QUEUE.md), [presentation](suite/PRESENTATION.md) |
-| Check a driver or title | [Turnip replay](suite/TURNIP.md), [Pathogenic](suite/PATHOGENIC.md) |
-| Change the pipeline | [Temporal bench](truth/README.md) (accumulator), [layer tests](layer_tests/README.md), [worker and queue tests](native_tests/README.md), [resolve tests](resolve_tests/README.md) |
-| Investigate HUD or scene movement | [Scene input](resolve_tests/SCENE.md), [turn guard](resolve_tests/turns.md) |
-| Revisit early experiments | [Desktop benchmarks, original Thor tests and retired deployment](EARLY_RESULTS.md) |
+| Build or inspect packages | [Integration suite](suite/README.md), [private app inputs](app/README.md#private-build-inputs) |
+| Diagnose missed frames | [NPU scheduling](measurements/SCHEDULING.md), [queue study](measurements/QUEUE.md), [presentation](measurements/PRESENTATION.md) |
+| Check a driver or title | [Turnip replay](measurements/TURNIP.md), [Pathogenic](measurements/PATHOGENIC.md) |
+| Change the pipeline | [Temporal bench](temporal_bench/README.md) (accumulator), [layer tests](tests/layer/README.md), [worker and queue tests](tests/native/README.md), [resolve tests](tests/resolve/README.md) |
+| Investigate HUD or scene movement | [Scene input](tests/resolve/SCENE.md), [turn guard](tests/resolve/turns.md) |
+| Revisit early experiments | [Desktop benchmarks, original Thor tests and retired deployment](early/README.md) |
 
 The game uses `VK_LAYER_THOR_jitter_trial` from `jitter_trial_layer.c`.
 The compositor uses `compositor/jitter_sr_hook.h` in
 `libdroiddeckwayland.so`, put there by `compositor/droiddeck-0525a46-jitter-sr.patch`
 for DroidDeck `0525a46` or the `c83d4bc` patch for the older bases
-(`8283f43` included). See [the app settings encoder](suite/droiddeck/core/ZeroSettings.kt)
+(`8283f43` included). See [the app settings encoder](app/core/ZeroSettings.kt)
 for the exact files written by each profile.
 
 ## Settings
@@ -111,7 +111,7 @@ at frame boundaries every 500 ms for live overrides.
 - `queue_us=<0..25000>` (optional bounded wait for the compositor's receipt, its notice that it has submitted the frame, after present; e.g. `25000` for `paired-adaptive` / `paired-60`)
 - `queue_feedback=1` enables Adaptive feedback only with `mode=spirv`, `pattern=rgss4`,
   `step_on=present`, `pace_fps=40`, `queue_us=25000` and no deferred receipt.
-  The [Android profile](suite/droiddeck/README.md#frame-pacing) has additional eligibility checks.
+  The [Android profile](app/README.md#frame-pacing) has additional eligibility checks.
 - `queue_next=2` (optional, non-paired SPIR-V test profiles only, with a positive `pace_fps` and `queue_us`; Linux/Android):
   the previous present's receipt is awaited and the cap applied on entry to the next present instead of after the current one.
   With exactly `pace_fps=60` and `queue_us=25000`, each entry into this mode first spaces four publications 25 ms apart
@@ -141,7 +141,7 @@ when a game starts and whenever a setting changes, so an edit by hand does not l
 | `sign=1\|-1` (1), `phase_lag=0..3` (0) | Corrections to the labels, for diagnosis |
 | `shm`, `autoskip_file` | Where the phase ledger and the skip file are |
 | `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `cam_gate`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture. `temporal_detail` is on unless set to 0 |
-| `dump_dir`, `dump_frames`, `dump_burst` | [Recording a game](truth/README.md#recording-a-game) |
+| `dump_dir`, `dump_frames`, `dump_burst` | [Recording a game](temporal_bench/README.md#recording-a-game) |
 
 Frame generation reads the same file:
 
@@ -150,7 +150,7 @@ Frame generation reads the same file:
 | `fg=ui\|off\|gpu\|neuron` (ui) | Who makes the frames between: as set in DroidDeck, nobody, ReallyZero, Neuron+ |
 | `fg_force_mult=0\|2\|3\|4` (0) | A fixed multiplier. 0 leaves it to DroidDeck |
 | `neuron_mode=52..70` (70), `neuron_corner=1..3` (1), `neuron_workers=1..4` (4) | [Mode](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/main/docs/algorithm.md#mode-guide), NPU power level and threads of Neuron+ |
-| `neuron_fit`, `neuron_fit_canvas`, `neuron_fit_route`, `neuron_fit_check`, `neuron_fit_time` | [Sizes other than 720p and 1080p](native_tests/README.md#neuron-sizes) |
+| `neuron_fit`, `neuron_fit_canvas`, `neuron_fit_route`, `neuron_fit_check`, `neuron_fit_time` | [Sizes other than 720p and 1080p](tests/native/README.md#neuron-sizes) |
 
 The pacing keys (`same_source`, `async_source`, `early_fold`) are described at the top of
 `compositor/jitter_sr_hook.h`.

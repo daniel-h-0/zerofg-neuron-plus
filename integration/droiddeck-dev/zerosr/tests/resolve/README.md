@@ -2,7 +2,7 @@
 
 The replay runner and the measurements here cover the four-phase resolve (`tsr=0`). The default
 temporal stage since 2026-12-21 is the accumulator (`jsr_acc*.frag`), judged by the
-[temporal bench](../truth/README.md). `check.py` checks the embedded modules of both.
+[temporal bench](../../temporal_bench/README.md). `check.py` checks the embedded modules of both.
 
 Use this runner to compare changes to the three fragment shaders on the same device.
 It runs the motion summary, camera gate and final resolve against identical histories.
@@ -16,7 +16,7 @@ See [Temporal detail](#temporal-detail) for phase behavior and [the Thor
 comparison](#guard-comparison-on-thor) for image quality. The separate
 phase study lives in `tools/thor-npu/ideas/neural_upscale/comparison/phase/`
 in the full Thor workspace. The Android source export omits its fixtures.
-For command recording, routing and the full effects chain, use the [suite replay](../suite/README.md).
+For command recording, routing and the full effects chain, use the [suite replay](../../suite/README.md).
 
 ## Shader and pixel checks
 
@@ -181,7 +181,7 @@ last submitted map and bit 29 forces a cold comparison. The flags are exclusive.
 ### Measurements
 
 All 816 cases, including 432 linked submissions and 48 cold starts, matched
-on RTX 5080, Radeon integrated graphics and llvmpipe. The [effects chain test](../suite/host_chain.py)
+on RTX 5080, Radeon integrated graphics and llvmpipe. The [effects chain test](../../suite/host_chain.py)
 also checked a skipped phase, repeated frames, two pending commands, and failures
 creating the descriptor layout, second allocation or second framebuffer. The
 normal and direct-R8 runs completed 209 and 309 frames under synchronization
@@ -455,7 +455,7 @@ source uncorrected even when a late answer arrives during a pause.
 same GLSL. When added, the three variants totalled 68,080 bytes of SPIR-V and
 the ten normal modules were unchanged. Run `check.py` as above to check all embedded modules.
 The direct variants need a matching compositor with two descriptor sets.
-Use the [full effects replay](../suite/host_chain.py) on a patched DD tree
+Use the [full effects replay](../../suite/host_chain.py) on a patched DD tree
 with Linux Vulkan, llvmpipe and synchronization validation.
 
 ```sh

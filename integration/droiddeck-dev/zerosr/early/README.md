@@ -3,10 +3,10 @@
 These notes preserve the original desktop and Thor measurements and the
 tools used for them. The Windows commands, release names and device state
 below belong to those runs. For current Android builds and the paired
-NPU path, see the [integration guide](suite/README.md). Do not run the
+NPU path, see the [integration guide](../suite/README.md). Do not run the
 old deployment commands against a Zero Lab installation. The temporal resolve
 described here is no longer the default: since 2026-12-21 ZeroSR uses a
-recursive accumulator ([temporal bench](truth/README.md)).
+recursive accumulator ([temporal bench](../temporal_bench/README.md)).
 
 ## Desktop comparison of jitter methods
 
@@ -50,7 +50,7 @@ comparison over the jitter period. See the measurements below.
 | `neuron_fg/` | Hexagon HVX `ZeroFG Neuron+` worker (`neuron_npud.cpp`, session-resident and per-pair `ZFN_CACHE_PAIR` VTCM lease), 128 KiB FastRPC RPC stack initializer (`owner_stack_init.cpp`), benchmarker (`neuron_fg_bench.cpp`), build (`build_neuron_fg.ps1` from `zerofg/bench/resident/`), and legacy daemon helper (`thor_neuron_npud.ps1`) for `fg=neuron` |
 | `npu_hvx/` | Pure-integer 4-thread Hexagon v73 HVX Jitter-SR prototype (`hvx_jitter_core.h`) + `40×23` `ZSM1` jitter-aware `Neuron+` motion bridge (`jitter_neuron_bridge.h`), FastRPC skeleton (`worker.cpp`, `jitter_hvx.idl`), bench/bit-exact verifier (`jitter_hvx_bench.cpp`), and WSL+NDK build (`build_hvx.ps1`) |
 | `suite/` | Combined ZeroSR + ZeroFG + Neuron+ integration suite: dual-NPU per-pair VTCM probe (`PAIR.md`), `MIRROR_SYMMETRIC` HTP compiler & verifier (`compile_sr.sh`, `verify_sr.py`, `HTP.md`), `early_fold` scheduler evidence (`SCHEDULING.md`), Turnip 3-driver replay (`TURNIP.md`), live Skyrim/Pathogenic presentation & 29-window gameplay analyzers (`presentation.py`, `gameplay.py`, `PRESENTATION.md`, `QUEUE.md`, `PATHOGENIC.md`), and review archive packager (`package.py`) |
-| [`suite/droiddeck/`](suite/droiddeck/README.md) | Android controls, gameplay sampling and private workers shared by the [standalone app](suite/droiddeck/phone/README.md) and the [Zero Lab 02 overlay](suite/droiddeck/lab/README.md). Includes the [offscreen GPU check](suite/droiddeck/gpu/README.md). |
+| [`suite/droiddeck/`](../app/README.md) | Android controls, gameplay sampling and private workers shared by the [standalone app](../app/phone/README.md) and the [Zero Lab 02 overlay](../app/lab/README.md). Includes the [offscreen GPU check](../app/gpu/README.md). |
 | `layer_tests/` | Multi-GPU, Lavapipe sync-validation, Turnip replay, Vulkan 1.3 dynamic rendering, static-viewport, cadence, and CPU/memory cost tests for `VK_LAYER_THOR_jitter_trial` |
 | `native_tests/` | Host socket protocol, SR service, Grid worker ownership, direct-R8 cell, Lavapipe Neuron+ queue, `early_fold`, private child launch, and ARM64 NEON unfold verification suites |
 | `resolve_tests/` | Shader SPIR-V parity (`check.py`), 304-case resolve/rolling/Temporal Detail/HUD-stroke/camera-turn/scene-input/Grid20 pixel & Turnip timestamp suites |
@@ -169,14 +169,14 @@ The early tests ran on the AYN Thor (`Adreno 740`, `DD-Turnip v1.6.0` & `v1.7.0`
    | **`SR-GPU (lite)` + `FG-NPU (Neuron+)`** *(SR: GPU rows above; FG: bench, not a game)* | `720p/540p→1080p` | **`2.45–4.49 ms`** SR, **`0 ms`** FG | **`4.98 / 6.83 / 8.28 ms`** HVX (`1080p` ×2/×3/×4) | `neuron_fg_bench` on one Gloomwood frame shifted 8/16 px; mode 70 at ×2, mode 69 at ×3/×4; `losses=0` (2026-12-16) | See `neuron` profile in §6 |
    | **`Native / Post-Upscale` + `FG-NPU (Neuron+ 720p)`** *(FG: bench, not a game)* | `720p` | **`0 ms`** FG | **`2.46 / 3.33 / 4.01 ms`** HVX (`720p` ×2/×3/×4) | `neuron_fg_bench` on one Gloomwood frame shifted 8/16 px; mode 70 at ×2, mode 69 at ×3/×4; `losses=0` (2026-12-16) | Max NPU FG headroom at 720p |
 
-   - The original Neuron+ owner holds VTCM throughout the session. The legacy Thor lane helper still enforces separate lanes for those binaries. The [paired owner](suite/PAIR.md) releases its allocation after each call (`ZFN_CACHE_PAIR`). `owner_stack_init.cpp` raises FastRPC's domain-3 RPC thread stack to 128 KiB (`FASTRPC_THREAD_PARAMS`) so 1080p `Compass::attempt` / `Meridian::recover` completed the tested 3D scenes.
+   - The original Neuron+ owner holds VTCM throughout the session. The legacy Thor lane helper still enforces separate lanes for those binaries. The [paired owner](../measurements/PAIR.md) releases its allocation after each call (`ZFN_CACHE_PAIR`). `owner_stack_init.cpp` raises FastRPC's domain-3 RPC thread stack to 128 KiB (`FASTRPC_THREAD_PARAMS`) so 1080p `Compass::attempt` / `Meridian::recover` completed the tested 3D scenes.
 
 ## Integration after the original trials
 
 Per-pair VTCM leasing later enabled simultaneous use of the two engines.
-See [the paired worker](suite/PAIR.md), [HTP results](suite/HTP.md),
-[GPU changes](suite/droiddeck/gpu/DIRECT.md) and the
-[Android host guide](suite/droiddeck/README.md) for maintained results.
+See [the paired worker](../measurements/PAIR.md), [HTP results](../measurements/HTP.md),
+[GPU changes](../app/gpu/DIRECT.md) and the
+[Android host guide](../app/README.md) for maintained results.
 
 ## Retired deployment
 

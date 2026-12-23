@@ -1,6 +1,6 @@
 # Jitter reconstruction followed by Neuron+ ×2
 
-Record of 17 December 2026. The hybrid and cross resolves tested here are four-phase ones. ZeroSR's default temporal stage is now the [accumulator](../../../../../ideas/jitter_trial/truth/README.md), which this page did not test.
+Record of 17 December 2026. The hybrid and cross resolves tested here are four-phase ones. ZeroSR's default temporal stage is now the [accumulator](../../../../../zerosr/temporal_bench/README.md), which this page did not test.
 
 ## Integration handoff
 
@@ -140,7 +140,7 @@ with the midpoint, try their average. With 720p hybrid input this reduced
 the faster compass MAE by 0.276 forward and 0.304 reverse. It hurt the
 fence and translucent digits in both directions.
 
-For an independent control, use [the F1 reference preparation](../../../../../ideas/jitter_trial/suite/PAIR.md)
+For an independent control, use [the F1 reference preparation](../../../../../zerosr/measurements/PAIR.md)
 at 140 s and keep the first 63 distinct adjacent images. Even images
 go to FG directly, odd images stay hidden. Every one of the 31 midpoints
 regressed, 5.53378 → 5.54398 mean RGB MAE. The override fixed 3,668 severe

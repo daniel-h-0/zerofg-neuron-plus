@@ -6,7 +6,7 @@ finer picture, what it does when that goes wrong, and which other ways were trie
 
 It describes the code in [`compositor/`](compositor/jsr_acc.h) as of 22 December 2026 (`tsr=1`, the default).
 Zero 06 is the release with it as described here. Zero 05 has its first version, which keeps less in motion (*Zero 05* against *Now* in [the scores](#how-good-it-is)). For settings see [the overview](README.md#settings), for the measurements
-[the bench](truth/README.md), and for words you don't know the [glossary](#glossary).
+[the bench](temporal_bench/README.md), and for words you don't know the [glossary](#glossary).
 
 - [The idea in one minute](#the-idea-in-one-minute)
 - [From the game to the panel](#from-the-game-to-the-panel)
@@ -38,7 +38,7 @@ the picture can shimmer a little more than with the whole temporal part switched
 
 ZeroSR is not built into the game. Two pieces make it work from outside:
 
-- A **Vulkan layer** in the game's process ([`jitter_trial_layer.c`](jitter_trial_layer.c)) shifts where 3D draws land on the screen by a part of a
+- A **Vulkan layer** in the game's process ([`jitter_trial_layer.c`](layer/jitter_trial_layer.c)) shifts where 3D draws land on the screen by a part of a
   pixel. It tries to leave out the HUD, full-screen effects and off-screen pictures of other sizes. There are four shifts, taken in turn; which one a frame has is its
   *phase*. The layer writes it into a small shared file, the *phase ledger*. That entry is the frame's *label*.
 - The **compositor** ([`jitter_sr_hook.h`](compositor/jitter_sr_hook.h), inside DroidDeck) receives finished pictures. It has no depth
@@ -178,7 +178,7 @@ just waits. Some games turn their picture upside down at the end; then the shift
 
 ## How good it is
 
-The [bench](truth/README.md) renders scenes whose correct picture is known. At rest the accumulator restores what the single frame has lost:
+The [bench](temporal_bench/README.md) renders scenes whose correct picture is known. At rest the accumulator restores what the single frame has lost:
 
 ![Crops of a railing and of spruce needles at rest: the game's frame, spatial only, the accumulator and the true picture. The accumulator joins the bars and the needles that the spatial picture breaks.](figures/still.png)
 
@@ -223,7 +223,7 @@ A slow pan now has nearly all the detail of a picture at rest. The faster it goe
 
 About **1.2 ms** of GPU time a frame on the Thor at 615 MHz. Without the temporal part it is 0.34 ms. The first version of the accumulator took
 4.1 ms, at a higher clock. What made the difference on this GPU is in
-[Timing on the Thor](truth/README.md#timing-on-the-thor). In short: reads cost and arithmetic hardly does, so everything
+[Timing on the Thor](temporal_bench/README.md#timing-on-the-thor). In short: reads cost and arithmetic hardly does, so everything
 that can be decided for 2 × 2 source pixels at once is decided there.
 
 ## What it cannot do
@@ -248,7 +248,7 @@ that can be decided for 2 × 2 source pixels at once is decided there.
 | Trusting the ledger's label | No check which phase is shown | Samples were put in the wrong place whenever the picture lagged behind |
 | A vote that took any jump in motion for a slip | Few agreeing tiles were enough | Turning jets and layers of clouds looked like slips, and each gave a soft flash. The vote now expects a turn to go on, leaves out what moves like something without jitter, and asks for more where few tiles agree |
 
-The numbers and dates are in [the bench's record](truth/README.md#what-this-bench-decided-2026-12-21).
+The numbers and dates are in [the bench's record](temporal_bench/README.md#what-this-bench-decided-2026-12-21).
 
 ## Looking at it yourself
 
@@ -269,7 +269,7 @@ python3 figures/make.py                               # drawings and charts
 CHAIN=chain python3 figures/make.py pictures BENCH    # crops, maps and the animation
 ```
 
-`BENCH` is a folder with the made scenes in `seq/` and the replay program as `bin/chain`; [the bench](truth/README.md) says how to make both.
+`BENCH` is a folder with the made scenes in `seq/` and the replay program as `bin/chain`; [the bench](temporal_bench/README.md) says how to make both.
 The charts of the sample count read most of their constants from the shaders. Measured numbers stand at the top of [`make.py`](figures/make.py).
 
 ## Glossary

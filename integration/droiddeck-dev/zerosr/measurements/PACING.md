@@ -1,6 +1,6 @@
 # Matching delayed frames and measuring pacing
 
-For setup see [Frame pacing](droiddeck/README.md#frame-pacing).
+For setup see [Frame pacing](../app/README.md#frame-pacing).
 For route selection see [Skyrim gameplay](SKYRIM.md).
 
 ## Delayed frames

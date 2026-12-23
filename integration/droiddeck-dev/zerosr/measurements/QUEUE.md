@@ -181,7 +181,7 @@ worker counters and hashes. The `probe` build tested submission waits and
 fixed caps. The `adapt` build added feedback and compensation for small sleep
 errors. The `gate` build also accepts a pacing request after jitter auto-skip.
 All used a private SR socket and the worker instrumentation in
-[presentation.patch](presentation.patch). The private arm64 archive contains
+[presentation.patch](../suite/presentation.patch). The private arm64 archive contains
 the regular compositor without those two changes.
 
 Tests used the same outdoor save, Neuron+ mode 70, four workers, corner 1,

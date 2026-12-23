@@ -18,7 +18,7 @@ The 19 December additions include two local Thor runs. The fit stage ran in Gloo
 **One figure exists, and it is a best case: 2.463 ms median, 2.710 ms at the 90th percentile.**
 
 It was logged on 16 December from
-[neuron_fg_bench.cpp](thor-npu/ideas/jitter_trial/neuron_fg/neuron_fg_bench.cpp). What it covers:
+[neuron_fg_bench.cpp](zerosr/neuron_fg/neuron_fg_bench.cpp). What it covers:
 
 - the wall time of `zfn_generate` in the client, for one midpoint per pair
 - 1280 × 720, mode 70, four workers, corner 1, plain `zfn_open` (the worker keeps its VTCM allocation for
@@ -37,10 +37,10 @@ ZeroSR running beside it and a 1080p worker, so they are not the figure you aske
 
 | Record | What was timed | Figure |
 |---|---|---|
-| [HVX.md](thor-npu/ideas/jitter_trial/suite/HVX.md) | Mean time inside the generation service, paired 1080p worker, F1 replay at 60 Hz | 8.644 ms before, 8.364 ms after the motion changes |
-| [PAIR.md](thor-npu/ideas/jitter_trial/suite/PAIR.md) | Whole pair, SR and generation, per-pair lease, 720p in, 1080p out | 13.27 to 15.68 ms median, by source |
-| [THOR.md](thor-npu/zerofg/bench/resident/adaptive/joined/protect/worker/THOR.md), arm A | Generation within an isolated SR-plus-generation loop, 32 synthetic 720p inputs | 9.94 and 14.44 ms median in its two cases |
-| [PATHOGENIC.md](thor-npu/ideas/jitter_trial/suite/PATHOGENIC.md) | Neuron+ average during play | 6.07 ms standing still, 9.43 ms in motion |
+| [HVX.md](zerosr/measurements/HVX.md) | Mean time inside the generation service, paired 1080p worker, F1 replay at 60 Hz | 8.644 ms before, 8.364 ms after the motion changes |
+| [PAIR.md](zerosr/measurements/PAIR.md) | Whole pair, SR and generation, per-pair lease, 720p in, 1080p out | 13.27 to 15.68 ms median, by source |
+| [THOR.md](zerofg/bench/resident/adaptive/joined/protect/worker/THOR.md), arm A | Generation within an isolated SR-plus-generation loop, 32 synthetic 720p inputs | 9.94 and 14.44 ms median in its two cases |
+| [PATHOGENIC.md](zerosr/measurements/PATHOGENIC.md) | Neuron+ average during play | 6.07 ms standing still, 9.43 ms in motion |
 
 Your run and the 2.463 ms run made the same call with the same settings: plain `zfn_open`, 720p, mode 70,
 four workers, corner 1, one midpoint. They differ in content (96 pairs of game footage against a shifted
@@ -51,7 +51,7 @@ open with the per-pair cache policy (`ZFN_CACHE_PAIR`), which gives the VTCM bac
 ZeroSR can use it in between.
 
 **To split a pair's cost on your phone:** the source in this folder adds an optional timing read,
-`zfn_last_timing` ([timing.h](thor-npu/zerofg/bench/resident/present/link/timing.h)). After a successful
+`zfn_last_timing` ([timing.h](zerofg/bench/resident/present/link/timing.h)). After a successful
 `zfn_generate` it returns the round trip, the owner's time and six stage times measured on the DSP: input,
 preparation, search, planning, drawing and flush. The stage times exclude the VTCM acquisition and release.
 
@@ -73,7 +73,7 @@ not been run on SM8850.
 In Zero 04, **Frames → Other output sizes → Fit to NPU**
 pads or scales a copy for the worker and maps the result back. The NPU
 generates the frames. **Real frames only** is the default at unsupported
-sizes. The [continuous scaler](thor-npu/ideas/jitter_trial/suite/droiddeck/README.md#render-size-and-neuron-fitting)
+sizes. The [continuous scaler](zerosr/app/README.md#render-size-and-neuron-fitting)
 still uses the actual scene and target. See the [earlier fitting tests](#other-sizes).
 
 ## 3. Is there a power or clock request a host should make before timing the worker?
@@ -91,7 +91,7 @@ Neuron+ (HVX). At bind the worker calls `tf_power` with mode 1 and the corner fr
 records that state their settings used the same. If the request is refused, the bind fails and `zfn_open` does
 not return a session, so a session that opened had its request accepted by the DSP's power interface.
 
-The [ZeroSR HTP worker](thor-npu/ideas/jitter_trial/npu_sr/zsr_npud.cpp) requests performance
+The [ZeroSR HTP worker](zerosr/npu_sr/zsr_npud.cpp) requests performance
 mode with DCVS off, maximum core and bus voltage corners, sleep disabled,
 40 µs sleep latency and 100 µs RPC control latency. If the request is
 refused, the worker continues and prints
@@ -119,7 +119,7 @@ file (blob `a916200c`).
 - It has not been run on a phone. Whether the unordered clear ever shows in a picture on a real driver is
   not known. The validation layer reports the missing ordering, not a visible fault.
 
-The [current Android backport](thor-npu/ideas/jitter_trial/suite/droiddeck/gpu/README.md#engine-and-abi)
+The [current Android backport](zerosr/app/gpu/README.md#engine-and-abi)
 orders the clear **before** the search and preserves the scene-cut decision
 across generated phases. [ZeroFG PR 8](https://github.com/ZeroFGLabs/ZeroFG/pull/8)
 carries the upstream changes. Keep the patch above for the older
@@ -148,7 +148,7 @@ inspected is all: none of these files has run on a device, v81 or v73.**
 Two things the earlier text of this folder did not say:
 
 - **Build the owners with `build_workers.sh`, not with `bench/resident/build.sh`.** The older script leaves
-  out [owner_stack_init.cpp](../droiddeck/workers/owner_stack_init.cpp), which the app's owners link. It
+  out [owner_stack_init.cpp](../droiddeck-zero-02/workers/owner_stack_init.cpp), which the app's owners link. It
   raises the stack of the FastRPC thread on the DSP from the 16 KiB default to 128 KiB before the first
   call. Its comment gives the reason: at 720p and 1080p the deepest motion paths need more than 16 KiB once
   non-scrolling 3D motion comes in. That was written for v73. Whether v81 needs it has not been tested.
@@ -179,12 +179,12 @@ v81.** All of this is read in the code.
 - 96 calls and 90 reloads are 6 sequence starts. Your notes say a new window calls `zfn_reset`. Six windows
   of 16 pairs would give exactly that. Was that the layout of the Spider-Man 2 run?
 - Our 2.463 ms figure on the Thor came from the same plain open with continuous pairs
-  ([neuron_fg_bench.cpp](thor-npu/ideas/jitter_trial/neuron_fg/neuron_fg_bench.cpp)). By the code it
+  ([neuron_fg_bench.cpp](zerosr/neuron_fg/neuron_fg_bench.cpp)). By the code it
   reloaded on every timed pair too. Its counter line was not kept, so this is derived, not read from a log.
   The reloads therefore do not separate your run from ours.
 
 **The per-pair cache policy would not have avoided them.** `ZFN_CACHE_PAIR` comes with
-[neuron.patch](../droiddeck/neuron.patch). The `bench/` sources on `main`, from which your notes say
+[neuron.patch](../droiddeck-zero-02/neuron.patch). The `bench/` sources on `main`, from which your notes say
 `libzfn.so` was built, do not have it. With it the worker takes VTCM at the start of each call, asks for the same layout 3, refills both
 frames, and gives VTCM back at the end, so that ZeroSR can use VTCM between pairs. The counter stays
 calls − sequence starts, and each call pays one VTCM acquisition and one release on top.
@@ -281,7 +281,7 @@ Everything in this list is read from the source. None of it is measured on SM885
 ### Your testbed's timing print (commit `dfcf0ae1`, 19 December 01:58 UTC)
 
 Read, not run. The structure your testbed declares by hand matches
-[timing.h](thor-npu/zerofg/bench/resident/present/link/timing.h) in field order and size: two IDs, the
+[timing.h](zerofg/bench/resident/present/link/timing.h) in field order and size: two IDs, the
 round trip and the owner time in nanoseconds, six 32-bit tick counts in the order input, prepare, search,
 plan, draw, flush, then `cut`. `ZFN_OK` is 0, so the `== 0` test is right, and a call that has no sample is
 skipped as it should be.
@@ -327,8 +327,8 @@ describes how it is used.
 - The stage is written, on a branch on a development host, with padding, scaling and an automatic choice
   between them. It is off by default, and with it off other sizes pass real frames through as before. On
   19 December a local diagnostic build carried it on the Thor (below). *Since then it has come into this
-  repository:* [`neuron_fit.h`](thor-npu/ideas/jitter_trial/compositor/neuron_fit.h), with its
-  [settings and checks](thor-npu/ideas/jitter_trial/native_tests/README.md#neuron-sizes).
+  repository:* [`neuron_fit.h`](zerosr/compositor/neuron_fit.h), with its
+  [settings and checks](zerosr/tests/native/README.md#neuron-sizes).
 - The automatic choice is provisional. It is built from your table.
   - A frame that fits the 720 canvas and covers at least half of it is padded: 1280 × 640.
   - A smaller frame is scaled up on the 720 canvas: 640 × 480 at ×1.5.
@@ -395,7 +395,7 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
 - **Why it does not fit, read in the code.**
   - The upscaler in the device compositor has no motion search. Its temporal part is a change map over
     same-phase pairs of the jittered history, with one global camera gate, and its history taps are
-    offset only by the known jitter ([jitter_sr.frag](thor-npu/ideas/jitter_trial/compositor/jitter_sr.frag)).
+    offset only by the known jitter ([jitter_sr.frag](zerosr/compositor/jitter_sr.frag)).
     A displacement record has no search to replace there. The consumer in the desktop replay above is a
     different upscaler, one that searches.
   - With ZeroSR on, the compositor reconstructs first and Neuron+ generates from the two reconstructed
@@ -409,10 +409,10 @@ We are open to it, and the owner said to go ahead with a trial on the NPU.
     does is to skip its motion and camera passes on a pair the record marks as camera motion. The room
     for that on file is about 0.36 ms per real frame at most, and only on such pairs: 595 µs for the three shader
     passes under camera motion against 235 µs for the spatial control, 720p input on the Thor
-    ([resolve_tests](thor-npu/ideas/jitter_trial/resolve_tests/README.md)). That gap also holds the
+    ([resolve_tests](zerosr/tests/resolve/README.md)). That gap also holds the
     resolve's own extra work.
 - **What is built.** This was on a branch on a development host. *Since then the publisher has come into
-  this repository* ([`publish.h`](thor-npu/zerofg/bench/resident/adaptive/stack/publish.h)); see the
+  this repository* ([`publish.h`](zerofg/bench/resident/adaptive/stack/publish.h)); see the
   [shared motion bench](BUILDING.md#shared-motion-bench).
   - The 720 worker has one new call, `publish`, last in the interface, so the existing calls keep their
     numbers. A host arms a small shared slot with it. The worker then writes the pair's record into the
@@ -500,8 +500,8 @@ These answers cover the lab notes at `1b91da684` and the proposed upscaler API a
 
 ### 8. Jitter and the picture it belongs to
 
-Yes, your units, sign and RGSS4 order agree with our [ledger](thor-npu/ideas/jitter_trial/jitter_shm.h)
-and [layer](thor-npu/ideas/jitter_trial/jitter_trial_layer.c). The signed components run from −7 to +7
+Yes, your units, sign and RGSS4 order agree with our [ledger](zerosr/layer/jitter_shm.h)
+and [layer](zerosr/layer/jitter_trial_layer.c). The signed components run from −7 to +7
 in sixteenths of an input pixel, positive right and down in the framebuffer. RGSS4 cycles through
 `(-2,-6) (6,-2) (-6,2) (2,6)`. Adding the shift at the sample lookup is correct. Apply the viewport
 convention once. A second Y flip at the consumer would undo it.
@@ -520,9 +520,9 @@ Thor timing. The temporal comparison also needs the motion field and jitter from
 ### 10. The SM8850 phone test
 
 Both **Zero 02** attempts exited with code 1 before the app confirmed
-the 720p to 1080p residual layout. The [Zero 02 check](../droiddeck/compositor/zero_check.cpp)
+the 720p to 1080p residual layout. The [Zero 02 check](../droiddeck-zero-02/compositor/zero_check.cpp)
 tests fixed SR input before opening Neuron+, regardless of the saved profile.
-The [old message](../droiddeck/ui/Phone.kt) groups several failures together.
+The [old message](../droiddeck-zero-02/ui/Phone.kt) groups several failures together.
 The shell HVX results and permission denials do not explain the in-app failure.
 
 The [Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
@@ -530,7 +530,7 @@ reports the last recognized SR startup step. With no game open, run
 **Zero Lab → Checks → Test NPU SR + Neuron+**, then **Copy test report**.
 SM8850 confirmation is still pending.
 
-[Zero 04](thor-npu/ideas/jitter_trial/suite/droiddeck/phone/README.md#individual-checks)
+[Zero 04](zerosr/app/phone/README.md#individual-checks)
 adds separate checks for SR, 720p generation and 1080p generation.
 A completed step identifies progress. It cannot establish why the next step failed.
 

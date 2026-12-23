@@ -11,7 +11,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 src="$root/bench/resident"
 rpc="$root/rpc"
-stack="$root/integration/droiddeck/workers/owner_stack_init.cpp"
+stack="$root/integration/droiddeck/workers/owner_stack_init.cpp"   # its name in the snapshot; droiddeck-zero-02 today
 # One token from each recipe step: neuron.patch, engine-since-zero-02.patch and the copied files.
 if ! grep -q "latest_mode=70;" "$src/adaptive/modes.h" ||
    ! grep -q ZFN_CACHE_PAIR "$src/present/link/inline.h" || ! grep -q ZFN_PAIR_TIMING "$src/present/link/inline.cpp" ||

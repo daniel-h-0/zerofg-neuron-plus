@@ -280,3 +280,15 @@ For ×2 replace the 4 with 2. Add the phase to the first input index to get the 
 The [renderer](../../examples/footage.cpp) received only the endpoints via `generate 4 64` or `generate 2 64` for mode 64, with the last number changed for the controls. A second run with `score` reproduced the route errors. For the original six crops we searched 192 × 96 windows on a four-pixel grid inside a four-pixel margin for the largest decrease or increase in squared RGB error. The labels use absolute error. The viewer shows the chosen patch plus adjacent generated frames. At ×4 the three frames lie between the same endpoints. At ×2 they span three pairs.
 
 Open [index.html](index.html) with its adjacent images or run `python3 docs/progress/pack.py Neuron-Mode-64.html` for a single file. The [recording player](../../examples/gameplay.md#compare-modes-61-and-62) covers six gameplay recordings.
+
+## Modes that later ones contain
+
+Intermediate modes are folded into modes **69** and **70**; their records remain for regression analysis and reproducibility:
+
+| Modes | What they added | Archive |
+|---|---|---|
+| 67–68 | Wide camera turn/roll recovery and early exit for stalled fits | [Turns viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-68-gallery/Neuron-Turns-68.html) · [details](turns/README.md) |
+| 65–66 | Low-overlap/overlay checks and seam blending between dual grids | [Mode 66](seams/README.md) · [patch viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) · [mode 65](README.md#mode-65-on-openmw) |
+| 63–64 | Wide rolling-turn searches and fractional strip sampling | [Mode 64 study](mode-64-study.md) · [mode 63 study](mode-63-study.md) |
+| 50–62 | Camera rotation, scrolling, parallax, repeating textures, steep/diagonal turns, roll, and cut checks | [Algorithm](../algorithm.md#mode-guide) · [results](../../RESULTS.md) |
+| 39–49 | Stationary strokes, two-surface/cut separation, stripe disambiguation, overlay protection | [Midpoint viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [details](changes/README.md) |

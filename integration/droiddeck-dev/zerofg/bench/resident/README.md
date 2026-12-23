@@ -1,6 +1,6 @@
 # Resident interpolator replay notes
 
-[Prepare mode 70](../../../../README.md#applying-the-engine-patch) from
+[Prepare mode 70](../../../README.md#applying-the-engine-patch) from
 `108f5eb4` and the two patches. Follow source links in the repository
 checkout. In the prepared engine use paths relative to `bench/resident/`.
 Its pipeline, scroll detector and profiling script differ from those in
@@ -10,9 +10,9 @@ The historical replay commands assume the original Thor workbench,
 including its capture files, analysis scripts and
 `reports/zerofg-resident.md`. These inputs are outside the Android export.
 
-This is an experimental 720p or 1080p RGBA8 replay client for Hexagon v73 and Android Turnip. The GPU control uses ZeroFG. The other paths run an independent block matcher and synthesizer with four vector workers. No neural weights or LSFG sources are required. The portable part lives in [engine.h](../../../../../../bench/resident/engine.h). It expects opaque inputs. The [DSP pool](../../../../../../rpc/tf_pool.cpp) and [power management](../../../../../../rpc/tf_power.cpp) are in the prepared tree’s `rpc/` directory. Review those dependencies separately before proposing code upstream.
+This is an experimental 720p or 1080p RGBA8 replay client for Hexagon v73 and Android Turnip. The GPU control uses ZeroFG. The other paths run an independent block matcher and synthesizer with four vector workers. No neural weights or LSFG sources are required. The portable part lives in [engine.h](../../../../../bench/resident/engine.h). It expects opaque inputs. The [DSP pool](../../../../../rpc/tf_pool.cpp) and [power management](../../../../../rpc/tf_power.cpp) are in the prepared tree’s `rpc/` directory. Review those dependencies separately before proposing code upstream.
 
-The mode sections below stop at 63. DroidDeck Zero uses 70 by default. Later modes are in the [algorithm guide](../../../../../../docs/algorithm.md).
+The mode sections below stop at 63. DroidDeck Zero uses 70 by default. Later modes are in the [algorithm guide](../../../../../docs/algorithm.md).
 
 ## Adaptive motion experiments
 
@@ -37,7 +37,7 @@ The adaptive simulator uses frames 0 and 4 and compares both pyramid levels, bot
 
 ### Scrolling with multiple moving layers
 
-Mode 55 keeps the camera and integer scrolling (`adaptive/scroll.h`) tests from mode 54. Where those and the flat-layer checks find no model, [translation.h](../../../../../../bench/resident/adaptive/translation.h) checks the coarse motion peaks on textured strips. A different, denser sample must confirm a substantial improvement over stationary pixels and a small tail of large errors. A recurring pattern of stationary lines can veto a proposal. The check along rows applies to vertical motion and the check along columns applies to horizontal motion.
+Mode 55 keeps the camera and integer scrolling (`adaptive/scroll.h`) tests from mode 54. Where those and the flat-layer checks find no model, [translation.h](../../../../../bench/resident/adaptive/translation.h) checks the coarse motion peaks on textured strips. A different, denser sample must confirm a substantial improvement over stationary pixels and a small tail of large errors. A recurring pattern of stationary lines can veto a proposal. The check along rows applies to vertical motion and the check along columns applies to horizontal motion.
 
 An accepted shift competes in the existing local pipeline. It cannot select whole-frame projection or excuse a cut. When guidance is enabled, a half-speed candidate gets a spare vector lane for slower backgrounds. On tiles with two moving layers, if both explain a pixel exactly, prefer the local winner only when the verified shift also agrees. Otherwise keep the previous tie rule. This preserves the alternate when it is the only exact match.
 
@@ -68,14 +68,14 @@ experiment. There is no change to the default mode.
 When a weak initial fit leaves room for a steep turn, mode 61
 checks a wider range of vertical displacements. At 1080p the wider
 horizontal search uses both halves of the vector. A pair of patches
-beside the center can see past a fixed crosshair. The [solver](../../../../../../bench/resident/adaptive/orbit.h)
+beside the center can see past a fixed crosshair. The [solver](../../../../../bench/resident/adaptive/orbit.h)
 fits the two components of central travel and one shared curvature
 directly to the quarter-resolution luma grids. A different sample
-pattern must confirm continuity. The [projector](../../../../../../bench/resident/adaptive/project.h)
+pattern must confirm continuity. The [projector](../../../../../bench/resident/adaptive/project.h)
 shares angle coefficients across a tile group and samples the original
 images at each requested phase. It never needs an extra resampled frame.
 
-Build [oblique.cpp](../../../../../../bench/resident/adaptive/oblique.cpp) as C++17 with
+Build [oblique.cpp](../../../../../bench/resident/adaptive/oblique.cpp) as C++17 with
 `-O3 -ffp-contract=off -DRESIDENT_HEIGHT=720` or `1080` and run
 `--stress`. This compares modes 60 and 61 over 180 continuous pairs
 at each height, cycling through ×2, ×3 and ×4. The test renders its
@@ -110,21 +110,21 @@ The checks above give no device pacing result.
 ### Roll, layer boundaries and scene changes
 
 Mode 62 is an opt-in experiment. For a large turn, a level horizon
-is a poor assumption. The [camera retry](../../../../../../bench/resident/adaptive/bank.h) estimates
+is a poor assumption. The [camera retry](../../../../../bench/resident/adaptive/bank.h) estimates
 roll and the squared ratio of half the image width to focal length.
 It starts from the existing two luminance pyramids. It tests a small
 number of shifts on rings around the image center, refines a rotation
-using both endpoints and checks it on separate samples. The [warp](../../../../../../bench/resident/adaptive/project.h)
+using both endpoints and checks it on separate samples. The [warp](../../../../../bench/resident/adaptive/project.h)
 projects the requested time directly into the two sources. There is
 no extra image conversion. The earlier 2D scroll and independent
 layer paths still run first. A failed camera fit leaves local motion
 available. Fast turns with blur or large foregrounds can still break
 into blocks.
 
-For a two-layer tile, [alternate sampling](../../../../../../bench/resident/adaptive/warp.h) preserves
+For a two-layer tile, [alternate sampling](../../../../../bench/resident/adaptive/warp.h) preserves
 the displacement across an exact half step. Two independent nearest
 roundings can otherwise turn a one-pixel movement into two. A
-[border pass](../../../../../../bench/resident/adaptive/stagger.h) tests a different trajectory from the
+[border pass](../../../../../bench/resident/adaptive/stagger.h) tests a different trajectory from the
 adjacent tile within eight pixels of the join. The original task
 owns every output store. A neighbor never reads a generated pixel
 from another task. The windowed path finishes the next row of
@@ -142,7 +142,7 @@ million cycles to draw, down from 4.012 million. The Stars pair at
 two-run means with four workers and a sliding window. Host and DSP
 hashes agreed. The simulator cannot establish a speedup in play.
 
-The [scene check](../../../../../../bench/resident/adaptive/change.h) reconsiders weak motion using
+The [scene check](../../../../../bench/resident/adaptive/change.h) reconsiders weak motion using
 brightness differences at more than one scale. A flash can preserve
 the order of light and dark surfaces. A fixed menu can survive a cut
 that replaces all the scenery. In a host replay of all ordered splices
@@ -159,7 +159,7 @@ motion matches away from zero and agreement in both directions across
 at least two fifths of the sliding regions. Neither rule requires a
 history of generated pixels.
 
-The [spherical test](../../../../../../bench/resident/adaptive/oblique.cpp) renders each camera ray at
+The [spherical test](../../../../../bench/resident/adaptive/oblique.cpp) renders each camera ray at
 its own timestamp. Build with `g++ -std=c++17 -O3 -ffp-contract=off
 -DRESIDENT_HEIGHT=720 adaptive/oblique.cpp -o build/oblique720`
 and pass `--bank`. Repeat at 1080. The 72 pairs at each resolution
@@ -191,9 +191,9 @@ for this mode.
 
 ### Wide turns with a fixed display
 
-Mode 63 is opt-in. On a difficult turn the [spoke search](../../../../../../bench/resident/adaptive/meridian.h)
+Mode 63 is opt-in. On a difficult turn the [spoke search](../../../../../bench/resident/adaptive/meridian.h)
 looks for a consistent shift along and across twelve directions. The
-[center search](../../../../../../bench/resident/adaptive/compass.h) tries nine roll offsets on three
+[center search](../../../../../bench/resident/adaptive/compass.h) tries nine roll offsets on three
 rings. Each proposes a camera motion. The worker fits and checks it
 against the original luma pyramid. Repeated short translations with
 strong local matches can bypass these extra searches. An uncertain
@@ -247,7 +247,7 @@ Supply 33 consecutive tightly packed raw RGBA8 pictures per stream, 121,651,200 
 
 ## Android presenter callbacks
 
-The [portable kit experiment](../../../../../../bench/resident/present/kit.hpp) accepts the public per-frame generation, poll, release and shutdown callbacks. It borrows the host's Device B, converts packed 10-bit or copies 8-bit sources, and publishes sampled linear views from a bounded pool. Enable the build explicitly. A host change is required before using this adapter.
+The [portable kit experiment](../../../../../bench/resident/present/kit.hpp) accepts the public per-frame generation, poll, release and shutdown callbacks. It borrows the host's Device B, converts packed 10-bit or copies 8-bit sources, and publishes sampled linear views from a bounded pool. Enable the build explicitly. A host change is required before using this adapter.
 
 ## Direct Android output
 
@@ -305,7 +305,7 @@ On Hexagon, the 5×5 vote for each row runs across 40 halfword lanes. The vote k
 
 Mode 39 keeps the motion estimates from 38. It looks for an unchanged pixel beside a changing, high-contrast neighbor on four rows of a tile. When a moving trajectory would sample a stationary stroke in just one real frame, the other endpoint can still show the background. This applies to both grids. A single covered tap can contaminate a bilinear sample, so all taps on the other side must show change. The replacement keeps a quarter of the original disagreement when it enters the final guard. Tiles with an established second layer retain their own visibility test.
 
-The [implementation](../../../../../../bench/resident/adaptive/occlusion.h) uses the same real images as motion estimation. The repair is independent of training data and screen coordinates. It requires exact equality for the stationary pixel. Compression, opacity and animated text can all limit its reach. Compare with 38 on the same inputs and include moving textures that briefly appear stationary.
+The [implementation](../../../../../bench/resident/adaptive/occlusion.h) uses the same real images as motion estimation. The repair is independent of training data and screen coordinates. It requires exact equality for the stationary pixel. Compression, opacity and animated text can all limit its reach. Compare with 38 on the same inputs and include moving textures that briefly appear stationary.
 
 ### Slow motion and fractional color
 

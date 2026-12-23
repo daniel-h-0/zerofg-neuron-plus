@@ -161,11 +161,11 @@ would require explicit retirement of every reading submission.
 
 #### Replay measurements
 
-The [Turnip comparison](../suite/evidence/turnip/direct-cells.json) covers
+The [Turnip comparison](../../measurements/evidence/turnip/direct-cells.json) covers
 an earlier prototype on Thor (Adreno 740 and Hexagon v73), before asynchronous
 startup. Each performance run used 96 timed inputs and 1080p output. Separate
 window checks used 32 timed inputs. The first 32 sources match the
-[F1 window](../suite/evidence/turnip/f1-window.json) at both scales.
+[F1 window](../../measurements/evidence/turnip/f1-window.json) at both scales.
 The 1.2 and 1.6 runs used 128 source frames. The 1.7 runs repeated 32 frames.
 
 For standalone ZeroSR, the median time from queue submission through
@@ -258,7 +258,7 @@ second. Both must suppress the midpoint. The effects test in
 checks every folded byte after the first fence, then releases the resolve
 and checks the displayed source and correction across live changes.
 
-The [scheduling measurements](../suite/SCHEDULING.md) distinguish the
+The [scheduling measurements](../../measurements/SCHEDULING.md) distinguish the
 instrumented worker estimate from paced readback. Separate spatial
 sequence runs of the prototype matched both real and generated images
 across 12 pairs at each size. The tracked replay reports
@@ -431,7 +431,7 @@ The P2 tests use fake Vulkan and SurfaceControl calls. They check both Zero
 engines, failed submissions, queue cuts and a real frame sent separately
 from its extras. A group counts only when the compositor applies all its
 buffer transactions or every Vulkan present returns success or suboptimal.
-Run the [counter test](../suite/droiddeck/test/metrics_test.c) separately
+Run the [counter test](../../app/test/metrics_test.c) separately
 to check interval and reset behavior. Device performance and display timing
 require separate measurements.
 
