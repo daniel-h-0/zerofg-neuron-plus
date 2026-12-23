@@ -141,7 +141,9 @@ struct Project {
             return t*16*correction/(denominator>.25f?denominator:.25f);
         }
         float rate(float t)const{return multiply(t,k,theta2);}
-        Offset travel(int base,View::Model::Interval t)const{
+        // A displacement in sixteenths of a pixel, before rounding.
+        struct Flow {float u,v;};
+        Flow flow(View::Model::Interval t)const{
             float den=1-k*t.along;
             if(model.twist)den+=theta2*t.along*t.across;
             // With k <= 144, a visible ray keeps at least
@@ -150,15 +152,24 @@ struct Project {
             // At k <= 256 the corresponding bound is 1/20.
             float floor=model.twist?(model.rim?.05f:.0625f):.25f;
             float r=16*t.along/(den>floor?den:floor);
-            return {base,nearest(r*(u+t.across*du)),nearest(r*(v+t.across*dv))};
+            return {r*(u+t.across*du),r*(v+t.across*dv)};
         }
-        Offset tap(int base,float t)const{
+        Flow flow(float t)const{
             if(model.shape==View::Model::Panini || model.shape==View::Model::Equidistant){
                 float a,b;
                 model.at(x+t*u/W,y+t*v/W,a,b);
-                return {base,nearest(t*16*a),nearest(t*16*b)};
+                return {t*16*a,t*16*b};
             }
-            if(model.rotation.bend){
+            if(model.rotation.bend)return flow(model.rotation.at(t));
+            float r=rate(t);
+            return {r*(u+t*du),r*(v+t*dv)};
+        }
+        Offset travel(int base,View::Model::Interval t)const{
+            auto d=flow(t);
+            return {base,nearest(d.u),nearest(d.v)};
+        }
+        Offset tap(int base,float t)const{
+            if(model.rotation.bend && model.shape!=View::Model::Panini && model.shape!=View::Model::Equidistant){
                 auto p=travel(base,model.rotation.at(t));
                 // A guide can look behind the edge of a very wide lens.
                 // These displacements already miss the entire image.
@@ -170,8 +181,8 @@ struct Project {
                 }
                 return p;
             }
-            float r=rate(t);
-            return {base,nearest(r*(u+t*du)),nearest(r*(v+t*dv))};
+            auto d=flow(t);
+            return {base,nearest(d.u),nearest(d.v)};
         }
     };
 #ifdef __hexagon__
@@ -350,6 +361,62 @@ struct Project {
     static void quarters(const Job& j,int x,int row,int end,int slot,int t,const Quarters& a,const Quarters& b){
         resample(j,x,row,end,slot,t,QuarterRows(j.a,row,a),QuarterRows(j.b,row,b));
     }
+    // The same for a strip that crosses the edge of an image: N taps
+    // side by side, clamped rows and columns, and a mask of the lanes
+    // that are inside. A row is the lower one of one line and the
+    // upper one of the next, so read it only once.
+    template<int N>
+    struct Fringe {
+        const uint8_t* src;
+        const Offset* tap;
+        int last;
+        V fx,fy;
+        static V join(const V* v){
+            if constexpr(N==1)return v[0];
+            else if constexpr(N==2)return select<16>(v[0],v[1]);
+            else return select<16>(select<8>(v[0],v[1]),select<24>(v[2],v[3]));
+        }
+        Fringe(const uint8_t* image,const Offset* q,int bottom):src(image),tap(q),last(bottom){
+            V a[N],b[N];
+            for(int i=0;i<N;i++){a[i]=fraction(q[i].fx);b[i]=fraction(q[i].fy);}
+            fx=join(a);fy=join(b);
+        }
+        V line(int row)const{
+            V a[N],b[N];
+            for(int i=0;i<N;i++){
+                const int y=low(row+tap[i].y,last);
+                a[i]=strip(src,tap[i].x,y);
+                b[i]=tap[i].fx?strip(src,tap[i].x+1,y):a[i];
+            }
+            return weighted(join(a),join(b),fx);
+        }
+        V visible(int row)const{
+            V a[N];
+            for(int i=0;i<N;i++)a[i]=tap[i].visible(row,last);
+            return join(a);
+        }
+    };
+    template<int N>
+    static void fringe(const Job& j,int x,int row,int end,int slot,int t,const Offset* left,const Offset* right,
+                       int lane=0,bool check=true){
+        const int last=H-1-j.first_row;
+        Fringe<N> a(j.a,left,last),b(j.b,right,last);
+        V u=a.line(row),v=b.line(row);
+        for(int y=row;y<end;y++){
+            V m=a.line(y+1),n=b.line(y+1);
+            V p=weighted(u,m,a.fy),q=weighted(v,n,b.fy);
+            const int at=pitch*y+x*4;
+            V l=*reinterpret_cast<const V*>(j.a+at),r=*reinterpret_cast<const V*>(j.b+at);
+            V va=a.visible(y),vb=b.visible(y);
+            V value=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(va,vb),compose(check,l,r,p,q,t),
+                                  Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(va,Q6_V_vzero()),q,p));
+            auto dst=reinterpret_cast<V*>(j.output(slot)+at);
+            if(check)value=anchored(l,r,value);
+            if(lane)value=Q6_V_vmux_QVV(Q6_Q_vsetq_R(lane*4),*dst,value);
+            *dst=value;
+            u=m;v=n;
+        }
+    }
     // A fixed graphic can otherwise reappear far from its screen
     // position. Read each suspect tap at the same coordinates in the
     // other real image. Prefer the clean donor if it is visible. If
@@ -409,21 +476,11 @@ struct Project {
             interior(j,x,y,end,slot,t,a,b,lane,check);
             return;
         }
-#endif
+        fringe<1>(j,x,y,end,slot,t,&a,&b,lane,check);
+#else
         for(;y<end;y++){
             int at=pitch*y+x*4;
             auto out=j.output(slot)+at;
-#ifdef __hexagon__
-            V p=a.read(j.a,y,last),q=b.read(j.b,y,last);
-            V l=load(j.a+at),r=load(j.b+at);
-            V cur=compose(check,l,r,p,q,t);
-            V va=a.visible(y,last),vb=b.visible(y,last);
-            V value=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(va,vb),cur,Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(va,Q6_V_vzero()),q,p));
-            auto dst=reinterpret_cast<V*>(out);
-            if(check)value=anchored(l,r,value);
-            if(lane)value=Q6_V_vmux_QVV(Q6_Q_vsetq_R(lane*4),*dst,value);
-            *dst=value;
-#else
             for(int i=lane;i<lane+width;i++){
                 bool left=a.visible(y,last,i),right=b.visible(y,last,i);
                 int p[4],q[4],s=0;
@@ -468,8 +525,8 @@ struct Project {
                     }
                 }
             }
-#endif
         }
+#endif
     }
     // A verified scrolling proposal is an integer displacement.
     // On the quarter grid each endpoint is displaced by eighths of a
@@ -563,13 +620,17 @@ struct Project {
         float scale=1.f/(1.f-bend);
         for(float& c:m.p)c*=scale;
         View::Batch b{j,m};
+        Settled<8> track;
         for(int i=0;i<12;i++){
-            b.k=i<2?1:i<5?2:i;
+            // The rotation this starts from already fits. Tighten the
+            // weights at once.
+            b.k=i<2?i+1:i+1;
             int rc=run(View::Batch::adjust,&b,View::jobs);if(rc)return rc;
             View::Model d;
             if(!b.sum().solve(d,1.f,true))return 0;
             for(int k=0;k<8;k++)m.p[k]+=.8f*d.p[k];
             if(!m.legal(false,true))return 0;
+            if(i && track.add(m.p)){track.mean(m.p);break;}
         }
         for(auto& c:m.p)c=nearest(128*c)*(1.f/128);
         if(m.flat() || !m.legal(false,true))return 0;
@@ -660,6 +721,22 @@ struct Project {
     // ambiguous strip a near or exact hit enables per-pixel checks
     // only for the flagged inputs. The band bounds stay unchanged.
     bool has_mask()const{return overlay || (fg && fg->active);}
+    // The four samples of a strip lie between its first and last one,
+    // to a pixel or so. If no silhouette is in or next to any tile
+    // they can touch, no sample needs a look of its own. Most of the
+    // image is like this, and the looks cost as much as the pixels.
+    bool clear(int row,int end,const Quarters& l,const Quarters& r)const{
+        if(overlay)return false;
+        const int y=(row+end)/2;
+        auto far=[&](const Quarters& q){
+            const auto &a=q.tap[0],&b=q.tap[3];
+            const int x0=a.x+4,x1=b.x+28,y0=y+a.y,y1=y+b.y;
+            if(diff(x0,x1)>32 || diff(y0,y1)>32)return false;
+            return !(fg->near_pixel(x0,y0) || fg->near_pixel(x1,y1) ||
+                     fg->near_pixel(x0,y1) || fg->near_pixel(x1,y0));
+        };
+        return far(l) && far(r);
+    }
     int visible_pair(int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
         const int y=(row+end)/2;
         const int ya=end-row>4?row+1:y,yb=end-row>4?end-2:y;
@@ -667,7 +744,9 @@ struct Project {
             int x=v.x+ox+(v.fx>=8),z=y+v.y+(v.fy>=8);
             auto ov=overlay?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
             auto fm=fixed::Overlay::Empty;
-            if(fg && fg->active){
+            // The four places below lie within 8 pixels of this one.
+            static_assert(32/4>=8);
+            if(fg && fg->near_pixel(x,z)){
                 int dy=v.y+(v.fy>=8);
                 auto take=[&](int px,int py){
                     auto r=fg->region(px,py);
@@ -690,7 +769,7 @@ struct Project {
     }
     void four(const Job& window,const Job* source,int x,int y,int end,
               int slot,int part,const Quarters& left,const Quarters& right)const{
-        if(!has_mask())return quarter_strip(window,source,x,y,end,slot,part,left,right);
+        if(!has_mask() || clear(y,end,left,right))return quarter_strip(window,source,x,y,end,slot,part,left,right);
         // Replacing a projected source with an off-screen sentinel
         // invalidates the monotonic bound used by quarter_strip. Check
         // every pair independently if any of the four sources is hidden.
@@ -723,9 +802,11 @@ struct Project {
             return single(j,x,row,stop,slot,QuarterRows(j.a,row,a));
         if(right && a.outside(y,end,H-1))
             return single(j,x,row,stop,slot,QuarterRows(j.b,row,b));
-#endif
+        fringe<4>(j,x,row,stop,slot,part,a.tap,b.tap,0,j.mode>=60);
+#else
         for(int i=0;i<4;i++)
             write(j,x,y,end,slot,part,a.tap[i],b.tap[i],8*i,8);
+#endif
     }
     // In yaw the horizontal component depends only on x. Both
     // the vertical component and its derivative are linear in y.
@@ -780,6 +861,11 @@ struct Project {
         if(narrow && !risk && !other && a.interior(y,end,H-1) && b.interior(y,end,H-1) &&
            c.interior(y,end,H-1) && d.interior(y,end,H-1)){
             paired(j,x,y-j.first_row,end-j.first_row,slot,part,a,b,c,d);
+            return;
+        }
+        if(narrow && !risk && !other){
+            const Offset l[2]={a,c},r[2]={b,d};
+            fringe<2>(j,x,y-j.first_row,end-j.first_row,slot,part,l,r,0,j.mode>=60);
             return;
         }
 #endif
@@ -916,7 +1002,8 @@ struct Project {
         bool left=l.interior(y,end,H-1),right=r.interior(y,end,H-1);
         bool fast=(left && right) || (left && r.outside(y,end,H-1)) ||
                   (right && l.outside(y,end,H-1));
-        if(fast && has_mask()){
+        const bool look=has_mask() && !clear(y,end,l,r);
+        if(fast && look){
             for(int i=0;i<4;i++){
                 auto u=l.tap[i],v=r.tap[i];u.sharpen();v.sharpen();
                 if(visible_pair(y,end,8*i+4,u,v,window.mode>=65)){fast=false;break;}
@@ -971,6 +1058,13 @@ struct Project {
             }
         }
     }
+    void bow(float t,float x,float y,Offset& l,Offset& r)const{
+        float gain=8*t*(1-t),u,v;
+        acceleration->change.at(x,y,u,v);
+        int dx=nearest(u*gain),dy=nearest(v*gain);
+        l=Offset(0,16*l.x+l.fx+dx,16*l.y+l.fy+dy);
+        r=Offset(0,16*r.x+r.fx+dx,16*r.y+r.fy+dy);
+    }
     void strip_pair(const Job& window,const Job* source,int count,int x,int y,
                     int end,int height,bool narrow,bool full,bool quarter=false,
                     const Times* angles=nullptr) const{
@@ -988,16 +1082,8 @@ struct Project {
                 // Shift the sampling origin along a quadratic path.
                 // Endpoints stay put. Both taps move together, retaining
                 // the displacement used to test agreement and visibility.
-                float gain=8*t*(1-t);
-                auto shift=[&](const Step& s,Offset& l,Offset& r){
-                    float u,v;
-                    acceleration->change.at(s.x,s.y,u,v);
-                    int dx=nearest(u*gain),dy=nearest(v*gain);
-                    l=Offset(0,16*l.x+l.fx+dx,16*l.y+l.fy+dy);
-                    r=Offset(0,16*r.x+r.fx+dx,16*r.y+r.fy+dy);
-                };
-                shift(left,a,b);
-                if(narrow)shift(right,c,d);
+                bow(t,left.x,left.y,a,b);
+                if(narrow)bow(t,right.x,right.y,c,d);
             }
             if(quarter){
                 four(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
@@ -1009,6 +1095,116 @@ struct Project {
             }
             pair_lines(window,source,x,y,end,slot,part,narrow,a,b,c,d);
         }
+    }
+    // The displacement of a view is smooth. Narrow strips evaluated it
+    // at two points each, up to 16 times in a tile, and that arithmetic
+    // cost more than their pixels. Evaluate it once at the corners and
+    // edge centers of the tiles in a drawing task instead, and
+    // interpolate with the second differences of the same mesh.
+    struct Mesh {
+        using Flow=Step::Flow;
+        static constexpr int cols=group+1;
+        Flow node[3][cols][outputs][2];
+        int count;
+        void build(const Project& p,const Job& j,int outs,int i0,int row,const Times* times){
+            count=outs;
+            for(int r=0;r<3;r++)for(int c=0;c<cols;c++){
+                Step s{coord((i0+c)*32-W/2),coord(row*32+16*r-H/2),p.view.model};
+                for(int k=0;k<count;k++){
+                    float t=j.schedule.time(count,k);
+                    node[r][c][k][0]=times?s.flow(times[k].a):s.flow(-t);
+                    node[r][c][k][1]=times?s.flow(times[k].b):s.flow(1-t);
+                }
+            }
+        }
+        // One place across a tile: a parabola down the tile, in units of
+        // half its height from the center.
+        struct Line {
+            Flow mid[outputs][2],slope[outputs][2],bend[outputs][2];
+            Flow at(int k,int side,float t)const{
+                auto &m=mid[k][side],&s=slope[k][side],&b=bend[k][side];
+                return {m.u+t*(s.u+t*b.u),m.v+t*(s.v+t*b.v)};
+            }
+            Offset tap(int base,int k,int side,float t)const{
+                auto d=at(k,side,t);
+                return {base,nearest(d.u),nearest(d.v)};
+            }
+        };
+        // Beyond this second difference, in sixteenths, the edge of a
+        // very wide view is not a parabola any more.
+        static constexpr float limit=48;
+        bool line(int tile,float s,Line& out)const{
+            const float inner=.5f*s*(1-s);
+            float worst=0;
+            for(int k=0;k<count;k++)for(int side=0;side<2;side++){
+                Flow q[3];
+                for(int r=0;r<3;r++){
+                    auto n=[&](int c)->const Flow&{return node[r][c][k][side];};
+                    auto &a=n(tile),&b=n(tile+1);
+                    auto second=[&](int c){
+                        auto &l=n(c-1),&m=n(c),&z=n(c+1);
+                        return Flow{l.u-2*m.u+z.u,l.v-2*m.v+z.v};
+                    };
+                    Flow d=tile?second(tile):second(tile+1);
+                    if(tile && tile+2<cols){
+                        Flow e=second(tile+1);
+                        d={.5f*(d.u+e.u),.5f*(d.v+e.v)};
+                    }
+                    q[r]={a.u+s*(b.u-a.u)-inner*d.u,a.v+s*(b.v-a.v)-inner*d.v};
+                    worst=highest(worst,absf(d.u),absf(d.v));
+                }
+                out.mid[k][side]=q[1];
+                out.slope[k][side]={.5f*(q[2].u-q[0].u),.5f*(q[2].v-q[0].v)};
+                auto& b=out.bend[k][side]={.5f*(q[0].u+q[2].u)-q[1].u,.5f*(q[0].v+q[2].v)-q[1].v};
+                worst=highest(worst,2*absf(b.u),2*absf(b.v));
+            }
+            return worst<limit;
+        }
+        static float highest(float a,float b,float c){
+            if(b>a)a=b;
+            return c>a?c:a;
+        }
+    };
+    // Same strips as angled() and strip_pair(), from the mesh. False
+    // leaves the tile to them.
+    bool meshed(const Mesh& mesh,int tile,const Job& window,const Job* source,int count,
+                int x,int y,int end,Density grid,bool steep)const{
+        const bool narrow=grid.width<32;
+        Mesh::Line left,right,center;
+        if(!mesh.line(tile,narrow?.25f:.5f,left) || (narrow && !mesh.line(tile,.75f,right)))return false;
+        const bool angle=steep && grid.width==8;
+        if(angle && !mesh.line(tile,.5f,center))return false;
+        const auto& other=narrow?right:left;
+        for(int v=y;v<end;v+=grid.height){
+            const int stop=low(end,v+grid.height);
+            const float t=(v+stop-2*y-32)*(1.f/32);
+            for(int k=0;k<count;k++){
+                const int part=phase(window,count,k);
+                auto a=left.tap(x,k,0,t),b=left.tap(x,k,1,t);
+                auto c=narrow?other.tap(x,k,0,t):a,d=narrow?other.tap(x,k,1,t):b;
+                if(angle){
+                    auto slope=[&](int side){
+                        auto z=center.slope[k][side];
+                        return Slope{Slope::clamp(nearest(z.u)),Slope::clamp(nearest(z.v))};
+                    };
+                    slant(window,source,x,v,stop,k,part,a,b,c,d,slope(0),slope(1));
+                    continue;
+                }
+                if(acceleration){
+                    float cy=(v+stop-H)*(1.f/W);
+                    bow(window.schedule.time(count,k),coord(x+(narrow?8:16)-W/2),cy,a,b);
+                    if(narrow)bow(window.schedule.time(count,k),coord(x+24-W/2),cy,c,d);
+                    else{c=a;d=b;}
+                }
+                if(grid.width==8){
+                    four(window,source,x,v,stop,k,part,Quarters::from(a,c),Quarters::from(b,d));
+                    continue;
+                }
+                a.sharpen();b.sharpen();c.sharpen();d.sharpen();
+                pair_lines(window,source,x,v,stop,k,part,narrow,a,b,c,d);
+            }
+        }
+        return true;
     }
     // A strongly supported object can move differently from the view.
     // Refine its translation with one set of samples, then check it
@@ -1027,9 +1223,39 @@ struct Project {
                 support+=distance(j.s->coarse[k][l],m)<=8;
         if(support<3)return false;
         auto& a=j.s->g[j.src&1];auto& b=j.s->g[(j.src+1)&1];
+        // The object has to explain these 16 places a good deal better
+        // than the view does. Look at the view first: where it already
+        // fits, no motion can pass, and hardly any tile gets past this.
+        constexpr float factor=.66f;
+        const int left=x/4+1,top=y/4;
+        float corner[2][2][2];
+        for(int r=0;r<2;r++)for(int c=0;c<2;c++){
+            View::symmetric(view.model,coord((left+6*c)*4+2-W/2),coord((top+6*r)*4+2-H/2),
+                            corner[r][c][0],corner[r][c][1]);
+        }
+        float loss[4][4],total=0;
+        int seen=0;
+        for(int r=0;r<4;r++)for(int c=0;c<4;c++){
+            loss[r][c]=-1;
+            const int p=left+2*c,q=top+2*r;
+            if(q>=qh)continue;
+            const float s=c*(1.f/3),t=r*(1.f/3);
+            float d[2];
+            for(int k=0;k<2;k++){
+                float up=corner[0][0][k]+s*(corner[0][1][k]-corner[0][0][k]);
+                float down=corner[1][0][k]+s*(corner[1][1][k]-corner[1][0][k]);
+                d[k]=.125f*(up+t*(down-up));
+            }
+            if(!View::inside(p,q,d[0],d[1]))continue;
+            total+=loss[r][c]=View::cap(View::error(a,b,p,q,d[0],d[1]));
+            seen++;
+        }
+        const float room=factor*total-seen;
+        if(seen<6 || room<=0)return false;
         tx=m.x*.125f;ty=m.y*.125f;
         for(int k=0;k<4;k++){
-            float xx=48,xy=0,yy=48,ex=0,ey=0;
+            float xx=48,xy=0,yy=48,ex=0,ey=0,own=0;
+            int used=0;
             for(int l=1;l<7;l+=2)for(int h=0;h<8;h+=2){
                 float p=x/4+h+((k+l/2)&1),q=y/4+l-.5f*(k&1);
                 if(!View::inside(p,q,tx,ty))continue;
@@ -1039,25 +1265,28 @@ struct Project {
                 float w=1.f/(1.f+diff*diff*(k?1.f/225:1.f/900));
                 xx+=w*dx*dx;yy+=w*dy*dy;xy+=w*dx*dy;
                 ex+=w*dx*diff;ey+=w*dy*diff;
+                own+=View::cap(absf(diff));used++;
             }
+            // After one step the rest is fine adjustment. It does not
+            // halve the error of a motion that is simply wrong.
+            if(k && own*seen>used*(2*room+8))return false;
             float det=1.f/(xx*yy-xy*xy);
             float dx=(ex*yy-ey*xy)*det,dy=(ey*xx-ex*xy)*det;
             if(absf(dx)+absf(dy)>1.15f)return false;
             tx+=dx;ty+=dy;
         }
-        float total=0,local=0;
+        float local=0;
         int n=0,wins=0;
-        for(int p=x/4+1;p<x/4+8;p+=2)for(int q=y/4;q<low(qh,y/4+8);q+=2){
-            float dx,dy;
-            View::symmetric(view.model,coord(p*4+2-W/2),coord(q*4+2-H/2),dx,dy);
-            dx*=.125f;dy*=.125f;
-            if(!View::inside(p,q,tx,ty)||!View::inside(p,q,dx,dy))continue;
-            float z=View::cap(View::error(a,b,p,q,dx,dy)),w=View::cap(View::error(a,b,p,q,tx,ty));
+        total=0;
+        for(int r=0;r<4;r++)for(int c=0;c<4;c++){
+            const int p=left+2*c,q=top+2*r;
+            const float z=loss[r][c];
+            if(z<0 || !View::inside(p,q,tx,ty))continue;
+            float w=View::cap(View::error(a,b,p,q,tx,ty));
             local+=w;total+=z;
             wins+=w+1<z;n++;
         }
         tx*=8;ty*=8;
-        constexpr float factor=.66f;
         return n>=6 && wins*2>=n && local+n<factor*total;
     }
     // A translation uses one pair of taps throughout the tile.
@@ -1089,6 +1318,27 @@ struct Project {
                 times[slot]={turn.at(-t),turn.at(1-t)};
             }
         }
+        Density grids[group];
+        Mesh mesh;
+        bool share=false;
+        if(!plans && window.mode>=58){
+            const auto shape=view.model.shape;
+            const int height=low(32,H-row*32);
+            int points=0;
+            for(int i=0;i<group;i++){
+                auto& grid=grids[i];
+                grid=Density::choose(view.model,coord((i0+i)*32+16-W/2),coord(row*32+16-H/2));
+                if(fg && fg->active && (fg->tile_fg[row][i0+i] || fg->tile_halo[row][i0+i])){
+                    grid.width=8;grid.height=low(grid.height,8);
+                }
+                points+=(height+grid.height-1)/grid.height*(grid.width<32?2:1)+(steep && grid.width==8?2:0);
+            }
+            // A crease runs through the middle of a Depth view. The two
+            // one-axis views have a cheaper form of their own.
+            share=points>3*Mesh::cols && shape!=View::Model::Depth && shape!=View::Model::Pitch &&
+                  !(shape==View::Model::Perspective && !fg);
+            if(share)mesh.build(*this,window,count,i0,row,turn.bend?times:nullptr);
+        }
         for(int i=i0;i<i0+group;i++){
             int x=i*32,y=row*32;
             if(plans && !use(window,plans->p[row][i],x,y))continue;
@@ -1110,8 +1360,9 @@ struct Project {
                         continue;
                     }
                 }
-                auto grid=Density::choose(view.model,cx,cy);
-                if(fg_fine){grid.width=8;grid.height=low(grid.height,8);}
+                const auto grid=grids[i-i0];
+                if(share && !(grid.width==8 && view.model.shape==View::Model::Perspective) &&
+                   meshed(mesh,i-i0,window,source,count,x,y,end,grid,steep))continue;
                 if(steep && grid.width==8){
                     angled(window,source,count,x,y,end,cx,cy,grid.height,times);
                     continue;

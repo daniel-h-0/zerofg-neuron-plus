@@ -579,6 +579,7 @@ struct Turn : View {
         // about a fixed direction. Keep the general fit for large roll.
         model.oblique=beyond && absf(model.p[3])<.02f*W;
         Batch b{j,model};
+        Settled<8> track;
         for(int k=0;k<18;k++){
             b.k=k<5?1:k<9?2:k;
             if((rc=run(Batch::adjust,&b,jobs)))return rc;
@@ -591,6 +592,7 @@ struct Turn : View {
             for(int i=0;i<8;i++)model.p[i]+=gain*d.p[i]*(k>8?.80f:1.f);
             if(model.variation()>540 || absf(model.p[0])>(beyond?520:260) || absf(model.p[1])>(beyond?400:210))return 0;
             if(k>=10 && max<.16f)break;
+            if(k>=8 && track.add(model.p)){track.mean(model.p);break;}
         }
         if(model.variation()<=2.f || model.flat())return 0;
         for(auto& v:model.p)v=nearest(v*128.f)*(1.f/128);

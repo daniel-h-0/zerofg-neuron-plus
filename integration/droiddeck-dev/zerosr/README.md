@@ -38,6 +38,7 @@ Each part can fail without stopping the next:
 | [`suite/`](suite/README.md) | Programs that build, package and check the parts together, and the older standalone setup for a rooted device |
 | [`tests/`](tests/README.md) | Checks of single parts: layer, workers, shaders |
 | [`temporal_bench/`](temporal_bench/README.md) | Rendered scenes with a known true picture, to judge the accumulator |
+| [`cost_bench/`](cost_bench/README.md) | What each stage costs on the Thor, without a game |
 | [`measurements/`](measurements/README.md) | Dated results from the Thor and what they decided |
 | [`early/`](early/README.md) | The first experiments, kept for their results |
 
@@ -50,6 +51,7 @@ Each part can fail without stopping the next:
 | Look up a setting or a state file | [Settings and state files](SETTINGS.md) |
 | Find out why it isn't sharper than the spatial picture | [Why the temporal part is not running](SETTINGS.md#why-the-temporal-part-is-not-running) |
 | Change the accumulator | [Temporal bench](temporal_bench/README.md) |
+| See what a stage costs | [What each stage costs](measurements/COST.md) |
 | Change the layer, a worker or a shader | [Tests](tests/README.md) |
 | Build it | [App and overlay](app/README.md#private-build-inputs), [compositor](suite/README.md#review-files-and-build) |
 | Find missed frames | [NPU scheduling](measurements/SCHEDULING.md), [pacing](measurements/PACING.md), [queue depth](measurements/QUEUE.md) |
@@ -76,13 +78,14 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 
 | Release | DroidDeck | Temporal stage |
 |---|---|---|
-| [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08), the latest | `2943af0` | Accumulator, as described here |
+| [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09), the latest | `2943af0` | Accumulator, as described here. Neuron+ costs [half as much in fast turns](measurements/COST.md#fast-camera-turns) |
+| [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08) | `2943af0` | The same |
 | [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07) | `0525a46` | The same |
 | [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06) | `0525a46` | The same accumulator, before the jitter [reached more games](measurements/JITTER_REACH.md) |
 | [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05) | `0525a46` | Accumulator, first version: less detail in motion |
 | [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) | `8283f43` | Four-phase resolve, then a TSR pass |
 
-All are private pre-releases. The four-phase resolve is still in the code (`tsr=0`), the TSR pass is not.
+All are test pre-releases. The four-phase resolve is still in the code (`tsr=0`), the TSR pass is not.
 
 ## Names that differ from what they name
 
