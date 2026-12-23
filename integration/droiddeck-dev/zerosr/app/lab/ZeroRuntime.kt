@@ -1,9 +1,15 @@
 package com.droiddeck.launcher.ui
 
+import android.app.Activity
+import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.droiddeck.launcher.lab.LabOverlay
+import com.droiddeck.launcher.session.zero.ZeroLabStarts
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipFile
@@ -16,11 +22,38 @@ object ZeroRuntime {
     // One version code may serve multiple DD installations or worker builds.
     // The signed manifest binds the overlay to its exact native payload.
     private const val RUNTIME_ID = "@RUNTIME_ID@"
+    private const val QUIET_AFTER_MS = 2_000L
     private var lib: File? = null
     private var apk: File? = null
     private var loading = false
     private var loaded = false
+    private var watching = false
     @Volatile private var failure = "Restart DroidDeck to load the signed Zero runtime"
+
+    /** App.onCreate calls this in DroidDeck's processes, before any window opens. */
+    fun started(context: Context) {
+        attach(context)
+        runCatching { watchStarts(context.applicationContext as Application) }
+            .onFailure { Log.w("ZeroLab", "Background starts stay counted", it) }
+    }
+
+    private fun watchStarts(app: Application) {
+        if (watching || LabOverlay.active == null || Application.getProcessName() != app.packageName) return
+        watching = true
+        val starts = ZeroLabStarts(File(LabOverlay.root(app), "starts"))
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) = starts.window()
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
+        // The main thread gets here only after App.onCreate returned.
+        Handler(Looper.getMainLooper()).postDelayed(starts::quiet, QUIET_AFTER_MS)
+    }
 
     @Synchronized fun attach(context: Context) {
         if (loaded || lib != null || LabOverlay.active == null) return

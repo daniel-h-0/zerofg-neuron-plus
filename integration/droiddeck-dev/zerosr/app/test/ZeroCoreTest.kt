@@ -1592,6 +1592,51 @@ private fun probeTest() {
     println("PASS native check validation, malformed reports and redaction")
 }
 
+/** DroidDeck's own rule (LabOverlay.load and its Callbacks) around ours. */
+private fun labStartsTest() {
+    val folder = java.nio.file.Files.createTempDirectory("lab").toFile()
+    val file = java.io.File(folder, "starts")
+    var on = true
+    /** One process. False once DroidDeck has turned the Lab off. */
+    fun start(run: ZeroLabStarts.() -> Unit): Boolean {
+        val count = (if (file.isFile) file.readText().trim().toIntOrNull() ?: 0 else 0) + 1
+        if (count > 2) { file.delete(); on = false }
+        if (on) { file.writeText(count.toString()); ZeroLabStarts(file).run() }
+        return on
+    }
+    val healthy: ZeroLabStarts.() -> Unit = { window(); file.delete(); quiet(); window() }
+    val background: ZeroLabStarts.() -> Unit = { quiet() }
+    val crash: ZeroLabStarts.() -> Unit = { }                        // before the main thread is free
+    val windowCrash: ZeroLabStarts.() -> Unit = { window() }
+    val lateWindowCrash: ZeroLabStarts.() -> Unit = { quiet(); window() }
+    val lateHealthy: ZeroLabStarts.() -> Unit = { quiet(); window(); file.delete(); quiet(); window() }
+    fun again() { file.delete(); on = true }
+
+    repeat(50) { check(start(background)); check(!file.exists()) }
+    check(start(healthy) && !file.exists() && start(lateHealthy) && !file.exists())
+    // The Lab still goes off at the third start after two crashes, wherever they happened.
+    for (first in listOf(crash, windowCrash, lateWindowCrash)) for (second in listOf(crash, windowCrash, lateWindowCrash)) {
+        again()
+        check(start(first) && file.readText() == "1")
+        // Healthy starts without a window neither hide the crash nor add to it.
+        repeat(5) { check(start(background)); check(file.readText() == "1") }
+        check(start(second) && file.readText() == "2")
+        check(!start(background) && !file.exists())
+    }
+    // A window that stays open clears the count, as before.
+    again(); check(start(windowCrash) && start(lateHealthy) && !file.exists())
+    // A window first: the later check changes nothing.
+    again(); check(start { window(); quiet() } && file.readText() == "1")
+    // Leave anything DroidDeck did not write alone.
+    for (text in listOf("", "0", "3", "-1", "x", "1\n")) {
+        file.writeText(text); ZeroLabStarts(file).run { quiet(); window() }; check(file.readText() == text)
+    }
+    file.delete(); ZeroLabStarts(file).run { quiet(); window() }; check(!file.exists())
+    check(folder.listFiles()!!.isEmpty())
+    check(folder.delete())
+    println("PASS Lab starts without a window are not counted, crashes are")
+}
+
 /**
  * The copied report lists the settings of each 15 s sample the way it lists the saved ones.
  * The layer log switch is named only where it is on, and nothing else in the report changes.
@@ -1786,6 +1831,7 @@ private fun neuronFitTest() {
 }
 
 fun main() {
+    labStartsTest()
     neuronFitTest()
     mixedProfilesTest()
     comparisonLabelsTest()

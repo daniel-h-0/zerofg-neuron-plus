@@ -1,6 +1,6 @@
 # Zero Lab 02 for DroidDeck 0.8.0085
 
-Use this private overlay to keep your regular DroidDeck library, Steam
+Use this test overlay to keep your regular DroidDeck library, Steam
 sign-in and game settings. It runs inside DroidDeck and has the same
 access to data. Back up saves and use a trusted ZIP. For a phone without
 root, install the separate **DroidDeck Zero** app instead.
@@ -131,7 +131,11 @@ Close the game before changing Lab builds. Check **Updates → Lab builds**.
 - **DroidDeck did not start on it twice** — on the next launch DroidDeck
   turns the overlay off and keeps it in Updates. Stay on regular DroidDeck
   while investigating. Check that the installed runtime matches your ZIP
-  before using a kept entry.
+  before you choose **Use** on the kept entry.
+  Up to Zero 09 this also happened without a fault: Android can start
+  DroidDeck without a window, for example when you install other apps, and
+  DroidDeck counted that as a failed start. Later versions take such a start
+  back out of the count. Crashes still count.
 
 To disable a loaded overlay, choose **Updates → Lab builds → Turn off**.
 If the frontend cannot start, close every DroidDeck task and run
