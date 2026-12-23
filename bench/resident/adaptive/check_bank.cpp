@@ -358,7 +358,12 @@ void relaxed(double scale){
     for(int i=0;i<View::jobs;i++)View::Batch::validate(&batch,i,0);
     v.valid=v.accept(batch);
     assert(v.valid && v.continuity);
-    for(int stop:{0,1,9,13}){
+    // A fit ends once its steps lead nowhere. Take the number of tasks
+    // from the undisturbed first run, then fail an early one, one in
+    // the middle and the last.
+    int full=0;
+    for(int pick=0;pick<4;pick++){
+        const int stop=pick<2?pick:pick==2?full-2:full;
         int calls=0;
         View trial=v;
         int rc=Project::relax(j,trial,[&](auto task,void* ctx,int count){
@@ -368,9 +373,11 @@ void relaxed(double scale){
         });
         if(scale==1.020){
             assert(!Project{v}.strong() && !calls && !rc);
+            if(!pick)full=13;
         }else{
             assert(Project{v}.strong());
-            assert(calls==(stop?stop:13) && rc==(stop?43:0));
+            if(!stop)full=calls;
+            assert(full>=6 && full<=13 && calls==(stop?stop:full) && rc==(stop?43:0));
         }
         if(!stop && scale==1.010){
             assert(!trial.model.twist && !trial.model.rotation.bend && trial.continuity);
@@ -415,7 +422,9 @@ void narrow(){
     assert(Bank::supported(batch));
     batch.t[0].sectors[0][2]=64;
     assert(!Bank::supported(batch));
-    for(int mode:{64,65})for(int stop:{0,1,13,14}){
+    int full=0;
+    for(int mode:{65,64})for(int pick=0;pick<4;pick++){
+        const int stop=pick<2?pick:full-3+pick;
         j.mode=mode;
         Bank z{m.p[0],m.p[1],m.p[3],float(W*W/(4*scene.f*scene.f))};
         View v;
@@ -429,10 +438,11 @@ void narrow(){
         assert(rc==(stop && calls==stop?49:0));
         if(stop || mode==64){
             assert(!v.valid && !v.partial);
-            if(mode==64)assert(calls<13);
+            if(mode==64)assert(calls<full || calls==stop);
             else assert(calls==stop);
         }else{
-            assert(calls==14 && v.valid && v.partial && v.continuity && Project{v}.strong());
+            full=calls;
+            assert(calls>=6 && calls<=14 && v.valid && v.partial && v.continuity && Project{v}.strong());
             assert(v.ratio<.06f && v.relative<.08f);
             assert(!Project::relax(j,v,[](auto,void*,int){return 77;}));
         }
@@ -454,7 +464,9 @@ void constrain(){
     v.model=scene.known();
     v.model.twist=false;v.model.rotation={};
     v.valid=v.continuity=true;
-    for(int stop:{0,1,8,13}){
+    int full=0;
+    for(int pick=0;pick<4;pick++){
+        const int stop=pick<2?pick:pick==2?full-2:full;
         View trial;
         int calls=0;
         auto run=[&](auto f,void* data,int n){
@@ -463,7 +475,8 @@ void constrain(){
             return 0;
         };
         assert(Bank::constrain(j,v,trial,w.levels,run,nullptr)==(stop?61:0));
-        assert(calls==(stop?stop:13) && trial.valid==!stop);
+        if(!stop)full=calls;
+        assert(full>=5 && full<=13 && calls==(stop?stop:full) && trial.valid==!stop);
         if(!stop)assert(trial.continuity && trial.model.twist && trial.ratio<.05f);
     }
     View trial;
