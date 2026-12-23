@@ -17,7 +17,7 @@ install an older one over a newer one: remove DroidDeck Zero first, with its dat
    allows an update over an earlier Zero build. Stop on a signature conflict.
 2. With no game running, open **Zero Lab → Checks** from the app drawer.
    Confirm the version in the footer. Zero 06 shows
-   **DroidDeck Zero 06 · DD 0525a46 /** and ten digits, which the release page lists.
+   **DroidDeck Zero 06 · DD 0525a46 /** and ten letters and digits, which the release page lists.
    Zero 05 shows **0525a46 / d4d64b9df7**, Zero 04 **8283f43 / 0548cfd8c0**
    and Zero 03 **8283f43 / 1aa579ca31**.
 3. Run the [individual checks](#individual-checks) first (Zero 04 and newer).

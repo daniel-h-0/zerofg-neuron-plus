@@ -12,7 +12,9 @@ together, start at the [overview](README.md).
 | `auto-skip.state` | the compositor | the game layer | A game whose own TAA makes the jitter useless |
 | `layer.state`, `hold.live` | layer, compositor | the app | [Why the temporal part is not running](#why-the-temporal-part-is-not-running) |
 
-The app's exact files for each profile come from [`ZeroSettings.kt`](app/core/ZeroSettings.kt).
+**Defaults on this page are those of the layer and the compositor**, for a key that is missing. The app writes the keys it manages itself, so what you
+set there counts. With ZeroSR off in the app, for example, it writes `enable=0` and the layer's `mode=off`. Its exact files for each profile come from
+[`ZeroSettings.kt`](app/core/ZeroSettings.kt).
 
 ## Layer settings
 
@@ -27,7 +29,7 @@ at frame boundaries every 500 ms for live overrides.
 - `pattern=off|rgss4|grid2x2|diag2|halton8|fixed` (`JITTER_TRIAL_PATTERN`,
   default `rgss4`). Android exposes the first three. Offsets use sixteenths
   of a pixel. Each axis stays between −7/16 and +7/16.
-- `fixed_x` and `fixed_y` set the offset for `pattern=fixed`. The defaults
+- `fixed_x` and `fixed_y` (`JITTER_TRIAL_FIXED_X`, `JITTER_TRIAL_FIXED_Y`) set the offset for `pattern=fixed`. The defaults
   are 4 and −4. The layer clamps both integers to the same bounds.
 - `skip=swapchain,ldr,depthonly,fullscreen,small` (`JITTER_TRIAL_SKIP`, default `swapchain,ldr,fullscreen,small`)
 - `require_depth=1` (`JITTER_TRIAL_REQ_DEPTH`) requires a depth attachment.
@@ -37,7 +39,7 @@ at frame boundaries every 500 ms for live overrides.
   disable the corresponding check.
 - `skip_alpha_test=0|1` (`JITTER_TRIAL_SKIP_ALPHA_TEST`, default `0`) leaves alpha-tested
   pipelines unjittered. `auto_skip_upscale` (default `1`) turns jitter off under DroidDeck's
-  in-game upscaler. `auto_skip_scaled` (default `1`) limits `match_res=auto` to passes at the
+  in-game upscaler, which the layer knows by `DROIDDECK_UPSCALE` or `DROIDDECK_UPSCALE_MODE`. `auto_skip_scaled` (default `1`) limits `match_res=auto` to passes at the
   swapchain size, within 4 pixels.
 - `match_res=auto|any|WxH` (`JITTER_TRIAL_RES`, default `auto`)
 - `flip_y=auto|0|1` (`JITTER_TRIAL_FLIP_Y`, default `auto`, latched once per frame boundary)
@@ -47,21 +49,23 @@ at frame boundaries every 500 ms for live overrides.
 - `queue_feedback=1` enables Adaptive feedback only with `mode=spirv`, `pattern=rgss4`,
   `step_on=present`, `pace_fps=40`, `queue_us=25000` and no deferred receipt.
   The [Android profile](app/README.md#frame-pacing) has additional eligibility checks.
-- `queue_next=2` (optional, non-paired SPIR-V test profiles only, with a positive `pace_fps` and `queue_us`; Linux/Android):
+- `queue_next=2` (optional, SPIR-V without the paired NPU route, with a positive `pace_fps` and `queue_us`; Linux/Android).
+  The app sets it for Grid Lite with generated frames at a 60 fps cap:
   the previous present's receipt is awaited and the cap applied on entry to the next present instead of after the current one.
   With exactly `pace_fps=60` and `queue_us=25000`, each entry into this mode first spaces four publications 25 ms apart
   (40 fps) to drain a compositor backlog, then resumes 60 fps. A changed `queue_next`, `pace_fps`, `queue_us`, `mode`, `pattern` or `step_on` counts as a new entry. Rereading
   an unchanged file does not. Once 5 s have passed since the last drain, a new swapchain, or a gap of at least 33.3 ms
   after 120 stable periods, re-arms it. Only the literal value `2` is recognised. Any other value, or no key, keeps the
   post-present receipt and cap. The layer cannot detect a paired route, so leave this key out of paired configs.
-- `log_every=<sec>` (`JITTER_TRIAL_LOG_EVERY`, default `5`), `dump=<token>` (dumps one frame's passes/draws),
-  `JITTER_TRIAL_LOG` (log file, else stderr), `JITTER_TRIAL_PHASE_LOG` (optional per-frame phase ledger).
+- `log_every=<sec>` (`JITTER_TRIAL_LOG_EVERY`, default `5`), `dump=<token>` (dumps one frame's passes/draws; `JITTER_TRIAL_DUMP=1` does it at the start),
+  `JITTER_TRIAL_LOG` (log file, else stderr), `JITTER_TRIAL_PHASE_LOG` (optional per-frame phase ledger),
+  `JITTER_TRIAL_AUTOSKIP` (where `auto-skip.state` is; beside the ledger if not set).
 
 ## Compositor settings
 
-The compositor looks at `compositor.conf` four times a second and reads it again when it has changed. With
-Zero Lab in regular DroidDeck the file is in `files/jitter-trial/` of DroidDeck's own data, which needs root. The app writes it anew
-when a game starts and whenever a setting changes, so an edit by hand does not last. Keys for ZeroSR, with their defaults:
+The compositor looks at `compositor.conf` four times a second and reads it again when it has changed. The file is in
+the app's private data, which only root can read: `files/zero-lab-02/` with Zero Lab in regular DroidDeck, `files/jitter-trial/` in the
+DroidDeck Zero app. The app writes it anew when a game starts and whenever a setting changes, so an edit by hand does not last. Keys for ZeroSR, with their defaults:
 
 | Key | Meaning |
 |---|---|
@@ -69,13 +73,13 @@ when a game starts and whenever a setting changes, so an edit by hand does not l
 | `mode=0..3` (1) | 0 DroidDeck's own scaler, 1 ZeroSR, 2 split screen (left spatial only), 3 the sample count in colours |
 | `grid=lite\|full\|npu\|off` (lite) | The spatial network: on the GPU in two sizes, on the NPU, or none |
 | `grid_strength` (1.0) | How much of the network's correction is applied |
-| `npu_sync=0\|1` (0) | With `grid=npu`: 1 waits up to 12 ms for the correction, 0 uses it only if it is there |
+| `npu_sync=0\|1` (0) | With `grid=npu` and without Neuron+: 1 waits up to 12 ms for the correction, 0 uses it only if it is there. With Neuron+ the [NPU frame timing](app/README.md#npu-scheduling) decides |
 | `temporal=0\|1` (1) | 0 shows the spatial picture only |
 | `tsr=0\|1` (1) | 1 the accumulator, 0 the older four-phase resolve |
 | `sharp=0..1` (0.20) | Sharpening of the picture shown. The history is never sharpened |
 | `sign=1\|-1` (1), `phase_lag=0..3` (0) | Corrections to the labels, for diagnosis |
 | `shm`, `autoskip_file` | Where the phase ledger and the skip file are |
-| `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `cam_gate`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture. `temporal_detail` is on unless set to 0 |
+| `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `cam_gate`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture. `temporal_detail` is on if the key is missing or 1, and off for anything else |
 | `dump_dir`, `dump_frames`, `dump_burst` | [Recording a game](temporal_bench/README.md#recording-a-game) |
 
 Frame generation reads the same file:
@@ -83,17 +87,30 @@ Frame generation reads the same file:
 | Key | Meaning |
 |---|---|
 | `fg=ui\|off\|gpu\|neuron` (ui) | Who makes the frames between: as set in DroidDeck, nobody, ReallyZero, Neuron+ |
-| `fg_force_mult=0\|2\|3\|4` (0) | A fixed multiplier. 0 leaves it to DroidDeck |
+| `fg_force_mult=0\|2\|3\|4` (0) | A fixed multiplier. 0 leaves it to DroidDeck. Only with `fg=gpu` or `fg=neuron` |
 | `neuron_mode=52..70` (70), `neuron_corner=1..3` (1), `neuron_workers=1..4` (4) | [Mode](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/main/docs/algorithm.md#mode-guide), NPU power level and threads of Neuron+ |
 | `neuron_fit`, `neuron_fit_canvas`, `neuron_fit_route`, `neuron_fit_check`, `neuron_fit_time` | [Sizes other than 720p and 1080p](tests/native/README.md#neuron-sizes) |
 
 The timing keys `early_fold`, `same_source` and `async_source` belong to the paired NPU path.
 [NPU scheduling](measurements/SCHEDULING.md) explains them, and the comment at the top of
-[`jitter_sr_hook.h`](compositor/jitter_sr_hook.h) lists every key the compositor reads.
+[`jitter_sr_hook.h`](compositor/jitter_sr_hook.h) lists the keys of ZeroSR. Those of the frame generators are read in
+[`framegen_neuron.cpp`](compositor/framegen_neuron.cpp).
 
 ## Verifying the jitter
 
-These `compositor.conf` settings control when the compositor trusts the labels.
+The layer labels every frame with the shift it was drawn with. A label can be wrong: the game may smooth the shift away, turn the picture
+over, or show an older frame. So the compositor has a **probe**. It compares four frames of a still view, a *window*, and measures the
+*gain*: how much of the labelled shift is in the picture, 1 for all of it and 0 for none. These words are in the log:
+
+| Word | What the window showed | What follows |
+|---|---|---|
+| `PASS` | The picture moves as labelled | After 2, the probe stops |
+| `LOW` | It moves less than 0.35 of the shift, because the game's own TAA averages it away | After 15, `AUTO-SKIP`: the layer stops jittering this game |
+| `DEAD` | At rest, almost nothing moves with the label | After 4, no history until a later window passes |
+| `FLIP-Y` | It moves as labelled sideways and opposite up and down | After 4, the compositor turns the label over |
+| `PHASE` | It moves like the label of a neighbouring frame | The compositor shifts the labels to match |
+
+These `compositor.conf` settings control it. *Lock* means that the history may be used.
 
 - `auto_skip_taa=0|1` (default `1`): when the probe finds the game's own TAA damping the jitter (gain
   below `0.35`, fifteen windows at 50 or more draws), write `auto-skip.state` so the layer stops
@@ -111,7 +128,7 @@ These `compositor.conf` settings control when the compositor trusts the labels.
   (the behaviour before this key). `1` locks provisionally while each of the last 8 frames had at least
   50 jittered draws, as perspective play does, until the probe refutes it (DEAD: at rest, fewer than
   10 % of the textured pixels move with the labels and their median gain is below `0.10`, in four
-  windows the former probe left without a vote; or AUTO-SKIP); a PASS confirms it. Below 50 draws
+  windows that voted neither PASS nor LOW; or AUTO-SKIP); a PASS confirms it. Below 50 draws
   nothing locks until the probe passes windows at that level. After any PASS the lock needs, in each
   of the last 8 frames, at least half the fewest draws seen in the passing windows (between 2 and
   50), so a batched renderer locks, a game verified at 60 draws still locks at 40, and a one-draw
@@ -141,7 +158,7 @@ These `compositor.conf` settings control when the compositor trusts the labels.
   `phase_lag` turns the probe's search off; the accumulator's own check still runs. With
   GRID2X2 a vertical inversion equals a rotation by two, so only the four rotations are scored.
 
-  In the Thor Skyrim SE outdoor test (t76, 2026-12-20 UTC), the same game process
+  In a Skyrim SE outdoor test on the Thor (20 December 2026), the same game process
   at 1280×720 with TAA off and auto-skip on followed **2 → 0 → 2** as the layer
   changed from ordinary delivery (~40 fps) to 30 fps and back. Verification stayed
   enabled throughout. The two recalibrations passed on fresh windows after 600 and
@@ -168,7 +185,7 @@ These `compositor.conf` settings control when the compositor trusts the labels.
   game that turns from a still picture to an inverted one waits about 1000 frames for the flip.
   Status: host-tested in `suite/verify_test.cpp` on synthetic pictures (the other 31 arrangements
   of lag, exchange and signs never invert). On the Thor it flipped Gloomwood's label and then
-  passed (2026-12-19, log 13:45Z). Not yet shown there: that it leaves a correctly marked game alone.
+  passed (19 December 2026). Not yet shown there: that it leaves a correctly marked game alone.
 
 ## Why the temporal part is not running
 
@@ -209,7 +226,8 @@ directly without parsing log text.
 - `hold.live` (the compositor's private build, beside `sr.live`, same publishing and mode):
   `H1 <CLOCK_BOOTTIME ms> <hold> <verdict> <low> <process id>`. `hold` is the OR of the
   `JSR_HOLD_*` bits of the frames since the last 500 ms boundary (1 UNVERIFIED, 2 DRAWS, 4 DEAD,
-  8 SKIP, 16 NOPROBE, 32 SCREEN); `verdict` and `low` are the check's verdicts for the two draw
+  8 SKIP, 16 NOPROBE, 32 SCREEN), or 64 alone when the picture's tag matches no frame in the
+  ledger; `verdict` and `low` are the check's verdicts for the two draw
   classes (0 none, 1 PASS, 2 SKIP) and the process they belong to (0 when none is bound). It is
   written at each 500 ms boundary while frames arrive and, at most once in 100 ms, when a bit, a
   verdict or the process is new.

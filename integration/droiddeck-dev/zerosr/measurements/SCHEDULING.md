@@ -1,5 +1,7 @@
 # Paired NPU scheduling
 
+> Measured with the older four-phase resolve. Since 21 December 2026 the default is the [accumulator](../TEMPORAL.md). What this page says about history does not describe it. The scheduling itself is unchanged.
+
 With **NPU SR** and **Neuron+** selected, open **Frames → Processor
 options → NPU frame timing**. **Normal** uses a single Vulkan submission.
 **Early start** gives the upscaler a head start while retaining the

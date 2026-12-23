@@ -1,5 +1,7 @@
 # Live frame pacing on AYN Thor
 
+> Measured with the older four-phase resolve. Since 21 December 2026 the default is the [accumulator](../TEMPORAL.md). What this page says about history does not describe it.
+
 **17 December 2026 UTC · DroidDeck · DD-Turnip 1.7.0 on both sides · 120 Hz · 1280×720 → 1920×1080**
 
 The settings advice below is from that day. [SKYRIM.md](SKYRIM.md) has later runs.

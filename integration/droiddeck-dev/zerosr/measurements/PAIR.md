@@ -103,7 +103,7 @@ $source = "$t/source"
 # $run is the local directory printed by the runner
 & $python "$j/suite/metrics.py" $run
 & $python "$j/suite/midpoints.py" "$source/reference.rgba" "$run/1-1-70.rgba" "$run/3-2-70.rgba"
-& ./tools/thor-npu/keep-locked.ps1 -Now
+& ./tools/thor-npu/keep-locked.ps1 -Now   # the workspace's own: lets the Thor lock again
 ```
 
 Case keys give cache (1 direct DDR, 3 lease), scheduling (0 serial,

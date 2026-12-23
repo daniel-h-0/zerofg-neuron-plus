@@ -1,5 +1,7 @@
 # GPU queue depth and source pacing
 
+> Measured with the older four-phase resolve. Since 21 December 2026 the default is the [accumulator](../TEMPORAL.md). What this page says about history and locks does not describe it.
+
 **AYN Thor · 17 December 2026 UTC · Skyrim Special Edition · DD-Turnip 1.7.0 on both sides · 120 Hz**
 
 At 1280×720 → 1920×1080 ×2, the most reliable result with the original
