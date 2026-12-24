@@ -14,8 +14,8 @@ from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, PREVIOUS
 
 PACKAGE = "com.droiddeck.launcher.zero"
 # The side-by-side app, Lab input guard and exported frontend must agree.
-PHONE_RELEASE = 10
-PHONE_CODE = 31
+PHONE_RELEASE = 11
+PHONE_CODE = 32
 PHONE_LABEL = f"Zero {PHONE_RELEASE:02}"
 PHONE_VERSION = f"0.8.0085-zero.{PHONE_RELEASE}"
 PHONE_BADGE = f"package: name='{PACKAGE}' versionCode='{PHONE_CODE}' versionName='{PHONE_VERSION}'"
@@ -318,10 +318,37 @@ def patch_controls(edit):
     edit(JAVA+"session/SessionPrefs.kt", lambda s: once(s, profile,
          profile + "\n        com.droiddeck.launcher.session.zero.ZeroController.profileChanged(context)"))
     ready = "if (SessionState.phase != SessionPhase.READY) {\n            mainHandler.postDelayed(flushSteamGame,"
-    edit(JAVA+"session/SessionService.kt", lambda s: once(s, ready,
-        "if (SessionState.phase != SessionPhase.READY || com.droiddeck.launcher.session.zero.ZeroController.launchPending()) {"
-        "\n            mainHandler.postDelayed(flushSteamGame,"))
+    trim = "        PageCacheTrim.start(\n            localRoot = File(filesDir, \"linuxfs\"),\n"
 
+    def service(s):
+        s = once(s, ready,
+            "if (SessionState.phase != SessionPhase.READY || com.droiddeck.launcher.session.zero.ZeroController.launchPending()) {"
+            "\n            mainHandler.postDelayed(flushSteamGame,")
+        return once(s, trim, "        val bionicTools = File(filesDir, \"linuxfs/root/.local/share/Steam/compatibilitytools.d\")\n"
+            "        Thread({ com.droiddeck.launcher.session.zero.ZeroLaunchScript.repair(bionicTools) }, \"zero-launch-script\").start()\n" + trim)
+
+    edit(JAVA+"session/SessionService.kt", service)
+    edit(JAVA+"session/PageCacheTrim.kt", patch_trim)
+
+
+def patch_trim(s):
+    """List a library again without loading the game's cores. The first list of a session keeps its speed."""
+    s = once(s, "        @Synchronized fun needsScan(", "        @Synchronized fun has(root: File) = scans[root] != null\n\n"
+             "        @Synchronized fun needsScan(")
+    s = once(s, "val found = scan(root, collecting, if (card) watch.reset() else null)",
+             "val gentle = lists.has(root)\n"
+             "                            val found = if (gentle) scanGently(root, collecting)\n"
+             "                                else scan(root, collecting, if (card) watch.reset() else null)")
+    s = once(s, 'ms")\n                        }\n                    }.onFailure {\n                        watch.close()',
+             'ms" + if (gentle) ", resting in between" else "")\n                        }\n                    }.onFailure {\n                        watch.close()')
+    return once(s, "    private fun scan(root: File,", """    // Marked partial, so that no later session takes it over and nothing relies on a watch for it.
+    private fun scanGently(root: File, active: BooleanSupplier): Scan {
+        val files = com.droiddeck.launcher.session.zero.ZeroGentleWalk(active::getAsBoolean).list(root, MIN_FILE_BYTES)
+            ?: return scan(root, active, null)
+        return Scan(root, SystemClock.elapsedRealtime(), files, Coverage.PARTIAL)
+    }
+
+    private fun scan(root: File,""")
 
 def install_controls(dd, workers, *, lab=False, fingerprint=None, runtime_id=None,
                      revision=COMMIT, programs=None):
