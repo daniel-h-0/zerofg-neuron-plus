@@ -21,6 +21,7 @@ internal class ZeroGentleWalk(
     private val rest: (Long) -> Unit = { Thread.sleep(it / 1_000_000, (it % 1_000_000).toInt()) },
 ) {
     private var workSince = 0L
+    private var owed = 0L
 
     /** The paths of the files of [minimum] bytes or more. Stops early once [active] says no. */
     fun list(root: File, minimum: Long): List<ByteArray> {
@@ -31,6 +32,7 @@ internal class ZeroGentleWalk(
             return found
         }
         workSince = clock()
+        owed = 0
         Files.walkFileTree(start, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes) = next()
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
@@ -44,11 +46,17 @@ internal class ZeroGentleWalk(
     }
 
     private fun next(): FileVisitResult {
-        val worked = clock() - workSince
+        val now = clock()
+        val worked = now - workSince
         if (worked < WORK_NS) return FileVisitResult.CONTINUE
         if (!active()) return FileVisitResult.TERMINATE
-        rest((worked * RESTS).coerceAtMost(LONGEST_REST_NS))
+        workSince = now
+        owed += (worked * RESTS).coerceAtMost(LONGEST_REST_NS)
+        if (owed <= 0) return FileVisitResult.CONTINUE
+        rest(owed)
         workSince = clock()
+        // Android wakes a background thread up to 40 ms late. That counts as rest for the next stretch of work.
+        owed = (owed - (workSince - now)).coerceAtLeast(-LONGEST_REST_NS)
         return if (active()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
     }
 
