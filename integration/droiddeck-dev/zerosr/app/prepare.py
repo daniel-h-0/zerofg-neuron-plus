@@ -325,30 +325,36 @@ def patch_controls(edit):
             "if (SessionState.phase != SessionPhase.READY || com.droiddeck.launcher.session.zero.ZeroController.launchPending()) {"
             "\n            mainHandler.postDelayed(flushSteamGame,")
         return once(s, trim, "        val bionicTools = File(filesDir, \"linuxfs/root/.local/share/Steam/compatibilitytools.d\")\n"
-            "        Thread({ com.droiddeck.launcher.session.zero.ZeroLaunchScript.repair(bionicTools) }, \"zero-launch-script\").start()\n" + trim)
+            "        Thread({ com.droiddeck.launcher.session.zero.ZeroLaunchScript.repair(bionicTools) }, \"zero-launch-script\").start()\n" + trim.replace("start(\n", """start(
+            freeCores = com.droiddeck.launcher.session.zero.ZeroFreeCores(
+                games = { CpuCores.restrictionOrEmpty(SessionPrefs.gameCpus(applicationContext)) },
+                single = {
+                    val kept = GameEnvironmentStore.read(applicationContext).run { games.values + shared }
+                    kept.mapNotNull { it["DROIDDECK_GAME_CORES"] }
+                },
+                affinity = { ThreadSignals.getAffinity(0) },
+                bind = ThreadSignals::setAffinity,
+            ),
+"""))
 
     edit(JAVA+"session/SessionService.kt", service)
     edit(JAVA+"session/PageCacheTrim.kt", patch_trim)
 
 
 def patch_trim(s):
-    """List a library again without loading the game's cores. The first list of a session keeps its speed."""
-    s = once(s, "        @Synchronized fun needsScan(", "        @Synchronized fun has(root: File) = scans[root] != null\n\n"
-             "        @Synchronized fun needsScan(")
+    """List a library again on the cores games leave free. The first list of a session may use all of them."""
+    free = "com.droiddeck.launcher.session.zero.ZeroFreeCores"
+    s = once(s, "    fun start(localRoot: File, ", f"    fun start(freeCores: {free}, localRoot: File, ")
+    # Without a list that has files no trim can reach them, so that one must not take longer.
+    s = once(s, "        @Synchronized fun needsScan(", "        @Synchronized fun has(root: File) = "
+             "scans[root]?.files?.isNotEmpty() == true\n\n        @Synchronized fun needsScan(")
     s = once(s, "val found = scan(root, collecting, if (card) watch.reset() else null)",
-             "val gentle = lists.has(root)\n"
-             "                            val found = if (gentle) scanGently(root, collecting)\n"
-             "                                else scan(root, collecting, if (card) watch.reset() else null)")
-    s = once(s, 'ms")\n                        }\n                    }.onFailure {\n                        watch.close()',
-             'ms" + if (gentle) ", resting in between" else "")\n                        }\n                    }.onFailure {\n                        watch.close()')
-    return once(s, "    private fun scan(root: File,", """    // Marked partial, so that no later session takes it over and nothing relies on a watch for it.
-    private fun scanGently(root: File, active: BooleanSupplier): Scan {
-        val files = com.droiddeck.launcher.session.zero.ZeroGentleWalk(active::getAsBoolean).list(root, MIN_FILE_BYTES)
-            ?: return scan(root, active, null)
-        return Scan(root, SystemClock.elapsedRealtime(), files, Coverage.PARTIAL)
-    }
+             "val walk = { scan(root, collecting, if (card) watch.reset() else null) }\n"
+             "                            val again = lists.has(root)\n"
+             "                            val found = if (again) freeCores.run(walk) else walk()")
+    return once(s, 'ms")\n                        }\n                    }.onFailure {\n                        watch.close()',
+                'ms" + if (again) freeCores.note else "")\n                        }\n                    }.onFailure {\n                        watch.close()')
 
-    private fun scan(root: File,""")
 
 def install_controls(dd, workers, *, lab=False, fingerprint=None, runtime_id=None,
                      revision=COMMIT, programs=None):

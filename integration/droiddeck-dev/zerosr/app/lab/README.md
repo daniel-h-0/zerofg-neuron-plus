@@ -127,8 +127,10 @@ Both apply with every Zero stage off too, and need no setting.
 
 - **Listing the library again.** When memory gets short, DroidDeck lists the
   whole game library again, SD card included, at full speed on the game's cores.
-  The Lab lists it at about a tenth of the speed. The first list of a session
-  is not slowed.
+  The Lab does that on the cores your **Game cores** setting leaves free. If
+  games may use every core, it takes the small ones, where a device has cores
+  less than half as fast as its fastest. The first list of a session may use
+  every core. The log names the cores: `scan: 696 files, … ms, on cores 0,1,2`.
 - **Launch script.** For a game left running by its launcher, such as Skyrim
   through SKSE, DroidDeck-Bionic searched all processes every two seconds. At
   the start of a session the Lab replaces that one function in the tool's
