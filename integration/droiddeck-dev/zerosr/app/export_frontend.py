@@ -14,7 +14,8 @@ HERE = Path(__file__).resolve().parent
 KOTLIN = {
     "ui": ("ChecksPage", "Controls", "Panel", "ProfilesPage", "TuningPages"),
     "android": ("Checks", "Controller", "Device", "Readings", "Recorder", "Storage"),
-    "core": ("Focus", "LabStarts", "Launch", "Live", "Meter", "Presets", "Probe", "Profiles", "Settings", "Summary"),
+    "core": ("Focus", "GentleWalk", "LabStarts", "Launch", "LaunchScript", "Live", "Meter",
+             "Presets", "Probe", "Profiles", "Settings", "Summary"),
     "phone": ("Activity", "Platform"),
     "lab": ("Platform", "Runtime"),
     "test": ("ControlsTest", "CoreTest"),

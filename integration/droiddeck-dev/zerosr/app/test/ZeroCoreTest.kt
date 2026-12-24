@@ -1830,8 +1830,104 @@ private fun neuronFitTest() {
     println("PASS optional Neuron+ fit, strict geometry and independent backend routing cases=$cases")
 }
 
+/** DroidDeck-Bionic 19.6-r1's own function, with @ for the dollar sign. */
+private val searchingFunction = """programs_left() { # a program of this prefix is still running, apart from Wine's own services and this script's helpers
+  for p in /proc/[0-9]*; do
+    q=@{p#/proc/}
+    [ -O "@p" ] || continue
+    [ "@q" = "@@" ] || [ "@q" = "@{GT:-x}" ] && continue
+    c=; read -r c < "@p/comm" 2>/dev/null
+    case "@c" in
+      ""|wineserver|services.exe|winedevice.exe|plugplay.exe|explorer.exe|svchost.exe|rpcss.exe|conhost.exe|start.exe|\
+      winemenubuilder|wineboot.exe|tabtip.exe) continue ;;
+    esac
+    tr '\0' '\n' 2>/dev/null < "@p/environ" | grep -qx "WINEPREFIX=@COMPAT/pfx" && return 0
+  done
+  return 1
+}
+""".replace('@', '$')
+
+private fun launchScriptTest() {
+    val tools = java.nio.file.Files.createTempDirectory("tools").toFile()
+    fun script(tool: String) = java.io.File(tools, "$tool/bionic/launch.sh")
+    fun put(tool: String, text: String) = script(tool).apply { parentFile.mkdirs(); writeText(text, Charsets.ISO_8859_1) }
+    val before = "#!/system/bin/sh\n# caf\u00e9 \u00ff\n"
+    val after = "\nwhile programs_left; do sleep 2; done\n"
+    val known = before + searchingFunction + after
+
+    val fixed = checkNotNull(ZeroLaunchScript.fixed(known))
+    check(fixed.startsWith(before) && fixed.endsWith(after) && fixed.split("programs_left() {").size == 2)
+    check("LEFT=\"\$q \$BORN\"" in fixed && '@' !in fixed)
+    // Anything not known exactly is left alone, the result included.
+    for (other in listOf("", before + after, fixed, known + searchingFunction, known.replace("sleep 2", "sleep \$LEFT"),
+                         known.replace("\\0", "\\1"), known + "started() { :; }\n"))
+        check(ZeroLaunchScript.fixed(other) == null)
+
+    val first = put("DroidDeck-Bionic-19.6-r1", known)
+    val permissions = java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x")
+    java.nio.file.Files.setPosixFilePermissions(first.toPath(), permissions)
+    put("DroidDeck-Bionic-20.0-r1", before + after)
+    put("DroidDeck-Proton-11", known)
+    java.io.File(tools, "DroidDeck-Bionic-empty").mkdirs()
+    first.inputStream().use { running ->
+        check(ZeroLaunchScript.repair(tools) == 1)
+        // The shell of a running game reads on in the script it opened.
+        check(running.readBytes().toString(Charsets.ISO_8859_1) == known)
+    }
+    check(first.readText(Charsets.ISO_8859_1) == fixed)
+    check(java.nio.file.Files.getPosixFilePermissions(first.toPath()) == permissions)
+    check(script("DroidDeck-Bionic-20.0-r1").readText(Charsets.ISO_8859_1) == before + after)
+    check(script("DroidDeck-Proton-11").readText(Charsets.ISO_8859_1) == known)
+    check(ZeroLaunchScript.repair(tools) == 0 && ZeroLaunchScript.repair(java.io.File(tools, "none")) == 0)
+    check(tools.walk().none { it.name.endsWith(".zero") })
+    check(tools.deleteRecursively())
+    println("PASS the launch script remembers the game, and only a known script is changed")
+}
+
+private fun gentleWalkTest() {
+    val root = java.nio.file.Files.createTempDirectory("library").toFile()
+    val big = sortedSetOf<String>()
+    for (game in 1..20) for (n in 1..10) {
+        val file = java.io.File(root, "common/Game $game/d\u00e4ta/$n.pak").apply { parentFile.mkdirs() }
+        file.writeBytes(ByteArray(if (n % 5 == 0) 64 else 63))
+        if (n % 5 == 0) big += file.path
+    }
+    java.nio.file.Files.createSymbolicLink(java.io.File(root, "loop").toPath(), root.toPath())
+    var now = 0L
+    var worked = 0L
+    var rested = 0L
+    var longest = 0L
+    var step = 300_000L
+    // Each look at the clock stands for one entry's work.
+    val clock = { now += step; worked += step; now }
+    val rest = { ns: Long -> now += ns; rested += ns; longest = maxOf(longest, ns) }
+    fun paths(walk: ZeroGentleWalk, from: java.io.File = root) = walk.list(from, 64).map { it.toString(Charsets.UTF_8) }
+
+    check(paths(ZeroGentleWalk({ true }, clock, rest)).toSortedSet() == big)
+    check(worked.toDouble() / (worked + rested) in 0.08..0.14) { "share ${worked.toDouble() / (worked + rested)}" }
+    check(longest <= 30_000_000)
+    // A slow card is not rested nine times over.
+    step = 400_000_000; longest = 0
+    check(paths(ZeroGentleWalk({ true }, clock, rest)).size == big.size && longest == 100_000_000L)
+    // The end of a session ends the walk at the next rest.
+    step = 300_000; rested = 0
+    var asked = 0
+    check(paths(ZeroGentleWalk({ ++asked < 4 }, clock, rest)).size < big.size && asked == 4)
+    val link = java.io.File(root.path + "-link")
+    java.nio.file.Files.createSymbolicLink(link.toPath(), root.toPath())
+    check(paths(ZeroGentleWalk({ true }, clock, rest), link).size == big.size)
+    check(link.delete())
+    check(paths(ZeroGentleWalk({ true }, clock, rest), link).isEmpty())
+    check(paths(ZeroGentleWalk({ true })).size == big.size)
+    java.nio.file.Files.delete(java.io.File(root, "loop").toPath())
+    check(root.deleteRecursively())
+    println("PASS a library is listed again at about a tenth of the speed")
+}
+
 fun main() {
     labStartsTest()
+    launchScriptTest()
+    gentleWalkTest()
     neuronFitTest()
     mixedProfilesTest()
     comparisonLabelsTest()
