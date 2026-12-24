@@ -1,5 +1,5 @@
 {
-  "workspace_commit": "2e9eb182e7a2ea2d910f82a2a89af8de4ccdaf7f",
+  "workspace_commit": "204f2d510efd9b8ff875583be5a52a1e98137f46",
   "tree_last_change": "13be61a36e5cee66d585427ff5e5299b68d230c7 2026-12-21T02:34:42-05:00",
   "engine_last_change": "427a82555471b63020c2b2c050ed375079163992 2026-12-21T00:34:12-05:00",
   "engine_base_commit": "1eb4040b43118a7bfcc1c261d5da64081bed317f",
@@ -102,7 +102,7 @@
     "zerosr/app/core/ZeroGentleWalk.kt": "6266d8c5f23d52b7940c53596570ea9d5e5925a14d73c14c181a97b7369c14e9",
     "zerosr/app/core/ZeroLabStarts.kt": "c3acf25f6836e51d85006b87092efe4eea399d0cbfb37dc0b281dcde7039270b",
     "zerosr/app/core/ZeroLaunch.kt": "7e918ab49bf30f0673c95a16a911269e468e13ebade4a3dfa46d71911ad76e8b",
-    "zerosr/app/core/ZeroLaunchScript.kt": "df12a6b6526a0c4e7fac5c9446a37be8b70a18ed873e2b9c5a5997d4fea7713e",
+    "zerosr/app/core/ZeroLaunchScript.kt": "6f71b24ad7e125e47a3b9116deb6fcf66fd8dc979a5703cad43568fe1fa5e68c",
     "zerosr/app/core/ZeroLive.kt": "8c2515cdb6265e7ba0e1fe290c518666ff48ff7f8a47649c2a87c33b67004def",
     "zerosr/app/core/ZeroMeter.kt": "d640d3e8c406f63a1c35a86996a77aa44501953697b329606e13261c64ce0d81",
     "zerosr/app/core/ZeroPresets.kt": "174c7398dd318cefa8f62f6e721461865c3de7e7c07ea70b23d280e944c03fb5",
@@ -630,18 +630,10 @@
   ],
   "refreshed": {
     "date": "2026-12-23",
-    "from_workspace_commit": "fec854c8cf86fe1746a43bbe875bd596d0ede006",
-    "to_workspace_commit": "2e9eb182e7a2ea2d910f82a2a89af8de4ccdaf7f",
+    "from_workspace_commit": "2e9eb182e7a2ea2d910f82a2a89af8de4ccdaf7f",
+    "to_workspace_commit": "204f2d510efd9b8ff875583be5a52a1e98137f46",
     "files_changed": [
-      "zerosr/README.md",
-      "zerosr/app/README.md",
-      "zerosr/app/TESTING.md",
-      "zerosr/app/frontend/frontend.md",
-      "zerosr/app/lab/README.md",
-      "zerosr/app/phone/CHANGES.txt",
-      "zerosr/app/phone/README.md",
-      "zerosr/app/prepare.py",
-      "zerosr/suite/README.md"
+      "zerosr/app/core/ZeroLaunchScript.kt"
     ]
   },
   "motion_new_files": [
