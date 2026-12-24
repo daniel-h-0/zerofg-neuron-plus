@@ -1904,7 +1904,7 @@ private fun gentleWalkTest() {
     // Each look at the clock stands for one entry's work.
     val clock = { now += step; worked += step; now }
     val rest = { ns: Long -> now += ns; rested += ns; longest = maxOf(longest, ns) }
-    fun paths(walk: ZeroGentleWalk, from: java.io.File = root) = walk.list(from, 64).map { it.toString(Charsets.UTF_8) }
+    fun paths(walk: ZeroGentleWalk, from: java.io.File = root) = checkNotNull(walk.list(from, 64)).map { it.toString(Charsets.UTF_8) }
 
     check(paths(ZeroGentleWalk({ true }, clock, rest)).toSortedSet() == big)
     check(worked.toDouble() / (worked + rested) in 0.08..0.14) { "share ${worked.toDouble() / (worked + rested)}" }
@@ -1930,6 +1930,16 @@ private fun gentleWalkTest() {
     check(link.delete())
     check(paths(ZeroGentleWalk({ true }, clock, rest), link).isEmpty())
     check(paths(ZeroGentleWalk({ true })).size == big.size)
+    // Files are looked up from their open folder: the library can even move away during the walk.
+    val moved = java.io.File(root.path + "-moved")
+    var rests = 0
+    check(paths(ZeroGentleWalk({ true }, clock, { ns -> if (++rests == 1) check(root.renameTo(moved)); rest(ns) })).toSortedSet() == big)
+    check(rests > 1 && moved.renameTo(root))
+    // A folder that cannot be read costs only its own files.
+    val shut = java.io.File(root, "common/Game 7/d\u00e4ta")
+    check(shut.setReadable(false))
+    check(paths(ZeroGentleWalk({ true }, clock, rest)).size == big.size - (if (shut.canRead()) 0 else 2))
+    check(shut.setReadable(true))
     java.nio.file.Files.delete(java.io.File(root, "loop").toPath())
     check(root.deleteRecursively())
     println("PASS a library is listed again at about a tenth of the speed")
