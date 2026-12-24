@@ -1,5 +1,5 @@
 {
-  "workspace_commit": "5be6c9273ca83949f2e1b18762e9e20dcbb4808c",
+  "workspace_commit": "a70e545c61507b135e15985202dd074cad9fc588",
   "tree_last_change": "13be61a36e5cee66d585427ff5e5299b68d230c7 2026-12-21T02:34:42-05:00",
   "engine_last_change": "427a82555471b63020c2b2c050ed375079163992 2026-12-21T00:34:12-05:00",
   "engine_base_commit": "1eb4040b43118a7bfcc1c261d5da64081bed317f",
@@ -99,7 +99,7 @@
     "zerosr/app/android/ZeroStorage.kt": "4fd8af7c02d74b8fbc4fdce37bd4087522093c8d9e81e47a7e8285d063b7ea03",
     "zerosr/app/build.sh": "cbfd4a1b50d4cdca6522f39ebe9ddb1d46c5f333a6b7ef0e34b2e0c410fb530e",
     "zerosr/app/core/ZeroFocus.kt": "97f52efbe87d596bcb6dd6f6bad3984423d329b7f4338a8cc84a3f221710edf6",
-    "zerosr/app/core/ZeroGentleWalk.kt": "42111cddbc1559516c6f094896fb82f19692ee6884d6c10aab290847fb5cd521",
+    "zerosr/app/core/ZeroFreeCores.kt": "d583c948ab2b4d5a7a138b0f028628b6e6234f83ec8004ce8cc6fea178532b77",
     "zerosr/app/core/ZeroLabStarts.kt": "c3acf25f6836e51d85006b87092efe4eea399d0cbfb37dc0b281dcde7039270b",
     "zerosr/app/core/ZeroLaunch.kt": "7e918ab49bf30f0673c95a16a911269e468e13ebade4a3dfa46d71911ad76e8b",
     "zerosr/app/core/ZeroLaunchScript.kt": "6f71b24ad7e125e47a3b9116deb6fcf66fd8dc979a5703cad43568fe1fa5e68c",
@@ -110,7 +110,7 @@
     "zerosr/app/core/ZeroProfiles.kt": "d82f1dd457aa61db6bef9c03ffde2a6932ead02e4a39b0a72512ebf25b66c5da",
     "zerosr/app/core/ZeroSettings.kt": "c92113cb1b6064b0143fb8db02ead6f2e2cf4e78458fe1a5fdc9d3d34e9a1a53",
     "zerosr/app/core/ZeroSummary.kt": "6f807d6b1ff010f327e43fb7dd6a8442314c3fe694c83aea847f469176181384",
-    "zerosr/app/export_frontend.py": "a3ae78126e6ca2f6f91d6f1cfcee932bdbee1e9e32b5886426da915e92a453d2",
+    "zerosr/app/export_frontend.py": "627d6cb60a70d6701602e881619e841beb4fd70421c47cecd8e2d555eea22736",
     "zerosr/app/frontend/frontend.md": "94560bca37f8043907523c11257badbebd6ef02d865c7ad3e754b95dce4c68da",
     "zerosr/app/frontend/rebuild.py": "b1b4d42ba54afe4bea87d2771a59f6281dae78c0fa0bee67cbceeedc4a6b184b",
     "zerosr/app/frontend/rebuild.sh": "3a1dff5143f5b66696ae864b3fa33e2b82146becb64bdb6579d787832a974ed6",
@@ -137,7 +137,7 @@
     "zerosr/app/gpu/zerofg-1e4b887c-clean-sync.patch": "760d48eff71bfd5e684e95cb6b657bb6db831918c826b200f5ac5f0b2a6b4e26",
     "zerosr/app/gpu/zerofg.json": "b65d36419fd23ad1f0f793a806e78faada3f52e7b0b712c058fad9e7790aaa9e",
     "zerosr/app/lab/AndroidManifest.xml": "461727f001151c2900b9375522b89a94acb3b2413bc9448ab8757d607879efc8",
-    "zerosr/app/lab/README.md": "3e728d2c3d9b6f7468e780db82f50541e8b75c8a5dfbcd2c7285517d04055d1e",
+    "zerosr/app/lab/README.md": "7b1a2e51998f9c49ab63b4bddb42758bd72d0318abc627f4038435be2a94ddc6",
     "zerosr/app/lab/ZeroPlatform.kt": "fcdaf1294e59a131af5b4cef90a612dcd3524492ccdfd32b8fff3d6471878ca4",
     "zerosr/app/lab/ZeroRuntime.kt": "e9631780689f5eb660be8a1e77128c7d61af12d0fb06c3d0219644112dd8eb71",
     "zerosr/app/lab/build_lab.py": "efed1406fb0d4fa2d52b0764fcf9320ffb3ffd9a81c344255f8cb746ddeb99e8",
@@ -152,9 +152,9 @@
     "zerosr/app/phone/compile.sh": "3593cdfe1a4e3f615b879c873527a581e2e71d71b91d5895ad7d4243f0e9ab04",
     "zerosr/app/phone/components.py": "b596b79c4b1a7ce90613eab70158de5ca33eaed2f79a510e99bbae26c738c901",
     "zerosr/app/phone/test_phone.sh": "90239e261e1be48bdd11581c4db491e1add6398add692d4be15bc4bd8e7ce725",
-    "zerosr/app/prepare.py": "4d7f3266659312e5271b5ca865a66aef39329218b6a7ab05006b0f47ad577e17",
+    "zerosr/app/prepare.py": "74f960fdd9e39db22da7f93ef2fa3e2caa129a1be6de6cb0c27ea5c951ed71e2",
     "zerosr/app/test/ZeroControlsTest.kt": "ecdd3e686075853880fdcfe38c6371f997e5f405f311c0d3a45307c79edfc0bf",
-    "zerosr/app/test/ZeroCoreTest.kt": "fa137587f78a2710cd0a844f3af21e36b95cea6fbd642536e8f4181d1ec35aa9",
+    "zerosr/app/test/ZeroCoreTest.kt": "f49044607de491e2f9eebba24ab5c1963829d624e36222a8283055d2a0f5704d",
     "zerosr/app/test/metrics_test.c": "35cb6a3f75e22d3df38e5a1787b2daae53a6a172d2733240664207cbbcab92a7",
     "zerosr/app/zero_child.h": "068e684c2ae79281ebd7d9d9f08f20ea14b6d2fea8909113efaaf1aa2b39f3d5",
     "zerosr/app/zero_metrics.h": "18ae8c68e55e4aa86ca730e5989660bc64142f37fbf942a21920cc1e2de79cef",
@@ -629,11 +629,14 @@
     "LAB-ANSWERS.md"
   ],
   "refreshed": {
-    "date": "2026-12-23",
-    "from_workspace_commit": "204f2d510efd9b8ff875583be5a52a1e98137f46",
-    "to_workspace_commit": "5be6c9273ca83949f2e1b18762e9e20dcbb4808c",
+    "date": "2026-12-24",
+    "from_workspace_commit": "5be6c9273ca83949f2e1b18762e9e20dcbb4808c",
+    "to_workspace_commit": "a70e545c61507b135e15985202dd074cad9fc588",
     "files_changed": [
+      "zerosr/app/core/ZeroFreeCores.kt",
       "zerosr/app/core/ZeroGentleWalk.kt",
+      "zerosr/app/export_frontend.py",
+      "zerosr/app/lab/README.md",
       "zerosr/app/prepare.py",
       "zerosr/app/test/ZeroCoreTest.kt"
     ]
