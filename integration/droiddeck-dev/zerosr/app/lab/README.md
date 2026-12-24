@@ -121,6 +121,21 @@ DroidDeck build. Run `status` again.
 **Profiles → DroidDeck** restores your usual rendering settings. **Zero off**
 also suppresses generation. Both leave the overlay loaded.
 
+## Changes to DroidDeck's own background work
+
+Both apply with every Zero stage off too, and need no setting.
+
+- **Listing the library again.** When memory gets short, DroidDeck lists the
+  whole game library again, SD card included, at full speed on the game's cores.
+  The Lab lists it at about a tenth of the speed. The first list of a session
+  is not slowed.
+- **Launch script.** For a game left running by its launcher, such as Skyrim
+  through SKSE, DroidDeck-Bionic searched all processes every two seconds. At
+  the start of a session the Lab replaces that one function in the tool's
+  `launch.sh`, if it knows the version. A game that is already running keeps the
+  old script. The new function stays when the Lab is off. Installing
+  DroidDeck-Bionic again puts the original back.
+
 ## Recovery
 
 Close the game before changing Lab builds. Check **Updates → Lab builds**.
