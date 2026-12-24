@@ -1857,10 +1857,13 @@ private fun launchScriptTest() {
 
     val fixed = checkNotNull(ZeroLaunchScript.fixed(known))
     check(fixed.startsWith(before) && fixed.endsWith(after) && fixed.split("programs_left() {").size == 2)
-    check("LEFT=\"\$q \$BORN\"" in fixed && '@' !in fixed)
+    check("LEFT=\$ID" in fixed && '@' !in fixed)
+    // The Lab's own earlier function is replaced as well.
+    check(ZeroLaunchScript.fixed(before + ZeroLaunchScript.EARLIER + after) == fixed)
     // Anything not known exactly is left alone, the result included.
     for (other in listOf("", before + after, fixed, known + searchingFunction, known.replace("sleep 2", "sleep \$LEFT"),
-                         known.replace("\\0", "\\1"), known + "started() { :; }\n"))
+                         known.replace("\\0", "\\1"), known + "process_id() { :; }\n",
+                         known + ZeroLaunchScript.EARLIER, before + ZeroLaunchScript.EARLIER + after + "ID=1\n"))
         check(ZeroLaunchScript.fixed(other) == null)
 
     val first = put("DroidDeck-Bionic-19.6-r1", known)
