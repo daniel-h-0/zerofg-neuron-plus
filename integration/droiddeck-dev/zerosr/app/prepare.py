@@ -344,6 +344,7 @@ def patch_trim(s):
     return once(s, "    private fun scan(root: File,", """    // Marked partial, so that no later session takes it over and nothing relies on a watch for it.
     private fun scanGently(root: File, active: BooleanSupplier): Scan {
         val files = com.droiddeck.launcher.session.zero.ZeroGentleWalk(active::getAsBoolean).list(root, MIN_FILE_BYTES)
+            ?: return scan(root, active, null)
         return Scan(root, SystemClock.elapsedRealtime(), files, Coverage.PARTIAL)
     }
 
