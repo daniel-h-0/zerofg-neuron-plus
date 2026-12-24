@@ -1887,68 +1887,54 @@ private fun launchScriptTest() {
     println("PASS the launch script remembers the game, and only a known script is changed")
 }
 
-private fun gentleWalkTest() {
-    val root = java.nio.file.Files.createTempDirectory("library").toFile()
-    val big = sortedSetOf<String>()
-    for (game in 1..20) for (n in 1..10) {
-        val file = java.io.File(root, "common/Game $game/d\u00e4ta/$n.pak").apply { parentFile.mkdirs() }
-        file.writeBytes(ByteArray(if (n % 5 == 0) 64 else 63))
-        if (n % 5 == 0) big += file.path
-    }
-    java.nio.file.Files.createSymbolicLink(java.io.File(root, "loop").toPath(), root.toPath())
-    var now = 0L
-    var worked = 0L
-    var rested = 0L
-    var longest = 0L
-    var step = 300_000L
-    // Each look at the clock stands for one entry's work.
-    val clock = { now += step; worked += step; now }
-    val rest = { ns: Long -> now += ns; rested += ns; longest = maxOf(longest, ns) }
-    fun paths(walk: ZeroGentleWalk, from: java.io.File = root) = checkNotNull(walk.list(from, 64)).map { it.toString(Charsets.UTF_8) }
+private fun freeCoresTest() {
+    val every = (0..7).toSet()
+    val thor = every.associateWith { if (it < 3) 280 else if (it < 7) 855 else 1024 }
+    fun choose(games: String = "", capacity: Map<Int, Int> = thor, single: String = "", allowed: Set<Int> = every) =
+        ZeroFreeCores.choose(allowed, ZeroFreeCores.ranges(games), ZeroFreeCores.ranges(single), capacity)
 
-    check(paths(ZeroGentleWalk({ true }, clock, rest)).toSortedSet() == big)
-    check(worked.toDouble() / (worked + rested) in 0.08..0.14) { "share ${worked.toDouble() / (worked + rested)}" }
-    check(longest <= 30_000_000)
-    // Should Android wake a background thread late, the share stays the same, and no stretch of work gets long.
-    var stretch = 0L
-    var longestStretch = 0L
-    worked = 0; rested = 0
-    check(paths(ZeroGentleWalk({ true }, { stretch += step; longestStretch = maxOf(longestStretch, stretch); clock() },
-                               { ns -> stretch = 0; rest(ns + 40_000_000) })).size == big.size)
-    check(worked.toDouble() / (worked + rested) in 0.08..0.14) { "share ${worked.toDouble() / (worked + rested)}" }
-    check(longestStretch <= 12_000_000) { "stretch $longestStretch" }
-    // A slow card is not rested nine times over.
-    step = 400_000_000; longest = 0
-    check(paths(ZeroGentleWalk({ true }, clock, rest)).size == big.size && longest == 100_000_000L)
-    // The end of a session ends the walk at the next rest.
-    step = 300_000; rested = 0
-    var asked = 0
-    check(paths(ZeroGentleWalk({ ++asked < 4 }, clock, rest)).size < big.size && asked == 4)
-    val link = java.io.File(root.path + "-link")
-    java.nio.file.Files.createSymbolicLink(link.toPath(), root.toPath())
-    check(paths(ZeroGentleWalk({ true }, clock, rest), link).size == big.size)
-    check(link.delete())
-    check(paths(ZeroGentleWalk({ true }, clock, rest), link).isEmpty())
-    check(paths(ZeroGentleWalk({ true })).size == big.size)
-    // Files are looked up from their open folder: the library can even move away during the walk.
-    val moved = java.io.File(root.path + "-moved")
-    var rests = 0
-    check(paths(ZeroGentleWalk({ true }, clock, { ns -> if (++rests == 1) check(root.renameTo(moved)); rest(ns) })).toSortedSet() == big)
-    check(rests > 1 && moved.renameTo(root))
-    // A folder that cannot be read costs only its own files.
-    val shut = java.io.File(root, "common/Game 7/d\u00e4ta")
-    check(shut.setReadable(false))
-    check(paths(ZeroGentleWalk({ true }, clock, rest)).size == big.size - (if (shut.canRead()) 0 else 2))
-    check(shut.setReadable(true))
-    java.nio.file.Files.delete(java.io.File(root, "loop").toPath())
-    check(root.deleteRecursively())
-    println("PASS a library is listed again at about a tenth of the speed")
+    val small = setOf(0, 1, 2)
+    check(choose("3,4,5,6,7") == small && choose() == small)
+    check(choose("0,1,2") == setOf(3, 4, 5, 6) && choose("0,1,2,3,4,5,6") == setOf(7))
+    check(choose("7", allowed = small) == small && choose("0,1,2", allowed = small).isEmpty())
+    // Only cores less than half as fast as the fastest are small. A device without them, or that does not say, is left alone.
+    for (other in listOf(every.associateWith { 1024 }, every.associateWith { if (it < 4) 512 else 1024 }, emptyMap())) {
+        check(choose(capacity = other).isEmpty())
+        check(choose("4,5,6,7", other) == setOf(0, 1, 2, 3))
+    }
+    // A game with cores of its own keeps them.
+    check(choose(single = "0-4").isEmpty() && choose(single = "1") == setOf(0, 2) && choose("4-7", single = "0-2") == setOf(3))
+    check(ZeroFreeCores.ranges("0-2, 5") == setOf(0, 1, 2, 5) && ZeroFreeCores.ranges("0-2,x").isEmpty() && ZeroFreeCores.ranges("").isEmpty())
+
+    val cpus = java.nio.file.Files.createTempDirectory("cpus").toFile()
+    java.io.File(cpus, "cpufreq").mkdirs()
+    for ((core, speed) in thor) java.io.File(cpus, "cpu$core/cpu_capacity").apply { parentFile.mkdirs() }.writeText("$speed\n")
+    var now = byteArrayOf(-1, 0)
+    var refuse = false
+    var games = "3,4,5,6,7"
+    // As the kernel does, keep only cores that exist.
+    val bind = { mask: ByteArray -> if (refuse) 22 else { check(mask.size == 2); now = byteArrayOf(mask[0], 0); 0 } }
+    val free = ZeroFreeCores({ games }, { listOf("4-6") }, { now.copyOf() }, bind, cpus)
+    check(free.run { now[0].toInt() } == 7 && now[0].toInt() == -1 && free.note == ", on cores 0,1,2")
+    games = ""
+    check(free.run { now[0].toInt() } == 7 && now[0].toInt() == -1)
+    check(runCatching { free.run { error("gone") } }.exceptionOrNull()?.message == "gone" && now[0].toInt() == -1)
+    refuse = true
+    check(free.run { now[0].toInt() } == -1 && free.note.isEmpty())
+    refuse = false
+    check(java.io.File(cpus, "cpu5/cpu_capacity").delete())
+    check(free.run { now[0].toInt() } == -1 && free.note.isEmpty())
+    val broken = ZeroFreeCores({ error("settings") }, { emptyList() }, { now }, bind, cpus)
+    check(broken.run { now[0].toInt() } == -1)
+    check(ZeroFreeCores({ "3" }, { emptyList() }, { null }, bind, cpus).run { true })
+    check(cpus.deleteRecursively())
+    println("PASS a library is listed again on the cores games leave free")
 }
 
 fun main() {
     labStartsTest()
     launchScriptTest()
-    gentleWalkTest()
+    freeCoresTest()
     neuronFitTest()
     mixedProfilesTest()
     comparisonLabelsTest()
