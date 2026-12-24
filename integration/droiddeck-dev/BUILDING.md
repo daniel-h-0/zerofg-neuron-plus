@@ -1,6 +1,6 @@
-# Building DroidDeck Zero 10
+# Building DroidDeck Zero 11
 
-This source builds for DroidDeck `2943af0`, with the ZeroSR accumulator, as does the [Zero 10 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is for `8283f43` and has the TSR. To build that one, use tag `dd-zero-04` and its copy of this guide.
+This source builds for DroidDeck `2943af0`, with the ZeroSR accumulator, as does the [Zero 11 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is for `8283f43` and has the TSR. To build that one, use tag `dd-zero-04` and its copy of this guide.
 
 Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone containing commit `108f5eb4`. The Android integration pins mode 70. For the standalone engine through mode 71, use the [separate build guide](../../BUILD.md).
 

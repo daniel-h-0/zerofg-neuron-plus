@@ -78,7 +78,8 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 
 | Release | DroidDeck | Temporal stage |
 |---|---|---|
-| [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10), the latest | `2943af0` | Accumulator, as described here. The Lab no longer turns itself off |
+| [Zero 11](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11), the latest | `2943af0` | Accumulator, as described here. DroidDeck's [own background work](app/lab/README.md#changes-to-droiddecks-own-background-work) takes less of the game's cores |
+| [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10) | `2943af0` | The same image and speed. The Lab no longer turns itself off |
 | [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09) | `2943af0` | The same. Neuron+ costs [half as much in fast turns](measurements/COST.md#fast-camera-turns) |
 | [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08) | `2943af0` | The same |
 | [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07) | `0525a46` | The same |

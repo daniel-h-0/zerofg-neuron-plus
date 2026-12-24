@@ -1,12 +1,13 @@
 # DroidDeck Zero for Android
 
-Use the [Zero 10 test pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10)
-for the latest signed arm64 APK (`DroidDeck-Zero-10-arm64.apk`), matching source ZIP,
-and optional rooted overlay (`Zero-Lab-02-2943af0.zip`). In the separate app it is the same as [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09); only the overlay
-has a fix. Neuron+ in both costs [half as much
+Use the [Zero 11 test pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11)
+for the latest signed arm64 APK (`DroidDeck-Zero-11-arm64.apk`), matching source ZIP,
+and optional rooted overlay (`Zero-Lab-02-2943af0.zip`). In both, DroidDeck's own
+[background work](../lab/README.md#changes-to-droiddecks-own-background-work) takes less of the game's cores than in [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10), which in the separate app
+is the same as [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09). Neuron+ in these three costs [half as much
 in fast camera turns](../../measurements/COST.md#fast-camera-turns) as the one in [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08), which is [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07)
-on a newer DroidDeck. All four [jitter many more games](../../measurements/JITTER_REACH.md) than
-[Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06). These five have a
+on a newer DroidDeck. All five [jitter many more games](../../measurements/JITTER_REACH.md) than
+[Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06). These six have a
 [jitter-aware accumulator](../../TEMPORAL.md) that keeps more detail in motion than the first one
 in [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04)
 and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03), with the older temporal stages, remain available for
@@ -20,9 +21,9 @@ install an older one over a newer one: remove DroidDeck Zero first, with its dat
    library and data, separate from regular DroidDeck. A matching signature
    allows an update over an earlier Zero build. Stop on a signature conflict.
 2. With no game running, open **Zero Lab → Checks** from the app drawer.
-   Confirm the version in the footer. Zero 10 shows
-   **DroidDeck Zero 10 · DD 2943af0 /** and ten letters and digits, which the release page lists.
-   Zero 09 shows **2943af0 / fff0b2f751**, Zero 08 **2943af0 / 36c007f7c8**, Zero 07 **0525a46 / 1c9469f982**, Zero 06 **0525a46 / 1678e78a69**, Zero 05 **0525a46 / d4d64b9df7**, Zero 04 **8283f43 / 0548cfd8c0**
+   Confirm the version in the footer. Zero 11 shows
+   **DroidDeck Zero 11 · DD 2943af0 /** and ten letters and digits, which the release page lists.
+   Zero 10 shows **2943af0 / dc3e386afc**, Zero 09 **2943af0 / fff0b2f751**, Zero 08 **2943af0 / 36c007f7c8**, Zero 07 **0525a46 / 1c9469f982**, Zero 06 **0525a46 / 1678e78a69**, Zero 05 **0525a46 / d4d64b9df7**, Zero 04 **8283f43 / 0548cfd8c0**
    and Zero 03 **8283f43 / 1aa579ca31**.
 3. Run the [individual checks](#individual-checks) first (Zero 04 and newer).
    They show approximate elapsed time including setup and
@@ -81,6 +82,7 @@ Results last until cleared or the app restarts.
   Zero 08 (version code 29) moves to DroidDeck `2943af0`.
   Zero 09 (version code 30) makes Neuron+ fit in a frame when the camera turns fast.
   Zero 10 (version code 31) changes nothing in this app. Its overlay no longer turns itself off.
+  Zero 11 (version code 32) lists the library more gently during play and stops DroidDeck's launch script from searching all processes every two seconds.
   Profiles you saved keep their values.
   Use each APK with its own frontend export. For an older build, see the
   [Zero 02 archive](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02).
