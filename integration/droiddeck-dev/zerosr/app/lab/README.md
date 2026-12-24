@@ -150,9 +150,18 @@ All three apply with every Zero stage off too, and need no setting.
 
 Close the game before changing Lab builds. Check **Updates → Lab builds**.
 
-- **Paused after Android re-optimized DroidDeck** — choose **Restart on it**.
-  Pair wireless debugging in **Setup** if prompted. Confirm **In use**
-  after the restart. Repeating the installer only verifies a matching slot.
+- **Zero suddenly has no effect, although Updates shows the Lab in use** — up
+  to Zero 12 this happened after the device had been idle on its charger for a
+  while. Android then compiled DroidDeck again, in a way that loads DroidDeck's
+  own classes before the Lab's: no ZeroSR, no Neuron+, none of the changes
+  above, and no message. Restarting does not help. Close DroidDeck and run the
+  install command again without `--previous-bundle`. Later installers compile
+  DroidDeck with Android's `speed` setting, which Android leaves alone. That
+  takes about 125 MB. For an older ZIP, close DroidDeck and run
+  `adb -s SERIAL shell cmd package compile -m speed -f com.droiddeck.launcher`.
+- **Paused after Android re-optimized DroidDeck** — the same cause, on a device
+  where DroidDeck notices it. Run the install command again as above. **Restart
+  on it** works too, but only until Android compiles DroidDeck the next time.
 - **DroidDeck did not start on it twice** — on the next launch DroidDeck
   turns the overlay off and keeps it in Updates. Stay on regular DroidDeck
   while investigating. Check that the installed runtime matches your ZIP
