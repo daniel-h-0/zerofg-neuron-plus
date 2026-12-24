@@ -1906,6 +1906,14 @@ private fun gentleWalkTest() {
     check(paths(ZeroGentleWalk({ true }, clock, rest)).toSortedSet() == big)
     check(worked.toDouble() / (worked + rested) in 0.08..0.14) { "share ${worked.toDouble() / (worked + rested)}" }
     check(longest <= 30_000_000)
+    // Android wakes a background thread late. The share stays the same, and no stretch of work gets long.
+    var stretch = 0L
+    var longestStretch = 0L
+    worked = 0; rested = 0
+    check(paths(ZeroGentleWalk({ true }, { stretch += step; longestStretch = maxOf(longestStretch, stretch); clock() },
+                               { ns -> stretch = 0; rest(ns + 40_000_000) })).size == big.size)
+    check(worked.toDouble() / (worked + rested) in 0.08..0.14) { "share ${worked.toDouble() / (worked + rested)}" }
+    check(longestStretch <= 12_000_000) { "stretch $longestStretch" }
     // A slow card is not rested nine times over.
     step = 400_000_000; longest = 0
     check(paths(ZeroGentleWalk({ true }, clock, rest)).size == big.size && longest == 100_000_000L)
