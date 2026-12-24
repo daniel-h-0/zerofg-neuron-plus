@@ -26,18 +26,18 @@ Keep it outside the repository. It will contain private runtime files.
 
 ## Standalone app
 
-Use the **signed Zero 10 APK paired with this export**. The `apk` digest
+Use the **signed Zero 11 APK paired with this export**. The `apk` digest
 in `frontend.json` must match. An export from current source is for DroidDeck `2943af0`.
 For an earlier release, use the frontend or the exporter in its own source ZIP.
 
 ```sh
-APK=/path/to/DroidDeck-Zero-10-arm64.apk OUT="$HOME/zero-10-work" bash rebuild.sh
+APK=/path/to/DroidDeck-Zero-11-arm64.apk OUT="$HOME/zero-11-work" bash rebuild.sh
 ```
 
 The script checks the input digest, signer, package, revision and add-on
 pack pins. It reuses the APK's runtime and compares the resulting native
 libraries and assets, excluding the generated ART profiles. The output is
-`$HOME/zero-10-work/dd/app/build/outputs/apk/release/app-release-unsigned.apk`.
+`$HOME/zero-11-work/dd/app/build/outputs/apk/release/app-release-unsigned.apk`.
 Sign a separate copy for installation. Android requires the existing signer
 for an in-place update.
 
