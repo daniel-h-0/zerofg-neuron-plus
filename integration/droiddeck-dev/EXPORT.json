@@ -1,5 +1,5 @@
 {
-  "workspace_commit": "f2b2c4c30540b6d1d4c62afc4ee2ea5a39292d62",
+  "workspace_commit": "cbc8600d69c16257b27b324faa0a29be6f5592f3",
   "tree_last_change": "13be61a36e5cee66d585427ff5e5299b68d230c7 2026-12-21T02:34:42-05:00",
   "engine_last_change": "427a82555471b63020c2b2c050ed375079163992 2026-12-21T00:34:12-05:00",
   "engine_base_commit": "1eb4040b43118a7bfcc1c261d5da64081bed317f",
@@ -110,7 +110,8 @@
     "zerosr/app/core/ZeroProfiles.kt": "d82f1dd457aa61db6bef9c03ffde2a6932ead02e4a39b0a72512ebf25b66c5da",
     "zerosr/app/core/ZeroSettings.kt": "c92113cb1b6064b0143fb8db02ead6f2e2cf4e78458fe1a5fdc9d3d34e9a1a53",
     "zerosr/app/core/ZeroSummary.kt": "6f807d6b1ff010f327e43fb7dd6a8442314c3fe694c83aea847f469176181384",
-    "zerosr/app/export_frontend.py": "627d6cb60a70d6701602e881619e841beb4fd70421c47cecd8e2d555eea22736",
+    "zerosr/app/core/ZeroWineGuard.kt": "cc0aeae8aad53e5fa6320cfa5dbf9447dd9e00d6c8c294900cde8e286ceeeb4c",
+    "zerosr/app/export_frontend.py": "ea2be9fe18fa6acd09b971940660880ba76bdb0ce8f20f913480708fe2f4996d",
     "zerosr/app/frontend/frontend.md": "01a3d24d59f5bbd04607da73da5d1b06370ae00c94823a7b0a8425fe404e45f1",
     "zerosr/app/frontend/rebuild.py": "b1b4d42ba54afe4bea87d2771a59f6281dae78c0fa0bee67cbceeedc4a6b184b",
     "zerosr/app/frontend/rebuild.sh": "3a1dff5143f5b66696ae864b3fa33e2b82146becb64bdb6579d787832a974ed6",
@@ -137,7 +138,7 @@
     "zerosr/app/gpu/zerofg-1e4b887c-clean-sync.patch": "760d48eff71bfd5e684e95cb6b657bb6db831918c826b200f5ac5f0b2a6b4e26",
     "zerosr/app/gpu/zerofg.json": "b65d36419fd23ad1f0f793a806e78faada3f52e7b0b712c058fad9e7790aaa9e",
     "zerosr/app/lab/AndroidManifest.xml": "461727f001151c2900b9375522b89a94acb3b2413bc9448ab8757d607879efc8",
-    "zerosr/app/lab/README.md": "bde4d04ed320fb1fd72eaad202629e6f8d712855d8775c8f6e13401f95e15456",
+    "zerosr/app/lab/README.md": "144f41f3542eec9c101198e99d22b98084d129f54a898f08213bddfea805c2fe",
     "zerosr/app/lab/ZeroPlatform.kt": "fcdaf1294e59a131af5b4cef90a612dcd3524492ccdfd32b8fff3d6471878ca4",
     "zerosr/app/lab/ZeroRuntime.kt": "e9631780689f5eb660be8a1e77128c7d61af12d0fb06c3d0219644112dd8eb71",
     "zerosr/app/lab/build_lab.py": "efed1406fb0d4fa2d52b0764fcf9320ffb3ffd9a81c344255f8cb746ddeb99e8",
@@ -152,9 +153,9 @@
     "zerosr/app/phone/compile.sh": "3593cdfe1a4e3f615b879c873527a581e2e71d71b91d5895ad7d4243f0e9ab04",
     "zerosr/app/phone/components.py": "b596b79c4b1a7ce90613eab70158de5ca33eaed2f79a510e99bbae26c738c901",
     "zerosr/app/phone/test_phone.sh": "90239e261e1be48bdd11581c4db491e1add6398add692d4be15bc4bd8e7ce725",
-    "zerosr/app/prepare.py": "8cc63f2b75077893c220a92a96f0f076a9a440b49ba10b3a306551e5ed012c77",
+    "zerosr/app/prepare.py": "087e6a88ba85054a833549dcebd9265e4c44e8ef61a6b02d1a36df4ea4b9e3b1",
     "zerosr/app/test/ZeroControlsTest.kt": "ecdd3e686075853880fdcfe38c6371f997e5f405f311c0d3a45307c79edfc0bf",
-    "zerosr/app/test/ZeroCoreTest.kt": "f49044607de491e2f9eebba24ab5c1963829d624e36222a8283055d2a0f5704d",
+    "zerosr/app/test/ZeroCoreTest.kt": "8aec8efbd51f5bfbd3aa6ce1dc787460d294454abc8d036f1dd98cb11f9d28c1",
     "zerosr/app/test/metrics_test.c": "35cb6a3f75e22d3df38e5a1787b2daae53a6a172d2733240664207cbbcab92a7",
     "zerosr/app/zero_child.h": "068e684c2ae79281ebd7d9d9f08f20ea14b6d2fea8909113efaaf1aa2b39f3d5",
     "zerosr/app/zero_metrics.h": "18ae8c68e55e4aa86ca730e5989660bc64142f37fbf942a21920cc1e2de79cef",
@@ -630,18 +631,14 @@
   ],
   "refreshed": {
     "date": "2026-12-24",
-    "from_workspace_commit": "a70e545c61507b135e15985202dd074cad9fc588",
-    "to_workspace_commit": "f2b2c4c30540b6d1d4c62afc4ee2ea5a39292d62",
+    "from_workspace_commit": "f2b2c4c30540b6d1d4c62afc4ee2ea5a39292d62",
+    "to_workspace_commit": "cbc8600d69c16257b27b324faa0a29be6f5592f3",
     "files_changed": [
-      "zerosr/README.md",
-      "zerosr/app/README.md",
-      "zerosr/app/TESTING.md",
-      "zerosr/app/frontend/frontend.md",
+      "zerosr/app/core/ZeroWineGuard.kt",
+      "zerosr/app/export_frontend.py",
       "zerosr/app/lab/README.md",
-      "zerosr/app/phone/CHANGES.txt",
-      "zerosr/app/phone/README.md",
       "zerosr/app/prepare.py",
-      "zerosr/suite/README.md"
+      "zerosr/app/test/ZeroCoreTest.kt"
     ]
   },
   "motion_new_files": [
