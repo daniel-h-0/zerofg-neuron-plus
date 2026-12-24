@@ -69,7 +69,7 @@ def prior_runtime(folder, destination):
 
 def command(adb, *args, script=None):
     result = subprocess.run([*adb,*args], input=script.encode("utf8") if script else None,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=150)
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
     reply = result.stdout.decode("utf8", "replace").replace("\r", "").strip()
     if result.returncode:
         raise ValueError(reply or f"ADB failed ({result.returncode})")
@@ -164,6 +164,19 @@ idle() {
         die 'DroidDeck is still running. Close it first.'
     fi
 }
+# Android compiles often-used apps again while idle, from their profile and with an app image. The image brings the
+# installed APK's classes into memory before DroidDeck can put the Lab's in front of them: the Lab stays "active", but
+# DroidDeck runs its own code and compositor. Android leaves an app compiled with "speed" alone, and that has no image.
+image() {
+    for path in "$(dirname "$apk")"/oat/*/*.art; do
+        if [ -e "$path" ]; then return 0; fi
+    done
+    return 1
+}
+compile() {
+    cmd package compile -m speed "$@" "$p" | grep -q 'Success' || die 'Android could not compile DroidDeck'
+    if image; then die 'Android kept its app image of DroidDeck, so the Lab would have no effect'; fi
+}
 carrier=$(pm path "$r" 2>/dev/null | sed -n 's/^package://p' | head -1)
 check_runtime() {
     [ -f "$carrier" ] && [ "$(sha "$carrier")" = "$payload" ] || die 'Unexpected or missing Zero runtime'
@@ -198,6 +211,9 @@ if valid_starts "$lab/starts" && ! present "$lab/active" && ! present "$lab/next
     echo "Start counter without a Lab slot. If park was interrupted, use finish-park."
 fi
 dumpsys package "$p"|grep -F 'status='|head -3
+if image; then
+    echo "Android compiled DroidDeck again, so a Lab has no effect. Close DroidDeck and run install."
+fi
 '''
 
 CLEAR = r'''
@@ -215,7 +231,13 @@ select_slot
 [ -n "$from" ] || die 'Lab changed. Run status again.'
 check_overlay "$from"
 if present "$lab/starts"; then valid_starts "$lab/starts" || die 'Invalid Lab start counter'; fi
-echo "Matching Zero Lab already present in $from. No changes made."
+if image; then
+    compile -f
+    echo "Matching Zero Lab already present in $from. DroidDeck compiled for it again."
+else
+    compile
+    echo "Matching Zero Lab already present in $from. No files changed."
+fi
 '''
 
 STAGE = CLEAR + r'''
@@ -243,8 +265,8 @@ attrs "$tmp/overlay.apk" 400
 attrs "$tmp/overlay.json" 600
 attrs "$tmp" 700
 idle
-# Same ART operation as DroidDeck's dd-lab-build. No APK, profile or save is removed.
-cmd package compile -m verify -f "$p" | grep -q 'Success' || die 'ART verification did not complete'
+# No APK, profile or save is removed.
+compile -f
 [ "$(pm path "$p" | head -1)" = "package:$apk" ] || die 'DD changed during staging'
 check_overlay "$tmp"
 [ "$(pm path "$r" | head -1)" = "package:$carrier" ] || die 'Runtime changed during staging'
@@ -367,6 +389,7 @@ def main():
             flags = ["-r"] if previous else []
             reply=command(adb,"install",*flags,"--no-streaming",str(args.bundle/FILENAME))
             check("Success" in reply,"Runtime install failed: "+reply)
+        print("Adding the Lab and compiling DroidDeck. This can take a few minutes.",flush=True)
         print(root(STAGE))
     else:
         print(root(FINISH_PARK if args.action == "finish-park" else PARK))

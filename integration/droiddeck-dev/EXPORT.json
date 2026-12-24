@@ -1,5 +1,5 @@
 {
-  "workspace_commit": "cbc8600d69c16257b27b324faa0a29be6f5592f3",
+  "workspace_commit": "11970201e20b28ea125e88e8036fba12fe227ab4",
   "tree_last_change": "13be61a36e5cee66d585427ff5e5299b68d230c7 2026-12-21T02:34:42-05:00",
   "engine_last_change": "427a82555471b63020c2b2c050ed375079163992 2026-12-21T00:34:12-05:00",
   "engine_base_commit": "1eb4040b43118a7bfcc1c261d5da64081bed317f",
@@ -138,12 +138,12 @@
     "zerosr/app/gpu/zerofg-1e4b887c-clean-sync.patch": "760d48eff71bfd5e684e95cb6b657bb6db831918c826b200f5ac5f0b2a6b4e26",
     "zerosr/app/gpu/zerofg.json": "b65d36419fd23ad1f0f793a806e78faada3f52e7b0b712c058fad9e7790aaa9e",
     "zerosr/app/lab/AndroidManifest.xml": "461727f001151c2900b9375522b89a94acb3b2413bc9448ab8757d607879efc8",
-    "zerosr/app/lab/README.md": "144f41f3542eec9c101198e99d22b98084d129f54a898f08213bddfea805c2fe",
+    "zerosr/app/lab/README.md": "708d916897c0c0d71fc33bff32be510d6731df97016e64e74c9aca56610cc3aa",
     "zerosr/app/lab/ZeroPlatform.kt": "fcdaf1294e59a131af5b4cef90a612dcd3524492ccdfd32b8fff3d6471878ca4",
     "zerosr/app/lab/ZeroRuntime.kt": "e9631780689f5eb660be8a1e77128c7d61af12d0fb06c3d0219644112dd8eb71",
     "zerosr/app/lab/build_lab.py": "efed1406fb0d4fa2d52b0764fcf9320ffb3ffd9a81c344255f8cb746ddeb99e8",
     "zerosr/app/lab/bundle.py": "e446c7584dc67c77726109c277944bb1947274d6d265b82592bbee227ed5ae89",
-    "zerosr/app/lab/install.py": "e9d593a985804345629d2412d7d403b65e083329ff2eec0b382afdb50ad68152",
+    "zerosr/app/lab/install.py": "376c5e7903efef692ae2cd363df28d0c72ba374440e46ff65eb0ccc26683eec6",
     "zerosr/app/native.py": "90f386415f6b20d927be12820c49ab05f1e0429bbce932c77f51ccabc5f19c05",
     "zerosr/app/phone/CHANGES.txt": "230eaf285a7d2620ca5b127e7af2c4a8107b4a5c5ffbd593dfa1a1944050f58b",
     "zerosr/app/phone/README.md": "6abe74c174b27601327a2f19e1df43b23d3240fe68e883101e7ad7e579fe710c",
@@ -631,14 +631,11 @@
   ],
   "refreshed": {
     "date": "2026-12-24",
-    "from_workspace_commit": "f2b2c4c30540b6d1d4c62afc4ee2ea5a39292d62",
-    "to_workspace_commit": "cbc8600d69c16257b27b324faa0a29be6f5592f3",
+    "from_workspace_commit": "cbc8600d69c16257b27b324faa0a29be6f5592f3",
+    "to_workspace_commit": "11970201e20b28ea125e88e8036fba12fe227ab4",
     "files_changed": [
-      "zerosr/app/core/ZeroWineGuard.kt",
-      "zerosr/app/export_frontend.py",
       "zerosr/app/lab/README.md",
-      "zerosr/app/prepare.py",
-      "zerosr/app/test/ZeroCoreTest.kt"
+      "zerosr/app/lab/install.py"
     ]
   },
   "motion_new_files": [
