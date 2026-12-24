@@ -123,7 +123,7 @@ also suppresses generation. Both leave the overlay loaded.
 
 ## Changes to DroidDeck's own background work
 
-Both apply with every Zero stage off too, and need no setting.
+All three apply with every Zero stage off too, and need no setting.
 
 - **Listing the library again.** When memory gets short, DroidDeck lists the
   whole game library again, SD card included, at full speed on the game's cores.
@@ -137,6 +137,14 @@ Both apply with every Zero stage off too, and need no setting.
   `launch.sh`, if it knows the version. A game that is already running keeps the
   old script. The new function stays when the Lab is off. Installing
   DroidDeck-Bionic again puts the original back.
+- **Setup work every five minutes.** In a session's first hour DroidDeck marks
+  bundled Windows components as installed for every game, and sets up its
+  compatibility tools, every five minutes: 4.4 seconds of work within three
+  seconds. It means to wait while a game runs, but does not recognize games of
+  DroidDeck-Bionic. The Lab corrects that check in two scripts, if it knows the
+  version, when DroidDeck copies them at the start of a session. It also lets
+  a session that has to be stopped by force save such a game's Windows registry
+  first. Without the Lab, DroidDeck copies its own scripts back.
 
 ## Recovery
 

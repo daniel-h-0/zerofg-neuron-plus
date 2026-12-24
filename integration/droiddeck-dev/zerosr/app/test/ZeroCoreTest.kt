@@ -1887,6 +1887,46 @@ private fun launchScriptTest() {
     println("PASS the launch script remembers the game, and only a known script is changed")
 }
 
+private fun wineGuardTest() {
+    val session = "usr/local/bin/droiddeck-session"
+    val seed = "usr/local/bin/droiddeck-seed-redists"
+    val known = mapOf(
+        session to """    comm_running() {
+      local p comm
+      for p in "@{2:-/proc}"/[0-9]*; do
+        read -r comm 2>/dev/null < "@p/comm" && [ "@comm" = "@1" ] && return 0
+      done
+      return 1
+    }
+""",
+        seed to """[ -z "@{DROIDDECK_SEED_DEFERRED:-}" ] || ! pgrep -x wineserver >/dev/null 2>&1 || exit 0
+""").mapValues { it.value.replace('@', '$') }
+    val folder = java.nio.file.Files.createTempDirectory("guard").toFile()
+    for ((asset, text) in known) {
+        val fixed = checkNotNull(ZeroWineGuard.fixed(asset, "before \u00e9\n" + text + "after\n"))
+        check(fixed.startsWith("before \u00e9\n") && fixed.endsWith("after\n") && "linker64" in fixed && '@' !in fixed)
+        // Changed already, in there twice, another text, or another script's.
+        for (other in listOf(fixed, text + text, text.replace("return 0", "return 2").replace("exit 0", "exit 2"), ""))
+            check(ZeroWineGuard.fixed(asset, other) == null)
+        check(ZeroWineGuard.fixed(if (asset == seed) session else seed, text) == null)
+        val copy = java.io.File(folder, "copy.staged")
+        val bytes = byteArrayOf(-61, -87, -1, 10)
+        copy.writeBytes(bytes + text.toByteArray() + bytes)
+        ZeroWineGuard.repair(asset, copy)
+        check(copy.readBytes().contentEquals(bytes + ZeroWineGuard.fixed(asset, text)!!.toByteArray() + bytes))
+        copy.writeBytes(bytes)
+        ZeroWineGuard.repair(asset, copy)
+        check(copy.readBytes().contentEquals(bytes))
+    }
+    val library = java.io.File(folder, "libfakeinput.so")
+    library.writeText(known.getValue(session))
+    ZeroWineGuard.repair("libfakeinput.so", library)
+    ZeroWineGuard.repair(session, java.io.File(folder, "none"))
+    check(library.readText() == known.getValue(session) && !java.io.File(folder, "none").exists())
+    check(ZeroWineGuard.MARK.isNotEmpty() && ZeroWineGuard.MARK.none { it.isWhitespace() })
+    folder.deleteRecursively()
+}
+
 private fun freeCoresTest() {
     val every = (0..7).toSet()
     val thor = every.associateWith { if (it < 3) 280 else if (it < 7) 855 else 1024 }
@@ -1935,6 +1975,7 @@ fun main() {
     labStartsTest()
     launchScriptTest()
     freeCoresTest()
+    wineGuardTest()
     neuronFitTest()
     mixedProfilesTest()
     comparisonLabelsTest()

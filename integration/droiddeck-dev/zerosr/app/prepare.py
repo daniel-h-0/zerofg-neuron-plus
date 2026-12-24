@@ -339,6 +339,8 @@ def patch_controls(edit):
 
     edit(JAVA+"session/SessionService.kt", service)
     edit(JAVA+"session/PageCacheTrim.kt", patch_trim)
+    edit(JAVA+"session/SessionFiles.kt", patch_scripts)
+    edit(JAVA+"session/WineProcesses.kt", patch_wine)
 
 
 def patch_trim(s):
@@ -354,6 +356,27 @@ def patch_trim(s):
              "                            val found = if (again) freeCores.run(walk) else walk()")
     return once(s, 'ms")\n                        }\n                    }.onFailure {\n                        watch.close()',
                 'ms" + if (again) freeCores.note else "")\n                        }\n                    }.onFailure {\n                        watch.close()')
+
+
+def patch_scripts(s):
+    """DroidDeck's guest scripts see a game of DroidDeck-Bionic. The record of copied scripts names this change."""
+    guard = "com.droiddeck.launcher.session.zero.ZeroWineGuard"
+    copy = """                context.assets.open("linuxfs/$asset").use { input ->
+                    staged.outputStream().use { output -> FileUtils.copy(input, output) }
+                }
+"""
+    s = once(s, copy, copy + f"                {guard}.repair(asset, staged)\n")
+    return once(s, 'return "${apk.path} ${apk.length()} ${apk.lastModified()}"',
+                'return "${apk.path} ${apk.length()} ${apk.lastModified()} ${' + guard + '.MARK}"')
+
+
+def patch_wine(s):
+    """The Wine server Android's loader started saves its registry when a session stops, like any other."""
+    return once(s, """            val end = bytes.indexOf(0.toByte()).let { if (it < 0) bytes.size else it }
+            String(bytes, 0, end, Charsets.UTF_8).substringAfterLast('/')
+""", """            val arguments = String(bytes, Charsets.UTF_8).split('\\u0000').map { it.substringAfterLast('/') }
+            if (arguments[0] == "linker64") arguments.getOrNull(1) else arguments[0]
+""")
 
 
 def install_controls(dd, workers, *, lab=False, fingerprint=None, runtime_id=None,
