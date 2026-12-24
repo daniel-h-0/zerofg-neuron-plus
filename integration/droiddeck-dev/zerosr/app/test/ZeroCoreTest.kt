@@ -1906,7 +1906,7 @@ private fun gentleWalkTest() {
     check(paths(ZeroGentleWalk({ true }, clock, rest)).toSortedSet() == big)
     check(worked.toDouble() / (worked + rested) in 0.08..0.14) { "share ${worked.toDouble() / (worked + rested)}" }
     check(longest <= 30_000_000)
-    // Android wakes a background thread late. The share stays the same, and no stretch of work gets long.
+    // Should Android wake a background thread late, the share stays the same, and no stretch of work gets long.
     var stretch = 0L
     var longestStretch = 0L
     worked = 0; rested = 0

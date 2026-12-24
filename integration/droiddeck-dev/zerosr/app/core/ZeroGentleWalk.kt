@@ -55,7 +55,7 @@ internal class ZeroGentleWalk(
         if (owed <= 0) return FileVisitResult.CONTINUE
         rest(owed)
         workSince = clock()
-        // Android wakes a background thread up to 40 ms late. That counts as rest for the next stretch of work.
+        // Android may wake a background thread late (not seen on the Thor). That counts as rest for the next stretch of work.
         owed = (owed - (workSince - now)).coerceAtLeast(-LONGEST_REST_NS)
         return if (active()) FileVisitResult.CONTINUE else FileVisitResult.TERMINATE
     }
