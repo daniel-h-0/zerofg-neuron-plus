@@ -14,8 +14,8 @@ from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, PREVIOUS
 
 PACKAGE = "com.droiddeck.launcher.zero"
 # The side-by-side app, Lab input guard and exported frontend must agree.
-PHONE_RELEASE = 11
-PHONE_CODE = 32
+PHONE_RELEASE = 12
+PHONE_CODE = 33
 PHONE_LABEL = f"Zero {PHONE_RELEASE:02}"
 PHONE_VERSION = f"0.8.0085-zero.{PHONE_RELEASE}"
 PHONE_BADGE = f"package: name='{PACKAGE}' versionCode='{PHONE_CODE}' versionName='{PHONE_VERSION}'"
