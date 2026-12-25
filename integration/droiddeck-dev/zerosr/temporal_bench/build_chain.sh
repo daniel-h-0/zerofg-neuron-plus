@@ -1,7 +1,7 @@
 #!/bin/sh
 # build_chain.sh DROIDDECK_CPP OUT [COMMIT]: build chain_replay against a patched
 # DroidDeck tree (…/app/src/main/cpp), with this checkout's compositor headers
-# from the working tree, or from COMMIT to replay an earlier resolve. For the Thor:
+# from the working tree, or from COMMIT (Zero 07 or later) to replay an earlier resolve. For the Thor:
 # CC=…/aarch64-linux-android33-clang VULKAN=-lvulkan.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); src=$1; out=$2; rev=${3:-}

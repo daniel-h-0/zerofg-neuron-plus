@@ -11,7 +11,7 @@ real chain exactly what a game would, and scores the result by class of content.
 |---|---|
 | `textures.py` | Procedural leaf cards, surfaces and a glyph atlas (no game art) |
 | `render.cpp` | `forest` and `town` scenes at rest, panning, turning, walking, stop-go and cut. Writes the jittered one-sample input, its labels, the supersampled truth, true motion and content classes |
-| `chain_replay.c`, `build_chain.sh`, `run_chain.sh` | The compositor's own effects chain over such a stream, from the working tree or any commit. `lead=N` labels every picture N frames too new; `slip=AT:N` changes that lag at frame AT |
+| `chain_replay.c`, `build_chain.sh`, `run_chain.sh` | The compositor's own effects chain over such a stream, from the working tree or any commit from Zero 07 on. `lead=N` labels every picture N frames too new; `slip=AT:N` changes that lag at frame AT |
 | `chain.sh`, `regen.sh` | Rebuild the accumulator shaders and the chain from the working tree and replay every sequence; `regen.sh` does the shaders alone |
 | `baselines.sh` | The arms a candidate is held against. `spat` (jitter off, spatial only) is the floor |
 | `score.cpp`, `score.py` | Error, flicker along the true motion, and in-phase detail, per class |

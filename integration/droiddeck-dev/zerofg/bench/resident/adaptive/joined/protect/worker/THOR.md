@@ -79,7 +79,6 @@ the faster isolated A loop had at most 0.081 ms of p95 headroom here.
 The operator repeated the Turnip cases using the same A/B workers and
 inputs with context SHA-256
 `e909c55fb9b052534a24f79c02c9d5b7f7386fc5eb717f0cdaf9eb00d5f5493f`.
-Add `--fast staging/zero-next/hud-fast` to the reduction above.
 Every run retained 96/96 corrections with zero skips and zero readbacks
 beyond two periods. Mode 69 again had identical images. No isolated
 pair timing was inferred from these paced measurements.
