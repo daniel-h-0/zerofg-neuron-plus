@@ -1171,7 +1171,7 @@ function load(i){
  list.selectedIndex=(i+rows.length)%rows.length;const r=rows[list.selectedIndex];
  $('frames').replaceChildren(...r.sequence.map((f,j)=>{let b=document.createElement('button');b.textContent='Frame '+f.frame;b.onclick=()=>frame(r,j);return b}));
  frame(r,1);
- slider.value=r.name.includes('ropes')?21:50;show(0);
+ slider.value=50;show(0);
 }
 pairs.forEach((b,i)=>b.onclick=()=>{
  first=i;

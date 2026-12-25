@@ -61,7 +61,7 @@ g++ -O3 -std=c++17 -pthread -DRESIDENT_HEIGHT=720 examples/footage.cpp -o footag
 python3 docs/progress/pack.py --seams Neuron-Mode-66.html
 ```
 
-The last command needs only the checked-in PNGs and index. Use a new file name. The earlier [mode 65 viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html) retains the wider camera and overlay comparisons.
+The last command needs only the checked-in PNGs, index and [measurements](measurements.json). Use a new file name. The earlier [mode 65 viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html) retains the wider camera and overlay comparisons.
 
 ## Verify a single pair
 

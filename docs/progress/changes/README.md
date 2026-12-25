@@ -56,4 +56,4 @@ To rebuild the viewer from this checkout, use Python 3.11 or newer with NumPy an
 python -B docs/progress/changes/pack.py Neuron-Midpoints.html
 ```
 
-The [packer](pack.py) verifies the CSV and images, recomputes every region score and jump location, then embeds the images in the page. Open it locally in a browser with `DecompressionStream` support. It makes no network requests. The [release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/midpoints-v1) lists the SHA-256 of the distributed HTML. Compression library versions can change the HTML bytes while preserving decoded pixels.
+The [packer](../midpoint_viewer.py) verifies the CSV and images, recomputes every region score and jump location, then embeds the images in the page. Open it locally in a browser with `DecompressionStream` support. It makes no network requests. The [release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/midpoints-v1) lists the SHA-256 of the distributed HTML. Compression library versions can change the HTML bytes while preserving decoded pixels.
