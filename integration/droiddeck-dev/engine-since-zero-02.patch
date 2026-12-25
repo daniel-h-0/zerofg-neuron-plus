@@ -2232,3 +2232,20 @@ index 282d635..891d788 100644
          return AEE_EBADPARM;
      return generate(s,slot,mode,ni-2,indices,stamps,n,schedule,leading!=0,elapsed_ns);
  }
+diff --git a/check.sh b/check.sh
+index 4c483c1..cf5d4a0 100644
+--- a/check.sh
++++ b/check.sh
+@@ -26,10 +26,12 @@ for height in 720 1080; do
+     run "$height" adaptive/check_bank
+     run "$height" adaptive/check_change
+     run "$height" adaptive/check_junction
++    run "$height" adaptive/check_mesh
+     run "$height" adaptive/check_scroll
+     run "$height" adaptive/check_translation
+     run "$height" adaptive/check_bands
+     run "$height" adaptive/check_clock
+     run "$height" adaptive/check_substep
+     run "$height" adaptive/check_remaining
++    run "$height" adaptive/check_foreground
+ done

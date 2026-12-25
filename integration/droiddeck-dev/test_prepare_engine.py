@@ -38,6 +38,10 @@ class EngineTest(unittest.TestCase):
             prepare_engine.prepare(dest)
             engine = dest / "bench/resident"
             self.assertFalse((engine / "adaptive/scroll_layer.h").exists())
+            # The documented check must run every check that the export brings.
+            suite = (dest / "check.sh").read_text()
+            for check in engine.glob("adaptive/check_*.cpp"):
+                self.assertIn(f"adaptive/{check.stem}", suite)
             with self.assertRaises(FileExistsError):
                 prepare_engine.prepare(dest)
             # An explicit toolchain selection must never silently pick a different SDK.
