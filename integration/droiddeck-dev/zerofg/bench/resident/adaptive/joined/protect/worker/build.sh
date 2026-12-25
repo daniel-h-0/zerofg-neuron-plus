@@ -3,7 +3,7 @@
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 res=$(realpath "$src/../../../..")
-rpc=$(realpath "$res/../../../flow/rpc")
+rpc=$(realpath "$res/../../rpc")
 sdk=$(realpath "$1")
 arch=${4:-v73}
 [[ $arch == v73 || $arch == v81 ]]

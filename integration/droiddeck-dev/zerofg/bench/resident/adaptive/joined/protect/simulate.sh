@@ -8,7 +8,7 @@ parent=$(realpath "$2")
 work=$(mktemp -d "$parent/five.XXXXXXXX")
 [[ "$work" == "$parent"/five.???????? && -d "$work" && ! -L "$work" ]] || exit 2
 trap 'rm -rf -- "$work"' EXIT
-rpc=$(realpath "$src/../../../../../../flow/rpc")
+rpc=$(realpath "$src/../../../../../rpc")
 g++ -std=c++17 -O3 -Wall -Wextra -Werror "$src/bench.cpp" -o "$work/host"
 "$work/host" "$work/host.bin"
 tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)

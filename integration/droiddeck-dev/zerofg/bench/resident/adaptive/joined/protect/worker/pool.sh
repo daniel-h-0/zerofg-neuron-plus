@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 p=$(cd "$(dirname "$0")" && pwd)
-rpc=$(realpath "$p/../../../../../../../flow/rpc")
+rpc=$(realpath "$p/../../../../../../rpc")
 sdk=$(realpath "$1")
 mkdir "$2"
 d=$(realpath "$2")

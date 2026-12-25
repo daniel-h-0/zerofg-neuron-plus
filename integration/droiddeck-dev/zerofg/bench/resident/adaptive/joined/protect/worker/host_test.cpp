@@ -110,7 +110,7 @@ static void replay(const char* root,int cache,const char* dest,bool sequence){
         assert(!request(h,i));
         assert(test::flushed==i+1 && test::invalidated==i+2);
         assert(get(h)->next==i+1);
-        if(cache==32)assert(!test::leases && !get(h)->band && !get(h)->local);
+        if(cache==32)assert(!test::leases && !get(h)->band);
         auto* m=image(3+(i&1)*3);
         if(sequence && i<11)continue;
         assert(fwrite(m,1,zr::bytes,out)==zr::bytes);

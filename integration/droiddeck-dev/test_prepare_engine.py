@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -42,6 +43,9 @@ class EngineTest(unittest.TestCase):
             suite = (dest / "check.sh").read_text()
             for check in engine.glob("adaptive/check_*.cpp"):
                 self.assertIn(f"adaptive/{check.stem}", suite)
+            # The stroke experiment builds from this worker, and only from a reviewed one.
+            worker = engine / "adaptive/joined/protect/worker"
+            subprocess.run([sys.executable, "-B", worker / "materialize.py", Path(tmp) / "worker.cpp"], check=True)
             with self.assertRaises(FileExistsError):
                 prepare_engine.prepare(dest)
             # An explicit toolchain selection must never silently pick a different SDK.
