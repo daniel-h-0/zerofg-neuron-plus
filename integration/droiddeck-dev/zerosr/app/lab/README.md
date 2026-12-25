@@ -130,9 +130,10 @@ These apply with every Zero stage off too, and need no setting.
 
 - **Listing the library again.** When memory gets short, DroidDeck lists the
   whole game library again, SD card included. Since `cc7a51d` DroidDeck itself
-  does that on the cores your **Game cores** setting leaves free, as the Lab of
-  Zero 12 did, so this Lab no longer changes it. The first list of a session may
-  use every core. The log names the cores of a card's list.
+  lists the card on the cores your **Game cores** setting leaves free, as the Lab
+  of Zero 12 did, so this Lab no longer changes it. The first list of a session
+  may use every core, and so may each one of the internal storage, which
+  DroidDeck makes at low priority. The log names the cores of a card's list.
 - **Launch script.** For a game left running by its launcher, such as Skyrim
   through SKSE, DroidDeck-Bionic searched all processes every two seconds. At
   the start of a session the Lab replaces that one function in the tool's

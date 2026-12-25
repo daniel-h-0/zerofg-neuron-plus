@@ -5,7 +5,7 @@ for the latest signed arm64 APK (`DroidDeck-Zero-13-arm64.apk`), matching source
 and optional rooted overlay (`Zero-Lab-02-cc7a51d.zip`). Both are for a newer DroidDeck than
 [Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12), and DroidDeck's setup work every
 five minutes waits for the game to end. In these two DroidDeck lists
-the library again on the cores games leave free, much faster than in
+the SD card again on the cores games leave free, much faster than in
 [Zero 11](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11). In these three DroidDeck's own
 [background work](../lab/README.md#changes-to-droiddecks-own-background-work) takes less of the game's cores than in [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10), which in the separate app
 is the same as [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09). Neuron+ in these five costs [half as much
@@ -88,7 +88,7 @@ Results last until cleared or the app restarts.
   Zero 10 (version code 31) changes nothing in this app. Its overlay no longer turns itself off.
   Zero 11 (version code 32) lists the library more gently during play and stops DroidDeck's launch script from searching all processes every two seconds.
   Zero 12 (version code 33) lists the library again on the cores games leave free, in seconds to two minutes on our Thor instead of 6 to 8.5.
-  Zero 13 (version code 34) moves to DroidDeck `cc7a51d` (0.9.0). DroidDeck's setup work every five minutes waits for the game to end.
+  Zero 13 (version code 34) moves to DroidDeck `cc7a51d` (0.9.0). DroidDeck's setup work every five minutes waits for the game to end. The library search is DroidDeck's own again: the SD card on the cores games leave free, the internal storage at low priority on any core.
   Profiles you saved keep their values.
   Use each APK with its own frontend export. For an older build, see the
   [Zero 02 archive](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02).
