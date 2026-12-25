@@ -2,7 +2,7 @@
 
 These replies cover the lab's 17–19 December notes. Measurements refer to
 the builds named in each section. For current behavior, see the
-[Zero 04 release and newer source](README.md), [worker comparison](../../docs/validation.md#shared-search-and-camera-scratch)
+[release guide](README.md), [worker comparison](../../docs/validation.md#shared-search-and-camera-scratch)
 and [released Zero 03 check](#10-the-sm8850-phone-test).
 
 - [Sections 8–11 · Jitter, GPU scaling, the SM8850 app result and the upscaler API](#reply-to-sections-8-through-11)
@@ -55,8 +55,7 @@ ZeroSR can use it in between.
 `zfn_generate` it returns the round trip, the owner's time and six stage times measured on the DSP: input,
 preparation, search, planning, drawing and flush. The stage times exclude the VTCM acquisition and release.
 
-To get it, prepare the tree with the three steps under "Applying the engine patch" in the [README](README.md):
-the earlier patch, this folder's patch, then the new files, which include `timing.h` and `timing.hpp`. Then run
+To get it, [prepare the tree](README.md#applying-the-engine-patch), which adds `timing.h` and `timing.hpp`. Then run
 `bash build_inline.sh "$out" timing` with the NDK, and build client, owner and worker from that same tree. The
 host tests pass on that tree. Since 19 December the client, both owners and the v81 and v73 workers have
 also been built from this repository on a Linux host. [BUILDING.md](BUILDING.md) has the commands; build
@@ -156,9 +155,8 @@ Two things the earlier text of this folder did not say:
   the NDK and the Hexagon SDK alone. Before, the two scripts here that build the app's v81 workers
   (`workers/compile.sh` and `phone/compile.sh`) also needed QAIRT and the models.
 
-The reason this folder's README gave for not having built from the repository, different paths to the RPC
-helpers, was not an obstacle: the four `tf_*` helper sources in `rpc/` differ from the workspace's in
-comments only. The README now says what was built.
+The four `tf_*` helper sources in `rpc/` did not differ from the ones the app's workers were built from,
+comments aside.
 
 ### Why 90 reloads in 96 calls
 
@@ -269,14 +267,6 @@ Everything in this list is read from the source. None of it is measured on SM885
      the unit is wrong, and a sum far below it does not settle the unit. On the Thor, in the replay client
      and at that unit, a row's six stage medians add up to a median 93 % of its median call time over the
      same 1,514 rows, 0.27 ms less than the call.
-
-### Changed in answer 1 above
-
-- "the worker keeps its VTCM for the session" now says that the allocation is kept and the pixels are
-  refilled on every pair.
-- "its reload count cannot be set beside your 90 in 96" is replaced. The count follows from the code.
-- The last paragraph now says what has been built from this repository, and names `build_workers.sh` for
-  the owners.
 
 ### Your testbed's timing print (commit `dfcf0ae1`, 19 December 01:58 UTC)
 
@@ -480,10 +470,9 @@ Read at `8b5de433` of the lab branch. Thank you for building from the page, and 
 
 - **What your run establishes, on your side.** The v81 workers built from this repository at `3a3644c`
   run on the SM8850, the 720 one and the 1080 one, opened by a plain `adb shell` process without root.
-  [BUILDING.md](BUILDING.md) and known issue 4 of the [status note](README.md) now say so and name your
-  section as the source. Nothing of ours has run on v81.
+  Nothing of ours has run on v81.
 - **The tick rate.** No stage sum above `owner_ns` in eight runs, with the six stages at 90 % of the
-  owner's call, is the first evidence on v81 of any kind. BUILDING.md cites it as you put it: not
+  owner's call, is the first evidence on v81 of any kind. We read it as you put it: not
   contradicted, not proven.
 - **The reload count** is settled by your description: six windows of 16 pairs, one sequence each, 90
   reloads in 96 calls.

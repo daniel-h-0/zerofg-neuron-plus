@@ -205,7 +205,7 @@ report Detail and 48 harder cases. The `hard-whole` rows use unrounded
 sums of squared errors. Both profiles still lose on some of these clips.
 
 See [shared motion results](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/README.md#shared-motion-results)
-for the remaining losses. The [earlier Thor replay](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-coverage-on-fifty-clips)
+for the remaining losses and the later Thor replays. The [earlier Thor replay](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-coverage-on-fifty-clips)
 used a different shader revision. Shared motion remains experimental.
 
 The original, unarmed and armed producers gave identical pictures in all 30 cases at 720p and 11 unsupported cases at 1080p. Both consumers reset history on the cut and rejected stale pairs.
@@ -224,7 +224,3 @@ The moving-sign replay checks that shared motion beats spatial reconstruction on
 | Lines Checked, diagonal coverage (`142b609`) | 229.63 | 19.40 |
 
 The original Bridge fails the exposed-pixel check. Omit `--check-visibility` to measure older builds. These synthetic replays leave FastRPC latency, overlap and image quality in games open.
-
-The [first Thor comparison](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-shared-motion-results-20-december-2026) used motion from the 720p mode 70 worker. The [foreground search](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-follow-up-with-foreground-search) improved exposed pixels on all six clips against independent Lines 4.
-
-In the [diagonal coverage replay](https://github.com/daniel-h-0/ZeroSR/blob/main/vulkan/SHARED_HISTORY.md#thor-diagonal-coverage-replay-20-december-2026) on Adreno 740 with DD-Turnip 1.7.0, the sign used captured DSP motion and the five other clips used host records. Bridge beat independent Lines 4 on exposed pixels, covered pixels and whole moving frames in all six clips. Median GPU time on the sign rose from 18.455 to 18.555 ms. Checked still trailed on three clips. Keep shared motion experimental. The worker record format is unchanged.
