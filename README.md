@@ -35,7 +35,7 @@ and an [Android kit](distribution/android.md) with a C client and workers for v7
 | [`rpc/`](rpc) | The thread pool and power settings on the NPU |
 | [`examples/`](examples/README.md) | Programs for a PC: one pair, whole clips, scores, a player |
 | [`distribution/`](distribution/README.md) | Builds the standalone packages |
-| [`integration/`](integration/README.md) | **ZeroSR and Neuron+ in DroidDeck.** Current source and the archived Zero 02 |
+| [`integration/`](integration/README.md) | **ZeroSR and Neuron+ in DroidDeck.** The current source |
 | [`docs/`](docs/README.md) | Guides, and dated records of every mode |
 | [`third_party/`](third_party) | ZeroFG files the build needs, under their own licence |
 

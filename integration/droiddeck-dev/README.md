@@ -2,7 +2,7 @@
 
 This folder builds **DroidDeck Zero** (a separate app, no root) and **Zero Lab 02** (an overlay for regular DroidDeck, root). For how the parts fit together see [ZeroSR and Neuron+ in DroidDeck](../README.md).
 
-**Use the [Zero 13 test pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** for the latest signed no-root APK (`DroidDeck-Zero-13-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-cc7a51d.zip`), and matching source archive. [Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12), [Zero 11](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11), [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10), [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09), [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08), [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07), [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](../droiddeck-zero-02/README.md) remain available for comparison.
+**Use the [Zero 13 test pre-release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** for the latest signed no-root APK (`DroidDeck-Zero-13-arm64.apk`), rooted overlay ZIP (`Zero-Lab-02-cc7a51d.zip`), and matching source archive. [Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12), [Zero 11](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11), [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10), [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09), [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08), [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07), [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04), [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) and [Zero 02](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-02) remain available for comparison.
 
 **Zero 13 is for DroidDeck `cc7a51d`,** a preview of 25 December 2026. In it DroidDeck's setup work every five minutes waits for the game to end, and the overlay [stays in effect](zerosr/app/lab/README.md#recovery) when Android compiles DroidDeck while the device idles. DroidDeck now lists the SD card again on the cores games leave free by itself, which Zero 12 did for it. Zero 08 to 12 are for `2943af0`. Since Zero 11 DroidDeck's [own background work](zerosr/app/lab/README.md#changes-to-droiddecks-own-background-work) takes less of the game's cores. Since Zero 10 the overlay no longer [turns itself off](zerosr/app/lab/README.md#recovery) when the device starts DroidDeck ahead of time. The rest is Zero 09, whose Neuron+ costs [about half as much in fast camera turns](zerosr/measurements/COST.md#fast-camera-turns). Everything else there is as in Zero 08, which is Zero 07 on a newer DroidDeck. Zero 05 to 07 are for `0525a46`. Zero 07 [jitters many more games](zerosr/measurements/JITTER_REACH.md), which ZeroSR needs to add up frames. Zero 06 brought more detail and less flicker while the picture moves. Since Zero 05, ZeroSR's two temporal stages (four-phase resolve, then TSR) are replaced by one recursive, jitter-aware accumulator (`tsr=1`, the default; `tsr=0` keeps the four-phase resolve). [How ZeroSR adds up frames](zerosr/TEMPORAL.md) explains it with drawings and pictures. The report ID is on the release page. For DroidDeck `8283f43`, use Zero 04.
 
@@ -44,7 +44,7 @@ The [Linux build](BUILDING.md#complete-android-candidate) produces the app first
   full GPU load, choose another DD-Turnip version in the game's settings.
 - The paired check still needs confirmation on SM8850. For a startup
   failure, send the last completed check and the copied report. See the
-  [lab answers](LAB-ANSWERS.md) and [Zero 02 history](../droiddeck-zero-02/HISTORY.md).
+  [lab answers](LAB-ANSWERS.md#10-the-sm8850-phone-test).
 - [Lite pacing at 40 fps](zerosr/app/README.md#frame-pacing)
   defaults to Off. Adaptive can stay on spatial reconstruction at 720p
   after launch or a settings change. If jitter history stays at zero,
@@ -84,6 +84,7 @@ the standalone mode 71 engine.
 | [prepare_engine.py](prepare_engine.py), [prepare_motion.py](prepare_motion.py) | Put together the mode 70 engine, and the shared-motion experiment (with `motion.patch`) |
 | [droiddeck/](droiddeck) | The check that a rebuilt compositor library fits the original app |
 | [LAB-ANSWERS.md](LAB-ANSWERS.md) | Answers to testers' notes, 18 to 20 December 2026 |
+| [HISTORY.md](HISTORY.md) | How the wrong vertical jitter direction was found, 18 and 19 December 2026 |
 | [engine-since-zero-02.patch](engine-since-zero-02.patch) | Changes to existing engine files since Zero 02 |
 | [zerofg-c9c8f14-clean-sync.patch](zerofg-c9c8f14-clean-sync.patch) | Separate synchronization fix for the public ZeroFG source |
 | [EXPORT.json](EXPORT.json) | Workspace revision, patch comparison and hashes of the listed files |
@@ -92,7 +93,7 @@ the standalone mode 71 engine.
 
 ### Applying the engine patch
 
-Use [prepare_engine.py](prepare_engine.py) from the repository root. It verifies the manifest, extracts commit `108f5eb4` of this repository, which the manifest names, applies [neuron.patch](../droiddeck-zero-02/neuron.patch) (at its place in that commit) and [engine-since-zero-02.patch](engine-since-zero-02.patch) in order, then copies the listed engine files and [worker builder](build_workers.sh). The checkout stays untouched.
+Use [prepare_engine.py](prepare_engine.py) from the repository root. It verifies the manifest, extracts commit `108f5eb4` of this repository, which the manifest names, applies [neuron.patch](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/dd-zero-02/integration/droiddeck/neuron.patch) (part of that commit) and [engine-since-zero-02.patch](engine-since-zero-02.patch) in order, then copies the listed engine files and [worker builder](build_workers.sh). The checkout stays untouched.
 
 **Do not apply the patches directly to standalone HEAD.** Both can apply cleanly while pulling mode 71 code into the mode 70 build.
 

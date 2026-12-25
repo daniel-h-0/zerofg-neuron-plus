@@ -28,8 +28,8 @@ def prepare(output, *, motion=False):
             raise ValueError(f"export mismatch: {name}")
 
     # The patches also apply to the standalone engine, but that produces
-    # different workers. Start from the export's exact historical base. In that
-    # commit integration/droiddeck-zero-02 is still called integration/droiddeck.
+    # different workers. Start from the export's exact historical base. Its
+    # integration/droiddeck has the first patch and the owners' stack fix.
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp)
         archive = stage / "base.tar"

@@ -8,7 +8,8 @@ things into it: **ZeroSR**, which makes each real frame larger and steadier, and
 | Folder | What it is |
 |---|---|
 | **[`droiddeck-dev/`](droiddeck-dev/README.md)** | **The current source**, which Zero 13 is built from. Start here |
-| [`droiddeck-zero-02/`](droiddeck-zero-02/README.md) | The source of the Zero 02 app of December 2026, kept for its measurements and because the engine recipe starts from it. Not for new work |
+
+Each release has a tag with the source it was built from. The oldest is Zero 02, [`dd-zero-02`](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/dd-zero-02/integration/droiddeck). Nothing here needs it.
 
 ## Three processes and what passes between them
 

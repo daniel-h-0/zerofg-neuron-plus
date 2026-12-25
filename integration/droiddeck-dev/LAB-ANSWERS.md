@@ -148,7 +148,7 @@ inspected is all: none of these files has run on a device, v81 or v73.**
 Two things the earlier text of this folder did not say:
 
 - **Build the owners with `build_workers.sh`, not with `bench/resident/build.sh`.** The older script leaves
-  out [owner_stack_init.cpp](../droiddeck-zero-02/workers/owner_stack_init.cpp), which the app's owners link. It
+  out [owner_stack_init.cpp](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/dd-zero-02/integration/droiddeck/workers/owner_stack_init.cpp), which the app's owners link. It
   raises the stack of the FastRPC thread on the DSP from the 16 KiB default to 128 KiB before the first
   call. Its comment gives the reason: at 720p and 1080p the deepest motion paths need more than 16 KiB once
   non-scrolling 3D motion comes in. That was written for v73. Whether v81 needs it has not been tested.
@@ -184,7 +184,7 @@ v81.** All of this is read in the code.
   The reloads therefore do not separate your run from ours.
 
 **The per-pair cache policy would not have avoided them.** `ZFN_CACHE_PAIR` comes with
-[neuron.patch](../droiddeck-zero-02/neuron.patch). The `bench/` sources on `main`, from which your notes say
+[neuron.patch](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/dd-zero-02/integration/droiddeck/neuron.patch). The `bench/` sources on `main`, from which your notes say
 `libzfn.so` was built, do not have it. With it the worker takes VTCM at the start of each call, asks for the same layout 3, refills both
 frames, and gives VTCM back at the end, so that ZeroSR can use VTCM between pairs. The counter stays
 calls − sequence starts, and each call pays one VTCM acquisition and one release on top.
@@ -520,9 +520,9 @@ Thor timing. The temporal comparison also needs the motion field and jitter from
 ### 10. The SM8850 phone test
 
 Both **Zero 02** attempts exited with code 1 before the app confirmed
-the 720p to 1080p residual layout. The [Zero 02 check](../droiddeck-zero-02/compositor/zero_check.cpp)
+the 720p to 1080p residual layout. The [Zero 02 check](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/dd-zero-02/integration/droiddeck/compositor/zero_check.cpp)
 tests fixed SR input before opening Neuron+, regardless of the saved profile.
-The [old message](../droiddeck-zero-02/ui/Phone.kt) groups several failures together.
+The [old message](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/dd-zero-02/integration/droiddeck/ui/Phone.kt) groups several failures together.
 The shell HVX results and permission denials do not explain the in-app failure.
 
 The [Zero 03 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03)
