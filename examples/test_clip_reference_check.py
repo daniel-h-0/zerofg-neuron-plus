@@ -1,26 +1,17 @@
 """Verify the phase checks without needing a recording."""
-from hashlib import sha256
 import unittest
 
 if __package__:
     from . import clip_reference_check as check
+    from .test_clip_substep import group
 else:
     import clip_reference_check as check
+    from test_clip_substep import group
 
 
 class PhaseTotals(unittest.TestCase):
     def setUp(self):
-        shared = dict(start="1176", sample_stride="1", factor="4", phase="3", mode="69",
-                      rgba="a"*64, category="regular", quiet="0", same="0", stride="1")
-        numbers = dict(abs_hold="3", abs_next="2", abs_blend="7", absolute="2",
-                       severe_hold="0", severe_next="0", severe_blend="0", severe="0")
-        self.rows = [dict(**shared, **numbers, a=str(a), b=str(a+4), target=str(a+3),
-                          near="", pause="unknown", output=sha256(str(a).encode()).hexdigest())
-                     for a in range(1176, 1224, 4)]
-        hashes = "".join(r["output"] for r in self.rows)
-        self.ref = dict(**shared, frames="12", near="0", pause="0", lower="12", lower_all="0",
-                        outputs=sha256(hashes.encode()).hexdigest(),
-                        **{k: str(12*int(v)) for k, v in numbers.items()})
+        self.ref, self.rows, _ = group(4, 3)
 
     def test_order_and_strict_wins(self):
         check.check_phase(self.ref, self.rows[::-1])

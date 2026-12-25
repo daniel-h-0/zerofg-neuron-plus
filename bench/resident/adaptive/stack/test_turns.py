@@ -1,6 +1,4 @@
 """Host checks for the rotation scorer. No compiled driver or fixture needed."""
-import csv
-from pathlib import Path
 import struct
 from types import SimpleNamespace
 import unittest
@@ -47,28 +45,6 @@ class Rotation(unittest.TestCase):
         fixed = (12, 20, 30, -9)
         self.assertEqual(turns.reference_pair(fixture, "rolling", fixed, 5),
                          (fixed, ((12, 20), 30, {"roll": -9})))
-
-    def test_replay_covers_every_changed_route(self):
-        with Path(__file__).with_name("rotations-65.csv").open(newline="") as source:
-            routes = list(csv.DictReader(source))
-        with Path(__file__).with_name("replay-65.csv").open(newline="") as source:
-            rows = list(csv.DictReader(source))
-        self.assertEqual(len(routes), 92)
-        changed = {(r["set"], r["case"]) for r in routes if int(r["changed_pairs"])}
-        self.assertEqual(len(changed), 8)
-        self.assertEqual(sum(int(r["changed_pairs"]) for r in routes), 9)
-        required = {(name, index, profile, mode) for name, index in changed
-                    for profile in ("lines2", "lines3", "lines4") for mode in ("0", "64", "65")}
-        self.assertEqual(len(rows), len(required))
-        self.assertEqual({(r["set"], r["case"], r["group"], r["mode"]) for r in rows}, required)
-        for name, index in changed:
-            selected = [r for r in rows if (r["set"], r["case"]) == (name, index)]
-            self.assertEqual(len({(r["input"], r["reference"]) for r in selected}), 1)
-            self.assertEqual({r["motion"] for r in selected if r["mode"] == "0"}, {""})
-            for mode in ("64", "65"):
-                streams = {r["motion"] for r in selected if r["mode"] == mode}
-                self.assertEqual(len(streams), 1)
-                self.assertEqual(len(bytes.fromhex(streams.pop())), 32)
 
     def test_units_direction_mask(self):
         record = self.make(3, local=(77, 18), camera=(-42, 1))

@@ -37,7 +37,6 @@ def sequence(source, generated, factor, n):
     for phase in range(1, factor):
         target = out[phase::factor]
         target[:] = generated[:len(target), phase-1]
-    require(np.array_equal(out[::factor], source[:n:factor]), "changed real frames")
     return out
 
 

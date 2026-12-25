@@ -8,13 +8,13 @@ else:
     import clip_substep as study
 
 
-def group(factor):
-    common = dict(start="1176", sample_stride="1", factor=str(factor), phase="1", mode="69",
+def group(factor, phase=1):
+    common = dict(start="1176", sample_stride="1", factor=str(factor), phase=str(phase), mode="69",
                   rgba="a"*64, category="regular", quiet="0", same="0", stride="1")
     numbers = dict(abs_hold=3, abs_next=2, abs_blend=7, absolute=2,
                    severe_hold=0, severe_next=0, severe_blend=0, severe=0)
     rows = [dict(**common, **{k: str(v) for k, v in numbers.items()},
-                 a=str(a), b=str(a+factor), target=str(a+1), near="", pause="",
+                 a=str(a), b=str(a+factor), target=str(a+phase), near="", pause="unknown",
                  output=sha256(str(a).encode()).hexdigest()) for a in range(1176, 1224, factor)]
     hashes = "".join(r["output"] for r in rows)
     count = len(rows)
