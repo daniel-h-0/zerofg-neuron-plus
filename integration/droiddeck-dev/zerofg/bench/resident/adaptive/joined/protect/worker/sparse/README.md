@@ -47,8 +47,7 @@ $run = @{OutputRoot="$kit/A"; CandidateContext=$graph; Height=720; Frames=32; Ru
 & "$s/run_isolated.ps1" @run -Fixture "$fixture/rgss" -Turnip '1.7.0' -Cases 'npu60j'
 ```
 
-Set `OutputRoot` to the corresponding arm each time. Use the parent
-`score.py` with `--kit $kit`. Compare FG and loop p50/p95, SR corrections,
+Set `OutputRoot` to the corresponding arm each time. Compare FG and loop p50/p95, SR corrections,
 skips, interval and due p95, unchanged real samples and the worst local
 regression. Reject a coverage loss. Only compare HUD quality on matched
 endpoints. An improvement in a paced worker wait interval alone cannot
@@ -137,11 +136,11 @@ is in the staged suite roots.
 
 ## Reproduction
 
-Use the same host and Hexagon toolchains and set `p`, `sdk`, `z` as
-in the [parent build](../README.md#rebuild-locally). Use a fresh directory
-`o` in ignored staging for this experiment. In WSL run
+Set `p` and `sdk` as in the [parent build](../README.md#rebuild-locally), in the prepared engine. Use a
+fresh directory `o`.
 
 ```bash
+o=$(mktemp -d)
 for arch in v73 v81; do
     bash "$p/build.sh" "$sdk" "$o/build02-$arch" --sparse "$arch"
     bash "$p/pool.sh" "$sdk" "$o/sim02-$arch" --sparse "$arch"
@@ -149,35 +148,10 @@ done
 bash "$p/host_test.sh" "$o/build02-v73"
 ```
 
-In PowerShell, `$z` is the private worker-ab fixture root, `$p` the
-worker source directory, `$o` the new output directory and `$python`
-the workspace interpreter. To regenerate the on-device kit and host
-evidence use
-
-```powershell
-$sp = "$p/sparse"
-$fast = 'staging/zero-next/hud-fast'
-& $python -B "$p/stage.py" "$o/build02-v73" "$fast/A" "$o/ready" --symmetric
-New-Item -ItemType Directory -Path "$o/final"
-clang++ -std=c++17 -O3 -DRESIDENT_HEIGHT=1080 -Wall -Wextra -Werror -shared "$sp/host.cpp" -o "$o/final/sparse.dll"
-$libs = @("$o/final/sparse.dll", "$z/../protect/adapter.dll")
-$renderer = "$z/../render.exe"
-& $python -B "$sp/ambiguity.py" @libs $renderer > "$o/final/ambiguity.json"
-& $python -B "$sp/test_clips.py" @libs --fast $fast --reference "$z/fixture/reference.rgba" --glyphs staging/zerosr-resolve/monoD > "$o/final/local.json"
-```
-
-For each clip use `test_clips.py` with `@libs --renderer $renderer --clip <file>`
-and save its JSON under `$o/final`. Use `native.rgba` in
-`staging/zerosr-resolve/mw<route>-720-0` for fort, market, hud, snow,
-ravine, shore, bridge and guild. Name the reports `mw<route>.json`.
-Use `truth.rgba` in `game-720-0` through `game-720-11` under the same
-root for `game-0.json` through `game-11.json`. Use the private F1 4K120
-HEVC recording with `--seek 165,34` and `--seek 512,31` for `f165.json`
-and `f512.json`. [summary.py](summary.py) takes `$o/final`. The SHA-256
+The clip tests compared the sparse and the full library on 22 clips: eight OpenMW routes (fort, market,
+hud, snow, ravine, shore, bridge and guild), twelve windows of filtered gameplay and two windows of an F1
+recording, at 165 and 512 seconds. Their scripts and inputs are not in this repository
+([last version of the scripts](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/5e905675/integration/droiddeck-dev/zerofg/bench/resident/adaptive/joined/protect/worker/sparse)).
+[summary.py](summary.py) reduces their reports. The SHA-256
 of the concatenated 22 binary input digests in that script's order was
 `e64b8722110816818331b332baed9e2ba7d34b8bb487165c79f0a9caf8bd237e`.
-
-For the host worker checks use the parent replay commands with the
-new binaries and `--fixture "$z/fixture" --sparse` on `check_host.py`.
-Use the sparse library in place of the full adapter for this check.
-All device runs, recordings, reports and binaries remain private.

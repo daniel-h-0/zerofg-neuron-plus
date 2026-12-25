@@ -131,7 +131,7 @@ general image impact. The two processing paths share footage.
 ### Why the candidate skips the network
 
 The run4 reference from the original Thor workbench
-(`tools/thor-npu/zerofg/bench/hardware/hud.py`, outside this export)
+(not in this repository)
 computes a recurrent quarter-resolution BacterIA response from the same
 endpoint pair. We initialized its four hidden channels to 128 and evaluated every real pair,
 using its integer convolutions and tanh feedback. We tested both the raw
@@ -188,38 +188,20 @@ and these mask policies only.
   output stores, halo duplication and cache effects. This is the main cost
   to address if a live benchmark misses budget.
 
-## Reproduce locally
+## Checks that run here
 
-Use the [joined lab](../README.md) prerequisites and pinned shader builds.
-Supply the packed run4 V2 header with SHA-256
-`d2f8a8f759757adc25c7cb26e91e6191e44cbd858e04b632a43140e86ff39bd6`
-and the local native glyphs, FFmpeg, Pillow and NumPy. Use `$joined` for
-the original combined JSON, `$renderer` for its scalar executable, `$raw`
-for the 140 s RGBA8 reference, `$video` for the full source, `$weights`
-for the header and `$z` for a new empty scratch directory. Use the same
-`$bin`, `$glyphs` and `$python` as the parent lab. Run from the workspace
-root. On Linux build the host libraries with `-fPIC -shared` and change
-their extensions consistently.
+The study's own scripts need the [joined lab](../README.md#how-it-was-measured) and private inputs, so
+they are left out. Commit `5e905675` [last had them](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/5e905675/integration/droiddeck-dev/zerofg/bench/resident/adaptive/joined/protect).
+[report.py](report.py) summarizes their saved reports.
 
-```powershell
-$p = "tools/thor-npu/zerofg/bench/resident/adaptive/joined/protect"
-clang++ -std=c++17 -O3 -Wall -Wextra -Werror -shared "$p/host.cpp" -o "$z/profile.dll"
-clang++ -std=c++17 -O3 -Wall -Wextra -Werror -shared "$p/verify.cpp" -o "$z/adapter.dll"
-& $python -B "$p/check.py" "$z/profile.dll" "$z/adapter.dll"
-$inFiles = @($renderer, "$z/profile.dll")
-$lab = @("--glyphs",$glyphs,"--resolve","$bin/phase.exe","--cross","$bin/cross/phase.exe","--vertex","$bin/triangle.spv")
-& $python -B "$p/study.py" @inFiles "$z/reference.json" @lab --sources native hybrid cross spatial
-& $python -B "$p/study.py" @inFiles "$z/pilot.json" @lab --directions 1 --sources native hybrid --weights $weights
-& $python -B "$p/moving.py" @inFiles "$z/moving.json" @lab --sources native hybrid spatial cross
-& $python -B "$p/controls.py" @inFiles "$z/dev.json" --clip $raw --weights $weights
-& $python -B "$p/controls.py" @inFiles "$z/held.json" --clip $video --weights $weights
-& $python -B "$p/verify.py" @inFiles "$z/verify.json" @lab --adapter "$z/adapter.dll" --clip $video
-& $python -B "$p/report.py" "$z/reference.json" --group pan --variants five --regions compass_ink compass_halo
-& $python -B "$p/audit.py" $joined "$z/reference.json" "$z/moving.json" "$z/held.json" "$z/verify.json"
+[simulate.sh](simulate.sh) compares the kernel on the v73 simulator with the scalar version, on made-up
+pictures. It runs from the [prepared engine](../../../../../../README.md#applying-the-engine-patch).
+
+```sh
+bash bench/resident/adaptive/joined/protect/simulate.sh "$HEXAGON_SDK_ROOT" /tmp
 ```
 
-Under Linux/WSL run `bash "$p/simulate.sh" "$sdk" "$scratch_parent"` with
-the SDK root and a writable directory. It creates one temporary child and
+It creates one temporary folder in the directory you name and
 removes it on exit. The binaries, video, model and per-run reports stay local.
 Only small JSON reports and host libraries need be retained. The direct
 held-out input SHA-256 prefixes are `18720294de40981b` and `30cbe8319ebc5447`.

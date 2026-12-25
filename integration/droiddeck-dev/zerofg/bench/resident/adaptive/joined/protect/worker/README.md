@@ -93,13 +93,10 @@ coverage at the captured frames. If `real.matched` is false, inspect the
 reported real-frame errors before attributing any change to the worker.
 The pair-only probe does not return real images.
 
-```powershell
-& $python -B "$p/score.py" pair "$z/fixture" $glyphs "$runA/3-2-70.rgba" "$runB/3-2-70.rgba" --kit "$z/ready"
-& $python -B "$p/score.py" sequence "$z/fixture" $glyphs "$runA/npu60-mid.rgba" "$runB/npu60-mid.rgba" --kit "$z/ready"
-& $python -B "$p/score.py" single "$z/fixture" $glyphs "$runA/npu60j-mid.rgba" "$runB/npu60j-mid.rgba" --kit "$z/ready"
-```
+The scorer needs the phase lab, which is not in this repository. Commit `5e905675`
+[last had it](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/5e905675/integration/droiddeck-dev/zerofg/bench/resident/adaptive/joined/protect/worker).
 
-Use the private 32-input fixture for this scorer only. `plain` and `rgss`
+It uses a private 32-input fixture. `plain` and `rgss`
 contain 1280×720 packed RGBA8. `pair` contains folded luma plus the
 bicubic base per source. The analytic world moves 4.25 pixels per
 source step and reverses at input 16. Screen-fixed masks come from
@@ -182,53 +179,26 @@ partial row use the same padded area denominator as the original study.
 
 ## Rebuild locally
 
-Use fresh output paths. The scripts never edit production sources.
+Run these in the [prepared engine](../../../../../../../README.md#applying-the-engine-patch), with fresh
+output paths whose parent exists. The scripts never edit production sources.
 The tested toolchain was Hexagon SDK 6.4.0.2, Tools 19.0.04, v73,
-128-byte HVX. In WSL set `p` and `z` to the same relative paths as
-above, `sdk` to the SDK root, and use a new scratch directory for `z`.
+128-byte HVX.
 
 ```bash
+p=bench/resident/adaptive/joined/protect/worker
+sdk=$HEXAGON_SDK_ROOT
+z=$(mktemp -d)
 bash "$p/build.sh" "$sdk" "$z/paired"
 bash "$p/pool.sh" "$sdk" "$z/sim"
 bash "$p/pool.sh" "$sdk" "$z/control" --control
 bash "$p/host_test.sh" "$z/paired"
 ```
 
-In PowerShell, point `$z` at that new directory, `$kit` at a compatible
-suite output root, and `$probes` at the matching executables. Omit
-`--probes` if both programs are in the kit. The staged example used
-`staging/zero-next-native/test6r8` for common dependencies and the two
-newly compiled programs in `replay-kit`. Use the standard suite builds
-for fresh probes. [stage.py](stage.py) copies a fixed allowlist.
+[materialize.py](materialize.py) accepts the `worker.cpp` of today's prepared engine, which is newer than
+the one measured above, so the new files differ from the hashes on this page. [stage.py](stage.py) copies
+a fixed allowlist from a compatible suite output into a pair of kits.
 
-```powershell
-& $python -B "$p/fixtures_ab.py" "$z/fixture" $glyphs
-& $python -B "$p/stage.py" "$z/paired" $kit "$z/ready" --probes $probes
-& $python -B "$p/test_score.py"
-```
-
-Run the host binaries with the prepared fixture from WSL.
-
-```bash
-set -e
-d="$z/paired/work"
-"$d/original-host" "$z/fixture/pair" 32 "$z/other.rgba"
-for arm in A B; do
-    "$d/$arm-host" "$z/fixture/pair" 32 "$z/$arm.rgba"
-    "$d/$arm-host" "$z/fixture/pair" 32 "$z/seq-$arm.rgba" sequence
-done
-cmp "$z/other.rgba" "$z/A.rgba"
-for cache in 0 2 18; do
-    "$d/B-host" "$z/fixture/pair" "$cache" "$z/other.rgba"
-    cmp "$z/B.rgba" "$z/other.rgba"
-done
-```
-
-Use the adapter from the [parent study](../README.md) for the independent
-single-band test. Keep reports in ignored staging.
-
-```powershell
-& $python -B "$p/check_host.py" "$z" "$z/../protect/adapter.dll"
-& $python -B "$p/score.py" host "$z/fixture" $glyphs "$z/A.rgba" "$z/B.rgba" > "$z/host.json"
-& $python -B "$p/score.py" host-sequence "$z/fixture" $glyphs "$z/seq-A.rgba" "$z/seq-B.rgba" > "$z/seq.json"
-```
+The last command builds `original-host`, `A-host` and `B-host` in `paired/work`. They replay a fixture
+through the worker's control flow. The fixture and the script that made it are not in this repository
+([last version](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/5e905675/integration/droiddeck-dev/zerofg/bench/resident/adaptive/joined/protect/worker)).
+In the original run A matched the original worker byte for byte, and B matched itself with cache flags 0, 2 and 18.

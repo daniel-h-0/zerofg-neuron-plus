@@ -163,22 +163,9 @@ probe toggled. Check rows 34–35 and per-vote CPU time. A separate
 sequence readback across all four phases would test whether HUD
 protection ever pays for itself here.
 
-## Reproduce offline
+## How the runs were checked
 
-Run from the workspace root. The [reducer](hardware.py) checks the
-kit manifest, completed wrappers, state, inputs, repeat hashes, phase,
-source ordering, correction masks and delivery. See [the kit](DETAIL.md)
+A script checked the kit manifest, completed wrappers, state, inputs, repeat hashes, phase,
+source ordering, correction masks and delivery. It needs the private runs, so it is not in this
+repository ([last version](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/5e905675/integration/droiddeck-dev/zerofg/bench/resident/adaptive/joined/protect/worker/sparse)). See [the kit](DETAIL.md)
 for worker pins. The phase input already contains the RGSS offsets.
-Keep images, binaries, wrapper logs and JSON private. Omit `--full`
-or `--scalar` to skip just the historical or restart comparison.
-
-```powershell
-. .\scripts\workspace_runtime.ps1
-$python = Resolve-WorkspacePython
-$p = 'tools/thor-npu/zerofg/bench/resident/adaptive/joined/protect/worker'
-$base = 'staging/zerofg-npu-20261212/paired-phase'
-$o = "$base/stroke-detail"
-& $python -B "$p/test_score.py"
-& $python -B "$p/sparse/test_hardware.py"
-& $python -B "$p/sparse/hardware.py" "$o/balanced-ready" staging/zero-next "$base/worker-ab/fixture" staging/zerosr-resolve/monoD --full staging/zero-next/hud-fast --scalar "$o/balanced/sparse.dll"
-```

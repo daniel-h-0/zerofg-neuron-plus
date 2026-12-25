@@ -10,10 +10,8 @@ The [manifest and exact hashes](README.md#handoff-for-the-isolated-suite)
 identify the 32 synthetic 720p inputs, 1080p labels, A control
 (`a503f49b2ad0`) and B protected (`5f761eb18eca`). Every run completed
 96 measured iterations and recorded the same ready state before and after.
-Reproduce the reduction locally with
-`python -B receipts.py <worker-ab> <monoD>`. [receipts.py](receipts.py)
-pins the completed runs, inputs, arms, ordering and driver. Keep the JSON
-and all captures in private staging.
+The reduction checked the completed runs, inputs, arms, ordering and driver. Its script needs the private
+runs and is not in this repository ([last version](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/5e905675/integration/droiddeck-dev/zerofg/bench/resident/adaptive/joined/protect/worker)).
 
 ## Isolated SR plus frame generation
 

@@ -131,38 +131,19 @@ retain three choices. This evidence does not justify the added work. Any further
 should reject interior tiles from displacement bounds first and use
 new footage with actual motion leaving the screen.
 
-## Reproduce from the workspace root
+## How it was measured
 
-Use the original local `suite-bound/paired` and `zero-next/f1x32` files,
-the balanced HUD control and the earlier [34 gameplay inputs](../worker/sparse/DETAIL.md).
-Pass the owner's original F1 HEVC file as `$video`. Keep the data and
-reports in ignored staging. [measure.py](measure.py) checks the captured
-inputs and scores in memory. [check.py](check.py) checks the combined
-input digest and comparisons. The resident headers matched `741bfeba`.
+The inputs were a private F1 capture, the balanced HUD control and the
+[34 gameplay inputs](../worker/sparse/DETAIL.md) of the earlier check. They
+are not in this repository, and one input set also needs a scene generator
+that is not here, so the study cannot be repeated from a clone. The code is
+kept as a record: [probe.cpp](probe.cpp) makes the images,
+[measure.py](measure.py) checks the captured inputs and scores in memory, and
+[check.py](check.py) checks the combined input digest and comparisons.
+The resident headers matched `741bfeba`.
 
 The diagnostic build compares each selective redraw to an independent
 full redraw of the same plans in both time orders. The control build
 redraws every changed group and the groups that could read its changed
 motion at a junction. Each run uses one host process. This code measures
 quality and the frequency of changes, not device timing.
-
-```powershell
-. .\scripts\workspace_runtime.ps1
-$python = Resolve-WorkspacePython
-$j = 'tools/thor-npu/zerofg/bench/resident/adaptive'
-$w = "$j/joined/protect/weak"
-$o = 'staging/zerofg-npu-20261212/paired-phase/weak-vote'
-New-Item -ItemType Directory -Force -Path $o | Out-Null
-$cc = 'C:/Program Files/LLVM/bin/clang++.exe'
-$flags = @('-std=c++20','-O3','-march=x86-64-v3','-DRESIDENT_HEIGHT=1080',
-           '-fno-fast-math','-ffp-contract=off','-I',$j,'-shared',"$w/probe.cpp")
-& $cc @flags -DCHECK_REPLAY -o "$o/verify.dll"
-& $cc @flags -o "$o/lab.dll"
-foreach ($set in 'capture','reverse') {
-    & $python -B "$w/measure.py" "$o/verify.dll" $set staging > "$o/verify-$set.json"
-    if ($LASTEXITCODE) { throw $set }
-}
-& $python -B "$w/measure.py" "$o/lab.dll" holdout staging > "$o/lab-holdout.json"
-& $python -B "$w/measure.py" "$o/lab.dll" extra staging --video $video > "$o/lab-extra.json"
-& $python -B "$w/check.py" "$o/verify-capture.json" "$o/verify-reverse.json" "$o/lab-holdout.json" "$o/lab-extra.json"
-```

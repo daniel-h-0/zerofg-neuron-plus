@@ -112,7 +112,7 @@ or broad contrast test would sacrifice useful motion compensation.
 
 ## Phase order
 
-`cycles.py` keeps the pixels fixed and advances just the labels by 0, 1, 2
+The phase-order test keeps the pixels fixed and advances just the labels by 0, 1, 2
 or 3. It also replays two disjoint five-frame groups on the source luma,
 using the ZeroSR detector at `34d42d02`. This asks what the probe would
 say given two complete groups, independently of when a live probe arms
@@ -148,43 +148,21 @@ pixel errors and introduced 9,696 (any channel off by at least 64).
 This isolates FG on resized footage. It is separate from the jitter test.
 Do not port this override to the worker.
 
-## Reproduce
+## How it was measured
 
-This replay needs Python 3.11+ with NumPy, C++17 and the original Thor
-workbench phase lab in `tools/thor-npu/ideas/neural_upscale/comparison/phase/`.
-Its build instructions and order check are outside this export.
-Build the baseline and cross binaries from separate include directories
-with `variants.py` at `cf50e359` or its equivalent. The measured binaries
-were frozen from the earlier phase lab at `e2ff9c8a`. Verified all four
-shader blob IDs there against `bd253318822a008a4ad485d4a03886a43bfaafd9`,
-and the staged cross source against the transformation of that fragment.
+The scripts that ran this study need the phase lab, private recordings and fixtures, none of
+which are in this repository. They are left out, because they could not run here. Commit `5e905675`
+[last had them](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/5e905675/integration/droiddeck-dev/zerofg/bench/resident/adaptive/joined).
+[render.cpp](render.cpp), the scalar renderer they called, builds with C++17 and
+`-DRESIDENT_HEIGHT=1080`. [summarize.py](summarize.py) turns the saved reports into the tables.
+
+The measured lab binaries were frozen at the phase lab's `e2ff9c8a`. All four
+shader blob IDs there matched `bd253318822a008a4ad485d4a03886a43bfaafd9`,
+and the staged cross source matched the transformation of that fragment.
 This comparison predates the gather change and the runtime `grid_cfg.z`
 switch. Keep subsequent shader measurements separate.
 
-Run from the workspace root. Use a new, empty scratch directory. The
-analytic world with digits works without `--renders` and `--glyphs`. Supply
-the lab's local inputs for the other regions. Below, `$bin` contains
-`phase.exe`, `cross/phase.exe` and `triangle.spv`. Substitute the binary
-names from your local build.
-
-```powershell
-$src = "tools/thor-npu/zerofg/bench/resident/adaptive/joined"
-$renders = "staging/jitter_trial/zerosr_bench"
-$glyphs = "staging/zerosr-resolve/monoD"
-$loop = "staging/jitter_trial/gloomwood_live/spirv_jsr"
-clang++ -std=c++17 -O3 -Wall -Wextra -Werror -DRESIDENT_HEIGHT=1080 "$src/render.cpp" -o "$z/render.exe"
-& $python -B "$src/check.py" "$z/render.exe"
-& $python -B "$src/replay.py" "$bin/phase.exe" "$bin/triangle.spv" "$z/render.exe" "$z/combined.json" --scratch $z --cross "$bin/cross/phase.exe" --renders $renders --glyphs $glyphs --reverse --modes 69 70 70-edge
-& $python -B "$src/control.py" "$z/render.exe" "$z/combined.json" "$z/native.json" --glyphs $glyphs
-& $python -B "$src/summarize.py" "$z/combined.json" forward --group pan
-& $python -B "$src/summarize.py" "$z/native.json" reverse --group slow
-& $python -B "$src/cycles.py" "$bin/phase.exe" "$bin/triangle.spv" "$z/render.exe" "$z/order.json" --scratch $z --renders $renders --gloom $loop
-& $python -B "$src/cycles.py" "$bin/cross/phase.exe" "$bin/triangle.spv" "$z/render.exe" "$z/order-cross.json" --scratch $z --renders $renders --gloom $loop
-& $python -B "$src/motion.py" "$z/render.exe" "$reference" "$z/motion.json"
-```
-
-Repeat the main replay with a new output path for `--height 540` and
-separately for `--core off`. Inputs are real RGBA8 and a synthetic phase
+The main replay also ran at 540p input and with Grid off. Inputs are real RGBA8 and a synthetic phase
 ledger. The rendered wire fixture uses independent 4K truth. Analytic
 frames sample actual subpixel offsets, then add fixed overlays. The
 compass and counter use opacity proxies from native OpenMW pairs. The
@@ -194,7 +172,7 @@ After seven warmup frames, score pairs 7→8 through 18→19, including the
 phase wrap. Real MAE is scored at B. The report keeps per-pair values,
 the ledger, trace and hashes. `summarize.py` pools RMS by energy and counts
 severe pixels once. Its new and fixed counts compare to rounded endpoint
-averaging. Only `motion.py` compares directly to mode 70. Its patch measure
+averaging. Only the motion check compares directly to mode 70. Its patch measure
 uses complete 32×32 blocks, while its frame metrics include all rows.
 
 ### Run identifiers

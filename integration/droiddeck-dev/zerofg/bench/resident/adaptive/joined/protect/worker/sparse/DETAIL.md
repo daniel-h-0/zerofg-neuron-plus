@@ -94,7 +94,7 @@ regression was 0.028 levels. Moving caption, changing digits, cable
 and fence saw no edits. Selected tiles per pair ranged from 12 to 16,
 compared with 3 to 9 previously.
 
-The [alignment test](challenges.py) circularly translates the same
+The alignment test circularly translates the same
 readbacks and labels to 16 positions and replays both time orders from
 cold. It isolates tile selection. It does not rerender the motion field
 or give 32 independent scenes. Relative to sparse B the tally improved
@@ -114,7 +114,7 @@ covered by the [host test](../host_test.cpp).
 
 ## False locks and missed opportunities
 
-[Challenges](challenges.py) supplies a perfect midpoint to the selector
+The challenge test supplies a perfect midpoint to the selector
 alone. Any change is erroneous. It exercises the extreme ambiguity of
 motion by an entire pattern period. The algorithms receive no masks or
 truth labels. Many of these cases informed the selection rule. The last
@@ -137,7 +137,7 @@ actual scalar renderer that last failure caused 22 new severe errors
 on pair index 3. Raising the minority share to one quarter cost 21
 tally edits on the saved replay and closed this failure. Both sparse
 and detail now make zero edits on the 28 rendered lattice pairs at
-±42 and ±44. All 48 [earlier probes](ambiguity.py) also passed,
+±42 and ±44. All 48 earlier probes also passed,
 including the two compact patterns that fooled sparse B. Zero edits
 means the guard leaves the renderer alone, including any errors it made.
 
@@ -145,8 +145,8 @@ means the guard leaves the renderer alone, including any errors it made.
 22 clips, detail made zero edits. That gives up 30 severe fixes from
 sparse B. Twelve more native OpenMW routes added 132 pairs without a
 single change. Peak selected tiles were 6 across the 20 OpenMW routes,
-21 on filtered gameplay and 19 on the two F1 windows. [Spatial
-reconstruction](reconstruction.py) on those same F1 windows also
+21 on filtered gameplay and 19 on the two F1 windows. Spatial
+reconstruction on those same F1 windows also
 produced zero edits, with and without the added glyphs. Even the full
 pass edited only five compass and 18 tally ink pixels on these two
 added-glyph windows combined. Do not infer game-wide benefit, artifact
@@ -181,10 +181,7 @@ runtime and hardware qualification.
 
 ## Reproduction
 
-Use [the sparse setup](README.md#reproduction) with a fresh ignored
-directory. This run uses `stroke-detail` as the root, `balanced` for
-reports, `build06-v73` and `build06-v81` for skeletons and `sim07-v73`
-and `sim08-v81` for pool tests. In WSL run
+Use [the sparse setup](README.md#reproduction) with a fresh directory `o`.
 
 ```bash
 for arch in v73 v81; do
@@ -196,42 +193,10 @@ bash "$p/pool.sh" "$sdk" "$o/matched-v73" --matched v73
 bash "$p/host_test.sh" "$o/build06-v73"
 ```
 
-Run the same original/A/B host replay and cache comparisons as the
-[parent experiment](../README.md#rebuild-locally) using these host
-binaries, writing the three RGBA outputs to a new `balanced` directory.
-On Windows the
-following uses the same workspace Python, worker directory `$p` and
-private worker-ab path `$z` as the earlier sparse experiment. Supply the
-local F1 file as `$video`. Supply the original sparse comparison library from the previous lab or build it without `-DZFG_DETAIL=1`.
-
-```powershell
-$sp = "$p/sparse"
-$f = "$o/balanced"
-$fast = 'staging/zero-next/hud-fast'
-$glyphs = 'staging/zerosr-resolve/monoD'
-$phase = 'staging/zerosr-resolve/phase-dd'
-$renderer = "$z/../render.exe"
-$old = "$z/../stroke-cost/final/sparse.dll"
-$libs = @("$f/sparse.dll", "$z/../protect/adapter.dll")
-clang++ -std=c++17 -O3 -DRESIDENT_HEIGHT=1080 -DZFG_DETAIL=1 -Wall -Wextra -Werror -shared "$sp/host.cpp" -o "$f/sparse.dll"
-& $python -B "$p/stage.py" "$o/build06-v73" "$fast/A" "$o/balanced-ready" --symmetric
-& $python -B "$p/check_host.py" $f "$f/sparse.dll" --fixture "$z/fixture" --sparse
-& $python -B "$p/score.py" host "$z/fixture" $glyphs "$f/A.rgba" "$f/B.rgba" > "$f/worker.json"
-& $python -B "$sp/test_clips.py" @libs --fast $fast --reference "$z/fixture/reference.rgba" --glyphs $glyphs > "$f/local.json"
-& $python -B "$sp/ambiguity.py" @libs $renderer > "$f/ambiguity.json"
-foreach ($test in 'alignment','development','extra','narrow','shaded','mixed','fractional','rendered') {
-    & $python -B "$sp/challenges.py" $test $old "$f/sparse.dll" $fast "$z/fixture" $glyphs --renderer $renderer > "$f/$test.json"
-}
-& $python -B "$sp/reconstruction.py" @libs $renderer $phase $video $glyphs "$f/resolve.json"
-```
-
-Use `test_clips.py` for the same 22 sources and naming as the earlier
-experiment, plus the native OpenMW routes ash, canal, canton, garden,
-hall, isle, mushroom, port, quay, ruin, tower and trade. Keep the
-`mw` prefix on report names. The digest of the 34 concatenated endpoint
+The quality tests above used private clips, fixtures and scripts, which are not in this repository
+([last version of the scripts](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/5e905675/integration/droiddeck-dev/zerofg/bench/resident/adaptive/joined/protect/worker/sparse)).
+They took the same 22 clips as the earlier experiment, plus the native OpenMW routes ash, canal, canton,
+garden, hall, isle, mushroom, port, quay, ruin, tower and trade. The digest of the 34 concatenated endpoint
 hashes in [check_detail.py](check_detail.py) order is
 `fb12c8ea2d71df0268003524041a5fd0604702a87b71eb49978dd372c3f21fbf`.
-Run `& $python -B "$sp/check_detail.py" $f` and the earlier
-`summary.py` on those reports. Inputs, binaries, rendered images and
-result JSON stay in private staging. Linker layout can vary between
-builds. Verify the one-byte difference for each newly linked pair.
+Linker layout can vary between builds. Verify the one-byte difference for each newly linked pair.
