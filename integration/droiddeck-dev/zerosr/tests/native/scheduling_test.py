@@ -201,7 +201,7 @@ def validate(data):
 class Scheduling(unittest.TestCase):
     def test_documented_numbers(self):
         data = json.loads(ARCHIVE.read_text(encoding="utf8"))
-        note = (SUITE / "SCHEDULING.md").read_text(encoding="utf8")
+        note = (SUITE.parent / "measurements/SCHEDULING.md").read_text(encoding="utf8")
         late, skipped = dict.fromkeys(ARMS, 0), 0
         for size in SIZES:
             profiles = data["integrated"]["windows"][size]["profiles"]
