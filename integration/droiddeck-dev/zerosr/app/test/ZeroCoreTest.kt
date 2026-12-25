@@ -1927,54 +1927,9 @@ private fun wineGuardTest() {
     folder.deleteRecursively()
 }
 
-private fun freeCoresTest() {
-    val every = (0..7).toSet()
-    val thor = every.associateWith { if (it < 3) 280 else if (it < 7) 855 else 1024 }
-    fun choose(games: String = "", capacity: Map<Int, Int> = thor, single: String = "", allowed: Set<Int> = every) =
-        ZeroFreeCores.choose(allowed, ZeroFreeCores.ranges(games), ZeroFreeCores.ranges(single), capacity)
-
-    val small = setOf(0, 1, 2)
-    check(choose("3,4,5,6,7") == small && choose() == small)
-    check(choose("0,1,2") == setOf(3, 4, 5, 6) && choose("0,1,2,3,4,5,6") == setOf(7))
-    check(choose("7", allowed = small) == small && choose("0,1,2", allowed = small).isEmpty())
-    // Only cores less than half as fast as the fastest are small. A device without them, or that does not say, is left alone.
-    for (other in listOf(every.associateWith { 1024 }, every.associateWith { if (it < 4) 512 else 1024 }, emptyMap())) {
-        check(choose(capacity = other).isEmpty())
-        check(choose("4,5,6,7", other) == setOf(0, 1, 2, 3))
-    }
-    // A game with cores of its own keeps them.
-    check(choose(single = "0-4").isEmpty() && choose(single = "1") == setOf(0, 2) && choose("4-7", single = "0-2") == setOf(3))
-    check(ZeroFreeCores.ranges("0-2, 5") == setOf(0, 1, 2, 5) && ZeroFreeCores.ranges("0-2,x").isEmpty() && ZeroFreeCores.ranges("").isEmpty())
-
-    val cpus = java.nio.file.Files.createTempDirectory("cpus").toFile()
-    java.io.File(cpus, "cpufreq").mkdirs()
-    for ((core, speed) in thor) java.io.File(cpus, "cpu$core/cpu_capacity").apply { parentFile.mkdirs() }.writeText("$speed\n")
-    var now = byteArrayOf(-1, 0)
-    var refuse = false
-    var games = "3,4,5,6,7"
-    // As the kernel does, keep only cores that exist.
-    val bind = { mask: ByteArray -> if (refuse) 22 else { check(mask.size == 2); now = byteArrayOf(mask[0], 0); 0 } }
-    val free = ZeroFreeCores({ games }, { listOf("4-6") }, { now.copyOf() }, bind, cpus)
-    check(free.run { now[0].toInt() } == 7 && now[0].toInt() == -1 && free.note == ", on cores 0,1,2")
-    games = ""
-    check(free.run { now[0].toInt() } == 7 && now[0].toInt() == -1)
-    check(runCatching { free.run { error("gone") } }.exceptionOrNull()?.message == "gone" && now[0].toInt() == -1)
-    refuse = true
-    check(free.run { now[0].toInt() } == -1 && free.note.isEmpty())
-    refuse = false
-    check(java.io.File(cpus, "cpu5/cpu_capacity").delete())
-    check(free.run { now[0].toInt() } == -1 && free.note.isEmpty())
-    val broken = ZeroFreeCores({ error("settings") }, { emptyList() }, { now }, bind, cpus)
-    check(broken.run { now[0].toInt() } == -1)
-    check(ZeroFreeCores({ "3" }, { emptyList() }, { null }, bind, cpus).run { true })
-    check(cpus.deleteRecursively())
-    println("PASS a library is listed again on the cores games leave free")
-}
-
 fun main() {
     labStartsTest()
     launchScriptTest()
-    freeCoresTest()
     wineGuardTest()
     neuronFitTest()
     mixedProfilesTest()

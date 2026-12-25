@@ -14,10 +14,10 @@ from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, PREVIOUS
 
 PACKAGE = "com.droiddeck.launcher.zero"
 # The side-by-side app, Lab input guard and exported frontend must agree.
-PHONE_RELEASE = 12
-PHONE_CODE = 33
+PHONE_RELEASE = 13
+PHONE_CODE = 34
 PHONE_LABEL = f"Zero {PHONE_RELEASE:02}"
-PHONE_VERSION = f"0.8.0085-zero.{PHONE_RELEASE}"
+PHONE_VERSION = f"0.9.0-zero.{PHONE_RELEASE}"
 PHONE_BADGE = f"package: name='{PACKAGE}' versionCode='{PHONE_CODE}' versionName='{PHONE_VERSION}'"
 PHONE_APK = f"DroidDeck-Zero-{PHONE_RELEASE:02}-arm64.apk"
 JAVA = "app/src/main/java/com/droiddeck/launcher/"
@@ -93,8 +93,8 @@ def packs(data, revision=COMMIT):
 
 def gradle(s, pins):
     s = once(s, 'applicationId "com.droiddeck.launcher"', f'applicationId "{PACKAGE}"')
-    s = once(s, 'versionName "0.8.0085"', f'versionName "{PHONE_VERSION}"')
-    s = once(s, 'versionCode 22', f'versionCode {PHONE_CODE}')
+    s = once(s, 'versionName "0.9.0"', f'versionName "{PHONE_VERSION}"')
+    s = once(s, 'versionCode 23', f'versionCode {PHONE_CODE}')
     s = between(s, "def addonPacks =", "def desktopRemovalSources",
                 "def addonPacks = new groovy.json.JsonSlurper().parseText('" + json.dumps(pins) + "')\n")
     s = between(s, "        externalNativeBuild {", "    signingConfigs {", "    }\n\n")
@@ -325,37 +325,11 @@ def patch_controls(edit):
             "if (SessionState.phase != SessionPhase.READY || com.droiddeck.launcher.session.zero.ZeroController.launchPending()) {"
             "\n            mainHandler.postDelayed(flushSteamGame,")
         return once(s, trim, "        val bionicTools = File(filesDir, \"linuxfs/root/.local/share/Steam/compatibilitytools.d\")\n"
-            "        Thread({ com.droiddeck.launcher.session.zero.ZeroLaunchScript.repair(bionicTools) }, \"zero-launch-script\").start()\n" + trim.replace("start(\n", """start(
-            freeCores = com.droiddeck.launcher.session.zero.ZeroFreeCores(
-                games = { CpuCores.restrictionOrEmpty(SessionPrefs.gameCpus(applicationContext)) },
-                single = {
-                    val kept = GameEnvironmentStore.read(applicationContext).run { games.values + shared }
-                    kept.mapNotNull { it["DROIDDECK_GAME_CORES"] }
-                },
-                affinity = { ThreadSignals.getAffinity(0) },
-                bind = ThreadSignals::setAffinity,
-            ),
-"""))
+            "        Thread({ com.droiddeck.launcher.session.zero.ZeroLaunchScript.repair(bionicTools) }, \"zero-launch-script\").start()\n" + trim)
 
     edit(JAVA+"session/SessionService.kt", service)
-    edit(JAVA+"session/PageCacheTrim.kt", patch_trim)
     edit(JAVA+"session/SessionFiles.kt", patch_scripts)
     edit(JAVA+"session/WineProcesses.kt", patch_wine)
-
-
-def patch_trim(s):
-    """List a library again on the cores games leave free. The first list of a session may use all of them."""
-    free = "com.droiddeck.launcher.session.zero.ZeroFreeCores"
-    s = once(s, "    fun start(localRoot: File, ", f"    fun start(freeCores: {free}, localRoot: File, ")
-    # Without a list that has files no trim can reach them, so that one must not take longer.
-    s = once(s, "        @Synchronized fun needsScan(", "        @Synchronized fun has(root: File) = "
-             "scans[root]?.files?.isNotEmpty() == true\n\n        @Synchronized fun needsScan(")
-    s = once(s, "val found = scan(root, collecting, if (card) watch.reset() else null)",
-             "val walk = { scan(root, collecting, if (card) watch.reset() else null) }\n"
-             "                            val again = lists.has(root)\n"
-             "                            val found = if (again) freeCores.run(walk) else walk()")
-    return once(s, 'ms")\n                        }\n                    }.onFailure {\n                        watch.close()',
-                'ms" + if (again) freeCores.note else "")\n                        }\n                    }.onFailure {\n                        watch.close()')
 
 
 def patch_scripts(s):

@@ -1,8 +1,8 @@
 # Compare two gameplay settings
 
 Start with the [phone checks](phone/README.md) or the
-[Lab installer guide](lab/README.md). Use the Zero 12 test
-pre-release. Zero 11 has the same image, but DroidDeck takes 6 to 8.5 minutes to list the library again. Zero 10 has the same image, but DroidDeck's own background work takes more of the game's cores. Zero 09 has the same image and speed, but its Lab can turn itself off. Zero 08 has the same image, but Neuron+ falls behind in fast camera turns. Zero 07 has the same image on an older DroidDeck. Zero 06 jitters fewer games. Zero 05 also keeps less detail
+[Lab installer guide](lab/README.md). Use the Zero 13 test
+pre-release. Zero 12 has the same image on an older DroidDeck, but its Lab can lose its effect while the device is idle. Zero 11 has the same image, but DroidDeck takes 6 to 8.5 minutes to list the library again. Zero 10 has the same image, but DroidDeck's own background work takes more of the game's cores. Zero 09 has the same image and speed, but its Lab can turn itself off. Zero 08 has the same image, but Neuron+ falls behind in fast camera turns. Zero 07 has the same image on an older DroidDeck. Zero 06 jitters fewer games. Zero 05 also keeps less detail
 in motion. Zero 04 and Zero 03 predate the temporal accumulator, so report which version and ID your build shows. Run a game you already know performs
 consistently. Choose a GPU profile if the NPU is unavailable.
 
