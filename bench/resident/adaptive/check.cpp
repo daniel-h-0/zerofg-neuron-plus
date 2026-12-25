@@ -87,14 +87,17 @@ static void merge_votes() {
 static void layers() {
     Plan smooth{{4,0,0},{},false,false,false};
     Plan original{{7,1,0},{-4,3,0},true,true,false};
-    Plan p=retain_layer(smooth,original);
+    Plan p=original;
+    merge_layer(p,smooth,false);
     assert(p.layers && p.dual && p.second.x==-4 && !p.bracket);
     smooth.layers=true;
-    p=retain_layer(smooth,original);
+    p=original;
+    merge_layer(p,smooth,false);
     assert(p.main.x==4 && !p.bracket);
     original.layers=false;
     smooth.main={};
-    p=retain_layer(smooth,original);
+    p=original;
+    merge_layer(p,smooth,false);
     assert(p.main.x==7 && !p.layers && p.bracket);
     assert(bracket(0,255,255)==251 && bracket(255,0,0)==4);
     assert(bracket(250,30,240)==244 && bracket(150,240,30)==150);
@@ -424,7 +427,7 @@ static void filtered(){
     Field raw{};
     for(auto& row:raw)for(auto& v:row)v.cost=641;
     Plan pair{{1,0,200},{-2,2,22},true,true,false};
-    auto at=[&](int x,int y){return close_motion(raw,x,y,pair,{3,-1,100});};
+    auto at=[&](int x,int y){Plan p=pair;limit_close_motion(raw,x,y,p,{3,-1,100});return p;};
     Plan p=at(0,0);
     assert(!p.layers && !p.dual && p.main.x==3 && p.main.y==-1);
     raw[2][2].cost=640;

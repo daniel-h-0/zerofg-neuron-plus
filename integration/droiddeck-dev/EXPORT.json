@@ -6,7 +6,7 @@
   "private_repo_main": "108f5eb4d5b600f1db8987aeb1991d358d178765",
   "files": {
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
-    "engine-since-zero-02.patch": "e5553dc0894639d74e2cce78d43a6475ecffbc706490e9c7c34d13daea6a7d07",
+    "engine-since-zero-02.patch": "ac7b99bc0fec3242358f2f48cbbdbcfaed30f9c2cfd294f31b9882863c1ce9e4",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
     "zerofg/bench/resident/README.md": "930d8f5729c5c7ac8e4c2bd0c7559d50949eb3b03b13db6e1f71536cd491a716",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "0079f353ce47a3df147ea8a8df6288476135be47f28016d5cba5ee7f3fde2277",
@@ -32,7 +32,7 @@
     "zerofg/bench/resident/adaptive/joined/protect/worker/check_elf.py": "eed6eca5a8bc77fecca0e19a189535674927da249c7c6940fb71be6cefa3b7a6",
     "zerofg/bench/resident/adaptive/joined/protect/worker/host_test.cpp": "611414cba880381f700e0b85f341f4b52f970ce8e0f922cdf9d77d2b8bd0c93c",
     "zerofg/bench/resident/adaptive/joined/protect/worker/host_test.sh": "82a73915cbf432da7f8ed33e80218b461a80c6e42566ef2a89ca50709758d723",
-    "zerofg/bench/resident/adaptive/joined/protect/worker/materialize.py": "95bb3145a543164ddd07384e1b870eb9143610268e14beb681868166a6bbc985",
+    "zerofg/bench/resident/adaptive/joined/protect/worker/materialize.py": "ef6f9b53d73246f782a8ca0ad847bcf23f1274e18399ea94adfdce5227de0684",
     "zerofg/bench/resident/adaptive/joined/protect/worker/pool.cpp": "a98c947aa426e4a50cba1b0cdfc1dc62608d95f2292e78b8c4f622b68ca7aab5",
     "zerofg/bench/resident/adaptive/joined/protect/worker/pool.sh": "6f125eeca271b2e10d950b7d3b042e4b7000cc3ffc407679b7318132ebf5c423",
     "zerofg/bench/resident/adaptive/joined/protect/worker/pool_control.cpp": "3b95add3c19de3b46b5f006e40d5ee9af6fa69c7161a13f3e19875ef4c8e6a7b",

@@ -63,10 +63,6 @@ inline void merge_layer(Plan& raw,const Plan& adjusted,bool screen){
     }
     if(!screen)raw.bracket=stationary && !raw.layers;
 }
-inline Plan retain_layer(const Plan& adjusted,Plan raw) {
-    merge_layer(raw,adjusted,false);
-    return raw;
-}
 
 // Neighboring integer velocities can be samples of one continuously
 // moving surface. Keep the original layers if any raw match in this
@@ -80,11 +76,6 @@ inline void limit_close_motion(const Field& field,int x,int y,Plan& p,Move cente
     else if(distance(p.main,center)<=3)p.main=center;
     p.dual=false;
     p.layers=false;
-}
-
-inline Plan close_motion(const Field& field,int x,int y,Plan p,Move center){
-    limit_close_motion(field,x,y,p,center);
-    return p;
 }
 
 template<int R>

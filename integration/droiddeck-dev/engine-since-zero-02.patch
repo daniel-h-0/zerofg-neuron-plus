@@ -156,10 +156,10 @@ index 38ef23a..4426c95 100644
          else return second(turn,j,target,run,edges);
          return 0;
 diff --git a/bench/resident/adaptive/check.cpp b/bench/resident/adaptive/check.cpp
-index 30697fd..9bdf393 100644
+index 30697fd..8e9a3d9 100644
 --- a/bench/resident/adaptive/check.cpp
 +++ b/bench/resident/adaptive/check.cpp
-@@ -65,6 +65,25 @@ static void geometry() {
+@@ -65,17 +65,39 @@ static void geometry() {
      assert(!choose(f,nx-1,ny-1).dual);
  }
  
@@ -185,7 +185,33 @@ index 30697fd..9bdf393 100644
  static void layers() {
      Plan smooth{{4,0,0},{},false,false,false};
      Plan original{{7,1,0},{-4,3,0},true,true,false};
-@@ -529,6 +548,7 @@ int main(){
+-    Plan p=retain_layer(smooth,original);
++    Plan p=original;
++    merge_layer(p,smooth,false);
+     assert(p.layers && p.dual && p.second.x==-4 && !p.bracket);
+     smooth.layers=true;
+-    p=retain_layer(smooth,original);
++    p=original;
++    merge_layer(p,smooth,false);
+     assert(p.main.x==4 && !p.bracket);
+     original.layers=false;
+     smooth.main={};
+-    p=retain_layer(smooth,original);
++    p=original;
++    merge_layer(p,smooth,false);
+     assert(p.main.x==7 && !p.layers && p.bracket);
+     assert(bracket(0,255,255)==251 && bracket(255,0,0)==4);
+     assert(bracket(250,30,240)==244 && bracket(150,240,30)==150);
+@@ -405,7 +427,7 @@ static void filtered(){
+     Field raw{};
+     for(auto& row:raw)for(auto& v:row)v.cost=641;
+     Plan pair{{1,0,200},{-2,2,22},true,true,false};
+-    auto at=[&](int x,int y){return close_motion(raw,x,y,pair,{3,-1,100});};
++    auto at=[&](int x,int y){Plan p=pair;limit_close_motion(raw,x,y,p,{3,-1,100});return p;};
+     Plan p=at(0,0);
+     assert(!p.layers && !p.dual && p.main.x==3 && p.main.y==-1);
+     raw[2][2].cost=640;
+@@ -529,6 +551,7 @@ int main(){
      boundaries();
      geometry();
      layers();
@@ -396,10 +422,10 @@ index 02528b2..c4c0c37 100644
          if(!spread && spare && !v.valid && j.mode>=67){
              for(int n=0;n<keep;n++){
 diff --git a/bench/resident/adaptive/consensus.h b/bench/resident/adaptive/consensus.h
-index b16b8b1..dd31b53 100644
+index b16b8b1..99a3711 100644
 --- a/bench/resident/adaptive/consensus.h
 +++ b/bench/resident/adaptive/consensus.h
-@@ -48,25 +48,42 @@ inline Plan resolve(const Field& field,int x,int y,Move a,Move b,int n,int m,Pla
+@@ -48,26 +48,34 @@ inline Plan resolve(const Field& field,int x,int y,Move a,Move b,int n,int m,Pla
  // Midpoint correction can erase a thin second surface. Preserve the
  // earlier consensus when that happens. A stationary corrected winner
  // supplies a range constraint, even when the raw estimate still moves.
@@ -422,10 +448,6 @@ index b16b8b1..dd31b53 100644
 +        raw.prefer_main=adjusted.prefer_main;
 +    }
 +    if(!screen)raw.bracket=stationary && !raw.layers;
-+}
-+inline Plan retain_layer(const Plan& adjusted,Plan raw) {
-+    merge_layer(raw,adjusted,false);
-+    return raw;
  }
  
  // Neighboring integer velocities can be samples of one continuously
@@ -443,13 +465,10 @@ index b16b8b1..dd31b53 100644
      else if(distance(p.main,center)<=3)p.main=center;
      p.dual=false;
      p.layers=false;
-+}
-+
-+inline Plan close_motion(const Field& field,int x,int y,Plan p,Move center){
-+    limit_close_motion(field,x,y,p,center);
-     return p;
+-    return p;
  }
  
+ template<int R>
 diff --git a/bench/resident/adaptive/meridian.h b/bench/resident/adaptive/meridian.h
 index 9657ee4..674e6aa 100644
 --- a/bench/resident/adaptive/meridian.h
@@ -1757,7 +1776,7 @@ index 7d978a9..05d7ad9 100644
  struct Job {
      State *s;
 diff --git a/bench/resident/present/link/INLINE.md b/bench/resident/present/link/INLINE.md
-index b4d19c2..675d68c 100644
+index b4d19c2..00a45b5 100644
 --- a/bench/resident/present/link/INLINE.md
 +++ b/bench/resident/present/link/INLINE.md
 @@ -78,6 +78,56 @@ not wait for readers or clear the application's own pacing state.
@@ -1769,10 +1788,10 @@ index b4d19c2..675d68c 100644
 +For a producer sharing Hexagon with spatial upscaling, open with
 +`zfn_open_cached(&session, fd, &options, ZFN_CACHE_PAIR)`. Serialize the
 +upscaler and generation across the **whole** blocking call. Opening the
-+session only negotiates the policy. Each call requests two motion pyramids
-+and either both inputs at 720p or a rolling window at 1080p. The worker
++session only negotiates the policy. Each call requests memory for either
++both inputs at 720p or a rolling window at 1080p. The worker
 +releases the allocation even on a render error. At 1080p the request is
-+8,125,440 bytes with a 2 ms acquisition timeout. A lease failure is terminal
++7,987,200 bytes with a 2 ms acquisition timeout. A lease failure is terminal
 +for that session. The ordinary, clocked and progressive open functions
 +keep their previous policies.
 +
@@ -2158,7 +2177,7 @@ index 9fa588e..74f7074 100644
      lengths();
      completions();
 diff --git a/bench/resident/worker.cpp b/bench/resident/worker.cpp
-index 282d635..891d788 100644
+index 282d635..2201f8c 100644
 --- a/bench/resident/worker.cpp
 +++ b/bench/resident/worker.cpp
 @@ -28,7 +28,7 @@ struct Session {
@@ -2170,25 +2189,23 @@ index 282d635..891d788 100644
      int previous_source,calls,reloads,losses;
      bool reuse;
      bool pending;
-@@ -122,8 +122,15 @@ static int acquire_cache(Session* s,int flags,unsigned timeout){
+@@ -122,8 +122,13 @@ static int acquire_cache(Session* s,int flags,unsigned timeout){
      if(flags<1 || (flags>7 && !banded) ||
         ((flags&4) && !(flags&1)) || (H>720 && (flags&1)))return AEE_EBADPARM;
      const int n=banded ? adaptive::Bands::storage : (flags&1 ? 2*bytes : 0);
 -    const int total=n+(flags&2 ? 2*sizeof(adaptive::Eighth) : 0);
 -    int rc=tf_vtcm_acquire(&s->vtcm,total,timeout);
-+    // Flag 2 used to place the eighth-size levels in local memory too.
-+    // Only the coarse search reads them as vectors, and it is as fast
-+    // from the cache. Every later search and the foreground detector
-+    // read single bytes, which local memory serves without a cache:
-+    // that alone cost 5 to 6 ms of a 1080p pair in a fast pan. Accept
-+    // the flag for callers that still ask for it.
++    // Flag 2 only marks the session as fit for leading output. The levels it
++    // names stay in cached memory: the searches and the foreground detector
++    // read single bytes of them, which local memory serves without a cache,
++    // at 5 to 6 ms of a 1080p pair in a fast pan.
 +    s->leveled=bool(flags&2);
 +    if(!n)return 0;
 +    int rc=tf_vtcm_acquire(&s->vtcm,n,timeout);
      if(rc)return rc;
      auto* ptr=static_cast<uint8_t*>(s->vtcm.ptr);
      if(!ptr || (uintptr_t(ptr)&127)){
-@@ -134,7 +141,6 @@ static int acquire_cache(Session* s,int flags,unsigned timeout){
+@@ -134,7 +139,6 @@ static int acquire_cache(Session* s,int flags,unsigned timeout){
      if(banded)s->band=ptr;
      s->scroll=bool(flags&16);
      s->reuse=bool(flags&4);
@@ -2196,7 +2213,7 @@ index 282d635..891d788 100644
      return 0;
  }
  int resident_cache(remote_handle64 h,int flags){
-@@ -205,7 +211,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
+@@ -205,7 +209,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
              s->reloads+=job.reload;
              s->losses+=job.reload && s->reuse;
          }
@@ -2205,7 +2222,7 @@ index 282d635..891d788 100644
          work.plans=&s->plans;
          if((rc=tf_pool_run(&s->pool,dispatch<&Work::prepare_row>,&work,eh))) return rc;
          work.prepared();
-@@ -312,7 +318,7 @@ int resident_timed(remote_handle64 h,int slot,int mode,unsigned int schedule,con
+@@ -312,7 +316,7 @@ int resident_timed(remote_handle64 h,int slot,int mode,unsigned int schedule,con
      if(rc)return rc;
      rc=generate(s,slot,mode,ni-2,indices,stamps,n,schedule);
      s->history=s->band=nullptr;
@@ -2214,7 +2231,7 @@ index 282d635..891d788 100644
      s->scroll=false;
      int status=tf_vtcm_release(&s->vtcm);
      return rc?rc:status;
-@@ -320,7 +326,7 @@ int resident_timed(remote_handle64 h,int slot,int mode,unsigned int schedule,con
+@@ -320,7 +324,7 @@ int resident_timed(remote_handle64 h,int slot,int mode,unsigned int schedule,con
  int resident_leading(remote_handle64 h,int slot,int mode,unsigned int schedule,const int* indices,int ni,
                       int* stamps,int n){
      Session* s=get(h);
@@ -2223,7 +2240,7 @@ index 282d635..891d788 100644
         mode<52 || !schedule || !indices || ni<4 || ni>5 || !Schedule::valid(schedule,ni-2))
          return AEE_EBADPARM;
      return generate(s,slot,mode,ni-2,indices,stamps,n,schedule,true);
-@@ -332,7 +338,7 @@ int resident_clocked(remote_handle64 h,int slot,int mode,unsigned int schedule,u
+@@ -332,7 +336,7 @@ int resident_clocked(remote_handle64 h,int slot,int mode,unsigned int schedule,u
      Session* s=get(h);
      if(!s || mode<Schedule::clock_mode || !elapsed_ns || !schedule || !indices ||
         ni<3 || ni>5 || !Schedule::valid(schedule,ni-2) || unsigned(leading)>1 ||
