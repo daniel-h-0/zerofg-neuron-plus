@@ -8,7 +8,7 @@
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
     "engine-since-zero-02.patch": "ac7b99bc0fec3242358f2f48cbbdbcfaed30f9c2cfd294f31b9882863c1ce9e4",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
-    "zerofg/bench/resident/README.md": "930d8f5729c5c7ac8e4c2bd0c7559d50949eb3b03b13db6e1f71536cd491a716",
+    "zerofg/bench/resident/README.md": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "0079f353ce47a3df147ea8a8df6288476135be47f28016d5cba5ee7f3fde2277",
     "zerofg/bench/resident/adaptive/check_mesh.cpp": "a8f815e0ab1358e752a694f45d890a405257e53795f6965359882a35c64cdebb",
     "zerofg/bench/resident/adaptive/foreground.h": "505c5cb394e9ee15a01484b6972d38d7af2a777f30122af7579b008b7b04db15",
@@ -26,7 +26,7 @@
     "zerofg/bench/resident/adaptive/joined/protect/weak/check.py": "df003b11ae3d268d61ce2b72742a8bc4b24cad94c2ac5380c3f232fa33949966",
     "zerofg/bench/resident/adaptive/joined/protect/weak/measure.py": "9c1558e975e6fe7477d1ac0849d532a5364bc1be0bc758b37d039ad3d386ddd3",
     "zerofg/bench/resident/adaptive/joined/protect/weak/probe.cpp": "6664ecb9cde358e3a0e1b59552773d8fc7218ef6010e1d056a44eb443362ee1a",
-    "zerofg/bench/resident/adaptive/joined/protect/worker/README.md": "f0189cda11dfe2b6ab3b0139dd695f899f4dee57240d43ed9a15ad5b25d002de",
+    "zerofg/bench/resident/adaptive/joined/protect/worker/README.md": "5e8abd11c104f944a0fe42ad4f9bcf5194383e4b6a8b45a9f950830c82e2f9fa",
     "zerofg/bench/resident/adaptive/joined/protect/worker/THOR.md": "930350d8f386b7f15e498db1f28fb1c57aec7e7c26b5d2c61eccd1e4baf6d522",
     "zerofg/bench/resident/adaptive/joined/protect/worker/build.sh": "6d4e8bb48a1e7aaa5610ed9a73ad120219c04da2985ea207d7654f71240d95c1",
     "zerofg/bench/resident/adaptive/joined/protect/worker/check_elf.py": "eed6eca5a8bc77fecca0e19a189535674927da249c7c6940fb71be6cefa3b7a6",
@@ -38,7 +38,7 @@
     "zerofg/bench/resident/adaptive/joined/protect/worker/pool_control.cpp": "3b95add3c19de3b46b5f006e40d5ee9af6fa69c7161a13f3e19875ef4c8e6a7b",
     "zerofg/bench/resident/adaptive/joined/protect/worker/sparse/DETAIL.md": "6129e4daf0c06c10ce213573cc49de478daaee120dc58094872b271ce2cfb24a",
     "zerofg/bench/resident/adaptive/joined/protect/worker/sparse/HARDWARE.md": "6a438b94c0e97c167294dee30f9a518248db40b6e111412427f5adcb129b4d41",
-    "zerofg/bench/resident/adaptive/joined/protect/worker/sparse/README.md": "72444f8f8598d2b4f4e03395098f67c3b2fe74cd9ea383fa95054d45a06e3a4e",
+    "zerofg/bench/resident/adaptive/joined/protect/worker/sparse/README.md": "31a81b43520e6cbb098f05a184519110f69e83cefddd345fae55c45d50d7dd37",
     "zerofg/bench/resident/adaptive/joined/protect/worker/sparse/check_detail.py": "702684ad08855d3629d6fec865de86c165094e5b45eb9e91e432daaa1fad6111",
     "zerofg/bench/resident/adaptive/joined/protect/worker/sparse/host.cpp": "e75cd810ef851458a4721f8bbb1125a8090be0e2f4111214c6648b5b33f6606b",
     "zerofg/bench/resident/adaptive/joined/protect/worker/sparse/pool.cpp": "c6aceaff498b53f3dd6cdc400e9d83d703412bfeb766919a8bc4ce4487b62322",
@@ -566,7 +566,7 @@
       "base": "src/df/df_context.cc at c9c8f14 of the public repository, blob a916200c71972c161c01ed96c5284b1f1bd65de8"
     },
     "zerofg/bench/resident/README.md": {
-      "sha256": "930d8f5729c5c7ac8e4c2bd0c7559d50949eb3b03b13db6e1f71536cd491a716",
+      "sha256": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
       "source": "Mode 70 workbench guide with links adapted for the staged engine and standalone repository."
     },
     "zerofg/bench/resident/adaptive/joined/README.md": {

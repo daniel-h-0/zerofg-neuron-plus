@@ -10,11 +10,11 @@ Two local `-OutputRoot` directories are ready for the device operator.
 They use **one different file** at `neuron_fg/1080/libresident_skel.so`.
 Use the matching control A for timing. An installed worker or any other
 build would also change the code layout. Do not install these files.
+The commands are the ones used that day. Their `staging/` folders are
+private builds and captures that are not in this repository.
 
 ```powershell
-# From Thor Workspace
-. ./scripts/workspace_runtime.ps1
-$python = Resolve-WorkspacePython
+$python = 'python3'
 $s = 'tools/thor-npu/zerosr/suite'
 $p = 'tools/thor-npu/zerofg/bench/resident/adaptive/joined/protect/worker'
 $z = 'staging/zerofg-npu-20261212/paired-phase/worker-ab'

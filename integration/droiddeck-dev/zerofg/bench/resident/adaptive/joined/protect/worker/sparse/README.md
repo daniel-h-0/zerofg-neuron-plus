@@ -34,6 +34,8 @@ Start with the pair probe to isolate generation. Repeat in A/B/B/A
 order on the same graph. If useful, measure Turnip cadence and coverage
 on both the plain sequence and phase sample. Keep mode 69 as a bypass
 control. Run each command separately for each arm.
+The commands are the ones used that day. Their `staging/` folders are
+private builds and captures that are not in this repository.
 
 ```powershell
 $s = 'tools/thor-npu/zerosr/suite'
