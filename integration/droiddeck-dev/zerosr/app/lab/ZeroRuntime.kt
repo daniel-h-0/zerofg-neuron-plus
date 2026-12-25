@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.droiddeck.launcher.lab.LabOverlay
@@ -22,7 +21,6 @@ object ZeroRuntime {
     // One version code may serve multiple DD installations or worker builds.
     // The signed manifest binds the overlay to its exact native payload.
     private const val RUNTIME_ID = "@RUNTIME_ID@"
-    private const val QUIET_AFTER_MS = 2_000L
     private var lib: File? = null
     private var apk: File? = null
     private var loading = false
@@ -51,8 +49,9 @@ object ZeroRuntime {
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
-        // The main thread gets here only after App.onCreate returned.
-        Handler(Looper.getMainLooper()).postDelayed(starts::quiet, QUIET_AFTER_MS)
+        // Idle means App.onCreate returned and what it left for the main thread is done. Android may end a start
+        // without a window a few seconds in, and then it would stay counted, so nothing is waited for.
+        Looper.myQueue().addIdleHandler { starts.quiet(); false }
     }
 
     @Synchronized fun attach(context: Context) {
