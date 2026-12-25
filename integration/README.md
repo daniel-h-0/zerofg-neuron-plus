@@ -7,7 +7,7 @@ things into it: **ZeroSR**, which makes each real frame larger and steadier, and
 
 | Folder | What it is |
 |---|---|
-| **[`droiddeck-dev/`](droiddeck-dev/README.md)** | **The current source**, which Zero 12 is built from. Start here |
+| **[`droiddeck-dev/`](droiddeck-dev/README.md)** | **The current source**, which Zero 13 is built from. Start here |
 | [`droiddeck-zero-02/`](droiddeck-zero-02/README.md) | The source of the Zero 02 app of December 2026, kept for its measurements and because the engine recipe starts from it. Not for new work |
 
 ## Three processes and what passes between them
@@ -29,7 +29,7 @@ ZeroSR's motion search reaches it. Any of them can miss a frame without stopping
 | ZeroSR's networks and their training | The [ZeroSR repository](https://github.com/daniel-h-0/ZeroSR/tree/main/networks). The weights in use are copied into [`compositor/`](droiddeck-dev/zerosr/compositor), [`npu_sr/`](droiddeck-dev/zerosr/npu_sr) and [`htp_models/`](droiddeck-dev/htp_models/README.md) |
 | Neuron+ in the app: mode 70 | **Not** the [`bench/`](../bench/resident) of this checkout. [`prepare_engine.py`](droiddeck-dev/prepare_engine.py) rebuilds the pinned engine from an older commit, two patches and the files in [`droiddeck-dev/zerofg/`](droiddeck-dev/zerofg) |
 | ReallyZero, the generator on the GPU | A [ZeroFG](https://github.com/ZeroFGLabs/ZeroFG) checkout, with a [patch](droiddeck-dev/zerosr/app/gpu/README.md) |
-| DroidDeck | Its own repository at a fixed commit, with [our patch](droiddeck-dev/zerosr/compositor/droiddeck-2943af0-jitter-sr.patch) |
+| DroidDeck | Its own repository at a fixed commit, with [our patch](droiddeck-dev/zerosr/compositor/droiddeck-cc7a51d-jitter-sr.patch) |
 
 Everything under `droiddeck-dev/zerosr` and `droiddeck-dev/zerofg` is exported from the development workspace; [`EXPORT.json`](droiddeck-dev/EXPORT.json) has the
 revision and the hash of every file, and the build refuses files that don't match.
