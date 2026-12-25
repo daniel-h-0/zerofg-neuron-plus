@@ -1,30 +1,8 @@
 # OpenMW frame comparisons
 
-[**Mode 70 midpoint sampling**](substep/README.md) · [Five interactive regions](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-70-substep/Neuron-Substep-70.html) · [Reproduce the paired comparison](../../examples/clip_quality.md#comparing-modes-69-and-70)
-
-In Retrace 11 the mean error falls while a few edges get worse. On Heel 17 a small patch accounts for the largest loss in this set. The results include all 121 images and a separate test on a 120 fps F1 recording.
-
-[**Midpoint errors by pixel**](changes/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [Full-frame CSV](changes/pairs.csv)
-
-The viewer compares modes 64 through 68 against the same hidden frame. In Orbit 7, try **Largest loss** and **Show error ×4** to inspect a branch where mode 65 loses detail even as the frame average improves.
-
-[**120 fps F1 recording**](reference/README.md) · [Interactive results](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/reference-v1/Neuron-F1.html) · [Score your own recording](../../examples/clip_quality.md#measuring-a-recording)
-
-[**Modes 67–69 on recorded gameplay**](camera-study/README.md) · [Camera shake](camera-study/README.md#camera-shake) · [Simulator cycles](camera-study/README.md#mode-68-simulator-cycles)
-
-[**Mode 69 camera timing**](clock/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-69-clock/Neuron-Clock-69.html) · [Run the comparison](../../examples/clip_quality.md#camera-timing)
-
-[**Modes 66 to 68 on OpenMW**](turns/README.md) · [Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-68-gallery/Neuron-Turns-68.html) · [Compare midpoint baselines](../../examples/clip_quality.md#midpoint-baselines)
-
-[**32 × 32 patch errors**](grid/README.md) · [Offline patch viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) · [Replay commands](../../examples/clip_quality.md#grid-measurements)
-
-[**Modes 65 and 66**](seams/README.md) · [Download the mode 66 comparison](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-66-gallery/Neuron-Mode-66.html)
-
-[ZeroFG Neuron+](../../README.md) · **[Download the earlier viewer through mode 65](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
+[ZeroFG Neuron+](../../README.md) · [All records](../README.md#records) · **[Download the earlier viewer through mode 65](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-65-gallery/Neuron-Mode-65.html)** · [Pair decisions](decisions.json) · [Measurements and hashes](measurements.json)
 
 For [recorded gameplay and cadence](midpoints/README.md) or [guided and dense motion](midpoints/flow.md), see the mode 66 studies. For [square boundaries, changing HUD elements and 38 recordings](mode-63-study.md), see the separate replay study. The examples below use OpenMW.
-
-At Khuul, mode 62 used camera projection for all 11 pairs at ×2. At ×4 the camera rotated twice as far between inputs. The estimator used local motion or repeated an input frame on all five pairs. It marked three as cuts.
 
 These desktop tests use OpenMW renders of *Morrowind* with a moving camera and a frozen world. The renderer receives only the two endpoints of each interval. The reference is the withheld game frame.
 
@@ -279,7 +257,7 @@ For ×2 replace the 4 with 2. Add the phase to the first input index to get the 
 
 The [renderer](../../examples/footage.cpp) received only the endpoints via `generate 4 64` or `generate 2 64` for mode 64, with the last number changed for the controls. A second run with `score` reproduced the route errors. For the original six crops we searched 192 × 96 windows on a four-pixel grid inside a four-pixel margin for the largest decrease or increase in squared RGB error. The labels use absolute error. The viewer shows the chosen patch plus adjacent generated frames. At ×4 the three frames lie between the same endpoints. At ×2 they span three pairs.
 
-Open [index.html](index.html) with its adjacent images or run `python3 docs/progress/pack.py Neuron-Mode-64.html` for a single file. The [recording player](../../examples/gameplay.md#compare-modes-61-and-62) covers six gameplay recordings.
+Open [index.html](index.html) with its adjacent images or run `python3 docs/progress/pack.py Neuron-Mode-65.html` for a single file. The [recording player](../../examples/gameplay.md#compare-modes-61-and-62) covers six gameplay recordings.
 
 ## Modes that later ones contain
 
@@ -291,4 +269,4 @@ Intermediate modes are folded into modes **69** and **70**; their records remain
 | 65–66 | Low-overlap/overlay checks and seam blending between dual grids | [Mode 66](seams/README.md) · [patch viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/grid-66-replay/Neuron-Patches-66.html) · [mode 65](README.md#mode-65-on-openmw) |
 | 63–64 | Wide rolling-turn searches and fractional strip sampling | [Mode 64 study](mode-64-study.md) · [mode 63 study](mode-63-study.md) |
 | 50–62 | Camera rotation, scrolling, parallax, repeating textures, steep/diagonal turns, roll, and cut checks | [Algorithm](../algorithm.md#mode-guide) · [results](../../RESULTS.md) |
-| 39–49 | Stationary strokes, two-surface/cut separation, stripe disambiguation, overlay protection | [Midpoint viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [details](changes/README.md) |
+| 39–49 | Stationary strokes, two-surface/cut separation, stripe disambiguation, overlay protection | [Results](../../RESULTS.md#persistent-screen-details) · [algorithm](../algorithm.md#mode-guide) |

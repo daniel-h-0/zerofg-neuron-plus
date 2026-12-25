@@ -84,7 +84,7 @@ A phase tells us where to draw between A and B. It says nothing about
 how long the camera moved before A. For example, a camera moving at
 constant speed travels twice as far in a 32 ms frame as in a 16 ms
 frame. Treating those displacements as two equal time steps looks like
-acceleration. Mode 69 can use the actual source intervals to
+acceleration. Mode 69 and later can use the actual source intervals to
 avoid this mistake.
 
 Use this experiment only when the application has **both real sampling

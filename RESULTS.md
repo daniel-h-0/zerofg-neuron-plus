@@ -14,7 +14,7 @@ The [rotation scorer](bench/resident/adaptive/stack/README.md#mode-65-rotation-r
 
 [Five interactive regions](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-70-substep/Neuron-Substep-70.html) · [OpenMW and F1 results](docs/progress/substep/README.md)
 
-At 720p on the desktop, the mode 70 midpoint had lower error than 69 on 367 of 384 targets in the F1 windows with regular changes every picture. It had higher error on 17. In the three-picture sections sampled at the original rate, 35 improved and 141 regressed. On 121 OpenMW targets, three got better, four got worse and 114 stayed identical. The 1,188 F1 outputs at ×4 matched. Both Hexagon v73 builds compiled. Handheld timing remains open.
+At 720p on the desktop, the mode 70 midpoint had lower error than 69 on 367 of 384 targets in the F1 windows with regular changes every picture. It had higher error on 17. In the three-picture sections sampled at the original rate, 35 improved and 141 regressed. On 121 OpenMW targets, three got better, four got worse and 114 stayed identical. The 1,188 F1 outputs at ×4 matched. Both Hexagon v73 builds compiled. The [Thor times](integration/droiddeck-dev/zerosr/measurements/COST.md#neuron-by-size-multiplier-and-setting) came later: 7.1 ms for a 1080p pair in a slow pan and 12.0 ms in the fastest, against 6.4 to 6.5 and 10.1 with mode 69.
 
 ## Camera modes 67 to 69
 

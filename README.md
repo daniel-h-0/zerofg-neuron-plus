@@ -45,10 +45,10 @@ A mode is a set of rules for finding motion and drawing with it. The numbers cou
 
 | Mode | Role | Use when | Key evidence / tradeoff |
 |---|---|---|---|
-| **70** | DroidDeck Zero default | Paired gameplay and ×2 midpoint accuracy on steady cadence | Cumulative improvements through 68, optional timing from 69, plus ×2 subpixel correction (`×3`/`×4` match 69 on 1,188/1,188 F1 targets). On 120 fps F1 windows: **367/384** regular midpoints improved, **141/264** three-picture cadence midpoints regressed; on 121 OpenMW midpoints: 3 better, 4 worse, 114 tied. Incremental cost over 69 on Thor remains unmeasured. |
+| **70** | DroidDeck Zero default | Paired gameplay and ×2 midpoint accuracy on steady cadence | Cumulative improvements through 68, optional timing from 69, plus ×2 subpixel correction (`×4` matched 69 on 1,188/1,188 F1 targets before 21 December 2026, when a [foreground stage](docs/algorithm.md#foreground-objects-in-modes-70-and-71) joined modes 70 and 71). On 120 fps F1 windows: **367/384** regular midpoints improved, **141/264** three-picture cadence midpoints regressed; on 121 OpenMW midpoints: 3 better, 4 worse, 114 tied. [On the Thor](integration/droiddeck-dev/zerosr/measurements/COST.md#neuron-by-size-multiplier-and-setting) a 1080p ×2 pair takes 7.1 ms in a slow pan and 12.0 ms in the fastest, against 6.4 to 6.5 and 10.1 with 69. Power is not measured. |
 | **69** | Standalone RC1 default | General footage, uneven/repeating cadences, or isolating source-timestamp acceleration | Matches 68 byte for byte without timestamps (374/374 desktop comparisons). With timestamps, improved 48/374 OpenMW frames (326 unchanged); camera shake regressed 38 frames. |
 | **71** | Experimental ×2 scrolling opt-in | Side-scrolling games with repeated textures | Reduced severe misses on seven held-out scrolling levels, but increased them in a broader recording sweep ([results](docs/progress/scroll/README.md)). |
-| **46** | Latest overlay-protected mode with Thor contention data | Reproducing measured on-device GPU headroom with HUD protection | +12.7% to +46.4% competing GPU throughput vs ReallyZero on AYN Thor (3.54 ms higher real-frame age at 720p ×4 only); 0 regressions on overlay controls. |
+| **46** | Latest overlay-protected mode with Thor contention data | Reproducing measured on-device GPU headroom with HUD protection | +12.7% to +46.4% throughput for a competing 720p ReallyZero job on the AYN Thor, against ReallyZero in the foreground, across [six settings](RESULTS.md#gpu-contention) (720p and 1080p, ×2 to ×4; 3.54 ms higher real-frame age at 720p ×4 only); 0 regressions on overlay controls. |
 | **38** | General-quality baseline with Thor pair timings | Lightweight quality/timing comparisons | 2.613 vs ReallyZero 2.615 MAE across 135 recorded clips (2,700 withheld frames); 3.44–12.84 ms warm pair on Thor. |
 | **37** | `consumer.cpp` client default | Reproducing the standalone presenter baseline | +12.9% to +43.7% competing GPU throughput vs ReallyZero on Thor. |
 
@@ -72,8 +72,6 @@ Orbit, frames 12 → 16, midpoint frame 14 (mean absolute RGB error out of 255, 
 Mode 68 · 23.9884 | Mode 69 · 11.2477 | Withheld frame
 :---:|:---:|:---:
 <img src="docs/progress/clock/orbit-4-gain-68.png" width="300" alt="Orbit frame 14, mode 68"> | <img src="docs/progress/clock/orbit-4-gain-69.png" width="300" alt="Orbit frame 14, mode 69"> | <img src="docs/progress/clock/orbit-4-gain-ref.png" width="300" alt="Orbit frame 14, reference">
-
-- **Thor GPU contention (modes 46 and 37):** in matched runs with a competing 720p ReallyZero workload, mode 46 raised competing throughput by **12.7–46.4%** across six settings (`720p/1080p ×2–×4`); mode 37 raised it **12.9–43.7%**. See [RESULTS.md](RESULTS.md#gpu-contention).
 
 ## Try it on a PC
 

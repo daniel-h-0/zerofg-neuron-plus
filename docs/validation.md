@@ -53,14 +53,27 @@ The [example checks](../examples/check.sh) cover raw input size, invalid options
 | Check | Failure scope |
 | --- | --- |
 | [`present/link/test.cpp`](../bench/resident/present/link/test.cpp) | Packet lengths, serial numbers, descriptor lifetime, idle handling and disconnects |
+| [`present/link/test_interval.cpp`](../bench/resident/present/link/test_interval.cpp) | Output times packed into a request: phases, weights and uneven groups |
 | [`adaptive/check.cpp`](../bench/resident/adaptive/check.cpp) | Phase math, votes, scene decisions, rolling history and restart |
+| [`adaptive/check_profile.sh`](../bench/resident/adaptive/check_profile.sh) | The comparison of simulator profiles, with made-up profiles |
 | [`adaptive/check_capture.cpp`](../bench/resident/adaptive/check_capture.cpp) | Opt-in capture selection, trace rows and file order |
-| [`adaptive/check_view.cpp`](../bench/resident/adaptive/check_view.cpp) | Fits, diagonal turns, distant false matches, retry cancellation, stationary graphics, rolling bands, mixed motion, edits, subpixel symmetry and layered scrolling. |
+| [`adaptive/check_search.cpp`](../bench/resident/adaptive/check_search.cpp) | The block search and its intermediate data, by hash |
 | [`adaptive/check_sheets.cpp`](../bench/resident/adaptive/check_sheets.cpp) | Whether two surfaces should separate, including ambiguity, cuts and rollback |
+| [`adaptive/check_view.cpp`](../bench/resident/adaptive/check_view.cpp) | Fits, diagonal turns, distant false matches, retry cancellation, stationary graphics, rolling bands, mixed motion, edits, subpixel symmetry and layered scrolling. |
+| [`adaptive/check_bank.cpp`](../bench/resident/adaptive/check_bank.cpp) | The fitted camera path against rotation in 3D, roll included |
+| [`adaptive/check_change.cpp`](../bench/resident/adaptive/check_change.cpp) | Evidence for a scene change when the motion is weak |
+| [`adaptive/check_junction.cpp`](../bench/resident/adaptive/check_junction.cpp) | Rounding and border weights of the second grid, and that each pixel is stored once |
+| [`adaptive/check_mesh.cpp`](../bench/resident/adaptive/check_mesh.cpp) | Shortcuts of the projected renderer against the full calculation |
+| [`adaptive/check_scroll.cpp`](../bench/resident/adaptive/check_scroll.cpp) | Repeated colors under a scroll, against a third rendering |
+| [`adaptive/check_scroll_layer.cpp`](../bench/resident/adaptive/check_scroll_layer.cpp) | A second scrolling layer, opaque text and repeated colors |
+| [`adaptive/check_translation.cpp`](../bench/resident/adaptive/check_translation.cpp) | Proposed shifts, and where a local match may overrule them |
 | [`adaptive/check_bands.cpp`](../bench/resident/adaptive/check_bands.cpp) | Whole-frame vs windowed output, edge rows, reordered destination slots and error recovery |
+| [`adaptive/check_clock.cpp`](../bench/resident/adaptive/check_clock.cpp) | Source times apart from the output schedule: history, resets and a known acceleration |
+| [`adaptive/check_substep.cpp`](../bench/resident/adaptive/check_substep.cpp) | The halfway filter of mode 70 |
 | [`adaptive/check_remaining.cpp`](../bench/resident/adaptive/check_remaining.cpp) | Early delivery of one output followed by the remaining phases. Includes irregular timestamps and a fixed graphic. |
+| [`adaptive/check_foreground.cpp`](../bench/resident/adaptive/check_foreground.cpp) | Near-still objects before a turning view, and turns with no object |
 
-The last two run at both heights. To inspect a visible difference, run the [pair viewer](../examples/README.md) on the same inputs before and after the change. Keep the multiplier and phase fixed.
+The checks from `check_search.cpp` down run at both heights. To inspect a visible difference, run the [pair viewer](../examples/README.md) on the same inputs before and after the change. Keep the multiplier and phase fixed.
 
 ### Controlled camera replay
 
@@ -217,7 +230,7 @@ In [`times.csv`](../bench/resident/present/surface/session.hpp), `index=0` is a 
 For an untimed **resident** quality run, use the linear planes, an adaptive mode, zero rounds and full verification (16, 10 or 8 pairs for ×2, ×3 or ×4). Set `RESIDENT_FRAME=all` and give the harness a new output folder. The observer rejects partial verification and out-of-order writes. This option belongs to the resident comparison harness. Leave it unset for timings and presentation tests.
 
 * `sequence.rgba` contains each pair in order, each generated time within the pair, then Turnip followed by Hexagon at that time. Each image has width × height × 4 bytes. Expect 32, 40 or 48 images. There are no real frames or file header. A single zero-based pair number instead of `all` still selects just one pair in `selected.rgba`.
-* `detail.csv` describes the generated images in the same order. `models.csv` describes the independent scalar verification. For modes 50–52, `camera.csv` also describes its fit per source pair. Tiles on a fully projected pair have no ordinary fine motion plan. Use the projection trace for those pairs.
+* `detail.csv` describes the generated images in the same order. `models.csv` describes the independent scalar verification. For modes 50 and later, `camera.csv` also describes its fit per source pair. Tiles on a fully projected pair have no ordinary fine motion plan. Use the projection trace for those pairs.
 * Retain the input and driver identities locally. Check the frame count, alpha and color statistics against the traces before comparing metrics. A score over generated images alone measures a different sequence from one that interleaves real frames.
 
 ## Session failures

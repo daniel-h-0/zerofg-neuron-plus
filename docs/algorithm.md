@@ -228,9 +228,15 @@ A feature that moves three pixels between two real frames should be 1.5 pixels f
 2. The [tile renderer](../bench/resident/adaptive/stagger.h) checks the local displacement against the main match and four neighboring estimates. It requires usable source pixels on all sides. For a supported tile, the solver samples rows 4, 12, 20 and 28 where available. RGB channels that differ by more than 32 levels contribute no vote.
 3. It estimates how a small offset would change the disagreement between the two inputs. A regularized two-variable fit yields a correction rounded to quarter pixels. An unstable fit or one requiring more than a pixel on either axis returns zero correction. The cubic filter can still help a half-pixel sample.
 4. Split the correction equally in opposite directions. The eight cubic phases cover one-eighth-pixel offsets. Both endpoints contribute to a revised color. The existing two-grid prediction limits how far that color can move. An exactly stationary pixel stays fixed. Where local estimates disagree, sampling must also improve agreement between the endpoints.
-5. The existing overlay pass still runs. The correction never changes the motion records shared with ZeroSR. A quarter frame, a three-quarter frame, and a midpoint requested as part of a larger group use the existing reconstruction.
+5. The existing overlay pass still runs. The correction never changes the motion records shared with ZeroSR. A quarter frame, a three-quarter frame, and a midpoint requested as part of a larger group are drawn without this filter.
 
 The [controlled test](../bench/resident/adaptive/check_substep.cpp) exercises the cubic coefficients, 3 and 3.25 pixel shifts and the edges of rolling windows. The [measured comparisons](progress/substep/README.md) include moving edges that regress. The [source timing behavior](#mode-69-source-timing) remains available in mode 70.
+
+### Foreground objects in modes 70 and 71
+
+A weapon or a hand in a first-person view stays nearly still while the world turns behind it. Drawn with the camera's motion, its edges double. Since 21 December 2026, modes 70 and 71 look for such objects on every pair whose fitted camera turns or rolls, for any number of generated frames. The [foreground stage](../bench/resident/adaptive/foreground.h) marks blocks of 8 × 8 pixels that stay near their place while the camera's prediction misses them. It joins them into objects, gives each tile its own small motion, and paints the objects over the turning background, testing single pixels along the outline. A pair with no such object is drawn as before.
+
+So ×3 and ×4 images of mode 70 can differ from mode 69 where an object is found. The [checks](../bench/resident/adaptive/check_foreground.cpp) cover a still and a swaying weapon, and turns with no object, where the stage has to stay off.
 
 ### Mode 69 source timing
 
@@ -301,9 +307,7 @@ The center then goes through the ordinary shifted-grid renderer. No new image is
 
 ## Mode guide
 
-**Pareto frontier:** use **70** (DroidDeck Zero default), **69** (standalone RC1 / timed-camera default), **71** (experimental ×2 scrolling opt-in), **46** (latest overlay-protected mode with Thor contention figures), **38** (lightweight quality/timing baseline), or **37** (`consumer.cpp` client default). Modes `24–36`, `39–45`, and `47–68` are superseded stepping stones kept for comparison and regression checks.
-
-Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). For a useful comparison, hold input frames, factor, device and driver fixed.
+Which one to use is in the [overview](../README.md#which-mode). Mode numbers identify experiments. The [client](../bench/resident/present/link/consumer.cpp) accepts 24 through the [current upper bound](../bench/resident/adaptive/modes.h). For a useful comparison, hold input frames, factor, device and driver fixed.
 
 | Modes | Change | Test case |
 | --- | --- | --- |
@@ -343,7 +347,7 @@ Mode numbers identify experiments. The [client](../bench/resident/present/link/c
 | 67 | Compares shared visible sites and recovers difficult rotations. | [Camera recovery](#mode-67-camera-recovery) |
 | 68 | Stops unproductive refinements after two checks. | [Refinement](#mode-68-refinement) |
 | 69 | Adjusts projected sampling positions for acceleration when source intervals are supplied. | [Camera timing](#mode-69-source-timing) |
-| 70 | Refines a local half-step. | [Subpixel correction](#mode-70-midpoint-sampling) |
+| 70 | Refines a local half-step, and draws near-still objects apart from a turning view. | [Subpixel correction](#mode-70-midpoint-sampling), [foreground objects](#foreground-objects-in-modes-70-and-71) |
 | 71 | Tests for competing shifts and an independently moving layer. | [Scrolling foregrounds](#mode-71-scrolling-foregrounds) |
 
 ## 1080p memory schedule

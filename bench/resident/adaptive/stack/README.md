@@ -2,7 +2,7 @@
 
 [Neuron+](../../../../README.md) · [ZeroSR adapter](https://github.com/daniel-h-0/ZeroSR/blob/main/shared_motion/neuron_pair.h) · [Consumer tests](https://github.com/daniel-h-0/ZeroSR/tree/main/tools/diagnostics)
 
-Neuron+ can export motion once per real frame pair, before it draws any intermediate frames. ZeroSR uses the record to initialize its own search. The timing tests measure when the record becomes available inside the estimator. Live transfer to a second processor remains untested.
+Neuron+ can export motion once per real frame pair, before it draws any intermediate frames. ZeroSR uses the record to initialize its own search. The timing tests measure when the record becomes available inside the estimator. The CPU has since [read whole records on the Thor](../../../../integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) before the worker's call returned. A live consumer remains untested.
 
 ## Timing and real endpoints
 
@@ -93,18 +93,7 @@ At ×4 the producer still had 9.47 million cycles of work after the cache clean.
 Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. For mode 69 use the [Arena 0.10.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.10.0/neuron_motion.cpp). For modes 67 and 68 use [the updated adapter](https://github.com/daniel-h-0/ZeroSR/blob/70adffdccdafbe4a72a6a3db39e9bf0c3f5519b1/neuron_motion.cpp). For mode 66 use the [Arena 0.9.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.9.0/neuron_motion.cpp). For mode 65 use the headers from this tree and the [Arena 0.7.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/neuron_motion.cpp). Older adapters accept fewer modes.
 
 ```sh
-python3 -B check.py --mode 71
-python3 -B check.py --mode 70
-python3 -B check.py --mode 69
-python3 -B check.py --mode 68
-python3 -B check.py --mode 67
-python3 -B check.py --mode 66
-python3 -B check.py --mode 65
-python3 -B check.py --mode 64
-python3 -B check.py --mode 63
-python3 -B check.py --mode 62
-python3 -B check.py --mode 61
-python3 -B check.py --mode 60
+for mode in $(seq 60 71); do python3 -B check.py --mode "$mode"; done
 ```
 
 [check.py](check.py) builds ZeroSR’s reference producer and the serial and pooled versions of [profile.cpp](profile.cpp). Each test renders the same input at ×2, ×3 and ×4. It checks the source order, output guards and exported motion, including the record produced before voting. The host tests compare against an adapter built with the same headers. The CSVs preserve a separate set of reference hashes.
