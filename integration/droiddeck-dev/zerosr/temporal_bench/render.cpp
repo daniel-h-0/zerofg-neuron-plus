@@ -319,7 +319,7 @@ int main(int c, char **v) {
     FILE *fi = fopen((out + "/in.rgba").c_str(), "wb"), *ft = fopen((out + "/truth.rgba").c_str(), "wb"), *ff = fopen((out + "/flow.bin").c_str(), "wb"), *fd = fopen((out + "/id.bin").c_str(), "wb"), *fl = fopen((out + "/labels.txt").c_str(), "w");
     if (!fi || !ft || !ff || !fd || !fl) DIE("cannot write %s", out.c_str());
     const int RG[4][2] = {{-2,-6},{6,-2},{-6,2},{2,6}}, GR[4][2] = {{-4,-4},{4,-4},{-4,4},{4,4}}; // as the layer labels them
-    std::vector<uint8_t> px(ow * oh * 4); std::vector<float> ax(ow * oh * 4); std::vector<uint16_t> hf(ow * oh * 2); std::vector<uint8_t> ids(ow * oh);
+    std::vector<uint8_t> px((size_t)std::max(ow * oh, iw * ih) * 4); std::vector<float> ax(ow * oh * 4); std::vector<uint16_t> hf(ow * oh * 2); std::vector<uint8_t> ids(ow * oh);
     auto half = [](float f) { uint32_t b; memcpy(&b, &f, 4); int e = (int)((b >> 23) & 255) - 112; uint32_t s = (b >> 16) & 0x8000; if (e <= 0) return (uint16_t)s; if (e >= 31) return (uint16_t)(s | 0x7bff); return (uint16_t)(s | (e << 10) | ((b >> 13) & 1023)); };
     auto draw = [&](const Target &t, const Scene &s, size_t n, size_t h) {
         glNamedBufferSubData(sb, 0, sizeof s, &s); glBindFramebuffer(GL_FRAMEBUFFER, t.fb); glViewport(0, 0, t.w, t.h);

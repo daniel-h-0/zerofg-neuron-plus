@@ -399,7 +399,7 @@
     "zerosr/temporal_bench/proto/sharp.frag": "209a96224c623c98b3d76d8e7abf09b88f83ae2162f2872b0fd86bef18988cc7",
     "zerosr/temporal_bench/real.py": "4bef69b222a825fa3890e7ea9165b18a6bc91b2adb5981bc7e2e0a249a7ffa25",
     "zerosr/temporal_bench/regen.sh": "b894fbed3cafd48d59554667e6350773fc92b7a6aa5d9570b7f517f92f585ba3",
-    "zerosr/temporal_bench/render.cpp": "054c39c9753a3a64d1ae992e4f98a33015dc8ee731c5a3136702c735826b1b7a",
+    "zerosr/temporal_bench/render.cpp": "8997985949185ed987dd897de5c1eaf400f6e4d9c05a5fd4b5950e4bbb0cbf1b",
     "zerosr/temporal_bench/run_chain.sh": "5b64a72115f9adb21b06e6fc3423eede6ef07f24459199e5675afe2f754e8563",
     "zerosr/temporal_bench/score.cpp": "d702dc0234e4d378c91a46abb2ffdcb340dfea350d68b8fd30de00e8d34c4b37",
     "zerosr/temporal_bench/score.py": "bf72bd675da8a45f3aec80bd64748f4c2da93da53ff2245773c5bc7911237695",
