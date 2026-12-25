@@ -78,7 +78,8 @@ python3 suite/host_chain.py PATCHED_DROIDDECK --continuous --direct-r8 --zerosr 
 
 | Release | DroidDeck | Temporal stage |
 |---|---|---|
-| [Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12), the latest | `2943af0` | Accumulator, as described here. DroidDeck [lists the library again](app/lab/README.md#changes-to-droiddecks-own-background-work) on the cores games leave free |
+| [Zero 13](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13), the latest | `cc7a51d` | Accumulator, as described here. The Lab [stays in effect](app/lab/README.md#recovery) when Android compiles DroidDeck while idle, and DroidDeck's setup work every five minutes waits for the game to end |
+| [Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12) | `2943af0` | The same image and speed. DroidDeck lists the library again on the cores games leave free |
 | [Zero 11](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11) | `2943af0` | The same image and speed. DroidDeck's own background work takes less of the game's cores, but a repeated library search takes 6 to 8.5 minutes |
 | [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10) | `2943af0` | The same image and speed. The Lab no longer turns itself off |
 | [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09) | `2943af0` | The same. Neuron+ costs [half as much in fast turns](measurements/COST.md#fast-camera-turns) |

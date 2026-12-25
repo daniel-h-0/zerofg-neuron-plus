@@ -1,4 +1,4 @@
-# Zero Lab 02 for DroidDeck 0.8.0085
+# Zero Lab 02 for DroidDeck
 
 Use this test overlay to keep your regular DroidDeck library, Steam
 sign-in and game settings. It runs inside DroidDeck and has the same
@@ -8,14 +8,15 @@ root, install the separate **DroidDeck Zero** app instead.
 ## Requirements
 
 - Rooted arm64 Android 11 or newer, primary Android user, ADB and Python 3.10+.
-- An exact DroidDeck APK match. The builds **2943af0**, **0525a46**, **8283f43** and **c83d4bc**
+- An exact DroidDeck APK match. The builds **cc7a51d**, **2943af0**, **0525a46**, **8283f43** and **c83d4bc**
   have different checksums. Match the ZIP suffix to the commit in About.
   A matching version number alone is insufficient.
-- The ZIPs of [Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12), Zero 11, Zero 10, Zero 09 and Zero 08 are for **2943af0**, those of Zero 05 to 07
+- The ZIP of [Zero 13](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13) is for **cc7a51d**, a preview after DroidDeck 0.9.0. Those of
+  Zero 08 to 12 are for **2943af0**, those of Zero 05 to 07
   are for **0525a46**. All have the temporal accumulator. Zero 04's ZIP is for
   **8283f43** and predates it.
 - Plain DroidDeck `0525a46` cannot start Bionic Proton games ("the wine server
-  failed to run"). Its Labs fix that while they are on. `2943af0` has DroidDeck's own
+  failed to run"). Its Labs fix that while they are on. Since `2943af0` DroidDeck has its own
   fix ([#4661](https://github.com/Droid-Deck/DroidDeck/pull/4661)) and needs none.
 - A compatible Vulkan driver. NPU checks also need Android 13+, a supported
   v73 device or experimental SM8850 / v81, and app access to an active DSP.
@@ -40,6 +41,8 @@ python3 install.py install --serial SERIAL
 4. Start DroidDeck normally. Allow 15 seconds for the first launch. Confirm
    **Zero Lab 02** and the commit under **Updates → Lab builds → In use**.
    The installer’s `active` slot only tells you which files are on disk.
+   On Android 14 or newer DroidDeck may report the Lab as paused at the first
+   start. Close it and start it again.
    If the overlay did not load, see [Recovery](#recovery).
    Disconnect wireless ADB with `adb disconnect SERIAL` when finished.
 
@@ -123,28 +126,46 @@ also suppresses generation. Both leave the overlay loaded.
 
 ## Changes to DroidDeck's own background work
 
-Both apply with every Zero stage off too, and need no setting.
+These apply with every Zero stage off too, and need no setting.
 
 - **Listing the library again.** When memory gets short, DroidDeck lists the
-  whole game library again, SD card included, at full speed on the game's cores.
-  The Lab does that on the cores your **Game cores** setting leaves free. If
-  games may use every core, it takes the small ones, where a device has cores
-  less than half as fast as its fastest. The first list of a session may use
-  every core. The log names the cores: `scan: 696 files, … ms, on cores 0,1,2`.
+  whole game library again, SD card included. Since `cc7a51d` DroidDeck itself
+  lists the card on the cores your **Game cores** setting leaves free, as the Lab
+  of Zero 12 did, so this Lab no longer changes it. The first list of a session
+  may use every core, and so may each one of the internal storage, which
+  DroidDeck makes at low priority. The log names the cores of a card's list.
 - **Launch script.** For a game left running by its launcher, such as Skyrim
   through SKSE, DroidDeck-Bionic searched all processes every two seconds. At
   the start of a session the Lab replaces that one function in the tool's
   `launch.sh`, if it knows the version. A game that is already running keeps the
   old script. The new function stays when the Lab is off. Installing
   DroidDeck-Bionic again puts the original back.
+- **Setup work every five minutes.** In a session's first hour DroidDeck marks
+  bundled Windows components as installed for every game, and sets up its
+  compatibility tools, every five minutes: 4.4 seconds of work within three
+  seconds. It means to wait while a game runs, but does not recognize games of
+  DroidDeck-Bionic. The Lab corrects that check in two scripts, if it knows the
+  version, when DroidDeck copies them at the start of a session. It also lets
+  a session that has to be stopped by force save such a game's Windows registry
+  first. Without the Lab, DroidDeck copies its own scripts back.
 
 ## Recovery
 
 Close the game before changing Lab builds. Check **Updates → Lab builds**.
 
-- **Paused after Android re-optimized DroidDeck** — choose **Restart on it**.
-  Pair wireless debugging in **Setup** if prompted. Confirm **In use**
-  after the restart. Repeating the installer only verifies a matching slot.
+- **Paused after Android re-optimized DroidDeck** — while a device is idle on
+  its charger, Android may compile DroidDeck again, in a way that loads
+  DroidDeck's own classes before the Lab's. This installer compiles DroidDeck
+  with Android's `speed` setting, which Android leaves alone. That takes about
+  125 MB. If it happens anyway, close DroidDeck and run the install command
+  again without `--previous-bundle`. **Restart** in Updates works too, but only
+  until Android compiles DroidDeck the next time.
+- **Zero suddenly has no effect, although Updates shows the Lab in use** — the
+  same cause, up to Zero 12. DroidDeck builds before `cc7a51d` do not notice it:
+  no ZeroSR, no Neuron+, none of the changes above, and no message. Restarting
+  does not help. Move to a current release. To keep an older one, close
+  DroidDeck and run
+  `adb -s SERIAL shell cmd package compile -m speed -f com.droiddeck.launcher`.
 - **DroidDeck did not start on it twice** — on the next launch DroidDeck
   turns the overlay off and keeps it in Updates. Stay on regular DroidDeck
   while investigating. Check that the installed runtime matches your ZIP
