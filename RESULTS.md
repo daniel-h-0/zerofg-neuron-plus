@@ -6,41 +6,17 @@ On the AYN Thor, a competing GPU job ran faster in every matched comparison with
 
 The tables cover device measurements and separate host tests. Each section identifies the renderer, workload and metric it covers. They are separate experiments. The full recordings and run logs are outside this repository. The [desktop skyline example](examples/README.md#midpoint-error-map) is reproducible from this checkout.
 
-## Mode 65 shared motion
+## Modes 64 to 70
 
-The [rotation scorer](bench/resident/adaptive/stack/README.md#mode-65-rotation-results) covers 408 fixed and 144 changing pairs. It measures the motion that ZeroSR receives. On rolling case 2 the guide improved, but the reconstructed frame lost 0.044 dB on the software Vulkan replay. Compare the [OpenMW frame generation scores](docs/progress/README.md#mode-65-on-openmw) for Neuron+’s own interpolated output.
+Each has its own page with the scores, the limits and, where there is one, an offline viewer:
 
-## Mode 70 at ×2
-
-[Five interactive regions](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/mode-70-substep/Neuron-Substep-70.html) · [OpenMW and F1 results](docs/progress/substep/README.md)
-
-At 720p on the desktop, the mode 70 midpoint had lower error than 69 on 367 of 384 targets in the F1 windows with regular changes every picture. It had higher error on 17. In the three-picture sections sampled at the original rate, 35 improved and 141 regressed. On 121 OpenMW targets, three got better, four got worse and 114 stayed identical. The 1,188 F1 outputs at ×4 matched. Both Hexagon v73 builds compiled. The [Thor times](integration/droiddeck-dev/zerosr/measurements/COST.md#neuron-by-size-multiplier-and-setting) came later: 7.1 ms for a 1080p pair in a slow pan and 12.0 ms in the fastest, against 6.4 to 6.5 and 10.1 with mode 69.
-
-## Camera modes 67 to 69
-
-[Recording and rotation comparisons](docs/progress/camera-study/README.md) · [Simulator cycles](docs/progress/camera-study/README.md#mode-68-simulator-cycles) · [Interval errors and camera shake](docs/progress/camera-study/README.md#mode-69-interval-accuracy)
-
-Only six of 25,599 generated images changed between modes 66 and 67 on the recording set. Large gains concentrated on difficult scripted rotations. In mode 69, using the correct relative intervals reduced error on uneven schedules. Camera shake remained a failure case, with 38 frames worse under the current correction.
-
-## Midpoint errors by pixel
-
-[Offline viewer](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/midpoints-v1/Neuron-Midpoints.html) · [Per-frame results](docs/progress/changes/README.md)
-
-On 121 desktop OpenMW midpoints at 720p, mode 65 reduced the mean RGB error from 3.1167 to 3.1011 compared with 64. It fixed 18,825 severe misses and introduced 10,985. Most of the gain came from two Gale frames. Mode 66 changed one frame, 67 changed seven and 68 matched 67 on all 121. The viewer includes a regression on Wheel and a pair with identical outputs on Heel.
-
-## F1 recording at 120 fps
-
-[Offline report](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/download/reference-v1/Neuron-F1.html) · [Method and scores](docs/progress/reference/README.md)
-
-On desktop at 720p, mode 69 beat both endpoint copies and a crossfade on 382 of 384 driving midpoints where the picture changed regularly every frame. On windows with a three-picture rhythm, it beat all three on 0 of 264. Sampling every third picture there gave 75 wins in 88 comparisons with different endpoints and targets. This test used no source timing input.
-
-## Recorded gameplay at ×2
-
-[6,678 withheld frames and 288 controlled pans](docs/progress/midpoints/README.md) · [Eight motion experiments](docs/progress/midpoints/flow.md)
-
-At 720p, mode 66 beat both holding the previous frame and averaging the two inputs on 2,302 of 3,004 modest-motion targets. Its gain over mode 65 averaged 0.0036 RGB levels. Of the 702 targets that failed to beat both controls, 401 closely resembled one endpoint. The lab used the withheld frame to identify that pattern.
-
-Selective dense motion improved 108 of 133 pans using local synthesis. Error jumps at 32-pixel boundaries still increased. The experiment stayed in the lab.
+- [Mode 70 at ×2](docs/progress/substep/README.md): the midpoint against 69. Its [times on the Thor](integration/droiddeck-dev/zerosr/measurements/COST.md#neuron-by-size-multiplier-and-setting).
+- [Modes 67 to 69](docs/progress/camera-study/README.md): recordings, rotations, simulator cycles and camera shake.
+- [Midpoint errors by pixel](docs/progress/changes/README.md), modes 64 to 68.
+- [F1 recording at 120 fps](docs/progress/reference/README.md): mode 69 against copies and a crossfade.
+- [Recorded gameplay at ×2](docs/progress/midpoints/README.md), mode 66, and [eight motion experiments](docs/progress/midpoints/flow.md).
+- [Mode 65 on OpenMW](docs/progress/README.md#mode-65-on-openmw), and [the motion it hands to ZeroSR](bench/resident/adaptive/stack/README.md#mode-65-rotation-results).
+- [Mode 64](docs/progress/mode-64-study.md) on wide views, [on OpenMW](docs/progress/README.md#mode-64-on-openmw) and [as shared motion](bench/resident/adaptive/stack/README.md#rotation-tests).
 
 ## Square artifacts
 
@@ -713,14 +689,6 @@ reference throughout. The profiling library's text grew by 6,240
 bytes. Two pairs give a narrow view of the tradeoff. Hardware timing
 and the frequency of integer alternate motion in play remain open.
 
-## Mode 64 projection and fixed details
-
-In the [16 OpenArena suites](docs/progress/mode-64-study.md), mean absolute RGB error fell from 5.686 to 5.570. There were 2,200,065 fewer severe pixels. Four images regressed. At horizontal fields of view of 155° and wider, the excess jump in squared luma error at the grid boundary fell from 40.24 to 24.74 levels squared. These scores use 2,196 withheld images. On the original 1,620 images alone the mean RGB error fell from 5.414 to 5.293.
-
-[OpenMW](docs/progress/README.md#mode-64-on-openmw) improved on Wheel ×2 and Drum ×4. Dive ×4 had three gains and six losses. Three runs matched byte for byte. In [shared motion tests](bench/resident/adaptive/stack/README.md#rotation-tests), one of 408 records changed relative to mode 63. That change slightly reduced the final frame score on three ZeroSR profiles.
-
-The comparisons use scalar host builds. Neither the [mode 63 simulator timing](bench/resident/adaptive/stack/README.md#mode-63-timing) nor the earlier Android benchmarks measure mode 64 throughput.
-
 ## Mode 63 on wide turns
 
 [OpenArena and recorded gameplay](docs/progress/mode-63-study.md) cover 1,620 controlled images and 7,360 predictions from recordings. Mean RGB error fell from 5.7183 to 5.7157 on the recordings. In the widest fixed-origin views, [jumps in brightness error](docs/progress/mode-63-study.md#square-boundaries) increased every eight pixels even as whole-frame RGB error fell.
@@ -751,9 +719,3 @@ The [client lifecycle test](bench/resident/present/link/cycle.cpp) used a single
 Two six-second ×4 presenter replays with packed 10-bit sources, integrated Post and the optional startup and depth changes each delivered 180 real and 495 generated images. All 1,998,000 sampled RGB positions agreed with the replay reference across the two runs. This checks delivery and identity. A matching reference can still have motion errors.
 
 For a new result, include the [comparison details](docs/validation.md#reporting-results) and identify the actual question being tested. A throughput gain, a shorter queue and a better image each need their own evidence.
-
-## Mode 65 desktop replay
-
-At 720p the mode 65 scalar worker reduced Heel ×4 mean absolute RGB error from 13.95170 to 13.52826. Dive ×4 moved from 4.31783 to 4.31465 with three regressions. Four other runs matched mode 64 exactly. The [comparison on the same withheld frame](docs/progress/README.md#mode-65-on-openmw) shows why a full-frame score can obscure regional errors.
-
-These runs use the 720p [gallery build](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/mode-65-gallery) and no device or simulator. Mode 65 device latency, frame pacing and power remain open.
