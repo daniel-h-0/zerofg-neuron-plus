@@ -24,7 +24,7 @@ On Linux use PowerShell 7, a Vulkan graphics driver, a C++ compiler and Python w
 Take `glslc` and `spirv-val` from Android NDK 28.2.13676358: another `glslc` emits other words.
 Save a reference before editing any shader. The paths are those of the development workspace; in the
 Neuron+ repository `$x` is `integration/droiddeck-dev/zerosr/tests/resolve`. The binary is named `replay.exe` so the commands below work as
-written. (`build_host.ps1` is the old Windows build and does not run on Linux.)
+written.
 
 ```powershell
 $python = 'python3'
@@ -81,8 +81,8 @@ cycle from 0 through 255 to exercise a full-sized read without needing a model.
 & "$x/build_turnip.ps1" -Kit $privateKit -Output "$r/android"
 ```
 
-The optional arm64 build (`build_turnip.ps1` needs the Windows NDK) uses DroidDeck's Vulkan loader and existing adrenotools
-objects in a locally prepared suite kit. It stages a test executable and hooks
+The optional arm64 build (`build_turnip.ps1` takes the NDK from `ANDROID_HOME`) uses DroidDeck's Vulkan loader and existing adrenotools
+objects in a locally prepared suite kit, with its `main_hook`, `hook_impl` and `kgsl_priority_hook` targets built. It stages a test executable and hooks
 without connecting to a device. Supply the selected `libvulkan_freedreno.so`
 in the staged `driver/` directory. The runner rejects a driver other than Turnip.
 In a temporary test directory containing `replay`, `driver/`, `base/`, `test/` and
