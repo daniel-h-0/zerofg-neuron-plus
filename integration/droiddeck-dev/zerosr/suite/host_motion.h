@@ -113,7 +113,8 @@ static void test_accumulator(void) {
     for (int mode = 0; mode < 3; ++mode) {
         jsr_destroy();
         assert(!g_acc_prog.state && !g_acc.state && !g_acc.pool);
-        settings("off","");
+        settings("off","temporal_detail=1");
+        const unsigned locked = live_locked, detail = live_detail;
         if (mode == 0) g_vk.CreateDescriptorSetLayout = reject_acc_layout;
         if (mode == 1) g_vk.CreateFramebuffer = reject_acc_target;
         acc_fault = 0;
@@ -125,8 +126,10 @@ static void test_accumulator(void) {
         if (mode < 2) {      /* the four-phase resolve takes over, and the fault is not retried */
             assert(acc_fault == 1 && g_acc.state <= 0 && !g_acc.pool && !g_acc.i.hist[0].img);
             assert(g_motion_history.valid && g_motion_history.frame == 209);
+            assert(live_detail > detail && live_detail - detail == live_locked - locked);
             continue;
         }
+        assert(live_locked > locked && live_detail == detail && !g_detail_attempted);
         assert(!acc_fault && g_acc.state == 1 && g_acc.c.valid && g_acc.c.head == g_jsr_head);
         assert(!g_motion_history.pool);
         /* A repeated present shows the same picture and adds nothing. */

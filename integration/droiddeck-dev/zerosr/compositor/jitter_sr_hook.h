@@ -1788,7 +1788,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     uint32_t pid = 0, game_pid = 0, applied_draws = 0;
     float jx = 0.0f, jy = 0.0f;
     int was_active = g_jsr_history.count != 0;
-#ifdef DD_ZERO_PRIVATE
+#ifdef ZERO_LIVE_METRICS
     uint32_t unmatched_game = 0;
 #endif
     const int tagged = have_shm && (shm.pad1 & JITTER_IMAGES_PRESENT) &&
@@ -1806,7 +1806,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
             ? jsr_identify(&g_jsr_identity, &g_jsr_source, &shm, now, &use_f)
             : JSR_LATEST;
         const struct jitter_shm_slot *sl = &shm.slots[use_f % JITTER_SHM_RING];
-#ifdef DD_ZERO_PRIVATE
+#ifdef ZERO_LIVE_METRICS
         /* A refused tag has no verified game or phase. Report the waiting
          * producer separately without binding it or issuing a receipt. */
         if (tagged && match == JSR_NO_MATCH) unmatched_game = shm.game_pid;
@@ -2189,7 +2189,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     pc.grid_cfg[0] = (float)gside;
     pc.grid_cfg[1] = g_jsr_cfg.grid_str;
 
-    VkPipeline resolve = resident ? g_scene_pipe : jsr_resolve_pipeline(locked);
+    /* Whether the four-phase detail filter drew this frame. */
+    int detail = 0;
+    (void)detail; /* read for the app only */
     if (use_acc) {
         VkDescriptorSet cells = VK_NULL_HANDLE;
         int side = gside;
@@ -2202,6 +2204,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         jsr_acc_run(cmd, i0, side, cells);
         goto resolved;
     }
+    /* Only here: the accumulator draws with its own pipelines, and this one may compile. */
+    const VkPipeline resolve = resident ? g_scene_pipe : jsr_resolve_pipeline(locked);
+    detail = locked && resolve == g_detail_pipe;
     const VkClearValue clear = {0};
     VkRenderPassBeginInfo rpi = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
@@ -2235,7 +2240,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
 
 resolved:
     g_jsr_frames_run++;
-#ifdef DD_ZERO_PRIVATE
+#ifdef ZERO_LIVE_METRICS
     if (is_new) {
         const int supported = g_jsr_cfg.grid_mode == JSR_GRID_NPU
             ? htp
@@ -2243,7 +2248,7 @@ resolved:
         const unsigned flags = (supported ? 1u : 0u) | (g_jsr_cfg.temporal ? 2u : 0u) |
             (g_jsr_cfg.grid_str > 0.0f ? 4u : 0u) |
             (g_jsr_cfg.auto_skip_taa && g_verify.verdict == JSR_VERIFY_SKIP ? 8u : 0u) |
-            (jsr_detail() ? 16u : 0u) |
+            (jsr_detail() || detail ? 16u : 0u) |
             (g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_npu_direct && cmd != g_npu_direct && g_npu_paired ? 32u : 0u) |
             (g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_npu_same && draw.source ? 64u : 0u);
         if (g_async_draw) {
@@ -2252,11 +2257,11 @@ resolved:
             g_async_pending.route = g_jsr_cfg.grid_mode;
             g_async_pending.flags = flags | ((flags & 96u) == 96u ? 128u : 0u);
             g_async_pending.locked = locked;
-            g_async_pending.detail = locked && resolve == g_detail_pipe;
+            g_async_pending.detail = detail;
             g_async_pending.publish = 1;
         } else {
             zero_live_sr(scene_w, scene_h, cw, ch, g_jsr_cfg.grid_mode, flags,
-                         gside > 0, locked, locked && resolve == g_detail_pipe);
+                         gside > 0, locked, detail);
         }
         /* Why this frame was held, for the one line the app shows when the
          * temporal resolve is not running (hold.live, zero_metrics.h). */

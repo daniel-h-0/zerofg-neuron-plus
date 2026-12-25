@@ -42,6 +42,21 @@ static int simulated_time(clockid_t id, struct timespec *ts) {
     *ts = (struct timespec){ns / 1000000000, ns % 1000000000};
     return 0;
 }
+/* The app rejects a whole record that reports detail without its flag (ZeroLive.upscale). */
+#define ZERO_LIVE_METRICS 1
+enum { ZERO_HOLD_UNMATCHED = 64 };
+static unsigned live_records, live_locked, live_detail;
+static void zero_live_sr(unsigned iw, unsigned ih, unsigned ow, unsigned oh,
+                         unsigned route, unsigned flags, int grid, int locked, int detail) {
+    (void)iw; (void)ih; (void)ow; (void)oh; (void)route; (void)grid;
+    assert((!locked || (flags & 2u)) && (!detail || (locked && (flags & 16u))));
+    ++live_records;
+    live_locked += locked != 0;
+    live_detail += detail != 0;
+}
+static void zero_live_hold(unsigned hold, unsigned verdict, unsigned low, unsigned game) {
+    (void)hold; (void)verdict; (void)low; (void)game;
+}
 #define clock_gettime simulated_time
 static struct zsr_npu_client *feature_client(uint32_t, uint32_t, uint32_t, uint32_t);
 #define zsr_npu_open_cells feature_client
@@ -700,7 +715,11 @@ static void run(int grid_supported) {
     settings("off","sharp=0.18");
     draw(128,80,192,120,75,0);
     assert(g_jsr_head==head && g_jsr_history.count==8 && !g_detail_attempted);
+    /* The accumulator draws this one: no filter to compile. */
     settings("off","temporal_detail=1");
+    assert(abs(draw(128,80,192,120,75,0)-75)<=1);
+    assert(g_jsr_head==head && g_jsr_history.count==8 && !g_detail_attempted);
+    settings("off","temporal_detail=1\ntsr=0");
     assert(abs(draw(128,80,192,120,75,0)-75)<=1);
     assert(g_jsr_head==head && g_jsr_history.count==8 && g_detail_pipe);
     assert(jsr_resolve_pipeline(1)==g_detail_pipe && jsr_resolve_pipeline(0)==g_spatial_pipe);

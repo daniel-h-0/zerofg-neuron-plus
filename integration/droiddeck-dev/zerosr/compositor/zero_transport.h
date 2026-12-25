@@ -10,6 +10,7 @@
 # include "zero_app_config.h"
 # include "zero_child.h"
 # include "zero_metrics.h"
+# define ZERO_LIVE_METRICS 1
 # define ZERO_START_HTP() zero_spawn(0, NULL)
 # define ZERO_START_HVX(h) zero_spawn((int)(h), NULL)
 #elif defined(DD_ZERO_REPLAY)

@@ -48,7 +48,7 @@ static int g_async_slot;
 static struct {
     uint64_t source;
     int slot;
-#ifdef DD_ZERO_PRIVATE
+#ifdef ZERO_LIVE_METRICS
     unsigned iw, ih, ow, oh, route, flags;
     int locked, detail, publish;
 #endif
@@ -105,7 +105,7 @@ static void jsr_source_collect(void) {
         ++g_jsr_frames_grid;
         if (g_npu_delay.display.source == g_async_pending.source) g_npu_uploaded = g_async_pending.source;
     }
-#ifdef DD_ZERO_PRIVATE
+#ifdef ZERO_LIVE_METRICS
     if (g_async_pending.publish)
         zero_live_sr(g_async_pending.iw, g_async_pending.ih, g_async_pending.ow, g_async_pending.oh,
                      g_async_pending.route, g_async_pending.flags, used,
