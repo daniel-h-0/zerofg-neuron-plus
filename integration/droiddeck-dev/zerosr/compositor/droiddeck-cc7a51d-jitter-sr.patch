@@ -1,0 +1,1671 @@
+diff --git a/app/src/main/cpp/waylandcomp/CMakeLists.txt b/app/src/main/cpp/waylandcomp/CMakeLists.txt
+index d10729c88..9bc7dd370 100644
+--- a/app/src/main/cpp/waylandcomp/CMakeLists.txt
++++ b/app/src/main/cpp/waylandcomp/CMakeLists.txt
+@@ -67,6 +67,7 @@ if (TARGET dxbc AND EXISTS ${DROIDDECK_FRAMEGEN_LSFG_DIR}/lsfg_engine.cpp
+     target_sources(droiddeckwayland PRIVATE
+             src/framegen_engine.cpp
+             src/framegen_zerofg.cpp
++            src/framegen_neuron.cpp
+             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/lsfg_probe.cpp
+             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/lsfg_dll.cpp
+             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/lsfg_dxbc.cpp
+@@ -116,7 +117,11 @@ if (TARGET dxbc AND EXISTS ${DROIDDECK_FRAMEGEN_LSFG_DIR}/lsfg_engine.cpp
+             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_pack.c
+             ${DROIDDECK_FRAMEGEN_LSFG_DIR}/npu/lsfg_npu_params_spv.c
+             PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
+-    target_link_libraries(droiddeckwayland dxbc atomic zerofg::zerofg m)
++    target_link_libraries(droiddeckwayland dxbc atomic zerofg::zerofg ${CMAKE_CURRENT_SOURCE_DIR}/src/libzfn.a m)
++    target_link_options(droiddeckwayland PRIVATE -Wl,--exclude-libs,libzfn.a)
++    if (DROIDDECK_ZERO_PRIVATE)
++        target_compile_definitions(droiddeckwayland PRIVATE DD_ZERO_PRIVATE=1)
++    endif()
+ else()
+     message(STATUS "droiddeckwayland: frame-generation engines NOT built in (standalone build): stub")
+     target_sources(droiddeckwayland PRIVATE src/framegen_engine_stub.c)
+diff --git a/app/src/main/cpp/waylandcomp/src/compositor.c b/app/src/main/cpp/waylandcomp/src/compositor.c
+index 3de746b93..7272cc941 100644
+--- a/app/src/main/cpp/waylandcomp/src/compositor.c
++++ b/app/src/main/cpp/waylandcomp/src/compositor.c
+@@ -25,6 +25,10 @@
+ #include "sc_layer.h"
+ #include "ahb_swapchain.h"
+ #include "frame_acquire.h"
++#include "jitter_shm.h"
++
++__attribute__((visibility("hidden"))) void jsr_attach_source(const struct jitter_attachment *source);
++static uint64_t jitter_surface_count, jitter_buffer_count;
+ #ifdef DROIDDECK_FRAME_ACQUIRE_PROBE
+ #include "droiddeck-frame-acquire-v1-server-protocol.h"
+ #include <sys/syscall.h>
+@@ -278,6 +282,8 @@ struct surface {
+     struct wl_resource *resource;
+     struct wl_list link;
+ 
++    uint64_t jitter_surface, jitter_serial;
++    struct jitter_attachment jitter_source;
+     struct wl_resource *pending_buffer;
+     struct dd_frame_acquire pending_frame_acquire, frame_acquire;
+     struct wl_listener pending_buffer_destroy;
+@@ -959,6 +965,7 @@ static void on_pending_buffer_destroyed(struct wl_listener *l, void *data) {
+ }
+ 
+ struct surface_state {
++    uint64_t jitter_serial, jitter_commit_ns;
+     struct dd_frame_acquire frame_acquire;
+     struct wl_resource *buffer;
+     struct wl_listener buffer_destroy;
+@@ -980,6 +987,20 @@ static void on_state_buffer_destroyed(struct wl_listener *l, void *data) {
+ }
+ 
+ static void surface_state_take(struct surface *s, struct surface_state *st) {
++    /* This may wait for a fence or be merged into a later state.
++     * Carry the original commit clock with the actual buffer. */
++    st->jitter_serial = st->jitter_commit_ns = 0;
++    if (s->pending_attach && s->pending_buffer) {
++        struct dmabuf_buffer *db = get_dmabuf(s->pending_buffer);
++        if (s->waiting && s->waiting->attach && s->waiting->buffer == s->pending_buffer) {
++            /* A duplicate can replace the waiting state before apply. */
++            st->jitter_commit_ns = s->waiting->jitter_commit_ns;
++            st->jitter_serial = s->waiting->jitter_serial;
++        } else if (db && (s->dmabuf != s->pending_buffer || s->dmabuf_buf != db)) {
++            st->jitter_commit_ns = (uint64_t)now_ns();
++            st->jitter_serial = ++s->jitter_serial;
++        }
++    }
+     st->attach = s->pending_attach;
+     st->frame_acquire = s->pending_frame_acquire;
+     s->pending_frame_acquire.fd_plus_one = 0;
+@@ -1580,6 +1601,11 @@ static void surface_state_apply(struct surface *s, struct surface_state *st) {
+         uint8_t pixel[4];
+ 
+         g_pace.replaced += feedback_discard_all(&s->feedback);
++        if (!db) {
++            /* A game buffer can return after a detach with stale contents. */
++            s->jitter_surface = 0;
++            s->jitter_source = (struct jitter_attachment){0};
++        }
+         if (!buffer) g_pace.null_attaches++;
+         else if (!db) s->last_dmabuf = NULL;
+ 
+@@ -1601,6 +1627,13 @@ static void surface_state_apply(struct surface *s, struct surface_state *st) {
+         } else if (s->role == ROLE_NONE) {
+             if (buffer) surface_hold_idle(s, buffer);
+         } else if (db) {
++            if (s->dmabuf != buffer || s->dmabuf_buf != db) {
++                if (!s->jitter_surface) s->jitter_surface = ++jitter_surface_count;
++                if (!db->jitter_id) db->jitter_id = ++jitter_buffer_count;
++                s->jitter_source = (struct jitter_attachment){
++                    s->jitter_surface, st->jitter_serial, st->jitter_commit_ns, db->jitter_id,
++                    (uint32_t)db->width, (uint32_t)db->height};
++            }
+             take_dmabuf(s, db, buffer);
+             s->frame_acquire = st->frame_acquire;
+             st->frame_acquire.fd_plus_one = 0;
+@@ -1695,6 +1728,8 @@ static void surface_state_merge(struct surface_state *older, struct surface_stat
+     if (older->attach && !newer->attach) {
+         newer->attach = 1;
+         newer->buffer = older->buffer;
++        newer->jitter_serial = older->jitter_serial;
++        newer->jitter_commit_ns = older->jitter_commit_ns;
+         newer->frame_acquire = older->frame_acquire;
+         older->frame_acquire.fd_plus_one = 0;
+         wl_list_remove(&older->buffer_destroy.link);
+@@ -3295,14 +3330,22 @@ static int64_t scene_next_due(int64_t now, int64_t due, int limit) {
+ }
+ 
+ static struct wl_event_source *g_answer_source, *g_pictures_source;
++static int g_answer_source_fd = -1;
+ static int on_engine_answer(int fd, uint32_t mask, void *data);
+ static int on_pictures_finished(int fd, uint32_t mask, void *data);
+ 
+ static void watch_queued_frames(void) {
+     struct wl_event_loop *loop = wl_display_get_event_loop(g_display);
+     const int answer = vkp_framegen_answer_fd(), pictures = sc_layer_queue_fd();
+-    if (!g_answer_source && answer >= 0)
++    if (g_answer_source && answer != g_answer_source_fd) {
++        wl_event_source_remove(g_answer_source);
++        g_answer_source = NULL;
++        g_answer_source_fd = -1;
++    }
++    if (!g_answer_source && answer >= 0) {
+         g_answer_source = wl_event_loop_add_fd(loop, answer, WL_EVENT_READABLE, on_engine_answer, NULL);
++        if (g_answer_source) g_answer_source_fd = answer;
++    }
+     if (!g_pictures_source && pictures >= 0)
+         g_pictures_source = wl_event_loop_add_fd(loop, pictures, WL_EVENT_READABLE, on_pictures_finished, NULL);
+ }
+@@ -3371,6 +3414,8 @@ static void render_scene(int64_t scene_clock_ns) {
+         if (g_hide_shell && !strcmp(client_name(wl_resource_get_client(s->resource)), "explorer.exe")) continue;
+         add_tree(&dl, s, s->placed ? s->x : 0, s->placed ? s->y : 0, 0);
+     }
++    jsr_attach_source(g_hud_surface && g_hud_surface->drawn && g_hud_surface->dmabuf_buf &&
++                      !atomic_load(&g_stream_on) ? &g_hud_surface->jitter_source : NULL);
+     int vr_shown = 0;
+     wl_list_for_each(s, &g_toplevels, toplevel_link) vr_shown |= s->keep_on_top && s->drawn;
+     vkp_cardboard_set_vr_shown(vr_shown);
+diff --git a/app/src/main/cpp/waylandcomp/src/compositor_internal.h b/app/src/main/cpp/waylandcomp/src/compositor_internal.h
+index b17329c12..f2604d00d 100644
+--- a/app/src/main/cpp/waylandcomp/src/compositor_internal.h
++++ b/app/src/main/cpp/waylandcomp/src/compositor_internal.h
+@@ -40,6 +40,7 @@ struct dmabuf_buffer {
+     int import_failed;
+     int refs;
+     void *ahb_state;
++    uint64_t jitter_id; /* local lifetime, independent of reusable wl_resource ids */
+ };
+ 
+ struct client_info {
+diff --git a/app/src/main/cpp/waylandcomp/src/effects_chain.c b/app/src/main/cpp/waylandcomp/src/effects_chain.c
+index e93cbb64b..f97778b55 100644
+--- a/app/src/main/cpp/waylandcomp/src/effects_chain.c
++++ b/app/src/main/cpp/waylandcomp/src/effects_chain.c
+@@ -190,9 +190,15 @@ static void log_settings(const struct fx_settings *s) {
+ }
+ 
+ static void crt_reset_attempts_if_changed(int crt);
++static int jsr_is_enabled(void);
++static void jsr_destroy(void);
+ 
+ int vkp_effects_sync(void) {
+-    if (!g_changed && g_cur_valid) return 0;
++    static int jsr_prev = 0;
++    int jsr_now = jsr_is_enabled();
++    int jsr_chg = (jsr_now != jsr_prev);
++    jsr_prev = jsr_now;
++    if (!g_changed && g_cur_valid) return jsr_chg;
+     pthread_mutex_lock(&g_lock);
+     g_changed = 0;
+     g_cur = g_set;
+@@ -205,12 +211,12 @@ int vkp_effects_sync(void) {
+ 
+ int vkp_effects_active(void) {
+     vkp_effects_sync();
+-    return spatial_mode(g_cur.scaling) || effect_count(&g_cur) > 0;
++    return jsr_is_enabled() || spatial_mode(g_cur.scaling) || effect_count(&g_cur) > 0;
+ }
+ 
+ int vkp_effects_upscaling(void) {
+     vkp_effects_sync();
+-    return spatial_mode(g_cur.scaling) && g_cur.scaling != 6;
++    return jsr_is_enabled() || (spatial_mode(g_cur.scaling) && g_cur.scaling != 6);
+ }
+ 
+ int vkp_effects_sharpening(void) {
+@@ -224,6 +230,7 @@ int vkp_effects_postprocessing(void) {
+ 
+ int vkp_effects_linear_pass(void) {
+     vkp_effects_sync();
++    if (jsr_is_enabled()) return 0;
+     /* The menu's Linear is mode 0 (canonicalUpscaler folds 1 into it). */
+     return (g_cur.scaling == 0 || g_cur.scaling == 1) && effect_count(&g_cur) == 0;
+ }
+@@ -374,9 +381,11 @@ static VkImageView make_view(VkImage img, VkFormat fmt) {
+     return v;
+ }
+ 
++static void jsr_target_gone(VkImageView view);
+ static void target_destroy(struct fx_target *t) {
+     if (t->img) vkp_queue_settle();
+     if (vkp_completion_unknown()) return;
++    jsr_target_gone(t->view);
+     if (t->img) blendp_forget_image(t->img);
+     if (t->ds) g_vk.FreeDescriptorSets(g_dev, g_dpool, 1, &t->ds);
+     if (t->fb) g_vk.DestroyFramebuffer(g_dev, t->fb, NULL);
+@@ -703,6 +712,7 @@ static void objects_destroy(void) {
+     target_destroy(&g_smaa_edges); target_destroy(&g_smaa_weights);
+     target_destroy(&g_crt_glow_a); target_destroy(&g_crt_glow_b);
+     smaa_tables_destroy();
++    jsr_destroy();
+     if (vkp_completion_unknown()) return;
+     for (int i = 0; i < P_COUNT; i++) { if (g_pipe[i]) g_vk.DestroyPipeline(g_dev, g_pipe[i], NULL); g_pipe[i] = VK_NULL_HANDLE; }
+     if (g_dpool) g_vk.DestroyDescriptorPool(g_dev, g_dpool, NULL);
+@@ -999,6 +1009,8 @@ struct fx_source_state {
+     VkAccessFlags access;
+ };
+ 
++#include "jitter_sr_hook.h"
++
+ /* NIS here is the SDR implementation and is documented for <=2x upscales: other outputs run FSR instead. */
+ static int nis_falls_back(int scene_w, int scene_h, int cw, int ch) {
+     return g_scene_is_pq || cw < scene_w || ch < scene_h || (double)cw > (double)scene_w * 2.0 ||
+@@ -1042,17 +1054,19 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+     } else if (was_nis_fallback && s->scaling == 7) {
+         droiddeck_log("effects", "NIS supported again; NIS active");
+     }
++    const int use_jsr = (g_context == 0) && jsr_is_enabled();
++    if (use_jsr) jsr_flush_pending_dump();
+     const int nfx = effect_count(s);
+     const int resize = cw != scene_w || ch != scene_h;
+     const int fuse_toon_color = s->toon && s->color_on && g_fx_fmt == FX_FORMAT;
+     const int fuse_fxaa_toon = 0;
+-    const int chain_passes = ((spatial || resize) ? 1 : 0) +
++    const int chain_passes = ((spatial || resize || use_jsr) ? 1 : 0) +
+         effect_count(s) - (fuse_toon_color ? 1 : 0) -
+         (fuse_fxaa_toon ? 1 : 0);
+ 
+     if (!frozen) crt_reset_attempts_if_changed(s->crt);
+ 
+-    if ((spatial || nfx) && objects_ensure() == 0 && pipelines_ensure(spatial, s) == 0 && scene_ensure(scene, scene_w, scene_h) == 0 &&
++    if ((spatial || nfx || use_jsr) && objects_ensure() == 0 && pipelines_ensure(spatial, s) == 0 && scene_ensure(scene, scene_w, scene_h) == 0 &&
+         target_ensure(&g_t[0], cw, ch, FX_TARGET_USAGE, "chain") == 0 && (chain_passes < 2 || target_ensure(&g_t[1], cw, ch, FX_TARGET_USAGE, "chain") == 0) &&
+         (!(spatial == 4 || spatial == 5) || s->sharp_pct == 0 ||
+          target_ensure(&g_mid, cw, ch, FX_SCRATCH_USAGE, "EASU") == 0)) {
+@@ -1096,7 +1110,21 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+         g_vk.CmdSetViewport(cmd, 0, 1, &chain_vp);
+         g_vk.CmdSetScissor(cmd, 0, 1, &chain_sc);
+ 
+-        if (spatial) {
++        int jsr_did_run = 0, jsr_locked = 0, jsr_gside = 0;
++        uint64_t jsr_fidx = 0; uint32_t jsr_pid = 0;
++        float jsr_jx = 0.0f, jsr_jy = 0.0f;
++
++        if (use_jsr && g_jsr_cfg.mode >= 1) {
++            struct fx_target *dst = FREE_TARGET();
++            if (jsr_run(&cmd, scene, scene_w, scene_h, cw, ch, input_layout, dst, source_state,
++                        &jsr_locked, &jsr_gside, &jsr_fidx, &jsr_pid, &jsr_jx, &jsr_jy) == 0) {
++                cur = dst; cur_ds = dst->ds;
++                jsr_did_run = 1;
++            }
++        }
++        if (jsr_did_run) {
++            /* Jitter-SR already scaled scene -> cur (cw x ch). */
++        } else if (spatial) {
+             if (source_state) *source_state = (struct fx_source_state){VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT};
+             barrier(cmd, scene, input_layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+@@ -1290,12 +1318,29 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+             barrier(cmd, cur->img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                     VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
++            if (use_jsr && g_jsr_dump_rem > 0) {
++                if (!jsr_did_run) {
++                    struct jitter_shm_state sh_d;
++                    if (jsr_read_shm(&sh_d)) {
++                        const struct jitter_shm_slot *sl = &sh_d.slots[sh_d.head_frame_idx % JITTER_SHM_RING];
++                        jsr_fidx = sl->frame_idx; jsr_pid = sl->pid;
++                        jsr_jx = (float)sl->jx_q16 / 16.0f; jsr_jy = (float)sl->jy_q16 / 16.0f;
++                    }
++                }
++                int sc_is_src = jsr_did_run || (!spatial && resize);
++                jsr_record_dump(cmd, scene, sc_is_src, cur->img, scene_w, scene_h, cur->w, cur->h,
++                                g_jsr_cfg.mode, jsr_locked, jsr_gside, jsr_fidx, jsr_pid, jsr_jx, jsr_jy);
++            }
+             *res_w = cur->w; *res_h = cur->h;
+             return cur->img;
+         }
+         barrier(cmd, scene, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT,
+                 VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
++        if (use_jsr && g_jsr_dump_rem > 0) {
++            jsr_record_dump(cmd, scene, 1, scene, scene_w, scene_h, scene_w, scene_h,
++                            g_jsr_cfg.mode, jsr_locked, jsr_gside, jsr_fidx, jsr_pid, jsr_jx, jsr_jy);
++        }
+         return scene;
+     }
+ 
+@@ -1316,6 +1361,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
+ 
+ int vkp_effects_light_upscaler(void) {
+     vkp_effects_sync();
++    if (jsr_is_enabled()) return 0;
+     return g_cur.scaling == 3 || g_cur.scaling == 8;
+ }
+ 
+@@ -1327,6 +1373,7 @@ int vkp_effects_framegen_order(void) {
+ int vkp_effects_prepare_generated(int in_w, int in_h, int out_w, int out_h) {
+     if (vkp_completion_unknown()) return 0;
+     vkp_effects_sync();
++    if (jsr_is_enabled()) return 0;
+     pthread_mutex_lock(&g_lock);
+     g_generated_settings = g_cur;
+     pthread_mutex_unlock(&g_lock);
+diff --git a/app/src/main/cpp/waylandcomp/src/effects_chain.h b/app/src/main/cpp/waylandcomp/src/effects_chain.h
+index 739bae2f9..c4621a2e0 100644
+--- a/app/src/main/cpp/waylandcomp/src/effects_chain.h
++++ b/app/src/main/cpp/waylandcomp/src/effects_chain.h
+@@ -8,6 +8,14 @@ void vkp_effects_bind_device(VkDevice dev, VkPhysicalDevice pd,
+ 
+ int vkp_effects_sync(void);
+ 
++__attribute__((visibility("hidden"))) void vkp_effects_device_features(const void *enabled);
++
++/* Read a direct pass only after its own fence. Re-recording abandons any unfinished readback. */
++__attribute__((visibility("hidden"))) void vkp_effects_input_begin(VkCommandBuffer cmd, int generating);
++__attribute__((visibility("hidden"))) void vkp_effects_input_complete(VkCommandBuffer cmd);
++/* The recording was queued. Write any submission receipt it carries. */
++__attribute__((visibility("hidden"))) void vkp_effects_input_submitted(VkCommandBuffer cmd);
++
+ int vkp_effects_active(void);
+ 
+ int vkp_effects_upscaling(void);
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_bridge.c b/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
+index 2db521969..6785c4bde 100644
+--- a/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
++++ b/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
+@@ -1,5 +1,6 @@
+ #define _POSIX_C_SOURCE 200809L
+ #include "framegen_engine.h"
++#include "framegen_zerofg.h"
+ #include "framegen_bridge.h"
+ #include "framegen_hold.h"
+ #include "effects_chain.h"
+@@ -72,6 +73,8 @@ static struct {
+ 
+ 
+ static int g_engine_kind = -1;
++static int g_engine_neuron = 0;
++static int g_last_sync_mult = 0;
+ static int g_engine_cache_gen = -1;
+ static _Atomic int g_engine_flow_gen = -1;
+ static int g_engine_ok;
+@@ -147,9 +150,36 @@ void vkp_framegen_set_pacer(int on) {
+     }
+ }
+ 
++static int effective_fg_kind(void) {
++    const int m = fge_neuron_conf_mode();
++    if (m == FGE_FG_NEURON || m == FGE_FG_GPU)
++        return VKP_FG_ENGINE_ZEROFG;
++    return atomic_load(&g_kind);
++}
++
++static int effective_fg_armed(void) {
++    const int m = fge_neuron_conf_mode();
++    if (m == FGE_FG_OFF) return 0;
++    if ((m == FGE_FG_NEURON || m == FGE_FG_GPU) && fge_neuron_force_mult() >= 2) return 1;
++    return atomic_load(&g_armed);
++}
++
++static int effective_fg_mult(void) {
++    const int m = fge_neuron_conf_mode();
++    const int fm = fge_neuron_force_mult();
++    if ((m == FGE_FG_NEURON || m == FGE_FG_GPU) && fm >= 2)
++        return fm > VKP_FG_MAX_GENERATIONS + 1 ? VKP_FG_MAX_GENERATIONS + 1 : fm;
++    return atomic_load(&g_mult);
++}
++
++static int want_neuron_for(int kind) {
++    return kind == VKP_FG_ENGINE_ZEROFG && fge_neuron_conf_mode() == FGE_FG_NEURON;
++}
++
+ static int pacer_wanted(void) { return atomic_load(&g_pacer_on); }
+ 
+ int vkp_framegen_pacer_needs_pass(void) {
++    if (g_engine_neuron || want_neuron_for(effective_fg_kind())) return 0;
+     return g_engine_kind == VKP_FG_ENGINE_ZEROFG && pacer_wanted();
+ }
+ 
+@@ -274,7 +304,7 @@ unsigned vkp_framegen_applied_lsfg_game(void) { return g_applied_lsfg_game; }
+ 
+ int vkp_framegen_lsfg_npu(void) {
+     /* LSFG 4 has no NPU path; the engine keeps the request for 3.1. */
+-    return atomic_load(&g_lsfg_npu) && atomic_load(&g_kind) == VKP_FG_ENGINE_LSFG && atomic_load(&g_lsfg_model) != 4;
++    return atomic_load(&g_lsfg_npu) && effective_fg_kind() == VKP_FG_ENGINE_LSFG && atomic_load(&g_lsfg_model) != 4;
+ }
+ 
+ void vkp_framegen_set_tuning(float flow_scale, float refresh_hz) {
+@@ -302,8 +332,11 @@ void vkp_framegen_set_lsfg_model(int model) {
+     atomic_store(&g_cfg_dirty, 1);
+ }
+ 
++/* The two ZeroFG backends have different prerequisites and can fail independently. */
++static int failure_key(int kind) { return kind * 2 + want_neuron_for(kind); }
++
+ static int start_failed_for(int kind) {
+-    return atomic_load(&g_failed_kind) == kind
++    return atomic_load(&g_failed_kind) == failure_key(kind)
+         && atomic_load(&g_failed_cache_gen) == atomic_load(&g_cache_gen)
+         && atomic_load(&g_failed_flow_gen) == atomic_load(&g_flow_gen);
+ }
+@@ -311,23 +344,24 @@ static int start_failed_for(int kind) {
+ static void mark_failed(int kind, int cache_gen, int flow_gen) {
+     atomic_store(&g_failed_cache_gen, cache_gen);
+     atomic_store(&g_failed_flow_gen, flow_gen);
+-    atomic_store(&g_failed_kind, kind);
++    atomic_store(&g_failed_kind, failure_key(kind));
+ }
+ 
+ int vkp_framegen_problem(void) {
+     if (!atomic_load(&g_dev_ready)) return -1;
+-    int kind = atomic_load(&g_kind);
+-    int caps_ok = kind == VKP_FG_ENGINE_ZEROFG ? atomic_load(&g_caps_zero_ok) :
++    int kind = effective_fg_kind();
++    int caps_ok = want_neuron_for(kind) ? fge_neuron_caps_ok() :
++                  kind == VKP_FG_ENGINE_ZEROFG ? atomic_load(&g_caps_zero_ok) :
+                   kind == VKP_FG_ENGINE_DDFG ? atomic_load(&g_caps_ddfg_ok) :
+                   atomic_load(&g_caps_lsfg_ok);
+     if (!caps_ok) return 1;
+     if (start_failed_for(kind)) return 2;
+-    if (g_engine_ok && g_engine_kind == kind
++    if (g_engine_ok && g_engine_kind == kind && g_engine_neuron == want_neuron_for(kind)
+         && atomic_load(&g_engine_flow_gen) == atomic_load(&g_flow_gen)
+         && fge_unavailable()) return 2;
+     return 0;
+ }
+-const char *vkp_framegen_caps_reason(void) { return fge_caps_reason(atomic_load(&g_kind)); }
++const char *vkp_framegen_caps_reason(void) { return fge_caps_reason(effective_fg_kind()); }
+ 
+ void vkp_framegen_stats(float out[6]) {
+     float accepted = 0.0f, src = 0.0f, thermal = -1.0f;
+@@ -383,7 +417,7 @@ static int framegen_count_loss(void) {
+ 
+ void vkp_framegen_device_lost(void) {
+     if (framegen_count_loss()) {
+-        int kind = atomic_load(&g_kind);
++        int kind = effective_fg_kind();
+         int cache_gen = g_engine_ok ? g_engine_cache_gen : atomic_load(&g_cache_gen);
+         int flow_gen = atomic_load(&g_engine_flow_gen);
+         if (flow_gen < 0) flow_gen = atomic_load(&g_flow_gen);
+@@ -405,6 +439,8 @@ void vkp_framegen_device_lost(void) {
+     g_ring_fmt = VK_FORMAT_UNDEFINED;
+     g_engine_ok = 0;
+     g_engine_kind = -1;
++    g_engine_neuron = 0;
++    g_last_sync_mult = 0;
+     g_engine_cache_gen = -1;
+     atomic_store(&g_engine_flow_gen, -1);
+     g_built_w = g_built_h = 0;
+@@ -423,6 +459,7 @@ void vkp_framegen_device_lost(void) {
+ 
+ static int destroy_ring(void) {
+     if (vkp_completion_unknown()) return 0;
++    if (g_engine_ok && g_engine_neuron) fge_neuron_queue_drop();
+     if (!g_ring_n) return 1;
+     if (!vkp_framegen_wait_idle()) return 0;
+     for (uint32_t i = 0; i < g_ring_n; i++) {
+@@ -481,10 +518,11 @@ static int ensure_ring(uint32_t w, uint32_t h, VkFormat fmt, uint32_t n) {
+ 
+ 
+ static int engine_usable(void) {
+-    int kind = atomic_load(&g_kind);
++    int kind = effective_fg_kind();
+     int ready = atomic_load(&g_dev_ready);
+     int lost = atomic_load(&g_dev_lost);
+-    int caps_ok = kind == VKP_FG_ENGINE_ZEROFG ? atomic_load(&g_caps_zero_ok) :
++    int caps_ok = want_neuron_for(kind) ? fge_neuron_caps_ok() :
++                  kind == VKP_FG_ENGINE_ZEROFG ? atomic_load(&g_caps_zero_ok) :
+                   kind == VKP_FG_ENGINE_DDFG ? atomic_load(&g_caps_ddfg_ok) :
+                   atomic_load(&g_caps_lsfg_ok);
+     return ready && !lost && caps_ok && !start_failed_for(kind);
+@@ -492,7 +530,8 @@ static int engine_usable(void) {
+ 
+ int vkp_framegen_format_ok(VkFormat fmt) {
+     if (!g_dev_ready || g_dev_lost || format_refused(fmt)) return 0;
+-    int kind = atomic_load(&g_kind);
++    int kind = effective_fg_kind();
++    if (want_neuron_for(kind)) return fge_neuron_format_ok(fmt);
+     if (kind == VKP_FG_ENGINE_ZEROFG) return fge_format_ok(VKP_FG_ENGINE_ZEROFG, fmt);
+     if (fmt == VK_FORMAT_R8G8B8A8_UNORM) return 1;
+     return fge_format_ok(kind, fmt);
+@@ -504,13 +543,14 @@ static void refuse_format(VkFormat fmt, int kind, int w, int h, const char *what
+           "it in 8 bits from the next frame", fge_engine_name(kind), what, (int)fmt, w, h);
+     if (!destroy_ring()) return;
+     fge_stop();
+-    g_engine_ok = 0; g_engine_kind = -1; g_engine_cache_gen = -1;
++    g_engine_ok = 0; g_engine_kind = -1; g_engine_neuron = 0; g_last_sync_mult = 0; g_engine_cache_gen = -1;
+     atomic_store(&g_engine_flow_gen, -1);
+     g_built_flow_gen = -1;
+ }
+ 
+ int vkp_framegen_armed(void) {
+-    return atomic_load(&g_armed) && engine_usable();
++    fge_neuron_poll_conf();
++    return effective_fg_armed() && engine_usable();
+ }
+ 
+ int vkp_framegen_active(void) {
+@@ -520,18 +560,20 @@ int vkp_framegen_active(void) {
+ /* Armed, not active: the swapchain stays as it is while generation is held. */
+ int vkp_framegen_extra_images(void) {
+     if (!vkp_framegen_armed()) return 0;
+-    int m = atomic_load(&g_mult);
++    int m = effective_fg_mult();
+     return m - 1 > VKP_FG_MAX_GENERATIONS ? VKP_FG_MAX_GENERATIONS : m - 1;
+ }
+ 
+ static int ensure_engine(int kind) {
+     const int cur_cache_gen = atomic_load(&g_cache_gen);
+-    if (g_engine_ok && g_engine_kind == kind && (kind != VKP_FG_ENGINE_LSFG || g_engine_cache_gen == cur_cache_gen))
++    const int want_neuron = want_neuron_for(kind);
++    if (g_engine_ok && g_engine_kind == kind && g_engine_neuron == want_neuron &&
++        (kind != VKP_FG_ENGINE_LSFG || g_engine_cache_gen == cur_cache_gen))
+         return 1;
+     if (start_failed_for(kind)) return 0;
+     if (g_engine_ok) {
+         if (!destroy_ring()) return 0;
+-        fge_stop(); g_engine_ok = 0; g_engine_kind = -1; g_t2_active = 0;
++        fge_stop(); g_engine_ok = 0; g_engine_kind = -1; g_engine_neuron = 0; g_last_sync_mult = 0; g_t2_active = 0;
+     }
+     char *path = NULL;
+     int cache_gen, flow_gen;
+@@ -553,7 +595,8 @@ static int ensure_engine(int kind) {
+         mark_failed(kind, cache_gen, flow_gen);
+         return 0;
+     }
+-    g_engine_ok = 1; g_engine_kind = kind; g_engine_cache_gen = cache_gen;
++    g_engine_ok = 1; g_engine_kind = kind; g_engine_neuron = want_neuron; g_engine_cache_gen = cache_gen;
++    g_last_sync_mult = 0;
+     atomic_store(&g_engine_flow_gen, flow_gen);
+     atomic_store(&g_cfg_dirty, 1);
+     g_built_w = g_built_h = 0;
+@@ -598,8 +641,8 @@ static void log_generating(int w, int h, VkFormat fmt) {
+     char mode[96];
+     if (g_generating_logged) return;
+     g_generating_logged = 1;
+-    FGLOG("generating: %s %s at %dx%d%s", fge_engine_name(atomic_load(&g_kind)),
+-          describe_mode(mode, sizeof(mode), atomic_load(&g_mult), atomic_load(&g_target)), w, h,
++    FGLOG("generating: %s %s at %dx%d%s", fge_engine_name(effective_fg_kind()),
++          describe_mode(mode, sizeof(mode), effective_fg_mult(), atomic_load(&g_target)), w, h,
+           fmt == VK_FORMAT_R16G16B16A16_SFLOAT ? ", FP16: the HDR picture" : "");
+ }
+ 
+@@ -614,15 +657,18 @@ static int sync_engine_config(int mult) {
+     dsp_dir = g_npu_dsp_dir ? strdup(g_npu_dsp_dir) : NULL;
+     params_dir = g_npu_params_dir ? strdup(g_npu_params_dir) : NULL;
+     pthread_mutex_unlock(&g_lock);
+-    const int model = atomic_load(&g_kind) == VKP_FG_ENGINE_LSFG ? atomic_load(&g_lsfg_model)
++    const int model = effective_fg_kind() == VKP_FG_ENGINE_LSFG ? atomic_load(&g_lsfg_model)
+                                                                  : atomic_load(&g_model);
+     const int configured = fge_configure((uint32_t)mult, (uint32_t)atomic_load(&g_target), flow, hz,
+                                          model, atomic_load(&g_preset));
+-    if (configured) atomic_store(&g_engine_flow_gen, flow_gen);
++    if (configured) {
++        g_last_sync_mult = mult;
++        atomic_store(&g_engine_flow_gen, flow_gen);
++    }
+     fge_configure_lsfg_npu(atomic_load(&g_lsfg_npu), dsp_dir, params_dir);
+     fge_lsfg_npu_set_hud_hold(atomic_load(&g_lsfg_npu) && atomic_load(&g_lsfg_npu_hud_hold));
+     if (g_engine_kind == VKP_FG_ENGINE_LSFG && game != g_applied_lsfg_game) {
+-        if (configured && mult == atomic_load(&g_mult) && g_engine_cache_gen == atomic_load(&g_cache_gen))
++        if (configured && mult == effective_fg_mult() && g_engine_cache_gen == atomic_load(&g_cache_gen))
+             g_applied_lsfg_game = game;
+         else
+             atomic_store(&g_cfg_dirty, 1);
+@@ -640,9 +686,10 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+         g_run_pending = 0;
+     }
+     ++g_run_serial;
+-    int kind = atomic_load(&g_kind);
+-    int armed = atomic_load(&g_armed);
+-    int mult = atomic_load(&g_mult);
++    fge_neuron_poll_conf();
++    int kind = effective_fg_kind();
++    int armed = effective_fg_armed();
++    int mult = effective_fg_mult();
+     g_planned = 0;
+     const int64_t issue = now_ns();
+     g_out_gens = 0;
+@@ -660,7 +707,13 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+     }
+     log_arm_transition(1, kind, mult);
+ 
+-    if (!lent && atomic_exchange(&g_cfg_dirty, 0)) sync_engine_config(mult);
++    if (!lent && (atomic_exchange(&g_cfg_dirty, 0) ||
++                  (kind == VKP_FG_ENGINE_ZEROFG && mult != g_last_sync_mult))) {
++        if (!sync_engine_config(mult)) {
++            atomic_store(&g_cfg_dirty, 1);
++            return 0;
++        }
++    }
+     const int size_changed = g_built_w != (uint32_t)w || g_built_h != (uint32_t)h || g_built_fmt != fmt;
+     const int flow_changed = g_built_flow_gen != atomic_load(&g_engine_flow_gen);
+     if ((!lent || size_changed || flow_changed) && !fge_prepare((uint32_t)w, (uint32_t)h, fmt)) {
+@@ -700,7 +753,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+     uint32_t n_gen = fge_plan(g_ring_n, planning_sequence, g_presented_rate);
+     if (n_gen > g_ring_n) n_gen = g_ring_n;
+     n_gen = take_history_refill(n_gen);
+-    if (kind == VKP_FG_ENGINE_ZEROFG && n_gen > 0 && !scene_view) {
++    if (kind == VKP_FG_ENGINE_ZEROFG && !g_engine_neuron && n_gen > 0 && !scene_view) {
+         scene_view = vkp_effects_framegen_image_view(scene, w, h, fmt);
+         if (!scene_view) {
+             if (vkp_completion_unknown()) return 0;
+@@ -710,7 +763,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+         }
+     }
+     fge_set_phases(NULL, 0);
+-    if (kind == VKP_FG_ENGINE_ZEROFG && pacer_wanted() && g_layer_path && g_paced_route) {
++    if (kind == VKP_FG_ENGINE_ZEROFG && !g_engine_neuron && pacer_wanted() && g_layer_path && g_paced_route) {
+         int64_t vsync = 0, period = 0;
+         sc_layer_timeline(&vsync, &period);
+         int64_t planned[VKP_FG_MAX_GENERATIONS + 1];
+@@ -741,7 +794,14 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+     g_planned = n_gen;
+     /* On the compute DSP path the frames shown now were asked for a game frame ago: their number is the
+      * engine's to say. */
+-    const int npu = fge_lsfg_npu_active();
++    const int neuron_npu = g_engine_ok && g_engine_neuron && fge_neuron_active();
++    /* A stopped Neuron session cannot supply generated frames. Never
++     * ask the GPU backend for them or expose its untouched ring instead. */
++    if (g_engine_neuron && !neuron_npu) {
++        g_planned = 0;
++        return 0;
++    }
++    const int npu = fge_lsfg_npu_active() || neuron_npu;
+     const uint32_t n_ring = npu ? g_ring_n : n_gen;
+ 
+     VkImageMemoryBarrier bars[1 + VKP_FG_MAX_GENERATIONS];
+@@ -775,7 +835,9 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+         VkImage imgs[VKP_FG_MAX_GENERATIONS];
+         VkImageView views[VKP_FG_MAX_GENERATIONS];
+         for (uint32_t g = 0; g < g_ring_n; g++) { imgs[g] = g_ring[g].img; views[g] = g_ring[g].view; }
+-        n_gen = fge_lsfg_npu_frame(cmd, scene, n_gen, imgs, views, g_ring_n, g_run_serial);
++        n_gen = neuron_npu
++            ? fge_neuron_frame(cmd, scene, n_gen, imgs, views, g_ring_n, g_run_serial)
++            : fge_lsfg_npu_frame(cmd, scene, n_gen, imgs, views, g_ring_n, g_run_serial);
+         if (n_gen > g_ring_n) n_gen = g_ring_n;
+         g_planned = shown = n_gen;
+         for (uint32_t g = 0; g < n_gen; g++) gens[g] = g_ring[g].img;
+@@ -804,6 +866,15 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+                 .image = g_ring[g].img, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+         vk.CmdPipelineBarrier(cmd, generated_stage, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               0, 0, NULL, 0, NULL, nb, bars);
++        if (!npu && kind == VKP_FG_ENGINE_ZEROFG && !zfg_group_complete(n_gen)) {
++            /* The real frame and history update still submit with the original
++             * fence. Neither WSI nor the layer may read a withheld ring slot. */
++            memset(gens, 0, n_gen * sizeof(*gens));
++            memset(g_out_planned, 0, sizeof(g_out_planned));
++            g_planned = 0;
++            vkp_framegen_pacer_abort();
++            return 0;
++        }
+         log_generating(w, h, fmt);
+     }
+     if (shown < n_gen) {
+@@ -821,11 +892,16 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+ }
+ 
+ int vkp_framegen_queues(void) {
+-    return vkp_framegen_active() && g_engine_ok && (g_ring_n > 0 || g_t2_active) && fge_lsfg_npu_queues();
++    if (!vkp_framegen_active()) return 0;
++    if (want_neuron_for(effective_fg_kind())) return vkp_queue_supported();
++    if (fge_neuron_conf_mode() == FGE_FG_GPU) return 0;
++    return g_engine_ok && (g_ring_n > 0 || g_t2_active) && fge_lsfg_npu_queues();
+ }
+ 
+ int vkp_framegen_queue_ready(int make_room) {
+-    return g_engine_ok && g_ring_n > 0 && fge_lsfg_npu_queue_ready(make_room);
++    if (!g_engine_ok) return 0;
++    if (g_engine_neuron) return fge_neuron_queue_ready(make_room);
++    return g_ring_n > 0 && fge_lsfg_npu_queue_ready(make_room);
+ }
+ 
+ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
+@@ -846,6 +922,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
+ 
+ int vkp_framegen_queue_peek(int make_room, int *w, int *h, int *ngen) {
+     if (!g_engine_ok || g_ring_n == 0) return 0;
++    if (g_engine_neuron) return 0;
+     uint32_t pw = 0, ph = 0, pn = 0;
+     if (!fge_lsfg_npu_queue_peek(make_room, &pw, &ph, &pn)) return 0;
+     if (w) *w = (int)pw;
+@@ -858,7 +935,9 @@ int vkp_framegen_queue_out(VkCommandBuffer cmd, VkImage gens[VKP_FG_MAX_GENERATI
+     VkImageView views[VKP_FG_MAX_GENERATIONS];
+     uint32_t rw = 0, rh = 0;
+     for (uint32_t g = 0; g < g_ring_n; g++) { gens[g] = g_ring[g].img; views[g] = g_ring[g].view; }
+-    g_planned = fge_lsfg_npu_queue_out(cmd, gens, views, g_ring_n, real, &rw, &rh);
++    g_planned = g_engine_neuron
++        ? fge_neuron_queue_out(cmd, gens, views, g_ring_n, real, &rw, &rh)
++        : fge_lsfg_npu_queue_out(cmd, gens, views, g_ring_n, real, &rw, &rh);
+     *w = (int)rw; *h = (int)rh;
+     if (g_planned) log_generating(*w, *h, g_ring_fmt);
+     return (int)g_planned;
+@@ -886,7 +965,9 @@ int vkp_framegen_queue_out_direct(VkCommandBuffer cmd, const VkImage *dst_images
+             break;
+         }
+     }
+-    g_planned = fge_lsfg_npu_queue_out(cmd, gens, views, cap, real, &rw, &rh);
++    g_planned = g_engine_neuron
++        ? fge_neuron_queue_out(cmd, gens, views, cap, real, &rw, &rh)
++        : fge_lsfg_npu_queue_out(cmd, gens, views, cap, real, &rw, &rh);
+     *w = (int)rw; *h = (int)rh;
+     if (g_planned) log_generating(*w, *h, g_ring_fmt != VK_FORMAT_UNDEFINED ? g_ring_fmt : VK_FORMAT_R8G8B8A8_UNORM);
+     return (int)g_planned;
+@@ -905,8 +986,8 @@ void vkp_framegen_t2_set_rot(int rot) {
+ int vkp_framegen_t2_supported(int w, int h) {
+     g_direct_lent_img = VK_NULL_HANDLE;
+     if (!vkp_queue_supported()) return 0;
+-    const int kind = atomic_load(&g_kind);
+-    const int armed = atomic_load(&g_armed);
++    const int kind = effective_fg_kind();
++    const int armed = effective_fg_armed();
+     if (!armed || !engine_usable() || kind != VKP_FG_ENGINE_LSFG ||
+         !vkp_framegen_lsfg_npu() || w <= 0 || h <= 0)
+         return 0;
+@@ -919,8 +1000,10 @@ int vkp_framegen_t2_supported(int w, int h) {
+     }
+     if (!atomic_exchange(&g_t2_said, 1)) FGLOG("LSFG Native: Tier 2 on (debug.droiddeck.lsfg.tier2=0 turns it off)");
+     if (!ensure_engine(kind)) return 0;
+-    if (atomic_exchange(&g_cfg_dirty, 0) && !sync_engine_config(atomic_load(&g_mult)))
++    if (atomic_exchange(&g_cfg_dirty, 0) && !sync_engine_config(atomic_load(&g_mult))) {
+         atomic_store(&g_cfg_dirty, 1);
++        return 0;
++    }
+     if (g_built_w != (uint32_t)w || g_built_h != (uint32_t)h || g_built_fmt != VK_FORMAT_R8G8B8A8_UNORM ||
+         g_built_flow_gen != atomic_load(&g_engine_flow_gen)) {
+         if (!fge_prepare((uint32_t)w, (uint32_t)h, VK_FORMAT_R8G8B8A8_UNORM)) {
+@@ -943,7 +1026,7 @@ int vkp_framegen_t2_supported(int w, int h) {
+ 
+ int vkp_framegen_t2_submit(const fge_t2_buf *in, VkFence gpu_fence, int w, int h) {
+     if (!in || !g_engine_ok || w <= 0 || h <= 0) return 0;
+-    const int kind = atomic_load(&g_kind);
++    const int kind = effective_fg_kind();
+     const int mult = atomic_load(&g_mult);
+     log_arm_transition(1, kind, mult);
+     ++g_source_frames;
+@@ -979,35 +1062,59 @@ void vkp_framegen_t2_forget_fd(int fd) {
+ void vkp_framegen_queue_drop(void) {
+     g_t2_active = 0;
+     g_direct_lent_img = VK_NULL_HANDLE;
+-    if (g_engine_ok) fge_lsfg_npu_queue_drop();
++    if (g_engine_ok) {
++        if (g_engine_neuron) fge_neuron_queue_drop();
++        else fge_lsfg_npu_queue_drop();
++    }
+ }
+ 
+-int vkp_framegen_answer_fd(void) { return fge_lsfg_npu_answer_fd(); }
++int vkp_framegen_answer_fd(void) {
++    if (g_engine_ok && g_engine_neuron) return fge_neuron_answer_fd();
++    if (fge_neuron_conf_mode() == FGE_FG_NEURON && fge_neuron_answer_fd() >= 0) return fge_neuron_answer_fd();
++    return fge_lsfg_npu_answer_fd();
++}
+ 
+ /* On the compute DSP path vkp_framegen_run queues the frame or leaves the previous one in the scene image. The picture to
+  * show as the real frame is never the game's own buffer. */
+-int vkp_framegen_late_real(void) { return g_engine_ok && fge_lsfg_npu_active(); }
++int vkp_framegen_late_real(void) {
++    if (g_engine_ok && (fge_lsfg_npu_active() || g_engine_neuron)) return 1;
++    return vkp_framegen_active() && want_neuron_for(effective_fg_kind());
++}
+ 
+ void vkp_framegen_idle(void) {
++    if (g_engine_ok && g_engine_neuron) {
++        if (destroy_ring()) {
++            fge_stop();
++            g_engine_ok = 0;
++            g_engine_kind = -1;
++            g_engine_neuron = 0;
++            g_last_sync_mult = 0;
++            g_was_armed = 0;
++            g_generating_logged = 0;
++        }
++        return;
++    }
+     /* A probe is over before releasing and reopening the engine would pay off. */
+     if (g_engine_ok && !fg_hold_probing(&g_hold, now_ns())) fge_idle();
+ }
+ 
+ /* Holding before the chain is built would move that build, seconds long, to the middle of the game. */
+ static int engine_built(void) {
+-    const int kind = atomic_load(&g_kind);
++    const int kind = effective_fg_kind();
+     return g_engine_ok && g_engine_kind == kind && g_built_w && g_built_flow_gen == atomic_load(&g_flow_gen) &&
+            (kind != VKP_FG_ENGINE_LSFG || g_engine_cache_gen == atomic_load(&g_cache_gen));
+ }
+ 
+ void vkp_framegen_pace(void) {
+-    const int fixed = vkp_framegen_armed() && !atomic_load(&g_target) && engine_built();
++    /* Neuron+ is never held: it answers a frame late from an NPU session that a hold would close and reopen in play. */
++    const int neuron = g_engine_neuron || want_neuron_for(effective_fg_kind());
++    const int fixed = vkp_framegen_armed() && !neuron && !atomic_load(&g_target) && engine_built();
+     int held = 0;
+     enum fg_hold_event event = FG_HOLD_UNCHANGED;
+     if (atomic_exchange(&g_hold_restart, 0) || !fixed) fg_hold_reset(&g_hold);
+     if (fixed)
+         held = fg_hold_update(&g_hold, now_ns(), droiddeck_game_frames(), droiddeck_output_refresh_mhz(),
+-                              (uint32_t)atomic_load(&g_mult), &event);
++                              (uint32_t)effective_fg_mult(), &event);
+     if (event == FG_HOLD_PROBE_FAILED)
+         FGLOG("frame generation stays on: the game delivered %.1f fps in a probe; next probe in %d s or later",
+               g_hold.rate_mhz / 1000.0, (int)((g_hold.probe_due_ns - now_ns()) / 1000000000LL));
+@@ -1029,6 +1136,20 @@ void vkp_framegen_presented(int generated) {
+     vkp_framegen_queue_shown(generated);
+ }
+ 
++#ifdef DD_ZERO_PRIVATE
++/* Keep P2 separate from the engine's own planning and callback statistics. */
++int vkp_zero_output_route(void) {
++    if (!g_engine_ok || g_engine_kind != VKP_FG_ENGINE_ZEROFG) return 0;
++    const int mode = g_engine_neuron ? FGE_FG_NEURON : FGE_FG_GPU;
++    return fge_neuron_conf_mode() == mode ? mode : 0;
++}
++
++void vkp_zero_output_group(unsigned extras) {
++    if (vkp_zero_output_route())
++        zero_live_output(g_engine_neuron ? 1 + fge_neuron_session_state() : 0, extras);
++}
++#endif
++
+ void vkp_framegen_queue_shown(int generated) {
+     if (generated < 0) generated = 0;
+     int64_t now = now_ns();
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_bridge.h b/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
+index b2199f87b..3df46f429 100644
+--- a/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
++++ b/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
+@@ -72,6 +72,11 @@ int vkp_framegen_queues(void);
+ int vkp_framegen_queue_ready(int make_room);
+ int vkp_framegen_queue_out(VkCommandBuffer cmd, VkImage gens[VKP_FG_MAX_GENERATIONS], VkImage *real, int *w, int *h);
+ void vkp_framegen_queue_shown(int generated);
++#ifdef DD_ZERO_PRIVATE
++/* Route zero is ineligible. Report a complete output group only once. */
++__attribute__((visibility("hidden"))) int vkp_zero_output_route(void);
++__attribute__((visibility("hidden"))) void vkp_zero_output_group(unsigned extras);
++#endif
+ void vkp_framegen_queue_drop(void);
+ int vkp_framegen_answer_fd(void);
+ 
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp b/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp
+index e441a66bc..73082cf5f 100644
+--- a/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp
++++ b/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp
+@@ -15,6 +15,7 @@
+ #include "lsfg/lsfg_vkd.h"
+ #include "ddfg/ddfg_engine.h"
+ #include "framegen_zerofg.h"
++#include "framegen_neuron.h"
+ 
+ #include <zerofg/inline_pacer.h>
+ extern "C" {
+@@ -38,6 +39,7 @@ VkQueue g_queue = VK_NULL_HANDLE;
+ uint32_t g_qfam = 0;
+ bool g_probed = false, g_ready = false;
+ bool g_zero_supported = false, g_zero_enabled = false;
++bool g_zero_neuron = false;
+ zerofg::InlinePacer g_pacer;
+ zerofg::InlineReadiness g_readiness;
+ std::mutex g_pacer_mutex;
+@@ -228,6 +230,7 @@ void fge_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst, VkPhysica
+                      props.apiVersion > VK_API_VERSION_1_3 ? VK_API_VERSION_1_3 : props.apiVersion,
+                      g_zero_enabled,
+                      g_zero_enabled && g_f2.features.shaderStorageImageExtendedFormats == VK_TRUE);
++    fge_neuron_device_ready(gipa, inst, pd, dev, queue, qfam);
+     g_ready = true;
+     ELOG("device ready: lsfg caps '%s', storage on ring format %d, ZeroFG %s",
+          g_caps.reason, (int)g_caps.storageOnSwapchainFormat,
+@@ -257,19 +260,27 @@ void fge_device_lost(void) {
+     g_f2 = {};
+     g_build[0] = 0;
+     g_zero_supported = g_zero_enabled = false;
++    g_zero_neuron = false;
++    fge_neuron_device_lost();
+     zfg_device_lost();
+ }
+ 
+ int fge_caps_ok(int kind) {
+     if (!g_ready) return 0;
++    /* The bridge caches this once at device creation. Neuron support is
++     * checked separately each time its route is requested. */
+     if (kind == 2) return g_zero_enabled && zfg_caps_ok();
+     if (kind == 1) return g_caps.storageOnSwapchainFormat ? 1 : 0;
+     return g_caps.supported() ? 1 : 0;
+ }
+ 
+-int fge_engine_available(int kind) { return fge_caps_ok(kind); }
++int fge_engine_available(int kind) {
++    if (kind == 2 && fge_neuron_conf_mode() == FGE_FG_NEURON) return g_ready && fge_neuron_caps_ok();
++    return fge_caps_ok(kind);
++}
+ 
+ const char *fge_caps_reason(int kind) {
++    if (kind == 2 && fge_neuron_conf_mode() == FGE_FG_NEURON) return fge_neuron_caps_reason();
+     if (kind == 2 && !g_zero_enabled)
+         return "ZeroFG requires Vulkan 1.3, synchronization2 and extended storage-image formats";
+     if (kind == 2) return zfg_caps_reason();
+@@ -277,7 +288,10 @@ const char *fge_caps_reason(int kind) {
+ }
+ 
+ int fge_format_ok(int kind, VkFormat fmt) {
+-    if (kind == 2) return zfg_format_ok(fmt);
++    if (kind == 2) {
++        if (fge_neuron_conf_mode() == FGE_FG_NEURON) return fge_neuron_format_ok(fmt);
++        return zfg_format_ok(fmt);
++    }
+     if (!g_ready || !g_table.GetPhysicalDeviceFormatProperties || fmt == VK_FORMAT_UNDEFINED) return 0;
+     return lsfg::probeStorageFormat(g_table, g_pd, fmt) && lsfg::probeLinearBlit(g_table, g_pd, fmt) ? 1 : 0;
+ }
+@@ -287,11 +301,22 @@ int fge_start(int kind, const char *cache_path) {
+     fge_pacer_reset();
+     if (!g_ready) return -1;
+     if (kind == 2) {
++        if (fge_neuron_conf_mode() == FGE_FG_NEURON) {
++            if (!fge_neuron_start()) {
++                ELOGE("ZeroFG Neuron+ engine init failed");
++                return -1;
++            }
++            g_kind = 2;
++            g_zero_neuron = true;
++            std::snprintf(g_build, sizeof(g_build), "%s", fge_neuron_build_info());
++            return 0;
++        }
+         if (!g_zero_enabled || !zfg_start()) {
+             ELOGE("ZeroFG engine init failed");
+             return -1;
+         }
+         g_kind = 2;
++        g_zero_neuron = false;
+         std::snprintf(g_build, sizeof(g_build), "ZeroFG ReallyZero, Vulkan 1.3 %s", zfg_backend_name());
+         return 0;
+     }
+@@ -330,7 +355,7 @@ int fge_start(int kind, const char *cache_path) {
+ }
+ 
+ void fge_stop(void) {
+-    if ((g_kind == 0 || g_kind == 2) && g_table.DeviceWaitIdle && g_dev)
++    if ((g_kind == 0 || (g_kind == 2 && !g_zero_neuron)) && g_table.DeviceWaitIdle && g_dev)
+         g_table.DeviceWaitIdle(g_dev);
+ 
+     g_lsfg.reset();
+@@ -348,12 +373,16 @@ void fge_stop(void) {
+         }
+     }
+ 
++    if (g_zero_neuron) {
++        fge_neuron_stop();
++        g_zero_neuron = false;
++    }
+     zfg_stop();
+     g_kind = -1;
+ }
+ 
+ int fge_unavailable(void) {
+-    if (g_kind == 2) return zfg_unavailable();
++    if (g_kind == 2) return g_zero_neuron ? fge_neuron_unavailable() : zfg_unavailable();
+     if (g_kind == 1) return g_ddfg && g_ddfg->unavailable() ? 1 : 0;
+     return g_lsfg && g_lsfg->unavailable() ? 1 : 0;
+ }
+@@ -361,7 +390,11 @@ int fge_unavailable(void) {
+ int fge_configure(uint32_t multiplier, uint32_t target_fps, float flow_scale, float refresh_hz,
+                   int model, int perf_preset) {
+     if (multiplier < 2) multiplier = 2;
+-    if (g_kind == 2) { zfg_configure(multiplier, refresh_hz); return 1; }
++    if (g_kind == 2) {
++        if (g_zero_neuron) fge_neuron_configure(multiplier, refresh_hz);
++        else zfg_configure(multiplier, refresh_hz);
++        return 1;
++    }
+     if (g_kind == 1) return g_ddfg && g_ddfg->configure(multiplier, target_fps, refresh_hz, model, perf_preset, flow_scale) ? 1 : 0;
+     if (!g_lsfg) return 0;
+     g_lsfg->configure(multiplier, target_fps, flow_scale, refresh_hz,
+@@ -370,7 +403,7 @@ int fge_configure(uint32_t multiplier, uint32_t target_fps, float flow_scale, fl
+ }
+ 
+ int fge_prepare(uint32_t w, uint32_t h, VkFormat fmt) {
+-    if (g_kind == 2) return zfg_prepare(w, h, fmt);
++    if (g_kind == 2) return g_zero_neuron ? fge_neuron_prepare(w, h, fmt) : zfg_prepare(w, h, fmt);
+     if (g_kind == 1) return g_ddfg && g_ddfg->prepare(w, h, fmt) ? 1 : 0;
+     if (!g_lsfg) return 0;
+     g_lsfg->setGuestExtent(w, h);
+@@ -378,7 +411,7 @@ int fge_prepare(uint32_t w, uint32_t h, VkFormat fmt) {
+ }
+ 
+ uint32_t fge_plan(uint32_t capacity, uint64_t source_frames, float presented_rate) {
+-    if (g_kind == 2) return zfg_plan(capacity, source_frames);
++    if (g_kind == 2) return g_zero_neuron ? fge_neuron_plan(capacity, source_frames) : zfg_plan(capacity, source_frames);
+     if (g_kind == 1) return g_ddfg ? g_ddfg->plan(capacity) : 0;
+     if (!g_lsfg) return 0;
+     g_lsfg->setPresentedRate(presented_rate);
+@@ -388,6 +421,7 @@ uint32_t fge_plan(uint32_t capacity, uint64_t source_frames, float presented_rat
+ void fge_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+                  uint32_t w, uint32_t h, VkFormat fmt, uint64_t sequence, uint32_t gens) {
+     if (g_kind == 2) {
++        if (g_zero_neuron) return;
+         zfg_process(cmd, source, source_view, w, h, fmt, sequence, gens);
+         return;
+     }
+@@ -398,7 +432,10 @@ void fge_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+ int fge_generate(VkCommandBuffer cmd, uint32_t g, uint32_t count, VkImage img, VkImageView view,
+                  uint32_t w, uint32_t h) {
+     // ZeroFG copies the real frame into the target itself when it cannot interpolate.
+-    if (g_kind == 2) { zfg_generate(cmd, g, count, img, view, w, h); return 1; }
++    if (g_kind == 2) {
++        if (!g_zero_neuron) zfg_generate(cmd, g, count, img, view, w, h);
++        return 1;
++    }
+     if (g_kind == 1) return g_ddfg && g_ddfg->generateInto(cmd, g, count, img, view, w, h);
+     return g_lsfg && g_lsfg->generateInto(cmd, g, g, img, view, w, h);
+ }
+@@ -583,11 +620,15 @@ void fge_frame_done(void) { if (g_kind == 0 && g_lsfg) g_lsfg->frameDone(); }
+ void fge_idle(void) { if (g_kind == 0 && g_lsfg) g_lsfg->idle(); }
+ 
+ const char *fge_engine_name(int kind) {
+-    return kind == 2 ? "ZeroFG" : kind == 1 ? "DD-FG Native" : "LSFG Native";
++    if (kind == 2) return (g_zero_neuron || fge_neuron_conf_mode() == FGE_FG_NEURON) ? "ZeroFG Neuron+" : "ZeroFG";
++    return kind == 1 ? "DD-FG Native" : "LSFG Native";
+ }
+ const char *fge_build_info(void) {
+     /* ZeroFG can move from Auto to Compat after start (a failed Resize), so its label is read when shown. */
+-    if (g_kind == 2) std::snprintf(g_build, sizeof(g_build), "ZeroFG ReallyZero, Vulkan 1.3 %s", zfg_backend_name());
++    if (g_kind == 2) {
++        if (g_zero_neuron) return fge_neuron_build_info();
++        std::snprintf(g_build, sizeof(g_build), "ZeroFG ReallyZero, Vulkan 1.3 %s", zfg_backend_name());
++    }
+     return g_build;
+ }
+ 
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_engine.h b/app/src/main/cpp/waylandcomp/src/framegen_engine.h
+index 31e45f32b..5f2a12c4d 100644
+--- a/app/src/main/cpp/waylandcomp/src/framegen_engine.h
++++ b/app/src/main/cpp/waylandcomp/src/framegen_engine.h
+@@ -5,6 +5,7 @@
+ #define VK_USE_PLATFORM_ANDROID_KHR
+ #endif
+ #include <vulkan/vulkan.h>
++#include "framegen_neuron.h"
+ 
+ #ifdef __cplusplus
+ extern "C" {
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c b/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
+index e651d4934..a95d5eb29 100644
+--- a/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
++++ b/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
+@@ -13,6 +13,7 @@ void fge_device_lost(void) {}
+ void fge_timing_submitted(void) {}
+ void fge_timing_completed(void) {}
+ void fge_timing_aborted(void) {}
++int zfg_group_complete(uint32_t expected) { (void)expected; return 0; }
+ void zfg_discard_history_update(void) {}
+ void zfg_commit_history_update(void) {}
+ int fge_caps_ok(int kind) { (void)kind; return 0; }
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
+index e4d67cc68..cbf5db00a 100644
+--- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
++++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
+@@ -51,7 +51,7 @@ bool g_history_layout_defined = false, g_history_valid = false;
+ uint64_t g_history_sequence = 0;
+ bool g_history_recorded_pending = false;
+ uint64_t g_history_recorded_sequence = 0;
+-std::array<bool, 4> g_fallback_outputs{};
++uint32_t g_phases_recorded = 0;
+ VkImage g_current = VK_NULL_HANDLE;
+ VkImageView g_current_view = VK_NULL_HANDLE;
+ uint64_t g_current_sequence = 0;
+@@ -341,39 +341,6 @@ void copy_current_to_history(VkCommandBuffer cmd, VkImage source,
+     g_pair_pending = false;
+ }
+ 
+-void copy_current_to_output(VkCommandBuffer cmd, VkImage output, uint32_t width, uint32_t height) {
+-    if (!g_current || !output || !g_CmdPipelineBarrier || !g_CmdCopyImage) return;
+-    VkImageMemoryBarrier before{};
+-    before.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+-    before.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+-    before.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+-    before.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+-    before.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+-    before.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-    before.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-    before.image = output;
+-    before.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+-    g_CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                         0, 0, nullptr, 0, nullptr, 1, &before);
+-    VkImageCopy region{};
+-    region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+-    region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+-    region.extent = {width, height, 1};
+-    g_CmdCopyImage(cmd, g_current, VK_IMAGE_LAYOUT_GENERAL,
+-                   output, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+-    VkImageMemoryBarrier after{};
+-    after.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+-    after.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+-    after.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+-    after.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+-    after.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+-    after.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-    after.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-    after.image = output;
+-    after.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+-    g_CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+-                         0, 0, nullptr, 0, nullptr, 1, &after);
+-}
+ }  // namespace
+ 
+ extern "C" {
+@@ -589,7 +556,7 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+                  uint32_t width, uint32_t height, VkFormat format,
+                  uint64_t sequence, uint32_t generations) {
+     g_pair_pending = false;
+-    g_fallback_outputs.fill(false);
++    g_phases_recorded = 0;
+     if (!g_interpolator || g_failed || !source || !g_history ||
+         format != g_format || width != g_width || height != g_height) return;
+     if (sequence > g_history_sequence) {
+@@ -611,7 +578,8 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+ 
+ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
+                   VkImage output, VkImageView output_view, uint32_t width, uint32_t height) {
+-    if (!g_pair_pending || !g_interpolator || !g_history_valid || index >= count || !output || !output_view) return;
++    if (!g_pair_pending || !g_interpolator || !g_history_valid || index != g_phases_recorded ||
++        index >= count || !output || !output_view) return;
+     const float phase = pair_phase(index, count);
+     zerofg::Image previous{};
+     previous.image = g_history; previous.view = g_history_view;
+@@ -637,14 +605,21 @@ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
+     const zerofg::Status status =
+         g_interpolator->Interpolate(cmd, index, previous, current, phase, result);
+     if (status != zerofg::Status::kSuccess) {
+-        ZFG_ERR("interpolation status %d; copying the real frame as fallback", (int)status);
+-        g_fallback_outputs[index] = true;
+-        copy_current_to_output(cmd, output, width, height);
+-    }
+-    if (index + 1 >= count) {
+-        copy_current_to_history(cmd, g_current, width, height, g_current_sequence);
+-        g_pair_pending = false;
++        ZFG_ERR("interpolation status %d at phase %u/%u; showing real frame only", (int)status, index + 1, count);
++        g_pair_count = 0;
++        g_record_stale = true;
++    } else {
++        ++g_phases_recorded;
++        if (index + 1 < count) return;
+     }
++    // Finish once, even on a failed phase. No later phase may try to re-record
++    // the pair and reuse descriptors already referenced by this command buffer.
++    copy_current_to_history(cmd, g_current, g_width, g_height, g_current_sequence);
++    g_pair_pending = false;
++}
++
++int zfg_group_complete(uint32_t expected) {
++    return expected && g_phases_recorded == expected && g_history_recorded_pending;
+ }
+ 
+ void zfg_commit_history_update(void) {
+diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
+index f7fd10699..7b6c1b174 100644
+--- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
++++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
+@@ -31,6 +31,7 @@ void zfg_process(VkCommandBuffer command_buffer, VkImage source, VkImageView sou
+ void zfg_generate(VkCommandBuffer command_buffer, uint32_t index, uint32_t count,
+                   VkImage output, VkImageView output_view,
+                   uint32_t width, uint32_t height);
++int zfg_group_complete(uint32_t expected);
+ void zfg_forget_targets(void);
+ void zfg_commit_history_update(void);
+ void zfg_discard_history_update(void);
+diff --git a/app/src/main/cpp/waylandcomp/src/sc_layer.c b/app/src/main/cpp/waylandcomp/src/sc_layer.c
+index 52af1b187..870891cc4 100644
+--- a/app/src/main/cpp/waylandcomp/src/sc_layer.c
++++ b/app/src/main/cpp/waylandcomp/src/sc_layer.c
+@@ -218,7 +218,23 @@ static struct layer g_layers[SC_LAYER_COUNT];
+ static int g_game_clipped;
+ static int g_game_queued;
+ 
+-void sc_layer_begin_scene(void) { g_game_clipped = g_game_queued = 0; }
++#ifdef DD_ZERO_PRIVATE
++/* With no composed real image, the same scene may submit it separately
++ * through AHB or the layer copy. A geometry update has no new buffer. */
++static int g_zero_external = -1;
++static void zero_external_endpoint(void) {
++    if (g_zero_external < 0) return;
++    vkp_zero_output_group((unsigned)g_zero_external);
++    g_zero_external = -1;
++}
++#endif
++
++void sc_layer_begin_scene(void) {
++    g_game_clipped = g_game_queued = 0;
++#ifdef DD_ZERO_PRIVATE
++    g_zero_external = -1;
++#endif
++}
+ int sc_layer_scene_queued(void) { return g_game_queued; }
+ int sc_layer_needs_backdrop(void) { return g_layers[SC_LAYER_GAME].shown || g_game_clipped; }
+ 
+@@ -1345,6 +1361,9 @@ int sc_layer_present_ahb(AHardwareBuffer *ahb, int w, int h, int acquire_fd, voi
+     l->cur_t2_in_slot = -1;
+     pthread_mutex_unlock(&g_lock);
+     l->cur_token = token;
++#ifdef DD_ZERO_PRIVATE
++    zero_external_endpoint();
++#endif
+     if (!l->shown) { l->shown = 1; droiddeck_log("layer", "%s: layer shown", l->name); }
+     if (!l->first_logged) l->first_logged = 1;
+     vkp_signal_first_frame();
+@@ -1418,6 +1437,9 @@ int sc_layer_present(struct vkp_image *src, int src_fence, int scene_w, int scen
+     const int64_t t_ready = fence_signalled_ns(src_fence);
+     g_copy_ns = now_ns() - (t_ready > t_copy ? t_ready : t_copy);
+     if (present_slot(l, idx, r, color, 0) != 0) return -1;
++#ifdef DD_ZERO_PRIVATE
++    zero_external_endpoint();
++#endif
+     if (color && color->dataspace) droiddeck_color_frame_shown(color, DROIDDECK_HDR_LAYER_COPY, AHB_RGBA8);
+     if (!l->first_logged) {
+         l->first_logged = 1;
+@@ -1511,7 +1533,12 @@ static int show_generated(struct layer *l, const int *idx, int m, int real, cons
+ 
+ /* The pictures of queued frames, the oldest first. They go to the display when the GPU has finished them and not before:
+  * one layer with an unfinished buffer can hold up the whole screen. */
+-static struct queued { int idx[VKP_FG_MAX_GENERATIONS + 1], m, r[8], fd; } g_queued[VKP_QUEUE_FRAMES];
++static struct queued {
++    int idx[VKP_FG_MAX_GENERATIONS + 1], m, r[8], fd;
++#ifdef DD_ZERO_PRIVATE
++    int zero_route;
++#endif
++} g_queued[VKP_QUEUE_FRAMES];
+ static int g_queued_n;
+ static int g_queue_w, g_queue_h;
+ /* Presents the display has not reported back yet. Above this a game frame leaves one generated image out, and a game faster
+@@ -1554,7 +1581,14 @@ static void queued_next(struct layer *l, int wait_ms) {
+     }
+     g_showing_queued = 1;
+     g_group_cut = cut;
+-    show_generated(l, q.idx, q.m, 1, q.r, NULL);
++    const int rc = show_generated(l, q.idx, q.m, 1, q.r, NULL);
++#ifdef DD_ZERO_PRIVATE
++    /* Count the surviving slots only. A delayed group can outlive its engine. */
++    if (rc == 0 && q.zero_route && q.zero_route == vkp_zero_output_route())
++        vkp_zero_output_group((unsigned)q.m);
++#else
++    (void)rc;
++#endif
+     g_group_cut = 0;
+     g_showing_queued = 0;
+ }
+@@ -2055,12 +2089,19 @@ static int place_generated(struct layer *l, int n, int rw, int rh, const struct
+         memcpy(q->idx, idx, sizeof(idx));
+         memcpy(q->r, r, sizeof(r));
+         q->m = m;
++#ifdef DD_ZERO_PRIVATE
++        q->zero_route = vkp_zero_output_route();
++#endif
+         q->fd = finished;
+         return m;
+     }
+     /* This pass was waited for, and so is everything sent before it. */
+     while (g_queued_n) queued_next(l, 100);
+     if (show_generated(l, idx, m, real != NULL, r, color) != 0) return -1;
++#ifdef DD_ZERO_PRIVATE
++    if (real) vkp_zero_output_group((unsigned)m);
++    else if (!composed) g_zero_external = m;
++#endif
+     if (hf && hf->color && hf->color->dataspace)
+         droiddeck_color_frame_shown(hf->color, deep ? DROIDDECK_HDR_COMPOSED : DROIDDECK_HDR_TONEMAPPED,
+                                     deep ? g_hdr_pool_fmt : AHB_RGBA8);
+@@ -2140,6 +2181,9 @@ static int place_queued_direct(struct layer *l, int make_room, int pw, int ph, i
+         memcpy(q->idx, idx, sizeof(idx));
+         memcpy(q->r, r, sizeof(r));
+         q->m = use_m;
++#ifdef DD_ZERO_PRIVATE
++        q->zero_route = 0; /* LSFG direct generation */
++#endif
+         q->fd = finished;
+         return 1;
+     }
+diff --git a/app/src/main/cpp/waylandcomp/src/vk_present.c b/app/src/main/cpp/waylandcomp/src/vk_present.c
+index c9498a72a..4aaf258be 100644
+--- a/app/src/main/cpp/waylandcomp/src/vk_present.c
++++ b/app/src/main/cpp/waylandcomp/src/vk_present.c
+@@ -8,6 +8,8 @@
+ #include "effects_chain.h"
+ #include "cardboard.h"
+ #include "framegen_bridge.h"
++#include "framegen_neuron.h"
++#include "zero_fold.h"
+ #include "framegen_zerofg.h"
+ #include "hdr_compose.h"
+ #include "blend_pass.h"
+@@ -233,6 +235,8 @@ static struct {
+     VkFence in_done, out_done;
+     VkSemaphore wait, finished;
+ } g_flight[FLIGHTS];
++static struct zero_fold_slot g_folds[FLIGHTS];
++static struct zero_fold_pass g_pending_fold;
+ static int g_flights_state;
+ static int g_unsettled;
+ static uint64_t g_flights_in, g_flights_out;
+@@ -262,17 +266,26 @@ static void quarantine_pending_work(VkResult result, const char *where) {
+          "restart DroidDeck", (int)result, where);
+ }
+ 
++/* Check the host timeline outside the Vulkan driver before any unbounded
++ * wait. OOM and device loss follow DD's existing quarantine/recovery path. */
++static VkResult zero_device_idle(void) {
++    VkResult rc = vkp_effects_source_drain();
++    return rc == VK_SUCCESS ? g_vk.DeviceWaitIdle(g_dev) : rc;
++}
++
+ static VkResult timed_wait(VkFence fence, uint64_t timeout) {
+     if (g_dev_state != 1)
+         return g_dev_state == -2 ? VK_ERROR_DEVICE_LOST : VK_ERROR_UNKNOWN;
+     int64_t t0 = perf_now();
+-    VkResult r = g_vk.WaitForFences(g_dev, 1, &fence, VK_TRUE, timeout);
++    VkResult r = timeout == UINT64_MAX ? vkp_effects_source_drain() : VK_SUCCESS;
++    if (r == VK_SUCCESS) r = g_vk.WaitForFences(g_dev, 1, &fence, VK_TRUE, timeout);
+     if (r == VK_TIMEOUT) {
+         droiddeck_log("gpu", "GPU fence delayed: retaining frame resources until completion");
+         /* A scheduling delay does not invalidate the device. Keep this submission's
+          * resources and call stack alive, as the main render path already does. */
+         do {
+-            r = g_vk.WaitForFences(g_dev, 1, &fence, VK_TRUE, UINT64_MAX);
++            r = vkp_effects_source_drain();
++            if (r == VK_SUCCESS) r = g_vk.WaitForFences(g_dev, 1, &fence, VK_TRUE, UINT64_MAX);
+         } while (r == VK_TIMEOUT);
+         if (r == VK_SUCCESS)
+             droiddeck_log("gpu", "GPU fence completed: continuing presentation");
+@@ -411,7 +424,7 @@ static int create_present_semaphores(void) {
+ static void destroy_swapchain(void) {
+     g_base_black = 0;
+     if (g_dev_state != 1) return;
+-    VkResult idle = g_vk.DeviceWaitIdle(g_dev);
++    VkResult idle = zero_device_idle();
+     if (idle != VK_SUCCESS) {
+         if (idle == VK_ERROR_DEVICE_LOST) device_lost("swapchain idle");
+         else quarantine_pending_work(idle, "swapchain idle");
+@@ -1037,7 +1050,18 @@ static int dev_init_once(void) {
+     VkDeviceCreateInfo dci = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = fg_features,
+                               .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci,
+                               .enabledExtensionCount = n_dev_exts, .ppEnabledExtensionNames = dev_exts};
++    struct zero_fold_features optional;
++    PFN_vkGetPhysicalDeviceFeatures2 query = (PFN_vkGetPhysicalDeviceFeatures2)
++        vk_loader_gipa()(g_inst, "vkGetPhysicalDeviceFeatures2");
++    if (zero_fold_timeline(&optional, fg_features, g_pd, g_vk.GetPhysicalDeviceProperties, query))
++        dci.pNext = &optional.root;
+     VkResult dr = create_device(&dci, &qci, &high_priority);
++    if (dr != VK_SUCCESS && dci.pNext != fg_features) {
++        /* A refused optional bit must not cost the other FG features. */
++        dci.pNext = fg_features;
++        high_priority = priority_ext != NULL;
++        dr = create_device(&dci, &qci, &high_priority);
++    }
+     if (dr != VK_SUCCESS && fg_features) {
+         droiddeck_log("framegen", "the driver refused the LSFG feature set (%s); device created without it",
+                    vk_result_name(dr));
+@@ -1088,6 +1112,7 @@ static int dev_init_once(void) {
+     g_vk.CreateFence(g_dev, &fci, NULL, &g_fence);
+ 
+     vkp_effects_bind_device(g_dev, g_pd, &g_memprops);
++    vkp_effects_device_features(dci.pNext);
+     vkp_cardboard_bind_device(g_dev, &g_memprops);
+     hdrc_bind_device(g_dev, &g_memprops);
+     blendp_bind_device(g_dev);
+@@ -1213,12 +1238,14 @@ static void release_lost_device(void) {
+     if (g_wait_sem) g_vk.DestroySemaphore(g_dev, g_wait_sem, NULL);
+     g_wait_sem = VK_NULL_HANDLE;
+     for (int i = 0; i < FLIGHTS; i++) {
++        zero_fold_destroy(g_dev, &g_folds[i]);
+         if (g_flight[i].in_done) g_vk.DestroyFence(g_dev, g_flight[i].in_done, NULL);
+         if (g_flight[i].out_done) g_vk.DestroyFence(g_dev, g_flight[i].out_done, NULL);
+         if (g_flight[i].wait) g_vk.DestroySemaphore(g_dev, g_flight[i].wait, NULL);
+         if (g_flight[i].finished) g_vk.DestroySemaphore(g_dev, g_flight[i].finished, NULL);
+     }
+     memset(g_flight, 0, sizeof(g_flight));
++    g_pending_fold = (struct zero_fold_pass){0};
+     g_flights_state = g_unsettled = 0;
+     if (g_fence) g_vk.DestroyFence(g_dev, g_fence, NULL);
+     g_fence = VK_NULL_HANDLE;
+@@ -2088,7 +2115,10 @@ struct vkp_image *vkp_image_import_dmabuf(int fd, uint32_t drm_format, uint64_t
+ }
+ 
+ void vkp_wait_idle(void) {
+-    if (g_dev_state == 1 && g_dev && g_vk.DeviceWaitIdle) g_vk.DeviceWaitIdle(g_dev);
++    if (g_dev_state == 1 && g_dev && g_vk.DeviceWaitIdle) {
++        VkResult idle = zero_device_idle();
++        if (idle != VK_SUCCESS && idle != VK_ERROR_DEVICE_LOST) quarantine_pending_work(idle, "host signal");
++    }
+ }
+ 
+ struct vkp_image *vkp_image_from_ahb(AHardwareBuffer *ahb) {
+@@ -2782,7 +2812,7 @@ static void device_lost(const char *where) {
+     if (g_dev_state == -2 || g_dev_state == -3) return;
+ 
+     if (g_dev_state == 1) {
+-        VkResult idle = g_vk.DeviceWaitIdle ? g_vk.DeviceWaitIdle(g_dev) : VK_ERROR_UNKNOWN;
++        VkResult idle = g_vk.DeviceWaitIdle ? zero_device_idle() : VK_ERROR_UNKNOWN;
+         if (idle != VK_SUCCESS && idle != VK_ERROR_DEVICE_LOST) {
+             quarantine_pending_work(idle, "device-loss idle");
+             return;
+@@ -3158,6 +3188,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                    .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+     g_vk.BeginCommandBuffer(cmd, &bi);
++    vkp_effects_input_begin(cmd, fg);
+     blendp_begin_frame();
+     stage_linear_dmabufs(cmd, draws, n);
+     VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+@@ -3303,6 +3334,9 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+     g_vk.EndCommandBuffer(cmd);
+ 
+     const int presents = 1 + ngen;
++#ifdef DD_ZERO_PRIVATE
++    int accepted = 0;
++#endif
+     int fence_submitted = 0, presented_gen = 0;
+     VkResult pr = VK_SUCCESS;
+     g_vk.ResetFences(g_dev, 1, &g_fence);
+@@ -3379,6 +3413,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+             }
+         }
+         fence_submitted = last;
++        if (k == 0) vkp_effects_input_submitted(cmd);
+         if (k == 0 && history_staged) {
+             vkp_framegen_timing_submitted();
+             timing_submitted = 1;
+@@ -3392,6 +3427,12 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+         pr = g_vk.QueuePresentKHR(g_queue, &pi);
+         perf_add(&g_perf.present_ns, &g_perf.present_max_ns, &g_perf.presents, perf_now() - t_pres);
+         if (k < ngen) presented_gen++;
++#ifdef DD_ZERO_PRIVATE
++        /* Include the endpoint and every extra. An early present failure
++         * can otherwise disappear behind a later successful result. */
++        if (fg && (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) && ++accepted == presents)
++            vkp_zero_output_group((unsigned)ngen);
++#endif
+         if (pr == VK_ERROR_DEVICE_LOST) {
+             if (history_staged || timing_submitted) vkp_framegen_timing_aborted();
+             if (history_staged) zfg_discard_history_update();
+@@ -3431,6 +3472,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+         if (history_staged) zfg_discard_history_update();
+         return -1;
+     }
++    vkp_effects_input_complete(cmd);
+     vkp_effects_release_generated_sources();
+     if (fg) vkp_framegen_presented(presented_gen);
+     if (fifo_copy && pr != VK_SUCCESS && pr != VK_SUBOPTIMAL_KHR) {
+@@ -3892,11 +3934,26 @@ int vkp_pass_begin(int scene_w, int scene_h, const struct vkp_draw *draws, int n
+ 
+ int vkp_pass_begin_generate(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
+                             const struct vkp_hdr_frame *hf, int *rw, int *rh) {
++    g_pending_fold = (struct zero_fold_pass){0};
+     g_pass.queueable = !hf;
+     g_pass.queued = 0;
+     const int begun = pass_begin_impl(scene_w, scene_h, draws, n, hf, 1, rw, rh);
+     g_pass.queueable = 0;
+-    if (begun != 0) return -1;
++    if (g_pending_fold.sent) {
++        /* FG declined after an early submission. Retire all submitted
++         * work before resetting the first command or reusing the slot.
++         * A successful real-only fallback continues on the open tail. */
++        const struct zero_fold_pass prior = g_pending_fold;
++        g_pending_fold = (struct zero_fold_pass){0};
++        if (prior.sent < 0 || !vkp_framegen_wait_idle() || begun != 0) {
++            g_pass.active = 0;
++            return -1;
++        }
++        const int k = (int)(g_flights_in % FLIGHTS);
++        g_folds[k].tail = prior.first;
++        g_cmds[0] = prior.tail;
++    }
++    if (begun != 0) { g_pending_fold = (struct zero_fold_pass){0}; return -1; }
+     if (g_pass.queued) { g_pass.active = 0; return VKP_PASS_QUEUED; }
+     return g_pass.ngen;
+ }
+@@ -3912,13 +3969,13 @@ void vkp_queue_settle(void) {
+     g_unsettled = 0;
+     if (g_dev_state != 1) return;
+     /* A lost device is reported by the next submission: an engine may be among the callers, and recovery destroys it. */
+-    const VkResult idle = g_vk.DeviceWaitIdle(g_dev);
++    const VkResult idle = zero_device_idle();
+     if (idle != VK_SUCCESS && idle != VK_ERROR_DEVICE_LOST) quarantine_pending_work(idle, "queued frames");
+ }
+ 
+ int vkp_framegen_wait_idle(void) {
+     if (g_dev_state != 1) return 0;
+-    const VkResult idle = g_vk.DeviceWaitIdle(g_dev);
++    const VkResult idle = zero_device_idle();
+     if (idle == VK_SUCCESS) {
+         g_unsettled = 0;
+         return 1;
+@@ -3973,18 +4030,61 @@ static void barrier_all(VkCommandBuffer cmd) {
+                             0, 1, &all, 0, NULL, 0, NULL);
+ }
+ 
+-VkFence vkp_pass_queue(void) {
++/* Only a queued Neuron+ input can lend the worker its fold fence. The
++ * presenter's usual input fence still covers the entire frame. */
++VkCommandBuffer vkp_pass_fold(VkCommandBuffer cmd) {
++    if (!g_pass.queueable || g_pass.queued || g_flights_state <= 0 || cmd != g_cmds[0] ||
++        g_dev_state != 1 || g_pass.post_upscale) return cmd;
++    const int k = (int)(g_flights_in % FLIGHTS);
++    return zero_fold_begin(g_dev, g_pool, &g_folds[k], g_flight[k].in_done, &g_pending_fold, cmd);
++}
++
++VkFence vkp_pass_fold_now(VkCommandBuffer tail, void (*motion)(VkCommandBuffer)) {
++    if (!tail || tail != g_pending_fold.tail || g_pending_fold.first != g_cmds[0] ||
++        g_flights_state <= 0 || g_dev_state != 1) return VK_NULL_HANDLE;
++    const int k = (int)(g_flights_in % FLIGHTS);
++    if (zero_fold_kick(g_dev, g_queue, g_pool, &g_folds[k], &g_pending_fold, &g_unsettled,
++                       motion) != VK_SUCCESS) {
++        g_pending_fold.sent = -1;
++        refuse_queue();
++        return VK_NULL_HANDLE;
++    }
++    return g_pending_fold.ready;
++}
++
++int vkp_pass_wait_source(VkCommandBuffer tail, VkSemaphore semaphore, uint64_t value, uint64_t *reader) {
++    if (!reader || g_dev_state != 1 || g_flights_state <= 0 || !vkp_queue_passed(*reader)) return 0;
++    /* Flights rotate independently of HTP outputs. Record the exact full
++     * submission serial. A declined pair retires synchronously instead. */
++    return zero_fold_wait(&g_pending_fold, tail, semaphore, value, g_flights_in + 1, reader);
++}
++
++VkFence vkp_pass_queue_neuron(VkFence *fold) {
++    if (fold) *fold = VK_NULL_HANDLE;
+     const int k = (int)(g_flights_in % FLIGHTS);
+     VkCommandBuffer cmd = g_cmds[0];
+     const VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd};
+     g_pass.queued = 1;
+-    barrier_all(cmd);
+-    if (g_vk.EndCommandBuffer(cmd) != VK_SUCCESS || timed_wait(g_flight[k].in_done, 1000000000ULL) != VK_SUCCESS ||
+-        g_vk.ResetFences(g_dev, 1, &g_flight[k].in_done) != VK_SUCCESS ||
+-        g_vk.QueueSubmit(g_queue, 1, &si, g_flight[k].in_done) != VK_SUCCESS) {
+-        refuse_queue();
+-        return VK_NULL_HANDLE;
++    if (g_pending_fold.tail) {
++        const struct zero_fold_pass split = g_pending_fold;
++        g_pending_fold = (struct zero_fold_pass){0};
++        barrier_all(split.tail);
++        if (split.first != cmd || split.ready != g_folds[k].ready || split.tail != g_folds[k].tail ||
++            zero_fold_submit(g_dev, g_queue, &split, g_flight[k].in_done, &g_unsettled) != VK_SUCCESS) {
++            refuse_queue();
++            return VK_NULL_HANDLE;
++        }
++        if (fold && !split.sent) *fold = split.ready;
++    } else {
++        barrier_all(cmd);
++        if (g_vk.EndCommandBuffer(cmd) != VK_SUCCESS || timed_wait(g_flight[k].in_done, 1000000000ULL) != VK_SUCCESS ||
++            g_vk.ResetFences(g_dev, 1, &g_flight[k].in_done) != VK_SUCCESS ||
++            g_vk.QueueSubmit(g_queue, 1, &si, g_flight[k].in_done) != VK_SUCCESS) {
++            refuse_queue();
++            return VK_NULL_HANDLE;
++        }
+     }
++    vkp_effects_input_submitted(cmd);
+     g_cmds[0] = g_flight[k].in;
+     g_flight[k].in = cmd;
+     g_flights_in++;
+@@ -3992,6 +4092,8 @@ VkFence vkp_pass_queue(void) {
+     return g_flight[k].in_done;
+ }
+ 
++VkFence vkp_pass_queue(void) { return vkp_pass_queue_neuron(NULL); }
++
+ int vkp_queue_passed(uint64_t mark) {
+     if (!mark || !g_unsettled || g_dev_state != 1 || g_flights_in - mark >= FLIGHTS) return 1;
+     const VkResult r = g_vk.WaitForFences(g_dev, 1, &g_flight[(mark - 1) % FLIGHTS].in_done, VK_TRUE, 0);
+@@ -4173,6 +4275,7 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
+     const VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                          .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+     g_vk.BeginCommandBuffer(cmd, &bi);
++    vkp_effects_input_begin(VK_NULL_HANDLE, 1);
+     blendp_begin_frame();
+     stage_linear_dmabufs(cmd, draws, n);
+     const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+@@ -4385,6 +4488,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
+     VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                    .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+     g_vk.BeginCommandBuffer(cmd, &bi);
++    vkp_effects_input_begin(cmd, generate);
+     blendp_begin_frame();
+     stage_linear_dmabufs(cmd, draws, n);
+     VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+@@ -4478,6 +4582,8 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
+     } else {
+         g_pass.result = vkp_effects_run(cmd, scene_img, input_w, input_h, mapped_w, mapped_h,
+                                         &g_pass.rw, &g_pass.rh);
++        if (g_pending_fold.sent < 0) return -1;
++        if (g_pending_fold.tail) cmd = g_pending_fold.tail;
+         g_pass.ow = g_pass.rw;
+         g_pass.oh = g_pass.rh;
+     }
+@@ -4532,11 +4638,15 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+                        int wait_fd) {
+     if (!g_pass.active) { vkp_framegen_timing_aborted(); zfg_discard_history_update(); if (wait_fd >= 0) close(wait_fd); return -1; }
+     g_pass.active = 0;
++    /* If Neuron+ declined the input after recording, submit the complete
++     * real frame in a single batch, preserving any external semaphore. */
++    const struct zero_fold_pass split = g_pending_fold;
++    g_pending_fold = (struct zero_fold_pass){0};
+     const int from_queue = g_pass.from_queue;
+     g_pass.from_queue = 0;
+     const int direct_gens = g_pass.direct_gens;
+     if (g_dev_state != 1) { g_pass.direct_gens = 0; vkp_framegen_timing_aborted(); zfg_discard_history_update(); if (wait_fd >= 0) close(wait_fd); return -1; }
+-    VkCommandBuffer cmd = g_cmds[0];
++    VkCommandBuffer cmd = split.tail ? split.tail : g_cmds[0];
+     for (int i = 0; i < n; i++) {
+         if (dsts[i] && dsts[i]->blit_dst) continue;
+         if (wait_fd >= 0) close(wait_fd);
+@@ -4570,14 +4680,17 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+         return r;
+     }
+     g_pass.direct_gens = 0;
+-    g_vk.EndCommandBuffer(cmd);
++    VkCommandBuffer batch[] = {split.first, cmd};
++    VkResult qr = split.tail ? g_vk.EndCommandBuffer(split.first) : VK_SUCCESS;
++    if (qr == VK_SUCCESS) qr = g_vk.EndCommandBuffer(cmd);
+ 
+     VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_TRANSFER_BIT;
+-    VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd,
++    VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
++                       .commandBufferCount = split.tail ? 2u : 1u, .pCommandBuffers = split.tail ? batch : &cmd,
+                        .waitSemaphoreCount = gpu_wait ? 1u : 0u, .pWaitSemaphores = gpu_wait ? &g_wait_sem : NULL,
+                        .pWaitDstStageMask = gpu_wait ? &wait_stage : NULL};
+-    g_vk.ResetFences(g_dev, 1, &g_fence);
+-    VkResult qr = g_vk.QueueSubmit(g_queue, 1, &si, g_fence);
++    if (qr == VK_SUCCESS) qr = g_vk.ResetFences(g_dev, 1, &g_fence);
++    if (qr == VK_SUCCESS) qr = g_vk.QueueSubmit(g_queue, 1, &si, g_fence);
+     if (qr != VK_SUCCESS) {
+         vkp_framegen_timing_aborted();
+         zfg_discard_history_update();
+@@ -4585,12 +4698,14 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+         else LOGE("layer: effects pass submit failed (%d)", (int)qr);
+         return -1;
+     }
++    if (!from_queue) vkp_effects_input_submitted(cmd);
+     vkp_framegen_timing_submitted();
+     zfg_commit_history_update();
+     VkResult fr = timed_wait(g_fence, 1000000000ULL);
+     if (fr == VK_ERROR_DEVICE_LOST) { vkp_framegen_timing_aborted(); device_lost("layer pass"); return -1; }
+     if (fr != VK_SUCCESS) { vkp_framegen_timing_aborted(); LOGE("layer: effects pass fence wait -> %s", vk_result_name(fr)); return -1; }
+     vkp_framegen_timing_completed();
++    vkp_effects_input_complete(cmd);
+     if (post_upscale) vkp_effects_release_generated_sources();
+     vkp_framegen_completed();
+     return 0;
+@@ -4610,6 +4725,7 @@ int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_ima
+ }
+ 
+ void vkp_pass_abort(void) {
++    g_pending_fold = (struct zero_fold_pass){0};
+     vkp_framegen_timing_aborted();
+     zfg_discard_history_update();
+     if (!g_pass.active) return;

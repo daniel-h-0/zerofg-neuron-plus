@@ -415,7 +415,7 @@ number of migrations alongside the timings.
 
 Run `bash tests/native/droiddeck_routes.sh /path/to/clean/DroidDeck` on Linux
 with GCC, Python, Git and Vulkan headers. The source tree must be a pristine
-DroidDeck 2943af0, 0525a46 or 8283f43; the runner picks the hook
+DroidDeck cc7a51d, 2943af0, 0525a46 or 8283f43; the runner picks the hook
 and test patches to match and prints the hook patch it chose.
 The runner patches a disposable copy of the compositor and upstream tests.
 The attachment harness compiles the patched commit and scene selection
