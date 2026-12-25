@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run against a pristine DroidDeck source tree: 2943af0, 0525a46 or 8283f43. The hooks that fit are used.
+# Run against a pristine DroidDeck source tree: cc7a51d, 2943af0, 0525a46 or 8283f43. The hooks that fit are used.
 # No SDK, device or network.
 set -euo pipefail
 ulimit -c 0
@@ -15,7 +15,7 @@ for dir in tools/tests app/src/main/cpp/{adrenotools/include,shaders,waylandcomp
     cp -R "$stock/$dir/." "$dir/"
 done
 hooks=droiddeck-c83d4bc-jitter-sr.patch host=droiddeck-host.patch hold=()
-for base in 2943af0 0525a46; do
+for base in cc7a51d 2943af0 0525a46; do
     if git apply --check --no-index "$j/compositor/droiddeck-$base-jitter-sr.patch" 2>/dev/null; then
         hooks=droiddeck-$base-jitter-sr.patch host=droiddeck-host-$base.patch
         break

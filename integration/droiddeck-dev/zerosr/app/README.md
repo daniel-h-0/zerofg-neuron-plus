@@ -4,15 +4,16 @@ Choose one Android host. Both use the same **Zero Lab** controls.
 
 | Host | Start here |
 |---|---|
-| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12) is the latest test pre-release ([Zero 11](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11), [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10), [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09), [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08), [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07), [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remain archived). |
-| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12) as `Zero-Lab-02-2943af0.zip`. Requires root and an exact match to DroidDeck 0.8.0085 (`2943af0`). Keeps the existing library. |
+| **DroidDeck Zero** · separate app, no root | [Phone installation and checks](phone/README.md). [Zero 13](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13) is the latest test pre-release ([Zero 12](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-12), [Zero 11](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-11), [Zero 10](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-10), [Zero 09](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-09), [Zero 08](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-08), [Zero 07](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-07), [Zero 06](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-06), [Zero 05](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-05), [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) and [Zero 03](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-03) remain archived). |
+| **Zero Lab 02** · overlay for regular DroidDeck | [Lab installer and recovery](lab/README.md). Included in [Zero 13](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13) as `Zero-Lab-02-cc7a51d.zip`. Requires root and an exact match to the DroidDeck preview `cc7a51d` (0.9.0). Keeps the existing library. |
 
 Since Zero 05 one [jitter-aware accumulator](../TEMPORAL.md) replaces the four-phase resolve
 and TSR of the earlier releases. Zero 06 keeps more detail in motion, and Zero 07 jitters many more games. Zero 08 is Zero 07 on a newer
 DroidDeck. In Zero 09 Neuron+ keeps up in fast camera turns. In Zero 10 the Lab
 no longer turns itself off. In Zero 11 DroidDeck's own background work takes less of
 the game's cores, and in Zero 12 its repeated library search is much faster again.
-A Lab ZIP fits one DroidDeck build: those of Zero 08 to 12 are for `2943af0`, those of Zero 05 to 07 for `0525a46`,
+Zero 13 is for a newer DroidDeck, and its Lab stays in effect after Android has compiled DroidDeck while idle.
+A Lab ZIP fits one DroidDeck build: that of Zero 13 is for `cc7a51d`, those of Zero 08 to 12 are for `2943af0`, those of Zero 05 to 07 for `0525a46`,
 Zero 04's for `8283f43`.
 
 Use the [gameplay comparison](TESTING.md) to evaluate image quality and
@@ -222,7 +223,7 @@ activates the DSP or launches a root shell during gameplay.
 
 ## Private build inputs
 
-This source builds Zero 12 for DroidDeck 0.8.0085 at `2943af0`. The report ID in the
+This source builds Zero 13 for DroidDeck 0.9.0 at `cc7a51d`. The report ID in the
 app's footer tells two builds of the same version apart. To rebuild a release, use
 its own source ZIP. Keep SDK
 files, keys and binaries outside version control. Use disposable Linux
@@ -250,7 +251,7 @@ from this directory.
    `bash phone/compile.sh` for the v81 contexts and workers.
 4. Use a new output root `B` under workspace `staging/`. Place the same
    engine's `neuron_fg/libzfn.a` there.
-   Run [build_overlay.ps1](../suite/build_overlay.ps1) with `-BaseRevision 2943af0`,
+   Run [build_overlay.ps1](../suite/build_overlay.ps1) with `-BaseRevision cc7a51d`,
    `-ZeroLab`, `-OutputRoot` set to `B`, local `-DroidDeck` and `-ZeroFG`
    repositories, and the publisher's `libdroiddeckwayland.so` (`-Reference`)
    and `libc++_shared.so` (`-Runtime`) for ABI checks. In the
