@@ -1,6 +1,6 @@
 # Neuron+ RC1 · Android integration kit
 
-For private integration testing. Targets Android 13 arm64. Check `ARCH.txt` for the required Hexagon target. Use only the matching kit. Both sizes are cross-compiled. Hardware acceptance for this build is pending. This kit contains no driver, firmware, boot service or installer.
+For integration testing. Targets Android 13 arm64. Check `ARCH.txt` for the required Hexagon target. Use only the matching kit. Both sizes are cross-compiled. Hardware acceptance for this build is pending. This kit contains no driver, firmware, boot service or installer.
 
 ## Connect a host
 

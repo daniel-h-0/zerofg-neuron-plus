@@ -27,4 +27,4 @@ Use a fresh output path. The example omits audio. Replace 720 with 1080 in the p
 - `--stream` keeps each real frame, inserts the requested intermediate pictures and holds the last real frame for one input period. N real frames produce N times the factor. `generate` writes only the intermediate pictures. Discard output on a nonzero exit.
 - `pair720.exe` and `pair1080.exe` write an HTML report into a **new** directory. Specify two individual raw frames or omit both for the built-in scene. Only the built-in examples have ground truth.
 
-Private candidate. No device service, game data or FFmpeg is bundled. See `SHA256SUMS.txt` for the included files.
+Release candidate. No device service, game data or FFmpeg is bundled. See `SHA256SUMS.txt` for the included files.

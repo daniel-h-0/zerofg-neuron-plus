@@ -11,7 +11,7 @@ The two builds have different jobs. Windows renders the scalar reference and cre
 | Side-scrolling game at ×2 | Compare 71 against 69 | Finds a second displacement for an opaque sprite or a slower background layer. |
 | ×3 or ×4 | 69 | The extra correction in 70 and 71 targets a single midpoint. |
 
-The application still owns capture, buffer transitions, synchronization, scheduling and failure recovery. Keep both kits private. The [source license](../LICENSE.md) covers the original code and documentation and excludes release downloads.
+The application still owns capture, buffer transitions, synchronization, scheduling and failure recovery. The [source license](../LICENSE.md) covers the original code and documentation and excludes release downloads.
 
 ## Build from a clean checkout
 
