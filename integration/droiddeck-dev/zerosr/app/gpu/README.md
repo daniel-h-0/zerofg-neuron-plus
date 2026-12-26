@@ -38,8 +38,10 @@ combines two [pinned ZeroFG trees](zerofg.json).
 The [local patch](zerofg-1e4b887c-clean-sync.patch) links RC7, keeps the new
 shader symbols private and orders RC7’s first HUD and front-cost clears.
 It passes the full picture’s actual format to DenseFlow, checks tiling and
-rejects oversized RC7 buffers or indirect render lists. It changes no shader
-bytes, app controls or Neuron+ routing.
+rejects oversized RC7 buffers or indirect render lists. It also carries one fix
+from ZeroFG's next release: a fast camera turn is no longer taken for a scene
+cut, which showed the newer frame instead of a generated one. That changes the
+scene-cut shader (`sceneCut` in the pin) and no app control or Neuron+ routing.
 
 The native receipts use `zerofg` for the ABI revision and `directRgba8` for
 the newer source revision. They also identify the patch and final DenseFlow

@@ -54,7 +54,9 @@ $isPatched = $hash -ceq $fixed
 if (!$isPatched -and $hash -cne $base) { throw 'Unrecognized dense flow source' }
 $inputs = @($pin.inputs.PSObject.Properties) + @($pin.baseSources.PSObject.Properties) + @($pin.baseShaders.PSObject.Properties)
 foreach ($inputFile in $inputs) {
-    $expected = if ($isPatched -and $inputFile.Name -ceq 'CMakeLists.txt') { $pin.cmake } else { $inputFile.Value }
+    $expected = if ($isPatched -and $inputFile.Name -ceq 'CMakeLists.txt') { $pin.cmake }
+                elseif ($isPatched -and $inputFile.Name -ceq 'shaders/prebuilt/rc3/df_cut.h') { $pin.sceneCut }
+                else { $inputFile.Value }
     if ((Get-GpuProbeHash "$fg/$($inputFile.Name)") -cne $expected) {
         throw "Unexpected ZeroFG input $($inputFile.Name)"
     }
@@ -85,6 +87,7 @@ if (!$isPatched) {
     & git @opts $patch
     if ($LASTEXITCODE -or (Get-GpuProbeHash "$copy/CMakeLists.txt") -cne $pin.cmake -or
         (Get-GpuProbeHash "$copy/$file") -cne $fixed -or
+        (Get-GpuProbeHash "$copy/shaders/prebuilt/rc3/df_cut.h") -cne $pin.sceneCut -or
         (Get-GpuProbeHash "$copy/$rc7") -cne $pin.rc7) {
         throw 'ZeroFG sync patch did not match the expected output'
     }

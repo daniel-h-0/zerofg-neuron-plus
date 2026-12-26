@@ -12,6 +12,7 @@ HERE = Path(__file__).resolve().parent
 PATCH = HERE / "zerofg-1e4b887c-clean-sync.patch"
 SOURCE = "src/df/df_context.cc"
 RC7 = "src/rc7/rc7_context.cc"
+CUT = "shaders/prebuilt/rc3/df_cut.h"
 
 
 def check(path, expected):
@@ -26,6 +27,7 @@ def verify_tree(root: Path, pin: dict, *, patched: bool):
     expected[RC7] = pin["rc7" if patched else "rc7Unpatched"]
     if patched:
         expected["CMakeLists.txt"] = pin["cmake"]
+        expected[CUT] = pin["sceneCut"]
     for name, digest in expected.items():
         check(root / name, digest)
 
