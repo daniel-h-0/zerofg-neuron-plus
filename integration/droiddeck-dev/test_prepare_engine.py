@@ -33,9 +33,11 @@ class EngineTest(unittest.TestCase):
 
     def test_foreground_trial_requires_all_pins(self):
         manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())
-        manifest["foreground_trial"].pop("bench/resident/adaptive/check_lattice.cpp")
-        with self.assertRaisesRegex(ValueError, "incomplete foreground trial"):
-            prepare_engine.verify_effective(Path("."), manifest, "standalone", foreground=True)
+        for key in manifest["foreground_trial"]:
+            incomplete = {**manifest, "foreground_trial": manifest["foreground_trial"].copy()}
+            incomplete["foreground_trial"].pop(key)
+            with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "incomplete foreground trial"):
+                prepare_engine.verify_effective(Path("."), incomplete, "standalone", foreground=True)
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "empty"
             with self.assertRaisesRegex(ValueError, "motion replay requires"):

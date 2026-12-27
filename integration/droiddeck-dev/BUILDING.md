@@ -32,7 +32,9 @@ schedules and single-writer foreground bridges at both heights.
 The optional [foreground trial](foreground-trial.patch) changes the worker at
 build time. It checks individual foreground motions against visible endpoint
 colours, preserves supported stationary features and limits repaint on a
-moving background. It retains each target's existing dispatch mode. This
+moving background. Where the background changes, a second local motion check
+can withhold an uncertain foreground overwrite or fall back to the visible
+surface. The trial retains each target's existing dispatch mode. This
 remains experimental. A rare bad match can persist, and expensive 1080p
 fourfold sequences can use nearly a whole source interval on the worker.
 Keep a standard build for comparison.

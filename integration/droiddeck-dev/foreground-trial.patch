@@ -1,9 +1,9 @@
 diff --git a/bench/resident/adaptive/check_evidence.cpp b/bench/resident/adaptive/check_evidence.cpp
 new file mode 100644
-index 00000000..86bb0c64
+index 00000000..bf4ddd1d
 --- /dev/null
 +++ b/bench/resident/adaptive/check_evidence.cpp
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,410 @@
 +// Host and HVX probes for the independent displacement vote. Use only
 +// the upper rows and leave the full camera displacement inside them.
 +#include <cstdio>
@@ -281,6 +281,103 @@ index 00000000..86bb0c64
 +    return !project.color_conflict(j,x,y,1,0) && vote(70,1);
 +}
 +
++// With a spatially varying camera, the tile origin can suggest the
++// wrong surface. Only alter paint, never the donor or component masks.
++bool fragment(){
++    Foreground::Sway fit{&f,j};
++    constexpr int u=14,v=10,r=v/4,c=u/4;
++    for(int y=0;y<rows/4;y++)for(int x=0;x<qw;x++){
++        state.g[0].y[y][edge+x]=uint8_t(11*x);
++        state.g[1].y[y][edge+x]=uint8_t(11*(x-2));
++    }
++    fit.projected=true;
++    fit.vx[1]=-4*16;
++    // Zero at the tile origin, eight real pixels at the cell.
++    for(int y=r;y<=r+1;y++)for(int x=c;x<=c+1;x++){
++        f.fwd_y[y][x]=f.bwd_y[y][x]=0;
++        f.fwd_x[y][x]=32*(x-c);
++        f.bwd_x[y][x]=-32*(x-c);
++    }
++    auto veto=[&]{return fit.local_camera_wins(u,v,fit.visibility(u,v,1),1);};
++    if(fit.camera_wins(u,v,fit.visibility(u,v,1)) || !veto())return false;
++    fit.projected=false;
++    if(veto())return false;
++    fit.projected=true;
++    fit.vx[1]=0;
++    if(veto())return false;
++    fit.vx[1]=16;
++    if(veto())return false;
++    fit.vx[1]=-4*16;
++    fit.area[1]=Foreground::Sway::max_pts+1;
++    if(veto())return false;
++    fit.area[1]=Foreground::Sway::max_pts;
++    if(!veto())return false;
++    fit.vx[1]=8*16;
++    if(veto())return false;
++    fit.vx[1]=-4*16;
++    static fixed::Overlay overlay{};
++    auto& bits=overlay.part[r][c/fixed::Overlay::width].value[(u/2)%(2*fixed::Overlay::width)];
++    bits=1u<<((v*8&28)+((u*2)&3));
++    fit.overlay=&overlay;
++    if(veto())return false;
++    fit.overlay=nullptr;
++    f.comp[v][u]=1;
++    f.mask[v][u]=3;
++    Foreground::Sway::tiles(&fit,r,0);
++    if(f.u.s.b[v][u] || f.mask[v][u]!=3 || f.comp[v][u]!=1)return false;
++    fit.confirmed[1]=true;
++    Foreground::Sway::tiles(&fit,r,0);
++    return f.tile_fg[r][c]==1 && f.mask[v][u]==3 && f.u.s.a[v][u]==255;
++}
++
++// The local median joins two unrelated trajectories. A supported
++// corner motion has to explain the tile as well as its own neighbors.
++bool corners(){
++    static Plans plans{};
++    constexpr int i=5,r=2;
++    for(int y=0;y<rows;y++)for(int x=0;x<W;x++){
++        int k=pitch*y+4*x;
++        for(int c=0;c<3;c++){
++            a[k+c]=uint8_t(x*29+y*37+c*11);
++            b[k+c]=uint8_t((x+20)*29+(y-2)*37+c*11);
++        }
++        a[k+3]=b[k+3]=255;
++    }
++    auto& p=plans.p[r][i];
++    p={{-4,1,0},{14,1,0},false,false,false};
++    auto& m=plans.middle;
++    m.corner[r][i]={-22,1,0};
++    m.corner[r][i+1]={-19,2,0};
++    m.corner[r+1][i]={-22,3,0};
++    m.corner[r+1][i+1]={-19,2,0};
++    Move pick{};
++    auto use=[&]{return supported_corners(j,plans,i,r,pick);};
++    if(!use() || pick.x!=-20 || pick.y!=2)return false;
++    Job window=j;
++    window.first_row=32;window.a+=32*pitch;window.b+=32*pitch;
++    if(!supported_corners(window,plans,i,r,pick))return false;
++    plans.p[r][0]=p;
++    for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)
++        m.corner[r+dy][dx]=m.corner[r+dy][i+dx];
++    if(supported_corners(j,plans,0,r,pick))return false;
++    m.screened[r][i]=true;if(use())return false;
++    m.screened[r][i]=false;
++    p.dual=true;if(use())return false;
++    p.dual=false;
++    p.layers=true;if(use())return false;
++    p.layers=false;
++    p.bracket=true;if(use())return false;
++    p.bracket=false;
++    p.main.cost=1;if(use())return false;
++    p.main.cost=0;
++    p.second=pick;if(use())return false;
++    p.second={14,1,0};
++    m.corner[r][i].x=-32;if(use())return false;
++    m.corner[r][i].x=-22;
++    std::memcpy(b,a,sizeof(b));
++    return !use();
++}
++
 +int check(){
 +    for(auto& row:f.fwd_x)for(int& x:row)x=64;
 +    for(auto& row:f.bwd_x)for(int& x:row)x=-64;
@@ -300,7 +397,9 @@ index 00000000..86bb0c64
 +    if(!hidden_band(false))return 12;
 +    if(!stationary(false) || !stationary(true))return 13;
 +    if(!held_colors())return 14;
-+    std::printf("verified foreground translations, competing evidence, RGB edges, stationary strips, held colors, clipped and hidden bands at %d\n",H);
++    if(!fragment())return 15;
++    if(!corners())return 16;
++    std::printf("verified foreground translations, competing evidence, RGB edges, stationary strips, held colors, local camera and corners, clipped and hidden bands at %d\n",H);
 +    return 0;
 +}
 +}
@@ -940,7 +1039,7 @@ index 00000000..608f6fb2
 +    return rc;
 +}
 diff --git a/bench/resident/adaptive/foreground.h b/bench/resident/adaptive/foreground.h
-index 2c765969..e7bbec39 100644
+index 2c765969..f0e39815 100644
 --- a/bench/resident/adaptive/foreground.h
 +++ b/bench/resident/adaptive/foreground.h
 @@ -14,8 +14,12 @@ struct Foreground {
@@ -1077,7 +1176,15 @@ index 2c765969..e7bbec39 100644
                  auto q=Q6_Q_and_QQ(over(b,127),over(match,5));
                  q=Q6_Q_and_QQ(Q6_Q_and_QQn(q,over(still,6)),Q6_Q_vcmp_gt_VubVub(match,twice(still,3)));
                  q=Q6_Q_and_QQ(Q6_Q_and_QQ(q,over(near,0)),middle(x));
-@@ -599,6 +641,11 @@ struct Foreground {
+@@ -591,6 +633,7 @@ struct Foreground {
+         const Grid* a;
+         const Grid* b;
+         const Job& source;
++        bool projected = false;
+         // High-gradient quarter-res sample coordinates per component (up to 64 pts each)
+         static constexpr int max_pts = 64;
+         uint16_t pt_u[max_comps + 1][max_pts];
+@@ -599,6 +642,11 @@ struct Foreground {
          int speed[max_comps + 1]{};
          int area[max_comps + 1]{}, core[max_comps + 1]{};
          bool confirmed[max_comps + 1]{};
@@ -1089,7 +1196,7 @@ index 2c765969..e7bbec39 100644
          int16_t vx[max_comps + 1]{};
          int16_t vy[max_comps + 1]{};
          int left = ew, right = -1, top = eh, bottom = -1;
-@@ -637,6 +684,46 @@ struct Foreground {
+@@ -637,6 +685,46 @@ struct Foreground {
                  speed[cid] += (diff(f.fwd_x[v >> 2][u >> 2], 0) + diff(f.fwd_y[v >> 2][u >> 2], 0)) >> 1;
              });
          }
@@ -1136,7 +1243,7 @@ index 2c765969..e7bbec39 100644
          static void fit(void* opaque, int index, int) {
              auto& s = *static_cast<Sway*>(opaque);
              const int c = index + 1, npts = s.pt_n[c];
-@@ -675,6 +762,10 @@ struct Foreground {
+@@ -675,6 +763,10 @@ struct Foreground {
              s.vx[c] = int16_t(best_dx2 * 8);
              s.vy[c] = int16_t(best_dy2 * 8);
              s.verify(c, lim2);
@@ -1147,7 +1254,7 @@ index 2c765969..e7bbec39 100644
          }
          // A fixed overlay can skew the orthogonal coordinate or pull
          // the quarter-grid proposal to zero. Retry a single-axis shift
-@@ -734,22 +825,170 @@ struct Foreground {
+@@ -734,22 +826,170 @@ struct Foreground {
                  }
              }
              if (4 * best >= 3 * start || 10 * best >= 9 * next) return;
@@ -1320,7 +1427,7 @@ index 2c765969..e7bbec39 100644
                  const int tx = x / 32, ty = y / 32;
                  auto error = [&](bool reverse, int u, int v) {
                      if (unsigned(x + u) >= W || unsigned(y + v) >= H) return -1;
-@@ -760,6 +999,19 @@ struct Foreground {
+@@ -760,6 +1000,19 @@ struct Foreground {
                  int a = error(false, dx, dy), b = error(true, -dx, -dy);
                  if (a < 0 || b < 0) continue;
                  matched += a <= 24 && b <= 24;
@@ -1340,7 +1447,7 @@ index 2c765969..e7bbec39 100644
                  int early = error(false, (self->fwd_x[ty][tx] + 1) >> 1, (self->fwd_y[ty][tx] + 1) >> 1);
                  int late = error(true, (self->bwd_x[ty][tx] + 1) >> 1, (self->bwd_y[ty][tx] + 1) >> 1);
                  if (early < 0 && late < 0) continue;
-@@ -773,9 +1025,14 @@ struct Foreground {
+@@ -773,9 +1026,14 @@ struct Foreground {
              // for a filled shape that wins by a wide margin.
              const bool clipped = high(diff(vx[c], 0), diff(vy[c], 0)) >= 8 * (limit - 1);
              if (2 * seen < n || 5 * better < 3 * seen || 2 * object >= camera) return;
@@ -1357,10 +1464,48 @@ index 2c765969..e7bbec39 100644
          }
          void bound_mask() {
              for (int v = 0; v < eh; v++) {
-@@ -836,6 +1093,47 @@ struct Foreground {
+@@ -836,6 +1094,85 @@ struct Foreground {
              }
              return true;
          }
++        // A perspective turn changes displacement within a 32px tile.
++        // For a moving but unverified fragment, compare against the
++        // camera at this cell instead of relying on the far corner.
++        // Keep the visibility bits. This veto only withdraws repaint.
++        bool local_camera_wins(int u, int v, int object, int c) const {
++            // Do not generalize from a sparsely sampled large component.
++            // A pixel of drift can still be a stationary graphic.
++            if (!projected || area[c] > max_pts || object < 8 * 8 ||
++                high(diff(vx[c], 0), diff(vy[c], 0)) <= 16) return false;
++            if (overlay && overlay->region(u * 8, v * 8, true)) return false;
++            const int tx = u / 4, ty = v / 4, fx = u & 3, fy = v & 3;
++            auto at = [&](const int m[ny + 1][nx + 1]) {
++                int top = (4 - fx) * m[ty][tx] + fx * m[ty][tx + 1];
++                int bottom = (4 - fx) * m[ty + 1][tx] + fx * m[ty + 1][tx + 1];
++                // Corners in half pixels to sixteenths of a quarter cell.
++                return ((4 - fy) * top + fy * bottom + 4) >> 3;
++            };
++            int ax = at(self->fwd_x), ay = at(self->fwd_y);
++            int bx = at(self->bwd_x), by = at(self->bwd_y);
++            const int dx = vx[c] / 4, dy = vy[c] / 4;
++            auto inside = [&](int x, int y) {
++                return unsigned(32*u + x) < (qw - 2)*16 && unsigned(32*v + y) < (qh - 2)*16;
++            };
++            if (!inside(ax, ay) || !inside(bx, by) || !inside(dx, dy) || !inside(-dx, -dy))
++                return false;
++            int camera = 0, wins = 0;
++            for (int i = 0; i < 4; i++) {
++                int x = 2 * u + (i & 1), y = 2 * v + (i >> 1);
++                int l = a->row(y)[x], r = b->row(y)[x];
++                int early = diff(l, samp_q(*b, 16*x + ax, 16*y + ay));
++                int late = diff(r, samp_q(*a, 16*x + bx, 16*y + by));
++                camera += early + late;
++                if (3 * camera >= 2 * object) return false;
++                wins += early + 1 < diff(l, samp_q(*b, 16*x + dx, 16*y + dy));
++                wins += late + 1 < diff(r, samp_q(*a, 16*x - dx, 16*y - dy));
++            }
++            return wins >= 4;
++        }
 +        // Test the sign of a repeated edge even when the 16x32 word
 +        // detector misses a small glyph. Require one stable endpoint
 +        // of the edge and enough contrast on both frames.
@@ -1405,7 +1550,7 @@ index 2c765969..e7bbec39 100644
          static void tiles(void* opaque, int ty, int) {
              typedef uint32_t __attribute__((may_alias)) Four;
              auto& s = *static_cast<Sway*>(opaque);
-@@ -855,8 +1153,18 @@ struct Foreground {
+@@ -855,8 +1192,18 @@ struct Foreground {
                      const uint32_t ids = *reinterpret_cast<const Four*>(f.comp[v] + u0);
                      if (!dom && ids) dom = f.comp[v][u0 + (__builtin_ctz(ids) >> 3)];
                  }
@@ -1426,7 +1571,7 @@ index 2c765969..e7bbec39 100644
                      // For border-only tiles (mask==1, comp==0), look at 1-cell dilated neighbor for component sway
                      if (!dom) {
                          for (int v = high(0, v0 - 1); v < low(eh, v1 + 1) && !dom; v++)
-@@ -865,24 +1173,37 @@ struct Foreground {
+@@ -865,24 +1212,38 @@ struct Foreground {
                      }
                      f.vx16[ty][tx] = s.vx[dom];
                      f.vy16[ty][tx] = s.vy[dom];
@@ -1458,7 +1603,8 @@ index 2c765969..e7bbec39 100644
 -                                    f.u.s.b[v][u] = 0;
 +                                if (!c && !screen && !stationary) continue;
 +                                int cost = c || screen ? s.visibility(u, v, c ? c : dom) : 0;
-+                                const bool veto = screen && (!c || c == dom) && s.camera_wins(u, v, cost);
++                                const bool veto = screen && (!c || c == dom) &&
++                                    (s.camera_wins(u, v, cost) || s.local_camera_wins(u, v, cost, dom));
 +                                if (veto) f.u.s.b[v][u] = 0;
 +                                else if (stationary) f.u.s.b[v][u] |= s.ink(u, v);
                              }
@@ -1471,7 +1617,7 @@ index 2c765969..e7bbec39 100644
                  // Check if midpoint camera taps from this tile hit the foreground mask
                  int mx = (f.fwd_x[ty][tx] + f.fwd_x[ty][tx + 1] + f.fwd_x[ty + 1][tx] + f.fwd_x[ty + 1][tx + 1]) >> 3;
                  int my = (f.fwd_y[ty][tx] + f.fwd_y[ty][tx + 1] + f.fwd_y[ty + 1][tx] + f.fwd_y[ty + 1][tx + 1]) >> 3;
-@@ -936,8 +1257,10 @@ struct Foreground {
+@@ -936,8 +1297,10 @@ struct Foreground {
      };
  
      template<class ProjectType, class ViewType, class Run>
@@ -1483,18 +1629,19 @@ index 2c765969..e7bbec39 100644
          if (!levels || !view.valid || !view.guide) return 0;
  
          using ModelT = decltype(view.model);
-@@ -1068,7 +1391,10 @@ struct Foreground {
+@@ -1068,7 +1431,11 @@ struct Foreground {
          // Fit one small foreground sway vector (vx16, vy16) per kept component (<= 8 components)
          // using strided quarter-res samples for half-pixel full-res accuracy at minimal cost.
          Sway sway{&f, j};
 +        sway.overlay = graphic;
++        sway.projected = projected;
          sway.collect(n_comps);
 +        int selected = sway.largest(n_comps);
 +        if (selected && 3 * sway.area[selected] >= kept) sway.retry_id = selected;
          rc = run(Sway::fit, &sway, n_comps);
          if (rc) return rc;
          // A small HUD component cannot vouch for unrelated fragments.
-@@ -1079,22 +1405,35 @@ struct Foreground {
+@@ -1079,22 +1446,35 @@ struct Foreground {
              anchored += sway.area[c];
              solid += sway.core[c];
          }
@@ -1542,7 +1689,7 @@ index 2c765969..e7bbec39 100644
                      for (int y = high(0, v - 1); y <= low(eh - 1, v + 1); y++)
                          for (int x = high(0, u - 1); x <= low(ew - 1, u + 1); x++)
                              if (f.comp[y][x] == selected) return;
-@@ -1103,10 +1442,10 @@ struct Foreground {
+@@ -1103,10 +1483,10 @@ struct Foreground {
              });
          }
          // Populate tile_fg, tile_halo, vx16, vy16 from eighth-res mask and per-component sway
@@ -1555,7 +1702,7 @@ index 2c765969..e7bbec39 100644
          f.active = true;
          return 0;
      }
-@@ -1124,6 +1463,48 @@ struct Foreground {
+@@ -1124,6 +1504,48 @@ struct Foreground {
          V b = *reinterpret_cast<const V*>(lanes().bit);
          return Q6_Q_vcmp_eq_VwVw(Q6_V_vand_VV(Q6_V_vsplat_R(int(m)), b), b);
      }
@@ -1604,7 +1751,7 @@ index 2c765969..e7bbec39 100644
  #endif
  
      template<int Count, class OffsetType>
-@@ -1144,14 +1525,18 @@ struct Foreground {
+@@ -1144,14 +1566,18 @@ struct Foreground {
                  const int last = H - 1 - j.first_row;
                  for (int y = y0; y < y1; y++) {
                      const uint8_t* mr = paint_map[y >> 3] + tx * 4;
@@ -1626,7 +1773,7 @@ index 2c765969..e7bbec39 100644
                      const int ry = y - j.first_row;
                      uint8_t* out = j.output(slot) + ry * pitch + x0 * 4;
  #ifdef __hexagon__
-@@ -1184,17 +1569,69 @@ struct Foreground {
+@@ -1184,17 +1610,69 @@ struct Foreground {
                      auto p_int = mask_pred(m_int);
                      auto p_rim = mask_pred(m_rim);
                      auto p_bdr = mask_pred(m_bdr);
@@ -1698,7 +1845,7 @@ index 2c765969..e7bbec39 100644
                          int fg_c[4], fg_sad = 0, fg_vs_bg = 0;
                          for (int c = 0; c < 4; c++) {
                              int a_c = oa.read(j.a, ry, last, i, c);
-@@ -1203,6 +1640,7 @@ struct Foreground {
+@@ -1203,6 +1681,7 @@ struct Foreground {
                              fg_sad += diff(a_c, b_c);
                              fg_vs_bg += diff(fg_c[c], out[4 * i + c]);
                          }
@@ -1706,7 +1853,7 @@ index 2c765969..e7bbec39 100644
                          bool take = false, soft = false;
                          if (mv == 3) {
                              take = fg_sad <= 36 || (fg_sad <= 64 && 2 * fg_sad <= fg_vs_bg + 12);
-@@ -1213,11 +1651,34 @@ struct Foreground {
+@@ -1213,11 +1692,34 @@ struct Foreground {
                          } else if (mv == 1) {
                              take = fg_sad <= 24 && 2 * fg_sad <= fg_vs_bg + 12;
                          }
@@ -2491,3 +2638,68 @@ index 0adfbac6..bf4c3e30 100644
      }
      // The foreground can continue across a cut. Take every color from
      // one endpoint, including newly revealed pixels. Behind the moving
+diff --git a/bench/resident/adaptive/stagger.h b/bench/resident/adaptive/stagger.h
+index edaa7e42..a3b68c7f 100644
+--- a/bench/resident/adaptive/stagger.h
++++ b/bench/resident/adaptive/stagger.h
+@@ -629,6 +629,47 @@ inline bool supported_layer(const Job& j,int i,int row,const Plan& p){
+ #endif
+ }
+ 
++// Four staggered matches see independent neighborhoods. In the weak
++// single-surface fallback the componentwise five-tile median can jump
++// to another layer or invent a displacement between two surfaces.
++// Only repair a large discrepancy. The four corners must agree, and
++// the center must independently reject the old, local and still paths.
++inline bool supported_corners(const Job& j,const Plans& plans,int i,int row,Move& candidate){
++    const auto& p=plans.p[row][i];
++    if(p.main.cost || p.dual || p.layers || p.bracket || plans.middle.screened[row][i])return false;
++    const auto& corner=plans.middle.corner;
++    Move a=corner[row][i],b=corner[row][i+1],c=corner[row+1][i],d=corner[row+1][i+1];
++    auto center=[](int a,int b,int c,int d){
++        int lo=low(low(a,b),low(c,d)),hi=high(high(a,b),high(c,d));
++        return (a+b+c+d-lo-hi)/2;
++    };
++    Move v{center(a.x,b.x,c.x,d.x),center(a.y,b.y,c.y,d.y),0};
++    int shift=distance(v,p.main);
++    if(shift<4 || shift>48 || (!v.x && !v.y))return false;
++    int da=distance(a,v),db=distance(b,v),dc=distance(c,v),dd=distance(d,v);
++    if(high(high(da,db),high(dc,dd))>4 || (da<=3)+(db<=3)+(dc<=3)+(dd<=3)<3)return false;
++    // Clamping can relocate a 32px match onto unrelated detail.
++    // All comparisons and all intermediate phases need both donors.
++    int room_x=low(32*i,W-32-32*i),room_y=low(32*row,H-32-32*row);
++    auto inside=[&](Move m){return diff(m.x,0)<=room_x && diff(m.y,0)<=room_y;};
++    if(!inside(v) || !inside(p.main) || !inside(p.second))return false;
++    auto local=middle_taps(j,32*i,32*row,v);
++    auto prior=middle_taps(j,32*i,32*row,p.main);
++    auto still=middle_taps(j,32*i,32*row,{});
++    auto other=middle_taps(j,32*i,32*row,p.second);
++#ifdef __hexagon__
++    alignas(128) int scores[32];
++    V zero=Q6_V_vzero();
++    reduce(local,prior,still,other,zero,zero,zero,zero,scores);
++    int cost=scores[0],old=low(scores[4],scores[8]),second=scores[12];
++#else
++    int cost=local,old=low(prior,still),second=other;
++#endif
++    if(2*cost+128*4>=old || cost+128*4>=second)return false;
++    candidate=v;
++    return true;
++}
++
+ template<int Count>
+ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0,int pan=0,
+                     bool local=false,bool refine_midpoint=false){
+@@ -643,7 +684,11 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned
+         const auto& old=plans.p[row][i];
+         Plan center;
+         const Plan* pick=&old;
+-        if(pan && old.layers && supported_center(j,plans,i,row,pan)){
++        Move motion;
++        if(local && j.mode>=70 && supported_corners(j,plans,i,row,motion)){
++            center={motion,old.second,false,false,false};
++            pick=&center;
++        }else if(pan && old.layers && supported_center(j,plans,i,row,pan)){
+             center={plans.middle.adjusted[row][i],{},false,false,false};
+             pick=&center;
+         }
