@@ -1233,10 +1233,23 @@ index 31e45f32b..5f2a12c4d 100644
  #ifdef __cplusplus
  extern "C" {
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
-index e4d67cc68..531b39772 100644
+index e4d67cc68..4e024229f 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
-@@ -51,20 +51,14 @@ bool g_history_layout_defined = false, g_history_valid = false;
+@@ -11,6 +11,12 @@
+ #include <android/log.h>
+ #include <zerofg/zerofg.h>
+
++#if (defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)) && defined(__GNUC__)
++// A standalone replay can omit the renderer and its private cache.
++extern "C" __attribute__((weak, visibility("hidden")))
++VkPipelineCache vkp_effects_pipeline_cache(VkDevice);
++#endif
++
+ #define ZFG_LOG(...) __android_log_print(ANDROID_LOG_INFO, "DroidDeckWayland", "ZeroFG: " __VA_ARGS__)
+ #define ZFG_ERR(...) __android_log_print(ANDROID_LOG_ERROR, "DroidDeckWayland", "ZeroFG: " __VA_ARGS__)
+
+@@ -51,20 +57,14 @@ bool g_history_layout_defined = false, g_history_valid = false;
  uint64_t g_history_sequence = 0;
  bool g_history_recorded_pending = false;
  uint64_t g_history_recorded_sequence = 0;
@@ -1260,7 +1273,7 @@ index e4d67cc68..531b39772 100644
 
  // Pacing. The compositor presents a pair's generated frames and its real frame back to back in FIFO,
  // so they reach the panel on consecutive refreshes right after the tick that drew them.
-@@ -81,7 +75,7 @@ uint32_t g_external_count = 0;
+@@ -81,7 +81,7 @@ uint32_t g_external_count = 0;
  uint64_t g_last_sequence = 0;
  uint64_t g_last_issue_ns = 0;
  uint64_t g_pair_interval_ns = 0;
@@ -1269,7 +1282,7 @@ index e4d67cc68..531b39772 100644
  std::array<uint64_t, kIntervalWindow> g_intervals{};
  size_t g_interval_count = 0, g_interval_next = 0;
 
-@@ -93,7 +87,7 @@ uint64_t now_ns() {
+@@ -93,7 +93,7 @@ uint64_t now_ns() {
  void reset_pacing() {
      g_last_issue_ns = 0;
      g_pair_interval_ns = 0;
@@ -1278,7 +1291,7 @@ index e4d67cc68..531b39772 100644
      g_interval_count = g_interval_next = 0;
  }
 
-@@ -113,9 +107,7 @@ void note_sequence(uint64_t sequence) {
+@@ -113,9 +113,7 @@ void note_sequence(uint64_t sequence) {
      const uint64_t now = now_ns();
      if (sequence < g_last_sequence) {
          // The frame counter changed source (game frames vs compositor scenes): no pair across it.
@@ -1289,7 +1302,7 @@ index e4d67cc68..531b39772 100644
      } else if (g_last_issue_ns && now > g_last_issue_ns) {
          const uint64_t interval = now - g_last_issue_ns;
          if (interval > kBreakNs) {
-@@ -171,7 +163,7 @@ float pair_phase(uint32_t index, uint32_t count) {
+@@ -171,7 +169,7 @@ float pair_phase(uint32_t index, uint32_t count) {
      if (g_layer_timing) return layer_phase(index, count, period);
      if (!g_pair_interval_ns) return even;
      const double span = static_cast<double>(g_pair_interval_ns) +
@@ -1298,7 +1311,7 @@ index e4d67cc68..531b39772 100644
      if (span <= static_cast<double>(period) * (count + 1)) return even;
      const double phase = 1.0 - static_cast<double>(count - index) * static_cast<double>(period) / span;
      return static_cast<float>(std::clamp(phase, 0.05, 0.95));
-@@ -203,9 +195,10 @@ void load_device_functions() {
+@@ -203,9 +201,10 @@ void load_device_functions() {
  }
 
  void clear_history_state() {
@@ -1310,7 +1323,7 @@ index e4d67cc68..531b39772 100644
      g_current = VK_NULL_HANDLE;
      g_current_view = VK_NULL_HANDLE;
      g_current_sequence = 0;
-@@ -294,8 +287,6 @@ bool make_history(uint32_t width, uint32_t height, VkFormat format) {
+@@ -294,8 +293,6 @@ bool make_history(uint32_t width, uint32_t height, VkFormat format) {
      g_height = height;
      g_format = format;
      g_history_layout_defined = false;
@@ -1319,7 +1332,7 @@ index e4d67cc68..531b39772 100644
      clear_history_state();
      return true;
  }
-@@ -341,39 +332,6 @@ void copy_current_to_history(VkCommandBuffer cmd, VkImage source,
+@@ -341,39 +338,6 @@ void copy_current_to_history(VkCommandBuffer cmd, VkImage source,
      g_pair_pending = false;
  }
  
@@ -1359,7 +1372,7 @@ index e4d67cc68..531b39772 100644
  }  // namespace
  
  extern "C" {
-@@ -405,6 +363,8 @@ void zfg_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance instance,
+@@ -405,6 +369,8 @@ void zfg_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance instance,
  void zfg_device_lost(void) {
      g_interpolator.reset();
      destroy_history();
@@ -1368,8 +1381,13 @@ index e4d67cc68..531b39772 100644
      g_gipa = nullptr; g_gdpa = nullptr;
      g_instance = VK_NULL_HANDLE; g_physical = VK_NULL_HANDLE; g_device = VK_NULL_HANDLE;
      g_ready = g_supported = g_failed = false;
-@@ -434,7 +394,7 @@ int zfg_start(void) {
+@@ -432,9 +398,12 @@ int zfg_start(void) {
+     info.vulkan.physical_device = g_physical;
+     info.vulkan.device = g_device;
      info.vulkan.get_instance_proc_addr = g_gipa;
++#if (defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)) && defined(__GNUC__)
++    info.vulkan.pipeline_cache = vkp_effects_pipeline_cache;
++#endif
      info.mode = zerofg::Mode::kReallyZero;
      info.backend = zerofg::Backend::kAuto;
 -    info.frame_context_count = 4;
@@ -1377,7 +1395,18 @@ index e4d67cc68..531b39772 100644
      info.capabilities.effective_api_version = g_api_version;
      info.capabilities.synchronization2_enabled = g_synchronization2;
      info.capabilities.shader_storage_image_extended_formats_enabled = g_extended_formats;
-@@ -588,15 +548,12 @@ void zfg_telemetry(float *generated, float *source_rate) {
+@@ -530,7 +499,9 @@ int zfg_prepare(uint32_t width, uint32_t height, VkFormat format) {
+     // ReallyZero's Resize accepts 64..16384 per side: refuse this frame only, before touching the
+     // engine's state, so a supported size later still generates.
+     if (width < 64 || height < 64 || width > 16384 || height > 16384) return 0;
+-    if (g_DeviceWaitIdle) g_DeviceWaitIdle(g_device);
++    // A failed wait does not retire the previous batch. Keep history
++    // and the engine intact until the renderer can prove completion.
++    if (!g_DeviceWaitIdle || g_DeviceWaitIdle(g_device) != VK_SUCCESS) return 0;
+     destroy_history();
+     zerofg::Status resized = g_interpolator->Resize(width, height, format, format);
+     if (resized != zerofg::Status::kSuccess && g_create_info.backend == zerofg::Backend::kAuto) {
+@@ -588,15 +559,12 @@ void zfg_telemetry(float *generated, float *source_rate) {
  void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
                   uint32_t width, uint32_t height, VkFormat format,
                   uint64_t sequence, uint32_t generations) {
@@ -1396,7 +1425,7 @@ index e4d67cc68..531b39772 100644
          copy_current_to_history(cmd, source, width, height, sequence);
          return;
      }
-@@ -605,13 +562,13 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+@@ -605,13 +573,13 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
      g_current_view = source_view;
      g_current_sequence = sequence;
      g_pair_pending = true;
@@ -1413,7 +1442,7 @@ index e4d67cc68..531b39772 100644
      const float phase = pair_phase(index, count);
      zerofg::Image previous{};
      previous.image = g_history; previous.view = g_history_view;
-@@ -631,47 +588,60 @@ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
+@@ -631,47 +599,60 @@ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
      result.width = width; result.height = height;
      result.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                     VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;

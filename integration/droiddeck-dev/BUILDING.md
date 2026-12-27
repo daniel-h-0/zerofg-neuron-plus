@@ -45,6 +45,8 @@ Export these variables as absolute paths.
 
 Install Bash, Git with `--no-lazy-fetch`, GNU tar, Python 3.10+, a C++17 compiler, PowerShell 7, CMake and JDK 17. Signed builds need Gradle 8.10.2 and DroidDeck's dependencies in the local Gradle cache. If the Qualcomm tools need compatibility libraries, set `HEXAGON_HOST_LIBS` and `QNN_HOST_LIBS` to the corresponding directories. Keep them off the global library path.
 
+The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and its Lab companion. If you isolate the signing Gradle home, make the populated dependency cache available to both offline builds with `GRADLE_RO_DEP_CACHE` pointing to the directory containing `modules-2`. The signing home keeps its own writable cache.
+
 **Native checks.** Build both DSP targets, the Android owners, layer, compositor and diagnostics without signing keys.
 
 ```sh

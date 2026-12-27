@@ -78,6 +78,22 @@ DroidDeck overlays delay each generation image’s transition to GENERAL
 in the CPU layout tracker until a successful submission. The target can
 then be reused safely even if only one slot of a larger ring was in use.
 
+### Optional Vulkan pipeline cache
+
+The local `VulkanContext` adds a trailing, nullable `pipeline_cache` callback.
+Rebuild the library and its clients together. It defaults to null, and
+ordinary builds and the Android probe keep their original path. Private
+DroidDeck and replay builds may resolve a hidden weak provider on the
+renderer thread. A standalone replay without that provider still works.
+
+The renderer owns cache selection, the private file, synchronization and
+teardown. Each ReallyZero compute pipeline creation asks for a cache on
+that same logical device. The renderer may decline by returning null.
+Keep the callback valid for the entire context lifetime. Keep a returned
+handle valid and externally synchronized through the creation call.
+The engine neither stores nor frees it. Enabling a cache does not affect
+which engine, backend or driver the user selected.
+
 The native receipts use `zerofg` for the ABI revision and `directRgba8` for
 the newer source revision. They also identify the patch and final DenseFlow
 source. The exporter and probe builder verify the source files, CMake recipe
@@ -311,6 +327,11 @@ and a cropped 10-bit source. With no readback or helper barriers between
 phases, the validation layer can see hazards in shared scratch storage.
 A barrier counter requires the next pair to keep the shared pyramid bank
 and second flow field, even on drivers that preserve discarded contents.
+The cases alternate an owned pipeline cache with a null handle on each
+creation. They check the device, the exact handle passed to Vulkan and
+the owner's ability to query and free the cache after engine teardown.
+On GCC and Clang the adapter probe also checks the private provider with
+a null answer. The optional Grid15 probe links without a provider.
 
 The same four-image test then abandons a complete first pair and part
 of a later pair, requiring byte-identical results. Three live descriptor
@@ -318,7 +339,12 @@ sets and two discarded phases fill all five slots. Reusing a live set
 invalidates the earlier command buffer under validation. The 1080p
 adapter probe separately exercises real history copies with a fence,
 failed phases, repeated discard, startup and warm HUD fills, and direct
-versus transfer output. Run `tests/native/droiddeck_routes.sh` from the
+versus transfer output. It commits on successful submission and waits
+for that group's fence before reusing the slots. It also injects a failed
+device-idle wait before a resize. That resize must leave the previous
+history usable. A completed resize from 1080p to 720p and back must
+restart with a real frame and initialize all eight HUD parameters before
+the next ×4 group. Run `tests/native/droiddeck_routes.sh` from the
 ZeroSR root on clean trees at `cc7a51d` and `8283f43` for the ring
 layout and Auto-to-Compat tests.
 
@@ -358,9 +384,11 @@ all the old RC7 recipes with these tools changes IDs in `cons`, `gain` and
 `srefit`, and constant ordering in `gain`.
 
 Run this from the probe folder with the same tools to validate all 68
-modules for Vulkan 1.3 and reproduce both changed pairs byte for byte.
-It also checks that each specialized RC7 jump shader stays free of loops
-and phi instructions. Repeat the hardware check for changes to the pair.
+modules for Vulkan 1.3 and reproduce the eight modified modules byte for
+byte. These cover the camera and cut checks, the two RC7 stages and both
+ReallyZero final formats with and without phase control. It also checks
+that each specialized RC7 jump shader stays free of loops and phi
+instructions. Repeat the hardware check after changing the pair.
 
 ```sh
 python3 check_gpu_shaders.py "$FG"

@@ -247,7 +247,7 @@ def assemble(root, dest):
         review["source/compositor/" + name] = file_data(c / name)
     review.update(neuron_patches())
     for name in ("metrics.py", "midpoints.py", "fixture.py", "video_input.py", "turnip_metrics.py", "pair_delivery.py",
-                 "check_cells.py", "pair_input.py", "presentation.py", "presentation.sh",
+                 "check_cells.py", "pair_input.py", "pair_telemetry.py", "test_pair_telemetry.py", "presentation.py", "presentation.sh",
                  "gameplay.py", "order_linear.py", "order_integrated.py", "order_integrated.patch",
                  "test_order_linear.py", "test_order_integrated.py", "test_pair_delivery.py"):
         review["suite/" + name] = file_data(HERE / name)

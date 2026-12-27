@@ -218,3 +218,43 @@ repeated three times. Each ×3 and ×4 change uses two fixtures.
 The cost of generating frames that previously copied an endpoint is
 substantial. These offscreen samples do not measure scanout or sustained
 game cadence.
+
+## Cost of the final pass
+
+The motion guide keeps the original filtered center. The HUD check and
+in-place blend share two separate unfiltered endpoint texels. Intermediate
+phases also reuse both motion vectors. Both output formats use three
+component gathers at the center of the two-by-two footprint to limit the
+sharpening filter. The sampler clamps at each edge. The range reduction is
+independent of gather component order. The five filtered taps and
+Catmull-Rom weights stay the same.
+
+An earlier trial shared the unfiltered texels with the guide as well.
+All 1,786 recorded software Vulkan targets and the 720p handset fixtures
+matched the control. A cropped 10-bit fixture changed one pixel. At
+1080p on hardware the two endpoint pairs matched exactly, but six
+generated images per driver changed. Of 12,441,600 generated pixels,
+460 changed by more than one level on Qualcomm and 490 on Turnip.
+Maximum channel changes reached 38 and 33. That version was rejected.
+
+The corrected shaders matched all 1,786 recorded RGB hashes across
+20 clips and the 32 software Vulkan output files, including packed crop.
+The following Thor comparison used matching RGSS4 sources at 1280×720,
+upscaled to 1920×1080 with direct RGBA8 Auto generation. All 16 sampled
+outputs and their real endpoints matched exactly across the control,
+gather-only and corrected variants. Each run measured 96 source groups.
+Times are median GPU milliseconds. The control already had the camera,
+cut and RC7 changes. Every run used the same upscaler with the private
+pipeline cache off.
+
+| Driver | Factor | FG control | FG gathers | FG corrected | Upscale + FG control | Upscale + FG corrected |
+|---|---:|---:|---:|---:|---:|---:|
+| Qualcomm | ×2 | 3.903 | 3.843 | 3.692 | 12.388 | 12.159 |
+| Qualcomm | ×4 | 10.126 | 9.918 | 9.455 | 18.581 | 17.925 |
+| Turnip | ×2 | 3.198 | 3.179 | 3.096 | 6.812 | 6.713 |
+| Turnip | ×4 | 8.165 | 8.133 | 7.745 | 11.772 | 11.352 |
+
+A group generates one phase at ×2 and three at ×4. GPU times exclude
+source upload, readback and presentation. The packed path has separate
+correctness checks. The direct measurement does not establish a speedup
+there. These short offscreen runs cannot establish game cadence.

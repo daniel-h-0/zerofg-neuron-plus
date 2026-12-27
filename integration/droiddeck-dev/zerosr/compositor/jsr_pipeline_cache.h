@@ -20,6 +20,7 @@ struct jsr_pipeline_blob {
 };
 struct jsr_pipeline_store {
     VkPipelineCache cache;
+    VkDevice owner;
     PFN_vkGetPipelineCacheData fetch;
     PFN_vkDestroyPipelineCache destroy;
     uint8_t uuid[VK_UUID_SIZE];
@@ -102,9 +103,10 @@ static void jsr_pipeline_save(struct jsr_pipeline_store *s, int dir, void *data,
 }
 static VkPipelineCache jsr_pipeline_begin(struct jsr_pipeline_store *s, const char *root, VkDevice dev,
                                          PFN_vkGetDeviceProcAddr get, const VkPhysicalDeviceProperties *p) {
-    if (s->tried) return s->cache;
+    if (s->tried) return dev && dev == s->owner ? s->cache : VK_NULL_HANDLE;
     s->tried = 1;
     if (!get || !p || !dev) return VK_NULL_HANDLE;
+    s->owner = dev;
     PFN_vkCreatePipelineCache create = (PFN_vkCreatePipelineCache)get(dev, "vkCreatePipelineCache");
     s->fetch = (PFN_vkGetPipelineCacheData)get(dev, "vkGetPipelineCacheData");
     s->destroy = (PFN_vkDestroyPipelineCache)get(dev, "vkDestroyPipelineCache");
@@ -125,6 +127,7 @@ static VkPipelineCache jsr_pipeline_begin(struct jsr_pipeline_store *s, const ch
 }
 static void jsr_pipeline_end(struct jsr_pipeline_store *s, const char *root, VkDevice dev, int save) {
     if (s->cache) {
+        if (s->owner != dev) return;
         size_t n = 0;
         if (save && s->fetch(dev, s->cache, &n, NULL) == VK_SUCCESS &&
             n >= sizeof(VkPipelineCacheHeaderVersionOne) && n <= JSR_PIPELINE_MAX) {

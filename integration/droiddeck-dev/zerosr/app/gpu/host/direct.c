@@ -10,9 +10,22 @@ static PFN_vkCmdBlitImage blit;
 static PFN_vkCmdCopyImage copy_image;
 static unsigned copies;
 static PFN_vkCreateBuffer create_buffer;
+static PFN_vkDeviceWaitIdle wait_idle;
+static unsigned fail_wait, waits;
 static PFN_vkCmdFillBuffer fill_buffer;
 static VkDeviceSize storage_bytes;
 static unsigned hide_storage, blits, fills, parameters;
+
+#ifdef ZERO_PROBE_CACHE
+/* Exercise the weak adapter import and the cache-disabled path. The
+ * engine fixture separately alternates a real cache and a null handle. */
+static unsigned requests;
+VkPipelineCache vkp_effects_pipeline_cache(VkDevice device) {
+    NEED(device && device==g_dev,FG_ENGINE);
+    ++requests;
+    return VK_NULL_HANDLE;
+}
+#endif
 
 /* Measure the requests, independent of the driver's allocation granularity.
  * These callbacks see only ReallyZero, never Grid or the test staging buffers. */
@@ -49,8 +62,17 @@ static void VKAPI_CALL test_copy(VkCommandBuffer cb,VkImage src,VkImageLayout sr
     copy_image(cb,src,src_layout,dst,dst_layout,count,regions);
 }
 
+static VkResult VKAPI_CALL test_idle(VkDevice device) {
+    ++waits;
+    return fail_wait ? VK_ERROR_OUT_OF_HOST_MEMORY : wait_idle(device);
+}
+
 static PFN_vkVoidFunction VKAPI_CALL test_device(VkDevice dev,const char *name) {
     PFN_vkVoidFunction fn=g_vk.GetDeviceProcAddr(dev,name);
+    if (fn && !strcmp(name,"vkDeviceWaitIdle")) {
+        wait_idle=(PFN_vkDeviceWaitIdle)fn;
+        return (PFN_vkVoidFunction)test_idle;
+    }
     if (fn && !strcmp(name,"vkCreateBuffer")) {
         create_buffer=(PFN_vkCreateBuffer)fn;
         return (PFN_vkVoidFunction)test_create_buffer;
@@ -115,12 +137,14 @@ static void groups(void) {
     zfg_configure(4,120);
     const float phases[]={.25f,.5f,.75f};
     zfg_set_phases(phases,3);
-    /* Sequence 6 is first recorded and discarded, then recorded again. */
-    const struct { unsigned seq, reject, discard; } runs[]={
-        {4,0,0}, {5,1,0}, {6,2,1}, {6,2,0}, {7,3,0}
+    /* Sequence 6 is recorded twice. After 7 a failed resize must
+     * preserve history. A real resize after 8 must instead clear it. */
+    const struct { unsigned seq, reject, discard, cold; } runs[]={
+        {4,0,0,0}, {5,1,0,0}, {6,2,1,0}, {6,2,0,0}, {7,3,0,0},
+        {8,3,0,0}, {9,3,0,1}, {10,3,0,0}
     };
     for (unsigned n=0;n<sizeof(runs)/sizeof(*runs);++n) {
-        copies=0;
+        copies=parameters=0;
         checked(g_vk.ResetCommandBuffer(cmd,0));
         VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
             .flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
@@ -134,7 +158,9 @@ static void groups(void) {
             zfg_generate(cmd,i,3,ring[i].img,ring[i].view,OUT_W-(i==runs[n].reject),OUT_H);
         }
         NEED(copies==1,FG_ENGINE);  /* history only, no spare copies of the real frame */
-        NEED(zfg_group_complete(3)==(runs[n].reject==3),FG_CONTENT);
+        NEED(zfg_group_complete(3)==(runs[n].reject==3 && !runs[n].cold),FG_CONTENT);
+        if (runs[n].cold) NEED(!parameters,FG_ENGINE);
+        if (runs[n].seq==10) NEED(parameters==8,FG_ENGINE);
         checked(g_vk.EndCommandBuffer(cmd));
         if (runs[n].discard) {
             zfg_discard_history_update();
@@ -142,8 +168,23 @@ static void groups(void) {
             checked(g_vk.ResetFences(g_dev,1,&fence));
             VkSubmitInfo si={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&cmd};
             checked(g_vk.QueueSubmit(queue,1,&si,fence));
-            checked(g_vk.WaitForFences(g_dev,1,&fence,VK_TRUE,3000000000ull));
             zfg_commit_history_update();
+            const unsigned before=waits;
+            if (runs[n].seq==7) {
+                /* The renderer has submitted the group and has not waited
+                 * for its fence yet. A failed idle wait cannot retire it. */
+                fail_wait=1;
+                NEED(!zfg_prepare(WIDTH,HEIGHT,FX_FORMAT),FG_ENGINE);
+                NEED(!zfg_prepare(63,HEIGHT,FX_FORMAT),FG_ENGINE);
+                NEED(zfg_prepare(OUT_W,OUT_H,FX_FORMAT),FG_ENGINE);
+                NEED(waits==before+1,FG_ENGINE);
+                fail_wait=0;
+            } else if (runs[n].seq==8) {
+                NEED(zfg_prepare(WIDTH,HEIGHT,FX_FORMAT),FG_ENGINE);
+                NEED(zfg_prepare(OUT_W,OUT_H,FX_FORMAT),FG_ENGINE);
+                NEED(waits==before+2,FG_ENGINE);
+            }
+            checked(g_vk.WaitForFences(g_dev,1,&fence,VK_TRUE,3000000000ull));
         }
         NEED(!zfg_group_complete(3),FG_ENGINE);
     }
@@ -199,6 +240,10 @@ int main(void) {
                 NEED(abs(prior[j]-generated.pixels[j])<=((j&3)==3?0:1),FG_CONTENT);
         }
         if (!hide_storage) groups();
+#ifdef ZERO_PROBE_CACHE
+        NEED(requests>=2,FG_ENGINE);
+        requests=0;
+#endif
     }
     free(reference);
     teardown();

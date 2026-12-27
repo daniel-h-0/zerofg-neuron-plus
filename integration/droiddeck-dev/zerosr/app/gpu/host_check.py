@@ -82,6 +82,45 @@ VKAPI_ATTR void VKAPI_CALL Properties2(VkPhysicalDevice gpu, VkPhysicalDevicePro
   auto fg = source ? nullptr : zerofg::Interpolator::Create(info);''')
 
 
+def cache_fixture(code, adapt):
+    """Alternate a live cache and null on successive ReallyZero creations.
+
+    The interception checks that the engine asks again for each call, uses
+    precisely that answer on the same device and leaves destruction to us.
+    """
+    code=adapt(code,'VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn', '''VkPipelineCache ownedCache;
+VkDevice owner;
+uint32_t requests, creates;
+VkPipelineCache Borrow(VkDevice device) {
+  REQUIRE(device == owner && requests == creates);
+  return (++requests & 1) ? ownedCache : VK_NULL_HANDLE;
+}
+VKAPI_ATTR VkResult VKAPI_CALL CreatePipelines(VkDevice device, VkPipelineCache cache,
+    uint32_t count, const VkComputePipelineCreateInfo* info, const VkAllocationCallbacks* allocator,
+    VkPipeline* pipelines) {
+  REQUIRE(device == owner && requests == creates + 1);
+  REQUIRE(cache == ((requests & 1) ? ownedCache : VK_NULL_HANDLE));
+  ++creates;
+  return vkCreateComputePipelines(device, cache, count, info, allocator, pipelines);
+}
+void ReleaseCache(VkDevice device) {
+  REQUIRE(device == owner && creates >= 2 && requests == creates);
+  size_t bytes = 0;
+  REQUIRE(vkGetPipelineCacheData(device, ownedCache, &bytes, nullptr) == VK_SUCCESS && bytes);
+  vkDestroyPipelineCache(device, ownedCache, nullptr);
+}
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn''')
+    code=adapt(code,'  if (!std::strcmp(name, "vkCmdDispatchIndirect"))', '''  if (!std::strcmp(name, "vkCreateComputePipelines")) return PFN_vkVoidFunction(CreatePipelines);
+  if (!std::strcmp(name, "vkCmdDispatchIndirect"))''')
+    code=adapt(code,'  info.capabilities.effective_api_version =', '''  owner = device;
+  VkPipelineCacheCreateInfo cacheInfo{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+  REQUIRE(vkCreatePipelineCache(device, &cacheInfo, nullptr, &ownedCache) == VK_SUCCESS);
+  REQUIRE(info.vulkan.pipeline_cache == nullptr);
+  info.vulkan.pipeline_cache = Borrow;
+  info.capabilities.effective_api_version =''')
+    return code.replace('vkDestroyDevice(device, nullptr);', 'ReleaseCache(device); vkDestroyDevice(device, nullptr);')
+
+
 def batch_fixture(code, adapt, *, layered=False):
     """Use the pinned fixture's device, pattern and teardown, with no barriers
     or readback inside the four-image batch. Every phase has its own output.
@@ -196,6 +235,7 @@ def check_engines(folder, repo):
                 code=adapt(code,'indirect == (grid ? 0u : (hud ? 9u : 4u))','indirect > (hud ? 9u : 4u)')
                 code=adapt(code,'picture_fills == (hud ? 3u : 1u)','picture_fills == (hud ? 8u : 6u)')
                 code=adapt(code,'REQUIRE(fills == 1);','REQUIRE(fills == 6);')
+            if mode=='Batch': code=cache_fixture(code,adapt)
             if mode.endswith('Batch'): code=batch_fixture(code,adapt,layered=engine=='RC7')
             src.write_text(code)
             binary=Path(tmp)/mode

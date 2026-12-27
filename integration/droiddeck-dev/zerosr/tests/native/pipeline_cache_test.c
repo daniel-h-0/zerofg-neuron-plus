@@ -56,6 +56,12 @@ static void session(int warm, int save) {
     for (int k = 0; k < 4; k++)
         assert(jsr_pipeline_begin(&store, ".", dev, lookup, &props) == (failed ? VK_NULL_HANDLE : handle));
     assert(made == n + !failed);
+    assert(!jsr_pipeline_begin(&store, ".", (VkDevice)8, lookup, &props));
+    assert(!jsr_pipeline_begin(&store, ".", VK_NULL_HANDLE, lookup, &props));
+    if (!failed) {
+        jsr_pipeline_end(&store, ".", (VkDevice)8, 1);
+        assert(store.cache == handle && store.owner == dev && freed == n);
+    }
     jsr_pipeline_end(&store, ".", dev, save);
     jsr_pipeline_end(&store, ".", dev, save);
     assert(!store.tried && made == freed);

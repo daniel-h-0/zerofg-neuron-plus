@@ -381,6 +381,7 @@ static void jsr_poll_conf(void) {
             jsr_focus_close();
             g_jsr_conf_present = 0;
             g_jsr_cfg.enable = 0;
+            g_jsr_cfg.pipeline_cache = 0;
             g_early_fold_logged = 0;
             g_jsr_conf_mtime = 0;
             g_jsr_conf_size = -1;
@@ -734,14 +735,24 @@ static char g_jsr_cache_root[] = ZERO_ROOT;
 static char g_jsr_cache_root[] = "cache";
 #endif
 static VkPipelineCache jsr_pipelines(void) {
-    if (!g_jsr_cfg.pipeline_cache || !g_vk.GetPhysicalDeviceProperties || !g_pd) return VK_NULL_HANDLE;
-    if (g_jsr_pipelines.tried) return g_jsr_pipelines.cache;
+    if (!g_jsr_cfg.pipeline_cache || !g_vk.GetPhysicalDeviceProperties || !g_pd || !g_dev) return VK_NULL_HANDLE;
+    if (g_jsr_pipelines.tried)
+        return g_jsr_pipelines.owner == g_dev ? g_jsr_pipelines.cache : VK_NULL_HANDLE;
     /* Strip the trailing slash so O_NOFOLLOW checks the directory itself. */
     size_t n = strlen(g_jsr_cache_root);
     if (n && g_jsr_cache_root[n-1] == '/') g_jsr_cache_root[n-1] = 0;
     VkPhysicalDeviceProperties p;
     g_vk.GetPhysicalDeviceProperties(g_pd, &p);
     return jsr_pipeline_begin(&g_jsr_pipelines, g_jsr_cache_root, g_dev, g_vk.GetDeviceProcAddr, &p);
+}
+/* Borrow for a single pipeline creation on the render thread. The FG
+ * engine can be prepared before the first effects pass. Never retain
+ * the handle in the engine or export it from the compositor library. */
+__attribute__((visibility("hidden")))
+VkPipelineCache vkp_effects_pipeline_cache(VkDevice device) {
+    if (!device || device != g_dev || !g_pd) return VK_NULL_HANDLE;
+    if (!g_jsr_last_poll_ns) jsr_poll_conf();
+    return jsr_pipelines();
 }
 #else
 #define jsr_pipelines() VK_NULL_HANDLE

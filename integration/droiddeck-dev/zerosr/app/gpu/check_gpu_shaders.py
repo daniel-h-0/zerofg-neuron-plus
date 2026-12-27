@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the exported GPU shader set and reproduce the paired changes."""
+"""Validate the exported GPU shader set and reproduce every changed module."""
 
 import argparse
 import json
@@ -40,6 +40,22 @@ def check_jump(module):
         print(f'RC7 jump side {side} passed')
 
 
+def recipes():
+    for name in ('df_cam', 'df_cut'):
+        yield name, name, ['ZFG_DF_CLIST_COUNT']
+    for name in ('rc7_seed', 'rc7_jump'):
+        yield name, name, ['ZFG_RC7_CORE']
+    # The shared source selects the direct and packed guide paths.
+    for phase in ('', '_phase'):
+        for target in ('', '_rgba8'):
+            defines = ['ZFG_DF_IMAGE_OUT']
+            if target:
+                defines.append('ZFG_DF_RGBA8')
+            if phase:
+                defines.append('ZFG_PHASE')
+            yield 'df_final' + phase + target, 'df_final', [*defines, 'ZFG_DF_CLIST_COUNT']
+
+
 def check(root):
     from export_zerofg import verify_tree
     pin = json.loads(Path(__file__).with_name('zerofg.json').read_text())
@@ -53,13 +69,13 @@ def check(root):
             module.write_bytes(binary(header.read_bytes()))
             validate(module)
         print(f'Validated {len(headers)} prebuilt Vulkan 1.3 modules')
-        for name in ('df_cam', 'df_cut', 'rc7_seed', 'rc7_jump'):
-            stage = name.split('_')[0]
-            source = root / 'shaders' / stage / (name + '.comp')
+        for name, stem, defines in recipes():
+            stage = stem.split('_')[0]
+            source = root / 'shaders' / stage / (stem + '.comp')
             header = folder / (name + '.h')
-            define = 'ZFG_RC7_CORE' if stage == 'rc7' else 'ZFG_DF_CLIST_COUNT'
             subprocess.run([sys.executable, root / 'tools/compile_vulkan13_shader.py',
-                            source, header, f'zerofg_{name}_spv', f'-D{define}=1'], check=True)
+                            source, header, f'zerofg_{name}_spv',
+                            *(f'-D{flag}=1' for flag in defines)], check=True)
             if header.read_bytes() != (root / 'shaders/prebuilt/rc3' / header.name).read_bytes():
                 raise ValueError(f'Rebuilt {name} differs from the reviewed header')
             print(f'Rebuilt {name} byte for byte')
