@@ -145,7 +145,8 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
     const int direct=!strncmp(profile,"sr",2), single_htp=!strncmp(profile,"srnpu",5);
     const int grid=!strncmp(profile,"lite",4) || !strncmp(profile,"srlite",6) || !strncmp(profile,"srfull",6);
     const int htp=single_htp || !strncmp(profile,"npu",3);
-    const int packed=htp && continuous;
+    const int knots=pair && !strncmp(profile,"npuknots",8);
+    const int packed=htp && continuous && !knots;
     const int extended=grid || packed;
     const int limited=!strncmp(profile,"srlimited",9);
     const int paced=pair || strstr(profile,"60")!=NULL, pipeline=!direct && (paced || strstr(profile,"queue"));
@@ -186,7 +187,8 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         .pNext=extended ? &features : NULL};
     jsr_poll_conf();
     if(pair){
-        REQUIRE(g_jsr_cfg.enable && !g_jsr_cfg.npu_knots && !g_jsr_cfg.npu_sync && g_jsr_cfg.tsr);
+        REQUIRE(g_jsr_cfg.enable && !!g_jsr_cfg.npu_knots==knots && !g_jsr_cfg.npu_sync && g_jsr_cfg.tsr);
+        REQUIRE(!knots || (htp && !g_jsr_cfg.same_source && !g_jsr_cfg.async_source));
         REQUIRE(g_jsr_cfg.temporal==jitter && g_jsr_cfg.grid_mode==(htp?JSR_GRID_NPU:JSR_GRID_ANY));
     }
     const int timeline=g_jsr_cfg.async_source;
@@ -322,9 +324,9 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
             REQUIRE(!!g_grid_first_pipe==extended && !!g_grid_ubo_buf==extended);
             REQUIRE(!!g_hd15_pipe==(grid && side==3) && !!g_hd20_pipe==(grid && side==4));
             REQUIRE(!!g_hd_cont_pipe==(grid && continuous) && !!g_hd_q8_pipe==packed);
-            REQUIRE(!!g_grid_fb[0]==grid && !!g_grid_fb[1]==grid && !!g_q8_img.img==packed);
-            REQUIRE(!packed || (g_q8_img.w==2*width && g_q8_img.h==height));
-            REQUIRE(!!g_fold_pipe==htp && g_res_img.w==(grid||htp ? ow : 1));
+            REQUIRE(!!g_grid_fb[0]==grid && !!g_grid_fb[1]==grid && !!g_q8_img.img==(packed||knots));
+            REQUIRE(!g_q8_img.img || (g_q8_img.w==(knots ? width : 2*width) && g_q8_img.h==height));
+            REQUIRE(!!g_fold_pipe==htp && g_res_img.w==((grid||htp)&&!knots ? ow : 1));
             REQUIRE(!limited || (g_grid_state < 0 && !g_grid_extended));
         }
         if(!direct){
@@ -339,7 +341,8 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         if(i>=warm || (sequence && sample_index(i-source_lag,sequence)>=0)){
             REQUIRE(locked==jitter);
             if(pair){
-                REQUIRE(!jitter || g_acc_prog.pipe[htp ? ACC_MAIN : ACC_MAIN_ANY]);
+                REQUIRE(!jitter || g_acc_prog.pipe[htp && !knots ? ACC_MAIN : ACC_MAIN_ANY]);
+                REQUIRE(!knots || (g_npu_paired && g_npu_knot_pct>=0 && !g_async.alive));
                 REQUIRE(htp || used);
             } else {
                 REQUIRE(!!g_jsr_pipe==jitter && !!g_mot_pipe==jitter && !!g_cam_pipe==jitter);
@@ -461,13 +464,13 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
                g_async.alive,(unsigned long long)g_async.issued,(unsigned long long)g_async.applied,
                (unsigned long long)g_async.missed);
     }
-    if(packed){
+    if(packed || knots){
         /* Include warmup. Distinguish slow responses from a worker that
          * never served the requested feature geometry. */
         pthread_mutex_lock(&g_npu_mu);
         const uint64_t completed=g_npu_frames_ok;
         pthread_mutex_unlock(&g_npu_mu);
-        printf("packed_completed=%llu\n",(unsigned long long)completed);
+        printf("%s_completed=%llu\n",knots?"knots":"packed",(unsigned long long)completed);
         REQUIRE(completed && completed>=applied && completed<=(uint64_t)warm+runs);
     }
     printf("early_fold requested=%d submitted=%d\n",g_jsr_cfg.early_fold,fold_submissions);

@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import subprocess
 import zipfile
 
@@ -227,7 +228,12 @@ def assemble(root, dest):
     review["droiddeck.patch"] = patch
     # Preserve both the documented exporter path and build_overlay's relative imports.
     gpu = TRIAL / "app/gpu"
+    layer = runpy.run_path(str(gpu / "export_zerofg.py"))
+    recipe = layer["layer_recipe"]()
+    manifest = checked(file_data(gpu / "layer-repair.json"), layer["REPAIR_SHA256"], "layer-repair.json")
+    overlay = "zerofg-layer-repair.patch"
     export = {"export_zerofg.py": file_data(gpu / "export_zerofg.py"),
+              "layer-repair.json": manifest, overlay: checked(file_data(gpu / overlay), recipe["patch"], overlay),
               "ndk_host.ps1": file_data(gpu / "ndk_host.ps1"), "zerofg.json": engine,
               FG_PATCH: checked(file_data(gpu / FG_PATCH), receipt["zeroFgPatch"], FG_PATCH)}
     for prefix in ("app/gpu/", "source/app/gpu/"):
@@ -272,6 +278,7 @@ def assemble(root, dest):
     # measurements and their evidence still find each other.
     shared = {**{"measurements/" + name: data for name, data in reports.items()},
               "build.json": meta, "app/gpu/zerofg.json": engine,
+              "app/gpu/layer-repair.json": manifest,
               "profiles.json": (json.dumps(PROFILES, indent=2) + "\n").encode(),
               "turnip-build-match.json": (json.dumps(comparison, indent=2, sort_keys=True) + "\n").encode()}
     for name in ("suite/presentation.patch", *git(TRIAL, "ls-files", "-z", "--", "*.md").decode("utf-8").split("\0")):

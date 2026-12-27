@@ -9,9 +9,11 @@ RGSS = ((-.125, -.375), (.375, -.125), (-.375, .125), (.125, .375))
 TIMING = ("gpu", "normal", "early", "current", "parallel")
 
 
-def stage(src, dest, *, size, height, multiplier, schedule, jitter):
+def stage(src, dest, *, size, height, multiplier, schedule, jitter, knots=False):
     if height not in (720, 1080) or multiplier not in (2, 3, 4) or schedule not in TIMING:
         raise ValueError("unsupported output, multiplier or timing")
+    if knots and schedule not in ("normal", "early"):
+        raise ValueError("NPU knots require the Normal or Early schedule")
     width = height*16//9
     if not re.fullmatch(r"[1-9]\d{1,3}x[1-9]\d{1,3}", size):
         raise ValueError("expected WxH")
@@ -38,6 +40,8 @@ def stage(src, dest, *, size, height, multiplier, schedule, jitter):
                     autoskip_file="skip.state", npu_sync=0, auto_skip_taa=1, temporal=int(jitter),
                     temporal_detail=0, early_fold=int(schedule in TIMING[2:]),
                     same_source=int(schedule in TIMING[3:]), async_source=int(schedule == "parallel"))
+    if knots:
+        settings["npu_knots"] = 1
     if dest.exists() or dest.is_symlink():
         raise FileExistsError(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -57,7 +61,8 @@ def stage(src, dest, *, size, height, multiplier, schedule, jitter):
         sums = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in sorted(root.iterdir())]
         (root / "INPUT.sha256").write_text("".join(sums))
         root.rename(dest)
-    return n, grid+("j" if jitter else ""), size, f"pair={height}x{multiplier}"
+    profile = ("npuknots" if knots else grid) + ("j" if jitter else "")
+    return n, profile, size, f"pair={height}x{multiplier}"
 
 
 if __name__ == "__main__":
@@ -69,5 +74,6 @@ if __name__ == "__main__":
     ap.add_argument("--multiplier", required=True, type=int, choices=(2, 3, 4))
     ap.add_argument("--schedule", required=True, choices=TIMING)
     ap.add_argument("--jitter", action="store_true")
+    ap.add_argument("--knots", action="store_true", help="continuous NPU correction with Normal or Early")
     n, profile, size, spec = stage(**vars(ap.parse_args()))
     print(f"./turnip_replay {n} 240 {profile} {size} {spec}")

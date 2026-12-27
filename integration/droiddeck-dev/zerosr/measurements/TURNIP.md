@@ -6,7 +6,16 @@ The private harness now measures 60→120, 40→120 and 30→120 at 1280×720
 or 1920×1080. It records all requested substeps. Neuron+ stays on the
 NPU throughout. Select GPU continuous SR with `gpu` or NPU SR with
 `normal`, `early`, `current` or `parallel`. The latter use the app's
-fixed or continuous Grid contract. Side 7 is the unpaired NPU model.
+fixed or continuous Grid contract by default. For a separate experiment,
+add `--knots` with Normal or Early. This stages side 7 and prints the
+`npuknots` or `npuknotsj` profile. The worker supplies an RGBA texel
+per input pixel, including at the fixed ratios. The harness checks the
+allocated dimensions, the absence of a same-source timeline, use of
+the continuous resolve for jitter and a matching completion count.
+It checks the source of every correction separately. Treat a missing
+reply as a miss even when the picture arrived at the expected time.
+Use the same SR worker as the app and keep the client and frame
+generator in their original processes.
 The new command is separate from the old 60j timing fixture below.
 
 Use the existing [private launch precautions](PAIR.md). Build with

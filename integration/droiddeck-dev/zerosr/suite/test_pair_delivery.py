@@ -40,6 +40,25 @@ def log(schedule="normal", count=4):
 
 
 class PairDelivery(unittest.TestCase):
+    def test_knot_confirmation_and_delay(self):
+        for schedule in ("normal", "early", "current", "parallel"):
+            original = log(schedule)
+            trace = "knots_completed=36\n" + original.replace("profile=npuj", "profile=npuknotsj")
+            if schedule in ("normal", "early"):
+                metrics = check(trace)
+                self.assertEqual((metrics["profile"], metrics["lag"]), ("npuknots", 1))
+                arbitrary = trace.replace("input=1280x720", "input=1440x810").replace(
+                    "temporal_detail=0", "temporal_detail=0 continuous=1")
+                self.assertEqual(check(arbitrary)["corrected"], 2)
+            else:
+                with self.assertRaisesRegex(ValueError, "delayed correction"):
+                    check(trace)
+            for bad in (trace.replace("knots_completed", "packed_completed"),
+                        trace.replace("completed=36", "completed=35"),
+                        "knots_completed=36\n" + original):
+                with self.assertRaises(ValueError):
+                    check(bad)
+
     def test_sustained_run_and_budget(self):
         sample = log("gpu", count=6000)
         result = check(sample)
@@ -64,6 +83,14 @@ class PairDelivery(unittest.TestCase):
                     stage(src, dest, jitter=True, **kwargs)
                 self.assertFalse(dest.exists())
             labels.write_text(expected)
+            for schedule in ("current", "parallel", "gpu"):
+                with self.assertRaisesRegex(ValueError, "Normal or Early"):
+                    stage(src, dest, jitter=True, knots=True, **dict(kwargs, schedule=schedule))
+                self.assertFalse(dest.exists())
+            knots = src / "knots"
+            self.assertEqual(stage(src, knots, jitter=True, knots=True, **dict(kwargs, schedule="early")),
+                             (16, "npuknotsj", "64x64", "pair=720x4"))
+            self.assertIn("npu_knots=1", (knots / "compositor.conf").read_text())
             with self.assertRaises(ValueError):
                 stage(src, dest, jitter=False, **kwargs)
             self.assertEqual(stage(src, dest, jitter=True, **kwargs), (16, "npuj", "64x64", "pair=720x4"))

@@ -36,7 +36,7 @@ def check(text):
     require("FAIL:" not in text, "failed replay")
     driver, = one("driver=", r"driver=18 name=turnip Mesa driver info=(.+) gpu=Turnip .+")
     grid, jitter, frames, fixture = one(
-        "profile=", r"profile=(any|npu)(j?) frames=(\d+) paced=1 depth=2 phase_fixture=([01])")
+        "profile=", r"profile=(any|npu|npuknots)(j?) frames=(\d+) paced=1 depth=2 phase_fixture=([01])")
     frames = int(frames)
     jitter = int(bool(jitter))
     require(jitter == int(fixture) and 16 <= frames <= 128 and not (jitter and frames % 4),
@@ -53,7 +53,9 @@ def check(text):
         "paced_pair=", r"paced_pair=([234]) warm=32 cold_ms=([\d.]+) early=([01]) same=([01]) parallel=([01])")
     mult, early, same, parallel = map(int, (mult, early, same, parallel))
     require(count * mult <= 18000, "paired run exceeds 150 seconds")
-    htp = grid == "npu"
+    htp = grid != "any"
+    knots = grid == "npuknots"
+    require(not (knots and same), "knots require delayed correction")
     require(float(cold) > 0 and parallel <= same <= early <= int(htp), "schedule")
     period, lag = 1000*mult/120, int(htp and not same)
     hits, skips = map(int, one("grid=", r"grid=(\d+) drains=0 skips_including_warmup=(\d+)"))
@@ -91,7 +93,11 @@ def check(text):
                                start=start, end=end, display=display)
     records = list(service.values())
     replies = sum(x["us"] >= 0 for x in records)
-    if extended and htp:
+    if knots:
+        require(int(one("knots_completed", r"knots_completed=(\d+)")[0]) == replies, "knot count")
+    else:
+        require(not any(s.startswith("knots_completed") for s in lines), "unexpected knot count")
+    if extended and htp and not knots:
         require(int(one("packed_completed", r"packed_completed=(\d+)")[0]) == replies, "packed count")
     else:
         require(not any(s.startswith("packed_completed") for s in lines), "unexpected packed count")
@@ -131,7 +137,7 @@ def check(text):
             "retained source differs from final measured pair")
     warm = records[32:]
     return dict(driver=driver, input=f"{iw}x{ih}", height=oh, multiplier=mult, cadence=120//mult,
-                retained=sample, retained_grid=detail, retained_phases=phases,
+                retained=sample, retained_grid=detail, retained_phases=phases, profile=grid,
                 jitter=jitter, schedule=("gpu" if not htp else ("normal", "early", "current", "parallel")[
                     early+same+parallel]), sources=count, lag=lag, cold_ms=float(cold),
                 warmup_max_ms=max(round(r["end"]-r["start"], 5) for r in records[:32]),

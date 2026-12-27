@@ -262,3 +262,76 @@ A group generates one phase at ×2 and three at ×4. GPU times exclude
 source upload, readback and presentation. The packed path has separate
 correctness checks. The direct measurement does not establish a speedup
 there. These short offscreen runs cannot establish game cadence.
+
+## Sustained cost with GPU ZeroSR
+
+The Thor's Adreno 740 replayed a 24-picture loop under two conditions,
+centered samples and labelled RGSS4 jitter. Each cell below gives **centered /
+jittered** results in that order. The GPU total covers Grid Any SR and
+ReallyZero Auto direct RGBA8, including preparation and all generated
+phases. FG isolates the generation portion of that time. Both exclude
+upload. Fence p99 measures from the scheduled arrival of the second
+real frame B to the host's observation of the entire group's completion.
+It includes upload, CPU recording and wake-up delay. All times are ms.
+
+An input of 848×480 went to 720p and 1280×720 to 1080p. Each run began
+with 32 warm-up groups and measured 121 seconds at 120/m source Hz.
+Factor m was ×2, ×3 or ×4, giving 7,260, 4,840 or 3,630 measured
+groups per run. Each group had one new source and m−1 generated phases.
+The harness observed the planner, then explicitly requested all phases.
+No measured group received a shorter recommendation.
+
+The last two columns count fences later than **B + 1** and **B + m**
+ticks of the nominal 120 Hz timeline. The first tests the first phase
+after one source period of buffering. The second allows a full source
+period after B arrives. Neither driver exposed a usable clock calibration
+for individual phases. A phase may have finished earlier than the group
+fence. These are offscreen observations without game or display work.
+
+| Output | Driver | GPU p50 | FG p50 | Fence p99 | Late at 1 tick | Late at m ticks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 720p ×2 | Qualcomm | 4.74 / 6.29 | 2.31 / 2.32 | 7.23 / 10.53 | 10 / 4323 | 0 / 0 |
+| 720p ×2 | Turnip | 2.70 / 3.61 | 1.84 / 1.83 | 4.62 / 6.36 | 0 / 0 | 0 / 0 |
+| 720p ×3 | Qualcomm | 5.96 / 7.46 | 3.53 / 3.52 | 10.36 / 13.13 | 227 / 4840 | 0 / 0 |
+| 720p ×3 | Turnip | 3.66 / 4.55 | 2.80 / 2.77 | 6.69 / 8.46 | 0 / 54 | 0 / 0 |
+| 720p ×4 | Qualcomm | 7.29 / 8.78 | 4.85 / 4.83 | 13.25 / 16.30 | 3252 / 3630 | 0 / 0 |
+| 720p ×4 | Turnip | 4.77 / 5.65 | 3.90 / 3.87 | 8.80 / 10.47 | 151 / 175 | 0 / 0 |
+| 1080p ×2 | Qualcomm | 9.22 / 12.30 | 3.76 / 3.71 | 13.48 / 17.70 | 7260 / 7260 | 0 / 312 |
+| 1080p ×2 | Turnip | 5.05 / 6.82 | 3.15 / 3.10 | 8.23 / 10.26 | 54 / 511 | 0 / 0 |
+| 1080p ×3 | Qualcomm | 12.07 / 15.08 | 6.60 / 6.50 | 20.61 / 24.76 | 4840 / 4840 | 0 / 24 |
+| 1080p ×3 | Turnip | 7.29 / 9.02 | 5.39 / 5.30 | 13.11 / 15.34 | 2260 / 4840 | 0 / 0 |
+| 1080p ×4 | Qualcomm | 15.05 / 18.04 | 9.58 / 9.46 | 27.58 / 31.57 | 3630 / 3630 | 0 / 0 |
+| 1080p ×4 | Turnip | 9.76 / 11.47 | 7.86 / 7.75 | 17.97 / 20.64 | 3630 / 3630 | 0 / 0 |
+
+The table uses the Qualcomm and Turnip 1.9.0 launches with the private
+pipeline cache disabled. On matching group positions, the median added
+upscaling cost of jitter assistance ranged from 1.51 to 1.54 ms at
+720p on Qualcomm and 0.91 to 0.92 ms on Turnip. At 1080p the ranges
+were 3.121 to 3.125 ms and 1.818 to 1.822 ms respectively. The small
+differences between factors and cache settings have one run per setting.
+
+Separate Turnip runs reused a cache populated by a short prime on each
+route. Including those runs, each input mode produced 166,980 generated
+pictures from 94,380 groups. At one tick the centered runs had 31,089
+late fences and the jittered runs had 47,037. At m ticks only jittered
+1080p Qualcomm had misses. Of its 336 misses, 326 fell on the artificial
+join between pictures 23 and 0. No two such misses were consecutive.
+At 1080p ×3 and ×4 even Turnip missed every one-tick deadline with
+jitter enabled. A low average cost alone cannot establish delivery.
+
+The largest whole-device mean USB input was 5.26 W on jittered 1080p ×2
+Qualcomm. Samples showed 615 MHz GPU frequency, 80% battery charge and
+zero battery current. The hottest observed GPU zone reached 56.3 °C.
+USB readings include the screen, observer and system. The two modes
+were run at different times, with up to 2.15 W change in mean input
+between the first and last complete 15-second windows of one centered
+run. These values cannot isolate the incremental power of jitter or FG.
+
+These measurements use the ordinary solver after the filtered guide
+fix, before the two jitter verification optimizations. In a separate
+1080p ×2 test of 2,160 jittered groups per driver, the 32-bit window
+mask lowered median Qualcomm SR recording at three predicted CPU peaks
+from 4.11 to 1.18 ms. Qualcomm group misses changed from 94 to 91,
+including the same 90 loop joins. Turnip stayed at zero. The shorter
+repeat checks the CPU change only. The optional layer measurements in
+[LAYER_REPAIR.md](LAYER_REPAIR.md) use an independent harness.

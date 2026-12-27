@@ -53,7 +53,8 @@ int main(int argc,char**argv){
         if(spec.rfind("pair=720x",0)==0) output_height=720;
         else if(spec.rfind("pair=1080x",0)!=0) return 2;
         if(!decimal(argv[5]+spec.find('x')+1,pair) || pair<2 || pair>4) return 2;
-        if(profile!="any" && profile!="anyj" && profile!="npu" && profile!="npuj") return 2;
+        if(profile!="any" && profile!="anyj" && profile!="npu" && profile!="npuj" &&
+           profile!="npuknots" && profile!="npuknotsj") return 2;
         if(frames<16 || (profile.back()=='j' && frames%4)) return 2;
 #else
         return 2;
