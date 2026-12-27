@@ -24,12 +24,16 @@ class EngineTest(unittest.TestCase):
                     prepare_engine.prepare(root, motion=motion, foreground=True, standalone=variant == "standalone")
                     prepare_engine.verify_effective(root, manifest, variant, foreground=True)
                     self.assertIn("adaptive/check_evidence", (root / "check.sh").read_text())
+                    self.assertIn("adaptive/check_stencil", (root / "check.sh").read_text())
                     with self.assertRaisesRegex(ValueError, "effective worker mismatch"):
                         prepare_engine.verify_effective(root, manifest, variant)
-                    fixture = root / "bench/resident/adaptive/check_evidence.cpp"
-                    fixture.write_bytes(fixture.read_bytes() + b"\n")
-                    with self.assertRaisesRegex(ValueError, "effective worker mismatch: .*check_evidence"):
-                        prepare_engine.verify_effective(root, manifest, variant, foreground=True)
+                    for name in ("check_evidence.cpp", "check_stencil.cpp", "bands.h"):
+                        fixture = root / "bench/resident/adaptive" / name
+                        contents = fixture.read_bytes()
+                        fixture.write_bytes(contents + b"\n")
+                        with self.assertRaisesRegex(ValueError, "effective worker mismatch: .*" + name):
+                            prepare_engine.verify_effective(root, manifest, variant, foreground=True)
+                        fixture.write_bytes(contents)
 
     def test_foreground_trial_requires_all_pins(self):
         manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())

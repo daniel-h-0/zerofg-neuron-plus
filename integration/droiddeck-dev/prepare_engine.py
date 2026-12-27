@@ -18,7 +18,8 @@ def verify_effective(root, manifest, variant, *, foreground=False):
         changes = manifest["foreground_trial"]
         affected = {"project.h", "pipeline.h", "foreground.h", "sheets.h", "check_foreground.cpp",
                     "check_lattice.cpp", "check_lattice.h", "check_evidence.cpp",
-                    "stagger.h", "check_mesh.cpp", "check_packed.cpp"}
+                    "stagger.h", "check_mesh.cpp", "check_packed.cpp", "bands.h",
+                    "check_stencil.cpp"}
         if set(changes) != {"bench/resident/adaptive/" + name for name in affected}:
             raise ValueError("incomplete foreground trial inventory")
         expected.update(changes)
@@ -94,7 +95,8 @@ def prepare(output, *, motion=False, foreground=False, standalone=False):
             text = check.read_text()
             if text.count(marker) != 1:
                 raise ValueError("missing trial check anchor")
-            check.write_text(text.replace(marker, marker + '\n    run "$height" adaptive/check_evidence'))
+            tests = "".join(f'\n    run "$height" adaptive/check_{name}' for name in ("evidence", "stencil"))
+            check.write_text(text.replace(marker, marker + tests))
         if not standalone:
             tool = stage / "integration/droiddeck-dev/build_workers.sh"
             tool.parent.mkdir()

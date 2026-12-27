@@ -34,9 +34,12 @@ build time. It checks individual foreground motions against visible endpoint
 colours, preserves supported stationary features and limits repaint on a
 moving background. Where the background changes, a second local motion check
 can withhold an uncertain foreground overwrite or fall back to the visible
-surface. The trial retains each target's existing dispatch mode. This
-remains experimental. A rare bad match can persist, and expensive 1080p
-fourfold sequences can use nearly a whole source interval on the worker.
+surface. A separate two-way check handles moving opaque slats in front of
+a moving scene. The scan runs in strips, keeps HUD masks authoritative
+and falls back when a dispatch fails. The trial retains each target's
+existing dispatch mode. This remains experimental. A rare bad match
+can persist, and complex 1080p fourfold sequences can exceed a 33 ms
+source interval on the worker.
 Keep a standard build for comparison.
 
 ```sh
@@ -48,10 +51,11 @@ python3 -B "$dev/prepare_motion.py" --foreground-trial ../fg-motion "$SR"
 
 The standalone recipe reads committed sources at HEAD. The other two use
 the same pinned Android base as the standard builds. Each checks the
-original effective sources before applying the patch and checks all ten
+original effective sources before applying the patch and checks all thirteen
 affected files against the corresponding trial hashes afterwards. Run
 `check.sh` inside the selected engine tree (`zerofg/` in the shared motion
-bench). The staging step adds `adaptive/check_evidence` to both heights.
+bench). The staging step adds `adaptive/check_evidence` and
+`adaptive/check_stencil` to both heights.
 Set `SR` to the ZeroSR checkout only for the shared motion command.
 
 The trial packs four masked quarter strips into one HVX operation where

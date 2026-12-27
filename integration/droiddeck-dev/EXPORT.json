@@ -7,7 +7,7 @@
   "files": {
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
     "engine-since-zero-02.patch": "dc69b67d1ac69b0d6f156d55393ae778fec715dc3ff740dfdd40f9d179b1dd00",
-    "foreground-trial.patch": "0a1f00c77eda0515969f8573f22f52bf68006f1b7a78dbbd38d7711d11c28f0c",
+    "foreground-trial.patch": "36cd62e3dae0f7267f324664ada64154a00cf9cb76b53b6c07a49683157bb609",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
     "zerofg/bench/resident/README.md": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "f30d34956c900858137b0a8c53b5707741c20aea3250c253c4386bd969264123",
@@ -905,6 +905,10 @@
     "notes": "Compositor and current Android integration, with the exported build interfaces retained. File digests below cover the resulting public-tree variants."
   },
   "foreground_trial": {
+    "bench/resident/adaptive/bands.h": {
+      "prepared": "c7fb647a82d4f5257c14e20cab476f78406aac45075acbb2feafcb03b7d180b7",
+      "standalone": "c7fb647a82d4f5257c14e20cab476f78406aac45075acbb2feafcb03b7d180b7"
+    },
     "bench/resident/adaptive/check_evidence.cpp": {
       "prepared": "8b84719825c1b916e78a7919cdc5a5c90d64c6edc4e67b10536ec7c2e9db679e",
       "standalone": "8b84719825c1b916e78a7919cdc5a5c90d64c6edc4e67b10536ec7c2e9db679e"
@@ -922,28 +926,32 @@
       "standalone": "3f0644c910aaa7cb40a3d11deaa424f5d4eb31a6b09bdbee4a9581352fe0fe76"
     },
     "bench/resident/adaptive/check_mesh.cpp": {
-      "prepared": "3c4a1a4ad884a4776343216014ec8bc341006894fa83ec42b1411dbc25bcdc12",
-      "standalone": "3c4a1a4ad884a4776343216014ec8bc341006894fa83ec42b1411dbc25bcdc12"
+      "prepared": "79ba71c19ee73d6901f22e68dd1a66189174aa43f910b8f2427a1f85caaaf312",
+      "standalone": "79ba71c19ee73d6901f22e68dd1a66189174aa43f910b8f2427a1f85caaaf312"
     },
     "bench/resident/adaptive/check_packed.cpp": {
       "prepared": "182fb7aa617f41fdda3a7abdd5d8f4cacdff3ed037bb6c4da6bed224107efdb3",
       "standalone": "182fb7aa617f41fdda3a7abdd5d8f4cacdff3ed037bb6c4da6bed224107efdb3"
     },
+    "bench/resident/adaptive/check_stencil.cpp": {
+      "prepared": "0ce2ce25c4ec87c161582a1722fbd90f03b336bf718c60f381c3b714e403d44e",
+      "standalone": "0ce2ce25c4ec87c161582a1722fbd90f03b336bf718c60f381c3b714e403d44e"
+    },
     "bench/resident/adaptive/foreground.h": {
-      "prepared": "98d0eb45ae5b196b67c60ba189b527128d511daf89f607b747c14036be3dfb9b",
-      "standalone": "98d0eb45ae5b196b67c60ba189b527128d511daf89f607b747c14036be3dfb9b"
+      "prepared": "ee42d1c65285611b08319f0a727b6b146ceb440a0c2e85004133416d350519d1",
+      "standalone": "ee42d1c65285611b08319f0a727b6b146ceb440a0c2e85004133416d350519d1"
     },
     "bench/resident/adaptive/pipeline.h": {
-      "prepared": "011e06776ef2e3a8883984db04278aa94efc6d26d7d3482d78f73fd6bd56ebd6",
-      "standalone": "d23c6444324013264361b403643b7a0d62b2f6c7464b4f37fc54ff5e148aea51"
+      "prepared": "79eb464370018b08fafcd76b5f18494fae0641dfcfde6443772779b7671574ed",
+      "standalone": "a862cbacfc180e878b7516bc4f268e6e9d162224e3aa48e56f5f124b01632ebe"
     },
     "bench/resident/adaptive/project.h": {
-      "prepared": "64382514c85ce31a4754e94a87b3345c4df7093fb48f926ba4fae3a91b6af4df",
-      "standalone": "64382514c85ce31a4754e94a87b3345c4df7093fb48f926ba4fae3a91b6af4df"
+      "prepared": "731161d91868bb08d76e6df08c0b94e9eb87b7c3d5f6673ab1d3f717f2e88c0c",
+      "standalone": "731161d91868bb08d76e6df08c0b94e9eb87b7c3d5f6673ab1d3f717f2e88c0c"
     },
     "bench/resident/adaptive/sheets.h": {
-      "prepared": "657f27b8038a1c0953931db50e8b5a019da598375bc0b3379e3dc09e86ce1b99",
-      "standalone": "657f27b8038a1c0953931db50e8b5a019da598375bc0b3379e3dc09e86ce1b99"
+      "prepared": "411e32791b56350d587303ce906a4d071c91c7f5b993a6bf89aeb7d85369f701",
+      "standalone": "411e32791b56350d587303ce906a4d071c91c7f5b993a6bf89aeb7d85369f701"
     },
     "bench/resident/adaptive/stagger.h": {
       "prepared": "cea94ccd1d0b1c25737ce719576338cf939e0078e38386cd4458d3314c135e8a",
