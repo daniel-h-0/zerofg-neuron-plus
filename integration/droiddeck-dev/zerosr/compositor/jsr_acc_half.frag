@@ -96,7 +96,9 @@ void main() {
     // Let nearby tiles agree over a wider range, leaving Grid unchanged.
     bool learned = pc.cfg.w > .5;
     bool known = pc.st.x > .5;
-    vec2 state = texelFetch(u_phase, ivec2(5, 0), 0).yz;      // in doubt about the phase; tiles that stand still
+    // Phase doubt, stationary tile fraction and signed running share
+    // of exact repeats (negative for a quiet scene).
+    vec3 state = texelFetch(u_phase, ivec2(5, 0), 0).yzw;
     bool alone = state.x > .5;
     if (known) {
         // The motion here, between tiles, and the four it lies between.
@@ -158,8 +160,10 @@ void main() {
     mediump float again = 0., drift = 0., agreement = 0.;
     mediump float trend = 0.;
     bool phaseLight = false;
+    mediump float release = 0.;
     if (known) {
-        mediump vec4 between = green - texelFetch(u_green, p, 0);
+        mediump vec4 previous = texelFetch(u_green, p, 0);
+        mediump vec4 between = green - previous;
         mediump vec2 m = floor(texelFetch(u_moves, p, 0).xy * 255. + .5), held = floor(m * (1. / 81.) + .003);
         // Ordinarily a byte holds two 0..8 motion ages and one base-3
         // digit of the repeat count. Bytes 243..254 imply two eights
@@ -225,8 +229,37 @@ void main() {
                         trend = sign(priorTrend);
                     reversal = trend * priorTrend < 0.;
                     phaseLight = (local || uniformShift) && !reversal;
-                    repeated = repeated || phaseLight;
+
+                    // A highlight can repeat within a code or two while
+                    // the motion solver follows its change in brightness.
+                    // Subtract the expected effect of jitter on the mean
+                    // ramp of both draws. Require contrast, a firm phase
+                    // and stationary evidence outside the cell too. A
+                    // moving camera can also give small local errors.
+                    mediump vec4 gpair = green - .5 * between;
+                    mediump vec2 grad = .5 * vec2(dot(gpair, vec4(-1., 1., -1., 1.)),
+                                                  dot(gpair, vec4(-1., -1., 1., 1.)));
+                    mediump float glint = abs(dot(between, vec4(.25)) + dot(grad, move - moved));
+                    // A thin stroke with high contrast can give a large
+                    // gradient residual even when it barely changes.
+                    // Bound all three colour ranges and require a real
+                    // change in green relative to that range.
+                    repeated = repeated || phaseLight ||
+                        (colour < .012 && d < .006 && now > .020 && range < .17 &&
+                         magnitude > .096 * range && state.z > .25 && state.y > .06 &&
+                         !alone && glint > 2. * d);
                 }
+                // A point can leave a bright trail when either the
+                // preceding sample or the corresponding phase of the
+                // last cycle saw it. Require a flat footprint now and
+                // a change since that phase. A stationary point missed
+                // by the current projection alone should retain history.
+                mediump float prior = max(max(previous.x, previous.y), max(previous.z, previous.w))
+                                    - min(min(previous.x, previous.y), min(previous.z, previous.w));
+                mediump float spread = max(max(delta.x, delta.y), max(delta.z, delta.w))
+                                     - min(min(delta.x, delta.y), min(delta.z, delta.w));
+                release = smoothstep(.022, .050, max(prior, spread) - 1.1 * now)
+                        * smoothstep(.002, .008, d) * (1. - smoothstep(.012, .036, now));
                 drift = smoothstep(.001 + .018 * span, .01 + .09 * span, d);
                 // A noisy repeat can still offer useful samples. A moving
                 // foreground or a missing same-phase comparison cannot.
@@ -284,6 +317,9 @@ void main() {
                                   * smoothstep(.095, .54, pc.size.x * pc.size.y / (pc.size.z * pc.size.w));
                 count = mix(count, max(count, 5.), .47 * quiet * (1. - .83 * drift) * max(.23, calm) * agreement);
             }
+            // Limit this to a nearly stationary estimate. A translating
+            // edge can leave a flat cell behind on every draw.
+            count *= 1. - release * (1. - smoothstep(.012, .30, speed2));
         }
         mediump vec4 d = abs(between);
         left = mix(max(moving - 1., 0.), vec4(8), greaterThanEqual(d, vec4(max(3. / 255., .25 * range))));
