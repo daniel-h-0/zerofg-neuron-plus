@@ -250,6 +250,20 @@ locations per geometry, including all four corners. The six geometries
 include portrait, near-unity, one-axis and 75% inputs. This test runs
 without a DSP and does not measure frame time.
 
+For spatial Grid Lite and Full, `--continuous` also checks nine fixed
+locations in three geometries against the independent NumPy prediction.
+The peak limits are five byte levels for an output and three for its
+difference from the uncorrected image. Four locations on each 75% input
+are outside the seeded sample. At the other location, (35, 290) in the
+486 × 353 image, rounding the central bilinear lookup between axes
+changed the predicted Lite adjustment from −15 to −19 on Lavapipe.
+
+The spatial shader keeps the same cubic base and clamp. When the maximum
+slope of the gated correction exceeds one, it recomputes the central sample
+for that gate from four neighbours with three RGB gathers. This is confined
+to continuous Grid. The fixed-ratio heads, temporal shaders and the
+continuous knot decoder use their previous calculations.
+
 Earlier measurements from the original jitter trial explain the choice of
 profiles. At 720p the light resolve took 1.02–1.42 ms, Grid Lite 4.11–4.49
 and full Grid 7.45–7.83. Those are isolated GPU figures on earlier binaries,

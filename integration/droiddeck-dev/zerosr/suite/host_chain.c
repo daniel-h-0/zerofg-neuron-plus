@@ -641,6 +641,34 @@ static void test_feature_timing(int w,int h,int ow,int oh,int parallel) {
     printf("PASS packed current and %s %dx%d->%dx%d\n",parallel?"parallel":"fallback",w,h,ow,oh);
 }
 
+/* The five bilinear samples sometimes round in opposite directions.
+ * Include these gate-sensitive points even when a random sample misses
+ * them. Expected bytes from check_continuous.predict with check_continuous.keep
+ * for the monochrome input below. Apply the same absolute and offset bounds. */
+static void check_grid_gate(int w, int h, int ow, int oh, int m, const uint8_t *base) {
+    static const struct { int x,y,off,lite,full; } points[]={
+        {35,290,135,120,128},             /* 97x67 -> 486x353 */
+        {1209,382,110,106,106},           /* both 75% inputs */
+        {1122,420,107,110,93},
+        {1122,832,118,121,104},
+        {1133,834,101,107,74},
+    };
+    const int small=w==97 && h==67 && ow==486 && oh==353;
+    if (!small && !(w==1440 && h==810 && ow==1920 && oh==1080) &&
+                  !(w==1536 && h==864 && ow==2048 && oh==1152)) return;
+    for (unsigned i=0;i<sizeof(points)/sizeof(points[0]);i++) {
+        if ((i==0)!=small) continue;
+        int x=points[i].x, y=points[i].y;
+        assert(x>=0 && x<ow && y>=0 && y<oh);
+        int p=y*ow+x, target=m==1 ? points[i].lite : points[i].full;
+        int err=output[4*p]-target, offset=err-(base[p]-points[i].off);
+        if (abs(err)>5 || abs(offset)>3)
+            fprintf(stderr,"Grid %dx%d %s pixel (%d,%d) error=%d offset=%d\n",
+                    w,h,m==1 ? "lite" : "full",x,y,err,offset);
+        assert(abs(err)<=5 && abs(offset)<=3);
+    }
+}
+
 static void test_continuous(int grid_supported) {
     settings("full","temporal=1");
     assert(!g_hd_cont_pipe);
@@ -706,6 +734,7 @@ static void test_continuous(int grid_supported) {
                 assert(changed>ow*oh/30);
             }
             if (getenv("ZERO_CHECK_GRID")) {
+                if (m) check_grid_gate(w,h,ow,oh,m,base);
                 char name[128];
                 snprintf(name,sizeof(name),"grid-%d-%d-%d-%d-%s.rgba",w,h,ow,oh,modes[m]);
                 FILE *f=fopen(name,"wb");
