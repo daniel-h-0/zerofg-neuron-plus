@@ -6,7 +6,7 @@ from pair_delivery import check
 from pair_input import RGSS, stage
 
 
-def log(schedule="normal"):
+def log(schedule="normal", count=4):
     gpu = schedule == "gpu"
     same = schedule in ("current", "parallel")
     early = same or schedule == "early"
@@ -17,13 +17,13 @@ def log(schedule="normal"):
         f"paced_pair=3 warm=32 cold_ms=240 early={int(early)} same={int(same)} parallel={int(schedule == 'parallel')}",
         "input=1280x720 output=1920x1080 temporal_detail=0",
         f"early_fold requested={int(early)} submitted={36 if early else 0}",
-        f"grid={4 if gpu else 2} drains=0 skips_including_warmup=0",
+        f"grid={count if gpu else 2} drains=0 skips_including_warmup=0",
     ]
     if same:
         result.append("same_source requested=1 submitted=36")
     if schedule == "parallel":
         result.append("async_source requested=1 enabled=1 submitted=35 applied=32 missed=3")
-    for i in range(1, 37):
+    for i in range(1, count + 33):
         # Startup invalidated several tickets before any source was recorded.
         source = i if gpu else i+12
         display = source-lag if i > 1 else source
@@ -35,11 +35,20 @@ def log(schedule="normal"):
             hit = int(gpu or i in (33, 36))
             residual = display*hit if not gpu else 0
             result.append(f"{i-33},1,27,4,32,0,{hit},{source},{residual},{display},25,33,1")
-    result.append(f"retained={11-lag} source={display} grid=1 locked=1 generated=2")
-    return "\n".join(result + ["PASS pairs=4"])
+    result.append(f"retained={(31+count-lag)%24} source={display} grid=1 locked=1 generated=2")
+    return "\n".join(result + [f"PASS pairs={count}"])
 
 
 class PairDelivery(unittest.TestCase):
+    def test_sustained_run_and_budget(self):
+        sample = log("gpu", count=6000)
+        result = check(sample)
+        self.assertEqual((result["sources"], result["generated"]), (6000, 12000))
+        with self.assertRaisesRegex(ValueError, "150 seconds"):
+            check(sample.replace("PASS pairs=6000", "PASS pairs=6001"))
+        with self.assertRaises(ValueError):
+            check(sample.replace("pair 5573 ", "pair 5572 "))
+
     def test_real_jitter_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp)

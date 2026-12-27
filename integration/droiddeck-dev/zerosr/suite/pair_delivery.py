@@ -48,10 +48,11 @@ def check(text):
     require(oh in (720, 1080) and ow == oh*16//9 and 64 <= iw <= ow and 64 <= ih <= oh
             and (iw, ih) != (ow, oh) and fixed != bool(extended), "feature geometry")
     count = int(one("PASS", r"PASS pairs=(\d+)")[0])
-    require(2 <= count <= 600 and lines[-1] == f"PASS pairs={count}", "incomplete replay")
+    require(2 <= count and lines[-1] == f"PASS pairs={count}", "incomplete replay")
     mult, cold, early, same, parallel = one(
         "paced_pair=", r"paced_pair=([234]) warm=32 cold_ms=([\d.]+) early=([01]) same=([01]) parallel=([01])")
     mult, early, same, parallel = map(int, (mult, early, same, parallel))
+    require(count * mult <= 18000, "paired run exceeds 150 seconds")
     htp = grid == "npu"
     require(float(cold) > 0 and parallel <= same <= early <= int(htp), "schedule")
     period, lag = 1000*mult/120, int(htp and not same)

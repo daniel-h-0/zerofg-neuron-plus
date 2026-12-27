@@ -62,7 +62,10 @@ int main(int argc,char**argv){
     if(!replay_size(argc==4?"720":argv[4],width,height,output_height))return 2;
     setvbuf(stdout,nullptr,_IOLBF,0);
     signal(SIGPIPE,SIG_IGN);
-    if((sequence && (frames<24 || strstr(argv[3],"60j"))) || frames<4 || frames>128 || runs<2 || runs>600)return 2;
+    // The paced pair probe can cover up to 150 seconds at 120 Hz. Keep
+    // sequence capture and the unpaced probes at their original limits.
+    if((sequence && (frames<24 || strstr(argv[3],"60j"))) || frames<4 || frames>128 ||
+       runs<2 || runs>(pair ? 18000/pair : 600))return 2;
     try {
         std::string root=cwd;
         Child sr,fg;

@@ -40,6 +40,22 @@ the retained source, phase count and correction status before comparing.
 Each repeated input cycle can introduce a real
 edit. Input wraps and source-ID gaps are distinct events.
 
+For a sustained run, replace the second count (240) with the number
+of measured source pairs. At most 18,000 output slots fit in the trace,
+or 150 seconds at nominal cadence, plus 32 warmup pairs. For 121 seconds
+use 7,260 at ×2, 4,840 at ×3 or 3,630 at ×4. Increase the shell timeout
+to 201 seconds and the host timeout past that. For example,
+
+```sh
+timeout 201 ./turnip_replay 24 4840 npuj 1280x720 pair=1080x3 >out 2>log
+```
+
+Check the device and its thermal sensors during the run. Keep the
+warmup and the input wrap positions in the raw trace. Separate first
+use from steady operation and report misses on wrap frames explicitly.
+Repeated short clips provide a load test and expose cuts. They do not
+measure sustained gameplay or display timing.
+
 The validator cross-checks three counters. Worker pair IDs number
 submissions, SR tickets can advance at invalidation, and the real
 image may lag the incoming source by one. Correction counts come from

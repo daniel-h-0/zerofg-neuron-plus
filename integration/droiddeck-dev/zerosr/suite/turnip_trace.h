@@ -4,7 +4,8 @@
  * The output span includes the copies to host memory, never scanout. */
 #ifndef ZERO_TURNIP_TRACE_H
 #define ZERO_TURNIP_TRACE_H
-enum { PAIR_WARM = 32, PAIR_LIMIT = PAIR_WARM + 600 };
+#include <stdlib.h>
+enum { PAIR_WARM = 32, PAIR_LIMIT = PAIR_WARM + 18000/2 };
 static struct {
     VkQueryPool pool;
     PFN_vkCmdResetQueryPool reset;
@@ -15,7 +16,7 @@ static struct {
     uint64_t mask;
     unsigned retired, count, replies;
 } trace;
-static struct { uint64_t ticket; uint32_t us; } answers[PAIR_LIMIT];
+static struct trace_answer { uint64_t ticket; uint32_t us; int used; } answers[PAIR_LIMIT];
 static struct pair_row {
     unsigned long long ticket, a, b, input, shown;
     unsigned planned, generated;
@@ -79,18 +80,29 @@ static void trace_begin(VkCommandBuffer cmd, unsigned idx) {
 static void trace_end(VkCommandBuffer cmd, unsigned idx) {
     if (trace.count) trace.stamp(cmd,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,trace.pool,idx+1);
 }
+static int answer_order(const void *a, const void *b) {
+    uint64_t x=((const struct trace_answer *)a)->ticket;
+    uint64_t y=((const struct trace_answer *)b)->ticket;
+    return (x>y)-(x<y);
+}
+
 static void trace_close(VkDevice dev) {
     REQUIRE(trace.retired==trace.count);
-    uint64_t stamps[PAIR_LIMIT][4];
+    /* One replay per process. Keep long-run queries off Android's stack. */
+    static uint64_t stamps[PAIR_LIMIT][4];
     OK(trace.read(dev,trace.pool,0,4*trace.count,sizeof(stamps),stamps,sizeof(uint64_t),VK_QUERY_RESULT_64_BIT));
     trace.destroy(dev,trace.pool,NULL);
+    qsort(answers,trace.replies,sizeof(*answers),answer_order);
+    for(unsigned i=1;i<trace.replies;++i) REQUIRE(answers[i-1].ticket!=answers[i].ticket);
     unsigned matched=0;
     for (unsigned i=0; i<trace.count; ++i) {
         struct pair_row *r=&pairs[i];
-        for (unsigned a=0; a<trace.replies; ++a) {
-            if (answers[a].ticket != r->input) continue;
-            REQUIRE(r->htp_us < 0);
-            r->htp_us = (int)answers[a].us;
+        const struct trace_answer key = {.ticket = r->input};
+        struct trace_answer *answer = bsearch(&key,answers,trace.replies,sizeof(*answers),answer_order);
+        if (answer) {
+            REQUIRE(answer->ticket && !answer->used && answer->us <= INT32_MAX);
+            answer->used = 1;
+            r->htp_us = (int)answer->us;
             ++matched;
         }
         r->input_ms = ((stamps[i][1]-stamps[i][0]) & trace.mask)*trace.period;
