@@ -259,7 +259,7 @@ index 2825bff482aabb0bff6bad1e1c8ffdd17bf05eb9..544e4003fa4212cc8c28968109015d38
      if (argc == 2 && !strcmp(argv[1], "off")) return off();
      if (argc == 2 && !strcmp(argv[1], "two-sizes")) return two_sizes();
 diff --git a/tools/tests/queued_frames_harness.c b/tools/tests/queued_frames_harness.c
-index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..f6915b88d643ff2186d921d3120c7268fc59fd26 100644
+index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..4e1b4425d15ebdde9b102956c8139b5a0ce10b3f 100644
 --- a/tools/tests/queued_frames_harness.c
 +++ b/tools/tests/queued_frames_harness.c
 @@ -1,6 +1,7 @@
@@ -270,7 +270,15 @@ index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..f6915b88d643ff2186d921d3120c7268
  #include <stdint.h>
 
  struct vkp_image;
-@@ -151,7 +152,26 @@ static int g_t2_alloc_enabled;
+@@ -37,6 +38,7 @@ int present_quarantined(void);
+
+ #ifdef PART_PRESENT
+ #include "vk_present.c"
++void set_blit_effects(void) { g_queued_upscale = (struct queued_upscale){64, 64, 128, 128}; }
+
+ static VkResult import_fd(VkDevice d, const VkImportSemaphoreFdInfoKHR *i);
+ VkResult gpu_import_fd(VkSemaphore s, int fd);
+@@ -151,7 +153,26 @@ static int g_t2_alloc_enabled;
  static int g_t2_live_ahbs;
  static ASurfaceControl *create_sc(ANativeWindow *w, const char *n) { return (ASurfaceControl *)(uintptr_t)7; }
  static void release_sc(ASurfaceControl *s) {}
@@ -298,7 +306,52 @@ index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..f6915b88d643ff2186d921d3120c7268
  static void tx_delete(ASurfaceTransaction *t) {}
  static void tx_apply(ASurfaceTransaction *t) { display_apply(); }
  static void set_buffer(ASurfaceTransaction *t, ASurfaceControl *s, AHardwareBuffer *b, int fd) {
-@@ -566,6 +586,15 @@ static void refresh(void) {
+@@ -390,11 +411,43 @@ static VkResult end_cmd(VkCommandBuffer c) {
+     return VK_SUCCESS;
+ }
+ static void record(VkCommandBuffer c) { assert(cmds[(uintptr_t)c].recording && !cmds[(uintptr_t)c].pending); }
++void set_blit_effects(void);
++enum { PLANE = 700 };
++static int expect_linear, loaned, blitted, returned, held;
++static VkCommandBuffer last_cmd;
++static VkImage *last_ring;
++static VkImage test_planes[3];
+ static void barrier(VkCommandBuffer c, VkPipelineStageFlags s, VkPipelineStageFlags d, VkDependencyFlags f, uint32_t nm,
+-                    const VkMemoryBarrier *m, uint32_t nb, const VkBufferMemoryBarrier *b, uint32_t ni, const VkImageMemoryBarrier *i) { record(c); }
++                    const VkMemoryBarrier *m, uint32_t nb, const VkBufferMemoryBarrier *b, uint32_t ni, const VkImageMemoryBarrier *i) {
++    record(c);
++    for (uint32_t k = 0; k < ni; ++k) {
++        const int index = (int)(uintptr_t)i[k].image - PLANE;
++        if (index < 0 || index >= 3) continue;
++        assert((unsigned)index == k && i[k].oldLayout == VK_IMAGE_LAYOUT_GENERAL &&
++               i[k].newLayout == VK_IMAGE_LAYOUT_GENERAL);
++        if (i[k].srcQueueFamilyIndex == VK_QUEUE_FAMILY_FOREIGN_EXT) {
++            assert(!i[k].dstQueueFamilyIndex && !i[k].srcAccessMask && i[k].dstAccessMask == VK_ACCESS_TRANSFER_READ_BIT);
++            assert(d == VK_PIPELINE_STAGE_TRANSFER_BIT && !(held & (1 << index)));
++            held |= 1 << index;
++            ++loaned;
++        } else {
++            assert(!i[k].srcQueueFamilyIndex && i[k].dstQueueFamilyIndex == VK_QUEUE_FAMILY_FOREIGN_EXT);
++            assert(i[k].srcAccessMask == VK_ACCESS_TRANSFER_READ_BIT && !i[k].dstAccessMask);
++            assert(s == VK_PIPELINE_STAGE_TRANSFER_BIT && held & (1 << index));
++            held &= ~(1 << index);
++            ++returned;
++        }
++    }
++}
+ static void clear(VkCommandBuffer c, VkImage i, VkImageLayout l, const VkClearColorValue *v, uint32_t n, const VkImageSubresourceRange *r) { record(c); }
+ static void blit(VkCommandBuffer c, VkImage s, VkImageLayout sl, VkImage d, VkImageLayout dl, uint32_t n, const VkImageBlit *b, VkFilter f) {
+     record(c);
++    if ((uintptr_t)s >= PLANE && (uintptr_t)s < PLANE + 3) {
++        const unsigned i = (uintptr_t)s - PLANE;
++        assert(sl == VK_IMAGE_LAYOUT_GENERAL && held & (1 << i));
++        assert((uintptr_t)d == LAYER + i);
++        ++blitted;
++    }
+     if ((uintptr_t)d >= T2_IMG && (uintptr_t)d < IMAGES) {
+         tags[(uintptr_t)d] = tags[(uintptr_t)s];
+         if ((uintptr_t)d >= LAYER) layer_blits++;
+@@ -566,6 +619,15 @@ static void refresh(void) {
 
  /* ---------- the engine: the order and the limit of lsfg_npu_host.cpp ---------- */
  static int engine_on, bare, direct_every, generations = 2, frame_number, outs, forced;
@@ -314,7 +367,7 @@ index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..f6915b88d643ff2186d921d3120c7268
  static int direct_compose_on, direct_compose_hits, direct_gen_hits;
  static struct { int number, w, h; VkFence inputs; } flights[8];
  static int nflights;
-@@ -586,7 +615,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
+@@ -586,7 +648,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
      return (VkImage)(uintptr_t)(PICTURE + (frame_number % 6));
  }
  int vkp_framegen_queue_peek(int make_room, int *w, int *h, int *ngen) {
@@ -323,7 +376,7 @@ index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..f6915b88d643ff2186d921d3120c7268
      if (w) *w = flights[0].w;
      if (h) *h = flights[0].h;
      if (ngen) *ngen = generations;
-@@ -596,6 +625,10 @@ int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
+@@ -596,6 +658,10 @@ int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
      const int direct = !engine_on || (direct_every && frame_number % direct_every == 0);
      if (direct_compose_on && (uintptr_t)s == (uintptr_t)(PICTURE + (frame_number % 6))) direct_compose_hits++;
      tags[SCENE] = frame_number * 10 + 9;
@@ -334,16 +387,31 @@ index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..f6915b88d643ff2186d921d3120c7268
      if (direct || nflights >= VKP_QUEUE_FRAMES - 1 || !vkp_pass_can_queue()) return 0;
      const VkFence done = vkp_pass_queue();
      if (!done) return 0;
-@@ -617,7 +650,7 @@ int vkp_framegen_queue_out(VkCommandBuffer c, VkImage gens[VKP_FG_MAX_GENERATION
+@@ -617,7 +683,22 @@ int vkp_framegen_queue_out(VkCommandBuffer c, VkImage gens[VKP_FG_MAX_GENERATION
      *w = flights[0].w; *h = flights[0].h;
      memmove(flights, flights + 1, sizeof(flights[0]) * (size_t)--nflights);
      for (int g = 0; g < generations; g++) { gens[g] = (VkImage)(uintptr_t)(RING + g); tags[RING + g] = n * 10 + g + 1; }
 -    *real = (VkImage)(uintptr_t)(PICTURE + n % 6);
++    if (expect_linear) {
++        last_cmd = c;
++        last_ring = gens;
++        for (int g = 0; g < generations; ++g) {
++            test_planes[g] = (VkImage)(uintptr_t)(PLANE + g);
++            tags[PLANE + g] = tags[RING + g];
++        }
++        assert(!vkp_pass_neuron_blit(0, gens, test_planes, generations, *w, *h));
++        assert(!vkp_pass_neuron_blit(c, test_planes, test_planes, generations, *w, *h));
++        assert(!vkp_pass_neuron_blit(c, gens, gens, generations, *w, *h));
++        assert(!vkp_pass_neuron_blit(c, gens, test_planes, 0, *w, *h));
++        assert(!vkp_pass_neuron_blit(c, gens, test_planes, 4, *w, *h));
++        assert(vkp_pass_neuron_blit(c, gens, test_planes, generations, *w, *h) == (expect_linear == 1));
++        assert(!vkp_pass_neuron_blit(c, gens, test_planes, generations, *w, *h));
++    }
 +    *real = zero_missing ? VK_NULL_HANDLE : (VkImage)(uintptr_t)(PICTURE + n % 6);
      tags[PICTURE + n % 6] = n * 10 + 9;
      outs++;
      return generations;
-@@ -782,6 +815,11 @@ void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
+@@ -782,6 +863,11 @@ void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
  void vkp_framegen_device_lost(void) {}
  int vkp_framegen_active(void) { return 1; }
  int vkp_framegen_lsfg_npu(void) { return 1; }
@@ -355,10 +423,63 @@ index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..f6915b88d643ff2186d921d3120c7268
  void vkp_framegen_set_layer_timing(int layer) {}
  void vkp_framegen_set_paced_route(int composed) {}
  void vkp_framegen_completed(void) {}
-@@ -1520,6 +1558,66 @@ static void unchanged(int t2, int gens, int gap) {
+@@ -1520,6 +1606,119 @@ static void unchanged(int t2, int gens, int gap) {
      assert(checked >= 25);
  }
 
++static void neuron_output(const char *name) {
++    int rw, rh;
++    zero_route = 3;
++    generations = !strcmp(name, "one") ? 1 : !strcmp(name, "two") ? 2 : 3;
++    int expected = generations;
++    const int post = !strcmp(name, "post"), failed = !strcmp(name, "fail");
++    sc_layer_begin_scene();
++    frame();
++    finish(4);
++    expect_linear = post ? 2 : 1;
++    if (post) set_blit_effects();
++    assert(vkp_pass_begin_queued(0, &rw, &rh) == generations);
++    assert(!vkp_pass_neuron_blit(last_cmd, last_ring, test_planes, generations, rw, rh));
++    struct vkp_image *out[3];
++    for (int i = 0; i < 3; i++) out[i] = test_image(LAYER + i, 0);
++    struct vkp_image *real = test_image(LAYER + 3, 0);
++    if (!strcmp(name, "abort")) {
++        vkp_pass_abort();
++        expected = 0;
++    } else {
++        if (!strcmp(name, "cut")) expected = 1;
++        if (!strcmp(name, "real")) expected = 0;
++        const int invalid = !strcmp(name, "invalid");
++        if (invalid) test_blittable(out[2], 0);
++        if (failed) fail_submit = 1;
++        const int rc = vkp_pass_copy_generated(out, expected, real, -1);
++        assert((rc == 0) == !(failed || invalid));
++        fail_submit = 0;
++        if (invalid) expected = 0;
++        if (rc == 0) {
++            const int fd = vkp_pass_take_finished();
++            if (fd >= 0) close(fd);
++            for (int i = 0; i < expected; i++) assert(tags[LAYER + i] == 11 + i);
++            assert(tags[LAYER + 3] == 19);
++        }
++    }
++    if (post) expected = 0;
++    assert(loaned == expected && blitted == expected && returned == expected && !held);
++    if (failed) return;
++    /* The next ordinary queue pass must not inherit a loan, including
++     * after an aborted pass that submitted no display blit. */
++    finish(4);
++    expect_linear = 0;
++    frame();
++    finish(4);
++    assert(vkp_pass_begin_queued(0, &rw, &rh) == generations);
++    assert(!vkp_pass_copy_generated(out, 1, real, -1));
++    assert(tags[LAYER] == 21 && tags[LAYER + 3] == 29);
++    assert(loaned == expected && blitted == expected && returned == expected && !held);
++    const int fd = vkp_pass_take_finished();
++    if (fd >= 0) close(fd);
++}
++
 +static void output_groups(const char *name) {
 +    sc_layer_begin_scene();
 +    if (!strncmp(name, "queue-", 6)) {
@@ -422,17 +543,18 @@ index 18721dae643e52f72c55fdb168c98ad0e10b9ef7..f6915b88d643ff2186d921d3120c7268
  int main(int argc, char **argv) {
      assert(argc == 2);
      const char *name = argv[1];
-@@ -1536,7 +1634,8 @@ int main(int argc, char **argv) {
+@@ -1536,7 +1735,9 @@ int main(int argc, char **argv) {
      engine_on = 1;
      pending_img = 0;
      refresh();
 -    if (!strcmp(name, "order")) order(1);
-+    if (!strncmp(name, "p2-", 3)) output_groups(name + 3);
++    if (!strncmp(name, "linear-", 7)) neuron_output(name + 7);
++    else if (!strncmp(name, "p2-", 3)) output_groups(name + 3);
 +    else if (!strcmp(name, "order")) order(1);
      else if (!strcmp(name, "slow-gpu")) order(0);
      else if (!strcmp(name, "mixed")) mixed();
      else if (!strcmp(name, "stopped")) stopped();
-@@ -1582,3 +1681,8 @@ int main(int argc, char **argv) {
+@@ -1582,3 +1783,8 @@ int main(int argc, char **argv) {
      return 0;
  }
  #endif
@@ -470,7 +592,7 @@ index d4cabcca728aa250eaf9456cc1e66c1f9db6e34a..8c7bde6788da4d441dc66dc3b377082b
              raise RuntimeError(build.stderr)
 
 diff --git a/tools/tests/test_effects_source_resolution.py b/tools/tests/test_effects_source_resolution.py
-index e4406222a57e3cca43848b952bbd4ce8f61d8137..e9160b296f689f028a42ba31745cbf3abc0f7436 100644
+index e4406222a57e3cca43848b952bbd4ce8f61d8137..eb0072400f6857bf885c30b4a5a20b8f65d69056 100644
 --- a/tools/tests/test_effects_source_resolution.py
 +++ b/tools/tests/test_effects_source_resolution.py
 @@ -39,13 +39,13 @@ class EffectsSourceResolutionTest(unittest.TestCase):
@@ -489,7 +611,16 @@ index e4406222a57e3cca43848b952bbd4ce8f61d8137..e9160b296f689f028a42ba31745cbf3a
          functions = (re.search(r'static int spatial_mode\([^\n]+', effects).group() + '\n' +
                       re.search(r'static int cas_active\([^\n]+', effects).group() + '\n' +
                       function(effects, 'int vkp_effects_upscaling(') +
-@@ -285,6 +285,19 @@ static int vkp_update_map(int w, int h) { update_map(w, h); return 0; }
+@@ -252,7 +252,7 @@ static struct { float kx, ky, off_x, off_y; int rx, ry, rw, rh; } g_map;
+ static struct { VkImage img; int w, h; } g_scene;
+ struct vkp_img_slot { VkImage img; int w, h; };
+ static struct vkp_img_slot g_hdrscene, g_fgscene;
+-static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; } g_pass;
++static struct { int active, rw, rh, ow, oh, post_upscale, ngen, from_queue, queueable, direct_gens; uint32_t linear; VkImage result; VkImage gens[VKP_FG_MAX_GENERATIONS]; VkImage direct_dst[VKP_FG_MAX_GENERATIONS]; } g_pass;
+ #define VKP_FX_QUEUED_SLOT (VKP_FG_MAX_GENERATIONS + 1)
+ static struct queued_upscale { int w, h, ow, oh; } g_queued_upscale;
+ static struct { int64_t present_ns, present_max_ns; unsigned presents; } g_perf;
+@@ -285,12 +285,26 @@ static int vkp_update_map(int w, int h) { update_map(w, h); return 0; }
  static void send_hdr_metadata(const struct droiddeck_color *color) {}
  static int vkp_effects_active(void) { return effects_active; }
  static int vkp_effects_sync(void) { return 0; }
@@ -509,6 +640,13 @@ index e4406222a57e3cca43848b952bbd4ce8f61d8137..e9160b296f689f028a42ba31745cbf3a
  static int effect_count(const void *settings) { return postprocessing; }
  static int vkp_framegen_active(void) { return framegen; }
  static int npu;
+ static int vkp_framegen_lsfg_npu(void) { return npu; }
+ static VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) { return VK_NULL_HANDLE; }
+ static int send_queued_pass(int cmd, int gpu_wait) { return 0; }
++static void linear_planes(VkCommandBuffer cmd, uint32_t n, int take) { assert(0); }
+ static int pass_fail(VkCommandBuffer cmd, int from_queue) { return -1; }
+ static int vkp_cardboard_active(void) { return cardboard; }
+ static void vkp_cardboard_begin_frame(void) {}
 diff --git a/tools/tests/test_framegen_engine_stub.py b/tools/tests/test_framegen_engine_stub.py
 index 2a4d710104a3c0fe3aee9f4f36ad15b02e2fd63f..227b284f73541c065c58e6e8b491478f01e7cd7d 100644
 --- a/tools/tests/test_framegen_engine_stub.py
@@ -631,13 +769,18 @@ index 8d8c92900ce585e81bf42b9826ab8feac39d49e4..09c6fe5d70a5b4e42ead0f3f33114a87
          ran = subprocess.run([str(self.binary), case], capture_output=True, text=True, timeout=30)
          self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 diff --git a/tools/tests/test_queued_frames.py b/tools/tests/test_queued_frames.py
-index 4eb31a5760b0dcc036d83d7dd6a2ee57fd508fcc..eb6862fedb2d0a6feeca153759b7832467f51984 100644
+index 4eb31a5760b0dcc036d83d7dd6a2ee57fd508fcc..94ee2d9a990021c74b2a2d897b75bf84b257db95 100644
 --- a/tools/tests/test_queued_frames.py
 +++ b/tools/tests/test_queued_frames.py
-@@ -94,6 +94,15 @@ class QueuedFramesTest(unittest.TestCase):
+@@ -94,6 +94,20 @@ class QueuedFramesTest(unittest.TestCase):
          ran = subprocess.run([str(self.binary), case], capture_output=True, text=True, timeout=30)
          self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 
++    def test_borrowed_neuron_planes(self):
++        for name in ('one', 'two', 'three', 'cut', 'real', 'invalid', 'abort', 'post', 'fail'):
++            with self.subTest(name=name):
++                self.check('linear-'+name)
++
 +    def test_zero_output_groups(self):
 +        for name in ('all', 'real', 'extra-fail', 'real-fail', 'full', 'limited',
 +                     'ext-new', 'ext-same', 'ext-empty',

@@ -99,6 +99,7 @@ std::atomic<int> g_conf_neuron_mode{70};
 std::atomic<int> g_conf_neuron_corner{1};
 std::atomic<int> g_conf_neuron_workers{4};
 std::atomic<int> g_conf_pair{0};
+std::atomic<int> g_conf_blit{0};  // neuron_blit=1: native planes at queued display
 /* Fit stage (neuron_fit.h). Off by default: other sizes pass real frames through, as before. */
 std::atomic<int> g_conf_fit{nfit::kOff};         // neuron_fit=off|pad|scale|auto
 std::atomic<int> g_conf_fit_canvas{0};           // neuron_fit_canvas=auto|720|1080
@@ -1356,7 +1357,7 @@ void fge_neuron_poll_conf(void) {
     int n_mode = 70;
     int n_corner = 1;
     int n_workers = 4;
-    int htp = 0;
+    int htp = 0, blit = 0;
     int fit = nfit::kOff, fit_canvas = 0, fit_route = 1, fit_time = 0, fit_check = 0;
 
     char line[384];
@@ -1388,6 +1389,8 @@ void fge_neuron_poll_conf(void) {
         } else if (strcmp(k, "neuron_workers") == 0) {
             int nw = atoi(v);
             if (nw >= 1 && nw <= 4) n_workers = nw;
+        } else if (strcmp(k, "neuron_blit") == 0) {
+            blit = strcmp(v, "1") == 0;
         } else if (strcmp(k, "neuron_fit") == 0) {
             fit = nfit::parse_mode(v);
         } else if (strcmp(k, "neuron_fit_canvas") == 0) {
@@ -1414,6 +1417,7 @@ void fge_neuron_poll_conf(void) {
              fit_check);
 
     g_conf_pair.store(htp && mode == FGE_FG_NEURON, std::memory_order_relaxed);
+    g_conf_blit.store(blit && mode == FGE_FG_NEURON, std::memory_order_relaxed);
     const int prev_mode = g_conf_mode.exchange(mode, std::memory_order_relaxed);
     const int prev_mult = g_conf_force_mult.exchange(force_mult, std::memory_order_relaxed);
     g_conf_neuron_mode.store(n_mode, std::memory_order_relaxed);
@@ -1783,6 +1787,24 @@ int fge_neuron_queue_ready(int make_room) {
     return 0;
 }
 
+#ifdef VKP_NEURON_BLIT
+// Only native RGBA8 generation can bypass the intermediate output copy.
+// A fitted canvas must be cropped or rescaled by the existing fit pass.
+// The presenter's display mapping may call for linear filtering.
+static bool offer_linear_blits(VkCommandBuffer cmd, const VkImage *images,
+                               const Job &job, uint32_t gn) {
+    constexpr VkFormatFeatureFlags required =
+            VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if (!g_conf_blit.load(std::memory_order_relaxed) || g_fit.fitted || g_fit_route ||
+        !g_game_w || !g_game_h || g_game_w != g_sess_w || g_game_h != g_sess_h ||
+        g_want_fmt != VK_FORMAT_R8G8B8A8_UNORM || g_fit_qp || !g_nvk.CmdBlitImage ||
+        !g_fit_features_known || (g_fit_linear_features & required) != required) return false;
+    VkImage planes[ZFN_OUTPUTS]{};
+    for (uint32_t i = 0; i < gn; ++i) planes[i] = g_linear[job.pair.output[i]].img;
+    return vkp_pass_neuron_blit(cmd, images, planes, gn, g_game_w, g_game_h);
+}
+#endif
+
 uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const VkImageView *,
                               uint32_t capacity, VkImage *real, uint32_t *w, uint32_t *h) {
     Job job{};
@@ -1838,7 +1860,12 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
         }
     }
 
-    if (gn > 0) {
+#ifdef VKP_NEURON_BLIT
+    const bool borrowed = gn && offer_linear_blits(cmd, images, job, gn);
+#else
+    constexpr bool borrowed = false;
+#endif
+    if (gn && !borrowed) {
         fit_stamp(cmd, 4 * job.qslot + 2, true);
         const bool staged = g_fit_route == 1;
         // The DSP bank and DD's output ring each provide one distinct image

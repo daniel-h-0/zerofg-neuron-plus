@@ -999,10 +999,24 @@ index 34946718df7df7f289794b06baab9fa36f7f7c10..4eff20d381b3a22a6f3980132a607cad
      if (generated < 0) generated = 0;
      int64_t now = now_ns();
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_bridge.h b/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
-index 571d82983597f61c6f2c51c3eb8e9a02d09663dc..98c1f39c9ff7f2c0a0be9c3456145869892e2a89 100644
+index 571d82983597f61c6f2c51c3eb8e9a02d09663dc..383e4db57239b36865092415e5b1eaf3ec72b419 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
-@@ -72,6 +72,11 @@ int vkp_framegen_queues(void);
+@@ -9,6 +9,13 @@
+ enum { VKP_FG_ENGINE_LSFG = 0, VKP_FG_ENGINE_DDFG = 1, VKP_FG_ENGINE_ZEROFG = 2 };
+ #define VKP_FG_MAX_GENERATIONS 3
+
++/* The regular queued pass can expose a native Neuron+ plane to its own
++ * layer blit. Other callers and earlier presenters use the ring as usual. */
++#define VKP_NEURON_BLIT 1
++__attribute__((visibility("hidden"))) int vkp_pass_neuron_blit(
++    VkCommandBuffer cmd, const VkImage *ring, const VkImage *planes, uint32_t count,
++    uint32_t w, uint32_t h);
++
+ void vkp_framegen_set_engine(int kind);
+ void vkp_framegen_set_armed(int armed, int multiplier, int target_fps);
+ void vkp_framegen_set_lsfg_cache_path(const char *path);
+@@ -72,6 +79,11 @@ int vkp_framegen_queues(void);
  int vkp_framegen_queue_ready(int make_room);
  int vkp_framegen_queue_out(VkCommandBuffer cmd, VkImage gens[VKP_FG_MAX_GENERATIONS], VkImage *real, int *w, int *h);
  void vkp_framegen_queue_shown(int generated);
@@ -1700,7 +1714,7 @@ index b648f50f4280aa097cca6bf9403543b38fe5fda7..83d7046cde6e8dcca017fa1edf4e47fe
          return 1;
      }
 diff --git a/app/src/main/cpp/waylandcomp/src/vk_present.c b/app/src/main/cpp/waylandcomp/src/vk_present.c
-index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2e8d2c01f 100644
+index a243671588fad5f88cb95b52f5268f1f8e9182dd..bec9aae6c136611db8e6f4f6fc6f236f14444055 100644
 --- a/app/src/main/cpp/waylandcomp/src/vk_present.c
 +++ b/app/src/main/cpp/waylandcomp/src/vk_present.c
 @@ -8,6 +8,9 @@
@@ -1925,7 +1939,16 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      vkp_effects_release_generated_sources();
      if (fg) vkp_framegen_presented(presented_gen);
      if (fifo_copy && pr != VK_SUCCESS && pr != VK_SUBOPTIMAL_KHR) {
-@@ -3941,11 +3999,26 @@ int vkp_pass_begin(int scene_w, int scene_h, const struct vkp_draw *draws, int n
+@@ -3925,6 +3983,8 @@ static struct {
+     VkImage direct_dst[VKP_FG_MAX_GENERATIONS];
+     int queueable, queued;
+     int from_queue, finished_fd;
++    VkCommandBuffer offer;
++    uint32_t linear;
+ } g_pass = {.finished_fd = -1};
+
+ int vkp_pass_queued_upscaling(int w, int h) {
+@@ -3941,11 +4001,26 @@ int vkp_pass_begin(int scene_w, int scene_h, const struct vkp_draw *draws, int n
 
  int vkp_pass_begin_generate(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
                              const struct vkp_hdr_frame *hf, int *rw, int *rh) {
@@ -1953,7 +1976,7 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      if (g_pass.queued) { g_pass.active = 0; return VKP_PASS_QUEUED; }
      return g_pass.ngen;
  }
-@@ -3961,13 +4034,13 @@ void vkp_queue_settle(void) {
+@@ -3961,13 +4036,13 @@ void vkp_queue_settle(void) {
      g_unsettled = 0;
      if (g_dev_state != 1) return;
      /* A lost device is reported by the next submission: an engine may be among the callers, and recovery destroys it. */
@@ -1969,7 +1992,7 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      if (idle == VK_SUCCESS) {
          g_unsettled = 0;
          return 1;
-@@ -4022,18 +4095,61 @@ static void barrier_all(VkCommandBuffer cmd) {
+@@ -4022,18 +4097,61 @@ static void barrier_all(VkCommandBuffer cmd) {
                              0, 1, &all, 0, NULL, 0, NULL);
  }
 
@@ -2038,7 +2061,7 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      g_cmds[0] = g_flight[k].in;
      g_flight[k].in = cmd;
      g_flights_in++;
-@@ -4041,6 +4157,8 @@ VkFence vkp_pass_queue(void) {
+@@ -4041,6 +4159,8 @@ VkFence vkp_pass_queue(void) {
      return g_flight[k].in_done;
  }
 
@@ -2047,7 +2070,69 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
  int vkp_queue_passed(uint64_t mark) {
      if (!mark || !g_unsettled || g_dev_state != 1 || g_flights_in - mark >= FLIGHTS) return 1;
      const VkResult r = g_vk.WaitForFences(g_dev, 1, &g_flight[(mark - 1) % FLIGHTS].in_done, VK_TRUE, 0);
-@@ -4222,6 +4340,7 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
+@@ -4049,6 +4169,42 @@ int vkp_queue_passed(uint64_t mark) {
+
+ uint64_t vkp_queue_mark(void) { return vkp_queue_passed(g_flights_in) ? 0 : g_flights_in; }
+
++/* Only the regular queued pass can borrow the native output planes.
++ * Per-frame effects need sampled ring images. Even a possible match
++ * declines here, before effects preparation or any ownership change. */
++int vkp_pass_neuron_blit(VkCommandBuffer cmd, const VkImage *ring, const VkImage *planes,
++                         uint32_t count, uint32_t w, uint32_t h) {
++    if (!cmd || cmd != g_pass.offer || g_pass.linear || ring != g_pass.gens ||
++        !planes || !count || count > VKP_FG_MAX_GENERATIONS ||
++        ((int)w == g_queued_upscale.w && (int)h == g_queued_upscale.h)) return 0;
++    for (uint32_t i = 0; i < count; ++i) {
++        if (!planes[i]) return 0;
++        for (uint32_t j = 0; j < count; ++j)
++            if (planes[i] == ring[j] || (j < i && planes[i] == planes[j])) return 0;
++    }
++    for (uint32_t i = 0; i < count; ++i) g_pass.gens[i] = planes[i];
++    g_pass.linear = count;
++    return 1;
++}
++
++/* Only accepted slots transition. The worker's next use of this bank
++ * waits on a later input fence on the same queue. */
++static void linear_planes(VkCommandBuffer cmd, uint32_t count, int take) {
++    VkImageMemoryBarrier b[VKP_FG_MAX_GENERATIONS];
++    for (uint32_t i = 0; i < count; ++i)
++        b[i] = (VkImageMemoryBarrier){
++            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
++            .srcAccessMask = take ? 0 : VK_ACCESS_TRANSFER_READ_BIT,
++            .dstAccessMask = take ? VK_ACCESS_TRANSFER_READ_BIT : 0,
++            .oldLayout = VK_IMAGE_LAYOUT_GENERAL, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
++            .srcQueueFamilyIndex = take ? VK_QUEUE_FAMILY_FOREIGN_EXT : g_qfam,
++            .dstQueueFamilyIndex = take ? g_qfam : VK_QUEUE_FAMILY_FOREIGN_EXT,
++            .image = g_pass.gens[i], .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
++    g_vk.CmdPipelineBarrier(cmd, take ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
++                            take ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
++                            0, 0, NULL, 0, NULL, count, b);
++}
++
+ int vkp_pass_begin_queued(int make_room, int *rw, int *rh) {
+     if (g_flights_state != 1 || g_dev_state != 1 || !vkp_framegen_queue_ready(make_room)) return -1;
+     if (g_pass.active) {
+@@ -4061,7 +4217,10 @@ int vkp_pass_begin_queued(int make_room, int *rw, int *rh) {
+     g_vk.ResetCommandBuffer(cmd, 0);
+     g_vk.BeginCommandBuffer(cmd, &bi);
+     g_pass.direct_gens = 0;
++    g_pass.linear = 0;
++    g_pass.offer = cmd;
+     g_pass.ngen = vkp_framegen_queue_out(cmd, g_pass.gens, &g_pass.result, &g_pass.rw, &g_pass.rh);
++    g_pass.offer = VK_NULL_HANDLE;
+     barrier_all(cmd);
+     g_pass.active = g_pass.from_queue = 1;
+     g_pass.ow = g_pass.rw;
+@@ -4117,6 +4276,7 @@ int vkp_pass_begin_queued_direct(int make_room, struct vkp_image *const *dsts, i
+     g_vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                             0, 0, NULL, 0, NULL, (uint32_t)dst_count, acq);
++    g_pass.linear = 0;
+     g_pass.ngen = vkp_framegen_queue_out_direct(cmd, dst_imgs, dst_views, dst_count,
+                                                 g_pass.gens, &g_pass.result, &g_pass.rw, &g_pass.rh);
+     barrier_all(cmd);
+@@ -4222,6 +4382,7 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
      const VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                           .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
      g_vk.BeginCommandBuffer(cmd, &bi);
@@ -2055,7 +2140,7 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      blendp_begin_frame();
      stage_linear_dmabufs(cmd, draws, n);
      const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-@@ -4434,6 +4553,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
+@@ -4434,6 +4595,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
      VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                     .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
      g_vk.BeginCommandBuffer(cmd, &bi);
@@ -2063,7 +2148,7 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      blendp_begin_frame();
      stage_linear_dmabufs(cmd, draws, n);
      VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-@@ -4527,6 +4647,9 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
+@@ -4527,6 +4689,9 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
      } else {
          g_pass.result = vkp_effects_run(cmd, scene_img, input_w, input_h, mapped_w, mapped_h,
                                          &g_pass.rw, &g_pass.rh);
@@ -2073,7 +2158,7 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
          g_pass.ow = g_pass.rw;
          g_pass.oh = g_pass.rh;
      }
-@@ -4581,11 +4704,15 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+@@ -4581,11 +4746,15 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
                         int wait_fd) {
      if (!g_pass.active) { vkp_framegen_timing_aborted(); zfg_discard_history_update(); if (wait_fd >= 0) close(wait_fd); return -1; }
      g_pass.active = 0;
@@ -2090,7 +2175,28 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      for (int i = 0; i < n; i++) {
          if (dsts[i] && dsts[i]->blit_dst) continue;
          if (wait_fd >= 0) close(wait_fd);
-@@ -4619,14 +4746,17 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+@@ -4595,6 +4764,13 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+     const int gpu_wait = take_wait_fd(wait_fd);
+     if (gpu_wait < 0) { vkp_framegen_timing_aborted(); return pass_fail(cmd, from_queue); }
+     const int post_upscale = g_pass.post_upscale && src_layout == VK_IMAGE_LAYOUT_GENERAL;
++    /* A trimmed group places the real frame immediately after the last
++     * accepted phase. Never acquire it or any discarded DSP plane. */
++    uint32_t planes = 0;
++    if (from_queue && n > 0 && src_layout == VK_IMAGE_LAYOUT_GENERAL)
++        while (planes < g_pass.linear && planes < (uint32_t)n &&
++               srcs[planes] == g_pass.gens[planes] && srcs[planes] != g_pass.result) ++planes;
++    if (planes) linear_planes(cmd, planes, 1);
+     for (int i = 0; i < n; i++) {
+         struct vkp_image *dst = dsts[i];
+         VkImage src = srcs[i];
+@@ -4613,20 +4789,24 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+         blit_to_layer(cmd, src, src_layout, dst, &blit,
+                       (sw == dst->w && sh == dst->h) ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
+     }
++    if (planes) linear_planes(cmd, planes, 0);
+     if (from_queue) {
+         const int r = send_queued_pass(cmd, gpu_wait);
+         g_pass.direct_gens = 0;
          return r;
      }
      g_pass.direct_gens = 0;
@@ -2112,7 +2218,7 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      if (qr != VK_SUCCESS) {
          vkp_framegen_timing_aborted();
          zfg_discard_history_update();
-@@ -4634,12 +4764,14 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+@@ -4634,12 +4814,14 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
          else LOGE("layer: effects pass submit failed (%d)", (int)qr);
          return -1;
      }
@@ -2127,7 +2233,7 @@ index a243671588fad5f88cb95b52f5268f1f8e9182dd..a3e985f78eada15ebc8846df200feaa2
      if (post_upscale) vkp_effects_release_generated_sources();
      vkp_framegen_completed();
      return 0;
-@@ -4659,6 +4791,7 @@ int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_ima
+@@ -4659,6 +4841,7 @@ int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_ima
  }
 
  void vkp_pass_abort(void) {

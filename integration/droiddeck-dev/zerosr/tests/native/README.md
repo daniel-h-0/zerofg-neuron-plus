@@ -228,6 +228,34 @@ The fixture replaces the DD submit callback, models the DSP response and
 uses local Vulkan images in place of shared Android buffers. It cannot
 verify foreign ownership transfers, Turnip synchronization or display timing.
 
+### Native Neuron+ blits
+
+The regular queued presenter at `5e3228a` can skip the intermediate
+output copy with `fg=neuron` and `neuron_blit=1`. Keep the default
+`0` as the control. The NPU still generates all phases. The GPU blits
+each accepted phase from its completed linear plane to the same display
+destination. The real frame keeps its own image.
+
+This requires a native RGBA8 canvas, linear-filter and blit support on
+the linear DRM modifier and no fit timing pool. Fitted canvases,
+possible per-phase effects, earlier presenters and direct-output passes
+retain the ring copies. A fallback changes the transfer path only.
+
+Two output banks cover the two pending jobs. A regular pass borrows
+its planes for one recording, acquires only the phases that have
+destinations and returns them to foreign ownership in that same
+command buffer. A discarded pass never takes a plane. The next writer
+of that bank waits on a later input fence on the same queue. Keep that
+ordering if the queue depth, display submission or bank count changes.
+
+At 1920×1080 and ×3 the omitted two RGBA8 copies account for 31.6 MiB
+of logical reads plus writes per pair. This is a byte count. Actual
+traffic and timings depend on the driver. The Vulkan queue test checks
+the tags after native blits, rejected offers and ordinary copies. The
+DroidDeck host tests exercise slot trimming, the real endpoint, effects,
+abort and failed submission against the patched presenter. Neither test
+emulates the hardware cost of foreign memory.
+
 ### Early HTP submission
 
 The paired 720p and 540p paths accept `early_fold=1` in `compositor.conf`.

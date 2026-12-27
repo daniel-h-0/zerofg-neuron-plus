@@ -19,6 +19,11 @@ static int local_socket(int fd, const sockaddr *, socklen_t) {
     assert(peer.exchange(pair[1]) == -1);
     return 0;
 }
+#include <vulkan/vulkan.h>
+#define VKP_NEURON_BLIT 1
+extern "C" int vkp_pass_neuron_blit(VkCommandBuffer, const VkImage *, const VkImage *, uint32_t, uint32_t, uint32_t);
+static char test_conf[] = "/tmp/test-neuron-XXXXXX";
+#define JSR_CONF_PATH test_conf
 #define connect local_socket
 #include "../../compositor/framegen_neuron.cpp"
 #undef connect
@@ -249,6 +254,42 @@ static VkImage source;
 static VkImage outputs[ZFN_OUTPUTS];
 static VkDeviceMemory memory[1 + ZFN_OUTPUTS];
 
+// The real queued presenter is tested separately. Emulate only its offer
+// and blit here, so all of the output buffers still reach pixel readback.
+static VkImage offered[ZFN_OUTPUTS];
+static unsigned n_offer, seen[ZFN_OUTPUTS + 1];
+static bool decline;
+extern "C" int vkp_pass_neuron_blit(VkCommandBuffer cmd, const VkImage *ring, const VkImage *planes,
+                                     uint32_t count, uint32_t w, uint32_t h) {
+    assert(cmd && ring == outputs && planes && w == width && h == height);
+    assert(count && count <= ZFN_OUTPUTS && !n_offer);
+    if (decline) return 0;
+    for (unsigned i = 0; i < count; ++i) offered[i] = planes[i];
+    n_offer = count;
+    return 1;
+}
+
+static void test_display_blit(VkCommandBuffer cmd) {
+    VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    b.srcAccessMask = b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    auto sync = [&]() {
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             0, 1, &b, 0, nullptr, 0, nullptr);
+    };
+    sync();
+    VkImageBlit r{};
+    r.srcSubresource = r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    r.srcOffsets[1] = r.dstOffsets[1] = {int32_t(width), int32_t(height), 1};
+    for (unsigned i = 0; i < n_offer; i++) {
+        assert(offered[i] == g_linear[ZFN_INPUTS + (bank % 2) * ZFN_OUTPUTS + i].img);
+        vkCmdBlitImage(cmd, offered[i], VK_IMAGE_LAYOUT_GENERAL, outputs[i], VK_IMAGE_LAYOUT_GENERAL,
+                       1, &r, VK_FILTER_NEAREST);
+    }
+    sync();
+    seen[n_offer]++;
+    n_offer = 0;
+}
+
 static void create_targets() {
     auto cmd = begin();
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
@@ -321,12 +362,32 @@ static void consume(unsigned serial, unsigned expected_count) {
     auto cmd = begin();
     VkImage real{};
     uint32_t w = 0, h = 0;
+    // Alternate eligible, refused and ordinary copies with a full FIFO.
+    // Declining a loan must still produce every pixel through the old path.
+    const bool enable = serial >= 5 && serial <= 24;
+    g_conf_blit = enable;
+    g_fit_features_known = serial != 6;
+    g_fit_linear_features = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if (serial == 7) g_fit_linear_features &= ~VK_FORMAT_FEATURE_BLIT_SRC_BIT;
+    if (serial == 8) g_fit_linear_features &= ~VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    decline = serial == 9 || serial == 10;
+    const auto saved = g_nvk.CmdBlitImage;
+    if (serial == 11) g_nvk.CmdBlitImage = nullptr;
     const unsigned before = barriers;
     assert(fge_neuron_queue_out(cmd, outputs, nullptr, ZFN_OUTPUTS, &real, &w, &h) == expected_count);
+    g_nvk.CmdBlitImage = saved;
+    const bool eligible = enable && (serial < 6 || serial > 11);
+    assert(n_offer == (eligible ? expected_count : 0));
+    if (n_offer) {
+        assert(barriers == before);
+        test_display_blit(cmd);
+    } else if (expected_count) {
+        counts[expected_count] = barriers - before;
+        assert(counts[expected_count] == 2);
+    }
     assert(real && w == width && h == height);
     check_pixel(cmd, real, serial);
     if (expected_count) {
-        counts[expected_count] = barriers - before;
         const unsigned first = 90 + ZFN_INPUTS + (bank++ % 2) * ZFN_OUTPUTS;
         for (unsigned i = 0; i < expected_count; i++) check_pixel(cmd, outputs[i], first + i);
     }
@@ -457,6 +518,14 @@ static void exercise_queue() {
     delay_fence = true;
     assert(wait_open(width, height, rgba) && g_sess && opens == 1 && idles == 1);
     create_targets();
+    assert(!g_conf_blit && !g_fit.fitted);
+    g_conf_blit = 1;
+    g_fit_features_known = true;
+    g_fit_linear_features = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    g_fit.fitted = true;
+    assert(!offer_linear_blits({}, outputs, Job{}, 1));
+    g_fit.fitted = false;
+    g_conf_blit = 0;
     VkMemoryRequirements req{};
     vkGetImageMemoryRequirements(g_dev, g_real[0].img, &req);
     printf("real_bytes_720p=%llu\n", (unsigned long long)req.size * std::size(g_real));
@@ -478,6 +547,8 @@ static void exercise_queue() {
     printf("barrier_calls_input=%u output_x2=%u output_x3=%u output_x4=%u\n",
            counts[0], counts[1], counts[2], counts[3]);
     for (const auto count : counts) assert(count == 2);
+    assert(seen[1] && seen[2] && seen[3]);
+    printf("native display loan readbacks x2=%u x3=%u x4=%u\n", seen[1], seen[2], seen[3]);
     assert(std::size(g_real) == kMaxPending);
     assert(generations == 30 && good_tickets == 32 && !bad_tickets);
     refuse_submit = true;
@@ -521,6 +592,17 @@ static void exercise_queue() {
 }
 
 int main() {
+    assert(!g_conf_blit);
+    const int fd = mkstemp(test_conf);
+    static const char request[] = "fg=neuron\nneuron_blit=1\n";
+    assert(fd >= 0 && write(fd, request, sizeof(request)-1) == sizeof(request)-1);
+    assert(!close(fd));
+    fge_neuron_poll_conf();
+    assert(g_conf_blit);
+    assert(!unlink(test_conf));
+    g_conf_last_poll_ns = 0;
+    fge_neuron_poll_conf();
+    assert(!g_conf_blit);
     VkInstance instance{};
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.apiVersion = VK_API_VERSION_1_1;
