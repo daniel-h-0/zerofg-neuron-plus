@@ -38,3 +38,19 @@ mediump vec4 zsr_colour(mediump vec3 l, mediump vec3 r, mediump vec3 u, mediump 
     mediump float energy = dot(cov, axis);
     return vec4(cov, energy) / (energy + .002);
 }
+
+// Both second differences vanish on a ramp. Test all three channels
+// so a colour edge at constant brightness is protected too.
+mediump float zsr_curvature(mediump vec3 dx, mediump vec3 dy) {
+    mediump vec3 curvature = abs(dx) + abs(dy);
+    return max(curvature.r, max(curvature.g, curvature.b));
+}
+
+// Repeating correction knots on a ramp can print a grid. Keep strong
+// predicted strokes. Below one code of local contrast let the existing
+// quiet-area and near-native policies handle very faint lines.
+mediump float zsr_ramp_gain(mediump float curvature, mediump float delta, mediump float energy) {
+    return max(1. - smoothstep(.002, .014, energy),
+               max(smoothstep(0.25 / 255., 0.4 / 255., curvature),
+                   smoothstep(2.25 / 255., 4.0 / 255., abs(delta))));
+}

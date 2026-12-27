@@ -88,7 +88,8 @@ void main() {
     // only evidence for a fine line. Use both axes for unequal ratios.
     float area = (pc.size.z / pc.out_size.x) * (pc.size.w / pc.out_size.y);
     quiet *= 1. - smoothstep(.50, .94, area);
-    correction *= 1. - quiet;
+    vec3 dx = c - .5 * (a + b), dy = c - .5 * (d + e);
+    correction *= (1. - quiet) * zsr_ramp_gain(zsr_curvature(dx, dy), correction, guide.w);
     base = mix(base, c, pc.out_size.w * quiet);
 #endif
     vec3 tint = clamp(correction * (guide.rgb - guide.w), -.05, .05);

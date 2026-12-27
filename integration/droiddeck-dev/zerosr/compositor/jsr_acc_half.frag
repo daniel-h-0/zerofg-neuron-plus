@@ -90,6 +90,9 @@ mediump float misfit(vec2 f) {
                                     textureLod(u_base, u + vec2(-h.x, h.y), 0.).r, textureLod(u_base, u + h, 0.).r));
     return (abs(mid - textureLod(u_base, u, 0.).r) + dot(e, vec4(1)) + 2. * abs(wide - textureLod(u_l1, uw + d, 0.).g)) * (1. / 7.);
 }
+#ifdef JSR_POST
+layout(set = 0, binding = 10) uniform sampler2D gridShift;
+#endif
 void main() {
     half_size = ceil(pc.size.xy * .5);
     ivec2 p = ivec2(gl_FragCoord.xy);
@@ -364,6 +367,12 @@ void main() {
     // at rest. A truly stationary overlay never earns this repeat count.
     if (learned && !alone && pc.st.z > .5 && again > 5.5 && drift < .01 && state.y > .72 && dot(best, best) < .001)
         still = false;
+#ifdef JSR_POST
+    // The grid is valid only after the current screen vote. Preserve
+    // stillness and the existing count and overlay decisions.
+    if (pc.cfg.z > .5 && dot(best, best) > .12)
+        best += textureLod(gridShift, gl_FragCoord.xy * (.5 / vec2(textureSize(gridShift, 0))), 0.).yz;
+#endif
     flow = best;
     box = vec4(a.x, z.x, ext, still ? 0. : min(count + SAMPLE, COUNT) * (1. / COUNT));
     mediump float three = floor(again * (1. / 3.) + .01);

@@ -6,8 +6,9 @@
 // pixels. Whatever lowers trust lowers the count, and a low count shows the spatial answer of
 // this frame alone: that is all there is after a cut, or where motion fails.
 //
-// This is the only pass at the output size. Seven extra samples are used only for settled
-// surfaces on the continuous route. What can be said per 2 x 2 source pixels
+// This is the only pass at the output size. The continuous route can take seven extra
+// samples on settled surfaces or three to check a suspected overlay.
+// What can be said per 2 x 2 source pixels
 // is said by jsr_acc_half.frag, and what is linear in the place by jsr_acc_quad.vert; and
 // detail is a matter of luma. The history is kept as luma and two colour differences, as the
 // ranges are, with the bend of its luma: what its bilinear reads lose of it.
@@ -127,6 +128,12 @@ void main() {
         world = 0.;
     }
     vec2 s = src + (B.w > 0. ? (1. - pin) * move : vec2(0)), us = s * kc + .5 * kc, uh = uv + F * kh;
+
+    // Evaluate the wire estimate here, while s and B are live. Only the
+    // resulting scalar needs to survive the moving reconstruction.
+    float wire = 0.;
+    if (pc.cfg.w > .5 && B.w > 0. && pin < .25 && distance(move, pc.jit.xy) < .05)
+        wire = world * (1. - pin) * post_wire(kc, s, B.z);
 #else
     vec2 s = src + (B.w > 0. ? move : vec2(0)), us = s * kc + .5 * kc, uh = uv + F * kh;
 #endif
@@ -212,6 +219,13 @@ void main() {
     mediump float bias = abs(dot(gradient, fs - .5)) * norm;
     mediump float asym = abs(dot(dx - dy, ycc)) * norm;
     mediump float drift = abs(dot(gradient, F)) * norm;
+    // Keep the two slope components in a single register while the
+    // learned filter runs. The test below changes the display only.
+    uint rampSlope = packHalf2x16(gradient);
+    mediump float curvature = zsr_curvature(dx, dy);
+    mediump float rampGain = smoothstep(.047, .057, guide.w)
+                           * (1. - smoothstep(.235, .37, 255. * curvature));
+
     // Compare history to local curvature, to the current correction
     // relative to its size, and to the estimates before resampling.
     mediump vec4 adjust;
@@ -255,6 +269,14 @@ void main() {
     mediump float curve = mix(gain * lap * area, was, a);
     mediump vec3 shown = vec3(luma + pc.st.w * 2. * a * was * (1. - .91 * area * still), hue);
 
+#ifdef JSR_POST
+    // History is already complete. Round it before the display-only work
+    // to avoid keeping luma, hue, curve and noise live through both fits.
+    vec4 next = vec4(luma, hue + ZERO, curve / SPAN + ZERO);
+    vec4 written = floor(next * 255. + fract(noise)) * (1. / 255.);
+    keep = written;
+#endif
+
     // Blend the current spatial result directly into the display. Do not
     // feed these three adjustments back into the history.
     available *= detail;
@@ -287,8 +309,28 @@ void main() {
     shown.x -= .60 * dot(amount, vec2(.1404, .4304));
 
 #ifdef JSR_POST
-    // Reproject the original colours, independent of the recursive
-    // estimate. The learned correction is bounded and display only.
+    // A zero sample count can coexist with high flow. Fit a shallow
+    // ramp independently of the motion decision. Applying the result
+    // later preserves both the overlay and the display-only correction.
+    bool ramp = B.w == 0. && rampGain > 0.;
+    mediump float rampWeight = 0.;
+    vec3 rampTarget = vec3(0.);
+    float rampTrust = 0.;
+    if (pc.cfg.w > .5 && ramp && distance(move, pc.jit.xy) < .05) {
+        vec2 s1 = src;
+        vec2 s2 = src;
+        vec2 s3 = src;
+        mediump vec3 q1 = textureLod(prior1, (s1 + .5) * kc, 0.).rgb;
+        mediump vec3 q2 = textureLod(prior2, (s2 + .5) * kc, 0.).rgb;
+        mediump vec3 q3 = textureLod(prior3, (s3 + .5) * kc, 0.).rgb;
+#include "jsr_acc_ramp.glsl"
+        rampWeight = rampGain;
+        rampTarget = estimate;
+        rampTrust = confidence;
+    }
+
+    // Reproject the source colours independently of the recursive
+    // estimate. Keep raw samples local to the moving branch.
     if (pc.cfg.w > .5 && world > .001 && calm < .5 && f2 > 0.25) {
         vec2 rsz = pc.size.xy / pc.size.zw;
         vec2 v0 = F * rsz;
@@ -304,60 +346,113 @@ void main() {
         vec3 q1 = textureLod(prior1, (p1 + .5) * kc, 0.).rgb;
         vec3 q2 = textureLod(prior2, (p2 + .5) * kc, 0.).rgb;
         vec3 q3 = textureLod(prior3, (p3 + .5) * kc, 0.).rgb;
-        vec3 error = vec3(dot(abs(q1 - q0), ycc), dot(abs(q2 - q0), ycc), dot(abs(q3 - q0), ycc)) / (.019 + range);
-        vec3 match = 1. - smoothstep(vec3(.10), vec3(0.65), error);
-        match *= vec3(1.0, 0.9, 0.7);
-        vec3 go = vec3(1., stable, stable);
-        match *= go * (.55 + .45 * support);
-        float total = dot(match, vec3(1.));
-        vec3 mid = (q0 + q1 * match.x + q2 * match.y + q3 * match.z) / (1. + total);
-        float yy = dot(mid, ycc);
-        vec3 proposal = vec3(yy, .5 * (mid.r - mid.b), mid.g - yy);
-        float cover = total / (1. + total);
-        float wmix = clamp(1.1 * cover, 0., 1.);
-
         float jump = max(max(dot(abs(left - c), ycc), dot(abs(right - c), ycc)),
                          max(dot(abs(up - c), ycc), dot(abs(down - c), ycc)));
-        float steep = smoothstep(.014, .065, jump);
-        float fade = steep * 0.69;
-        vec3 spatialOnly = vec3(dot(q0, ycc), .5 * (q0.r - q0.b), q0.g - dot(q0, ycc));
-        vec3 supportOnly = vec3(d, tint);
-        vec3 change = mix(shown, proposal, wmix * 0.58);
-        vec3 deflicker = mix(change, mix(spatialOnly, supportOnly, 0.7 * support), fade * (1. - wmix));
-        float frequency = texelFetch(fit, ivec2(3, 0), 0).x;
-        float rawAmount = mix(0.55, 1., frequency);
-        shown = mix(shown, deflicker, rawAmount *
-                    (1. - pin) * world * (1. - smoothstep(2.25, 16.0, f2)) *
-                        (.5 + .5 * (1. - smoothstep(.02, .10, abs(M - now.x)))));
+        // Pinned pixels take no raw correction. Keeping the fit inside
+        // this gate also shortens register lifetimes on Adreno.
+        if (pin < 1.) {
+            vec3 error = vec3(dot(abs(q1 - q0), ycc), dot(abs(q2 - q0), ycc), dot(abs(q3 - q0), ycc)) / (.019 + range);
+            vec3 match = 1. - smoothstep(vec3(.10), vec3(0.65), error);
+            match *= vec3(1.0, 0.9, 0.7);
+            vec3 go = vec3(1., stable, stable);
+            match *= go * (.55 + .45 * support);
+            float total = dot(match, vec3(1.));
+            vec3 mid = (q0 + q1 * match.x + q2 * match.y + q3 * match.z) / (1. + total);
+            float yy = dot(mid, ycc);
+            vec3 proposal = vec3(yy, .5 * (mid.r - mid.b), mid.g - yy);
+            float cover = total / (1. + total);
+            float wmix = clamp(1.1 * cover, 0., 1.);
 
-        vec2 grad = .5 * vec2(dot(right - left, ycc), dot(down - up, ycc));
-        float gg = abs(grad.x) + abs(grad.y);
-        float sz = max(.36 * range, .67 * gg + .6 * abs(lap)) + .025;
-        float r = 1. / sz;
-        float mc = (M - now.x) * r, ds = (d - now.x) * r, errML = (shown.x - now.x) * r;
-        float vv = dot(F, F);
-        float mt = (dot(q0, ycc) - now.x) * r;
-        vec3 past = vec3(dot(q1 - q0, ycc), dot(q2 - q0, ycc), dot(q3 - q0, ycc)) * r;
-        vec3 pdist = vec3(dot(abs(q1 - q0), ycc), dot(abs(q2 - q0), ycc), dot(abs(q3 - q0), ycc)) * r;
-        float cc = dot(textureLod(u_cur, uv, 0.).rgb, ycc);
-        float cl = (cc - now.x) * r;
+            float steep = smoothstep(.014, .065, jump);
+            float fade = steep * 0.69;
+            vec3 spatialOnly = vec3(dot(q0, ycc), .5 * (q0.r - q0.b), q0.g - dot(q0, ycc));
+            vec3 supportOnly = vec3(d, tint);
+            vec3 change = mix(shown, proposal, wmix * 0.58);
+            vec3 deflicker = mix(change, mix(spatialOnly, supportOnly, 0.7 * support), fade * (1. - wmix));
+            float frequency = texelFetch(fit, ivec2(3, 0), 0).x;
+            float rawAmount = mix(0.55, 1., frequency);
+            shown = mix(shown, deflicker, rawAmount *
+                        (1. - pin) * world * (1. - smoothstep(2.25, 16.0, f2)) *
+                            (.5 + .5 * (1. - smoothstep(.02, .10, abs(M - now.x)))));
 
-        float result = zsr_learn(
-            vec4(area, .025 * r, support, sign(B.w)), vec4(gg * r, abs(lap * r), abs(errML), abs(res * r)),
-            vec4(abs(mc), pdist.x, abs(cl), abs(mt)), vec4(vv / (vv + 4.), mismatch / (mismatch + .8), pdist.yz),
-            vec4(abs(ds), abs(dot(dx - dy, ycc) * r), abs(dot(grad, fs - .5) * r), abs(was * r)),
-            vec4(-errML, res * r, lap * r, ds), vec4(past, cl));
-        shown.x += rawAmount * clamp(result * world * sz * (1. - pin), -.155, .155);
+            vec2 grad = .5 * vec2(dot(right - left, ycc), dot(down - up, ycc));
+            float gg = abs(grad.x) + abs(grad.y);
+            float sz = max(.36 * range, .67 * gg + .6 * abs(lap)) + .025;
+            float r = 1. / sz;
+            float mc = (M - now.x) * r, ds = (d - now.x) * r, errML = (shown.x - now.x) * r;
+            float vv = dot(F, F);
+            float mt = (dot(q0, ycc) - now.x) * r;
+            vec3 past = vec3(dot(q1 - q0, ycc), dot(q2 - q0, ycc), dot(q3 - q0, ycc)) * r;
+            vec3 pdist = vec3(dot(abs(q1 - q0), ycc), dot(abs(q2 - q0), ycc), dot(abs(q3 - q0), ycc)) * r;
+            float cc = dot(textureLod(u_cur, uv, 0.).rgb, ycc);
+            float cl = (cc - now.x) * r;
 
-        // On a filtered source use the supported in-frame curvature
-        // in place of some of the learned anti-flicker correction.
-        float edgeSoft = smoothstep(.008, .052, gg + abs(lap));
-        float extra = (.15 * lap + .36 * bend + .1 * res) * edgeSoft;
-        shown.x += (1. - frequency) * world * (1. - pin) * clamp(extra, -.048, .048);
-    }
+            float ridge = max(abs(dot(dx, ycc)) - abs(grad.x), abs(dot(dy, ycc)) - abs(grad.y));
+            vec4 patchY = textureGather(u_cur, (p0 + .5) * kc, 1);
+            float fine = abs(dot(patchY, vec4(1.,-1.,1.,-1.)));
+            float jumpY = hi4(patchY) - low4(patchY);
 
-    if (pc.cfg.w > .5 && B.w > 0. && pin < .25 && distance(move, pc.jit.xy) < .05)
-        shown.x += world * (1. - pin) * post_wire(kc, s, B.z);
+            mediump vec4 h0,h1,h2,h3,t0,t1,t2,t3;
+            mediump vec4 y0 = rawPhase(u_cur, p0, kc, q0.g, r, h0, t0);
+            mediump vec4 y1 = rawPhase(prior1, p1, kc, q0.g, r, h1, t1);
+            mediump vec4 y2 = rawPhase(prior2, p2, kc, q0.g, r, h2, t2);
+            mediump vec4 y3 = rawPhase(prior3, p3, kc, q0.g, r, h3, t3);
+            mediump vec4 radii = vec4(h0.x,h1.x,h2.x,h3.x);
+            mediump vec4 spread = vec4(h0.y,h1.y,h2.y,h3.y);
+            mediump vec4 mass = vec4(h0.z,h1.z,h2.z,h3.z);
+            mediump vec4 variation = vec4(h0.w,h1.w,h2.w,h3.w);
+            mediump vec4 nearDelta = vec4(y0.x,y1.x,y2.x,y3.x);
+            mediump vec4 perPhase = vec4(y0.y,y1.y,y2.y,y3.y);
+            mediump vec4 gain = vec4(y0.z,y1.z,y2.z,y3.z);
+            mediump vec4 secant = vec4(y0.w,y1.w,y2.w,y3.w);
+            mediump vec4 changeY = abs(perPhase - perPhase.x);
+            mediump vec4 agree = vec4(length(t0.xy),length(t1.xy-t0.xy),length(t2.xy-t0.xy),length(t3.xy-t0.xy));
+            mediump vec4 unitMass = mass / dot(mass,vec4(1.));
+            mediump float combined = dot(perPhase,unitMass);
+            mediump vec4 diagnostics = vec4(dot(abs(perPhase-combined),unitMass),frequency,stable,abs(combined));
+            mediump vec4 combinedY = vec4(combined, dot(secant,unitMass), dot(nearDelta,unitMass), dot(gain,unitMass));
+            float result = zsr_learn(
+                vec4(area, .025 * r, support, sign(B.w)),
+                vec4(gg * r, abs(lap * r), abs(errML), abs(res * r)),
+                vec4(abs(mc), pdist.x, abs(cl), abs(mt)),
+                vec4(vv / (vv + 4.), mismatch / (mismatch + .8), pdist.yz),
+                vec4(abs(ds), abs(dot(dx - dy, ycc) * r), abs(dot(grad, fs - .5) * r), abs(was * r)),
+                vec4(wmix, fade, max(ridge, 0.) * r, abs(bend * r)),
+                vec4(fine * r, jumpY * r, a, pin),
+                radii * 3.,
+                spread,
+                variation,
+                changeY,
+                agree,
+                diagnostics,
+                vec4(-errML, res * r, lap * r, ds),
+                vec4(past, cl),
+                vec4(mt, bend * r, dot(grad, fs - .5) * r, was * r),
+                nearDelta,
+                perPhase,
+                gain,
+                secant,
+                combinedY);
+            shown.x += clamp(result * world * sz * (1. - pin), -.155, .155);
+
+            // On a filtered source use the supported in-frame curvature
+            // in place of some of the learned anti-flicker correction.
+            float edgeSoft = smoothstep(.008, .052, gg + abs(lap));
+            float extra = (.15 * lap + .36 * bend + .1 * res) * edgeSoft;
+            shown.x += (1. - frequency) * world * (1. - pin) * clamp(extra, -.048, .048);
+        }
+        shown.x += wire;
+        if (pin > .01) {
+            vec3 mid = textureLod(u_cur, uv, 0.).rgb;
+            float y = dot(mid, ycc);
+            vec3 unshifted = vec3(y, .5 * (mid.r - mid.b), mid.g - y);
+            unshifted.x += clamp(bend + .6 * res, -.065, .065);
+            shown = mix(shown, unshifted, smoothstep(.2, .95, pin));
+        }
+    } else {
+        // High flow excludes a settled fit. Keep its inputs out of
+        // the moving branch so the two paths can reuse registers.
+        shown.x += wire;
 #endif
     // For a settled surface the four original taps are sharper than
     // recursively sampling history. Keep the moving estimate warm in
@@ -375,101 +470,120 @@ void main() {
     }
     float baseSettled = settled;
     settled = max(settled, calm);
-#endif
-    if (pc.cfg.w > .5 && settled > 0. && distance(move, pc.jit.xy) < .05) {
-        float width = .10 + .79 * area;
-        vec2 s1 = src + pc.er[0].xy, s2 = src + pc.er[1].xy, s3 = src + pc.er[2].xy;
-#ifdef JSR_POST
-        mediump vec4 p0 = placed(u_cur, src + move, kc, width);
-#else
-        mediump vec4 p0 = placed(u_cur, s, kc, width);
-#endif
-        mediump vec4 p1 = placed(prior1, s1, kc, width);
-        mediump vec4 p2 = placed(prior2, s2, kc, width);
-        mediump vec4 p3 = placed(prior3, s3, kc, width);
-        mediump vec4 sharp = vec4(dot(p0.rgb, ycc), dot(p1.rgb, ycc), dot(p2.rgb, ycc), dot(p3.rgb, ycc));
-        mediump vec4 weights = vec4(p0.a, p1.a, p2.a, p3.a);
 
-        // A uniform brightness difference between projections can print
-        // the sampling pattern onto a surface. For each projection compare
-        // the placed sample to a linear read at the same location.
+    // Only settled pixels use the phase-aligned taps here. The
+    // motion path has already evaluated any unshifted ramp above.
+    if (pc.cfg.w > .5 && settled > 0. && !ramp && distance(move, pc.jit.xy) < .05) {
+#else
+    bool ramp = B.w == 0. && rampGain > 0.;
+    if (pc.cfg.w > .5 && (settled > 0. || ramp) && distance(move, pc.jit.xy) < .05) {
+#endif
+        vec2 s1 = ramp ? src : src + pc.er[0].xy;
+        vec2 s2 = ramp ? src : src + pc.er[1].xy;
+        vec2 s3 = ramp ? src : src + pc.er[2].xy;
         mediump vec3 q1 = textureLod(prior1, (s1 + .5) * kc, 0.).rgb;
         mediump vec3 q2 = textureLod(prior2, (s2 + .5) * kc, 0.).rgb;
         mediump vec3 q3 = textureLod(prior3, (s3 + .5) * kc, 0.).rgb;
-#ifdef JSR_POST
-        mediump vec3 q0 = textureLod(u_cur, (src + move + .5) * kc, 0.).rgb;
-        mediump vec4 linear = vec4(dot(q0, ycc), dot(q1, ycc), dot(q2, ycc), dot(q3, ycc));
-#else
-        mediump vec4 linear = vec4(dot(c, ycc), dot(q1, ycc), dot(q2, ycc), dot(q3, ycc));
+#ifndef JSR_POST
+        if (ramp) {
+#include "jsr_acc_ramp.glsl"
+            shown = mix(mix(shown, now, rampGain), estimate, confidence);
+        } else
 #endif
-        weights /= dot(weights, vec4(1.));
+        {
+            // Use the phase coordinate here even when the screen vote
+            // adjusted s. Keep that expression local on Adreno.
+            float width = .10 + .79 * area;
+            mediump vec4 p0 = placed(u_cur, src + move, kc, width);
+            mediump vec4 p1 = placed(prior1, s1, kc, width);
+            mediump vec4 p2 = placed(prior2, s2, kc, width);
+            mediump vec4 p3 = placed(prior3, s3, kc, width);
+            mediump vec4 sharp = vec4(dot(p0.rgb, ycc), dot(p1.rgb, ycc), dot(p2.rgb, ycc), dot(p3.rgb, ycc));
+            mediump vec4 weights = vec4(p0.a, p1.a, p2.a, p3.a);
 
-        // These features are symmetric in the four observations. They
-        // measure disagreement between phases and the amount explained
-        // by subpixel placement. All lumas here are normalised to 0..1.
-        mediump vec4 offset = linear - dot(linear, vec4(.25));
-        mediump vec4 delta = sharp - linear;
-        mediump float shift = dot(delta, vec4(.25));
-        mediump float light = dot(offset, weights);
-        mediump float diff = dot(delta, weights) - shift;
-        mediump float level = dot(abs(offset), vec4(.25));
-        mediump float change = dot(abs(delta), vec4(.25));
-        mediump float scale = 1. / (1. / 255. + level + change);
-        mediump vec3 gains = zsr_placement(
-            vec4(area, level * scale, change * scale, level / (level + 5. / 255.)),
-            vec4(change / (change + 2.5 / 255.), (2. * scale) * abs(vec3(shift, light, diff))));
-
-        // Each phase can have its own flat colour. With no within-phase
-        // structure all three gains must vanish, regardless of the fit.
-        mediump float signal = smoothstep(.06, .28, change / (.007 + level));
-        gains = signal * mix(gains, vec3(1.), .75 * smoothstep(.46, .82, area));
-
-        // Zero gains give the equal-weight bilinear mean. Unit gains
-        // recover the original position-weighted sharp reconstruction.
+            // A uniform brightness difference between projections can print
+            // the sampling pattern onto a surface. For each projection compare
+            // the placed sample to a linear read at the same location.
 #ifdef JSR_POST
-        mediump vec3 meanRGB = .25 * (q0 + q1 + q2 + q3);
+            mediump vec3 q0 = textureLod(u_cur, (src + move + .5) * kc, 0.).rgb;
+            mediump vec4 linear = vec4(dot(q0, ycc), dot(q1, ycc), dot(q2, ycc), dot(q3, ycc));
 #else
-        mediump vec3 meanRGB = .25 * (c + q1 + q2 + q3);
+            mediump vec4 linear = vec4(dot(c, ycc), dot(q1, ycc), dot(q2, ycc), dot(q3, ycc));
 #endif
-        mediump vec3 meanSharp = .25 * (p0.rgb + p1.rgb + p2.rgb + p3.rgb);
-#ifdef JSR_POST
-        mediump vec3 nearRGB = q0 * weights.x + q1 * weights.y + q2 * weights.z + q3 * weights.w;
-#else
-        mediump vec3 nearRGB = c * weights.x + q1 * weights.y + q2 * weights.z + q3 * weights.w;
-#endif
-        mediump vec3 nearSharp = p0.rgb * weights.x + p1.rgb * weights.y + p2.rgb * weights.z + p3.rgb * weights.w;
-        mediump vec3 meanShift = meanSharp - meanRGB;
-        mediump vec3 actual = meanRGB + gains.x * meanShift + gains.y * (nearRGB - meanRGB)
-                           + gains.z * (nearSharp - nearRGB - meanShift);
-        mediump float reliable = clamp(gains.y, 0., 1.);
-        mediump float centre = dot(actual, ycc);
-        mediump vec3 fresh = vec3(centre, .5 * (actual.r - actual.b), actual.g - centre);
-        fresh.x += pc.st.w * .6 * (1. - area) * was;
-        // At larger ratios retain more of the learned estimate on fine
-        // detail. Otherwise prefer the balanced cycle, still respecting
-        // all the motion, history and disocclusion checks above.
-#ifdef JSR_POST
-        mediump float stationary = mix(.5, .9, smoothstep(.32, .62, area)) * baseSettled;
-        stationary = mix(stationary, baseSettled, 1. - reliable);
+            weights /= dot(weights, vec4(1.));
 
-        if (calm > .5) {
-            vec4 u = textureGather(u_cur, uv, 1), v = textureGather(prior1, uv, 1), w = textureGather(prior2, uv, 1),
-                 z = textureGather(prior3, uv, 1);
-            vec4 hi = max(max(u, v), max(w, z)), lo = min(min(u, v), min(w, z));
-            float band = hi4(hi) - low4(lo);
-            float drift = hi4(hi - lo);
-            float mark = smoothstep(.09, .28, drift / (band + .01));
-            float softY = dot(linear, vec4(.25));
-            fresh.x += 0.23 * (1. - smoothstep(.025, .08, band)) * mark * clamp(centre - softY, -.035, .035);
-            calm *= mark;
+            // These features are symmetric in the four observations. They
+            // measure disagreement between phases and the amount explained
+            // by subpixel placement. All lumas here are normalised to 0..1.
+            mediump vec4 offset = linear - dot(linear, vec4(.25));
+            mediump vec4 delta = sharp - linear;
+            mediump float shift = dot(delta, vec4(.25));
+            mediump float light = dot(offset, weights);
+            mediump float diff = dot(delta, weights) - shift;
+            mediump float level = dot(abs(offset), vec4(.25));
+            mediump float change = dot(abs(delta), vec4(.25));
+            mediump float scale = 1. / (1. / 255. + level + change);
+            mediump vec3 gains = zsr_placement(
+                vec4(area, level * scale, change * scale, level / (level + 5. / 255.)),
+                vec4(change / (change + 2.5 / 255.), (2. * scale) * abs(vec3(shift, light, diff))));
+
+            // Each phase can have its own flat colour. With no within-phase
+            // structure all three gains must vanish, regardless of the fit.
+            mediump float signal = smoothstep(.06, .28, change / (.007 + level));
+            gains = signal * mix(gains, vec3(1.), .75 * smoothstep(.46, .82, area));
+
+            // Zero gains give the equal-weight bilinear mean. Unit gains
+            // recover the original position-weighted sharp reconstruction.
+#ifdef JSR_POST
+            mediump vec3 meanRGB = .25 * (q0 + q1 + q2 + q3);
+#else
+            mediump vec3 meanRGB = .25 * (c + q1 + q2 + q3);
+#endif
+            mediump vec3 meanSharp = .25 * (p0.rgb + p1.rgb + p2.rgb + p3.rgb);
+#ifdef JSR_POST
+            mediump vec3 nearRGB = q0 * weights.x + q1 * weights.y + q2 * weights.z + q3 * weights.w;
+#else
+            mediump vec3 nearRGB = c * weights.x + q1 * weights.y + q2 * weights.z + q3 * weights.w;
+#endif
+            mediump vec3 nearSharp = p0.rgb * weights.x + p1.rgb * weights.y + p2.rgb * weights.z + p3.rgb * weights.w;
+            mediump vec3 meanShift = meanSharp - meanRGB;
+            mediump vec3 actual = meanRGB + gains.x * meanShift + gains.y * (nearRGB - meanRGB)
+                               + gains.z * (nearSharp - nearRGB - meanShift);
+            mediump float reliable = clamp(gains.y, 0., 1.);
+            mediump float centre = dot(actual, ycc);
+            mediump vec3 fresh = vec3(centre, .5 * (actual.r - actual.b), actual.g - centre);
+            fresh.x += pc.st.w * .6 * (1. - area) * was;
+            // At larger ratios retain more of the learned estimate on fine
+            // detail. Otherwise prefer the balanced cycle, still respecting
+            // all the motion, history and disocclusion checks above.
+#ifdef JSR_POST
+            mediump float stationary = mix(.5, .9, smoothstep(.32, .62, area)) * baseSettled;
+            stationary = mix(stationary, baseSettled, 1. - reliable);
+
+            if (calm > .5) {
+                vec4 u = textureGather(u_cur, uv, 1), v = textureGather(prior1, uv, 1), w = textureGather(prior2, uv, 1),
+                     z = textureGather(prior3, uv, 1);
+                vec4 hi = max(max(u, v), max(w, z)), lo = min(min(u, v), min(w, z));
+                float band = hi4(hi) - low4(lo);
+                float drift = hi4(hi - lo);
+                float mark = smoothstep(.09, .28, drift / (band + .01));
+                float softY = dot(linear, vec4(.25));
+                fresh.x += 0.23 * (1. - smoothstep(.025, .08, band)) * mark * clamp(centre - softY, -.035, .035);
+                calm *= mark;
+            }
+            shown = mix(shown, fresh, max(stationary, calm));
+#else
+            mediump float stationary = mix(.5, .9, smoothstep(.32, .62, area)) * settled;
+            stationary = mix(stationary, settled, 1. - reliable);
+            shown = mix(shown, fresh, stationary);
+#endif
         }
-        shown = mix(shown, fresh, max(stationary, calm));
-#else
-        mediump float stationary = mix(.5, .9, smoothstep(.32, .62, area)) * settled;
-        stationary = mix(stationary, settled, 1. - reliable);
-        shown = mix(shown, fresh, stationary);
-#endif
     }
+#ifdef JSR_POST
+    } // moving or settled
+    if (rampWeight > 0.)
+        shown = mix(mix(shown, now, rampWeight), rampTarget, rampTrust);
+#endif
 #ifdef JSR_SHOW
     mediump float n = B.w * NMAX;
 #endif
@@ -504,6 +618,7 @@ void main() {
     else if (abs(uv.x - .5) * pc.size.z < 1.2) shown = vec3(.15, .95, .45);
 #endif
     col = vec4(shown, 1);
+#ifndef JSR_POST
     // Eight bits would hold on to what is up to eight steps off. A step's worth of noise lets it go.
     // The rounding is done here, in full precision: what a GPU makes of a number by itself may be a
     // sixteenth of a step low, and a still picture adds that up more than twenty times over.
@@ -513,4 +628,5 @@ void main() {
     vec4 next = vec4(luma, hue + ZERO, mix(was, GAIN * .5 * (bend.x + bend.y) / (zoom.x * zoom.y), part) / SPAN + ZERO);
 #endif
     keep = floor(next * 255. + fract(noise)) * (1. / 255.);
+#endif
 }

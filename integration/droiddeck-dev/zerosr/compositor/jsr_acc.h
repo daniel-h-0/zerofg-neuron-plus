@@ -75,7 +75,7 @@ static struct jsr_acc_state {
     VkDescriptorPool pool;
     /* [b] is the bank that holds the previous frame, [head] the source slot. */
     VkDescriptorSet pyr[2][ACC_LEVELS], solve, tally, coarse[2], cost[2], pick[2], slope[2][2], vote[2], phase[2], smooth[2];
-    VkDescriptorSet pin[JSR_HIST_N], decide, pyr0[2][JSR_HIST_N], half[2][JSR_HIST_N], accumulate[2][JSR_HIST_N];
+    VkDescriptorSet pin[JSR_HIST_N], decide[2][JSR_HIST_N], pyr0[2][JSR_HIST_N], half[2][JSR_HIST_N], accumulate[2][JSR_HIST_N];
     int iw, ih, ow, oh, state, requested, post;
     struct jsr_acc_cursor c;
 } g_acc;
@@ -298,13 +298,13 @@ prepare:
 #undef ACC_OUT
     if (post && !jsr_registration_open(m)) goto fail;
 
-    const uint32_t sets = (uint32_t)g_jsr_slots * (6u + (uint32_t)post) + (uint32_t)post + 2u * ACC_LEVELS + 2u + 2u * 8u;
+    /* Post adds one pin set and two banked decision sets per source. */
+    const uint32_t sets = (uint32_t)g_jsr_slots * (6u + 3u * (uint32_t)post) + 2u * ACC_LEVELS + 2u + 2u * 8u;
     VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets * (uint32_t)g_acc_prog.taps};
     VkDescriptorPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = sets, .poolSizeCount = 1, .pPoolSizes = &ps};
     if (g_vk.CreateDescriptorPool(g_dev, &pi, NULL, &t->pool) != VK_SUCCESS) goto fail;
 #define ACC_SET(ds, ...) do { const struct jsr_img *const taps[] = {__VA_ARGS__}; \
         if (!jsr_acc_set(ds, (int)(sizeof(taps) / sizeof(taps[0])), taps)) goto fail; } while (0)
-    if (post) ACC_SET(&t->decide, &m->pin[0], &m->pin[1], &m->pin[2]);
     ACC_SET(&t->solve, &m->slope[0], &m->slope[1], &m->pick);
     ACC_SET(&t->tally, &m->vote[0], &m->vote[1], &m->vote[2]);
     for (int b = 0; b < 2; ++b) {
@@ -323,9 +323,12 @@ prepare:
                     &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 1)],
                     &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 2)],
                     &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 3)]);
+            if (post) ACC_SET(&t->decide[b][head], &m->pin[0], &m->pin[1], &m->pin[2], &m->tile[!b], cur,
+                    &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 1)],
+                    &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 4)], &m->tile[b], &m->phase[!b]);
             ACC_SET(&t->pyr0[b][head], cur);
             ACC_SET(&t->half[b][head], &m->raw[!b], &m->lvl[0], &m->tile[!b], &m->phase[!b], cur, &m->box[b], &m->moves[b], &m->green[b], &m->base[b],
-                    &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 4)]);
+                    &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 4)], &m->screen[!b]);
             /* Binding 2 supplies the confidence ages. The ordinary layout
              * writes only the first ten bindings and never reads ages. */
             ACC_SET(&t->accumulate[b][head], cur, &m->hist[b], &m->moves[!b], &m->phase[!b], &m->flow[!b], &m->box[!b], &g_res_img,
@@ -460,9 +463,12 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
         if (any && valid && t->post && g_acc_prog.pipe[ACC_POST] &&
             jsr_source_cycle(g_acc_label, g_jsr_slots, g_jsr_head, head, g_jsr_history.count, t->c.depth + 1)) {
             ACC_RUN(ACC_PIN, t->f.pin, m->pin[0], t->pin[head]);
-            ACC_RUN(ACC_DECIDE, t->f.screen[w], m->screen[w], t->decide);
+            ACC_RUN(ACC_DECIDE, t->f.screen[w], m->screen[w], t->decide[b][head]);
             t->c.post_ready = 1;
         }
+        /* Half may sample the grid only after this source's vote. The
+         * final resolve sets cfg[2] again for its rounding noise. */
+        pc.cfg[2] = (float)t->c.post_ready;
         ACC_RUN(ACC_HALF, t->f.half[w], m->flow[w], t->half[b][head]);
         if (t->post && g_acc_prog.pipe[ACC_POST])
             jsr_register_motion(cmd, w, &pc, valid && any != NULL,
