@@ -2,9 +2,9 @@
   "revision": "1e4b887c535d68d94051a9603026d04f60994e0b",
   "directRgba8": "61f264b2e524675a5eeadbf21bab0f126060b6a3",
   "unpatched": "b93730aba5e9676e715d161da3ae31868fbf0293159f2a71a9ee1679c09fc179",
-  "denseFlow": "60684291c61452c42b089280c4687db9cbcdae6525b95f09cb2f7ca62901446f",
-  "zeroFgPatch": "67e31a97d1b3f6c8c035ec617c0a7cc26ecab81b46748e76097f05beae5f0bbf",
-  "sceneCut": "3455672cc5ecd62d3e62ebae78a2fa81f0795d7f451b8b7880bb49d44829dd84",
+  "denseFlow": "3c5f3f25f6f42063df0ba5fa48981496be84785c1c5ddfc6c6cbcdfff7af8d98",
+  "zeroFgPatch": "ac3192071241b44846098bea20edf9c63b4f8e6f34c904fd9aac16f258268ebc",
+  "sceneCut": "b68b10b95b69c0b718d4605a6ef6cd327d053640141ff98a93fd6c382e542559",
   "cmake": "474c78fbbd0bbead864f1c4fb33dc6a4f7ed424c81a1ebdc8ca92be149b62ee7",
   "rc7Unpatched": "19b42b33e7ac4d8f858c6d9592d01975c7f2f6ef3f21d50f6c9f8a13a627dd3e",
   "rc7": "1ef9eb98c3ca14d7df3a090439acd9b3bf25205d8af12b13a33f095a2a1a02fe",
@@ -108,10 +108,10 @@
     "shaders/prebuilt/rc3/rc7_unfold.h": "52b94d1aecdda0c44e8f4de4d0da3520a8737103e0c7d16624630110b99b57c9"
   },
   "patchedFiles": {
-    "include/zerofg/zerofg.h": "35bf12f22f991ee55fcf7043f193096cc219d27115317f80798a62c4cc52a06d",
-    "src/algorithm.h": "df94e57fb47e0982d64a1863cf147573e16df5488353cd10fdf7d8320d050f1f",
-    "src/zerofg.cc": "0a473459285f016098c116cf04e056d16746489e496c5bcf08c516cd68a376fe",
-    "shaders/df/df_cut.comp": "5511b0d0a7b24d95e44c0553b153e074150e8451a483694bb9c7ffec48701599",
+    "include/zerofg/zerofg.h": "b8fbbca34d16bb566bbffd9b78843912b9b1b670f3979306440e1a6932dc1162",
+    "src/algorithm.h": "daaf2eecb4011374fe0edd1adf58d6d73e23ac84ab41eb5d47327c6b2b7dea08",
+    "src/zerofg.cc": "cf3209056c15c413fe843c823ddd5158e5906d5ea77b293bbdb109016b9b63ee",
+    "shaders/df/df_cut.comp": "bb0bb96e6cfd0c9d9aff8fd045fddefc45d93305530edf5410879408310a8580",
     "shaders/df/df_cam.comp": "2ba702894ec2fb705bd7665a4be6d7286c1c6fa84c04e09ccb253a0717eb193c",
     "shaders/prebuilt/rc3/df_cam.h": "4ee3455029f95e39abd58a88a19dedf3e10c97a7c99ec5562de5c9abb3a1fd9a",
     "shaders/rc7/rc7_seed.comp": "509e8d4afffe55ace704d444fac93f5872151674cb9e314f3186d191f09389d7",
@@ -119,10 +119,10 @@
     "shaders/rc7/rc7_jump.comp": "9e85288371fdef3eb9e545c244abd2aa1580f2837e4f78816ddf92886f542356",
     "shaders/prebuilt/rc3/rc7_jump.h": "9221ea68fb6ae97726309c5e4ce8d78bf361ce995bcc230445e85c651d406621",
     "shaders/df/df_common.glsl": "8550847531c0a2c68c7c6d857a3a180cb53bc5c36795d5dfdd36515a0d8d5f25",
-    "shaders/df/df_final.comp": "d667b23f809b347c91d6b922c7cd04c5e5a9b94f25192c63aed5a799801eb634",
-    "shaders/prebuilt/rc3/df_final.h": "6a61ae96185ed8147653c96ce69922f94f43178a2df8e4174e75218cf0d77c04",
-    "shaders/prebuilt/rc3/df_final_phase.h": "9da202888f2451656d840b80c8ca9f93671333b3e2e13ebee23d0ad23005828c",
-    "shaders/prebuilt/rc3/df_final_rgba8.h": "79179266aa41581194977579e8db04d924982029fa899d69a56f366cdf21cd9b",
-    "shaders/prebuilt/rc3/df_final_phase_rgba8.h": "bf738605fc3d428da8815494e968287ae1356f2a8be40cab24c402e06a9b797e"
+    "shaders/df/df_final.comp": "114a889423a96790f2467dc8d8090a1b146a3b7b67194b07237651e91d53b595",
+    "shaders/prebuilt/rc3/df_final.h": "2db5731871516e3287aa0b4e0d232a59c37df6da50005e4fb04301f462cde2dd",
+    "shaders/prebuilt/rc3/df_final_phase.h": "d16e6ca78fa207500653b50ed896b8613a470ba20478187c7ed981dacb288862",
+    "shaders/prebuilt/rc3/df_final_rgba8.h": "c0f5daba83f9da5a21c43f423b04ff2dc36eae36b14d202b2c08d2ec8b5d0880",
+    "shaders/prebuilt/rc3/df_final_phase_rgba8.h": "2174490f9fd7a3d6121d00e1841419c37693ed66902868419a5076eb61b9ccc4"
   }
 }

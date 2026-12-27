@@ -118,14 +118,24 @@ at least 64 levels in any RGB channel.
 
 ## Measured limits
 
-The private `seamed` trial used the same compiled implementation as this
-export. On software Vulkan all 1,786 registered real-footage targets stayed
+The private `seamed` trial preceded the [explicit scene timing
+choices](QUALITY.md#choosing-the-cut-time). Its three optional shaders
+are unchanged. On software Vulkan all 1,786 registered real-footage targets stayed
 byte-identical to the ordinary export. Among 429 procedural motion targets,
 215 improved, with 2,620,432 severe pixels cleared and none added. The
 same endpoints scored against late-start and abrupt-stop histories cleared
 2,579,015 and 2,561,299 respectively. This does not solve covered edits.
-The original cut policy still missed 60 of 140 covered cuts in one sweep
-and all 18 in a separate window test.
+The original cut policy still missed 60 of 140 generated targets at
+covered cuts in one sweep and all 18 in a separate window test.
+
+A separate, unshipped study added distributed background probes and
+a wider camera search. It recovered all 111 previously missed copies
+across three groups on both drivers. Against actual hidden frames 45
+targets improved and 66 worsened. Median paired GPU time grew by
+4.23 ms on Qualcomm and 4.65 ms on Turnip over 162 warmed measurements
+per driver from the 81 target pairs. A held camera movement also caused
+a new false cut. This detector is absent from both exports. A producer
+that knows an edit occurs at B can explicitly hold A up to that boundary.
 
 On the Thor's Adreno 740 the isolated 720p Auto direct RGBA8 replay
 generated 94 distinct targets from 48 pairs across ×2, ×3 and ×4. Three

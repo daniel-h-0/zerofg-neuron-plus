@@ -76,6 +76,14 @@ keeps its live descriptor slots and starts the next solve cold. A later
 presentation failure cannot undo work already submitted. Replacing the
 stream clears its identity and HUD history.
 
+The [cut timing policy](QUALITY.md#choosing-the-cut-time) is separate
+from the schedule. DroidDeck and unbatched callers retain the current
+frame on a detected cut. A direct library caller can substitute
+`BeginReallyZeroNearestBatch()` for a phase split on detected cuts, or
+`BeginReallyZeroCutBatch()` when a producer explicitly declares a
+scene change effective at the second real frame. Each call selects
+one policy for one plain ReallyZero pair.
+
 For explicit timing, call `zfg_set_phases` before `zfg_process` with one
 to three finite phases strictly increasing between zero and one. Pass
 the exact generated count. If only the first and last quarters survive,
@@ -353,8 +361,9 @@ On GCC and Clang the adapter probe also checks the private provider with
 a null answer. The optional Grid15 probe links without a provider.
 
 The same four-image test then abandons a complete first pair and part
-of a later pair, requiring byte-identical results. Three live descriptor
-sets and two discarded phases fill all five slots. Reusing a live set
+of a later pair. It repeats each discard under all three cut policies
+and requires byte-identical results. Three live descriptor sets and two
+discarded phases fill all five slots. Reusing a live set
 invalidates the earlier command buffer under validation. The 1080p
 adapter probe separately exercises real history copies with a fence,
 failed phases, repeated discard, startup and warm HUD fills, and direct

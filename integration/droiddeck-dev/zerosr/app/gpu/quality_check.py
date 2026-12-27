@@ -137,12 +137,25 @@ VKAPI_ATTR void VKAPI_CALL Push(VkCommandBuffer cmd, VkPipelineLayout layout, Vk
 
 
 def trace_fixture(replace):
+    # Only the candidate has the declaration API. The baseline remains
+    # callable with the earlier ABI and the exact same endpoint inputs.
+    replace('    const float phase = float(k + 1) / float(factor);', '''    const float phase = probe == '3' ? 0x1.fffffep-2f :
+                        probe == '4' ? 0x1.000002p-1f : float(k + 1) / float(factor);''')
+    replace('  REQUIRE(vkQueueWaitIdle(queue) == VK_SUCCESS);\n  if (split) {',
+            '''  fg->EndReallyZeroBatch(true);
+  REQUIRE(vkQueueWaitIdle(queue) == VK_SUCCESS);
+  if (split) {''')
     replace('VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn',
             TRACE + 'VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn')
     replace('  if (!std::strcmp(name, "vkCmdFillBuffer"))', '''  if (!std::strcmp(name, "vkCreateBuffer")) return PFN_vkVoidFunction(Create);
   if (!std::strcmp(name, "vkCmdPushConstants")) return PFN_vkVoidFunction(Push);
   if (!std::strcmp(name, "vkCmdFillBuffer"))''')
-    replace('  const int factor =', '''  staging = buffer;
+    replace('  const int factor =', '''  const bool declared = argv[4][0] == '2';
+  const char probe = argv[4][0];
+  if (declared) fg->BeginReallyZeroCutBatch();
+  else if (probe == '3' || probe == '4' || probe == '5') fg->BeginReallyZeroNearestBatch();
+  else fg->BeginReallyZeroBatch();
+  staging = buffer;
   dst_offset = 5 * w * h * 4;  // the unused sixth frame in the fixture
   REQUIRE(bi.size >= dst_offset + 28 * sizeof(uint32_t));
   const int factor =''')
@@ -235,7 +248,7 @@ def fixture(source, trace):
     return source
 
 
-def compile_check(folder, temp, name):
+def compile_check(folder, temp, name, *, layer_repair=False):
     from export_zerofg import verify_tree
 
     cache = (folder / 'CMakeCache.txt').read_text()
@@ -243,7 +256,7 @@ def compile_check(folder, temp, name):
     fg = Path(paths['FG_DIR'])
     pin = json.loads(Path(__file__).with_name('zerofg.json').read_text())
     if name == 'candidate':
-        verify_tree(fg, pin, patched=True)
+        verify_tree(fg, pin, patched=True, layer_repair=layer_repair)
     source = (fg / 'tools/df_check.cc').read_bytes()
     if hashlib.sha256(source).hexdigest() != pin['inputs']['tools/df_check.cc']:
         raise ValueError('ZeroFG fixture differs from the reviewed source')
@@ -255,7 +268,7 @@ def compile_check(folder, temp, name):
     return binary
 
 
-def render(binary, frames, compat, warm):
+def render(binary, frames, compat, warm, *, probe=None):
     from host_check import run
 
     src, dst = binary.with_suffix('.input'), binary.with_suffix('.output')
@@ -265,7 +278,8 @@ def render(binary, frames, compat, warm):
     factor = len(frames)-1
     flags = ['--compat'] if compat else []
     dst.unlink(missing_ok=True)
-    run(binary, [dst, src, str(factor), str(int(warm)), *flags], 0, validation=True)
+    mode = str(int(warm)) if probe is None else {'declared': '2', 'before': '3', 'after': '4', 'nearest': '5'}[probe]
+    run(binary, [dst, src, str(factor), mode, *flags], 0, validation=True)
     raw = np.fromfile(dst, 'u1')
     if binary.name == 'candidate':
         raw, trace = raw[:-28*4], diagnostics(raw[-28*4:])
@@ -349,6 +363,21 @@ def check_decision(row, baseline):
             raise AssertionError(('no paired improvement', row))
 
 
+def check_cut_batches(first, last, ordinary, cut, nearest, declared):
+    """Cross-check actual output bytes and the GPU decision word for each opt-in."""
+    routed, near_trace = nearest
+    held, hold_trace = declared
+    if near_trace['cut'] != cut:
+        raise AssertionError('nearest changed the cut detector')
+    if not hold_trace['cut'] or len(held) != len(ordinary) or any(not np.array_equal(img, first) for img in held):
+        raise AssertionError('declared switch at B did not hold A')
+    factor = len(ordinary) + 1
+    for j, (actual, ref) in enumerate(zip(routed, ordinary, strict=True), 1):
+        endpoint = first if 2 * j <= factor else last
+        if not np.array_equal(actual, endpoint if cut else ref):
+            raise AssertionError(('nearest changed an ordinary phase or chose the wrong endpoint', j, factor))
+
+
 def check(candidate, control):
     for compat in (False, True):
         for name, frames in make_cases():
@@ -358,6 +387,17 @@ def check(candidate, control):
             previous = render(control, frames, compat, warm)[0] if control else [last]*(factor-1)
             source = hashlib.sha256(frames[0].tobytes() + frames[-1].tobytes()).hexdigest()
             results, trace = render(candidate, frames, compat, warm)
+            if name in {'fast', 'stopped', 'covered_edit', 'panel'}:
+                nearest = render(candidate, frames, compat, False, probe='nearest')
+                declared = render(candidate, frames, compat, False, probe='declared')
+                check_cut_batches(first, last, results, trace['cut'], nearest, declared)
+            if name == 'covered_edit' and factor == 2:
+                # Neighbouring floats use the midpoint warp. Independent
+                # batches keep the readback to one cut reduction per run.
+                for probe, target in (('before', first), ('after', last)):
+                    edge, decision = render(candidate, frames, compat, False, probe=probe)
+                    if not decision['cut'] or not np.array_equal(edge[0], target):
+                        raise AssertionError(('lost raw phase around the midpoint', probe))
             for p, (img, ref, truth) in enumerate(zip(results, previous, frames[1:-1], strict=True), 1):
                 a, b = np.array_equal(first, img), np.array_equal(last, img)
                 row = dict(case=name, backend='Compat' if compat else 'Auto', factor=factor, warm=int(warm),
@@ -378,14 +418,22 @@ def main():
     parser.add_argument('build', type=Path)
     parser.add_argument('--baseline', type=Path,
                         help='previous trusted probe build with the same fixture (default reference is frame B)')
+    parser.add_argument('--layer-repair', action='store_true', help='check the opt-in layer export')
+    parser.add_argument('--expect-identical', action='store_true',
+                        help='require default pixel parity with the immediately preceding build')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
+    if args.expect_identical and not args.baseline:
+        parser.error('--expect-identical requires --baseline')
     with tempfile.TemporaryDirectory(dir=args.build) as work:
         temp = Path(work)
-        candidate = compile_check(args.build, temp, 'candidate')
+        candidate = compile_check(args.build, temp, 'candidate', layer_repair=args.layer_repair)
         baseline = compile_check(args.baseline, temp, 'control') if args.baseline else None
         rows = list(check(candidate, baseline))
-    if baseline:
+    if args.expect_identical:
+        if any(r['changed'] for r in rows):
+            raise AssertionError('default output changed')
+    elif baseline:
         for backend in ('Auto', 'Compat'):
             changed = [r for r in rows if r['backend'] == backend and r['changed']]
             if not changed or sum(r['isolated_after'] - r['isolated_before'] for r in changed) > 0:

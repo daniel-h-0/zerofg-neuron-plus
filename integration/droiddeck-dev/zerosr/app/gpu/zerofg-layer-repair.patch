@@ -2254,13 +2254,13 @@
 @@ -180,7 +185,7 @@
    uint32_t stride = 0;  // the passes that bind the Reals or the output: this many sets per frame context, one copy for each
  };
- 
+
 -enum class Stage : uint32_t { kCrop, kDown, kDownB, kUp, kPatch, kPatch1, kDense, kDense1, kFinal, kClean, kCList, kCut, kCam, kHalo, kAlt, kCount };
 +enum class Stage : uint32_t { kCrop, kDown, kDownB, kUp, kPatch, kPatch1, kDense, kDense1, kFinal, kClean, kCList, kCut, kCam, kHalo, kAlt, kFlat, kCount };
- 
+
  // The push block of every df pass (shaders/df/df_common.glsl).
  struct Push {
-@@ -507,7 +512,7 @@
+@@ -514,7 +519,7 @@
      BindSampled(Stage::kFinal, Copy(Stage::kFinal, 0), 13, picture_a ? picture_a->view : view_a, picture_a ? picture_a->layout : layout_a);
      BindSampled(Stage::kFinal, Copy(Stage::kFinal, 0), 14, picture_b ? picture_b->view : view_b, picture_b ? picture_b->layout : layout_b);
      // 1.2.1: the halo disguise (its decision and the cleanup's fill) reads the same Reals as the final pass, in this flight's copy of the sets.
@@ -2269,7 +2269,7 @@
        BindSampled(stage, Copy(stage, 0), 13, picture_a ? picture_a->view : view_a, picture_a ? picture_a->layout : layout_a);
        BindSampled(stage, Copy(stage, 0), 14, picture_b ? picture_b->view : view_b, picture_b ? picture_b->layout : layout_b);
      }
-@@ -662,7 +667,7 @@
+@@ -669,7 +674,7 @@
          {&middle_, pixels * 4},
          {&dummy_, 256},
          // The last 16 bytes hold the previous cut correlation (product bit 1024).
@@ -2278,7 +2278,7 @@
          {&halo_, (ProductOpts() & 512) != 0 ? blocks * 3 * 4 : 4},
  #ifdef ZFG_DF_ALT_PASS
          {&alt_, VkDeviceSize(levels_[finest_].w) * levels_[finest_].h * 4 * 4},
-@@ -756,6 +761,9 @@
+@@ -763,6 +768,9 @@
      Pass& final_pass = P(Stage::kFinal);
  #ifdef ZFG_DF_DIRECT_RGBA8
      if (write_direct && output_format_ == VK_FORMAT_R8G8B8A8_UNORM) {
@@ -2288,7 +2288,7 @@
        if ((product_ || kBaseClean) && !rgba8_clean_ &&
            !CreatePipeline(P(Stage::kClean).layout, zerofg_df_clean_t_rgba8_spv, sizeof(zerofg_df_clean_t_rgba8_spv), 0, CleanOpts(), &rgba8_clean_))
          return false;
-@@ -766,6 +774,9 @@
+@@ -773,6 +781,9 @@
  #else
      (void)write_direct;
  #endif
@@ -2298,7 +2298,7 @@
      if (!Phased()) return true;
      return final_pass.phase_pipeline != VK_NULL_HANDLE ||
             CreatePipeline(final_pass.layout, zerofg_df_final_phase_spv, sizeof(zerofg_df_final_phase_spv), 0, FinalOpts(), &final_pass.phase_pipeline);
-@@ -861,6 +872,7 @@
+@@ -868,6 +879,7 @@
          MakePass(&passes_[uint32_t(Stage::kCList)], zerofg_df_clist_spv, sizeof(zerofg_df_clist_spv), DfBindings(false, true), 64, 1) &&
          MakePass(&passes_[uint32_t(Stage::kCut)], zerofg_df_cut_spv, sizeof(zerofg_df_cut_spv), DfBindings(false, true), 64, sets) &&
          MakePass(&passes_[uint32_t(Stage::kCam)], zerofg_df_cam_spv, sizeof(zerofg_df_cam_spv), DfBindings(false, true), 64, sets) &&
@@ -2306,7 +2306,7 @@
          MakePass(&passes_[uint32_t(Stage::kHalo)], zerofg_df_halo_spv, sizeof(zerofg_df_halo_spv), DfBindings(false, true), 64, frame_contexts_)
  #ifdef ZFG_DF_ALT_PASS
          && MakePass(&passes_[uint32_t(Stage::kAlt)], zerofg_df_alt_spv, sizeof(zerofg_df_alt_spv), DfBindings(false), 64, 1)
-@@ -869,7 +881,7 @@
+@@ -876,7 +888,7 @@
      P(Stage::kCrop).stride = 2;
      P(Stage::kDown).stride = sets;
      if (retain_pyramid_) P(Stage::kDownB).stride = sets;
@@ -2314,8 +2314,8 @@
 +    P(Stage::kFinal).stride = P(Stage::kClean).stride = P(Stage::kHalo).stride = P(Stage::kFlat).stride = 1;
      return ok ? Status::kSuccess : Status::kVulkanError;
    }
- 
-@@ -914,7 +926,7 @@
+
+@@ -921,7 +933,7 @@
    // level's) and level l's storage views. The internal images stay in GENERAL (written and sampled).
    void BindStaticDescriptors() {
      const VkImageLayout general = VK_IMAGE_LAYOUT_GENERAL;
@@ -2324,7 +2324,7 @@
        const uint32_t per_copy = P(stage).stride ? P(stage).stride : uint32_t(P(stage).sets.size());
        for (uint32_t set = 0; set < uint32_t(P(stage).sets.size()); ++set) {
          // Binding 1 is the legacy FP32 pyramid. Down uses textures (pc.c.x = 1 or 2)
-@@ -942,7 +954,7 @@
+@@ -949,7 +961,7 @@
          BindSampled(stage, set, 14, PyramidBank(1u - a_bank, level).view(), general);
        }
      }
@@ -2333,10 +2333,10 @@
        for (uint32_t set = 0; set < uint32_t(P(stage).sets.size()); ++set) BindBuffer(stage, set, 25, clean_);
      // 1.2.1: the halo disguise's decisions, written by df_halo and read by the cleanup (binding 4, the lab's scratch).
      for (Stage stage : {Stage::kClean, Stage::kHalo})
-@@ -1061,6 +1073,22 @@
+@@ -1068,6 +1080,22 @@
      if (output_or_null) RecordPicturePart(cmd, *output_or_null, write_direct, flow);
    }
- 
+
 +  bool InspectLayers() const {
 +    constexpr size_t slots = kCameraShifts + 2 * 256 + 41 * 41;
 +    return product_ && PictureW() >= 96 && PictureH() >= 96 && TileFlagBytes() / 4 >= slots &&
@@ -2356,7 +2356,7 @@
    // The pyramid and the flow: once per pair.
    void RecordFlowPart(VkCommandBuffer cmd, bool picture) {
      cut_fresh_ = !have_last_;   // a pair that continues none has no last cut correlation
-@@ -1138,6 +1166,7 @@
+@@ -1145,6 +1173,7 @@
          const Level& C = levels_[size_t(l + 1)];
          up.b[0] = int32_t(C.w); up.b[1] = int32_t(C.h); up.b[2] = C.flow0; up.b[3] = C.flow1;
        }
@@ -2364,7 +2364,7 @@
        up.c[0] = l == top ? 1 : 0;
        Dispatch(cmd, Stage::kUp, 0, &up, sizeof(up), Groups(L.w, 8), Groups(L.h, 8));
        ComputeBarrier(cmd);
-@@ -1175,6 +1204,7 @@
+@@ -1182,6 +1211,7 @@
          std::memcpy(&dense.p[0], &word, sizeof(word));
          dense.p[1] = float(1 << l);
        }
@@ -2372,7 +2372,7 @@
        Dispatch(cmd, Stage::kDense, PyramidSet(uint32_t(l)), &dense, sizeof(dense), Groups(L.w, 8), Groups(L.h, 8));
        Dispatch(cmd, Stage::kDense1, PyramidSet(uint32_t(l)), &dense, sizeof(dense), Groups(L.w, 8), Groups(L.h, 8));
  #if defined(ZFG_DF_ALT_PASS) && defined(ZFG_DF_ALT_PATCH)
-@@ -1318,6 +1348,23 @@
+@@ -1330,6 +1360,23 @@
        ProfMark(cmd, uint8_t(Stage::kClean));
  #endif
      }
@@ -2396,9 +2396,9 @@
      if (write_direct) {
        ImageBarrier(cmd, output.image, VK_IMAGE_LAYOUT_GENERAL, output.layout, kCompute, VK_ACCESS_2_SHADER_WRITE_BIT,
                     VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
-@@ -1354,8 +1401,12 @@
+@@ -1366,8 +1413,12 @@
    }
- 
+
    void DestroyWorking() {
 +    if (paint_ != VK_NULL_HANDLE) {
 +      dispatch_.destroy_pipeline(vulkan_.device, paint_, vulkan_.allocator);
@@ -2410,7 +2410,7 @@
        if (*pipeline) dispatch_.destroy_pipeline(vulkan_.device, *pipeline, vulkan_.allocator);
        *pipeline = VK_NULL_HANDLE;
      }
-@@ -1400,6 +1451,7 @@
+@@ -1412,6 +1463,7 @@
    bool grid_cleanup_ = false;
    bool direct_output_ = false;
  #ifdef ZFG_DF_DIRECT_RGBA8
@@ -2418,7 +2418,7 @@
    VkPipeline rgba8_final_ = VK_NULL_HANDLE, rgba8_phase_ = VK_NULL_HANDLE, rgba8_clean_ = VK_NULL_HANDLE;
  #endif
    uint32_t width_ = 0, height_ = 0;
-@@ -1435,6 +1487,7 @@
+@@ -1447,6 +1499,7 @@
  #endif
      return v;
    }   // the HUD rule's cells, zeroed in the flow part
@@ -2426,7 +2426,7 @@
    PFN_vkCmdDispatchIndirect cmd_dispatch_indirect_ = nullptr;
    VkSampler sampler_ = VK_NULL_HANDLE;
    uint32_t frame_contexts_ = 1;
-@@ -1503,7 +1556,7 @@
+@@ -1516,7 +1569,7 @@
    void ProfEnd() {
      if (prof_pool_ == VK_NULL_HANDLE) return;
      static const char* const kNames[] = {"crop", "down", "downB", "up", "patch", "patch1", "dense", "dense1", "final", "clean",

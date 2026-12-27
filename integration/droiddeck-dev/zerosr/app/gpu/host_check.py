@@ -156,7 +156,7 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn''')
     end=code.index('  REQUIRE(indirect ', first)
     # Only ReallyZero implements discard recovery. RC7 must still order the
     # base image and fallback blit between consecutive phases in one buffer.
-    abandoned = '' if layered else '''    if (drop && (k == 0 || k == 3)) {
+    abandoned = '' if layered else '''    for (int policy = 0; drop && (k == 0 || k == 3) && policy < 3; ++policy) {
       // Record into an independent buffer and abandon it. At k=3 the
       // earlier command buffer already references three of the five
       // descriptor slots. Failing to rewind would clobber a live set.
@@ -164,7 +164,10 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn''')
       REQUIRE(vkAllocateCommandBuffers(device, &cai, &scratch) == VK_SUCCESS);
       REQUIRE(vkBeginCommandBuffer(scratch, &begin) == VK_SUCCESS);
       auto old_indirect = indirect;
-      fg->BeginReallyZeroBatch();
+      // Exercise the default and both opt-ins at each drop point.
+      if (policy == 0) fg->BeginReallyZeroBatch();
+      else if (policy == 1) fg->BeginReallyZeroNearestBatch();
+      else fg->BeginReallyZeroCutBatch();
       for (int p = 0; p < (k ? 2 : 3); ++p) {
         REQUIRE(fg->Interpolate(scratch, k + p, a, b, 0.25f * (p + 1), images[p + 2]) == zerofg::Status::kSuccess);
       }

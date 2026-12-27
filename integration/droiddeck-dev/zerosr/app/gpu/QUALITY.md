@@ -1,6 +1,6 @@
 # ReallyZero camera and scene changes
 
-A detected edit shows the second real frame (B) for every generated phase.
+The default on a detected edit is the second real frame (B) throughout.
 A false edit loses an interval of motion. A missed edit can blend unrelated
 scenes. These checks affect that decision in the ordinary ReallyZero path.
 RC7 and the Neuron+ worker keep their own logic.
@@ -8,6 +8,123 @@ RC7 and the Neuron+ worker keep their own logic.
 The [optional layer repair](LAYER_REPAIR.md) tests independently moving
 foregrounds after this decision. Its private rebuild, matched checks,
 driver costs and unresolved covered edits are documented separately.
+
+## Choosing the cut time
+
+For a plain ReallyZero pair, call exactly one of these methods before
+recording its generated phases. A is the earlier real frame. The host
+still presents B at its own time. No scene tag is inferred from jitter,
+a cadence gap or a missed presentation.
+
+| Call | Detected cut | Ordinary pair |
+|---|---|---|
+| `BeginReallyZeroBatch()` | B throughout | Interpolate |
+| `BeginReallyZeroNearestBatch()` | A through phase 0.5, then B | Interpolate |
+| `BeginReallyZeroCutBatch()` | A throughout | Force the declared cut and hold A |
+
+Use the last call only with producer knowledge that the new scene
+takes effect at B. It also disables the optional foreground pass for
+that pair. A submitted declaration starts the following solve cold.
+An abandoned recording preserves the prior history. In all three
+cases call `EndReallyZeroBatch(submitted)` after the submission attempt.
+Do not nest batches, mix pairs or use external HUD planes in them.
+The choice expires at the end of the batch. Unbatched generation and
+DroidDeck's existing adapter retain the default.
+
+Nearest uses the supplied phase, even if its warp uses the midpoint
+shader. At ×2, ×3 and ×4 the inferred cut outputs are A, AB and AAB,
+respectively. A valid subset keeps its original times. The midpoint
+choice matches Neuron+ at an exactly represented half. Neuron+ uses
+its own rational schedule. Rounding a timestamp just above 0.5 onto that
+grid can change the chosen side. Neither algorithm can recover the
+timing of an unobserved event or safely time a status change inside
+a continuing scene. The [adapter's phase validation](README.md) runs
+before generation and does not declare a cut.
+
+The pinned dense-flow context sets the final pass’s `pc.p.x` to 1
+for the default, the raw phase for nearest and 0 for a declaration.
+Only the cut branch reads that field. The cut pass’s `pc.b.w` forces
+the decision for a declaration. Rebuild the context and its prebuilt
+shaders together. Mixing versions can select the wrong endpoint even
+when the detector is unchanged.
+
+### Why nearest requires a deliberate choice
+
+A 720p software Vulkan replay made 60 controlled splices from 20 captured
+clips and kept a continuous pair on each side. The detector flagged
+36 splices (74 intermediate phases) and none of 120 adjacent pairs.
+For those 74 phases the same endpoints support opposite histories.
+Each score compares generated RGB against captured frames from the
+appropriate side of the splice. The uniform model gives equal weight
+to each possible change slot from the first generated slot through B.
+
+| Assumed event time | Copy B | Nearest | Hold A |
+|---|---:|---:|---:|
+| First generated slot | 6.98 | 50.05 | 72.42 |
+| Uniform across possible slots | 39.52 | 30.69 | 40.47 |
+| At B | 72.32 | 29.95 | 8.82 |
+
+These are conditional mean absolute errors. The timing distribution
+of gameplay is unknown. The 53 procedural camera targets per backend
+include stops and edits whose hidden frames already show B. In the
+earlier paired test, selecting nearest on all detected edits moved
+the Auto mean from 12.00 to 24.82 and Compat from 17.59 to 30.01.
+Every change was an exact copy of A through the midpoint. Keep the
+default unless the caller has evidence for a different policy.
+
+### Default and explicit timing checks
+
+On software Vulkan, both the fast and the optional layer builds
+matched all 1,786 generated output hashes from 20 registered 720p
+captures with default timing. Each reproduced all 106 paired camera
+targets against its preceding export. The two builds also retained the
+same differences across the 96 layer-repair targets.
+
+For each build and backend, a separate 88-group clock replay checked
+subsets, unequal spacing, the adjacent floats on either side of 0.5,
+invalid times, abandoned recording and recovery. It checked the cut word
+and compared every accepted phase against the default pixels or the
+chosen real frame. On the 60 controlled splices, the two Auto builds
+agreed on every decision and output under all three policies. Every
+declared interior used A, including on the 24 missed splices.
+
+Separate packed and forced-transfer checks replayed four scenes at
+×2, ×3 and ×4 in both backends and both builds. All 1,536 records
+including retries matched their corresponding earlier policy controls
+for pixels, alpha and copy behavior. These are software Vulkan checks.
+
+### Cut timing on the Thor
+
+A paired check on 27 December 2026 compared the preceding fast export
+with the new fast export on Qualcomm and Turnip. The offscreen probe
+used Auto, direct RGBA8 at 1280×720 and ×2 to ×4 generation. All 334
+default output hashes and error measurements matched on each driver.
+This includes 117 copies of B. No app or display timing was measured.
+
+Of 30 phases requesting nearest, the control produced 15 distinct B
+copies. Nearest selected A in ten and B in five. The other 15 matched
+the control. These counts use exact endpoint matches. The timed phone
+run did not read the internal cut word. All 24 declared phases held A
+even when the control interpolated. Every phase repeated after a
+discard in each of three rounds.
+
+The table gives GPU milliseconds per pair. It uses only the first
+submission in each of the last two rounds. Match by pair and round
+before computing the median and 90th percentile of changes. The
+difference of two medians can differ from the median paired change.
+
+| Driver | Requests | Stamps | Prior median | New median | Median change | p90 change |
+|---|---|---:|---:|---:|---:|---:|
+| Qualcomm | Default | 324 | 3.9477 | 3.9582 | −0.0015 | +0.0195 |
+| Turnip | Default | 324 | 3.0437 | 3.0587 | −0.0018 | +0.0145 |
+| Qualcomm | Nearest | 30 | 2.3813 | 2.3891 | +0.0046 | +0.0192 |
+| Turnip | Nearest | 30 | 2.0822 | 2.0842 | −0.0022 | +0.0092 |
+
+The default differences are small relative to run variation. Declared
+holds substitute a different operation, so their timing cannot establish
+an interpolation speedup. The check deliberately forced A on 12
+pairs including ordinary motion and early edits. This increased
+hidden-frame error on 22 of 24 phases. Supply the declaration only for a known change at B.
 
 ## Decision and limits
 
@@ -63,10 +180,14 @@ because the quality fixture inserts readback barriers. The default
 quality reference is the second real image. For the paired test, supply a
 trusted probe build using the preceding engine and the same upstream
 fixture. Use separate, freshly configured build and export directories.
+Use `--expect-identical` when comparing this policy extension against
+its immediate predecessor. Omit it for the historical camera comparison
+that requires actual improvements. Use `--layer-repair` to verify an
+optional candidate against its matching earlier layer build.
 
 ~~~sh
 python3 host_check.py --grid15 --engines "$ZEROFG_REPO" build
-python3 quality_check.py build --baseline "$PREVIOUS_BUILD" --report quality.csv
+python3 quality_check.py build --baseline "$PREVIOUS_BUILD" --expect-identical --report quality.csv
 ~~~
 
 The fixture uses the pinned device and allocation code with procedural
@@ -76,6 +197,10 @@ correlations, brightness changes, decision, exact copies of A and B and
 the RGB output digest. All counters come from the actual Vulkan reduction.
 An independent checker verifies the final pixels. The light pulse peaks
 at a single real frame. Its return continues the preceding pair.
+The report scores the default. The fixture separately checks the two
+explicit batch choices, including a switch on an otherwise continuous
+pair and the floating-point neighbours of 0.5. The batch synchronization
+test abandons both policy choices before recording ordinary phases.
 
 RGB mean absolute error (MAE) is on a 0–255 scale. A severe pixel misses
 any channel by at least 64 levels. Count newly severe and corrected pixels
