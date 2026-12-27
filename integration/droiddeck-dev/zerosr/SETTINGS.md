@@ -158,6 +158,17 @@ The timing keys `early_fold`, `same_source` and `async_source` belong to the pai
 [`jitter_sr_hook.h`](compositor/jitter_sr_hook.h) gives their limits and the values of the four-phase keys. Those of the frame generators are read in
 [`framegen_neuron.cpp`](compositor/framegen_neuron.cpp).
 
+Two native experiments affect only Current and Parallel. Leave both unset for the
+usual schedule. `fold_budget_us` selects 6200 (default), 8300, 10400, 12500 or
+14600 microseconds from the original sample through the fold and HTP response.
+`fold_priority=1` lets generation wait for a submitted fold to return the DSP or
+reach that deadline. At 2 it can also wait for the next fold when consecutive
+source timestamps agree with the requested cadence. This forecast starts at
+most 3.2 ms early and ends 0.65 ms after the expected arrival. The default (0)
+disables both waits. Neither setting interrupts an active DSP call. A higher
+correction count can cost presentation time, so measure both before selecting a
+schedule.
+
 ## Verifying the jitter
 
 The layer labels every frame with the shift it was drawn with. A label can be wrong: the game may smooth the shift away, turn the picture

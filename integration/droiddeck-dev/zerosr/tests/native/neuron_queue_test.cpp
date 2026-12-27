@@ -118,6 +118,7 @@ uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display) {
     *display = current;
     return current;
 }
+void jsr_before_generation(uint64_t) {}
 void jsr_pair_complete(uint64_t ticket, int success, uint64_t period) {
     assert(ticket && ticket < std::size(submitted) && period && !expect_full);
     auto [prefix, full] = submitted[ticket];

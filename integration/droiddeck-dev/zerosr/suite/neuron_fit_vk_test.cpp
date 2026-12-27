@@ -126,6 +126,7 @@ uint64_t jsr_pair_claim(VkCommandBuffer, uint64_t *display) {
     return 0;
 }
 void jsr_pair_complete(uint64_t, int, uint64_t) {}
+void jsr_before_generation(uint64_t) {}
 }
 
 int AHardwareBuffer_sendHandleToUnixSocket(AHardwareBuffer *buffer, int sock) {

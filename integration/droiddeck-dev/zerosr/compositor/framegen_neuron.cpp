@@ -727,6 +727,8 @@ void *worker_loop(void *) {
             if (fit_sample_due(sample)) fit_cpu_check(job.in_slot, sample);
         }
         if (fence_ok && job.do_gen && g_sess && !g_session_faulted.load(std::memory_order_acquire)) {
+            if (!job.sr_ticket && g_conf_pair.load(std::memory_order_relaxed))
+                jsr_before_generation(job.period_ns);
             const double t0 = now_ms();
             int rc = ZFN_INVALID;
             bool allowed;

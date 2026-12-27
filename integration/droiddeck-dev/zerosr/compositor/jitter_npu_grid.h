@@ -102,6 +102,95 @@ static int g_npu_req_slot = -1;
 static int g_npu_in_cached[2], g_npu_in_invalidate[2];
 static PFN_vkInvalidateMappedMemoryRanges g_npu_invalidate;
 
+/* A paired generation call holds the DSP until the whole call returns.
+ * Let a submitted current-source fold go first when the preceding
+ * generation input becomes ready just before the fold. This is advisory:
+ * no DSP work, command, buffer or source is owned by this notice. */
+static struct jsr_priority {
+    uint64_t ticket, start, deadline, interval;
+    int pending, forecast;
+} g_priority;
+static pthread_cond_t g_priority_changed;
+static int g_priority_initialized;
+
+/* All notice state and the condition variable are protected by g_npu_mu. */
+static void jsr_priority_clear_locked(void) {
+    g_priority = (struct jsr_priority){0};
+    if (g_priority_initialized) pthread_cond_broadcast(&g_priority_changed);
+}
+
+static void jsr_priority_note_locked(int mode, uint64_t ticket, uint64_t start, uint64_t deadline) {
+    if (!mode || !ticket || start >= deadline || deadline - start > 14600000ull) {
+        if (g_priority.ticket) jsr_priority_clear_locked();
+        return;
+    }
+    if (!g_priority_initialized) {
+        pthread_condattr_t attr;
+        if (pthread_condattr_init(&attr)) return;
+        g_priority_initialized = !pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) &&
+                                 !pthread_cond_init(&g_priority_changed, &attr);
+        pthread_condattr_destroy(&attr);
+        if (!g_priority_initialized) return;
+    }
+    const uint64_t period = g_priority.ticket && g_priority.ticket + 1 == ticket && start > g_priority.start
+                          ? start - g_priority.start : 0;
+    g_priority = (struct jsr_priority){ticket, start, deadline, period, 1, mode == 2};
+    pthread_cond_broadcast(&g_priority_changed);
+}
+
+static void jsr_priority_return_locked(uint64_t ticket) {
+    if (g_priority.pending && ticket == g_priority.ticket) {
+        g_priority.pending = 0;
+        pthread_cond_broadcast(&g_priority_changed);
+    }
+}
+
+/* Prefix failure / refused reservation. A dispatch already accepted by
+ * the worker owns its own return notice, even when the presenter leaves. */
+static int jsr_priority_result(uint64_t ticket, int accepted) {
+    if (!accepted) {
+        pthread_mutex_lock(&g_npu_mu);
+        if (!g_npu_req_pending || g_npu_req_source != ticket)
+            jsr_priority_return_locked(ticket);
+        pthread_mutex_unlock(&g_npu_mu);
+    }
+    return accepted;
+}
+
+/* Forecast only at a regular, supported source cadence. Stop waiting
+ * 0.65 ms past the expected arrival if no fold has actually been queued.
+ * A late or missing source never grants itself an extra full budget. */
+static uint64_t jsr_priority_until(struct jsr_priority q, uint64_t now, uint64_t period) {
+    if (!q.ticket || now < q.start) return 0;
+    if (q.pending && now < q.deadline) return q.deadline;
+    if (!q.forecast || period < 15000000ull || period > 36000000ull ||
+        q.interval < period - 1250000ull || q.interval > period + 1250000ull)
+        return 0;
+    const uint64_t age = now - q.start;
+    if (age < period - 3200000ull || age >= period + 650000ull) return 0;
+    return q.start + period + 650000ull;
+}
+
+/* Never wait with the generation queue or DSP mutex held. A wait can
+ * follow at most one forecast into its submitted fold. The DSP mutex
+ * still guards every complete generation and inference call. */
+void jsr_before_generation(uint64_t period_ns) {
+    pthread_mutex_lock(&g_npu_mu);
+    const uint64_t initial = g_priority.ticket;
+    uint64_t observed = 0;
+    while (g_priority.ticket && !g_npu_thr_stop) {
+        const uint64_t now = jsr_now_ns();
+        if (observed && (observed != g_priority.ticket || !g_priority.pending)) break;
+        if (g_priority.ticket != initial && g_priority.ticket != initial + 1) break;
+        uint64_t until = jsr_priority_until(g_priority, now, g_priority.ticket == initial ? period_ns : 0);
+        if (!until) break;
+        if (until == g_priority.deadline) observed = g_priority.ticket;
+        const struct timespec ts = {(time_t)(until / 1000000000ull), (long)(until % 1000000000ull)};
+        if (pthread_cond_timedwait(&g_priority_changed, &g_npu_mu, &ts)) break;
+    }
+    pthread_mutex_unlock(&g_npu_mu);
+}
+
 /* All three helpers require g_npu_mu. Reserve at submission, submit a
  * matching ticket after its fence, release skipped and failed tickets.
  * On a successful handoff only the SR thread releases the input slot. */
@@ -176,7 +265,7 @@ static void jsr_knot_submitted(VkCommandBuffer cmd) {
 
 /* Render thread only. Advance past the entire eligibility window, even
  * for an in-flight request which may still complete after invalidation. */
-static void jsr_npu_discontinuity(void) {
+static void jsr_npu_forget_draw(void) {
     g_npu_source += 3;
     g_npu_uploaded = 0;
 #if JSR_DIRECT_R8
@@ -185,6 +274,13 @@ static void jsr_npu_discontinuity(void) {
     g_npu_delay = (struct jsr_delay){0};
     g_npu_command = VK_NULL_HANDLE;
     g_npu_recorded = 0;
+}
+
+static void jsr_npu_discontinuity(void) {
+    pthread_mutex_lock(&g_npu_mu);
+    jsr_priority_clear_locked();
+    pthread_mutex_unlock(&g_npu_mu);
+    jsr_npu_forget_draw();
 }
 
 /* Called under g_npu_mu. Each PID starts with the same conservative
@@ -475,6 +571,7 @@ static void *jsr_npu_worker_main(void *arg) {
             pthread_mutex_lock(&g_npu_mu);
             jsr_npu_release_slot_locked(ticket, slot);
             g_npu_dsp_returned = ticket;
+            jsr_priority_return_locked(ticket);
             dst_out = imported ? NULL : jsr_source_copy_locked(ticket, dst_out);
             pthread_cond_broadcast(&g_npu_done_cv);
             pthread_mutex_unlock(&g_npu_mu);
@@ -528,6 +625,7 @@ static void *jsr_npu_worker_main(void *arg) {
             jsr_npu_release_slot_locked(ticket, slot);
             g_npu_out_valid = 0;
         }
+        jsr_priority_return_locked(ticket);
         g_current_ticket = 0;
         g_npu_req_pending = 0;
         if (g_current_waiting) pthread_cond_signal(&g_current_done);
@@ -552,6 +650,7 @@ static void jsr_npu_stop(void) {
     if (g_npu_thr_alive) {
         pthread_mutex_lock(&g_npu_mu);
         g_npu_thr_stop = 1;
+        jsr_priority_clear_locked();
         if (g_current_waiting) pthread_cond_signal(&g_current_done);
         pthread_cond_broadcast(&g_npu_cv);
         pthread_cond_broadcast(&g_npu_done_cv);
@@ -561,6 +660,7 @@ static void jsr_npu_stop(void) {
     jsr_source_stop();
     pthread_mutex_lock(&g_npu_mu);
     g_npu_thr_alive = 0;
+    jsr_priority_clear_locked();
     g_npu_thr_stop = 0;
     g_async.loan = g_current_ticket = g_current_finished_ns = 0;
     g_npu_same = g_npu_same_logged = 0;
@@ -575,7 +675,7 @@ static void jsr_npu_stop(void) {
     g_npu_req_pending = 0;
     pthread_cond_broadcast(&g_npu_done_cv);
     g_npu_out_valid = g_npu_out_imported = 0;
-    jsr_npu_discontinuity();
+    jsr_npu_forget_draw();
     pthread_mutex_unlock(&g_npu_mu);
 }
 
@@ -822,7 +922,8 @@ static int jsr_fold_current(VkCommandBuffer tail, struct jsr_sample draw, int wr
     /* No second dispatch from the HVX queue, including on rejection. */
     g_npu_recorded = 0;
     if (tail == g_npu_direct) return 0;
-    const uint64_t deadline = draw.time + 6200000ull;
+    const int budget = g_jsr_cfg.fold_budget_us;
+    const uint64_t deadline = draw.time + (budget >= 6200 && budget <= 14600 ? 1000ull * budget : 6200000ull);
     VkFence ready = vkp_pass_fold_now(tail, draw.locked ? jsr_same_motion : NULL);
     if (!ready) return 0;
     if (!g_npu_same_logged) {
@@ -834,14 +935,18 @@ static int jsr_fold_current(VkCommandBuffer tail, struct jsr_sample draw, int wr
     const int receipt = g_jsr_receipt.seq && g_jsr_receipt.frame == draw.frame;
     pthread_mutex_lock(&g_npu_mu);
     jsr_pair_budget_locked(receipt, draw.source);
+    jsr_priority_note_locked(g_jsr_cfg.fold_priority, draw.source, draw.time, deadline);
     pthread_mutex_unlock(&g_npu_mu);
     if (receipt) jsr_write_ack(g_jsr_receipt, g_jsr_receipt_active, 0);
-    if (g_jsr_cfg.async_source && g_async.alive)
-        return jsr_source_schedule(tail, ready, draw, wr, deadline);
+    if (g_jsr_cfg.async_source && g_async.alive) {
+        const int accepted = jsr_source_schedule(tail, ready, draw, wr, deadline);
+        return jsr_priority_result(draw.source, accepted);
+    }
     const uint64_t now = jsr_now_ns();
-    if (now >= deadline || g_vk.WaitForFences(g_dev, 1, &ready, VK_TRUE, deadline - now) != VK_SUCCESS)
-        return 0;
-    return jsr_wait_current(draw.source, wr, deadline);
+    const int prefix = now < deadline &&
+        g_vk.WaitForFences(g_dev, 1, &ready, VK_TRUE, deadline - now) == VK_SUCCESS;
+    const int hit = prefix && jsr_wait_current(draw.source, wr, deadline);
+    return jsr_priority_result(draw.source, hit);
 }
 
 /* The wire bits are independent. A stale file or partial update cannot

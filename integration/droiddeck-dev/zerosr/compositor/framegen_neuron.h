@@ -64,6 +64,9 @@ __attribute__((visibility("hidden"))) void jsr_feedback_ready(uint64_t start_ns,
  * once, after the fence covering the submitted input's luma fold. */
 __attribute__((visibility("hidden"))) uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display);
 __attribute__((visibility("hidden"))) void jsr_pair_complete(uint64_t ticket, int success, uint64_t period_ns);
+/* The generation worker may yield before taking the DSP lock. No queue
+ * or DSP lock may be held while waiting for the SR thread. */
+__attribute__((visibility("hidden"))) void jsr_before_generation(uint64_t period_ns);
 
 void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
                              VkPhysicalDevice pd, VkDevice dev, VkQueue queue, uint32_t qfam);

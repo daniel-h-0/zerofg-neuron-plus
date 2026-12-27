@@ -18,6 +18,8 @@
  *   pipeline_cache=0|1  (reuse compiled pipelines in a private build, default 0)
  *   post_motion=0|1     (registered motion trial for continuous RGSS4, default 0)
  *   same_source=0|1      (paired Early only, hold up to 6.2 ms for this source)
+ *   fold_priority=0|1|2  (trial, same_source only, yield FG to a submitted or imminent fold)
+ *   fold_budget_us=6200|8300|10400|12500|14600 (trial, same_source only)
  *   async_source=0|1     (same_source only, let a timeline release the queued tail)
  *   early_fold=0|1       (paired only, let HTP start after the luma fold, default 0)
  *   temporal_detail=0|1  (thin-edge filter of the four-phase resolve when locked, default 1. Where that
@@ -120,6 +122,7 @@ struct jsr_conf {
     int post_motion;  /* optional registered samples and screen detection on continuous RGSS4 */
     int pipeline_cache;
     int same_source;  /* Experimental, requires a queued paired HTP input */
+    int fold_priority, fold_budget_us;
     int async_source; /* Experimental, negotiates a Vulkan 1.2 host signal */
     int early_fold;   /* Optional earlier HTP fence for queued Neuron+ only */
     float grid_str;   /* default 1.0 */
@@ -425,6 +428,11 @@ static void jsr_poll_conf(void) {
         else if (!strcmp(k, "post_motion")) c.post_motion = !strcmp(v, "1");
         else if (!strcmp(k, "pipeline_cache")) c.pipeline_cache = !strcmp(v, "1");
         else if (!strcmp(k, "same_source")) c.same_source = !strcmp(v, "1");
+        else if (!strcmp(k, "fold_priority")) c.fold_priority = !strcmp(v, "2") ? 2 : !strcmp(v, "1");
+        else if (!strcmp(k, "fold_budget_us")) {
+            c.fold_budget_us = !strcmp(v, "8300") ? 8300 : !strcmp(v, "10400") ? 10400 :
+                               !strcmp(v, "12500") ? 12500 : !strcmp(v, "14600") ? 14600 : 6200;
+        }
         else if (!strcmp(k, "async_source")) c.async_source = !strcmp(v, "1");
         else if (!strcmp(k, "early_fold")) c.early_fold = !strcmp(v, "1");
         else if (!strcmp(k, "grid_strength")) c.grid_str = (float)atof(v);

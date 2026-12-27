@@ -51,7 +51,8 @@ static struct {
     VK_FUNC(DestroyPipeline); VK_FUNC(DestroyShaderModule);
 #endif
 } g_vk;
-static struct { int temporal, early_fold, same_source, async_source, npu_knots; float sharp; } g_jsr_cfg;
+static struct { int temporal, early_fold, same_source, async_source, npu_knots;
+                int fold_priority, fold_budget_us; float sharp; } g_jsr_cfg;
 static uint64_t g_jsr_frames_grid;
 #if defined(ZERO_HTP_DIRECT_R8) && ZERO_HTP_DIRECT_R8
 static VkPhysicalDevice g_pd;
@@ -638,15 +639,24 @@ static void exercise(int side, int timeline) {
     assert(late.seq == 14 && late.pad == ZSR_CELLS);
     pthread_mutex_lock(&g_npu_mu);
     assert(!g_current_waiting && g_npu_claimed[0] == 18 && g_npu_req_pending);
+    uint64_t before = jsr_now_ns();
+    jsr_priority_note_locked(1, 18, before, before + 6200000);
     pthread_mutex_unlock(&g_npu_mu);
+    assert(!jsr_priority_result(18, 0));
+    assert(g_priority.pending);
     g_npu_source = 18;
     jsr_npu_discontinuity();
+    assert(!g_priority.ticket);
+    pthread_mutex_lock(&g_npu_mu);
+    jsr_priority_note_locked(2, 22, before, before + 12500000);
+    pthread_mutex_unlock(&g_npu_mu);
     assert(!jsr_wait_current(22, 0, jsr_now_ns() + 100000000ull));
     assert(!jsr_wait_current(21, 1, jsr_now_ns() + 100000000ull));
     late.type = ZSR_MSG_DONE;
     assert(write(sockets[1], &late, sizeof(late)) == sizeof(late));
     wait_for_worker();
     assert(g_npu_out_source == 18 && g_npu_source == 21 && !g_npu_uploaded);
+    assert(g_priority.pending && g_priority.ticket == 22);
     assert(!jsr_pair_valid(g_npu_delay.display, g_npu_out_source, jsr_now_ns(), g_npu_out_ns));
 
     // A delayed completion still feeds an adaptive receipt. Scene changes
@@ -673,6 +683,7 @@ static void exercise(int side, int timeline) {
     assert(!pthread_join(waiting, NULL));
     wait_for_worker();
     assert(g_npu_out_valid && g_npu_out_source == 22 && !g_current_waiting);
+    assert(!g_priority.pending && g_priority.ticket == 22);
     assert(!g_current_ticket && g_current_finished_ns >= g_npu_fold_ns[0] && g_budget_us == 20833);
     assert(g_npu_out_ptr[g_npu_out_ready_idx][total - 1] == 22);
 
@@ -691,6 +702,7 @@ static void exercise(int side, int timeline) {
     }
     wait_for_worker();
     assert(!g_npu_out_valid && !g_npu_thr_alive && !g_npu_last_conn_ns);
+    assert(!g_priority.ticket);
     record_input(input, 25, bytes, 0);
     submit_input(input);
     g_npu_paired = 0;
@@ -872,7 +884,50 @@ static void private_transfer(void) {
     g_jsr_cfg.sharp = 0.f;
 }
 
+static void fold_admission(void) {
+    const uint64_t start = 2000000000ull, period = 25000000, budget = 6200000;
+    jsr_before_generation(period);
+    pthread_mutex_lock(&g_npu_mu);
+    jsr_priority_note_locked(0, 9, start, start + budget);
+    assert(!g_priority.ticket);
+    jsr_priority_note_locked(2, 10, start, start + 14600001);
+    assert(!g_priority.ticket);
+    jsr_priority_note_locked(2, 11, start, start + budget);
+    assert(!jsr_priority_until(g_priority, start - 1, period));
+    assert(jsr_priority_until(g_priority, start, period) == start + budget);
+    assert(!jsr_priority_until(g_priority, start + budget, period));
+    assert(!jsr_priority_until(g_priority, start + period, period));
+    jsr_priority_return_locked(11);
+    assert(!jsr_priority_until(g_priority, start + 1, period));
+    uint64_t second = start + period;
+    jsr_priority_note_locked(2, 12, second, second + budget);
+    jsr_priority_return_locked(11);
+    assert(g_priority.pending);
+    jsr_priority_return_locked(12);
+    uint64_t expected = second + period;
+    assert(!jsr_priority_until(g_priority, expected - 3200001, period));
+    assert(jsr_priority_until(g_priority, expected - 3200000, period) == expected + 650000);
+    assert(!jsr_priority_until(g_priority, expected + 650000, period));
+    assert(!jsr_priority_until(g_priority, expected, period + 1250001));
+    assert(!jsr_priority_until(g_priority, expected, 0));
+    jsr_priority_note_locked(1, 13, expected, expected + budget);
+    assert(!jsr_priority_until(g_priority, expected + period, period));
+    jsr_priority_note_locked(2, 17, expected + period, expected + period + budget);
+    assert(!g_priority.interval);
+    pthread_mutex_unlock(&g_npu_mu);
+    assert(!jsr_priority_result(17, 0) && !g_priority.pending);
+    uint64_t now = jsr_now_ns();
+    pthread_mutex_lock(&g_npu_mu);
+    jsr_priority_note_locked(1, 18, now, now + 1000000);
+    pthread_mutex_unlock(&g_npu_mu);
+    jsr_before_generation(period);
+    assert(jsr_now_ns() >= now + 1000000 && g_priority.pending);
+    jsr_npu_discontinuity();
+    assert(!g_priority.ticket);
+}
+
 int main(void) {
+    fold_admission();
     history_after_resize();
     private_transfer();
     for (unsigned bits = 0; bits < 64; ++bits) {
