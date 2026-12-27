@@ -19,7 +19,10 @@ void main() {
     vec2 seen = pc.jit.zw - (pc.st.y > 7.5 ? vec2(0) : texelFetch(u_was, ivec2(0), 0).xy);
     vec2 h = 1. / ceil(pc.size.xy * .5), at = (gl_FragCoord.xy * 2. - (pc.jit.xy - prior() - seen) / (pc.size.xy * h)) * h;
     ivec2 t = ivec2(gl_FragCoord.xy) >> 2;
-    mediump float c = texelFetch(u_l1, ivec2(gl_FragCoord.xy), 0).r;
+    // Each motion tile needs a full 4x4 block, even when the last tile
+    // extends past level 1. Repeat its edge as the filtered reads do.
+    ivec2 source = min(ivec2(gl_FragCoord.xy), textureSize(u_l1, 0) - 1);
+    mediump float c = texelFetch(u_l1, source, 0).r;
     vec4 est = texelFetch(u_est, t, 0) * h.xyxy;
     a = abs(c - vec4(textureLod(u_l1, at, 0.).g,
                      textureLod(u_l1, at + texelFetch(u_last, t, 0).xy / pc.size.zw, 0.).g,
