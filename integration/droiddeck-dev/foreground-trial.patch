@@ -1,7 +1,12 @@
 diff --git a/bench/resident/adaptive/bands.h b/bench/resident/adaptive/bands.h
-index 10ae022c..54c57c83 100644
+index 10ae022c..a3858801 100644
 --- a/bench/resident/adaptive/bands.h
 +++ b/bench/resident/adaptive/bands.h
+@@ -105,3 +105,3 @@ struct Bands {
+             b.w.guided(j,row,x,x+span);
+-            b.w.camera.propose(j,row,x,x+span);
++            b.w.camera.propose(j,row,x,x+span,b.w.centers(row));
+             b.w.strokes(j,row,x,x+span);
 @@ -127,2 +127,3 @@ struct Bands {
                          full.camera=b.w.camera;
 +                        full.sheets.stencil=b.w.sheets.stencil;
@@ -66,16 +71,16 @@ index 4426c952..43e47dce 100644
                  u*=.125f;v*=.125f;dx*=.125f;dy*=.125f;
 diff --git a/bench/resident/adaptive/check_evidence.cpp b/bench/resident/adaptive/check_evidence.cpp
 new file mode 100644
-index 00000000..41acbfd2
+index 00000000..6942c160
 --- /dev/null
 +++ b/bench/resident/adaptive/check_evidence.cpp
-@@ -0,0 +1,991 @@
+@@ -0,0 +1,1051 @@
 +// Host and HVX probes for the independent displacement vote. Use only
 +// the upper rows and leave the full camera displacement inside them.
 +#include <cstdio>
 +#include <initializer_list>
 +#include <cstring>
-+#include "pipeline.h"
++#include "bands.h"
 +#ifdef __hexagon__
 +#include "qurt.h"
 +#endif
@@ -1013,6 +1018,65 @@ index 00000000..41acbfd2
 +    return true;
 +}
 +
++// A cheap stationary tile bypasses the guided search but still needs
++// an unbounded proposal. In particular a displacement of 65..71 rows
++// is legal for that proposal even though the hint must be zero.
++bool shared_centers(){
++    static Plans plans{};
++    static Midpoints reference{};
++    constexpr int row=2;
++    Job input{&state,a,b,nullptr,0,70,2,false};
++    Work w{input,nullptr,1,false,&plans};
++    auto& camera=w.camera;
++    if(w.centers(row))return false;
++    camera.valid=true;
++    if(w.centers(row))return false;
++    camera.guide=true;camera.translation=true;
++    if(w.centers(row))return false;
++    camera.translation=false;input.mode=69;
++    if(w.centers(row))return false;
++    input.mode=70;
++    if(w.centers(row)!=plans.middle.adjusted[row])return false;
++    for(int sign:{-1,1})for(int x:{0,167,168,192,193})for(int y:{0,64,65,71,72}){
++        camera.model.p[0]=sign*x;camera.model.p[1]=sign*y;
++        View::Rays rays(camera.model);
++        Move m=camera.rounded(rays,W/2,H/2);
++        if(m.x!=sign*x || m.y!=sign*y || m.cost)return false;
++        Move expected=x>192 || y>64?Move{}:m;
++        if(distance(expected,View::bounded(m)) || distance(expected,camera.motion(W/2,H/2)))return false;
++    }
++    unsigned r=663;
++    for(auto& v:a){r=r*1664525u+1013904223u;v=uint8_t(r>>24);}
++    for(int dy:{-72,-71,-65,65,71,72}){
++        camera.model.p[0]=0;camera.model.p[1]=dy;
++        for(int y=0;y<rows;y++)std::memcpy(b+y*pitch,a+((y-dy+rows)%rows)*pitch,pitch);
++        for(int y=row-1;y<=row+1;y++)for(int i=0;i<nx;i++){
++            state.coarse[y][i]={};state.fine[y][i]={};
++        }
++        Work direct{input,nullptr,1};
++        direct.camera=camera;
++        if(direct.centers(row))return false;
++        direct.refine(row);
++        Move expected[nx];
++        std::memcpy(expected,state.fine[row],sizeof(expected));
++        if(expected[nx/2].y!=(diff(dy,0)<=71?dy:0))return false;
++        for(auto& m:plans.middle.adjusted[row])m={-7,-2,900};
++        Bands bands{w,nullptr,input};
++        bands.base=row;
++        for(int i=Bands::pieces;i-->0;)Bands::dispatch<Bands::Refine>(&bands,i,0);
++        if(std::memcmp(expected,state.fine[row],sizeof(expected)))return false;
++        for(int i=0;i<nx;i++){
++            Move raw=plans.middle.adjusted[row][i];
++            if(raw.x || raw.y!=dy || raw.cost)return false;
++            if(i%2)state.fine[row][i].cost=8192;
++        }
++        for(int k=0;k<split;k++)reference.polish(input,row*split+k,camera);
++        for(int k=split;k-->0;)w.polish(row*split+k);
++        if(std::memcmp(reference.adjusted[row],plans.middle.adjusted[row],sizeof(expected)))return false;
++    }
++    return true;
++}
++
 +int check(){
 +    for(auto& row:f.fwd_x)for(int& x:row)x=64;
 +    for(auto& row:f.bwd_x)for(int& x:row)x=-64;
@@ -1046,7 +1110,8 @@ index 00000000..41acbfd2
 +    if(!same_rays())return 26;
 +    if(!complete_cells())return 27;
 +    if(!short_turns())return 28;
-+    std::printf("verified foreground translations, competing evidence, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, local camera and corners, clipped and hidden bands at %d\n",H);
++    if(!shared_centers())return 29;
++    std::printf("verified foreground translations, competing evidence, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, local camera and corners, clipped and hidden bands at %d\n",H);
 +    return 0;
 +}
 +}
@@ -2930,25 +2995,98 @@ index 2c765969..8f6bd989 100644
 +                            }
 +                        }
                      }
+diff --git a/bench/resident/adaptive/midpoint.h b/bench/resident/adaptive/midpoint.h
+index 2a20a72e..c7614783 100644
+--- a/bench/resident/adaptive/midpoint.h
++++ b/bench/resident/adaptive/midpoint.h
+@@ -229,3 +229,3 @@ struct Midpoints {
+     // the original costs and can veto a partially rendered image.
+-    void polish(const Job& j,int task,const View& camera={}){
++    void polish(const Job& j,int task,const View& camera={},const Move* centers=nullptr){
+         const auto& f=j.s->fine;
+@@ -240,3 +240,3 @@ struct Midpoints {
+                 if(camera.valid){
+-                    trial[6]=camera.motion(32*x+16,32*y+16);
++                    trial[6]=centers?View::bounded(centers[x]):camera.motion(32*x+16,32*y+16);
+                     best=middle_best<7,true>(j,32*x,32*y,trial,best,m);
+@@ -258,2 +258,3 @@ struct Midpoints {
+         const int end=i0+nx/split+(task%split==split-1);
++        const View::Rays rays(camera.model);
+         int a=high(y-1,0),b=low(y,ny-1);
+@@ -266,3 +267,3 @@ struct Midpoints {
+             if(camera.valid){
+-                trial[5]=camera.motion(x*32,y*32);
++                trial[5]=View::bounded(camera.rounded(rays,x*32,y*32));
+                 corner[y][x]=occluded?distinct_choice<6,true>(j,u,v,trial):
 diff --git a/bench/resident/adaptive/pipeline.h b/bench/resident/adaptive/pipeline.h
-index d22a1f4d..14fd6575 100644
+index d22a1f4d..00268156 100644
 --- a/bench/resident/adaptive/pipeline.h
 +++ b/bench/resident/adaptive/pipeline.h
-@@ -29,2 +29,3 @@ inline void View::propose(Job& j,int row,int begin,int end) const{
-     float cy=coord(y+16-H/2);
+@@ -25,13 +25,10 @@ inline int camera_cost(Partial d){
+ // confidence and cut checks retain the same units.
+-inline void View::propose(Job& j,int row,int begin,int end) const{
++inline void View::propose(Job& j,int row,int begin,int end,const Move* centers) const{
+     if(!valid || !guide)return;
+     int y=row*32;
+-    float cy=coord(y+16-H/2);
 +    const Rays rays(model);
      for(int i=begin;i<end;i++){
-@@ -33,3 +34,3 @@ inline void View::propose(Job& j,int row,int begin,int end) const{
-         if(translation){dx=model.p[0];dy=model.p[1];}
+         int x=i*32;
+-        float dx,dy;
+-        if(translation){dx=model.p[0];dy=model.p[1];}
 -        else symmetric(model,coord(x+16-W/2),cy,dx,dy);
-+        else rays.at(coord(x+16-W/2),cy,dx,dy);
          auto& old=j.s->fine[row][i];
-@@ -232,3 +233,3 @@ struct Work {
+-        Move m{nearest(dx),nearest(dy),0};
++        Move m=centers?centers[i]:rounded(rays,x+16,y+16);
+         if(diff(m.x,0)>167||diff(m.y,0)>71||!distance(m,old))continue;
+@@ -123,3 +120,3 @@ struct Work {
+         if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
+-        // This vote field is scratch until midpoint correction runs.
++        // This vote field is scratch until local refinement starts.
+         // All reads finish at the separation barrier.
+@@ -232,3 +229,3 @@ struct Work {
             camera.valid && camera.guide && !camera.translation){
 -            rc=Foreground::prepare<Project>(plans->foreground,job,levels,camera,run);
 +            rc=Foreground::prepare<Project>(plans->foreground,job,levels,camera,run,overlay,projected);
              if(!rc && plans->foreground.active)fg=&plans->foreground;
-@@ -300,4 +301,9 @@ struct Work {
+@@ -269,2 +266,9 @@ struct Work {
+     }
++    // The separation barrier released this field. Each refinement
++    // owns its slice until the next barrier. The midpoint pass reads
++    // that same slice once and replaces it with the corrected field.
++    Move* centers(int row)const{
++        return plans && job.mode>=70 && camera.valid && camera.guide && !camera.translation?
++               plans->middle.adjusted[row]:nullptr;
++    }
+     void guided(Job& input,int row,int x0,int x1){
+@@ -272,5 +276,13 @@ struct Work {
+             refine_row<4,true,0,true,true>(input,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
+-        else if(camera.valid && camera.guide)
+-            refine_row<4,true,0,true>(input,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
+-        else refine_row<4,true>(input,row,x0,x1);
++        else if(camera.valid && camera.guide){
++            auto* raw=centers(row);
++            if(raw){
++                const View::Rays rays(camera.model);
++                // Even a stationary seed that skips its hint still takes part in proposal.
++                for(int i=x0;i<x1;i++)raw[i]=camera.rounded(rays,i*32+16,row*32+16);
++            }
++            refine_row<4,true,0,true>(input,row,x0,x1,[&](int x,int y){
++                return raw?View::bounded(raw[x/32]):camera.motion(x,y);
++            });
++        }else refine_row<4,true>(input,row,x0,x1);
+     }
+@@ -278,3 +290,3 @@ struct Work {
+         }
+-        camera.propose(job,j,0,nx);
++        camera.propose(job,j,0,nx,centers(j));
+         strokes(job,j,0,nx);
+@@ -282,3 +294,3 @@ struct Work {
+     bool needs_plans() const {return job.mode>=24 && !job.cut && moving();}
+-    void polish(int k){plans->middle.polish(job,k,camera);}
++    void polish(int k){plans->middle.polish(job,k,camera,centers(k/split));}
+     void connect(int k){plans->middle.connect(job,k,camera);}
+@@ -300,4 +312,9 @@ struct Work {
          if(projected){
 -            Project{camera,overlay,acceleration.active?&acceleration:nullptr,projection_mask()}.render(job,source,count,k);
 -            if(fg)fg->paint<Project::Offset>(job,source,count,k);
@@ -2960,12 +3098,12 @@ index d22a1f4d..14fd6575 100644
 +            }
 +            if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
              if(overlay)overlay->paint(job,count,k,job.mode>=63);
-@@ -335,3 +341,3 @@ struct Work {
+@@ -335,3 +352,3 @@ struct Work {
                  if(job.mode>=52 && camera.valid && camera.guide)
 -                    changed=Project{camera,overlay,nullptr,projection_mask()}.draw(job,source,plans,count,k,rejected);
 +                    changed=Project{camera,overlay,nullptr,projection_mask()}.draw(job,source,plans,count,k,rejected,fg!=nullptr);
                  int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
-@@ -348,2 +354,3 @@ struct Work {
+@@ -348,2 +365,3 @@ struct Work {
                  if(fg)fg->paint<Project::Offset>(job,source,count,k);
 +                if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
                  if(overlay)overlay->paint(job,count,k);
@@ -4089,7 +4227,7 @@ index edaa7e42..a3b68c7f 100644
 +        }else if(pan && old.layers && supported_center(j,plans,i,row,pan)){
              center={plans.middle.adjusted[row][i],{},false,false,false};
 diff --git a/bench/resident/adaptive/view.h b/bench/resident/adaptive/view.h
-index 6bcdd188..18b3d373 100644
+index 6bcdd188..89fed494 100644
 --- a/bench/resident/adaptive/view.h
 +++ b/bench/resident/adaptive/view.h
 @@ -21,2 +21,27 @@ struct View {
@@ -4149,3 +4287,26 @@ index 6bcdd188..18b3d373 100644
 -                float u,v;symmetric(batch.q,px,py,u,v);
 +                float u,v;rays.at(px,py,u,v);
                  if(!inside(x,i,u*.125f,v*.125f))continue;
+@@ -1241,2 +1284,13 @@ struct View {
+     }
++    // Refinement clips large hints. Proposal has different limits on
++    // both axes, so carry the original rounded displacement between them.
++    static Move bounded(Move m){
++        return diff(m.x,0)>192 || diff(m.y,0)>64?Move{}:m;
++    }
++    Move rounded(const Rays& rays,int x,int y)const{
++        float a,b;
++        if(translation){a=model.p[0];b=model.p[1];}
++        else rays.at(coord(x-W/2),coord(y-H/2),a,b);
++        return {nearest(a),nearest(b),0};
++    }
+     Move motion(int x,int y)const{
+@@ -1245,6 +1299,5 @@ struct View {
+         else symmetric(model,coord(x-W/2),coord(y-H/2),a,b);
+-        int u=nearest(a),v=nearest(b);
+-        return diff(u,0)>192||diff(v,0)>64?Move{}:Move{u,v,0};
++        return bounded({nearest(a),nearest(b),0});
+     }
+-    void propose(Job& j,int row,int begin,int end) const;
++    void propose(Job& j,int row,int begin,int end,const Move* centers=nullptr) const;
+ };

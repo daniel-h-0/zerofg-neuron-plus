@@ -19,7 +19,7 @@ def verify_effective(root, manifest, variant, *, foreground=False):
         affected = {"project.h", "pipeline.h", "foreground.h", "sheets.h", "check_foreground.cpp",
                     "check_lattice.cpp", "check_lattice.h", "check_evidence.cpp",
                     "stagger.h", "check_mesh.cpp", "check_packed.cpp", "bands.h",
-                    "check_stencil.cpp", "bank.h", "view.h"}
+                    "check_stencil.cpp", "bank.h", "view.h", "midpoint.h"}
         if set(changes) != {"bench/resident/adaptive/" + name for name in affected}:
             raise ValueError("incomplete foreground trial inventory")
         expected.update(changes)

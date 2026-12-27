@@ -7,7 +7,7 @@
   "files": {
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
     "engine-since-zero-02.patch": "dc69b67d1ac69b0d6f156d55393ae778fec715dc3ff740dfdd40f9d179b1dd00",
-    "foreground-trial.patch": "0120d8424d7653ddc8166e89f983a82ad7053b25bb2dea817000ccd90f1e8016",
+    "foreground-trial.patch": "61a236ec27863ae536568a266b329f6b6c292773ad87615416a5b4d9afabb488",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
     "zerofg/bench/resident/README.md": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "f30d34956c900858137b0a8c53b5707741c20aea3250c253c4386bd969264123",
@@ -906,16 +906,16 @@
   },
   "foreground_trial": {
     "bench/resident/adaptive/bands.h": {
-      "prepared": "c7fb647a82d4f5257c14e20cab476f78406aac45075acbb2feafcb03b7d180b7",
-      "standalone": "c7fb647a82d4f5257c14e20cab476f78406aac45075acbb2feafcb03b7d180b7"
+      "prepared": "86a0fc006634495211a65693baaf2832a5e3457600b29a4474779f2ff2ac49e1",
+      "standalone": "86a0fc006634495211a65693baaf2832a5e3457600b29a4474779f2ff2ac49e1"
     },
     "bench/resident/adaptive/bank.h": {
       "prepared": "b71827fe8a83d1a3d3f5fd2e393ca6e3a84a6f90964c7e694e2c4dd8f0f6ec91",
       "standalone": "b71827fe8a83d1a3d3f5fd2e393ca6e3a84a6f90964c7e694e2c4dd8f0f6ec91"
     },
     "bench/resident/adaptive/check_evidence.cpp": {
-      "prepared": "ef38d2eb1ece9a3a2e96ed13565f50fc35203b487dacee483f44f0a525e72e20",
-      "standalone": "ef38d2eb1ece9a3a2e96ed13565f50fc35203b487dacee483f44f0a525e72e20"
+      "prepared": "fcc8f490ef37e5e723486dd1f3d47476a89d82b46c85f208da34fe5d2d76a37d",
+      "standalone": "fcc8f490ef37e5e723486dd1f3d47476a89d82b46c85f208da34fe5d2d76a37d"
     },
     "bench/resident/adaptive/check_foreground.cpp": {
       "prepared": "5b455cdaf50374834625a8dffe5202d015606b85ccde1917a28f33380a231259",
@@ -945,9 +945,13 @@
       "prepared": "a46581dde9740617a0910bf3859deceee846bec37070dfd9891c382387fc0e29",
       "standalone": "a46581dde9740617a0910bf3859deceee846bec37070dfd9891c382387fc0e29"
     },
+    "bench/resident/adaptive/midpoint.h": {
+      "prepared": "67bb6b10f0ceec16e35c7ed1a1a0ab67723153e009e418b897033fb7b2606402",
+      "standalone": "67bb6b10f0ceec16e35c7ed1a1a0ab67723153e009e418b897033fb7b2606402"
+    },
     "bench/resident/adaptive/pipeline.h": {
-      "prepared": "f60266d3d19c7431d815b21d170aa8b6111403346d1886ebcc21f19eabea01ba",
-      "standalone": "4af5c6ace37f708772824640e08ae09bed6c17ee183d2674843c5b8f294f621c"
+      "prepared": "7c454f56ab2fbc07f3887d232ca24863715329233119ead53968da3867913164",
+      "standalone": "0036f249d59f4e22dd04625fefba8e3376a93695e3c6740c5b52d2e0018665cb"
     },
     "bench/resident/adaptive/project.h": {
       "prepared": "742dae218aed72080084a628f50a280e95d188d847213b950828d18b28c3caf4",
@@ -962,8 +966,8 @@
       "standalone": "cea94ccd1d0b1c25737ce719576338cf939e0078e38386cd4458d3314c135e8a"
     },
     "bench/resident/adaptive/view.h": {
-      "prepared": "e8f3aab9c5c72b0d861d6fd2ac8054405ba441fb91ad5c22f19ec2586ac12622",
-      "standalone": "e8f3aab9c5c72b0d861d6fd2ac8054405ba441fb91ad5c22f19ec2586ac12622"
+      "prepared": "21ad376eaecec0cd3754283a519799c52bd6d772de618ad39a5837b160dc1867",
+      "standalone": "21ad376eaecec0cd3754283a519799c52bd6d772de618ad39a5837b160dc1867"
     }
   }
 }
