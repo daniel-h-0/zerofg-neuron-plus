@@ -181,8 +181,16 @@ internal fun ZeroFramesPage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) ->
     }
     ZeroSection("Frame pacing") {
         if (s.canCache) {
-            edit.toggle("Reuse compiled GPU pipelines", PIPELINE_CACHE)
-            ZeroNote("Saves a driver cache in app storage when the renderer closes. It can shorten the first pause on a later launch with the same driver.")
+            edit.field("Reuse compiled GPU pipelines", PIPELINE_CACHE) { when (it) {
+                "1" -> "All effects"
+                "system" -> "System GPU FG only"
+                else -> "Off"
+            } }
+            ZeroNote(when {
+                s[PIPELINE_CACHE] == "system" && s.fg != "gpu" -> "Select ZeroFG GPU to use this setting."
+                s[PIPELINE_CACHE] == "system" -> "Experimental. Reuses ZeroFG pipelines on the tested Adreno 740 system driver. Leaves Turnip and upscaling alone."
+                else -> "Saves a driver cache in app storage when the renderer closes. All effects can slow first use on Turnip."
+            })
         }
         edit.field("Vulkan layer", LAYER) { when (it) {
             "auto" -> "As needed"

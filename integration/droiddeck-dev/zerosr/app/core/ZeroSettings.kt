@@ -45,7 +45,7 @@ internal enum class ZeroKey(
     NPU_KNOTS("npu_knots", "0"),
     PAIRED_KNOTS("paired_knots", "0"),
     POST_MOTION("post_motion", "0"),
-    PIPELINE_CACHE("pipeline_cache", "0"),
+    PIPELINE_CACHE("pipeline_cache", "0", "0", "1", "system"),
     // Diagnostic. Neither native reader knows this name. See ZeroSettings.layerLog.
     LAYER_LOG("layer_log", "0");
 
@@ -89,7 +89,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
 
     private fun chosen(): ZeroSettings = with(ZeroKey.LAYER_LOG, "0")
         .with(ZeroKey.POST_MOTION, if (usePostMotion) "1" else "0")
-        .with(ZeroKey.PIPELINE_CACHE, if (usePipelineCache) "1" else "0")
+        .with(ZeroKey.PIPELINE_CACHE, pipelinePolicy)
         .with(ZeroKey.NPU_KNOTS, if (useNpuKnots && !paired) "1" else "0")
         .with(ZeroKey.PAIRED_KNOTS, if (useNpuKnots && paired) "1" else "0").let {
             if (sr == "off") it.with(ZeroKey.SHARP, ZeroKey.SHARP.initial).with(ZeroKey.DETAIL, ZeroKey.DETAIL.initial) else it
@@ -127,7 +127,13 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
         get(ZeroKey.SIGN) == "1" && get(ZeroKey.FLIP) == "auto"
     val usePostMotion get() = canPostMotion && get(ZeroKey.POST_MOTION) == "1"
     val canCache get() = sr != "off" || forcedGeneration
-    val usePipelineCache get() = canCache && get(ZeroKey.PIPELINE_CACHE) == "1"
+    // Keep the user's stored choice while another engine is selected.
+    val pipelinePolicy get() = when {
+        fg == "gpu" && get(ZeroKey.PIPELINE_CACHE) == "system" -> "system"
+        canCache && get(ZeroKey.PIPELINE_CACHE) == "1" -> "1"
+        else -> "0"
+    }
+    val usePipelineCache get() = pipelinePolicy != "0"
 
     /**
      * The layer can wait for the previous receipt and apply the cap on entry to the next
@@ -163,7 +169,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             appendLine("grid=$grid")
             if (useNpuKnots) appendLine("npu_knots=1")
             if (usePostMotion) appendLine("post_motion=1")
-            if (usePipelineCache) appendLine("pipeline_cache=1")
+            if (usePipelineCache) appendLine("pipeline_cache=$pipelinePolicy")
             appendLine("temporal=" + if (temporal) "1" else "0")
             appendLine("temporal_detail=" + if (temporal) get(ZeroKey.DETAIL) else "0")
             appendLine("auto_skip_taa=" + if (detectTaa) "1" else "0")

@@ -161,6 +161,29 @@ handle valid and externally synchronized through the creation call.
 The engine neither stores nor frees it. Enabling a cache does not affect
 which engine, backend or driver the user selected.
 
+In Frame pacing, **Reuse compiled GPU pipelines** starts off. **All
+effects** still emits `pipeline_cache=1` for the original shared SR and
+FG cache. **System GPU FG only** emits `pipeline_cache=system` only when
+ZeroFG GPU is selected. Switching to another engine keeps the preference
+in the profile and removes the key from the effective configuration.
+The private renderer checks the loaded Qualcomm driver (ID 8, version
+2150252597), Vulkan 1.2 or later and the Adreno 740 model. On a mismatch,
+missing capability or cache creation error it uses the original pipelines
+without an application cache. It never selects a different driver.
+
+The system-only store lives under `zerofg-system-v1/` inside the existing
+private cache root. It cannot replace the shared cache file or supply SR
+pipelines. Each store has the same 4 MiB limit, driver, device and UUID
+checks, private directory checks and clean-teardown save. A change from
+one policy to another can leave existing pipelines alive until the
+renderer closes. Use a fresh renderer to measure a change.
+
+On the tested device, restoring this driver's compiled pipelines reduced
+CPU time spent on setup and the first two recordings. Turnip was already
+fast with no application cache in the same process. An empty application
+cache made its first use considerably slower. The setting is optional.
+Pipeline creation timing does not measure game frame pacing.
+
 The native receipts use `zerofg` for the ABI revision and `directRgba8` for
 the newer source revision. They also identify the patch and final DenseFlow
 source. The exporter and probe builder verify the source files, CMake recipe

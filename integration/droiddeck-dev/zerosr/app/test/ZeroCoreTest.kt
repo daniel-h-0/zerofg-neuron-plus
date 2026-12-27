@@ -107,6 +107,18 @@ private fun settingsTest() {
     val idle = ZeroSettings.disabled.with(ZeroKey.PIPELINE_CACHE, "1")
     check(idle.same(ZeroSettings.disabled) && !idle.usePipelineCache)
     check(idle.with(ZeroKey.FG, "gpu").usePipelineCache)
+    for (engine in ZeroKey.FG.values) for (grid in ZeroKey.SR.values) {
+        val off = ZeroSettings.disabled.with(ZeroKey.FG, engine).with(ZeroKey.SR, grid)
+        val full = off.with(ZeroKey.PIPELINE_CACHE, "1")
+        val limited = off.with(ZeroKey.PIPELINE_CACHE, "system")
+        check(ZeroSettings.decode(limited.profile()) == limited)
+        check(limited.usePipelineCache == (engine == "gpu"))
+        check(limited.same(off) == (engine != "gpu"))
+        check(limited.encode().compositor.fields()["pipeline_cache"] == if (engine == "gpu") "system" else null)
+        check(full.pipelinePolicy == if (off.canCache) "1" else "0")
+        check(limited.same(full) == !off.canCache)
+        check(limited.with(ZeroKey.FG, "gpu").pipelinePolicy == "system")
+    }
     var cases = 0
     val deferred = mutableSetOf<String>()
     for (profile in ZeroPreset.entries) {
@@ -128,7 +140,7 @@ private fun settingsTest() {
                 val layer = l.fields()
                 val continuous = s.sr == "any" || s.useNpuKnots
                 check(comp["post_motion"] == if (s.usePostMotion) "1" else null)
-                check(comp["pipeline_cache"] == if (s.usePipelineCache) "1" else null)
+                check(comp["pipeline_cache"] == if (s.usePipelineCache) s.pipelinePolicy else null)
                 val center = s.fg == "off" && continuous && layer["pattern"] == "rgss4"
                 check(layer["center_on_resize"] == if (center) "1" else null)
                 check(comp["fg"] == s.fg)
