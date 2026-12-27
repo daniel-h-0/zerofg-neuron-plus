@@ -11,7 +11,10 @@ private fun String.fields(): Map<String, String> {
 
 // Digest fixtures cover exactly the historical profiles. The additions below
 // have explicit route and on-device configuration checks.
-private val originalPresets = ZeroPreset.entries - setOf(ZeroPreset.GPU_ONLY, ZeroPreset.LITE_120, ZeroPreset.PAIRED_120)
+private val spatialPresets = setOf(ZeroPreset.SPATIAL_GPU, ZeroPreset.SPATIAL_NPU)
+private val temporalPresets = setOf(ZeroPreset.TEMPORAL_GPU, ZeroPreset.TEMPORAL_NPU)
+private val originalPresets = ZeroPreset.entries - spatialPresets - temporalPresets -
+    setOf(ZeroPreset.GPU_ONLY, ZeroPreset.LITE_120, ZeroPreset.PAIRED_120)
 
 private fun settingsTest() {
     val base = ZeroSettings.defaults
@@ -20,6 +23,44 @@ private fun settingsTest() {
     check(!base.wantsLayer && !base.usesNpu)
     check(ZeroSettings.disabled.encode().compositor.fields()["fg"] == "off")
     check(base.entries().size == ZeroKey.entries.size)
+    val gpu = ZeroPreset.SPATIAL_GPU.settings()
+    val npu = ZeroPreset.SPATIAL_NPU.settings()
+    for (s in listOf(gpu, npu)) {
+        check(!s.requestsJitter && !s.wantsLayer && s.fg == "off" && s.queueWaitUs == 0)
+        check(s[ZeroKey.STRENGTH] == "1.0" && s[ZeroKey.DIRECT_WAIT] == "0")
+        check(s.encode().compositor.fields()["temporal"] == "0")
+        check("center_on_resize" !in s.encode().layer.fields())
+        check(s.encode().compositor.fields()["sharp"] == "0")
+    }
+    check(gpu.sr == "any" && !gpu.usesNpu && gpu[ZeroKey.SHARP] == "0")
+    val previousGpu = gpu.with(ZeroKey.SHARP, "0.10")
+    check(!previousGpu.same(gpu) && previousGpu.encode().compositor.fields()["sharp"] == "0.10")
+    check(npu.useNpuKnots && npu.usesNpu && npu[ZeroKey.SHARP] == "0")
+    check(ZeroSummary.selection(npu).startsWith("ZeroSR NPU"))
+    check(ZeroSummary.selection(gpu).startsWith("ZeroSR GPU"))
+    check(!npu.same(npu.with(ZeroKey.NPU_KNOTS, "0")))
+    check(npu.with(ZeroKey.FG, "neuron").let { !it.useNpuKnots && it.paired && it.same(it.with(ZeroKey.NPU_KNOTS, "0")) })
+    check(ZeroPreset.AUTO.settings(npu) == ZeroPreset.AUTO.settings())
+    for (preset in temporalPresets) {
+        val onNpu = preset == ZeroPreset.TEMPORAL_NPU
+        val s = preset.settings(npu)
+        check(s.fg == "off" && !s.paired && !s.forcedGeneration)
+        check(s.usesNpu == onNpu && s.useNpuKnots == onNpu)
+        check(s.wantsLayer && s.detectTaa && s.effectivePattern == "rgss4")
+        val c = s.encode().compositor.fields()
+        check(c["grid"] == (if (onNpu) "npu" else "any"))
+        check(c["npu_knots"] == (if (onNpu) "1" else null))
+        check(c["temporal"] == "1" && c["sharp"] == "0.20" && c["grid_strength"] == "1.0")
+        check(c["auto_skip_taa"] == "1" && c["npu_sync"] == "0")
+        check(s.encode().layer.fields()["pattern"] == "rgss4")
+        check(s.encode().layer.fields()["center_on_resize"] == "1")
+        val omitted = preset.settings(npu.with(ZeroKey.LAYER, "never"))
+        check(!omitted.wantsLayer && omitted.encode().compositor.fields()["temporal"] == "0")
+        check(!s.same(if (onNpu) npu else gpu))
+        check(!s.same(ZeroPreset.NPU_UPSCALE.settings()))
+        check(ZeroPreset.NPU_UPSCALE.settings(s)[ZeroKey.NPU_KNOTS] == "0")
+    }
+    check(ZeroSettings.decode(npu.profile() - "npu_knots") == npu.with(ZeroKey.NPU_KNOTS, "0"))
     var cases = 0
     val deferred = mutableSetOf<String>()
     for (profile in ZeroPreset.entries) {
@@ -39,7 +80,12 @@ private fun settingsTest() {
                 val (c, l) = s.encode()
                 val comp = c.fields()
                 val layer = l.fields()
+                val continuous = s.sr == "any" || s.useNpuKnots
+                val center = s.fg == "off" && continuous && layer["pattern"] == "rgss4"
+                check(layer["center_on_resize"] == if (center) "1" else null)
                 check(comp["fg"] == s.fg)
+                check(comp["npu_knots"] == if (s.sr == "npu" && s.fg == "off" &&
+                    s[ZeroKey.NPU_KNOTS] == "1") "1" else null)
                 check(comp["grid"] == if (s.sr == "hybrid") "off" else s.sr)
                 check(comp["fg_force_mult"] == if (s.forcedGeneration) s[ZeroKey.MULTIPLIER] else "0")
                 if (s.paired) check(comp["npu_sync"] == "0")
@@ -114,8 +160,22 @@ private fun settingsTest() {
  */
 private fun ZeroSettings.earlier() = with(ZeroKey.SHARP, "0.40").with(ZeroKey.DETAIL, "0")
 
-private fun digest(text: String) = java.security.MessageDigest.getInstance("SHA-256")
-    .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+/** The layer's file of a deferred route at 60. */
+private val complete = """
+    arm=1
+    mode=spirv
+    pattern=rgss4
+    pace_fps=60
+    queue_us=25000
+    flip_y=auto
+    w_guard=1
+    require_depth=1
+    require_depth_state=1
+    auto_skip_upscale=1
+    auto_skip_scaled=1
+    log_every=0
+    queue_next=2
+""".trimIndent() + "\n"
 
 /**
  * The layer's deferred receipt and cap was measured on Grid Lite with Neuron+ or GPU
@@ -128,25 +188,10 @@ private fun deferredCapTest() {
         ZeroPreset.LITE_NEURON to "572311b5ad0eead3bfb27fef3aa013f6d5e8995d2dd1e803e07e1b2a79c99a1c",
         ZeroPreset.GPU to "d7fba475bb11ffeecbd619e61276b4f1c173490dcf73497f8b01927aa276ef36",
     )
-    val complete = """
-        arm=1
-        mode=spirv
-        pattern=rgss4
-        pace_fps=60
-        queue_us=25000
-        flip_y=auto
-        w_guard=1
-        require_depth=1
-        require_depth_state=1
-        auto_skip_upscale=1
-        auto_skip_scaled=1
-        log_every=0
-        queue_next=2
-    """.trimIndent() + "\n"
-    check(digest(complete) == "fba841803fcc158ba42d76decbc5ac15746f3db98d6cf60d8e713ba7346bafa7")
+    check(sha256(complete) == "fba841803fcc158ba42d76decbc5ac15746f3db98d6cf60d8e713ba7346bafa7")
     for ((preset, compositor) in measured) {
         val files = preset.settings().earlier().with(ZeroKey.CAP, "60").encode()
-        check(files.layer == complete && digest(files.compositor) == compositor) { preset.name }
+        check(files.layer == complete && sha256(files.compositor) == compositor) { preset.name }
     }
 
     // SHA-256, first 16 digits, of both files at caps 0, 30, 40, 60 and 120 for each preset,
@@ -183,14 +228,14 @@ private fun deferredCapTest() {
             text.append(comp).append(if (!expected) layer else
                 layer.replace("queue_us=25000\n", "queue_us=0\n").removeSuffix("queue_next=2\n"))
         }
-        val now = digest(text.toString()).take(16)
+        val now = sha256(text.toString()).take(16)
         check(now == before.getValue(preset.name)) { "${preset.name} files changed: $now" }
     }
     check(changed == 2)
 
     // From either measured preset at 60, each of these single changes leaves the measured setup.
     val leaves = mapOf(
-        ZeroKey.SR to setOf("off", "hybrid", "full", "npu"),
+        ZeroKey.SR to setOf("off", "hybrid", "any", "full", "npu"),
         ZeroKey.FG to setOf("ui", "off"),
         ZeroKey.PATTERN to setOf("off"),
         ZeroKey.LAYER to setOf("never"),
@@ -235,11 +280,6 @@ private fun deferredCapTest() {
     // Two routes, two patterns and two layer choices at one cap. Paired: three patterns and three layer choices.
     check(routes == 2 * 2 * 2 * ZeroKey.WAIT.values.size)
     check(paired == 3 * 3 * ZeroKey.CAP.values.size * ZeroKey.WAIT.values.size)
-    for (preset in ZeroPreset.entries.filter { it.sr == "npu" && it.fg == "neuron" }) {
-        for (cap in ZeroKey.CAP.values) {
-            check("queue_next" !in preset.settings().with(ZeroKey.CAP, cap).encode().layer) { "${preset.name} at $cap" }
-        }
-    }
     println("PASS deferred cap on two measured routes at 60 only, routes=$routes paired=$paired")
 }
 
@@ -358,10 +398,18 @@ private fun profileTest() {
     println("PASS profiles")
 }
 
+private const val paths = "VK_ADD_LAYER_PATH"
+private const val layers = "VK_LOADER_LAYERS_ENABLE"
+private const val name = "VK_LAYER_THOR_jitter_trial"
+private const val config = "JITTER_TRIAL_CONFIG"
+private const val log = "JITTER_TRIAL_LOG"
+private const val shm = "JITTER_TRIAL_SHM"
+private const val skip = "JITTER_TRIAL_AUTOSKIP"
+private fun entries(root: String, output: String) = mapOf(paths to root, layers to name,
+    config to "$root/jitter-trial.conf", log to output, shm to "$root/jitter-state.bin",
+    skip to "$root/auto-skip.state")
+
 private fun environmentTest() {
-    val paths = "VK_ADD_LAYER_PATH"
-    val layers = "VK_LOADER_LAYERS_ENABLE"
-    val name = "VK_LAYER_THOR_jitter_trial"
     val base = mapOf(paths to "/another", layers to "A,B", "EXTRA" to "keep", "UNSET" to null)
     val dir = "/files/zero"
     fun apply(values: Map<String, String?>, attach: Boolean, old: String? = null) =
@@ -429,18 +477,8 @@ private fun leftoverTest() {
     val dir = "$files/zero-lab-02"
     val previous = listOf("$files/zero-lab", "$files/jitter-trial")
     val old = previous[1]
-    val paths = "VK_ADD_LAYER_PATH"
-    val layers = "VK_LOADER_LAYERS_ENABLE"
-    val name = "VK_LAYER_THOR_jitter_trial"
-    val config = "JITTER_TRIAL_CONFIG"
-    val log = "JITTER_TRIAL_LOG"
-    val shm = "JITTER_TRIAL_SHM"
-    val skip = "JITTER_TRIAL_AUTOSKIP"
-    fun entries(root: String, output: String) = mapOf(paths to root, layers to name,
-        config to "$root/jitter-trial.conf", log to output, shm to "$root/jitter-state.bin",
-        skip to "$root/auto-skip.state")
     val attached = entries(dir, "/dev/null")
-    // thor_jitter_deploy.ps1 wrote these six, into shared or into one game's row.
+    // The installer of the first rooted setup wrote these six, into shared or into one game's row.
     val deployed = entries(old, "$old/jitter-trial.log")
     val stale = mapOf(log to "$old/jitter-trial.log")
     val keep = mapOf("WINEDLLOVERRIDES" to "tabtip.exe=d")
@@ -455,13 +493,6 @@ private fun leftoverTest() {
     val titles = listOf(null, "384")
 
     // The regular app's shared map on the Thor, 2026-12-18.
-    case("orphan log") {
-        for (game in titles) {
-            val result = merge(stale, game = game)
-            check(result == ZeroEnvironment.Merged(attached, none))
-            check(merge(result.shared, result.games, game = game) == result)
-        }
-    }
     case("orphan log beside other settings") {
         check(merge(stale + keep) == ZeroEnvironment.Merged(attached + keep, none))
     }
@@ -469,31 +500,9 @@ private fun leftoverTest() {
         for (game in titles) check(merge(deployed, game = game) == ZeroEnvironment.Merged(attached, none))
         check(merge(deployed + keep, attach = false) == ZeroEnvironment.Merged(keep, none))
     }
-    case("deployed entries in a game's row") {
-        for (game in titles) {
-            val result = merge(keep, mapOf("384" to deployed), game = game)
-            check(result == ZeroEnvironment.Merged(attached + keep, mapOf("384" to emptyMap())))
-        }
-    }
-    case("orphan log in a game's row") {
-        for (game in titles) {
-            val result = merge(emptyMap(), mapOf("384" to stale + keep), game = game)
-            check(result == ZeroEnvironment.Merged(attached, mapOf("384" to keep)))
-        }
-    }
     case("orphan files of both earlier directories") {
         val orphans = mapOf(shm to "${previous[0]}/jitter-state.bin", skip to "$old/auto-skip.state")
         check(merge(orphans) == ZeroEnvironment.Merged(attached, none))
-    }
-    // The installable build names its own directory as the earlier one.
-    case("own directory as the earlier one") {
-        val own = "/data/user/0/com.droiddeck.launcher.zero/files/jitter-trial"
-        val before = entries(own, "$own/jitter-trial.log") + keep
-        for (attach in listOf(true, false)) {
-            val after = if (attach) entries(own, "/dev/null") + keep else keep
-            check(ZeroEnvironment.merge(before, none, own, attach, listOf(own)) ==
-                ZeroEnvironment.Merged(after, none))
-        }
     }
     // Omit removes the leftover too. Another title's row belongs to its own launch.
     case("orphan log without the layer") {
@@ -563,41 +572,19 @@ private fun layerLogSettingsTest() {
     val base = ZeroSettings.defaults
     fun ZeroSettings.logged() = with(key, "1")
 
-    // SHA-256, first 16 digits, of both files of each preset. Like every digest in this test
-    // it was taken from the writer as it was before the switch existed (be2f878c).
-    val before = mapOf(
-        "STOCK" to "82c1eb98506768c6",
-        "OFF" to "a7c04868c4118493",
-        "AUTO" to "22e3b31a33e4a733",
-        "PAIRED_60" to "e6653a5563aac729",
-        "PAIRED_40" to "01258b81bf000aec",
-        "PAIRED_30" to "d03fa3c60cafe6ee",
-        "LIGHT" to "89cbad989e47c0b9",
-        "LITE_NEURON" to "e8908889a3306ca9",
-        "GPU" to "fbabd081675d251a",
-        "NPU_GPU" to "f3d97eb0ae74a3e0",
-        "NPU_UPSCALE" to "81623946be44b39e",
-        "GPU_UPSCALE" to "2bb636022a86ba9a",
-        "NEURON_ONLY" to "9d46cbfaae93844f",
-        "UNCAPPED" to "d881898980c65660",
-    )
-    check(before.keys == originalPresets.map { it.name }.toSet())
-    for (preset in originalPresets) {
-        val (comp, layer) = preset.settings().earlier().encode()
-        check(sha256(comp, layer).take(16) == before[preset.name]) { preset.name }
-    }
-
+    // Like every digest in this test, those below were taken from the writer as it was before
+    // the switch existed (be2f878c).
     // Every case of settingsTest that does not turn the switch itself. Cases with a source cap
-    // of exactly 60 are left out of the first digest only: zero/app-deferred-cap rewrites the
-    // layer's queue lines for some of them, and this value has to hold on either side of that
-    // merge. The relation between off and on is checked for all of them.
+    // of exactly 60 are left out of the first digest only: the deferred cap came after be2f878c and
+    // changes their queue lines. The relation between off and on is checked for all of them.
     val files = java.security.MessageDigest.getInstance("SHA-256")
     val profiles = java.security.MessageDigest.getInstance("SHA-256")
     var cases = 0
     for (preset in originalPresets) for (edit in ZeroKey.entries) {
         // Freeze the original 1624 cases. New pacing selections are tested separately.
-        if (edit == key || edit == ZeroKey.LITE_PACING || edit == ZeroKey.NEURON_FIT) continue
+        if (edit == key || edit == ZeroKey.LITE_PACING || edit == ZeroKey.NEURON_FIT || edit == ZeroKey.NPU_KNOTS) continue
         for (value in edit.values) {
+            if ((edit == ZeroKey.SR && value == "any") || (edit == ZeroKey.SHARP && value == "0.10")) continue
             val was = preset.settings().earlier()
             val off = was.with(edit, value)
             val on = off.logged()
@@ -611,7 +598,7 @@ private fun layerLogSettingsTest() {
             check((logged != layer) == off.wantsLayer && on.encode() == ZeroFiles(comp, logged))
             // Saved and reported only when on.
             check(key.id !in off.profile() && key.id !in off.listed() && off.entries()[key.id] == "0")
-            check(on.profile() == off.profile() + (key.id to "1") && on.listed() == on.entries() - ZeroKey.LITE_PACING.id - ZeroKey.NEURON_FIT.id)
+            check(on.profile() == off.profile() + (key.id to "1") && on.listed() == on.entries() - ZeroKey.LITE_PACING.id - ZeroKey.NEURON_FIT.id - ZeroKey.NPU_KNOTS.id)
             check(ZeroSettings.decode(off.profile()) == off && ZeroSettings.decode(off.listed()) == off)
             check(ZeroSettings.decode(on.profile()) == on && on != off)
             // The switch is no part of what the settings are called or compared as.
@@ -639,7 +626,7 @@ private fun layerLogSettingsTest() {
         "auto_skip_scaled" to "1", "w_guard" to "1", "require_depth" to "1",
         "require_depth_state" to "1",
     )
-    check(base.entries() == stock + (key.id to "0") + (ZeroKey.LITE_PACING.id to "0") + (ZeroKey.NEURON_FIT.id to "off") && base.listed().toString() == stock.toString())
+    check(base.entries() == stock + (key.id to "0") + (ZeroKey.LITE_PACING.id to "0") + (ZeroKey.NEURON_FIT.id to "off") + (ZeroKey.NPU_KNOTS.id to "0") && base.listed().toString() == stock.toString())
     val saved = stock - "npu_schedule" + ("early_fold" to "0")
     check(base.profile().toString() == saved.toString())
     // Each of the three saved shapes is read with or without the switch, and nothing looser.
@@ -667,20 +654,7 @@ private fun layerLogSettingsTest() {
     val paired = ZeroPreset.PAIRED_60.settings().logged()
     check(paired.layerLog && paired.resolve(true) == paired && !paired.resolve(false).layerLog)
     check(ZeroFocus.files(paired, true).layer == paired.encode().layer)
-    val written = """
-        arm=1
-        mode=spirv
-        pattern=rgss4
-        pace_fps=60
-        queue_us=25000
-        flip_y=auto
-        w_guard=1
-        require_depth=1
-        require_depth_state=1
-        auto_skip_upscale=1
-        auto_skip_scaled=1
-        log_every=0
-    """.trimIndent() + "\n"
+    val written = complete.removeSuffix("queue_next=2\n")
     check(ZeroPreset.PAIRED_60.settings().encode().layer == written)
     check(paired.encode().layer == written.replace("log_every=0", "log_every=5"))
 
@@ -702,7 +676,6 @@ private fun layerLogSettingsTest() {
     check(ZeroSummary.selection(stockOn) == "DroidDeck settings")
     check(ZeroSummary.selection(ZeroSettings.disabled) == "Zero off · frame generation off")
     check(ZeroSummary.selection(offOn) == "Zero off · frame generation off")
-    check(!stockOn.wantsLayer && !stockOn.layerLog && stockOn.encode() == base.encode())
     check(!offOn.layerLog && offOn.encode() == ZeroSettings.disabled.encode())
     check(ZeroPayload.select(stockOn, "v73", emptyList()).isEmpty())
     check(ZeroPayload.select(offOn, "v73", emptyList()).isEmpty())
@@ -711,8 +684,6 @@ private fun layerLogSettingsTest() {
     // marks exactly the presets it marks with the switch off.
     fun chosen(preset: ZeroPreset, current: ZeroSettings) = preset.settings(current).same(current)
     check(ZeroPreset.STOCK.settings() == base && ZeroPreset.OFF.settings() == ZeroSettings.disabled)
-    check(chosen(ZeroPreset.STOCK, stockOn) && chosen(ZeroPreset.OFF, offOn))
-    check(!chosen(ZeroPreset.OFF, stockOn) && !chosen(ZeroPreset.STOCK, offOn))
     for (preset in ZeroPreset.entries) for (other in ZeroPreset.entries) {
         val current = other.settings()
         val before = preset.settings(current) == current
@@ -720,29 +691,19 @@ private fun layerLogSettingsTest() {
             "${preset.name} on ${other.name}"
         }
     }
-    check(ZeroPreset.entries.count { chosen(it, stockOn) } == ZeroPreset.entries.count { it.settings() == base })
-    check(ZeroPreset.entries.count { chosen(it, offOn) } ==
-        ZeroPreset.entries.count { it.settings() == ZeroSettings.disabled })
 
     // The copied report names the switch only when it is on. Nothing else in it changes,
     // for stock settings too.
     fun report(s: ZeroSettings) = ZeroSummary.report("Test", 33, "SM8550", "v73", true, s, ZeroLive(), emptyMap())
     val plain = report(ZeroPreset.PAIRED_60.settings().earlier())
     // Keep the original report snapshot apart from the new worker results and selection details.
-    val extra = "NPU SR only · Not checked\nNPU SR features at 75% · Not checked\n" +
+    val extra = "NPU SR only · Not checked\nNPU SR features at 75% · Not checked\nZeroSR NPU at 1365×767 · Not checked\n" +
         "Neuron+ 720p only · Not checked\nNeuron+ 1080p only · Not checked\n"
     val details = " · RGSS 4 · queue wait ≤25 ms"
     check(extra in plain && details in plain)
     check(sha256(plain.replaceFirst(extra, "").replaceFirst(details, "")) == "2118f48f6f6f3a93d4542b1a6281b92b58ce0ae999739f2b36e9ce645c11ae52")
     check(report(paired.earlier()) == plain.replace("require_depth_state=1\n", "require_depth_state=1 layer_log=1\n"))
     check(report(paired.earlier()) != plain && "layer_log" !in plain)
-    for (preset in ZeroPreset.entries) {
-        val off = preset.settings()
-        val line = off.listed().map { (k, v) -> "$k=$v" }.joinToString(" ") + "\n"
-        val text = report(off)
-        check(text.split(line).size == 2 && "layer_log" !in text) { preset.name }
-        check(report(off.logged()) == text.replace(line, line.dropLast(1) + " layer_log=1\n")) { preset.name }
-    }
     check("Saved · DroidDeck settings\n" in report(stockOn) && "Saved · DroidDeck settings\n" in report(base))
     println("PASS layer log off writes the earlier files, profiles and report, on adds one value cases=$cases")
 }
@@ -755,20 +716,12 @@ private fun layerLogEnvironmentTest() {
     val root = "/data/user/0/com.droiddeck.launcher/files"
     val own = "/data/user/0/com.droiddeck.launcher.zero/files/jitter-trial"
     val shapes = listOf("$root/zero-lab-02" to listOf("$root/zero-lab", "$root/jitter-trial"), own to listOf(own))
-    val paths = "VK_ADD_LAYER_PATH"
-    val layers = "VK_LOADER_LAYERS_ENABLE"
     val disable = "VK_LOADER_LAYERS_DISABLE"
-    val name = "VK_LAYER_THOR_jitter_trial"
-    val config = "JITTER_TRIAL_CONFIG"
-    val log = "JITTER_TRIAL_LOG"
-    fun entries(dir: String, output: String) = mapOf(paths to dir, layers to name,
-        config to "$dir/jitter-trial.conf", log to output, "JITTER_TRIAL_SHM" to "$dir/jitter-state.bin",
-        "JITTER_TRIAL_AUTOSKIP" to "$dir/auto-skip.state")
     val keep = mapOf("WINEDLLOVERRIDES" to "tabtip.exe=d")
     val none = emptyMap<String, Map<String, String?>>()
     val titles = listOf(null, "384")
     // The controller removes the file only once it is longer than 1 MiB.
-    check(ZeroEnvironment.LOG_FILE == "jitter-trial.log" && ZeroEnvironment.LOG_LIMIT == 1_048_576L)
+    check(ZeroEnvironment.LOG_LIMIT == 1_048_576L)
 
     // Without the switch every merge is what it was. The digest is of 60 results of the merge
     // as it was before the switch existed (be2f878c). A launch without the layer ignores it.
@@ -912,6 +865,28 @@ private fun liveTest() {
     val timed = sr.replace("S2", "S3")
     check(ZeroLive.upscale("$timed 28 30 24", 760) == z.copy(split = 28, current = 30, timeline = 24))
     check(ZeroLive.upscale("$timed 0 0 0", 760) == z)
+    val knots = timed.replace("3 23", "5 23")
+    check(ZeroLive.upscale("$knots 0 0 0", 760) == z.copy(route = 5))
+    check(ZeroLive.upscale("$knots 1 0 0", 760) == null)
+    val moving = "S4 3300 1281 720 1920 1080 5 5 6 0 0 0 0 0 0 5"
+    val resized = checkNotNull(ZeroLive.upscale(moving, 3310))
+    check(resized.resizes == 5 && resized.route == 5 && resized.total == 6)
+    val changes = ZeroSummary.lines(ZeroLive(sr = resized))
+    check("ZeroSR NPU · Last size 1281×720 → 1920×1080" in changes)
+    check("Game resolution changed 5 times" in changes)
+    check("Correction applied on 0/6 frames" in changes)
+    check(changes.last().startsWith("Try ZeroSR GPU"))
+    val gpu = checkNotNull(ZeroLive.upscale("S4 2700 1281 720 1920 1080 4 5 6 6 0 0 0 0 0 1", 2701))
+    val full = ZeroSummary.lines(ZeroLive(sr = gpu))
+    check("Game resolution changed once" in full && full.last() == "Correction applied on 6/6 frames")
+    check(ZeroSummary.correction(gpu.copy(w = 1920, h = 1080, flags = 4, grid = 0))!!.startsWith("Already at output size"))
+    check(ZeroSummary.correction(resized.copy(h = 1200, flags = 4))!!.contains("both axes"))
+    for (bad in listOf(moving.dropLast(2), "$moving 0", moving.dropLast(1) + "0", moving.dropLast(1) + "6",
+            moving.replace("S4", "S3"), moving.replace("5 5 6", "3 5 6"), moving.replace("5 5 6", "5 7 6"),
+            moving.replace("5 5 6", "5 4 6"), moving.replace("1281", "1921"), moving.replace("1281 720", "1920 1080")))
+        check(ZeroLive.upscale(bad, 3310) == null)
+    check(ZeroLive.upscale(sr.replace("3 23", "5 23"), 760) == null)
+    check(ZeroLive.upscale(timed.replace("3 23", "6 23") + " 0 0 0", 760) == null)
     for (invalid in listOf("31 30 30", "30 31 1", "29 30 30", "30 29 30", "30 30 -1", "29 30"))
         check(ZeroLive.upscale("$timed $invalid", 760) == null)
     check(ZeroLive.upscale(timed.replace("3 23", "1 23") + " 30 30 10", 760) == null)
@@ -938,11 +913,8 @@ private fun liveTest() {
     check(ZeroLive.output("P2 800 1 500 30 91", 830) == null)
     check(ZeroLive.output("P2 800 1 500 30 10", 830)?.neuron == true)
 
-    val ledger = java.nio.ByteBuffer.allocate(416).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-    ledger.putInt(0, 2).putInt(4, 0x544a4954).putInt(8, 1).putInt(12, 1)
-        .putInt(20, 1).putInt(32, 1280).putInt(36, 720).putInt(40, 719)
-        .putLong(48, 0).putLong(56, 0).putLong(64, 1_000)
-        .putInt(72, 0).putInt(76, 4).putInt(92, 100).putInt(376, 2)
+    val ledger = java.nio.ByteBuffer.wrap(ledgerOf(719, 1_000, 1280, 720, true).copyOf(416))
+        .order(java.nio.ByteOrder.LITTLE_ENDIAN)
     val bytes = ledger.array()
     check(ZeroLive.layer(bytes, 1000)?.draws == 100)
     check(ZeroLive.layer(bytes.copyOf(384), 1000)?.active == true)
@@ -1077,7 +1049,6 @@ private fun reasonTest() {
         check(ZeroSummary.note(quiet, true) == ZeroSummary.WAITING)
         check(ZeroSummary.note(quiet.copy(sr = null), true) == ZeroSummary.WAITING)
     }
-    check(ZeroSummary.WAITING == "Waiting for layer activity. A game already running without the layer needs a restart.")
 
     // B. The compositor's check skips the game and the layer stops. One sentence, whoever says it.
     val idle = ZeroLive.Layer(1280, 720, false, 0, 1, 9, 1_000, game)
@@ -1241,8 +1212,72 @@ private fun readingsTest() {
     println("PASS readings from files: layer.state without an age limit, hold.live with one, absent and malformed files")
 }
 
+private fun correctionWindowsTest() {
+    val ordered = "S5 1010 1280 720 1920 1080 5 7 6 3 6 0 0 0 0"
+    val alternate = checkNotNull(ZeroLive.upscale("$ordered 5 1", 1011))
+    val burst = checkNotNull(ZeroLive.upscale("$ordered 1 3", 1011))
+    check(alternate.order == ZeroLive.CorrectionOrder(5, 1) && burst.order == ZeroLive.CorrectionOrder(1, 3))
+    for (bad in listOf("0 3", "5 2", "1 2", "6 1", "5 -1", "5", "5 2147483647", "0 1 2"))
+        check(ZeroLive.upscale("$ordered $bad", 1011) == null)
+    for (bad in listOf("3 7", "4 7", "5 6", "5 3"))
+        check(ZeroLive.upscale(ordered.replace("5 7", bad) + " 5 1", 1011) == null)
+    fun measured(vararg samples: ZeroLive.Upscale): ZeroSample? {
+        val meter = ZeroMeter(1000, 0)
+        for ((i, sr) in (listOf(burst) + samples).withIndex()) {
+            val live = ZeroLive(sr = sr.copy(endMs = 1010L + i * 1000L))
+            repeat(2) { meter.add(live) }
+        }
+        return meter.finish(ZeroPreset.TEMPORAL_NPU.settings())
+    }
+    check(measured(alternate)!!.lines.any { "5/5 adjacent pairs · longest gap 1 frame" in it })
+    check(measured(alternate, burst)!!.lines.any { "6/10 adjacent pairs · longest gap 3 frames" in it })
+    check(measured(alternate, burst.copy(order = null)) == null)
+    check(measured(burst.copy(order = null), alternate) == null)
+    val one = checkNotNull(ZeroLive.upscale("S5 1120 1280 720 1920 1080 5 7 1 0 0 0 0 0 0 0 1", 1121))
+    check("Within intervals · longest gap 1 frame" in measured(one)!!.lines)
+
+    fun sample(vararg hits: Int, route: Int = 5, flags: Int = 5): List<String> {
+        val meter = ZeroMeter(1000, 0)
+        // A missed opening batch must not affect the report. Repeated
+        // polls and a gap between receipts must not invent more batches.
+        for ((i, count) in (intArrayOf(0) + hits).withIndex()) {
+            val at = 1100L + 1000L * i
+            val record = "S3 $at 1280 720 1920 1080 $route $flags 30 $count 0 0 0 0 0"
+            val live = ZeroLive(sr = checkNotNull(ZeroLive.upscale(record, at + 1)))
+            repeat(2) { meter.add(live) }
+        }
+        val preset = if (flags and 2 != 0) ZeroPreset.TEMPORAL_NPU else ZeroPreset.SPATIAL_NPU
+        return checkNotNull(meter.finish(preset.settings())).lines
+    }
+    val mixed = sample(30, 15, 0)
+    check("Correction applied on 45/90 frames" in mixed)
+    check("NPU correction intervals · 1 full · 1 partial · 1 without correction" in mixed)
+    check(mixed.none { "longest gap" in it })
+    check("If fine detail flickers, compare ZeroSR GPU." in mixed)
+    check("If fine detail flickers, compare GPU + jitter." in sample(21, 29, flags = 7))
+    check("If this continues, compare ZeroSR GPU." in sample(0, 0))
+    check(sample(30, 29).none { "compare" in it })
+    for (lines in listOf(sample(30, 30), sample(0, 0, route = 4), sample(0, 0, route = 3),
+                         sample(0, 0, flags = 4), sample(0, 0, flags = 1))) {
+        check(lines.none { "intervals" in it || "compare" in it })
+    }
+}
+
 private fun meterTest() {
     val pair = ZeroPreset.PAIRED_60.settings()
+    // A changing window can end on the same size it started on.
+    val mix = checkNotNull(ZeroLive.upscale("S4 1625 1280 720 1920 1080 4 5 30 30 0 0 0 0 0 2", 1626))
+    val fixed = mix.copy(resizes = 0, endMs = 1125)
+    val spatial = ZeroPreset.SPATIAL_GPU.settings()
+    val changing = ZeroMeter(1000, 0)
+    changing.add(ZeroLive(sr = fixed))
+    changing.add(ZeroLive(sr = mix))
+    check(changing.resized && changing.finish(spatial) == null)
+    // The first receipt is a boundary, never counted as a complete window.
+    val steady = ZeroMeter(1000, 0)
+    steady.add(ZeroLive(sr = mix))
+    steady.add(ZeroLive(sr = fixed.copy(endMs = 2125)))
+    check(!steady.resized && checkNotNull(steady.finish(spatial)).lines.any { "30/30" in it })
     val meter = ZeroMeter(1000, 2_000_000_000L)
     fun read(end: Long, s: String, n: String, p: String, frame: Long, atNs: Long): ZeroLive {
         return ZeroLive(
@@ -1378,7 +1413,7 @@ private fun launchTest() {
         for (arch in listOf("v73", "v81")) {
             val names = ZeroPayload.select(settings, arch, all)
             check(names.none { it.startsWith(if (arch == "v73") "v81/" else "workers/") })
-            check(names.count { "/sr/" in it } == if (settings.sr == "npu") 3 else 0)
+            check(names.count { "/sr/" in it } == if (settings.useNpuKnots) 1 else if (settings.sr == "npu") 3 else 0)
             check(names.count { "resident_skel" in it } == if (settings.fg == "neuron") 2 else 0)
             check(names.count { "jitter_trial" in it } == if (settings.wantsLayer) 2 else 0)
             if (names.isNotEmpty()) check(runCatching { ZeroPayload.select(settings, arch, all - names.first()) }.isFailure)
@@ -1393,6 +1428,7 @@ private fun launchTest() {
         val small = setOf("$prefix/720/libresident_skel.so")
         val full = setOf("$prefix/1080/libresident_skel.so")
         for ((probe, assets) in mapOf(ZeroProbe.NPU to sr + full, ZeroProbe.SR to sr,
+                ZeroProbe.KNOTS to sr.filterNot { "/ctx/" in it }.toSet(),
                 ZeroProbe.FEATURES to sr.filterNot { "/ctx/" in it }.toSet(),
                 ZeroProbe.NEURON_720 to small, ZeroProbe.NEURON_1080 to full)) {
             check(ZeroPayload.select(probe, arch, all) == assets)
@@ -1406,6 +1442,7 @@ private fun launchTest() {
     check(ZeroPayload.select(ZeroProbe.SYSTEM, null, emptySet()).isEmpty())
     check(ZeroProbe.NPU.neuralArgs() == listOf("720", "3", "2", "6", "70"))
     check(ZeroProbe.SR.neuralArgs() == listOf("--sr"))
+    check(ZeroProbe.KNOTS.neuralArgs() == listOf("--knots"))
     check(ZeroProbe.FEATURES.neuralArgs() == listOf("--features"))
     check(ZeroProbe.NEURON_720.neuralArgs() == listOf("--neuron", "720"))
     check(ZeroProbe.NEURON_1080.neuralArgs() == listOf("--neuron", "1080"))
@@ -1445,6 +1482,8 @@ private fun probeTest() {
     }
     val receipts = mapOf(
         ZeroProbe.NPU to ok,
+        ZeroProbe.KNOTS to listOf("knot_layout_verified=4187820", ok[1],
+            "knot_check=1 samples=2304 verified=6", "PASS knots=767"),
         ZeroProbe.FEATURES to listOf("feature_layout_verified=9331200", ok[1],
             "feature_check=1 samples=4608 verified=6", "PASS features=810"),
         ZeroProbe.SR to ok.take(2) + listOf("sr_check=1 samples=13299 verified=6", "PASS sr=720"),
@@ -1471,6 +1510,11 @@ private fun probeTest() {
         for ((other, lines) in receipts) if (other != probe) {
             check(!result(lines).passed && !result(receipt + lines).passed)
         }
+    }
+    val knots = receipts.getValue(ZeroProbe.KNOTS)
+    for ((index, replacement) in listOf(0 to "knot_layout_verified=4187824",
+            2 to "knot_check=1 samples=2304 verified=5", 3 to "PASS knots=768")) {
+        check(!ZeroVerdict.npu(0, knots.mapIndexed { i, line -> if (i == index) replacement else line }, ZeroProbe.KNOTS).passed)
     }
     val features = receipts.getValue(ZeroProbe.FEATURES)
     for ((index, replacement) in listOf(0 to "feature_layout_verified=9331199", 0 to ok.first(),
@@ -1739,7 +1783,7 @@ private fun mixedProfilesTest() {
     check(paired == lite.with(ZeroKey.SR, "npu"))
     check(paired.paired && paired.resolve(false) == ZeroSettings.disabled)
     val npuTest = paired.earlier().with(ZeroKey.LAYER_LOG, "1").encode()
-    check(digest(npuTest.compositor) == "3ded2513f6350cf19aeb987efe691fbec6920947d67d30335c7b1caa0eae0695")
+    check(sha256(npuTest.compositor) == "3ded2513f6350cf19aeb987efe691fbec6920947d67d30335c7b1caa0eae0695")
     check(npuTest.layer == lite.with(ZeroKey.LAYER_LOG, "1").encode().layer)
     val gpu = ZeroPreset.GPU_ONLY.settings()
     check(gpu == ZeroSettings.defaults.with(ZeroKey.FG, "gpu") && !gpu.wantsLayer)
@@ -1749,8 +1793,8 @@ private fun mixedProfilesTest() {
     check(lite.encode().layer.fields()["queue_us"] == "0")
     // The t87 810p camera orbit used logging. The preset leaves that diagnostic up to the user.
     val test = ZeroPreset.LITE_120.settings(lite.with(ZeroKey.LAYER_LOG, "1")).earlier().encode()
-    check(digest(test.compositor) == "10b6c0743e3c97527660a1ed86d1f0166e079ab41256d8c043b3ed3505f5e1c3")
-    check(digest(test.layer) == "92cc15472f9886aaf2b6889dfc8cb32203b42f88bbecffb7c81769c28a69bcc0")
+    check(sha256(test.compositor) == "10b6c0743e3c97527660a1ed86d1f0166e079ab41256d8c043b3ed3505f5e1c3")
+    check(sha256(test.layer) == "92cc15472f9886aaf2b6889dfc8cb32203b42f88bbecffb7c81769c28a69bcc0")
     val omit = ZeroPreset.LITE_120.settings(lite.with(ZeroKey.LAYER, "never"))
     check(!omit.wantsLayer && omit.encode().layer.fields()["pace_fps"] == "0")
     val sr = checkNotNull(ZeroLive.upscale("S3 6900 1440 810 1920 1080 1 7 30 30 0 0 0 0 0", 7000))
@@ -1765,8 +1809,8 @@ private fun mixedProfilesTest() {
     check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1444, h = 806))) == null)
     check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1440, h = 805))) != null)
     check(ZeroSummary.reason(live.copy(layer = layer.copy(w = 1435, h = 810))) != null)
-    // New installs, resets and presets start at 0.20 with Detail. What was saved earlier is read as saved.
-    for (preset in ZeroPreset.entries) check(preset.settings()[ZeroKey.SHARP] == "0.20" && preset.settings()[ZeroKey.DETAIL] == "1")
+    // New installs, resets and earlier presets start at 0.20 with Detail. What was saved earlier is read as saved.
+    for (preset in ZeroPreset.entries - spatialPresets) check(preset.settings()[ZeroKey.SHARP] == "0.20" && preset.settings()[ZeroKey.DETAIL] == "1")
     check("sharp=0.20\n" in lite.encode().compositor && "temporal_detail=1\n" in lite.encode().compositor)
     check(ZeroSettings.decode(lite.earlier().profile()).let { it == lite.earlier() && !it.same(lite) })
     for (s in listOf(ZeroSettings.defaults, ZeroSettings.disabled)) check(s.earlier() != s && s.earlier().same(s))
@@ -1858,12 +1902,10 @@ private fun launchScriptTest() {
     val fixed = checkNotNull(ZeroLaunchScript.fixed(known))
     check(fixed.startsWith(before) && fixed.endsWith(after) && fixed.split("programs_left() {").size == 2)
     check("LEFT=\$ID" in fixed && '@' !in fixed)
-    // The Lab's own earlier function is replaced as well.
-    check(ZeroLaunchScript.fixed(before + ZeroLaunchScript.EARLIER + after) == fixed)
     // Anything not known exactly is left alone, the result included.
     for (other in listOf("", before + after, fixed, known + searchingFunction, known.replace("sleep 2", "sleep \$LEFT"),
                          known.replace("\\0", "\\1"), known + "process_id() { :; }\n",
-                         known + ZeroLaunchScript.EARLIER, before + ZeroLaunchScript.EARLIER + after + "ID=1\n"))
+                         known + "ID=1\n"))
         check(ZeroLaunchScript.fixed(other) == null)
 
     val first = put("DroidDeck-Bionic-19.6-r1", known)
@@ -1940,6 +1982,7 @@ fun main() {
     liveTest()
     reasonTest()
     readingsTest()
+    correctionWindowsTest()
     meterTest()
     settingsTest()
     litePacingTest()

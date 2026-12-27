@@ -15,9 +15,22 @@ struct jsr_binding {
 };
 struct jsr_identity {
     uint64_t surface, serial, frame, stamp, committed, buffer;
-    uint32_t game, chain, uncertain;
+    uint32_t game, chain, uncertain, owner;
     struct jsr_binding image[8];
 };
+
+/* A draw while the driver is still in Present must not move the anchor.
+ * Keep it only while the same producer and attachment stream still have
+ * the last confirmed slot. The pending head never supplies a sample. */
+static inline int jsr_keep_anchor(const struct jsr_identity *id,
+        const struct jitter_attachment *a, const struct jitter_shm_state *s) {
+    return jitter_present_pending(s) && id->serial && id->game == s->game_pid &&
+        id->chain == (s->pad1 & JITTER_CHAIN_MASK) && id->surface == a->surface &&
+        a->width == s->swap_w && a->height == s->swap_h && id->frame < s->head_frame_idx &&
+        s->head_frame_idx - id->frame < JITTER_SHM_RING &&
+        s->slots[id->frame % JITTER_SHM_RING].frame_idx == id->frame &&
+        s->slots[id->frame % JITTER_SHM_RING].timestamp_ns == id->stamp;
+}
 
 enum jsr_match { JSR_NO_MATCH, JSR_LATEST, JSR_TIMED, JSR_BUFFER, JSR_SAME };
 
@@ -43,7 +56,7 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
     const uint64_t head = s->head_frame_idx;
     const uint32_t chain = s->pad1 & JITTER_CHAIN_MASK;
     const struct jitter_shm_slot *top = &s->slots[head % JITTER_SHM_RING];
-    if (!a->surface || !a->buffer || !a->serial || !a->commit_ns || now < a->commit_ns ||
+    if (s->seq_begin != s->seq_end || !a->surface || !a->buffer || !a->serial || !a->commit_ns || now < a->commit_ns ||
         now - a->commit_ns >= 100000000ull || a->width != s->swap_w || a->height != s->swap_h ||
         !chain || !(s->pad1 & JITTER_IMAGES_PRESENT) || !s->game_pid ||
         top->frame_idx != head || !top->timestamp_ns || top->timestamp_ns > now ||
@@ -159,6 +172,35 @@ static inline int jsr_history_slot(int slots, int head, int tap) {
     return (head + slots - tap % slots) % slots;
 }
 
+/* The CPU may have applied a phase correction or flipped Y before
+ * recording the image. A cycle must use a single projection. */
+struct jsr_acc_label { uint32_t pattern, pid; int yflip, rotation; };
+
+static inline int jsr_same_projection(const struct jsr_acc_label *a,
+                                      const struct jsr_acc_label *b, unsigned steps) {
+    return a->pattern == b->pattern && a->yflip == b->yflip && a->rotation == b->rotation &&
+           ((b->pid + steps) & 3u) == (a->pid & 3u);
+}
+
+/* A delayed worker resolves an older slot. Count the incoming frame
+ * against capacity, without letting it stand in for a previous sample. */
+static inline int jsr_has_sources(int slots, int newest, int head, unsigned available, int needed) {
+    if (needed < 1 || slots < needed || newest < 0 || newest >= slots || head < 0 || head >= slots) return 0;
+    int lag = (newest + slots - head) % slots;
+    return lag + needed <= slots && (unsigned)(lag + needed) <= available;
+}
+
+static inline int jsr_source_cycle(const struct jsr_acc_label *labels, int slots,
+                                   int newest, int head, unsigned available, int depth) {
+    if (depth < 4 || !jsr_has_sources(slots, newest, head, available, 4)) return 0;
+    const struct jsr_acc_label *now = &labels[head];
+    if (now->pattern != 1 && now->pattern != 5) return 0;
+    for (int i = 1; i < 4; ++i) {
+        if (!jsr_same_projection(now, &labels[jsr_history_slot(slots, head, i)], (unsigned)i)) return 0;
+    }
+    return 1;
+}
+
 /* The offset of a phase, in sixteenths of a source pixel (jitter_trial_layer.c). */
 static inline const int8_t *jsr_phase_step(uint32_t pattern, uint32_t phase) {
     static const int8_t rgss[4][2] = {{-2,-6},{6,-2},{-6,2},{2,6}};
@@ -173,7 +215,7 @@ static inline int jsr_source_sequence(struct jsr_history *h, const struct jitter
     const uint32_t phase = (uint32_t)(wanted & 3);
     const struct jitter_shm_slot *v = s ? &s->slots[wanted % JITTER_SHM_RING] : NULL;
     const int8_t *xy = jsr_phase_step(s ? s->pattern : 1, phase);
-    if (!s || !s->game_pid || !(s->flags & JITTER_SHM_FLAG_ACTIVE) ||
+    if (!s || s->seq_begin != s->seq_end || !s->game_pid || !(s->flags & JITTER_SHM_FLAG_ACTIVE) ||
         !s->mode || s->mode > 3 || (s->pattern != 1 && s->pattern != 5) ||
         !s->target_w || !s->target_h || wanted > s->head_frame_idx ||
         s->head_frame_idx - wanted >= JITTER_SHM_RING ||
@@ -231,12 +273,6 @@ static inline int jsr_ack_current(const struct jitter_shm_state *s, struct jitte
            s->seq_begin == a.seq && s->seq_end == a.seq && a.seq_end == a.seq &&
            s->game_pid == a.game_pid && jitter_queue_request(s, active, a.frame, now) &&
            s->slots[a.frame % JITTER_SHM_RING].timestamp_ns == a.timestamp_ns;
-}
-
-/* Direct SR requires an active temporal source. */
-static inline int jsr_submit_current(const struct jitter_shm_state *s, struct jitter_queue_ack a,
-                                     uint64_t now) {
-    return jsr_ack_current(s, a, now, 1);
 }
 
 /* One atomic sample. Pack the observation clock and elapsed microseconds

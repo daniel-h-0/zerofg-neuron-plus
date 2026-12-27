@@ -24,6 +24,7 @@ static int local_socket(int fd, const sockaddr *, socklen_t) {
 #undef connect
 
 #define OK(call) assert((call) == VK_SUCCESS)
+#include "mock_plane.h"
 struct zfn_session { AHardwareBuffer buffer; FILE *file; int pitch; };
 static zfn_session session{};
 static unsigned opens, closes, idles, resets, views;
@@ -60,7 +61,8 @@ int zfn_open_cached(zfn_session **out, int fd, const zfn_options *opts, int cach
     if (reject_open) return ZFN_FAILED;
     session.file = tmpfile();
     session.pitch = opts->width * 4;
-    assert(session.file && !ftruncate(fileno(session.file), session.pitch * opts->height));
+    const auto bytes = mock_plane_bytes(g_dev, opts->width, opts->height, VK_IMAGE_TILING_OPTIMAL);
+    assert(session.file && !ftruncate(fileno(session.file), bytes));
     *out = &session;
     opens++;
     return ZFN_OK;

@@ -60,6 +60,15 @@ static void negotiation() {
     assert(!hello_error(m)); // v1 linear
     m.pad = ZSR_CELLS;
     assert(!hello_error(m)); // compact
+    m.side = ZSR_KNOTS;
+    m.seq = 20;
+    assert(!hello_error(m));
+    m.pad = 0;
+    assert(hello_error(m) == ZSR_ERR_PROTO);
+    m.pad = ZSR_CELLS;
+    m.seq = 101;
+    assert(hello_error(m) == ZSR_ERR_PROTO);
+    m.seq = 0;
     m.side = ZSR_FEATURES;
     assert(hello_error(m) == ZSR_ERR_PROTO); // stale extension at a fixed geometry
     m.out_w = 2048; m.out_h = 1152;
@@ -124,6 +133,10 @@ int main() {
     net_layout(n, true);
     assert(!n.lin_out_off && n.raw_out_off == align4k(1535 * 863));
     assert(n.mem_size == n.raw_out_off + align4k(1535 * 863 * 8));
+    n.side = ZSR_KNOTS;
+    net_layout(n, true);
+    assert(n.mem_size == n.raw_out_off + align4k(1535 * 863 * 4));
+    assert(run_idle_ms(true, ZSR_KNOTS) == 90000);
     negotiation();
     packets();
 }

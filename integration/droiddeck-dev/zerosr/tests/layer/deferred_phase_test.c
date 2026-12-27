@@ -1,4 +1,4 @@
-/* Linux host test (review rv1219-native, finding N1). Which frame do a render
+/* Linux host test. Which frame do a render
  * pass begun, or a command buffer submitted, while the present hook sleeps
  * belong to?
  *
@@ -13,17 +13,14 @@
  * is published active only if its passes match phase_at(completed)  (on_frame_boundary).
  *
  * With queue_next unset the layer closes and publishes the frame before the
- * driver's present and sleeps afterwards. Before the fix, queue_next=2 slept for the
- * receipt and the cap before it closes the frame. Work begun or submitted in
- * that sleep is then counted against the frame being presented:
- *   case "begun in sleep":   the next frame's passes carry the presented
- *                            frame's phase, so the next frame is published
- *                            inactive (lost, not mislabelled);
- *   case "submitted in sleep": the next frame's draws join the presented
- *                            frame with matching labels: every slot is active
- *                            and each slot describes the following picture.
- * A pass begun before the previous present call takes the old phase in both
- * modes; that window predates queue_next=2 and is reported, not asserted.
+ * driver's present and sleeps afterwards. queue_next=2 sleeps for the receipt and
+ * the cap before the present, so it must close the frame first. If it does not:
+ *   case "begun in sleep":   the next frame's passes carry this frame's phase
+ *                            and it is published inactive;
+ *   case "submitted in sleep": the next frame's draws join this one, and every
+ *                            active slot describes the following picture.
+ * Known and not tested here: a pass begun before the previous present call
+ * takes the old phase, with or without queue_next=2.
  *
  *   cc -O1 -g -no-pie -pthread -I"$b/include" -I"$b/gen" -fsanitize=address,undefined \
  *      -fno-sanitize-recover=all deferred_phase_test.c -o t && ./t
@@ -35,6 +32,7 @@
 #define clock_gettime mock_clock
 #define nanosleep mock_sleep
 #define pwrite mock_write
+#define flock mock_flock
 #define pread mock_read
 #define open mock_open
 #define close mock_close
@@ -42,16 +40,16 @@
 #define write mock_log
 #include "../../layer/jitter_trial_layer.c"
 
-enum { BEFORE_PRESENT, BEGUN_IN_SLEEP, SUBMITTED_IN_SLEEP, BEFORE_PREVIOUS_PRESENT };
+enum { BEFORE_PRESENT, BEGUN_IN_SLEEP, SUBMITTED_IN_SLEEP, CASES_N };
 static const char *const CASES[] = {"begun and submitted before its present", "begun in the previous present's sleep",
-                                    "begun and submitted in the previous present's sleep",
-                                    "begun before the previous present call"};
+                                    "begun and submitted in the previous present's sleep"};
 
 static struct dev device;
 static char dispatch;
 static dkey handle = &dispatch;
 static uint64_t clock_ns = 3000000000ull;
 static struct jitter_queue_ack published, receipt;
+static struct jitter_shm_state wire;
 static int last_active;
 static uint32_t last_draws;
 static int sleep_case, submitted_this_present;
@@ -88,17 +86,24 @@ int mock_sleep(const struct jt_timespec *ts, struct jt_timespec *left) {
     return 0;
 }
 
+int mock_flock(int fd, int op) {
+    assert(fd == 42 || fd == 46);
+    return 0;
+}
 int mock_open(const char *path, int flags, ...) {
+    if (flags == (JT_O_RDWR | JT_O_CLOEXEC | JT_O_NOFOLLOW)) return 46;
     assert(!strcmp(path, "ledger") && flags == (JT_O_RDONLY | JT_O_CLOEXEC));
     return 43;
 }
-int mock_close(int fd) { assert(fd == 43); return 0; }
+int mock_close(int fd) { assert(fd == 43 || fd == 46); return 0; }
 long mock_text(int fd, void *data, size_t size) { (void)fd; (void)data; (void)size; abort(); }
 long mock_log(int fd, const void *data, size_t size) { assert(fd == 2 && data); return (long)size; }
 
 long mock_write(int fd, const void *data, size_t size, long offset) {
-    const struct jitter_shm_state *s = data;
-    assert(fd == 42 && offset == 0 && size == sizeof(*s));
+    const struct jitter_shm_state *s = &wire;
+    assert(offset == 0 && ((fd == 42 && size == sizeof(*s)) || (fd == 46 && size == 4)));
+    memcpy(&wire, data, size);
+    if (jitter_present_pending(s)) return (long)size;
     const struct jitter_shm_slot *slot = &s->slots[s->head_frame_idx % JITTER_SHM_RING];
     published = (struct jitter_queue_ack){slot->timestamp_ns, slot->frame_idx, s->game_pid,
                                           s->seq_begin, 16667, s->seq_end};
@@ -109,6 +114,7 @@ long mock_write(int fd, const void *data, size_t size, long offset) {
 
 /* The compositor answers at once: the receipt never holds the game back. */
 long mock_read(int fd, void *data, size_t size, long offset) {
+    if (fd == 46) { assert(!offset && size == sizeof(wire)); memcpy(data,&wire,size); return (long)size; }
     assert(fd == 43 && offset == sizeof(struct jitter_shm_state) && size == sizeof(receipt));
     receipt = published;
     memcpy(data, &receipt, size);
@@ -157,7 +163,7 @@ static int run(int deferred, int which, int frames) {
     VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1,
                            .pSwapchains = &sc, .pImageIndices = &image};
     int right = 0, have_sleep_phase = 0;
-    struct phase recorded = phase_at(&device, 0, 1280, 720), early = recorded;
+    struct phase recorded = phase_at(&device, 0, 1280, 720);
     for (int k = 0; k < frames; ++k) {
         clock_ns += 4000000;
         cfg.last_reload = now_ms() - 10; /* keep the in-memory policy; no settings file */
@@ -173,11 +179,8 @@ static int run(int deferred, int which, int frames) {
         } else {
             if (which == BEFORE_PRESENT || !have_sleep_phase)
                 recorded = phase_at(&device, at_get(&device.frame_seq), 1280, 720);
-            if (which == BEFORE_PREVIOUS_PRESENT && k > 0) recorded = early;
             device.submitted = work((uint32_t)k, recorded);
         }
-        /* The next picture's first pass, begun before this present call. */
-        early = phase_at(&device, at_get(&device.frame_seq), 1280, 720);
         slept_in_present = 0;
         assert(jt_QueuePresentKHR((VkQueue)&handle, &pi) == VK_SUCCESS);
         if (k > 0) right += last_active && last_draws == (uint32_t)k + 1;
@@ -190,15 +193,14 @@ static int run(int deferred, int which, int frames) {
 int main(void) {
     const int frames = 40;
     int bad = 0;
-    for (int which = BEFORE_PRESENT; which <= BEFORE_PREVIOUS_PRESENT; ++which) {
+    for (int which = BEFORE_PRESENT; which < CASES_N; ++which) {
         for (int deferred = 0; deferred <= 1; ++deferred) {
             const int got = run(deferred, which, frames);
             const int ok = got == frames - 1;
-            const int asserted = which != BEFORE_PREVIOUS_PRESENT;
             printf("%s queue_next=%s, work %s: %d of %d presents publish that picture, active\n",
-                   !asserted ? "INFO" : ok ? "PASS" : "FAIL", deferred ? "2" : "unset", CASES[which], got,
+                   ok ? "PASS" : "FAIL", deferred ? "2" : "unset", CASES[which], got,
                    frames - 1);
-            bad += asserted && !ok;
+            bad += !ok;
         }
     }
     /* Another presenter can close a newer boundary during our wait.

@@ -24,6 +24,7 @@ internal object ZeroSummary {
     fun sr(name: String) = when (name) {
         "off" -> "SR off"
         "hybrid" -> "Reconstruct"
+        "any" -> "ZeroSR GPU"
         "lite" -> "Grid Lite"
         "full" -> "Grid Full"
         "npu" -> "NPU SR"
@@ -80,7 +81,8 @@ internal object ZeroSummary {
             0 -> if (s.paired) " · queue wait off" else ""
             else -> " · queue wait ≤${us / 1000} ms"
         }
-        return "${sr(s.sr)} · ${fg(s.fg)}$mult$cap$jitter$wait$timing$pacing$fit"
+        val image = if (s.useNpuKnots) "ZeroSR NPU" else sr(s.sr)
+        return "$image · ${fg(s.fg)}$mult$cap$jitter$wait$timing$pacing$fit"
     }
 
     fun timing(total: Int, split: Int, current: Int, timeline: Int): String? = when {
@@ -174,6 +176,10 @@ internal object ZeroSummary {
     fun correction(r: ZeroLive.Upscale, grid: Int = r.grid, total: Int = r.total, current: Int = r.current): String? =
         when {
             r.route == 0 -> null
+            !r.supported && r.route in 4..5 && r.w == r.ow && r.h == r.oh ->
+                "Already at output size. Lower the game resolution to upscale."
+            !r.supported && r.route in 4..5 && (r.w > r.ow || r.h > r.oh) ->
+                "Use a game resolution that fits within the output on both axes."
             !r.supported -> "Unsupported scale. Only the base image is available."
             !r.strength -> "Correction strength is zero."
             else -> "Correction applied on $grid/$total frames" +
@@ -195,10 +201,17 @@ internal object ZeroSummary {
             add("${p.sources} real + ${p.generated} extra frames in ${p.periodMs} ms")
         }
         live.sr?.let { r ->
-            val model = listOf("Reconstruction", "Grid Lite", "Grid Full", "NPU SR")[r.route]
-            add("$model · ${r.w}×${r.h} → ${r.ow}×${r.oh}")
+            val model = listOf("Reconstruction", "Grid Lite", "Grid Full", "NPU SR", "ZeroSR GPU", "ZeroSR NPU")[r.route]
+            val size = "${r.w}×${r.h} → ${r.ow}×${r.oh}"
+            if (r.resizes == 0) add("$model · $size")
+            else {
+                add("$model · Last size $size")
+                add(if (r.resizes == 1) "Game resolution changed once" else "Game resolution changed ${r.resizes} times")
+            }
             timing(r.total, r.split, r.current, r.timeline)?.let { add(it) }
             correction(r)?.let { add(it) }
+            if (r.resizes > 0 && r.route == 5 && r.strength && r.grid < r.total)
+                add("Try ZeroSR GPU if the game keeps changing resolution.")
             if (r.temporal) {
                 val extra = if (r.wantsDetail) " · Detail ${r.detail}/${r.total}" else ""
                 add("Jitter history on ${r.locked}/${r.total} frames$extra")

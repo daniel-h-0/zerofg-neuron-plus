@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 
 // Accumulator 3/8, first half. How well do a few motions explain a tile? There are few
 // tiles and many samples, and reads are fast only where neighbours read neighbours: so
@@ -6,24 +7,13 @@
 // Asked: nothing, last frame's motion, this tile's two answers; and what four tiles around it did
 // in the last frame, other ones every other time: once some tile has found the motion of a
 // surface it spreads.
-layout(push_constant) uniform PC {
-    vec4 ndc;   // full-screen quad for upscale.vert
-    vec4 size;  // source w h, output w h
-    vec4 jit;   // this frame's jitter in source pixels: content sits at +jit
-    vec4 st;    // x: the history is usable, y: rotation the caller has added since, 8 to forget, z: per pass, w: last frame's motion is known
-    vec4 cfg;   // x: mode (2 split, 3 state map), y: sharpness
-    vec4 er[3]; // jsr_acc_phase.frag
-} pc;
+#define JSR_WAS 3
+#include "jsr_acc_pc.glsl"
 layout(set = 0, binding = 0) uniform mediump sampler2D u_l1;
 layout(set = 0, binding = 1) uniform sampler2D u_est;
 layout(set = 0, binding = 2) uniform sampler2D u_last;
-layout(set = 0, binding = 3) uniform sampler2D u_was;
 layout(location = 0) out mediump vec4 a;
 layout(location = 1) out mediump vec4 b;
-vec2 prior() {               // the label's error if nothing changed since the last frame
-    int t = pc.st.y > 7.5 ? 0 : (int(texelFetch(u_was, ivec2(0), 0).z + .5) + int(pc.st.y + .5)) & 3;
-    return t == 0 ? vec2(0) : pc.er[t - 1].xy;
-}
 void main() {
     // Both pictures are jittered, each its own way.
     vec2 seen = pc.jit.zw - (pc.st.y > 7.5 ? vec2(0) : texelFetch(u_was, ivec2(0), 0).xy);

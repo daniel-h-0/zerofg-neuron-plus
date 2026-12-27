@@ -2,6 +2,7 @@
 // No Android process, accelerator runtime or Vulkan driver is involved.
 #include <assert.h>
 #include <fcntl.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -18,7 +19,10 @@ static int g_jsr_slots = JSR_HIST_N;
 static struct jitter_queue_ack g_jsr_receipt;
 static int g_jsr_reset_pending;
 static int g_early_fold_logged;
+static atomic_uint_fast64_t mock_now;
 static uint64_t jsr_now_ns(void) {
+    uint64_t value = atomic_load(&mock_now);
+    if (value) return value;
     struct timespec now;
     assert(!clock_gettime(CLOCK_MONOTONIC, &now));
     return (uint64_t)now.tv_sec * 1000000000ull + now.tv_nsec;
@@ -28,8 +32,11 @@ static void droiddeck_log(const char *tag, const char *text, ...) {
 }
 
 // Declarations needed by the uncalled Vulkan recording functions.
+#define VKP_KNOT_TIMELINE 1
 #define VK_FUNC(name) PFN_vk##name name
 static struct {
+    VK_FUNC(AllocateCommandBuffers); VK_FUNC(ResetCommandBuffer); VK_FUNC(BeginCommandBuffer);
+    VK_FUNC(EndCommandBuffer); VK_FUNC(QueueSubmit);
     VK_FUNC(CreateSemaphore); VK_FUNC(DestroySemaphore);
     VK_FUNC(WaitForFences); VK_FUNC(UnmapMemory); VK_FUNC(DestroyBuffer); VK_FUNC(FreeMemory);
     VK_FUNC(CreateBuffer); VK_FUNC(GetBufferMemoryRequirements); VK_FUNC(AllocateMemory);
@@ -44,7 +51,7 @@ static struct {
     VK_FUNC(DestroyPipeline); VK_FUNC(DestroyShaderModule);
 #endif
 } g_vk;
-static struct { int temporal, early_fold, same_source, async_source; } g_jsr_cfg;
+static struct { int temporal, early_fold, same_source, async_source, npu_knots; float sharp; } g_jsr_cfg;
 static uint64_t g_jsr_frames_grid;
 #if defined(ZERO_HTP_DIRECT_R8) && ZERO_HTP_DIRECT_R8
 static VkPhysicalDevice g_pd;
@@ -105,6 +112,13 @@ static struct zsr_npu_client *adopt(uint32_t iw, uint32_t ih, uint32_t ow, uint3
     sockets[0] = -1;
     return zsr_npu_adopt_cells(fd, iw, ih, ow, oh);
 }
+static struct zsr_npu_client *adopt_knots(uint32_t iw, uint32_t ih, uint32_t ow, uint32_t oh, int pct) {
+    assert(sockets[0] >= 0);
+    int fd = sockets[0];
+    sockets[0] = -1;
+    return zsr_npu_handshake(fd, iw, ih, ow, oh, 1, pct);
+}
+#define zsr_npu_open_knots adopt_knots
 #define zsr_npu_open_cells adopt
 /* Stand in for the presenter's submission bookkeeping. No producer
  * requests a receipt here. host_chain tests real receipts and rollback. */
@@ -356,14 +370,27 @@ static void blocked_timeline(void) {
     source_mock_finish();
 }
 
+/* Simulate a successful split submit. Only an accepted ticket can
+ * touch the readback before the full fence. */
+static atomic_uint knot_waits;
+static VkResult knot_wait(VkDevice dev, const VkSemaphoreWaitInfo *wi, uint64_t timeout) {
+    assert(dev == g_dev && wi->semaphoreCount == 1 && *wi->pSemaphores == test_sem);
+    assert(*wi->pValues == 10 || *wi->pValues == 11);
+    assert(timeout && timeout < 100000000ull);
+    atomic_fetch_add(&knot_waits, 1);
+    return *wi->pValues == 10 ? VK_TIMEOUT : VK_SUCCESS;
+}
+
 static void exercise(int side, int timeline) {
-    const int features = side == ZSR_FEATURES;
+    const int features = zsr_linear_input(side);
+    g_jsr_cfg.npu_knots = side == ZSR_KNOTS;
+    g_npu_knot_pct = g_jsr_cfg.npu_knots ? 20 : -1;
     g_npu_buf_ow = features ? 1440 : 1920;
     g_npu_buf_oh = features ? 900 : 1080;
     g_npu_buf_iw = features ? 1079 : side == 3 ? 1280 : 960;
     g_npu_buf_ih = features ? 607 : side == 3 ? 720 : 540;
     const int bytes = g_npu_buf_iw * g_npu_buf_ih;
-    const int total = features ? 8 * bytes : 1920 * 1080;
+    const int total = side == ZSR_KNOTS ? 4 * bytes : features ? 8 * bytes : 1920 * 1080;
     for (int i = 0; i < 2; ++i) {
         g_npu_in_ptr[i] = malloc(bytes);
         g_npu_out_ptr[i] = malloc(total);
@@ -380,7 +407,8 @@ static void exercise(int side, int timeline) {
 #endif
     assert(jsr_npu_start() && jsr_npu_start());
     struct zsr_npu_msg m = next_message(ZSR_MSG_HELLO);
-    assert(m.pad == ZSR_CELLS && m.side == (features ? ZSR_FEATURES : 0));
+    assert(m.pad == ZSR_CELLS && m.side == (features ? (unsigned)side : 0));
+    assert(m.seq == (side == ZSR_KNOTS ? 20u : 0u));
     assert(m.out_w == (uint32_t)g_npu_buf_ow && m.out_h == (uint32_t)g_npu_buf_oh);
     assert(m.in_w == (uint32_t)g_npu_buf_iw && m.in_h == (uint32_t)g_npu_buf_ih);
 
@@ -473,6 +501,30 @@ static void exercise(int side, int timeline) {
     int previous = -1;
 #endif
 
+    struct zsr_knot_queue q = {.tail = input, .ready = test_sem, .wait = knot_wait, .issued = 10};
+    if (side == ZSR_KNOTS) {
+        int before = atomic_load(&invalidate_count);
+        g_npu_paired = 0;
+        vkp_effects_knot_queue(&q);
+        record_input(input, 4, bytes, 0);
+        q.first = other;
+        jsr_knot_submitted(input);
+        assert(g_npu_recorded == 4); /* not submitted */
+        q.busy = 1;
+        jsr_knot_submitted(other);
+        assert(g_npu_recorded == 4); /* unrelated */
+        jsr_knot_submitted(input);
+        assert(!g_npu_recorded);
+        submit_input(input);
+        vkp_effects_input_complete(input);
+        wait_for_worker();
+        assert(g_knot_wait_failed && !q.busy && !q.first && !g_npu_out_valid);
+        assert(atomic_load(&knot_waits) == 1 && atomic_load(&invalidate_count) == before);
+        vkp_effects_knot_queue(NULL);
+        /* Reset the port after the failed wait to test the success path. */
+        vkp_effects_knot_queue(&q);
+    }
+
     for (uint64_t ticket=5; ticket<18; ++ticket) {
         const int slot = ticket & 1;
         pthread_t fg;
@@ -487,6 +539,30 @@ static void exercise(int side, int timeline) {
             // hand a fresh recording to the worker before submission.
             vkp_effects_input_complete(input);
             assert(g_npu_recorded == ticket && g_npu_command == input);
+            if (side == ZSR_KNOTS && (ticket == 8 || ticket == 12)) {
+                q.first = other;
+                q.busy = 1;
+                ++q.issued;
+                if (ticket == 12) {
+                    /* A busy slot leaves ownership with the full fence. */
+                    pthread_mutex_lock(&g_npu_mu);
+                    assert(jsr_npu_reserve_slot_locked(ticket, slot));
+                    pthread_mutex_unlock(&g_npu_mu);
+                }
+                jsr_knot_submitted(input);
+                jsr_knot_submitted(input);
+                if (ticket == 12) {
+                    assert(g_npu_recorded == ticket);
+                    pthread_mutex_lock(&g_npu_mu);
+                    jsr_npu_release_slot_locked(ticket, slot);
+                    pthread_mutex_unlock(&g_npu_mu);
+                } else {
+                    assert(!g_npu_recorded);
+                    /* The socket must receive RUN before the full fence. */
+                    struct pollfd p = {sockets[1], POLLIN, 0};
+                    assert(poll(&p, 1, 2000) == 1 && q.busy);
+                }
+            }
             submit_input(input);
             assert(!jsr_pair_claim(input, &displayed));
             vkp_effects_input_complete(input);
@@ -540,6 +616,11 @@ static void exercise(int side, int timeline) {
         if (features) assert(!memcmp(out, payload, total));
         else if (!JSR_DIRECT_R8 && done.pad) assert(out[side] == ticket && out[1920] == 0xae);
         else assert(out[side] == 0xae && out[1920] == ticket);
+    }
+
+    if (side == ZSR_KNOTS) {
+        assert(!q.busy && !g_knot_wait_failed && atomic_load(&knot_waits) == 2);
+        vkp_effects_knot_queue(NULL);
     }
 
     // The presenter can leave early. The HTP worker alone releases the
@@ -624,7 +705,176 @@ static void exercise(int side, int timeline) {
     }
 }
 
+/* Exercise actual joins and submissions with a simulated render clock.
+ * Every held request releases its slot without opening the HTP socket. */
+static void knot_input(uint64_t now, int w, int start, int hello) {
+    atomic_store(&mock_now, now);
+    if (start) {
+        g_npu_buf_iw = w;
+        assert(jsr_npu_start());
+    }
+    pthread_mutex_lock(&g_npu_mu);
+    assert(jsr_npu_reserve_slot_locked(84, 0));
+    assert(jsr_npu_submit_slot_locked(84, 0));
+    pthread_mutex_unlock(&g_npu_mu);
+    wait_for_worker();
+    assert(!g_npu_out_valid && !g_npu_uploaded);
+    if (hello) {
+        struct zsr_npu_msg m = next_message(ZSR_MSG_HELLO);
+        assert(m.side == ZSR_KNOTS && m.in_w == (unsigned)w && m.seq == (unsigned)g_npu_knot_pct);
+    } else {
+        struct pollfd p = {sockets[1], POLLIN, 0};
+        assert(poll(&p, 1, 0) == 0);
+    }
+}
+
+static void history_after_resize(void) {
+    const uint64_t start = 2000000000ull, ms = 1000000ull;
+    atomic_store(&mock_now, start);
+    for (unsigned stay = 1; stay < JITTER_SHM_RING; ++stay) {
+        assert(!jsr_knot_resizing(0, 1, 1280, 720, 1920, 1080));
+        for (unsigned i = 0; i < stay; ++i)
+            assert(!jsr_knot_resizing(1, 1, 1280, 720, 1920, 1080));
+        /* The burst lasts one to seven frames per extent. Cover a change
+         * to the input and then one to just the output surface. */
+        for (int ow = 1920; ow >= 1919; --ow) {
+            for (unsigned i = 0; i < stay; ++i)
+                assert(jsr_knot_resizing(1, 1, 1281, 720, ow, 1080));
+        }
+        for (unsigned i = stay; i < JITTER_SHM_RING; ++i)
+            assert(!jsr_knot_resizing(1, 1, 1281, 720, 1919, 1080));
+        assert(jsr_knot_resizing(1, 1, 1281, 721, 1919, 1080));
+        assert(!jsr_knot_resizing(1, 1, 1281, 721, 1919, 1080));
+    }
+    /* History can start on the second frame while HTP is still waiting. */
+    g_npu_knot_pct = 0;
+    g_knot_active_ns = g_knot_launch_ns = 0;
+    g_knot_stable_ns = g_knot_extent.until;
+    assert(jsr_knot_open_after(start+16*ms) == start+100*ms);
+    assert(!g_knot_stable_ns);
+    assert(jsr_knot_resizing(1, 0, 1281, 721, 1919, 1080));
+    atomic_store(&mock_now, start+100*ms);
+    /* Three draws so far. At low rates the timer can expire long
+     * before the replacement graph has enough matching draws. */
+    for (unsigned draw = 4; draw < JITTER_SHM_RING; ++draw)
+        assert(jsr_knot_resizing(1, 0, 1281, 721, 1919, 1080) && jsr_knot_waiting());
+    assert(!jsr_knot_resizing(1, 0, 1281, 721, 1919, 1080));
+    assert(!jsr_knot_waiting());
+    atomic_store(&mock_now, start+1100*ms);
+    assert(!jsr_knot_resizing(1, 1, 1280, 720, 1920, 1080));
+    atomic_store(&mock_now, start);
+    assert(!jsr_knot_resizing(1, 1, 1280, 720, 1920, 1079));
+    atomic_store(&mock_now, 0);
+    g_knot_active_ns = 0;
+    g_npu_knot_pct = -1;
+}
+
+/* A load stall can consume the 100 ms timer on the second draw.
+ * Check both gates. History can advance while the worker waits.
+ * Even a request forced through the worker must not open a graph. */
+static void slow_resize(void) {
+    const uint64_t start = 2000000000ull, ms = 1000000ull;
+    for (int temporal = 0; temporal <= 1; ++temporal) {
+        g_knot_launch_ns = g_knot_active_ns = 0;
+        g_npu_knot_pct = 0;
+        g_npu_buf_ih = 720;
+        g_npu_buf_ow = 1920;
+        g_npu_buf_oh = 1080;
+        atomic_store(&allow_lease, 1);
+        assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
+        atomic_store(&mock_now, start);
+        assert(!jsr_knot_resizing(0, temporal, 1280, 720, 1920, 1080));
+        assert(!jsr_knot_resizing(1, temporal, 1280, 720, 1920, 1080));
+        assert(jsr_knot_resizing(1, temporal, 1281, 720, 1920, 1080));
+        g_knot_stable_ns = g_knot_extent.until;
+        for (unsigned draw = 2; draw <= JITTER_SHM_RING; ++draw) {
+            const uint64_t now = start + (130 + 42 * (draw - 2)) * ms;
+            atomic_store(&mock_now, now);
+            assert(jsr_knot_resizing(1, temporal, 1281, 720, 1920, 1080) ==
+                   (!temporal && draw < JITTER_SHM_RING));
+            assert(jsr_knot_waiting() == (draw < JITTER_SHM_RING));
+            knot_input(now, 1281, draw == 2, draw == JITTER_SHM_RING);
+            assert(g_knot_launch_ns == (draw == JITTER_SHM_RING ? now : 0));
+        }
+        jsr_npu_stop();
+        close(sockets[1]);
+    }
+    assert(!jsr_knot_resizing(0, 0, 1280, 720, 1920, 1080));
+    assert(!jsr_knot_waiting());
+    g_npu_knot_pct = -1;
+}
+
+static void rapid_resize(void) {
+    const uint64_t start = 2000000000ull, ms = 1000000ull;
+    g_knot_launch_ns = g_knot_active_ns = 0;
+    g_npu_knot_pct = 0;
+    g_npu_buf_ih = 720;
+    g_npu_buf_ow = 1920;
+    g_npu_buf_oh = 1080;
+    atomic_store(&allow_lease, 1);
+    assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
+    knot_input(start, 1280, 1, 1);
+    jsr_npu_stop();
+    close(sockets[1]);
+    assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
+    for (int i = 1; i <= 70; i++) {
+        knot_input(start+17*ms*i, 1280+(i&1), 1, 0);
+        jsr_npu_stop();
+    }
+    knot_input(start+1200*ms, 1279, 1, 0);
+    knot_input(start+1299*ms, 1279, 0, 0);
+    knot_input(start+1300*ms, 1279, 0, 1);
+    jsr_npu_stop();
+    close(sockets[1]);
+    assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
+    g_npu_knot_pct = 35;
+    knot_input(start+1310*ms, 1279, 1, 0);
+    knot_input(start+1799*ms, 1279, 0, 0);
+    knot_input(start+1800*ms, 1279, 0, 1);
+    /* The first transient size after a long steady stretch must not
+     * start a graph. The last input was only one frame ago. */
+    knot_input(start+2880*ms, 1279, 0, 0);
+    jsr_npu_stop();
+    close(sockets[1]);
+    assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
+    knot_input(start+2897*ms, 1280, 1, 0);
+    knot_input(start+2996*ms, 1280, 0, 0);
+    knot_input(start+2997*ms, 1280, 0, 1);
+    jsr_npu_stop();
+    close(sockets[1]);
+    g_npu_knot_pct = -1;
+    assert(!jsr_knot_open_after(start+3010*ms));
+    g_npu_knot_pct = 10;
+    assert(!jsr_knot_open_after(start+4000*ms));
+    /* A late launch after a long gap still owns its launch budget. */
+    g_knot_launch_ns = start+4100*ms;
+    assert(jsr_knot_open_after(start+4200*ms) == start+4600*ms);
+}
+
+static void private_transfer(void) {
+    for (int temporal = 0; temporal <= 1; ++temporal) {
+        g_jsr_cfg.temporal = temporal;
+        g_jsr_cfg.sharp = .4f;
+        g_jsr_cfg.npu_knots = 1;
+        const int pct = jsr_knot_sharpness();
+        assert(pct == (temporal ? 0 : 40));
+        assert(jsr_knot_import_allowed(pct, 0, 0));
+        assert(!jsr_knot_import_allowed(pct, 0, VK_QUEUE_FAMILY_IGNORED));
+        assert(!jsr_knot_import_allowed(pct, 1, 0));
+        g_npu_direct_fg = 1;
+        assert(!jsr_knot_import_allowed(pct, 0, 0));
+        g_npu_direct_fg = 0;
+        g_jsr_cfg.npu_knots = 0;
+        assert(jsr_knot_sharpness() == -1);
+        assert(!jsr_knot_import_allowed(jsr_knot_sharpness(), 0, 0));
+    }
+    g_jsr_cfg.temporal = 0;
+    g_jsr_cfg.sharp = 0.f;
+}
+
 int main(void) {
+    history_after_resize();
+    private_transfer();
     for (unsigned bits = 0; bits < 64; ++bits) {
         g_jsr_cfg.early_fold = !!(bits & 1);
         g_jsr_cfg.same_source = !!(bits & 2);
@@ -646,5 +896,9 @@ int main(void) {
         exercise(3, 1);
         exercise(4, 1);
         assert(atomic_load(&retired) == 5);
+        exercise(ZSR_KNOTS, 0);
+        assert(atomic_load(&retired) == 6);
+        slow_resize();
+        rapid_resize();
     }
 }

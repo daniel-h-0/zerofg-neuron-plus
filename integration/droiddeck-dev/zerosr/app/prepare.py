@@ -257,6 +257,8 @@ def patch_scale(edit):
 
 
 def patch_controls(edit):
+    from display_filter import with_menu
+    edit = with_menu(edit, JAVA)
     patch_scale(edit)
     edit(JAVA+"SessionActivity.kt", patch_focus)
     edit(JAVA+"ui/FrameGenMenu.kt", lambda s: once(s, "    val sessionEngineAnchor =",

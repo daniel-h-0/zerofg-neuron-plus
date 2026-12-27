@@ -18,14 +18,15 @@ internal object ZeroPayload {
     fun select(probe: ZeroProbe, arch: String?, assets: Collection<String>): Set<String> {
         // The fractional graph is built at runtime. Fixed SR needs the
         // 1.5× context. Only the paired check also needs a 1080p owner.
-        val ratios = if (probe == ZeroProbe.FEATURES) emptyList() else listOf(15)
+        val ratios = if (probe == ZeroProbe.FEATURES || probe == ZeroProbe.KNOTS) emptyList() else listOf(15)
         val names = workers(arch, probe.sr, ratios, listOfNotNull(probe.fgHeight))
         require(assets.containsAll(names))
         return names
     }
 
     fun select(settings: ZeroSettings, arch: String?, assets: Collection<String>): Set<String> {
-        val names = workers(arch, settings.sr == "npu", listOf(15, 20),
+        val ratios = if (settings.useNpuKnots) emptyList() else listOf(15, 20)
+        val names = workers(arch, settings.sr == "npu", ratios,
             if (settings.fg == "neuron") listOf(720, 1080) else emptyList()).toMutableSet()
         if (settings.wantsLayer) {
             names.add("libVkLayer_thor_jitter_trial.so")

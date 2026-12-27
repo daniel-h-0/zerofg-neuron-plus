@@ -7,6 +7,7 @@ import java.io.File
 internal object ZeroPlatform {
     const val name = "DroidDeck " + ZeroAssets.phoneLabel + " · DD " + ZeroAssets.build
     const val lab = false
+    const val displayFilter = true
     const val folder = "jitter-trial"
 
     fun requireRuntime(context: Context) {

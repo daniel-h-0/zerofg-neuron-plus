@@ -37,10 +37,10 @@ index 45df95c..3a396bb 100644
 +    (void)tail; (void)sem; (void)value; (void)reader; assert(0); return 0;
 +}
 diff --git a/tools/tests/lsfg_npu_t2_refused_harness.c b/tools/tests/lsfg_npu_t2_refused_harness.c
-index 1e7fedd..e124cb1 100644
+index 1e7fedd17..ec214bdca 100644
 --- a/tools/tests/lsfg_npu_t2_refused_harness.c
 +++ b/tools/tests/lsfg_npu_t2_refused_harness.c
-@@ -4,7 +4,34 @@
+@@ -4,7 +4,35 @@
  #include <stdarg.h>
  #include <stdio.h>
  #include <string.h>
@@ -53,7 +53,8 @@ index 1e7fedd..e124cb1 100644
 +void fge_neuron_poll_conf(void) {}
 +static int mode = FGE_FG_UI, reject_config;
 +static int group_ready;
-+int zfg_group_complete(uint32_t expected) { assert(mode == FGE_FG_GPU && expected == 3); return group_ready; }
++static uint32_t group_width = 3, transitions, fresh_mask;
++int zfg_group_complete(uint32_t expected) { assert(mode == FGE_FG_GPU && expected == group_width); return group_ready; }
 +int fge_neuron_conf_mode(void) { return mode; }
 +int fge_neuron_force_mult(void) { return 0; }
 +int fge_neuron_caps_ok(void) { assert(mode == FGE_FG_NEURON); return 1; }
@@ -75,7 +76,7 @@ index 1e7fedd..e124cb1 100644
 
  #define RGBA8 VK_FORMAT_R8G8B8A8_UNORM
  #define FRAMES 600
-@@ -37,7 +64,7 @@ const char *fge_caps_reason(int kind) { (void)kind; return ""; }
+@@ -37,7 +65,7 @@ const char *fge_caps_reason(int kind) { (void)kind; return ""; }
  int fge_format_ok(int kind, VkFormat fmt) { (void)kind; (void)fmt; n.engine++; return 1; }
  int fge_engine_available(int kind) { (void)kind; n.engine++; return 1; }
  int fge_start(int kind, const char *cache_path) {
@@ -84,7 +85,7 @@ index 1e7fedd..e124cb1 100644
      n.engine++; n.start++; eng_started = 1; eng_w = eng_h = 0; eng_rot = -1;
      return 0;
  }
-@@ -45,7 +72,9 @@ void fge_stop(void) { n.engine++; eng_started = 0; }
+@@ -45,7 +73,9 @@ void fge_stop(void) { n.engine++; eng_started = 0; }
  int fge_unavailable(void) { n.engine++; return 0; }
  int fge_configure(uint32_t multiplier, uint32_t target_fps, float flow_scale, float refresh_hz, int model, int preset) {
      (void)target_fps; (void)flow_scale; (void)refresh_hz; (void)model; (void)preset;
@@ -95,7 +96,11 @@ index 1e7fedd..e124cb1 100644
      return 1;
  }
  int fge_prepare(uint32_t w, uint32_t h, VkFormat fmt) {
-@@ -59,10 +88,10 @@ uint32_t fge_plan(uint32_t capacity, uint64_t source_frames, float presented_rat
+@@ -56,13 +86,14 @@ int fge_prepare(uint32_t w, uint32_t h, VkFormat fmt) {
+ }
+ uint32_t fge_plan(uint32_t capacity, uint64_t source_frames, float presented_rate) {
+     (void)source_frames; (void)presented_rate; n.engine++;
++    if (mode == FGE_FG_GPU) return group_width;
      return capacity < eng_mult - 1 ? capacity : eng_mult - 1;
  }
  void fge_process(VkCommandBuffer c, VkImage s, VkImageView v, uint32_t w, uint32_t h, VkFormat f, uint64_t q, uint32_t g) {
@@ -108,7 +113,25 @@ index 1e7fedd..e124cb1 100644
  }
  void fge_forget_targets(void) { n.engine++; n.forget++; }
  void fge_timing_submitted(void) { n.engine++; }
-@@ -534,7 +563,92 @@ static int presenter_size(void) {
+@@ -218,7 +249,16 @@ static VkResult bind(VkDevice d, VkImage img, VkDeviceMemory mem, VkDeviceSize a
+ static void barrier(VkCommandBuffer cmd, VkPipelineStageFlags src, VkPipelineStageFlags dst, VkDependencyFlags flags,
+                     uint32_t nm, const VkMemoryBarrier *m, uint32_t nbuf, const VkBufferMemoryBarrier *b, uint32_t ni,
+                     const VkImageMemoryBarrier *i) {
+-    (void)cmd; (void)src; (void)dst; (void)flags; (void)nm; (void)m; (void)nbuf; (void)b; (void)ni; (void)i;
++    (void)cmd; (void)src; (void)dst; (void)flags; (void)nm; (void)m; (void)nbuf; (void)b;
++    if (mode == FGE_FG_GPU && ni > 1 && i[1].image == g_ring[0].img) {
++        assert(ni == group_width + 1);
++        ++transitions;
++        for (uint32_t g = 0; g < group_width; ++g) {
++            assert(i[g+1].image == g_ring[g].img);
++            assert(i[g+1].oldLayout == ((fresh_mask & (1u << g)) ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL));
++            assert(i[g+1].newLayout == VK_IMAGE_LAYOUT_GENERAL);
++        }
++    }
+ }
+ static PFN_vkVoidFunction device_proc(VkDevice dev, const char *name) {
+     (void)dev;
+@@ -534,7 +574,109 @@ static int presenter_size(void) {
      return 0;
  }
 
@@ -120,6 +143,21 @@ index 1e7fedd..e124cb1 100644
 +    const VkImageView view = (VkImageView)(uintptr_t)1;
 +    assert(!vkp_framegen_run(CMD, SCENE, view, 1280, 720, RGBA8, gens));
 +    assert(g_ring_n == 3 && !g_engine_neuron);
++    /* Abort on first use. Submit just one image, lose its presentation,
++     * then abandon the first attempt to transition the two new images. */
++    group_ready = 1;
++    fresh_mask = 7;
++    for (int run = 0; run < 3; ++run) {
++        group_width = run == 2 ? 3 : 1;
++        assert(vkp_framegen_run(CMD, SCENE, view, 1280, 720, RGBA8, gens) == (int)group_width);
++        if (run == 1) {
++            vkp_framegen_timing_submitted();
++            fresh_mask = 6;
++        }
++        vkp_framegen_timing_aborted();
++        for (int i = 0; i < 3; ++i)
++            assert(!!g_ring[i].fresh == !!(fresh_mask & (1u << i)));
++    }
 +    for (int run = 0; run < 3; ++run) {
 +        group_ready = run != 1;
 +        int count = vkp_framegen_run(CMD, SCENE, view, 1280, 720, RGBA8, gens);
@@ -129,9 +167,11 @@ index 1e7fedd..e124cb1 100644
 +        for (int i = 0; i < 3; ++i)
 +            assert(gens[i] == (group_ready ? g_ring[i].img : VK_NULL_HANDLE));
 +        vkp_framegen_timing_submitted();
++        fresh_mask = 0;
 +        vkp_framegen_timing_completed();
 +        vkp_framegen_presented(count);
 +    }
++    assert(transitions == 6);
 +    return 0;
 +}
 +
@@ -794,3 +834,16 @@ index 4cdecd9..31115bd 100644
 +
 +void vkp_effects_input_submitted(VkCommandBuffer cmd) { (void)cmd; }
 +VkResult vkp_effects_source_drain(void) { return VK_SUCCESS; }
+diff --git a/tools/tests/zerofg_stub/zerofg/zerofg.h b/tools/tests/zerofg_stub/zerofg/zerofg.h
+--- a/tools/tests/zerofg_stub/zerofg/zerofg.h
++++ b/tools/tests/zerofg_stub/zerofg/zerofg.h
+@@ -52,6 +52,9 @@ class Interpolator {
+  public:
+   static std::unique_ptr<Interpolator> Create(const CreateInfo& create_info, Status* status = nullptr);
+   ~Interpolator();
++  void BeginReallyZeroBatch() {}
++  void EndReallyZeroBatch(bool) {}
++  void ResetReallyZeroHistory() {}
+   Interpolator(const Interpolator&) = delete;
+   Interpolator& operator=(const Interpolator&) = delete;
+   Status Resize(uint32_t width, uint32_t height, VkFormat input_format, VkFormat output_format);

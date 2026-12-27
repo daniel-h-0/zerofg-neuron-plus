@@ -1,5 +1,54 @@
 #include <cassert>
+#include <initializer_list>
 #include "../compositor/jitter_sequence.h"
+
+static void pending_test() {
+    jitter_shm_state s{};
+    s.magic = JITTER_SHM_MAGIC;
+    s.version = JITTER_SHM_VERSION;
+    s.flags = JITTER_SHM_FLAG_ACTIVE | JITTER_SHM_FLAG_FEEDBACK;
+    s.mode = 2; s.pattern = 1; s.game_pid = 42;
+    s.swap_w = s.target_w = 1280;
+    s.swap_h = s.target_h = 720;
+    s.seq_begin = s.seq_end = 2;
+    s.pad0 = JITTER_QUEUE_REQUEST;
+    s.pad1 = JITTER_IMAGES_PRESENT | (1u << 24) | 1;
+    s.slots[0] = {0, 1000000, 0, 4, -2, -6, 1, 1};
+    jitter_attachment a{1, 1, 2000000, 9, 1280, 720};
+    jitter_attachment early{1, 2, 27000000, 10, 1280, 720};
+    jsr_identity id{};
+    uint64_t frame = 99;
+    // Leaving the previous singleton visible until Present returns would
+    // attribute this new, early attachment to the old frame on a cold read.
+    assert(jsr_identify(&id, &early, &s, early.commit_ns, &frame) == JSR_LATEST && frame == 0);
+    id = {};
+    assert(jsr_identify(&id, &a, &s, a.commit_ns, &frame) == JSR_LATEST);
+    jsr_history h{};
+    assert(jsr_source_sequence(&h, &s, frame, a.commit_ns, &id) == JSR_RESTART);
+    jitter_queue_ack old{}, current{};
+    assert(jsr_submit_offer(&s, JSR_RESTART, frame, a.commit_ns, &old));
+    s.head_frame_idx = 1;
+    s.seq_end = 4;
+    s.seq_begin = 4 ^ JITTER_PRESENT_PENDING;
+    s.pad1 |= 2u << 3;
+    s.slots[1] = {1, 26000000, 1, 4, 6, -2, 1, 1};
+    assert(jsr_keep_anchor(&id, &early, &s));
+    auto other = s;
+    ++other.game_pid; assert(!jsr_keep_anchor(&id, &early, &other));
+    other = s; other.pad1 += 1u << 24; assert(!jsr_keep_anchor(&id, &early, &other));
+    other = s; ++other.slots[0].timestamp_ns; assert(!jsr_keep_anchor(&id, &early, &other));
+    assert(jsr_identify(&id, &early, &s, early.commit_ns, &frame) == JSR_NO_MATCH && id.serial == 1);
+    assert(jsr_source_sequence(&h, &s, 1, early.commit_ns, &id) == JSR_INACTIVE && h.count == 0);
+    assert(!jsr_ack_current(&s, old, early.commit_ns, 1));
+    assert(!jsr_submit_offer(&s, JSR_RESTART, 1, early.commit_ns, &current));
+    s.seq_begin = s.seq_end;
+    const auto later = early.commit_ns + 1000000;
+    assert(jsr_identify(&id, &early, &s, later, &frame) == JSR_LATEST && frame == 1);
+    assert(jsr_source_sequence(&h, &s, frame, later, &id) == JSR_RESTART && h.count == 1);
+    assert(!jsr_ack_current(&s, old, later, 1));
+    assert(jsr_submit_offer(&s, JSR_RESTART, frame, later, &current));
+    assert(jsr_ack_current(&s, current, later, 1));
+}
 
 static void identity_test() {
     jsr_identity id{};
@@ -136,8 +185,45 @@ static void identity_test() {
     assert(identify(commit(20)) == JSR_NO_MATCH);
 }
 
+static void cycle_test() {
+    jsr_acc_label labels[9]{};
+    for (int delay=0; delay<=1; ++delay) {
+        const int slots=8+delay;
+        for (int head=0; head<slots; ++head) for (unsigned start=0; start<4; ++start) {
+            int newest=(head+delay)%slots;
+            auto ready=[&](int count, int depth) {
+                return jsr_source_cycle(labels, slots, newest, head, count, depth);
+            };
+            for (unsigned pattern : {1u, 5u}) {
+                for (int i=0; i<5; ++i)
+                    labels[jsr_history_slot(slots, head, i)]={pattern, (start+4-i)&3, 1, 3};
+                assert(ready(4+delay, 4));
+                assert(!ready(3+delay, 4));   // discontinuous source
+                assert(!ready(8, 3));         // not enough distinct resolves
+                assert(!jsr_has_sources(slots, newest, head, 4+delay, 5));
+                assert(jsr_has_sources(slots, newest, head, 5+delay, 5));
+                assert(jsr_same_projection(&labels[head], &labels[jsr_history_slot(slots,head,4)], 4));
+                for (int i=1; i<4; ++i) {
+                    auto &v=labels[jsr_history_slot(slots, head, i)];
+                    const auto saved=v;
+                    v.yflip=0; assert(!ready(8, 4)); v=saved;
+                    v.rotation=2; assert(!ready(8, 4)); v=saved;
+                    v.pattern=6-pattern; assert(!ready(8, 4)); v=saved;
+                    v.pid^=1; assert(!ready(8, 4)); v=saved;
+                }
+                labels[head].pattern=0;
+                assert(!ready(8, 4));
+            }
+        }
+    }
+    assert(!jsr_has_sources(3, 2, 2, 4, 4));
+    assert(!jsr_has_sources(4, 0, 3, 5, 4));   // input overwrote the oldest tap
+}
+
 int main() {
+    pending_test();
     identity_test();
+    cycle_test();
     const uint64_t start = 100000000;
     auto period = [=](uint64_t delay, uint64_t age) {
         return jsr_feedback_period(jsr_feedback_pack(start, start+delay), start, start+delay+age);
@@ -337,7 +423,7 @@ int main() {
         assert(same(b, untouched));
     }
     a = {t, 40, 52, 82, 16667, 82};
-    assert(jsr_submit_current(&r, a, t + 20000000));
+    assert(jsr_ack_current(&r, a, t + 20000000, 1));
     assert(!jsr_ack_current(&r, a, t + 20000000, 0));
     jitter_shm_state inactive = r;
     inactive.flags = 0;
@@ -366,6 +452,6 @@ int main() {
         if (i == 9) c.seq = 0;
         if (i == 10) { v.seq_begin = v.seq_end = 83; c.seq = c.seq_end = 83; }
         if (i == 11) c.seq_end = 84;
-        assert(!jsr_submit_current(&v, c, now));
+        assert(!jsr_ack_current(&v, c, now, 1));
     }
 }

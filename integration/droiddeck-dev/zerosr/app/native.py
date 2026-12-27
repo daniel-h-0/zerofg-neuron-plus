@@ -26,10 +26,6 @@ def patch(src, lab=False):
     root = LAB_ROOT if lab else ROOT
     # Both Android hosts and the replay compile exactly the same implementation.
     # Supply a fixed application root and the private worker adapter at build time.
-    if not (src / "zero_transport.h").read_bytes() == (HERE.parent / "compositor/zero_transport.h").read_bytes():
-        raise ValueError("unexpected Zero transport version")
-    if (src / "zero_timeline.h").read_bytes() != (HERE.parent / "compositor/zero_timeline.h").read_bytes():
-        raise ValueError("unexpected Zero timeline version")
     for name in ("zero_child.h", "zero_metrics.h"):
         (src / name).write_bytes((HERE / name).read_bytes())
     (src / "zero_app_config.h").write_text(

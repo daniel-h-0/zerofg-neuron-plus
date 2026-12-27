@@ -8,6 +8,7 @@ import java.io.File
 internal object ZeroPlatform {
     const val name = "Zero Lab 02 · DD " + ZeroAssets.build
     const val lab = true
+    val displayFilter get() = ZeroRuntime.hasFilter()
     const val folder = "zero-lab-02"
 
     fun requireRuntime(context: Context) {

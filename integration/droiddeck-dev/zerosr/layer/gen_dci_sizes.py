@@ -7,12 +7,8 @@ structure type and sType enumerant both exist in the header the layer is
 compiled against are emitted (as `sizeof(Type)` and the enumerant name, so the
 compiler checks every entry). Everything else is listed as dropped.
 
-With --registry (vk.xml) the registry is the source of truth for which
-structures extend VkDeviceCreateInfo and for each one's sType; the naming rule
-below is only a cross-check. Without it, the candidates are taken from the
-header alone (every sType-bearing VkPhysicalDevice*Features* struct and the
-Vk*DeviceCreateInfo* structs) and the sType enumerant is derived from the type
-name by the naming rule.
+The registry (vk.xml) says which structures extend VkDeviceCreateInfo and what
+each one's sType is.
 
 With --registry-layouts, structures the header lacks (newer extensions a
 current DXVK may chain, such as maintenance7 or Vulkan 1.4) are added by sType
@@ -35,31 +31,6 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 TARGET = "VkDeviceCreateInfo"
-
-
-# The registry's sType naming rule, as Vulkan-Docs implements it in
-# scripts/vkconventions.py (generate_structure_type_from_name), reproduced
-# here from memory: split the name into words (a few listed exceptions, runs
-# of digits, Capitalised words, upper-case runs), join with "_", upper-case,
-# then patch the known irregular cases.
-SPECIAL_WORDS = ("16Bit", "2D", "3D", "8Bit", "AABB", "ASTC", "D3D12", "Float16", "ImagePipe",
-                 "Int64", "Int8", "MacOS", "RGBA10X6", "Uint8", "Win32")
-MAIN_RE = re.compile(r"({}|[0-9]+|[A-Z][a-z]+|[A-Z][A-Z]*(?![a-z]))".format(
-    "|".join(re.escape(w) for w in SPECIAL_WORDS)))
-SUBPATS = ((r"_H_(26[45])_", r"_H\1_"), (r"_VULKAN_([0-9])([0-9])_", r"_VULKAN_\1_\2_"),
-           (r"_VULKAN_SC_([0-9])([0-9])_", r"_VULKAN_SC_\1_\2_"), (r"_DIRECT_FB_", r"_DIRECTFB_"),
-           (r"_VULKAN_SC_10", r"_VULKAN_SC_1_0"))
-
-
-def naming_rule(type_name: str) -> str:
-    """VkPhysicalDeviceVulkan12Features -> VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES."""
-    parts = []
-    for word in (m.group(0) for m in MAIN_RE.finditer(type_name)):
-        parts.append("VK_STRUCTURE_TYPE" if word == "Vk" else word.upper())
-    name = "_".join(parts)
-    for pattern, repl in SUBPATS:
-        name = re.sub(pattern, repl, name)
-    return name
 
 
 def parse_header(path: Path):
@@ -91,11 +62,7 @@ def parse_header(path: Path):
 
     for name in raw:
         values[name] = resolve(name)
-    # Which structs carry an sType member.
-    with_stype = set()
-    for m in re.finditer(r"typedef struct (Vk\w+) \{\s*VkStructureType\s+sType;", text):
-        with_stype.add(m.group(1))
-    return defined, aliases, values, with_stype, text
+    return defined, values, text
 
 
 def registry_enum_values(root):
@@ -307,42 +274,26 @@ def vulkan_required_types(root):
     return required
 
 
-def header_candidates(defined, with_stype):
-    out = []
-    for name in sorted(with_stype):
-        if re.match(r"VkPhysicalDevice\w*Features\w*$", name) or re.match(r"Vk\w*DeviceCreateInfo\w*$", name):
-            if name in ("VkDeviceCreateInfo", "VkDeviceQueueCreateInfo"):
-                continue
-            out.append((name, [name], [naming_rule(name)], None))
-    return out
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--header", required=True, type=Path, help="vulkan_core.h the layer is compiled against")
-    ap.add_argument("--registry", type=Path, help="vk.xml (source of truth when given)")
+    ap.add_argument("--registry", required=True, type=Path, help="vk.xml")
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--registry-layouts", action="store_true",
                     help="also add, by number, structures the header lacks whose 64-bit layout the registry "
-                         "determines (non-provisional Vulkan only); needs --registry")
+                         "determines (non-provisional Vulkan only)")
     args = ap.parse_args()
-    if args.registry_layouts and not args.registry:
-        sys.exit("--registry-layouts needs --registry")
 
-    defined, _, header_values, with_stype, header_text = parse_header(args.header)
+    defined, header_values, header_text = parse_header(args.header)
     hv = re.search(r"#define VK_HEADER_VERSION (\d+)", header_text).group(1)
     layout = required = None
-    if args.registry:
-        cands, reg_version, root = registry_candidates(args.registry)
-        if args.registry_layouts:
-            layout, required = RegistryLayout(root), vulkan_required_types(root)
-        source = (f"registry {args.registry.name} (VK_HEADER_VERSION {reg_version}, "
-                  f"sha256 {hashlib.sha256(args.registry.read_bytes()).hexdigest()})")
-    else:
-        cands = header_candidates(defined, with_stype)
-        source = "header only (no vk.xml): candidates by name pattern, sType by naming rule"
+    cands, reg_version, root = registry_candidates(args.registry)
+    if args.registry_layouts:
+        layout, required = RegistryLayout(root), vulkan_required_types(root)
+    source = (f"registry {args.registry.name} (VK_HEADER_VERSION {reg_version}, "
+              f"sha256 {hashlib.sha256(args.registry.read_bytes()).hexdigest()})")
 
-    kept, dropped, rule_mismatch, numeric, verify = [], [], [], [], []
+    kept, dropped, numeric, verify = [], [], [], []
     seen_values = {}
     for canonical, names, enums, reg_value in cands:
         type_name = next((n for n in names if n in defined), None)
@@ -373,8 +324,6 @@ def main():
         if value in seen_values:
             sys.exit(f"{canonical}: sType {value} already used by {seen_values[value]}")
         seen_values[value] = canonical
-        if args.registry and naming_rule(type_name) not in enums and naming_rule(canonical) not in enums:
-            rule_mismatch.append((type_name, naming_rule(type_name), enums[0]))
         kept.append((value, enum_name, type_name))
         if layout:
             sa = layout.struct(canonical)
@@ -396,12 +345,6 @@ def main():
     ]
     for name, why in dropped:
         lines.append(f" *   {name}: {why}")
-    if rule_mismatch:
-        lines.append(" *")
-        lines.append(f" * The naming rule disagrees with the registry for {len(rule_mismatch)} kept structures")
-        lines.append(" * (registry used):")
-        for t, rule, reg in rule_mismatch:
-            lines.append(f" *   {t}: rule {rule}, registry {reg}")
     lines += [
         " */",
         "#ifndef JITTER_DCI_SIZES_H",
@@ -439,7 +382,7 @@ def main():
         lines.append("")
     args.out.write_text("\n".join(lines), encoding="ascii", newline="\n")
     print(f"{source}\nkept {len(kept)}, by registry layout {len(numeric)}, dropped {len(dropped)}, "
-          f"naming-rule mismatches {len(rule_mismatch)}, verify rows {len(verify)}")
+          f"verify rows {len(verify)}")
     for value, size, canonical, enum in numeric:
         print(f"  registry layout {canonical} = {size} bytes, sType {value}")
     for name, why in dropped:

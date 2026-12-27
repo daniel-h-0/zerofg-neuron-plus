@@ -8,6 +8,8 @@ internal enum class ZeroPreset(
     private val wait: String = "0",
     private val mult: String = "2",
     private val temporal: Boolean = sr != "off",
+    val sharp: String = ZeroKey.SHARP.initial,
+    private val knots: Boolean = false,
 ) {
     STOCK("off", "ui"),
     OFF("off", "off"),
@@ -19,6 +21,10 @@ internal enum class ZeroPreset(
     LITE_NEURON("lite", "neuron"),
     GPU("lite", "gpu"),
     NPU_GPU("npu", "gpu"),
+    SPATIAL_GPU("any", "off", temporal = false, sharp = "0"),
+    SPATIAL_NPU("npu", "off", temporal = false, sharp = "0", knots = true),
+    TEMPORAL_GPU("any", "off"),
+    TEMPORAL_NPU("npu", "off", knots = true),
     NPU_UPSCALE("npu", "off"),
     GPU_UPSCALE("lite", "off", temporal = false),
     NEURON_ONLY("off", "neuron"),
@@ -35,6 +41,8 @@ internal enum class ZeroPreset(
         return ZeroSettings.defaults
             .with(ZeroKey.SR, sr).with(ZeroKey.FG, fg)
             .with(ZeroKey.MULTIPLIER, mult)
+            .with(ZeroKey.SHARP, sharp)
+            .with(ZeroKey.NPU_KNOTS, if (knots) "1" else "0")
             .with(ZeroKey.PATTERN, if (temporal) "rgss4" else "off")
             .with(ZeroKey.CAP, cap).with(ZeroKey.WAIT, wait)
             .with(ZeroKey.LAYER, previous[ZeroKey.LAYER])

@@ -48,8 +48,11 @@ static void start(uint32_t w, uint32_t h) {
     at_set(&cfg.skip, SKIP_SWAPCHAIN | SKIP_LDR | SKIP_FULLSCREEN | SKIP_SMALL);
     at_set(&cfg.reach, 1); at_set(&cfg.classic, 0); at_set(&cfg.step_on, STEP_PRESENT);
     memset(&cfg.shm_buf, 0, sizeof(cfg.shm_buf));
-    strcpy(cfg.shm_path, "/dev/null");
-    cfg.shm_fd = -1;
+    if (!cfg.shm_path[0]) {
+        strcpy(cfg.shm_path, "reach-ledger.XXXXXX");
+        cfg.shm_fd = mkstemp(cfg.shm_path);
+        assert(cfg.shm_fd >= 0);
+    }
     frames = 0;
 }
 
@@ -88,7 +91,10 @@ static void frame(const struct pass *p, int n) {
     }
     VkCommandBuffer cb = CMD;
     VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb};
-    VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1};
+    VkSwapchainKHR test_sc = (VkSwapchainKHR)(uintptr_t)37;
+    uint32_t test_image = 0;
+    VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1,
+        .pSwapchains = &test_sc, .pImageIndices = &test_image};
     assert(jt_QueueSubmit(QUEUE, 1, &si, NULL) == VK_SUCCESS && jt_QueuePresentKHR(QUEUE, &pi) == VK_SUCCESS);
     ++frames;
 }
@@ -269,23 +275,8 @@ static void both_ways_test(int reach) {
     RUN(4, {1,1,1280,720,100,0});
     const uint32_t flags = cfg.shm_buf.flags;
     for (int t = 0; t < 8; ++t) {
-        VkViewport up = {0, 0, 1280, 720, 0, 1};
-        VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        assert(jt_BeginCommandBuffer(CMD, &bi) == VK_SUCCESS);
-        for (int i = 0; i < 2; ++i) {
-            struct pass_desc q = {.w = 1280, .h = 720, .has_depth = 1, .colours = 1};
-            begin_pass_common(&d, CMD, &q);
-            struct cb_state *st = cb_get(&d, CMD, 0);
-            st->has_pipe = st->pipe.patched = st->pipe.dynamic_vp = st->pipe.depth_test = st->pipe.depth_write = 1;
-            VkViewport down = {0, 720, 1280, -720, 0, 1};
-            jt_CmdSetViewport(CMD, 0, 1, i ? &up : &down);
-            jt_CmdDraw(CMD, 300, 1, 0, 0);
-            end_pass_common(&d, CMD);
-        }
-        VkCommandBuffer cb = CMD;
-        VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cb};
-        VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1};
-        assert(jt_QueueSubmit(QUEUE, 1, &si, NULL) == VK_SUCCESS && jt_QueuePresentKHR(QUEUE, &pi) == VK_SUCCESS);
+        /* a negative height is the upright picture */
+        RUN(1, {1,1,1280,720,300,0}, {1,1,1280,720,300,0, 0,720,1280,-720});
         if (reach || t > 1) assert(active() && cfg.shm_buf.flags == (reach ? flags : flags ^ JITTER_SHM_FLAG_FLIP_Y));
     }
 }
@@ -330,6 +321,7 @@ int main(void) {
     both_ways_test(1);
     both_ways_test(0);
     map_free_ptrs(&d.cbs);
+    assert(close(cfg.shm_fd) == 0 && !unlink(cfg.shm_path));
     puts("Jitter reach checks passed");
     return 0;
 }

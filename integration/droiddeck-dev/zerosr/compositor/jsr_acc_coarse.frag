@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_control_flow_attributes : require
 
 // Accumulator 2/8. Per tile of 16 x 16 source pixels: a full search over the
@@ -8,14 +9,7 @@
 // level, so the texels are gathered once and compared in registers: there are few tiles, and
 // what takes time is waiting for reads.
 // Out: both answers in texels of level 0, previous minus current.
-layout(push_constant) uniform PC {
-    vec4 ndc;   // full-screen quad for upscale.vert
-    vec4 size;  // source w h, output w h
-    vec4 jit;   // this frame's jitter in source pixels: content sits at +jit
-    vec4 st;    // x: the history is usable, y: grid side, z: grid strength, w: per pass
-    vec4 cfg;   // x: mode (2 split, 3 state map), y: sharpness
-    vec4 er[3]; // jsr_acc_phase.frag
-} pc;
+#include "jsr_acc_pc.glsl"
 layout(set = 0, binding = 0) uniform mediump sampler2D u_l1;
 layout(set = 0, binding = 1) uniform mediump sampler2D u_l2;
 layout(set = 0, binding = 2) uniform mediump sampler2D u_l3;

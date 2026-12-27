@@ -2,8 +2,9 @@
  * jitter_shm.h — Lock-free shared phase ledger between VK_LAYER_THOR_jitter_trial (game process)
  * and DroidDeck's Wayland/Vulkan compositor (libdroiddeckwayland.so).
  *
- * Written once per presented frame via single pwrite() at offset 0 (no mmap SIGBUS hazards on
- * truncation; ~1 us from page cache). Readers verify magic, version, and seq_begin == seq_end.
+ * Present publishes a provisional head before entering the driver.
+ * Readers require a matching, nonzero even sequence. Submit-only
+ * producers publish after a successful submission.
  */
 #ifndef THOR_JITTER_SHM_H
 #define THOR_JITTER_SHM_H
@@ -51,7 +52,7 @@ struct jitter_shm_state {
     uint32_t magic;          /* JITTER_SHM_MAGIC */
     uint32_t version;        /* JITTER_SHM_VERSION */
     uint32_t flags;          /* JITTER_SHM_FLAG_* */
-    uint32_t mode;           /* 0=off, 1=viewport, 2=spirv, 3=sampleloc */
+    uint32_t mode;           /* 0=off, 1=viewport, 2=spirv (3 was sampleloc) */
     uint32_t pattern;        /* 0=off, 1=rgss4, 2=halton8, 3=diag2, 4=fixed, 5=grid2x2 */
     uint32_t target_w;       /* jittered 3D render width */
     uint32_t target_h;       /* jittered 3D render height */
@@ -65,7 +66,8 @@ struct jitter_shm_state {
     uint32_t pad1;
 };
 
-/* Optional adaptive-present identity in the former v1 padding word.
+/* Optional present identity in the former v1 padding word. Feedback
+ * enables this automatically. The independent switch adds no pacing.
  * Bits 0..23 are eight 3-bit image indices plus one (zero = unknown).
  * The upper byte identifies the chain generation and reports whether
  * the preceding present received its own matching submission receipt.
@@ -77,6 +79,15 @@ struct jitter_shm_state {
 
 static inline uint32_t jitter_image_slot(uint32_t word, uint64_t frame) {
     return (word >> (3u * (frame % JITTER_SHM_RING))) & 7u;
+}
+
+/* Existing v1 readers reject mismatched sequence words. Set the low
+ * bit on provisional writes and invert the last byte as well. A short
+ * seal cannot make the two words equal on the little-endian targets. */
+#define JITTER_PRESENT_PENDING 0x80000001u
+static inline int jitter_present_pending(const struct jitter_shm_state *s) {
+    return s->seq_end && !(s->seq_end & 1u) &&
+           (s->seq_begin ^ s->seq_end) == JITTER_PRESENT_PENDING;
 }
 
 /* Compositor-local metadata. Never part of the shared file. */
@@ -98,7 +109,7 @@ struct jitter_queue_ack {
  * into the temporal history or spatial residual selection. */
 static inline int jitter_queue_request(const struct jitter_shm_state *s, int active,
                                         uint64_t frame, uint64_t now) {
-    if (!s || s->pad0 != JITTER_QUEUE_REQUEST || !s->game_pid) return 0;
+    if (!s || s->seq_begin != s->seq_end || s->pad0 != JITTER_QUEUE_REQUEST || !s->game_pid) return 0;
     const struct jitter_shm_slot *slot = &s->slots[s->head_frame_idx % JITTER_SHM_RING];
     if (slot->frame_idx != s->head_frame_idx || !slot->timestamp_ns ||
         now < slot->timestamp_ns || now - slot->timestamp_ns >= 100000000ull) return 0;

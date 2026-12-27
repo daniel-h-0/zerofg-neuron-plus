@@ -1,6 +1,6 @@
 /*
  * framegen_neuron.h — Async queued ZeroFG Neuron+ (Hexagon HVX) frame-generation
- * backend for DroidDeck (commit c83d4bc).
+ * backend for DroidDeck.
  *
  * Strictly zero FastRPC / Qualcomm library dependencies inside libdroiddeckwayland.so:
  * communicates with a private child or standalone daemon over an
@@ -101,7 +101,6 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
                           const VkImage *images, const VkImageView *views,
                           uint32_t capacity, uint32_t serial);
 int  fge_neuron_queue_ready(int make_room);
-int  fge_neuron_queue_peek(int make_room, uint32_t *w, uint32_t *h, uint32_t *ngen);
 uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images,
                               const VkImageView *views, uint32_t capacity,
                               VkImage *real, uint32_t *w, uint32_t *h);

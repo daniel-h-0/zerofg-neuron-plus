@@ -45,6 +45,71 @@ int main(void) {
         zero_live_sr(1280, 720, 1920, 1080, 3, 23, 1, 0, 0);
     }
     expect("sr.live", "S3 2100 1280 720 1920 1080 3 23 5 5 0 0 0 0 0");
+    /* Always resize. Each spatial route gets its own window and the
+     * final size alone cannot identify which frames were corrected. */
+    for (unsigned mode = 4; mode <= 5; ++mode) {
+        for (int i = 0; i < 6; ++i) {
+            tick += 100;
+            zero_live_sr(1280 + (i % 2), 720, 1920, 1080, mode, 5, mode == 4, 0, 0);
+        }
+        expect("sr.live", mode == 4 ? "S4 2700 1281 720 1920 1080 4 5 6 6 0 0 0 0 0 5" :
+                                     "S4 3300 1281 720 1920 1080 5 5 6 0 0 0 0 0 0 5");
+    }
+    /* A change between windows does not mix sizes within either window. */
+    for (int i = 0; i < 5; ++i) {
+        tick += 100;
+        zero_live_sr(1280, 719, 1920, 1080, 5, 5, i >= 2, 0, 0);
+    }
+    expect("sr.live", "S5 3800 1280 719 1920 1080 5 5 5 3 0 0 0 0 0 1 2");
+    /* A different target, temporal route, disabled support or a clock
+     * gap still splits windows. No resize count leaks through the gap. */
+    tick = 3900;
+    zero_live_sr(1280, 719, 1920, 1080, 5, 5, 1, 0, 0);
+    tick += 100;
+    zero_live_sr(1280, 720, 1920, 1080, 5, 5, 1, 0, 0);
+    tick += 400;
+    zero_live_sr(1280, 720, 1920, 1082, 5, 5, 1, 0, 0);
+    tick += 500;
+    zero_live_sr(1280, 721, 1920, 1082, 5, 7, 1, 0, 0);
+    tick += 500;
+    zero_live_sr(1280, 722, 1920, 1082, 5, 7, 1, 0, 0);
+    tick += 500;
+    zero_live_sr(1920, 1082, 1920, 1082, 5, 4, 0, 0, 0);
+    expect("sr.live", "S5 3800 1280 719 1920 1080 5 5 5 3 0 0 0 0 0 1 2");
+    tick += 100;
+    zero_live_sr(1280, 720, 1920, 1082, 5, 5, 1, 0, 0);
+    tick += 100;
+    zero_live_sr(1280, 721, 1920, 1082, 5, 5, 1, 0, 0);
+    tick += 2000;
+    zero_live_sr(1280, 722, 1920, 1082, 5, 5, 1, 0, 0);
+    tick += 500;
+    zero_live_sr(1280, 722, 1920, 1082, 5, 5, 1, 0, 0);
+    expect("sr.live", "S5 8600 1280 722 1920 1082 5 5 2 2 0 0 0 0 0 0 0");
+    /* Equal coverage, very different order. Include a missed trailing
+     * run and prove the next batch starts a new run at the boundary. */
+    for (int i = 0; i < 6; i++) {
+        tick += 100;
+        zero_live_sr(1280, 722, 1920, 1082, 5, 7, i & 1, 1, 0);
+    }
+    expect("sr.live", "S5 9200 1280 722 1920 1082 5 7 6 3 6 0 0 0 0 5 1");
+    for (int i = 0; i < 6; i++) {
+        tick += i == 5 ? 85 : 83;
+        zero_live_sr(1280, 722, 1920, 1082, 5, 7, i < 3, 1, 0);
+    }
+    expect("sr.live", "S5 9700 1280 722 1920 1082 5 7 6 3 6 0 0 0 0 1 3");
+    for (int i = 0; i < 5; i++) {
+        tick += 100;
+        zero_live_sr(1280, 722, 1920, 1082, 5, 7, 0, 0, 0);
+    }
+    expect("sr.live", "S5 10200 1280 722 1920 1082 5 7 5 0 0 0 0 0 0 0 5");
+    tick += 500;
+    zero_live_sr(1280, 722, 1920, 1082, 5, 7, 1, 1, 0);
+    expect("sr.live", "S5 10700 1280 722 1920 1082 5 7 1 1 1 0 0 0 0 0 0");
+    for (int i = 0; i < 2; i++) {
+        tick += 500;
+        zero_live_sr(1280, 722, 1920, 1082, 5, 1, 0, 0, 0);
+    }
+    expect("sr.live", "S3 11700 1280 722 1920 1082 5 1 2 0 0 0 0 0 0");
     tick = 1700;
     expect("output.live", "P2 1600 2 500 5 5");
     expect("fg.live", "N2 1600 1080 70 6 5 12 10 7000");

@@ -183,7 +183,7 @@ def build():
                DROIDDECK_BUILD_TREE_STATE="clean",GITHUB_HEAD_REF="Zero Lab")
     for k in ("GITHUB_ACTIONS","SGDB_API_KEY","DROIDDECK_PR_NUMBER"):
         env.pop(k,None)
-    subprocess.run(["./gradlew","--offline","--no-configuration-cache","--max-workers=5",
+    subprocess.run(["./gradlew","--offline","--no-configuration-cache","--max-workers="+os.environ.get("THOR_JOBS","5"),
         "-PskipRust=true","-x","buildVkBridgeServer","-x","stageSessionScripts","-x","stageRuntimeAssets","--init-script",work/"link.gradle",
         "-PdroiddeckLabStableIds="+str(work/"ids.txt"),":app:processReleaseResources",":app:mergeDexRelease"],
         cwd=dd,env=env,check=True)

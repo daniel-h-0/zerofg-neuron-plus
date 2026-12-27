@@ -88,14 +88,13 @@ internal fun ZeroOptions(content: @Composable FlowRowScope.() -> Unit) {
 internal fun ZeroControls(
     ui: ZeroUi?,
     close: () -> Unit,
-    initialPage: ZeroPage = ZeroPage.PROFILES,
     retry: (() -> Unit)? = null,
     send: (ZeroAction) -> Unit,
 ) {
     val issue = ui?.view?.issue
     val snap = ui?.view?.takeIf { issue == null }?.snapshot
     val title = snap?.session?.scope
-    var page by rememberSaveable { mutableStateOf(initialPage) }
+    var page by rememberSaveable { mutableStateOf(ZeroPage.PROFILES) }
     var personal by remember(snap?.session) { mutableStateOf(title != null) }
     val target = if (personal && title != null) ZeroTarget.TITLE else ZeroTarget.GENERAL
     val selection = snap?.selection(target)

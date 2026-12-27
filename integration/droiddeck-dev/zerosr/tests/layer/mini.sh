@@ -16,7 +16,7 @@ mkdir result
 echo "renderer api=$api size=${w}x${h}"
 export JITTER_HARNESS_DRIVER="$PWD/driver/"
 export JITTER_TRIAL_STEP_ON=submit JITTER_TRIAL_LOG_EVERY=0 JITTER_TRIAL_PATTERN=rgss4
-export JITTER_TRIAL_FLIP_Y=auto JITTER_TRIAL_CONFIG= JITTER_TRIAL_LOG= JITTER_TRIAL_PHASE_LOG=
+export JITTER_TRIAL_FLIP_Y=auto JITTER_TRIAL_CONFIG= JITTER_TRIAL_LOG=
 if test "$api" = static; then export JITTER_TRIAL_ARM=1; fi
 sha256sum driver/libvulkan_freedreno.so libVkLayer_thor_jitter_trial.so
 for sign in normal flipped; do

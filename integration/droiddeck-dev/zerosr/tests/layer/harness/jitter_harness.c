@@ -10,7 +10,7 @@
  *   Pass 5: WxH LDR separate-pass 2D HUD (RGBA8_UNORM, no depth, crisp 1px crosshair/bars/ticks)
  *
  * Supports:
- *   --gpu <idx>          physical device index (0 = RTX 5080, 1 = AMD Radeon)
+ *   --gpu <idx>          physical device index in the order vkEnumeratePhysicalDevices gives
  *   --width <W> --height <H>
  *   --frames <N>         number of frames to render and write to <out.rgba>
  *   --scene <name>       still | pan_slow | turn_fast | pan_stop | menu2d | ortho3d
@@ -21,6 +21,8 @@
  *   --reuse-vp           keep dynamic viewport state from the depth pass through the HUD
  *   --submit2            submit through vkQueueSubmit2 (Vulkan 1.3)
  *   --dynamic            dynamic rendering for the HDR G-buffer (Vulkan 1.3)
+ *   --ldr                light the scene in RGBA8 instead of RGBA16F
+ *   --dxvk-features      declare the device features the way DXVK does (Vulkan 1.3)
  *   --ssaa <N>           render at N*W x N*H and box-downsample to WxH in linear/sRGB for ground truth (1 or 2 or 4)
  *   --out <path.rgba>    output tightly-packed RGBA8 frame stream (ZeroSR input.rgba format)
  */
@@ -86,7 +88,6 @@ DECL_G(vkGetDeviceQueue);
 DECL_G(vkCreateCommandPool);
 DECL_G(vkDestroyCommandPool);
 DECL_G(vkAllocateCommandBuffers);
-DECL_G(vkFreeCommandBuffers);
 DECL_G(vkResetCommandBuffer);
 DECL_G(vkBeginCommandBuffer);
 DECL_G(vkEndCommandBuffer);
@@ -177,7 +178,7 @@ static void load_inst_vk(VkInstance inst) {
 static void load_dev_vk(VkDevice dev) {
 #define L_D(fn) p_##fn = (PFN_##fn)p_vkGetDeviceProcAddr(dev, #fn)
     L_D(vkDestroyDevice); L_D(vkGetDeviceQueue); L_D(vkCreateCommandPool); L_D(vkDestroyCommandPool);
-    L_D(vkAllocateCommandBuffers); L_D(vkFreeCommandBuffers); L_D(vkResetCommandBuffer);
+    L_D(vkAllocateCommandBuffers); L_D(vkResetCommandBuffer);
     L_D(vkBeginCommandBuffer); L_D(vkEndCommandBuffer); L_D(vkQueueSubmit); L_D(vkQueueWaitIdle);
     L_D(vkCreateBuffer); L_D(vkDestroyBuffer); L_D(vkGetBufferMemoryRequirements);
     L_D(vkCreateImage); L_D(vkDestroyImage); L_D(vkGetImageMemoryRequirements);
@@ -585,7 +586,6 @@ int main(int argc, char **argv) {
     uint32_t gpu_idx = 0, out_w = 960, out_h = 540, frames = 24, ssaa = 1;
     int flip_y = 0, use_secondary = 0, use_static_vp = 0;
     int with_count = 0, submit2 = 0, reuse_vp = 0, dynamic = 0, dxvk_features = 0;
-    VkFormat gbuffer = VK_FORMAT_R16G16B16A16_SFLOAT;
     const char *scene = "still";
     const char *out_path = NULL;
     for (int i = 1; i < argc; i++) {
@@ -602,10 +602,15 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--submit2")) submit2 = 1;
         else if (!strcmp(argv[i], "--reuse-vp")) reuse_vp = 1;
         else if (!strcmp(argv[i], "--dynamic")) dynamic = 1;
-        else if (!strcmp(argv[i], "--ldr")) gbuffer = gbuffer_formats[0] = gbuffer_formats[1] = VK_FORMAT_R8G8B8A8_UNORM; /* a scene lit in 8 bits */
+        else if (!strcmp(argv[i], "--ldr")) gbuffer_formats[0] = gbuffer_formats[1] = VK_FORMAT_R8G8B8A8_UNORM; /* a scene lit in 8 bits */
         else if (!strcmp(argv[i], "--dxvk-features")) dxvk_features = 1;
         else if (!strcmp(argv[i], "--out") && i + 1 < argc) out_path = argv[++i];
+        else { fprintf(stderr, "unknown option or missing value: %s\n", argv[i]); return 2; }
     }
+    static const char *const scenes[] = { "still", "pan_slow", "turn_fast", "pan_stop", "menu2d", "ortho3d" };
+    size_t known = 0;
+    while (known < sizeof(scenes) / sizeof(*scenes) && strcmp(scene, scenes[known])) known++;
+    if (known == sizeof(scenes) / sizeof(*scenes)) { fprintf(stderr, "unknown scene: %s\n", scene); return 2; }
     if (with_count && use_static_vp) {
         fprintf(stderr, "choose either --viewport-count or --static-vp\n"); return 2;
     }
@@ -835,9 +840,9 @@ int main(int argc, char **argv) {
                                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
     struct img_res img_depth  = make_img(dev, &mp, W, H, VK_FORMAT_D32_SFLOAT,
                                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
-    struct img_res img_albedo = make_img(dev, &mp, W, H, gbuffer,
+    struct img_res img_albedo = make_img(dev, &mp, W, H, gbuffer_formats[0],
                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    struct img_res img_normal = make_img(dev, &mp, W, H, gbuffer,
+    struct img_res img_normal = make_img(dev, &mp, W, H, gbuffer_formats[0],
                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
     struct img_res img_final  = make_img(dev, &mp, W, H, VK_FORMAT_R8G8B8A8_UNORM,
                                          VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -884,9 +889,9 @@ int main(int argc, char **argv) {
     }
     {
         VkAttachmentDescription atts[3] = {
-            { 0, gbuffer, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
+            { 0, gbuffer_formats[0], VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
               VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
-            { 0, gbuffer, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
+            { 0, gbuffer_formats[0], VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
               VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
             { 0, VK_FORMAT_D32_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
               VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
@@ -1130,7 +1135,7 @@ int main(int argc, char **argv) {
 
     for (uint32_t f = 0; f < frames; f++) {
         /* Camera trajectory */
-        float yaw = 0.0f, pitch = 0.0f;
+        float yaw = 0.0f;
         if (!strcmp(scene, "pan_slow")) {
             /* ~0.35 px/frame at 540p (0.00058 rad/frame) */
             yaw = ((float)f - 12.0f) * 0.00058f;
@@ -1142,7 +1147,7 @@ int main(int argc, char **argv) {
             yaw = (t - 11.0f) * 0.00095f;
         }
         v3 eye = { 0.0f, 1.25f, 5.20f };
-        v3 at  = { eye.x + sinf(yaw) * 5.2f, 1.25f + sinf(pitch) * 5.2f, eye.z - cosf(yaw) * 5.2f };
+        v3 at  = { eye.x + sinf(yaw) * 5.2f, 1.25f, eye.z - cosf(yaw) * 5.2f };
         mat4 view = m4_lookat(eye, at, (v3){ 0, 1, 0 });
         mat4 proj = is_ortho ? m4_ortho(-4.35f, 4.35f, -2.45f, 2.45f, 0.2f, 30.0f, flip_y)
                              : m4_persp(50.0f, aspect, 0.2f, 50.0f, flip_y);

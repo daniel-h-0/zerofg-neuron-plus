@@ -41,16 +41,16 @@ struct Residual {
     }
 };
 
-// Continuous SR takes linear luma and produces eight features per input pixel.
+// Continuous SR takes linear luma and produces four knots or eight features per input pixel.
 // Sweep a quiet third across columns, then rows. This gives a spatial check
 // on the packed stride and a temporal check on reuse of the same output plane.
-struct Features {
-    static constexpr int w=1440,h=810,channels=8,bytes=w*h*channels;
+template<int W, int H, int C> struct Packed {
+    static constexpr int w=W,h=H,channels=C,bytes=w*h*channels;
     static constexpr int side=8,samples=9*side*side*channels,runs=6;
     uint8_t last[samples]{};
 
     static bool quiet(int x,int y,int frame){
-        return frame<0 || (frame<3 ? x/(w/3) : y/(h/3))==frame%3;
+        return frame<0 || (frame<3 ? 3*x/w : 3*y/h)==frame%3;
     }
     static void fill(uint8_t* input,int frame){
         for(int y=0;y<h;y++)for(int x=0;x<w;x++){
@@ -70,6 +70,8 @@ struct Features {
                 const auto* across=tile+(y*w+(x^(side/2)))*channels;
                 const auto* down=tile+((y^(side/2))*w+x)*channels;
                 for(int c=0;c<channels;c++){
+                    // A knot response to any flat field must be neutral.
+                    if(channels==4 && quiet(left,top,frame) && std::abs(pixel[c]-128)>3)return false;
                     if(std::abs(pixel[c]-across[c])>=4){ ++varying;liveRows|=1<<y; }
                     if(std::abs(pixel[c]-down[c])>=4){ ++varying;liveCols|=1<<x; }
                     if(std::abs(pixel[c]-last[k])>=4){
@@ -82,13 +84,16 @@ struct Features {
             constexpr int all=(1<<side)-1;
             // Ignore small differences but require more than one active lane.
             // A cleared edge can look fresh. A stale edge can look textured.
-            if(flat ? varying>32 : varying<192 || liveRows!=all || liveCols!=all)return false;
+            if(flat ? varying>4*channels : varying<24*channels || liveRows!=all || liveCols!=all)return false;
             if(frame>=0 && !(flat && quiet(left,top,frame-1)) &&
-               (changed<96 || freshRows!=all || freshCols!=all))return false;
+               (changed<12*channels || freshRows!=all || freshCols!=all))return false;
         }
         return k==samples;
     }
 };
+
+using Features = Packed<1440,810,8>;
+using Knots = Packed<1365,767,4>; // odd width and height exercise the packed tail
 
 inline void mark(uint8_t* rgba,int w=width){
     visit([&](int i,int,int){

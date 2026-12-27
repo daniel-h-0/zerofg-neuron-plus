@@ -1,11 +1,11 @@
 /*
  * spirv_jitter.h — standalone C11 SPIR-V binary rewriter for clip-space jitter injection.
  *
- * Patches Vertex (and optionally TessellationEvaluation) SPIR-V shaders to load a vec4
+ * Patches Vertex (and optionally TessellationEvaluation and Geometry) SPIR-V shaders to load a vec4
  * { jx_ndc, jy_ndc, w_guard, 0.0 } from a fixed 64-bit PhysicalStorageBuffer address
  * (encoded via uvec2 OpBitcast — requires PhysicalStorageBufferAddresses, NOT shaderInt64)
  * and apply gl_Position.xy += jitter_ndc * gl_Position.w immediately before every OpReturn
- * of the entry point function, unless (w_guard > 0.0 && floatBitsToUint(gl_Position.w) == 0x3f800000u).
+ * of the entry point function (in geometry shaders before every EmitVertex and EmitStreamVertex), unless (w_guard > 0.0 && floatBitsToUint(gl_Position.w) == 0x3f800000u).
  * With w_guard > 1.5 only the corners of a full-screen quad or triangle are spared, x and y both
  * at 1 or 3 give or take 1 %: an orthographic camera gives every vertex w == 1.
  *
@@ -21,12 +21,10 @@
 /* SPIR-V constants (unified spec) */
 #define SPV_MAGIC                         0x07230203u
 #define SPV_OP_EXTENSION                  10u
-#define SPV_OP_EXT_INST_IMPORT            11u
 #define SPV_OP_MEMORY_MODEL               14u
 #define SPV_OP_ENTRY_POINT                15u
 #define SPV_OP_EXECUTION_MODE             16u
 #define SPV_OP_CAPABILITY                 17u
-#define SPV_OP_TYPE_VOID                  19u
 #define SPV_OP_TYPE_BOOL                  20u
 #define SPV_OP_TYPE_INT                   21u
 #define SPV_OP_TYPE_FLOAT                 22u
@@ -171,7 +169,7 @@ struct spv_patch_result {
 /*
  * Patch a SPIR-V shader module to apply BDA clip-space jitter on BuiltIn Position.
  * bda_addr: 64-bit VkDeviceAddress of a 16-byte struct { float jx_ndc, jy_ndc, w_guard, pad; }.
- * patch_tes: also patch TessellationEvaluation shaders (usually 1).
+ * stages: which other stages to patch as well, a mask of SPV_PATCH_TES and SPV_PATCH_GEOMETRY.
  */
 static struct spv_patch_result spv_patch_jitter(const uint32_t *in, size_t nwords, uint64_t bda_addr, int stages) {
     struct spv_patch_result res;

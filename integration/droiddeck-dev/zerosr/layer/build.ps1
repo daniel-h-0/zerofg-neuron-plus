@@ -1,5 +1,5 @@
 #Requires -Version 7.0
-# Builds VK_LAYER_THOR_jitter_trial for DroidDeck's game side (aarch64 glibc) and Windows x64,
+# Builds VK_LAYER_THOR_jitter_trial for DroidDeck's game side (aarch64 glibc) and Android,
 # validates the aarch64 ELF form, builds test_spirv_patch.exe, and runs spirv-val checks.
 # 100% offline / thorless.
 param(
@@ -9,6 +9,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+$layerTests = Join-Path $here '..\tests\layer'
 $workspace = (Resolve-Path (Join-Path $here '..\..\..\..')).Path
 . (Join-Path $workspace 'scripts\android_build_toolchain.ps1')
 $sdk = Resolve-AndroidSdk -AndroidSdk ''
@@ -31,8 +32,7 @@ foreach ($dir in $build, $out) { if (Test-Path -LiteralPath $dir) { Remove-Item 
 $inc = Join-Path $build 'include'
 $lin = Join-Path $out 'jitter-trial-linux-aarch64'
 $bio = Join-Path $out 'jitter-trial-android-bionic-aarch64'
-$win = Join-Path $out 'jitter-trial-windows-x64'
-foreach ($dir in (Join-Path $inc 'vulkan'), (Join-Path $inc 'vk_video'), $lin, $bio, $win) {
+foreach ($dir in (Join-Path $inc 'vulkan'), (Join-Path $inc 'vk_video'), $lin, $bio) {
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
 }
 foreach ($sub in 'vulkan', 'vk_video') {
@@ -46,7 +46,7 @@ function Invoke-Tool([string]$Exe, [string[]]$Arguments) {
 }
 
 # ---- 1. DroidDeck aarch64 glibc shared object
-$imports = 'malloc', 'calloc', 'realloc', 'free', 'getenv', 'memcpy', 'memset', 'strlen', 'strcmp', 'strncmp', 'vsnprintf', 'open', 'read', 'write', 'pwrite', 'pread', 'nanosleep', 'close', 'clock_gettime', 'getpid', 'rename', 'unlink'
+$imports = 'malloc', 'calloc', 'realloc', 'free', 'getenv', 'memcpy', 'memset', 'strlen', 'strcmp', 'strncmp', 'vsnprintf', 'open', 'read', 'write', 'pwrite', 'pread', 'flock', 'nanosleep', 'close', 'clock_gettime', 'getpid', 'rename', 'unlink'
 $exports = 'vkGetInstanceProcAddr', 'vkGetDeviceProcAddr', 'vkNegotiateLoaderLayerInterfaceVersion'
 Set-Content -LiteralPath (Join-Path $build 'stub.map') -Value "GLIBC_2.17 { global: $(($imports | ForEach-Object { "$_;" }) -join ' ') local: *; };"
 Set-Content -LiteralPath (Join-Path $build 'layer.map') -Value "{ global: $(($exports | ForEach-Object { "$_;" }) -join ' ') local: *; };"
@@ -108,56 +108,41 @@ $bioNeeded = [regex]::Matches($bioDyn, 'NEEDED\)\s+Shared library: \[([^\]]+)\]'
 if (($bioNeeded -join ',') -ne 'libc.so') { throw "bionic layer NEEDED is [$($bioNeeded -join ', ')], want libc.so alone" }
 Write-Host "aarch64 Bionic layer PASS: AArch64 DYN, NEEDED libc.so (Android API 26)"
 
-# Compile shaders once for both Android Bionic and Windows harnesses
+# Compile shaders once for the Android Bionic harness
 $gen = Join-Path $build 'gen'
 New-Item -ItemType Directory -Force -Path $gen | Out-Null
 foreach ($sh in 'geom.vert', 'geom.frag', 'deferred.vert', 'deferred.frag', 'hud.vert', 'hud.frag', 'hud_ldr.frag') {
-    Invoke-Tool $glslc @('--target-env=vulkan1.2', '-O', '-mfmt=num', '-o', (Join-Path $gen "$sh.inc"), (Join-Path $here "harness\$sh"))
+    Invoke-Tool $glslc @('--target-env=vulkan1.2', '-O', '-mfmt=num', '-o', (Join-Path $gen "$sh.inc"), (Join-Path $layerTests "harness\$sh"))
 }
 $bioHar = Join-Path $bio 'jitter_harness_android'
 Invoke-Tool $clang @($bioTarget, '-std=c11', '-O2', '-fPIE', '-pie', '-Wall', '-Wno-unused-parameter', '-Wno-missing-field-initializers',
-    '-I', $inc, '-I', $gen, (Join-Path $here 'harness\jitter_harness.c'), '-ldl', '-lm', '-o', $bioHar)
+    '-I', $inc, '-I', $gen, (Join-Path $layerTests 'harness\jitter_harness.c'), '-ldl', '-lm', '-o', $bioHar)
 Invoke-Tool $strip @('--strip-unneeded', $bioHar)
 Write-Host "aarch64 Bionic jitter_harness_android PASS"
 
-# ---- 2. Windows x64 DLL + test_spirv_patch.exe + jitter_harness.exe (MSVC static CRT)
-$dll = Join-Path $win 'VkLayer_thor_jitter_trial.dll'
+# ---- 2. test_spirv_patch.exe (MSVC static CRT)
 $spvExe = Join-Path $build 'test_spirv_patch.exe'
-$harExe = Join-Path $build 'jitter_harness.exe'
 $cmdFile = Join-Path $build 'msvc.cmd'
-$def = Join-Path $build 'layer.def'
-"LIBRARY VkLayer_thor_jitter_trial`nEXPORTS`n$(($exports | ForEach-Object { "    $_" }) -join "`n")`n" | Set-Content -LiteralPath $def -Encoding ascii
 @"
 @echo off
 call "$VcVars" >nul 2>nul || exit /b 1
-cl /nologo /O2 /W4 /WX /wd4100 /D_CRT_SECURE_NO_WARNINGS /MT /LD /I "$inc" /I "$here" "$(Join-Path $here 'jitter_trial_layer.c')" /Fo"$build\\" /Fe"$dll" /link /NOLOGO /DEF:"$def" || exit /b 1
-cl /nologo /O2 /W4 /WX /D_CRT_SECURE_NO_WARNINGS /MT /I "$here" "$(Join-Path $here 'test_spirv_patch.c')" /Fo"$build\\" /Fe"$spvExe" /link /NOLOGO || exit /b 1
-cl /nologo /O2 /W3 /D_CRT_SECURE_NO_WARNINGS /MT /I "$inc" /I "$gen" "$(Join-Path $here 'harness\jitter_harness.c')" /Fo"$build\\" /Fe"$harExe" /link /NOLOGO || exit /b 1
+cl /nologo /O2 /W4 /WX /D_CRT_SECURE_NO_WARNINGS /MT /I "$here" "$(Join-Path $layerTests 'test_spirv_patch.c')" /Fo"$build\\" /Fe"$spvExe" /link /NOLOGO || exit /b 1
 "@ | Set-Content -LiteralPath $cmdFile -Encoding ascii
 $o = & cmd.exe /d /c "`"$cmdFile`"" 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0) { throw "MSVC build failed:`n$o" }
-Remove-Item -LiteralPath (Join-Path $win 'VkLayer_thor_jitter_trial.lib'), (Join-Path $win 'VkLayer_thor_jitter_trial.exp') -ErrorAction SilentlyContinue
-Write-Host "Windows x64 layer + test_spirv_patch.exe + jitter_harness.exe PASS"
+Write-Host "test_spirv_patch.exe PASS"
 
 # ---- 3. Manifests
 function Write-Manifest([string]$Folder, [string]$Library) {
     [ordered]@{ file_format_version = '1.2.0'; layer = [ordered]@{
             name = 'VK_LAYER_THOR_jitter_trial'; type = 'GLOBAL'; library_path = $Library; api_version = '1.4.335'
-            implementation_version = '1'; description = 'Sub-pixel jitter injection trial (viewport, SPIR-V BDA, 1x sample_locations)' } } |
+            implementation_version = '1'; description = 'Sub-pixel jitter injection trial (viewport, SPIR-V BDA)' } } |
         ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $Folder 'VkLayer_thor_jitter_trial.json') -Encoding utf8NoBOM
     "mode=viewport`npattern=rgss4`nskip=swapchain,ldr,fullscreen,small`nrequire_depth=1`nrequire_depth_state=1`nw_guard=1`nlog_every=5`n" |
         Set-Content -LiteralPath (Join-Path $Folder 'jitter-trial.conf') -Encoding ascii -NoNewline
 }
 Write-Manifest $lin './libVkLayer_thor_jitter_trial.so'
 Write-Manifest $bio './libVkLayer_thor_jitter_trial.so'
-# Implicit manifest for Bionic layer directory (auto-activates only when JITTER_TRIAL_ENABLE=1)
-[ordered]@{ file_format_version = '1.2.0'; layer = [ordered]@{
-        name = 'VK_LAYER_THOR_jitter_trial'; type = 'GLOBAL'; library_path = './libVkLayer_thor_jitter_trial.so'; api_version = '1.4.370'
-        implementation_version = '1'; description = 'Sub-pixel jitter injection trial (viewport, SPIR-V BDA, 1x sample_locations)'
-        enable_environment = [ordered]@{ JITTER_TRIAL_ENABLE = '1' }
-        disable_environment = [ordered]@{ JITTER_TRIAL_DISABLE = '1' } } } |
-    ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $bio 'VkLayer_thor_jitter_trial_implicit.json') -Encoding utf8NoBOM
-Write-Manifest $win '.\VkLayer_thor_jitter_trial.dll'
 
 # ---- 4. Optional SPIR-V rewriter validation matrix
 if ($TestSpv) {

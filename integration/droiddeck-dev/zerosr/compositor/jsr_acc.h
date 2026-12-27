@@ -3,11 +3,12 @@
  * Every frame's motion is searched against the last frame as it came, for the
  * accumulated picture can be soft, and what is soft fits no motion best. It is then
  * settled against the accumulated picture, which is anti-aliased and does not
- * drift, and the frame's samples are added where its jitter put them. It needs only the frame and its label, not an unbroken phase cycle,
- * so a dropped frame costs nothing and any jitter sequence would do; the picture four frames
- * back is only asked whether a thing repeats itself with the jitter (jsr_acc_half.frag). Where the
- * motion does not explain a pixel the pixel falls back to ZeroSR's spatial
- * answer for this frame alone. There is no whole-screen motion gate.
+ * drift, and the frame's samples are added where its jitter put them.
+ * The picture four frames back tests whether a patch repeats at the
+ * same phase. On settled surfaces the continuous filter can additionally
+ * use four consecutive original inputs. The recursive path stays warm
+ * across a broken cycle. Where motion fails, the current spatial answer
+ * is available immediately.
  *
  * All passes are fragment passes over one descriptor and push-constant layout:
  *   pyr x4 -> coarse (at 1/16, then 1/8) -> cost -> pick -> slope -> solve -> slope -> vote -> tally -> phase
@@ -33,10 +34,12 @@
 #include "jsr_acc_cell_frag.h"
 #include "jsr_acc_show_frag.h"
 #include "jsr_acc_show_cell_frag.h"
+#include "jsr_acc_any_frag.h"
+#include "jsr_acc_show_any_frag.h"
 #include "jsr_acc_quad_vert.h"
 
 enum { ACC_PYR, ACC_COARSE, ACC_COST, ACC_PICK, ACC_SLOPE, ACC_SOLVE, ACC_VOTE, ACC_TALLY, ACC_PHASE, ACC_SMOOTH, ACC_HALF,
-       ACC_MAIN, ACC_SHOW, ACC_MAIN_CELL, ACC_SHOW_CELL, ACC_PASSES };
+       ACC_MAIN, ACC_SHOW, ACC_MAIN_CELL, ACC_SHOW_CELL, ACC_MAIN_ANY, ACC_SHOW_ANY, ACC_PASSES };
 enum { ACC_LEVELS = 3 /* above the raw picture */, ACC_TAPS = 10 };
 
 struct pc_acc { float ndc[4], size[4], jit[4], st[4], cfg[4], er[3][4]; };
@@ -44,7 +47,7 @@ _Static_assert(sizeof(struct pc_acc) <= 128, "every device takes 128 bytes of pu
 
 static struct {
     VkDescriptorSetLayout dsl;
-    VkPipelineLayout pl, cell_pl;
+    VkPipelineLayout pl, cell_pl, any_pl;
     VkRenderPass rp_f4[5], rp_lvl, rp_half, rp_main;      /* rp_f4[n]: n targets of four half floats */
     VkPipeline pipe[ACC_PASSES];
     int state;                    /* 1 ready, -1 unavailable */
@@ -70,7 +73,7 @@ static struct jsr_acc_state {
     struct jsr_acc_cursor c;
 } g_acc;
 
-static void jsr_acc_invalidate(void) { g_acc.c.valid = g_acc.c.warm = 0; }
+static void jsr_acc_invalidate(void) { g_acc.c.valid = g_acc.c.warm = g_acc.c.depth = 0; }
 
 /* The last pass draws into DroidDeck's own target as well, so its framebuffers must go with it. */
 static void jsr_acc_forget_target(void) {
@@ -95,6 +98,7 @@ static void jsr_acc_destroy(void) {
     for (int i = 0; i < ACC_PASSES; ++i) if (g_acc_prog.pipe[i]) g_vk.DestroyPipeline(g_dev, g_acc_prog.pipe[i], NULL);
     if (g_acc_prog.pl) g_vk.DestroyPipelineLayout(g_dev, g_acc_prog.pl, NULL);
     if (g_acc_prog.cell_pl) g_vk.DestroyPipelineLayout(g_dev, g_acc_prog.cell_pl, NULL);
+    if (g_acc_prog.any_pl) g_vk.DestroyPipelineLayout(g_dev, g_acc_prog.any_pl, NULL);
     if (g_acc_prog.dsl) g_vk.DestroyDescriptorSetLayout(g_dev, g_acc_prog.dsl, NULL);
     for (int i = 1; i < 5; ++i) if (g_acc_prog.rp_f4[i]) g_vk.DestroyRenderPass(g_dev, g_acc_prog.rp_f4[i], NULL);
     if (g_acc_prog.rp_lvl) g_vk.DestroyRenderPass(g_dev, g_acc_prog.rp_lvl, NULL);
@@ -106,7 +110,7 @@ static void jsr_acc_destroy(void) {
 static const VkFormat ACC_F4[4] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT};
 /* The pyramid; the history, at the output size: luma, two colour differences and how luma bends;
  * the solver's sums; what jsr_acc_half.frag writes: flow, box, moves, green, base. */
-static const VkFormat ACC_LVL = VK_FORMAT_R16G16_SFLOAT, ACC_HIST = VK_FORMAT_R8G8B8A8_UNORM, ACC_LUMA = VK_FORMAT_R16_SFLOAT,
+static const VkFormat ACC_LVL = VK_FORMAT_R16G16_SFLOAT, ACC_HIST = VK_FORMAT_R8G8B8A8_UNORM,
     ACC_HALF_FMT[5] = {VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16_SFLOAT};
 
 /* Pipelines `first` to `last` over a layout; n: targets, of rp_f4 where there is no other pass. */
@@ -128,6 +132,8 @@ static int jsr_acc_pipes(int first, int last, VkPipelineLayout pl) {
         [ACC_SHOW]         = {ACC_CODE(jsr_acc_show_code), 2, g_acc_prog.rp_main, "zero_acc_show"},
         [ACC_MAIN_CELL]    = {ACC_CODE(jsr_acc_cell_code), 2, g_acc_prog.rp_main, "zero_acc_cell"},
         [ACC_SHOW_CELL]    = {ACC_CODE(jsr_acc_show_cell_code), 2, g_acc_prog.rp_main, "zero_acc_show_cell"},
+        [ACC_MAIN_ANY]     = {ACC_CODE(jsr_acc_any_code), 2, g_acc_prog.rp_main, "zero_acc_any"},
+        [ACC_SHOW_ANY]     = {ACC_CODE(jsr_acc_show_any_code), 2, g_acc_prog.rp_main, "zero_acc_show_any"},
     };
     /* From ACC_HALF on the vertex shader reads the phase; before it there is none to read. */
     VkShaderModule quad = shader(ACC_CODE(upscale_vert_code)), vert = shader(ACC_CODE(jsr_acc_quad_code));
@@ -140,6 +146,13 @@ static int jsr_acc_pipes(int first, int last, VkPipelineLayout pl) {
     return ok;
 }
 
+static int jsr_acc_layout(const VkDescriptorSetLayout *sets, uint32_t n, VkPipelineLayout *out) {
+    VkPushConstantRange pc = {.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(struct pc_acc)};
+    VkPipelineLayoutCreateInfo pl = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+        .setLayoutCount = n, .pSetLayouts = sets, .pushConstantRangeCount = 1, .pPushConstantRanges = &pc};
+    return g_vk.CreatePipelineLayout(g_dev, &pl, NULL, out) == VK_SUCCESS;
+}
+
 static int jsr_acc_program_ensure(void) {
     if (g_acc_prog.state) return g_acc_prog.state > 0;
     /* The half-size pass draws five pictures at once; a device need take only four. */
@@ -149,7 +162,7 @@ static int jsr_acc_program_ensure(void) {
     if (p.limits.maxColorAttachments < JSR_TARGETS) goto fail;
     const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
         VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-    if (!jsr_format_supports(ACC_F4[0], need) || !jsr_format_supports(ACC_LVL, need) || !jsr_format_supports(ACC_HIST, need) || !jsr_format_supports(ACC_LUMA, need)) goto fail;
+    if (!jsr_format_supports(ACC_F4[0], need) || !jsr_format_supports(ACC_LVL, need) || !jsr_format_supports(ACC_HIST, need)) goto fail;
     VkDescriptorSetLayoutBinding b[ACC_TAPS];
     for (uint32_t i = 0; i < ACC_TAPS; ++i)
         /* The vertex shaders read some of them; one write fills them all, which asks for equal stages. */
@@ -158,10 +171,7 @@ static int jsr_acc_program_ensure(void) {
     VkDescriptorSetLayoutCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
         .bindingCount = ACC_TAPS, .pBindings = b};
     if (g_vk.CreateDescriptorSetLayout(g_dev, &di, NULL, &g_acc_prog.dsl) != VK_SUCCESS) goto fail;
-    VkPushConstantRange pc = {.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(struct pc_acc)};
-    VkPipelineLayoutCreateInfo pl = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-        .setLayoutCount = 1, .pSetLayouts = &g_acc_prog.dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pc};
-    if (g_vk.CreatePipelineLayout(g_dev, &pl, NULL, &g_acc_prog.pl) != VK_SUCCESS) goto fail;
+    if (!jsr_acc_layout(&g_acc_prog.dsl, 1, &g_acc_prog.pl)) goto fail;
     /* ACC_PHASE draws through rp_f4[1], and jsr_acc_quad.vert reads what it drew. */
     for (int n = 1; n < 5; ++n)
         if (!jsr_color_passes(ACC_F4, n, n == 1 ? VK_PIPELINE_STAGE_VERTEX_SHADER_BIT : 0, &g_acc_prog.rp_f4[n])) goto fail;
@@ -180,14 +190,15 @@ fail:
 /* The NPU's direct R8 answer sits in a texel buffer in a second set (jsr_r8.h). */
 static int jsr_acc_cells_ensure(VkDescriptorSetLayout cells) {
     if (g_acc_prog.pipe[ACC_SHOW_CELL]) return 1;
-    if (!g_acc_prog.cell_pl) {
-        VkDescriptorSetLayout sets[2] = {g_acc_prog.dsl, cells};
-        VkPushConstantRange pc = {.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, .size = sizeof(struct pc_acc)};
-        VkPipelineLayoutCreateInfo pl = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-            .setLayoutCount = 2, .pSetLayouts = sets, .pushConstantRangeCount = 1, .pPushConstantRanges = &pc};
-        if (g_vk.CreatePipelineLayout(g_dev, &pl, NULL, &g_acc_prog.cell_pl) != VK_SUCCESS) return 0;
-    }
+    if (!g_acc_prog.cell_pl && !jsr_acc_layout((VkDescriptorSetLayout[]){g_acc_prog.dsl, cells}, 2, &g_acc_prog.cell_pl)) return 0;
     return jsr_acc_pipes(ACC_MAIN_CELL, ACC_SHOW_CELL, g_acc_prog.cell_pl);
+}
+
+/* The any-ratio network (zsr_spatial.h): its weights in a second set, its cells in a third. */
+static int jsr_acc_any_ensure(void) {
+    if (g_acc_prog.pipe[ACC_SHOW_ANY]) return 1;
+    if (!g_acc_prog.any_pl && !jsr_acc_layout((VkDescriptorSetLayout[]){g_acc_prog.dsl, g_zsr.dsl, g_dsl}, 3, &g_acc_prog.any_pl)) return 0;
+    return jsr_acc_pipes(ACC_MAIN_ANY, ACC_SHOW_ANY, g_acc_prog.any_pl);
 }
 
 /* n images of a size and their framebuffer, if they share one. */
@@ -249,7 +260,7 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
     }
 #undef ACC_OUT
 
-    const uint32_t sets = (uint32_t)g_jsr_slots * 6u + 2u * ACC_LEVELS + 2u + 2u * 9u;
+    const uint32_t sets = (uint32_t)g_jsr_slots * 6u + 2u * ACC_LEVELS + 2u + 2u * 8u;
     VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sets * ACC_TAPS};
     VkDescriptorPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = sets, .poolSizeCount = 1, .pPoolSizes = &ps};
     if (g_vk.CreateDescriptorPool(g_dev, &pi, NULL, &t->pool) != VK_SUCCESS) goto fail;
@@ -265,7 +276,7 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
         ACC_SET(&t->slope[b][0], &m->raw[!b], &m->base[b], &m->pick, &m->phase[b]);
         ACC_SET(&t->slope[b][1], &m->raw[!b], &m->base[b], &m->step, &m->phase[b]);
         ACC_SET(&t->vote[b], &m->slope[0], &m->slope[1], &m->pick, &m->step, &m->tile[b], &m->phase[b], &m->turn[b]);
-        ACC_SET(&t->phase[b], &m->tally[0], &m->tally[1], &m->tally[2], &m->phase[b], &m->fine);
+        ACC_SET(&t->phase[b], &m->tally[0], &m->tally[1], &m->tally[2], &m->phase[b], &m->fine, &m->lvl[0]);
         ACC_SET(&t->smooth[b], &m->fine, &m->tile[b], &m->phase[b], &m->phase[!b], &m->turn[b]);
         for (int head = 0; head < g_jsr_slots; ++head) {
             const struct jsr_img *cur = &g_jsr_hist[head];
@@ -273,7 +284,10 @@ static int jsr_acc_ensure(int iw, int ih, int ow, int oh) {
             ACC_SET(&t->half[b][head], &m->raw[!b], &m->lvl[0], &m->tile[!b], &m->phase[!b], cur, &m->box[b], &m->moves[b], &m->green[b], &m->base[b],
                     &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 4)]);
             /* 2 is spare: 3 is the phase wherever jsr_acc_quad.vert draws */
-            ACC_SET(&t->accumulate[b][head], cur, &m->hist[b], &m->hist[b], &m->phase[!b], &m->flow[!b], &m->box[!b], &g_res_img);
+            ACC_SET(&t->accumulate[b][head], cur, &m->hist[b], &m->hist[b], &m->phase[!b], &m->flow[!b], &m->box[!b], &g_res_img,
+                    &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 1)],
+                    &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 2)],
+                    &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 3)]);
         }
     }
 #undef ACC_SET
@@ -333,12 +347,13 @@ static int jsr_acc_draws_into(VkImageView view) {
     return 1;
 }
 
-/* Source slot `head` into the target of jsr_acc_draws_into. `cells` is the NPU's answer when it is read in place. */
-static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSet cells) {
+/* Source slot `head` into the target of jsr_acc_draws_into. `cells` is the NPU's answer when it is read in place;
+ * `any`, where not NULL, is where the any-ratio network's weights for this frame are. */
+static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSet cells, const uint32_t *any, VkDescriptorSet knots) {
     struct jsr_acc_state *t = &g_acc;
     const int shown = t->c.valid && t->c.head == head;   /* this frame is already in the history */
     struct pc_acc pc = {.size = {(float)t->iw, (float)t->ih, (float)t->ow, (float)t->oh},
-                        .cfg = {(float)g_jsr_cfg.mode, g_jsr_cfg.sharp}};
+                        .cfg = {(float)g_jsr_cfg.mode}};
     SET_NDC(pc);
     if (!shown) {
         const int b = t->c.bank, w = !b, last = jsr_history_slot(g_jsr_slots, head, 1);
@@ -377,11 +392,17 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
             ACC_RUN(ACC_VOTE, t->f.vote, m->fine, t->vote[b]);
             ACC_RUN(ACC_TALLY, t->f.tally, m->tally[0], t->tally);
         }
+        pc.cfg[3] = (float)(any != NULL);  /* Shared-knot phase and history estimates. */
         ACC_RUN(ACC_PHASE, t->f.phase[w], m->phase[w], t->phase[b]);
         t->c.voted = 1; t->c.turn = turn;
-        /* Is the picture four frames back of the same phase? Not across a dropped frame. */
+        /* This check uses the raw input ring. The four preceding images
+         * can already be present when the accumulator first locks. */
         const struct jsr_acc_label *now = &g_acc_label[head], *four = &g_acc_label[jsr_history_slot(g_jsr_slots, head, 4)];
-        pc.st[2] = (float)(g_jsr_slots > 4 && now->pattern == four->pattern && !((now->pid ^ four->pid) & 3));
+        if (any)
+            pc.st[2] = (float)(jsr_has_sources(g_jsr_slots, g_jsr_head, head, g_jsr_history.count, 5) &&
+                               jsr_same_projection(now, four, 4));
+        else
+            pc.st[2] = (float)(g_jsr_slots > 4 && now->pattern == four->pattern && !((now->pid ^ four->pid) & 3));
         if (valid) ACC_RUN(ACC_SMOOTH, t->f.tile[w], m->tile[w], t->smooth[b]);
         ACC_RUN(ACC_HALF, t->f.half[w], m->flow[w], t->half[b][head]);
 #undef ACC_RUN
@@ -389,6 +410,7 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
         t->c.bank = w;
         t->c.head = head;
         t->c.warm = valid;
+        t->c.depth = !valid ? 1 : t->c.depth < 4 ? t->c.depth + 1 : 4;
         t->c.valid = 1;
         ++t->c.tick;
     }
@@ -397,16 +419,27 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
      * all that is stored would sit a little low. It turns round every 21 frames. */
     pc.cfg[2] = (float)((t->c.tick / 21u & 1u ? 0u - t->c.tick : t->c.tick) * 2654435769u) * 0x1p-32f;
     const int w = t->c.bank;
-    const VkPipelineLayout pl = cells ? g_acc_prog.cell_pl : g_acc_prog.pl;
-    const VkDescriptorSet ds[2] = {t->accumulate[!w][head], cells};
+    const VkPipelineLayout pl = any ? g_acc_prog.any_pl : cells ? g_acc_prog.cell_pl : g_acc_prog.pl;
+    const VkDescriptorSet ds[3] = {t->accumulate[!w][head], any ? g_zsr.ds : cells, knots};
     pc.jit[0] = g_jsr_cfg.sign * g_jsr_jx[head]; pc.jit[1] = g_jsr_cfg.sign * g_jsr_jy[head];
+    /* The phase pass is finished. Reuse its push constant space for the
+     * three preceding projections. Never advance the depth on a repaint. */
+    if (any && jsr_source_cycle(g_acc_label, g_jsr_slots, g_jsr_head, head, g_jsr_history.count, t->c.depth)) {
+        pc.cfg[3] = 1.0f;
+        for (int i = 1; i < 4; ++i) {
+            int tap = jsr_history_slot(g_jsr_slots, head, i);
+            pc.er[i-1][0] = g_jsr_cfg.sign * g_jsr_jx[tap];
+            pc.er[i-1][1] = g_jsr_cfg.sign * g_jsr_jy[tap];
+        }
+    } else pc.cfg[3] = 0.0f;
     /* The network's bytes: 128 is nothing, and 127 more is .46. No answer: worth nothing. */
     const float worth[4] = {(float)gside, gside > 2 ? g_jsr_cfg.grid_str * .46f * 255.0f / 127.0f : 0.0f,
                             gside > 2 ? g_jsr_cfg.grid_str * -.46f * 128.0f / 127.0f : 0.0f, .25f * g_jsr_cfg.sharp};
     memcpy(pc.st, worth, sizeof(worth));
+    if (any) { pc.st[1] = 1.0f; pc.st[2] = 0.0f; }   /* its weights hold the strength already */
     jsr_acc_begin(cmd, g_acc_prog.rp_main, t->main_fb[w], t->ow, t->oh);
-    g_vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, cells ? 2 : 1, ds, 0, NULL);
-    g_vk.CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_acc_prog.pipe[(cells ? ACC_MAIN_CELL : ACC_MAIN) + (g_jsr_cfg.mode >= 2)]);
+    g_vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, any ? 3 : cells ? 2 : 1, ds, any ? 1 : 0, any);
+    g_vk.CmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, g_acc_prog.pipe[(any ? ACC_MAIN_ANY : cells ? ACC_MAIN_CELL : ACC_MAIN) + (g_jsr_cfg.mode >= 2)]);
     jsr_acc_push(cmd, pl, &pc);
     if (g_async_draw) {
         /* Exactly one of the two has an instance: with the NPU's answer, or without. */

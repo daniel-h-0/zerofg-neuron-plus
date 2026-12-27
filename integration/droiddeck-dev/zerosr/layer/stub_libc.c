@@ -15,6 +15,7 @@ int open(const char *p, int fl, ...) { (void)p; (void)fl; return -1; }
 long read(int fd, void *b, size_t n) { (void)fd; (void)b; (void)n; return -1; }
 long write(int fd, const void *b, size_t n) { (void)fd; (void)b; (void)n; return -1; }
 long pwrite(int fd, const void *b, size_t n, long off) { (void)fd; (void)b; (void)n; (void)off; return -1; }
+int flock(int fd, int op) { (void)fd; (void)op; return -1; }
 int close(int fd) { (void)fd; return 0; }
 int clock_gettime(int id, void *ts) { (void)id; (void)ts; return 0; }
 int getpid(void) { return 0; }

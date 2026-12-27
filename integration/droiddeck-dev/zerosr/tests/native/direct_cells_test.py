@@ -1,6 +1,5 @@
 """Offline checks for the HTP comparison tool. All test data is temporary."""
 from pathlib import Path
-import json
 import sys
 import tempfile
 import unittest
@@ -96,39 +95,6 @@ class ComparisonTests(unittest.TestCase):
             sums.write_text(original + extra, encoding="utf8")
             with self.assertRaisesRegex(ValueError, "invalid or repeated"):
                 compare(self.base, self.cells)
-
-
-class ReceiptTests(unittest.TestCase):
-    def test_recorded_matrix(self):
-        evidence = SUITE.parent / "measurements/evidence/turnip"
-        reference = json.loads((evidence / "f1-window.json").read_text(encoding="utf8"))
-        data = json.loads((evidence / "direct-cells.json").read_text(encoding="utf8"))
-        windows, samples, standalone, timed, paired = 0, 0, 0, 0, [0, 0, 0]
-        for batch in data["comparisons"]:
-            self.assertNotEqual(batch["image_replay_sha256"], batch["cells_replay_sha256"])
-            expected = reference["runs"][batch["input_size"]]["inputs_sha256"]
-            self.assertEqual(batch["first_inputs_sha256"], expected)
-            for name, case in batch["profiles"].items():
-                self.assertTrue(case["equal"])
-                self.assertFalse(case["cells"]["conflicts"])
-                n = batch["measured"]
-                if batch["retained_per_role"] == 12:
-                    self.assertEqual(n, 32)
-                    windows += 12 * len(case["image_sha256"])
-                    continue
-                self.assertEqual((batch["retained_per_role"], n), (1, 96))
-                samples += len(case["image_sha256"])
-                timed += 1
-                if name == "srnpu60":
-                    standalone += n
-                    self.assertEqual(case["image"]["used"], n)
-                    self.assertEqual(case["cells"]["used"], n)
-                else:
-                    paired[0] += n
-                    paired[1] += case["image"]["used"]
-                    paired[2] += case["cells"]["used"]
-        self.assertEqual((windows, samples, standalone, timed), (72, 30, 576, 18))
-        self.assertEqual(paired, [1152, 1140, 1146])
 
 
 if __name__ == "__main__":

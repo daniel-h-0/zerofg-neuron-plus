@@ -23,9 +23,9 @@
  * own mapping extended with clamp-to-edge). Reasons:
  *   - Black bars are static. They meet the picture in a hard edge that does not move with it,
  *     and the worker's tiles there see a strong still edge next to motion. The scene-cut vote
- *     counts tiles over the whole canvas (report item M5) and black tiles would vote "good"
+ *     counts tiles over the whole canvas and black tiles would vote "good"
  *     on every frame. Edge fill moves with the picture's edge. Its effect on the cut and HUD
- *     decisions is still unmeasured (M5).
+ *     decisions is still unmeasured.
  *   - The map-back blit filters bilinearly from the picture rectangle and reads up to half a
  *     canvas pixel across its edge. With edge fill that pixel is the picture's own edge
  *     colour; with black it would darken the returned frame's outermost pixels.
@@ -88,13 +88,6 @@ struct Plan {
     /* Scale factors as exact ratios; double only for logging. */
     double sx() const { return game_w ? static_cast<double>(pic.w) / game_w : 0.0; }
     double sy() const { return game_h ? static_cast<double>(pic.h) / game_h : 0.0; }
-
-    /* Continuous coordinates (pixel corners at integers). to_game is the exact inverse of
-     * to_canvas: both are the one affine map between [0,game) and [pic.x, pic.x+pic.w). */
-    double canvas_x(double gx) const { return pic.x + gx * pic.w / game_w; }
-    double canvas_y(double gy) const { return pic.y + gy * pic.h / game_h; }
-    double game_x(double cx) const { return (cx - pic.x) * game_w / pic.w; }
-    double game_y(double cy) const { return (cy - pic.y) * game_h / pic.h; }
 
     /* The game frame onto the canvas, and the canvas back onto a frame of the game's size.
      * picture_out is picture_in with source and destination swapped. */
@@ -218,7 +211,7 @@ inline int parse_canvas(const char *v) {
  *   mode    kOff, kPad, kScale or kAuto (the neuron_fit setting)
  *   canvas  0 (auto), 720 or 1080 (neuron_fit_canvas). Auto takes the 720 canvas when the game
  *           frame fits inside 1280x720 and the 1080 canvas otherwise. The 720 worker is the
- *           cheaper one (shifted-still floor 2.463 ms against 4.983 ms, LAB-ANSWERS section 1), and
+ *           cheaper one (shifted-still floor 2.463 ms against 4.983 ms, section 1 of integration/droiddeck-dev/LAB-ANSWERS.md in the public Neuron+ repository), and
  *           a game larger than 720 loses least on the 1080 canvas.
  *
  * The two native sizes always return an identity plan (ok, not fitted) whatever the mode, so a
@@ -227,7 +220,7 @@ inline int parse_canvas(const char *v) {
  * auto (PROVISIONAL), on the canvas chosen above:
  *   1. The picture does not fit the canvas at 1:1 (it is larger than 1920x1080 on a side, or
  *      neuron_fit_canvas=720 was forced): scale down. The only alternative is today's
- *      pass-through. No measurement of fitting down exists (report M1).
+ *      pass-through. No measurement of fitting down exists.
  *   2. It fits, and it is larger than 1280x720 on a side (so only the 1080 canvas holds it): pad.
  *      Scaling up into 1080 is what lost for Arkham City (x1.5), and nothing measured supports it
  *      for these sizes. Without this branch the threshold below would decide on the 1080 canvas

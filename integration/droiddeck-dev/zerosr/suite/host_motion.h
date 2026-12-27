@@ -162,6 +162,15 @@ static void test_accumulator(void) {
         settings("off","");
         phase_at(244,127,79);
         assert(abs(draw(127,79,171,107,30,0)-30) <= 1 && g_acc.c.valid);
+        /* An idle ledger keeps its pattern, but labels nothing. Phase 0 must not match it. */
+        assert(g_acc_label[g_jsr_head].pattern == 1);
+        phase_at(248,127,79);
+        FILE *ledger = fopen("ledger.bin","r+b");
+        const uint32_t idle = 0;
+        assert(ledger && !fseek(ledger,offsetof(struct jitter_shm_state,flags),SEEK_SET) &&
+               fwrite(&idle,sizeof(idle),1,ledger) == 1 && !fclose(ledger));
+        assert(abs(draw(127,79,171,107,30,0)-30) <= 1 && !g_acc.c.valid);
+        assert(!g_acc_label[g_jsr_head].pattern);
     }
     jsr_destroy();
     printf("PASS accumulator fallback, repeats, gaps, cut and resize\n");

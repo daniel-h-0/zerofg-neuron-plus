@@ -8,6 +8,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.droiddeck.launcher.session.zero.*
 import com.droiddeck.launcher.session.zero.ZeroKey.*
+import kotlin.math.roundToInt
 
 private class Editor(
     val state: ZeroUi,
@@ -38,14 +39,39 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
     var advanced by remember { mutableStateOf(false) }
     ZeroSection("Upscaling") {
         edit.field("Reconstruction", SR) { if (it == "off") "Off" else ZeroSummary.sr(it) }
+        if (s.sr == "npu" && s.fg == "off")
+            edit.field("NPU model", NPU_KNOTS) { if (it == "1") "ZeroSR" else "Grid" }
         ZeroNote(when (s.sr) {
             "off" -> "DroidDeck controls the image. Choose Reconstruct to try temporal filtering without a neural correction."
-            "npu" -> "Set a smaller render size in DroidDeck. At fractional ratios such as 75%, the NPU extracts Lite features and the GPU reconstructs the output. See Checks for correction coverage."
-            "hybrid" -> "Reconstruct combines four matching views when jitter is active. It skips the neural correction."
+            "npu" -> when {
+                s.useNpuKnots && s.effectivePattern != "off" -> "ZeroSR NPU feeds unsharpened detail to the accumulator. Sharpening applies to the displayed result."
+                s.useNpuKnots -> "Zero sharpening still restores detail. For a soft picture try 10% and watch thin lines in motion. Changing size or sharpening loads a new NPU graph. The GPU draws the base image while it loads."
+                s[NPU_KNOTS] == "1" -> "Grid is active. Set frame generation to Off to resume ZeroSR NPU."
+                else -> "Grid uses dedicated models at 720p or 540p to 1080p. At other sizes the NPU extracts features and the GPU reconstructs the output."
+            }
+            "hybrid" -> "Reconstruct adds up jittered frames when jitter is active. It skips the neural correction."
+            "any" -> if (s.effectivePattern == "off")
+                "One GPU model for every upscale ratio. Zero sharpening still restores detail. For a soft picture try 10% and watch thin lines in motion."
+            else
+                "ZeroSR GPU combines jittered frames. Sharpening applies to the displayed result."
             else -> "Grid uses the GPU at any upscale ratio. Use the panel resolution for output. Full needs more GPU time than Lite."
         })
         if (s.sr != "off") {
-            edit.field("Sharpening", SHARP)
+            val preset = when {
+                s.fg != "off" -> null
+                s.effectivePattern == "rgss4" && s.useNpuKnots -> ZeroPreset.TEMPORAL_NPU
+                s.effectivePattern == "rgss4" && s.sr == "any" -> ZeroPreset.TEMPORAL_GPU
+                s.effectivePattern != "off" -> null
+                s.useNpuKnots -> ZeroPreset.SPATIAL_NPU
+                s.sr == "any" -> ZeroPreset.SPATIAL_GPU
+                else -> null
+            }
+            edit.field("Sharpening", SHARP) { value ->
+                if (s.sr == "any" || s.useNpuKnots) {
+                    val percent = (100 * value.toDouble()).roundToInt()
+                    if (value == preset?.sharp) "$percent% (default)" else "$percent%"
+                } else value
+            }
             if (s.sr != "hybrid") edit.field("Correction strength", STRENGTH)
             edit.field("Preview", VIEW) { when (it) {
                 "1" -> "Output"
@@ -64,19 +90,17 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
         } }
         ZeroNote("The Vulkan layer shifts sampling by a fraction of a pixel each frame. Disable jitter if menus move or text softens.")
         if (s.requestsJitter) {
-            edit.field("Filter", DETAIL) { if (it == "1") "Detail" else "Standard" }
-            ZeroNote("Belongs to the earlier filter. The current one accumulates more frames and does not need it: either choice gives the same picture.")
             if (s[PATTERN] == "rgss4") edit.toggle("Pause jitter if the game already uses TAA", DETECT_TAA)
         }
     }
-    ZeroSection("Advanced image controls") {
+    val npuWait = s.sr == "npu" && !s.paired
+    if (npuWait || s.requestsJitter) ZeroSection("Advanced image controls") {
         ZeroButton(if (advanced) "Hide tuning" else "Show tuning") { advanced = !advanced }
         if (advanced) {
-            if (s.sr == "npu" && !s.paired) {
+            if (npuWait) {
                 edit.field("NPU completion", DIRECT_WAIT) { if (it == "0") "Asynchronous" else "Wait up to 12 ms" }
                 ZeroNote("Waiting can cause missed frames. With Neuron+, use Frames → Processor options to set the timing.")
             }
-            edit.field("Edge weighting", RANGE)
             if (s.requestsJitter) {
                 edit.field("Phase delay in frames", LAG)
                 edit.field("Offset direction", SIGN) { if (it == "1") "Positive" else "Negative" }
@@ -85,18 +109,11 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
                     "1" -> "Yes"
                     else -> "No"
                 } }
-                edit.field("Static threshold", STATIC)
-                edit.field("Motion start", MOTION_LOW)
-                edit.field("Motion end", MOTION_HIGH)
-                edit.field("Camera gate start", CAMERA_LOW)
-                edit.field("Camera gate end", CAMERA_HIGH)
-                ZeroNote("Edge weighting, the thresholds and the camera gates belong to the earlier filter. They no longer change the picture.")
                 ZeroNote("The following checks keep jitter away from menus and scaled passes. Change one at a time.")
                 edit.toggle("Skip upscaled passes", SKIP_UPSCALE)
                 edit.toggle("Skip scaled passes", SKIP_SCALED)
                 edit.toggle("Clip-space W check", GUARD_W)
                 edit.toggle("Require a depth attachment", DEPTH)
-                edit.toggle("Require depth testing", DEPTH_STATE)
             }
         }
     }

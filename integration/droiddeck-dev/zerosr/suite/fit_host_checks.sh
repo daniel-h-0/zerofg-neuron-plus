@@ -7,7 +7,7 @@ o=$(mktemp -d)
 trap 'rm -r -- "$o"' EXIT
 cd "$o"
 export VK_DRIVER_FILES="${FIT_ICD:-/usr/share/vulkan/icd.d/lvp_icd.json}"
-export LP_NUM_THREADS=4
+export LP_NUM_THREADS=${THOR_JOBS:-4}
 test -r "$VK_DRIVER_FILES"
 if [[ -n ${FIT_VK_VALIDATION:-} ]]; then
     export LD_LIBRARY_PATH="$FIT_VK_VALIDATION/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

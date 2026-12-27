@@ -36,12 +36,17 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None, 
                    '-Wno-missing-field-initializers', '-Wno-unused-parameter',
                    '-I', str(tmp), '-I', str(src), '-I', str(src.parent/'generated'),
                    '-I', str(src.parent.parent/'shaders')]
+        display_filter = "spatial == 9" in (src/"effects_chain.c").read_text()
+        if display_filter and not grid_retry:
+            command.append('-DZERO_DISPLAY_FILTER=1')
         if grid_retry:
             command.extend(('-DZERO_GRID_RETRY=1', '-Wno-unused-function'))
         if direct_r8:
             command.append('-DZERO_HTP_DIRECT_R8=1')
         for path in includes:
             command.extend(('-I',str(path.resolve())))
+        if not grid_retry:
+            command.append(str(src/'hudframes.c'))
         command.extend((str(Path(__file__).resolve().with_name('host_chain.c')),
                         '-o', str(tmp/'test'), '-ldl' if grid_retry else '-l:libvulkan.so.1', '-lm'))
         subprocess.run(command, check=True, cwd=tmp)
@@ -50,8 +55,10 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None, 
                    VK_LOADER_DEBUG='layer')
         if continuous:
             env['ZERO_CHECK_GRID'] = '1'
+        # Synchronization validation of the extra direct-cell and identity
+        # draws can exceed three minutes on a shared development machine.
         result = subprocess.run([str(tmp/'test')], cwd=tmp, env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, timeout=180 if direct_r8 or grid_retry else 90)
+                                stderr=subprocess.STDOUT, text=True, timeout=420 if direct_r8 or grid_retry else 240)
         print(result.stdout, end='')
         result.check_returncode()
         if (result.stdout.count('Inserted device layer "VK_LAYER_KHRONOS_validation"') < (4 if grid_retry else 2) or
@@ -67,12 +74,24 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None, 
         if any(not re.search(rf'^PASS visible phase rotation={i} tsr={tsr} verified draws=[1-9]\d*$', result.stdout, re.M)
                for i in range(4) for tsr in range(2)):
             raise ValueError("missing visible phase coverage")
-        if (result.stdout.count("PASS discarded input ") != 8 or
+        if (result.stdout.count("PASS discarded input ") != 10 or
                 result.stdout.count("PASS accumulator fallback, repeats, gaps, cut and resize") != 2 or
                 result.stdout.count("PASS discarded direct NPU fold") != 2 or
                 result.stdout.count("PASS discarded unbound input") != 2 or
                 result.stdout.count("PASS discarded paired inputs") != 2):
             raise ValueError("missing abandoned input coverage")
+        if ("VKP_KNOT_IMPORT" in (src/"effects_chain.h").read_text() and
+                result.stdout.count("PASS private knot buffer import, ownership and fallback") != 2):
+            raise RuntimeError("missing private knot buffer coverage")
+        if display_filter and result.stdout.count("PASS ZeroSR display filter direct and generated") != 2:
+            raise ValueError("missing display filter coverage")
+        if result.stdout.count("PASS current picture throughout short holds below the worker draw count") != 2:
+            raise ValueError("missing short-stay source coverage")
+        if ((src/"zsr_missed_frag.h").is_file() and
+                result.stdout.count("PASS missed response edges, resize and disabled or unavailable pipeline") != 2):
+            raise ValueError("missing late response coverage")
+        if result.stdout.count("PASS one network for every ratio") != 2:
+            raise ValueError("missing any-ratio coverage")
         if result.stdout.count("PASS declined pair repeats") != 2:
             raise ValueError("missing real-only fallback coverage")
         if result.stdout.count("PASS packed current and ") != 3:
@@ -83,6 +102,8 @@ def check(source, includes, cc, direct_r8=False, continuous=False, zerosr=None, 
                 result.stdout.count("PASS paired receipts unchanged=") != 2 or
                 result.stdout.count("PASS paired receipt recheck") != 2):
             raise ValueError("missing submission receipt coverage")
+        if result.stdout.count("PASS continuous commit identity, display adjacency and receipts") != 1:
+            raise ValueError("missing guarded continuous source coverage")
         if not re.search(r'^PASS adaptive Lite receipts armed=[1-9]\d*$', result.stdout, re.M):
             raise ValueError("missing adaptive Lite receipt coverage")
         if not re.search(r'^PASS effects_chain frames=[1-9]\d* devices=2$', result.stdout, re.M):

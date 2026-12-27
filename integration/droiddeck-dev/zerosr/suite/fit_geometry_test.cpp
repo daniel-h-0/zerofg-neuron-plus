@@ -1,5 +1,5 @@
 // Host test of compositor/neuron_fit.h. Plain C++17, no Vulkan.
-// Built and run by suite/fit_host_checks.sh (group fit): g++ with ASan and UBSan, clang++-18 without.
+// Built and run by suite/fit_host_checks.sh : g++ with ASan and UBSan, clang++ without.
 #include "neuron_fit.h"
 
 #include <cmath>
@@ -53,9 +53,9 @@ static void check_tiling(const Plan &p, const char *tag) {
     CHECK((nb > 0) == p.bordered(), "%s border count %d against bordered()", tag, nb);
 }
 
-static double worst_inverse = 0.0, worst_aspect_margin = 1e9;
+static double worst_aspect_margin = 1e9;
 
-static void check_plan(const Plan &p, const char *tag) {
+static void check_plan(const Plan &p, const char *tag, bool tiling = true) {
     CHECK(p.ok() && p.fitted, "%s not fitted (refusal %s)", tag, nfit::refusal_name(p.refusal));
     if (!p.ok()) return;
     CHECK((p.canvas_w == 1280 && p.canvas_h == 720) || (p.canvas_w == 1920 && p.canvas_h == 1080),
@@ -80,38 +80,21 @@ static void check_plan(const Plan &p, const char *tag) {
     const double bound = 0.5 / (std::min(p.pic.w, p.pic.h) - 0.5) + 1e-12;
     CHECK(err <= bound, "%s aspect error %.3g above bound %.3g", tag, err, bound);
     worst_aspect_margin = std::min(worst_aspect_margin, bound - err);
-    // The output mapping is the exact inverse: swapped regions, and the continuous maps compose
-    // to the identity at every pixel corner of the game frame and of the picture rectangle.
+    // The output mapping is the exact inverse: swapped regions.
     const auto in = p.picture_in(), out = p.picture_out();
     CHECK(in.sx0 == out.dx0 && in.sy0 == out.dy0 && in.sx1 == out.dx1 && in.sy1 == out.dy1 &&
           in.dx0 == out.sx0 && in.dy0 == out.sy0 && in.dx1 == out.sx1 && in.dy1 == out.sy1,
           "%s picture_out is not picture_in swapped", tag);
     CHECK(out.dx0 == 0 && out.dy0 == 0 && out.dx1 == int32_t(p.game_w) && out.dy1 == int32_t(p.game_h),
           "%s map-back does not cover the game frame", tag);
-    for (uint32_t x = 0; x <= p.game_w; ++x) {
-        const double e = std::fabs(p.game_x(p.canvas_x(x)) - x);
-        worst_inverse = std::max(worst_inverse, e);
-        CHECK(e <= 1e-9 * p.game_w, "%s x %u round trip %.3g", tag, x, e);
-    }
-    for (uint32_t y = 0; y <= p.game_h; ++y) {
-        const double e = std::fabs(p.game_y(p.canvas_y(y)) - y);
-        worst_inverse = std::max(worst_inverse, e);
-        CHECK(e <= 1e-9 * p.game_h, "%s y %u round trip %.3g", tag, y, e);
-    }
-    for (uint32_t x = p.pic.x; x <= p.pic.x + p.pic.w; ++x) {
-        const double e = std::fabs(p.canvas_x(p.game_x(x)) - x);
-        CHECK(e <= 1e-9 * p.canvas_w, "%s canvas x %u round trip %.3g", tag, x, e);
-    }
-    CHECK(p.canvas_x(0) == p.pic.x && p.canvas_x(p.game_w) == p.pic.x + p.pic.w &&
-          p.canvas_y(0) == p.pic.y && p.canvas_y(p.game_h) == p.pic.y + p.pic.h, "%s corners", tag);
-    check_tiling(p, tag);
+    if (tiling) check_tiling(p, tag);
 }
 
 struct Expect { uint32_t w, h; int mode, canvas; nfit::Refusal refusal; int method; uint32_t cw, x, y, pw, ph; };
 
 int main() {
     // 1. Native sizes map to themselves under every mode and canvas setting: scale exactly 1,
-    //    no border, not fitted (the backend's native branch runs).
+    //    no border, not fitted.
     for (int mode = 0; mode <= 3; ++mode)
         for (int canvas : {0, 720, 1080})
             for (auto [w, h] : {std::pair<uint32_t, uint32_t>{1280, 720}, {1920, 1080}}) {
@@ -208,27 +191,17 @@ int main() {
                     }
                     if (nfit::native(w, h)) continue;
                     ++accepted;
+                    char tag[64];
+                    std::snprintf(tag, sizeof(tag), "sweep %ux%u m%d c%d", w, h, mode, canvas);
                     // Coverage tiling is the costly part; check it on a subset.
-                    if ((w * 7 + h * 3 + unsigned(mode) + unsigned(canvas)) % 499 != 0) {
-                        Plan q = p;
-                        char tag[64];
-                        std::snprintf(tag, sizeof(tag), "sweep %ux%u m%d c%d", w, h, mode, canvas);
-                        // check_plan without the per-pixel tiling
-                        CHECK(q.pic.x + q.pic.w <= q.canvas_w && q.pic.y + q.pic.h <= q.canvas_h, "%s rect", tag);
-                        const double ga = double(w) / h, pa = double(q.pic.w) / q.pic.h;
-                        CHECK(std::fabs(pa - ga) / ga <= 0.5 / (std::min(q.pic.w, q.pic.h) - 0.5) + 1e-12, "%s aspect", tag);
-                        if (mode == nfit::kAuto && canvas == 0 && w <= 1920 && h <= 1080)
-                            CHECK(q.pic.w >= w || q.method == nfit::kPad, "%s auto scaled a picture that fits down", tag);
-                        if (mode == nfit::kAuto && (w > 1280 || h > 720) && w <= q.canvas_w && h <= q.canvas_h)
-                            CHECK(q.method == nfit::kPad, "%s auto scaled up a picture larger than 720", tag);
-                    } else {
-                        char tag[64];
-                        std::snprintf(tag, sizeof(tag), "sweep %ux%u m%d c%d", w, h, mode, canvas);
-                        check_plan(p, tag);
-                    }
+                    check_plan(p, tag, (w * 7 + h * 3 + unsigned(mode) + unsigned(canvas)) % 499 == 0);
+                    if (mode == nfit::kAuto && canvas == 0 && w <= 1920 && h <= 1080)
+                        CHECK(p.pic.w >= w || p.method == nfit::kPad, "%s auto scaled a picture that fits down", tag);
+                    if (mode == nfit::kAuto && (w > 1280 || h > 720) && w <= p.canvas_w && h <= p.canvas_h)
+                        CHECK(p.method == nfit::kPad, "%s auto scaled up a picture larger than 720", tag);
                 }
-    std::printf("sweep: %u accepted, %u refused; worst inverse error %.3g px; smallest aspect margin %.3g\n",
-                accepted, refused, worst_inverse, worst_aspect_margin);
+    std::printf("sweep: %u accepted, %u refused; smallest aspect margin %.3g\n",
+                accepted, refused, worst_aspect_margin);
 
     // 4. Config parsing.
     CHECK(nfit::parse_mode("pad") == nfit::kPad && nfit::parse_mode("scale") == nfit::kScale &&

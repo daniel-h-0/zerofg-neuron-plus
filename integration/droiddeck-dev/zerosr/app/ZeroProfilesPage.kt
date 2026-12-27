@@ -47,6 +47,24 @@ internal fun ZeroProfilesPage(
         }
         ZeroNote("DroidDeck uses your usual settings. Zero off also disables frame generation.")
     }
+    ZeroSection("Upscaling only") {
+        ZeroOptions {
+            profile(ZeroPreset.SPATIAL_GPU, "ZeroSR GPU")
+            if (ready || settings.useNpuKnots) profile(ZeroPreset.SPATIAL_NPU, "ZeroSR NPU")
+        }
+        ZeroNote("Start with ZeroSR GPU for low latency or changing render sizes. Set the render size below the output. Both profiles leave jitter off.")
+        if (ready || settings.useNpuKnots)
+            ZeroNote("Try ZeroSR NPU for finer detail at a steady size. It buffers one frame, about 17 ms at 60 fps. Check correction coverage under Checks.")
+        if (settings[ZeroKey.LAYER] == "never") {
+            ZeroNote("To try jitter, set Frames → Vulkan layer to As needed and restart the game.")
+        } else {
+            ZeroOptions {
+                profile(ZeroPreset.TEMPORAL_GPU, "GPU + jitter")
+                if (ready || settings.useNpuKnots) profile(ZeroPreset.TEMPORAL_NPU, "NPU + jitter")
+            }
+            ZeroNote("Try jitter if thin edges shimmer in motion. Check temporal lock under Checks. Return to the plain profile if text trails or the game already smooths edges.")
+        }
+    }
     if (ready || settings.usesNpu) ZeroSection("NPU upscaling and generation") {
         ZeroOptions {
             profile(ZeroPreset.PAIRED_60, "60 → 120")
@@ -69,7 +87,7 @@ internal fun ZeroProfilesPage(
             profile(ZeroPreset.GPU_UPSCALE, "Grid Lite only")
             profile(ZeroPreset.GPU_ONLY, "ZeroFG GPU only")
             if (ready) {
-                profile(ZeroPreset.NPU_UPSCALE, "NPU SR only")
+                profile(ZeroPreset.NPU_UPSCALE, "NPU Grid + jitter")
                 profile(ZeroPreset.NEURON_ONLY, "Neuron+ only")
                 profile(ZeroPreset.LITE_120, "Lite + N+ 30 → 120")
                 ZeroButton(if (more) "Fewer pairs" else "More pairs") { more = !more }
@@ -80,7 +98,7 @@ internal fun ZeroProfilesPage(
                 }
             }
         }
-        ZeroNote("For games with their own anti-aliasing, start with Grid Lite only. Turn jitter on under Image to compare.")
+        ZeroNote("Use Grid Lite only to compare the earlier GPU model. Change jitter under Image.")
     }
     ZeroSection("Compare A and B") {
         ZeroNote("Save the current choices, then switch between them. These slots are shared across games.")

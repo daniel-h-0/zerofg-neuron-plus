@@ -28,6 +28,30 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w840dp-h460dp-land")
 class ZeroControlsTest {
+    @Test fun displayFilterKeepsItsOwnSharpness() {
+        val app: Application = org.robolectric.RuntimeEnvironment.getApplication()
+        val filters = com.droiddeck.launcher.session.SessionPrefs
+        if (!ZeroPlatform.displayFilter) {
+            assertFalse(filters.upscalerChoices.any { it.first == 9 })
+            return
+        }
+        assertTrue(9 to "ZeroSR GPU" in filters.upscalerChoices(app))
+        assertTrue(filters.upscalerIsSpatial(9) && filters.upscalerHasSharpness(9))
+        assertFalse(filters.autoUpscaleAfterFrameGen(9, true))
+        filters.setUpscaler(app, 4)
+        filters.setUpscaleSharpness(app, 65)
+        filters.setUpscaler(app, 9)
+        assertEquals(0, filters.upscaleSharpness(app))
+        filters.setUpscaleSharpness(app, 15)
+        filters.setUpscaler(app, 4)
+        assertEquals(65, filters.upscaleSharpness(app))
+        filters.setScreenEffectsUpscaler(app, "game:243", 9)
+        assertEquals(9, filters.screenEffectsUpscaler(app, "game:243"))
+        assertEquals(4, filters.upscaler(app))
+        filters.setUpscaler(app, 9)
+        assertEquals(15, filters.upscaleSharpness(app))
+    }
+
     @Test fun gameResolutionUsesSessionOutputOnLaunch() {
         val app: Application = org.robolectric.RuntimeEnvironment.getApplication()
         val prefs = com.droiddeck.launcher.session.SessionPrefs
@@ -566,15 +590,15 @@ class ZeroControlsTest {
         show()
         tap("60 → 120")
         tap("Image")
-        tap("Standard")
-        assertEquals("Detail toggle", "0", state.value.selection(ZeroTarget.GENERAL)[ZeroKey.DETAIL])
+        tap("Split")
+        assertEquals("Preview", "2", state.value.selection(ZeroTarget.GENERAL)[ZeroKey.VIEW])
         tap("0.60")
-        assertEquals("after sharpening", "0", state.value.selection(ZeroTarget.GENERAL)[ZeroKey.DETAIL])
+        assertEquals("after sharpening", "2", state.value.selection(ZeroTarget.GENERAL)[ZeroKey.VIEW])
         tap("Frames")
         tap("×3")
         tap("×2")
         val s = state.value.selection(ZeroTarget.GENERAL)
-        assertEquals("0", s[ZeroKey.DETAIL])
+        assertEquals("2", s[ZeroKey.VIEW])
         assertEquals("0.60", s[ZeroKey.SHARP])
         assertEquals("2", s[ZeroKey.MULTIPLIER])
         assertEquals(5, applied)
@@ -601,6 +625,7 @@ class ZeroControlsTest {
             "Test NPU SR + Neuron+" to ZeroProbe.NPU,
             "Test NPU SR only" to ZeroProbe.SR,
             "Test NPU SR features at 75%" to ZeroProbe.FEATURES,
+            "Test ZeroSR NPU at 1365×767" to ZeroProbe.KNOTS,
             "Test Neuron+ 720p only" to ZeroProbe.NEURON_720,
             "Test Neuron+ 1080p only" to ZeroProbe.NEURON_1080,
         )
@@ -624,17 +649,43 @@ class ZeroControlsTest {
     }
 
     @Test @Config(qualifiers = "w360dp-h704dp-port")
+    fun spatialProfilesDoNotEnableGenerationOrJitter() {
+        show(ready = true)
+        tap("ZeroSR NPU")
+        assertEquals(ZeroPreset.SPATIAL_NPU.settings(), state.value.selection(ZeroTarget.GENERAL))
+        tap("Image")
+        compose.onNodeWithText("Zero sharpening still restores detail.", substring = true).assertExists()
+        tap("10%")
+        assertEquals("0.10", state.value.selection(ZeroTarget.GENERAL)[ZeroKey.SHARP])
+        tap("0% (default)")
+        assertEquals(ZeroPreset.SPATIAL_NPU.settings(), state.value.selection(ZeroTarget.GENERAL))
+        tap("Profiles")
+        tap("ZeroSR GPU")
+        assertEquals(ZeroPreset.SPATIAL_GPU.settings(), state.value.selection(ZeroTarget.GENERAL))
+        tap("Image")
+        compose.onNodeWithText("Zero sharpening still restores detail.", substring = true).assertExists()
+        tap("10%")
+        assertEquals("0.10", state.value.selection(ZeroTarget.GENERAL)[ZeroKey.SHARP])
+        tap("0% (default)")
+        assertEquals(ZeroPreset.SPATIAL_GPU.settings(), state.value.selection(ZeroTarget.GENERAL))
+    }
+
+    @Test @Config(qualifiers = "w360dp-h704dp-port")
     fun gpuOnlyPhoneShowsExplicitChoicesWithoutNpuControls() {
         show(ready = false)
         compose.onNodeWithText("60 → 120").assertDoesNotExist()
         compose.onNodeWithText("NPU pair").assertDoesNotExist()
         tap("Lite + GPU")
+        tap("ZeroSR GPU")
+        assertEquals(ZeroPreset.SPATIAL_GPU.settings(), state.value.selection(ZeroTarget.GENERAL))
+        compose.onNodeWithText("ZeroSR NPU").assertDoesNotExist()
         tap("Grid Lite only")
         assertEquals(ZeroPreset.GPU_UPSCALE.settings(), state.value.selection(ZeroTarget.GENERAL))
         tap("Checks")
         compose.onNodeWithText("Test Grid Lite + ZeroFG on system GPU").assertExists()
         compose.onNodeWithText("Individual NPU checks").assertDoesNotExist()
         compose.onNodeWithText("Test NPU SR features at 75%").assertDoesNotExist()
+        compose.onNodeWithText("Test ZeroSR NPU at 1365×767").assertDoesNotExist()
     }
 }
 

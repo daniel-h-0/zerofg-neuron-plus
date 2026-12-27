@@ -1,14 +1,8 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 
 // Accumulator 3/8. Per tile, the best of what jsr_acc_cost.frag asked about, in texels of level 0.
-layout(push_constant) uniform PC {
-    vec4 ndc;   // full-screen quad for upscale.vert
-    vec4 size;  // source w h, output w h
-    vec4 jit;   // this frame's jitter in source pixels: content sits at +jit
-    vec4 st;    // x: the history is usable, y: rotation the caller has added since, 8 to forget, z: per pass, w: last frame's motion is known
-    vec4 cfg;   // x: mode (2 split, 3 state map), y: sharpness
-    vec4 er[3]; // jsr_acc_phase.frag
-} pc;
+#include "jsr_acc_pc.glsl"
 layout(set = 0, binding = 0) uniform sampler2D u_a;
 layout(set = 0, binding = 1) uniform sampler2D u_est;
 layout(set = 0, binding = 2) uniform sampler2D u_last;

@@ -4,6 +4,7 @@ internal enum class ZeroProbe(val title: String, val sr: Boolean = false, val fg
     NPU("NPU pair", sr = true, fgHeight = 1080),
     SR("NPU SR only", sr = true),
     FEATURES("NPU SR features at 75%", sr = true),
+    KNOTS("ZeroSR NPU at 1365×767", sr = true),
     NEURON_720("Neuron+ 720p only", fgHeight = 720),
     NEURON_1080("Neuron+ 1080p only", fgHeight = 1080),
     TURNIP("Turnip"),
@@ -23,6 +24,7 @@ internal enum class ZeroProbe(val title: String, val sr: Boolean = false, val fg
         NPU -> listOf("720", "3", "2", "6", "70")
         SR -> listOf("--sr")
         FEATURES -> listOf("--features")
+        KNOTS -> listOf("--knots")
         NEURON_720, NEURON_1080 -> listOf("--neuron", fgHeight.toString())
         else -> error("GPU check")
     }
@@ -73,9 +75,10 @@ internal object ZeroVerdict {
 
     private const val RESIDUAL = "residual_layout_verified=2073600"
     private const val FEATURES = "feature_layout_verified=9331200"
+    private const val KNOTS = "knot_layout_verified=4187820"
 
     private fun lastStep(lines: List<String>): String {
-        if (RESIDUAL in lines || FEATURES in lines) return ""
+        if (RESIDUAL in lines || FEATURES in lines || KNOTS in lines) return ""
         val step = lines.lastOrNull { it.startsWith("zero_sr_stage=") }
             ?.removePrefix("zero_sr_stage=")?.let(startup::get) ?: return ""
         return " · Last SR step: $step"
@@ -96,21 +99,26 @@ internal object ZeroVerdict {
 
     fun npu(code: Int, lines: List<String>, probe: ZeroProbe = ZeroProbe.NPU): ZeroResult {
         require(probe.neural)
-        val features = probe == ZeroProbe.FEATURES
+        val expectedLayout = when (probe) {
+            ZeroProbe.FEATURES -> FEATURES
+            ZeroProbe.KNOTS -> KNOTS
+            else -> RESIDUAL
+        }
         val layout = lines.singleOrNull {
-            it.startsWith("residual_layout_verified=") || it.startsWith("feature_layout_verified=")
+            it.startsWith("residual_layout_verified=") || it.startsWith("feature_layout_verified=") || it.startsWith("knot_layout_verified=")
         }
         val htp = lines.singleOrNull { it.startsWith("HTP ready ") }
             ?.takeIf { it.matches(Regex("""HTP ready \d{1,10} us \+ \d{1,10} us""")) }
         val proof = lines.singleOrNull {
             it.startsWith("pair_check=") || it.startsWith("neuron_check=") || it.startsWith("sr_check=") ||
-                it.startsWith("feature_check=")
+                it.startsWith("feature_check=") || it.startsWith("knot_check=")
         }
         val pass = lines.singleOrNull { it.startsWith("PASS ") }
         val expectedProof = when (probe) {
             ZeroProbe.NPU -> "pair_check=1 samples=13299 verified=6 slot3=3 slot6=3"
             ZeroProbe.SR -> "sr_check=1 samples=13299 verified=6"
             ZeroProbe.FEATURES -> "feature_check=1 samples=4608 verified=6"
+            ZeroProbe.KNOTS -> "knot_check=1 samples=2304 verified=6"
             else -> {
                 val samples = if (probe.fgHeight == 720) 5640 else 13299
                 "neuron_check=1 samples=$samples verified=6 slot3=3 slot6=3"
@@ -120,6 +128,7 @@ internal object ZeroVerdict {
             ZeroProbe.NPU -> "PASS pairs=6"
             ZeroProbe.SR -> "PASS sr=720"
             ZeroProbe.FEATURES -> "PASS features=810"
+            ZeroProbe.KNOTS -> "PASS knots=767"
             else -> "PASS neuron=${probe.fgHeight}"
         }
         fun has(part: String) = lines.any { part in it }
@@ -131,6 +140,8 @@ internal object ZeroVerdict {
             has("FAIL: HTP completion") -> "No completed SR response"
             has("FAIL: HTP output is not packed") || has("FAIL: residual layout mismatch") ->
                 "Unexpected SR output layout"
+            has("FAIL: knot layout mismatch") -> "Unexpected ZeroSR NPU output layout"
+            has("FAIL: unexpected SR knots") -> "The ZeroSR NPU output did not follow the test pattern"
             has("FAIL: feature layout mismatch") -> "Unexpected SR feature layout"
             has("FAIL: stale or empty SR features") -> "The SR features were empty or did not change"
             has("FAIL: HTP ready") -> "SR worker did not become ready"
@@ -142,8 +153,11 @@ internal object ZeroVerdict {
                 "Could not access a Neuron+ frame buffer"
             has("FAIL: midpoint slot") -> "Unexpected Neuron+ output buffer"
             has("FAIL: unexpected midpoint pixels") -> "A generated frame did not match the moving test pattern"
-            features && layout != FEATURES -> "SR startup or feature layout failed"
-            probe.sr && !features && layout != RESIDUAL -> "SR startup or residual layout failed"
+            probe.sr && layout != expectedLayout -> when (probe) {
+                ZeroProbe.FEATURES -> "SR startup or feature layout failed"
+                ZeroProbe.KNOTS -> "ZeroSR NPU startup or output layout failed"
+                else -> "SR startup or residual layout failed"
+            }
             probe.sr && htp == null -> "No completed SR response"
             has("HVX handshake") -> if (probe.sr) "Neuron+ could not open alongside SR" else "Neuron+ could not open"
             has("HVX generation") -> "Neuron+ could not produce the midpoint"
@@ -158,6 +172,7 @@ internal object ZeroVerdict {
         val report = if (error != null) "$error (exit $code)$stage" else when (probe) {
             ZeroProbe.NPU -> "Verified 6 pairs at 720p → 1080p across both output buffers"
             ZeroProbe.SR -> "Verified the 720p → 1080p layout and 6 changing SR outputs"
+            ZeroProbe.KNOTS -> "Verified neutral areas and 6 changing ZeroSR outputs at 1365×767"
             ZeroProbe.FEATURES -> "Verified 6 packed feature maps at 1440×810 for 1920×1080"
             else -> "Verified 6 midpoints at ${probe.fgHeight}p across both output buffers"
         }

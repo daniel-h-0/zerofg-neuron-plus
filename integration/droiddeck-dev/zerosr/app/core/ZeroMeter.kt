@@ -29,8 +29,16 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
     private var neuron: ZeroLive.Neuron? = null
     private var output: ZeroLive.Output? = null
     private var incompatible = false
+    var resized = false
+        private set
     private var total = 0
     private var corrected = 0
+    private var fullWindows = 0
+    private var partialWindows = 0
+    private var emptyWindows = 0
+    private var orderedWindows = 0
+    private var switches = 0
+    private var longestGap = 0
     private var locked = 0
     private var detail = 0
     private var split = 0
@@ -74,12 +82,25 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
             if (prev == r) return@let
             upscale = r
             if (prev == null) return@let
-            if (r.endMs - prev.endMs < 500 || r.w != prev.w || r.h != prev.h ||
+            if (r.resizes > 0 || r.w != prev.w || r.h != prev.h) resized = true
+            if (r.endMs - prev.endMs < 500 ||
                 r.ow != prev.ow || r.oh != prev.oh || r.route != prev.route ||
                 r.supported != prev.supported || r.strength != prev.strength ||
                 r.temporal != prev.temporal || r.wantsDetail != prev.wantsDetail) incompatible = true
             total += r.total
             corrected += r.grid
+            when (r.grid) {
+                r.total -> fullWindows++
+                0 -> emptyWindows++
+                else -> partialWindows++
+            }
+            r.order?.let {
+                orderedWindows++
+                switches += it.switches
+                longestGap = maxOf(longestGap, it.longestGap)
+            }
+            if (orderedWindows != 0 && orderedWindows != fullWindows + partialWindows + emptyWindows)
+                incompatible = true
             locked += r.locked
             detail += r.detail
             split += r.split
@@ -104,7 +125,7 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
 
     /** Null means the measured sources changed and cannot form one comparison. */
     fun finish(settings: ZeroSettings): ZeroSample? {
-        if (incompatible) return null
+        if (incompatible || resized) return null
         val lines = buildList {
             val a = first
             val b = last
@@ -123,6 +144,20 @@ internal class ZeroMeter(private val startMs: Long, private val startNs: Long) {
             upscale?.takeIf { total > 0 }?.let { r ->
                 add("${r.w}×${r.h} → ${r.ow}×${r.oh} · $total SR frames")
                 ZeroSummary.correction(r, corrected, total, current)?.let { add(it) }
+                if (r.route == 5 && r.supported && r.strength && corrected < total) {
+                    add("NPU correction intervals · $fullWindows full · $partialWindows partial · $emptyWindows without correction")
+                    if (orderedWindows > 0) {
+                        val unit = if (longestGap == 1) "frame" else "frames"
+                        val changes = if (total > orderedWindows)
+                            "correction changed on $switches/${total - orderedWindows} adjacent pairs · " else ""
+                        add("Within intervals · ${changes}longest gap $longestGap $unit")
+                    }
+                    if (partialWindows + emptyWindows >= 2) {
+                        val gpu = if (r.temporal) "GPU + jitter" else "ZeroSR GPU"
+                        add(if (corrected == 0) "If this continues, compare $gpu."
+                            else "If fine detail flickers, compare $gpu.")
+                    }
+                }
                 ZeroSummary.timing(total, split, current, timeline)?.let { add(it) }
                 if (r.temporal) add("Jitter history $locked/$total" +
                     if (r.wantsDetail) " · Detail $detail/$total" else "")

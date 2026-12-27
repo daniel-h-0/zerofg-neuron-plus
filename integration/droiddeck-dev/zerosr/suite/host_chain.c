@@ -35,6 +35,9 @@ static PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr;
 #define JSR_CONF_PATH "compositor.conf"
 /* The standard private ledger. The older cases keep shm=ledger.bin. */
 #define JSR_SHM_DEFAULT "receipt.bin"
+#ifndef ZERO_GRID_RETRY
+#define JSR_FOCUS_PATH "focus.bin"
+#endif
 static _Atomic uint64_t test_time = 1000000000ull;
 static int simulated_time(clockid_t id, struct timespec *ts) {
     if (id != CLOCK_MONOTONIC) return clock_gettime(id, ts);
@@ -66,6 +69,9 @@ static struct zsr_npu_client *feature_client(uint32_t, uint32_t, uint32_t, uint3
 #include "zero_fold.h"
 #include "../npu_sr/grid_q8.h"
 struct vk_api g_vk;
+#ifdef ZSR_KNOT_BUFFER
+#include "host_packet.h"
+#endif
 static int fg_mode = FGE_FG_OFF;
 static int unbound_input;
 static int can_pair = 1;
@@ -78,6 +84,7 @@ static VkFence full;
 static VkEvent hold_resolve;
 static unsigned early_reads, early_logs;
 static VkBuffer readback, patterned;
+enum { DISPLAY_DIRECT=-1, DISPLAY_GENERATED=-2 };
 static VkDeviceMemory readback_mem;
 static unsigned char *output;
 static struct jsr_img scene;
@@ -97,7 +104,8 @@ void droiddeck_log(const char *tag, const char *fmt, ...) {
     fputc('\n', stderr);
     va_end(args);
 }
-int vkp_framegen_wait_idle(void) { OK(vkDeviceWaitIdle(g_dev)); return 1; }
+static int framegen_waits;
+int vkp_framegen_wait_idle(void) { ++framegen_waits; OK(vkDeviceWaitIdle(g_dev)); return 1; }
 void vkp_queue_settle(void) { OK(vkQueueWaitIdle(queue)); }
 int vkp_completion_unknown(void) { return 0; }
 uint64_t vkp_queue_mark(void) { return 0; }
@@ -126,6 +134,7 @@ int vkp_pass_wait_source(VkCommandBuffer cmd, VkSemaphore sem, uint64_t value, u
 /* Change the ledger after submission but before the presenter or
  * current-source fold acknowledges it. */
 static void (*before_submitted)(void);
+static uint64_t last_display;
 
 VkFence vkp_pass_fold_now(VkCommandBuffer cmd, void (*motion)(VkCommandBuffer)) {
     int submitted=0;
@@ -212,10 +221,23 @@ static void record(VkCommandBuffer cmd, int w, int h, int ow, int oh, int value,
     } else vkCmdClearColorImage(cmd,scene.img,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&color,1,&all);
     int rw=0,rh=0;
     uint64_t prior = g_jsr_frames_run, uses = g_jsr_frames_grid;
-    VkImage real=vkp_effects_run(cmd,scene.img,w,h,ow,oh,&rw,&rh);
+    VkImage real;
+#ifdef ZERO_DISPLAY_FILTER
+    if (expected_grid==DISPLAY_GENERATED) {
+        barrier(cmd,scene.img,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_ACCESS_MEMORY_READ_BIT);
+        real=vkp_effects_run_generated(cmd,scene.img,w,h,ow,oh,0,&rw,&rh);
+        assert(real && real!=scene.img);
+        barrier(cmd,real,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,VK_ACCESS_MEMORY_WRITE_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_READ_BIT);
+    } else
+#endif
+    real=vkp_effects_run(cmd,scene.img,w,h,ow,oh,&rw,&rh);
     if (split.tail) cmd = split.tail;
-    assert(real && rw==ow && rh==oh && g_jsr_frames_run==prior+1);
-    assert(g_jsr_frames_grid==uses+(g_async_draw ? 0 : expected_grid));
+    assert(real && rw==ow && rh==oh && g_jsr_frames_run==prior+(expected_grid>=0));
+    assert(g_jsr_frames_grid==uses+(g_async_draw || expected_grid<0 ? 0 : expected_grid));
     VkBufferImageCopy cp={.bufferOffset=offset,.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1},
         .imageExtent={ow,oh,1}};
     vkCmdCopyImageToBuffer(cmd,real,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback,1,&cp);
@@ -292,6 +314,7 @@ static int draw(int w, int h, int ow, int oh, int value, int expected_grid) {
         OK(vkQueueWaitIdle(queue));
         complete(single,ticket);
     }
+    last_display = display;
     return output[(oh/2*ow + ow/2)*4];
 }
 
@@ -303,15 +326,20 @@ static void fill_features(uint8_t *dest,int w,int h) {
 
 /* Use the exact CPU publication format to check the source selected by
  * the shader. A real network's correction would vary with the scene. */
+static int knot_value(int i,int j);
 static void publish_correction(int wrong_source, int wrong_time) {
     assert(g_npu_thr_alive && !g_npu_req_pending && g_npu_delay.pending.source);
     pthread_mutex_lock(&g_npu_mu);
     g_npu_out_ready_idx = 1 - g_npu_out_ready_idx;
     g_npu_out_iw = g_npu_buf_iw; g_npu_out_ih = g_npu_buf_ih;
     g_npu_out_ow = g_npu_buf_ow; g_npu_out_oh = g_npu_buf_oh;
-    g_npu_out_side = zsr_side(g_npu_out_iw, g_npu_out_ih, g_npu_out_ow, g_npu_out_oh);
+    g_npu_out_side = jsr_npu_want_side(g_npu_out_iw, g_npu_out_ih, g_npu_out_ow, g_npu_out_oh);
     uint8_t *dest = g_npu_out_ptr[g_npu_out_ready_idx];
-    if (g_npu_out_side == ZSR_FEATURES) fill_features(dest,g_npu_out_iw,g_npu_out_ih);
+    if (g_npu_out_side == ZSR_KNOTS) {
+        for (int y=0; y<g_npu_out_ih; ++y) for (int x=0; x<g_npu_out_iw; ++x)
+            for (int c=0; c<4; ++c)
+                *dest++ = 128 + knot_value(2*x+(c&1),2*y+(c>>1));
+    } else if (g_npu_out_side == ZSR_FEATURES) fill_features(dest,g_npu_out_iw,g_npu_out_ih);
     else memset(dest, 160, 1920*1080);
     g_npu_out_source = g_npu_delay.pending.source - wrong_source;
     g_npu_out_ns = g_npu_delay.pending.time - wrong_time;
@@ -442,6 +470,32 @@ static void test_scene(int grid_supported) {
     settings("full","temporal=1");
     draw_scene(256,160,75,grid_supported,1);
     assert(!!g_hd20_pipe==grid_supported && !g_fold_pipe);
+    /* Both spatial passes read DD's current descriptor. A second write to
+     * the same image must be visible. History and format conversion still
+     * require their copy, including on a GPU without storage-image R8. */
+    settings("any","temporal=0");
+    const int direct = draw_scene(193,121,75,1,0);
+    assert(draw_scene(193,121,110,1,0)>direct+20);
+    const int idle = framegen_waits;
+    VkImage cells = VK_NULL_HANDLE;
+    for (int i=0;i<20;++i) {
+        int w = 127+i%3, h = 79+(i/3)%3;
+        assert(abs(draw(w,h,192+i%2,120,80+i,1)-(80+i))<=1);
+        assert(!g_jsr_slots && !g_jsr_hist[0].img && !g_res_img.img);
+        assert(!g_mot_img.img && !g_cam_img.img && !g_jsr_history.count);
+        const struct fx_target *t = &g_zsr.feat[g_context];
+        assert(t->img && t->w>=w && t->h>=h);
+        if (i==2) cells=t->img;  /* largest width visited, height still fits */
+        if (i>=2) assert(cells==t->img && t->w==192 && t->h==96);
+    }
+    assert(framegen_waits == idle);
+    g_scene_is_pq = 1;
+    assert(draw_scene(193,121,75,1,1)==direct);
+    assert(g_jsr_slots==1 && g_jsr_hist[0].img);
+    g_scene_is_pq = 0;
+    settings("any","temporal=1");
+    assert(draw_scene(193,121,75,1,1)==direct);
+    assert(g_jsr_slots==JITTER_SHM_RING && g_jsr_hist[0].img);
     g_vk.CmdBlitImage = vkCmdBlitImage;
 }
 
@@ -588,6 +642,7 @@ static void test_feature_timing(int w,int h,int ow,int oh,int parallel) {
 }
 
 static void test_continuous(int grid_supported) {
+    settings("full","temporal=1");
     assert(!g_hd_cont_pipe);
     assert(jsr_select_grid_model(128,80,128,80)<0 && jsr_select_grid_model(128,80,160,70)<0);
     assert(jsr_select_grid_model(128,80,192,120)==GRID_MODEL_15_FULL);
@@ -972,6 +1027,368 @@ static void test_abandoned_input(const char *grid, int w, int h, int ow, int oh,
     printf("PASS discarded input %s %dx%d->%dx%d grid=%d tsr=%d\n",grid,w,h,ow,oh,use_grid,tsr);
 }
 
+/* grid=any: every ratio, by both ways out, through changes of size, of the slider and of the network. A flat picture stays as
+ * it is, a repaint of the same source keeps the cells, and shrinking has no use for them. */
+static void test_any(int grid_supported) {
+    int frame=1000;
+    const int size[][4] = {{128,80,192,120},{128,80,193,121},{128,80,256,160},{100,80,333,200},{190,118,192,120},{128,120,192,120}};
+    for (int temporal=0; temporal<2; ++temporal) {
+        for (int k=0; k<8; ++k) {
+            const int *z=size[k%6]; char extra[64];
+            snprintf(extra,sizeof(extra),"temporal=%d\nsharp=%d.5\ngrid_strength=0.%d",temporal,k%3,k);
+            settings("any",extra);
+            phase_at(++frame,z[0],z[1]);
+            assert(abs(draw(z[0],z[1],z[2],z[3],75+k,1)-75-k)<=1);
+        }
+        settings(temporal?"lite":"off",temporal?"temporal=1":"temporal=0");
+        assert(abs(draw(128,80,192,120,90,temporal && grid_supported)-90)<=1);
+        settings("any",temporal?"temporal=1":"temporal=0");
+        assert(abs(draw(192,120,192,120,61,0)-61)<=1);
+        assert(abs(draw(192,120,128,80,62,0)-62)<=1);
+    }
+    /* A moving size still gets a GPU correction for every frame.
+     * The old phases must not survive the first transition back. */
+    fg_mode=FGE_FG_OFF;
+    settings("any","temporal=1\ntsr=1\nsharp=0.20");
+    for (int i=0; i<16; ++i) {
+        int w=128+(i&1);
+        phase_at(++frame,w,80);
+        assert(abs(draw(w,80,192,120,91+i,1)-91-i)<=1);
+        if (i) assert(!g_jsr_slots && !g_jsr_history.count);
+    }
+    for (int i=1; i<=8; ++i) {
+        phase_at(++frame,129,80);
+        draw(129,80,192,120,108,1);
+        assert(g_jsr_slots && g_jsr_history.count==(unsigned)i);
+    }
+    puts("PASS one network for every ratio");
+}
+
+#ifdef ZERO_DISPLAY_FILTER
+/* Feature targets use alloc_ds, just like the five original scene
+ * and scratch views per context. Keep room for all of them even if
+ * switching away from a filter leaves its targets alive. */
+static void test_filter_capacity(void) {
+    enum { OLD_SETS=5*FX_CONTEXTS+6+VKP_QUEUE_FRAMES };
+    VkDescriptorSet other[OLD_SETS];
+    assert(g_context==0 && objects_ensure()==0);
+    for (g_context=0; g_context<FX_CONTEXTS; ++g_context)
+        assert(zsr_ensure(64+g_context,48)==0);
+    g_context=0;
+    for (int i=0; i<OLD_SETS; ++i) {
+        other[i]=alloc_ds(g_zsr.feat[0].view);
+        assert(other[i]);
+    }
+    OK(vkFreeDescriptorSets(g_dev,g_dpool,OLD_SETS,other));
+    zsr_destroy();
+    printf("PASS ZeroSR descriptor capacity for %d contexts and %d other views\n",FX_CONTEXTS,OLD_SETS);
+}
+
+/* A failure in the requested scaler must not invoke another network,
+ * or retire a target another recording could still reference. */
+static PFN_vkCreateShaderModule original_module;
+static VkResult VKAPI_CALL reject_first_module(VkDevice device, const VkShaderModuleCreateInfo *info,
+        const VkAllocationCallbacks *allocator, VkShaderModule *module) {
+    g_vk.CreateShaderModule = original_module;
+    return reject_module(device,info,allocator,module);
+}
+
+static void test_scaler_startup(void) {
+    fg_mode=FGE_FG_OFF;
+    original_module=g_vk.CreateShaderModule;
+    for (int warm=0; warm<2; ++warm) {
+        settings("npu","temporal=0\nnpu_knots=1");
+        vkp_effects_set_scaling(9);
+        VkPipeline cells=g_zsr.cells, decoder=g_zsr.out;
+        assert(!g_spatial_pipe && !!cells==warm);
+        g_vk.CreateShaderModule=reject_first_module;
+        assert(abs(draw(138,86,240,140,101,DISPLAY_DIRECT)-101)<=1);
+        assert(g_vk.CreateShaderModule==original_module && !g_npu_thr_alive);
+        assert(g_zsr.cells==cells && g_zsr.out==decoder);
+
+        vkp_effects_set_scaling(4);
+        vkp_effects_set_upscale_sharpness(75);
+        settings("any","temporal=0");
+        assert(abs(draw(131,83,192,120,120,1)-120)<=1);
+        assert(g_zsr.out && g_zsr.cells && !g_jsr_slots);
+        assert(!g_spatial_pipe && !g_pipe[P_EASU] && !g_mid.img);
+    }
+    vkp_effects_set_scaling(0);
+    puts("PASS cold and warm scaler isolation");
+}
+
+/* Resize both ways through the same command pool. The ordinary upscaler
+ * handles both a direct frame and the output of the generation stage.
+ * No generation worker is needed to check those entry points. */
+static void test_display_filter(void) {
+    enum { OW=257, OH=161, BYTES=OW*OH*4 };
+    static const int sizes[][2]={{128,80},{129,81},{171,107},{172,108},{257,108},{256,160},{128,80}};
+    VkDeviceMemory memory;
+    uint8_t *src=host_buffer(BYTES,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&patterned,&memory);
+    uint8_t *reference=malloc(BYTES);
+    assert(src && reference);
+    fg_mode=FGE_FG_OFF;
+    for (unsigned i=0;i<sizeof(sizes)/sizeof(sizes[0]);++i) {
+        int w=sizes[i][0], h=sizes[i][1];
+        for (int j=0;j<w*h;++j) {
+            src[4*j]=j*17u+i;
+            src[4*j+1]=j*3u;
+            src[4*j+2]=j/w*13u;
+            src[4*j+3]=255;
+        }
+        int level=i%3==0 ? 10 : i%3==1 ? 0 : 75;
+        char options[64];
+        snprintf(options,sizeof(options),"temporal=0\nsharp=%.2f",level*.01);
+        vkp_effects_set_scaling(0);
+        settings("any",options);
+        draw(w,h,OW,OH,0,1);
+        memcpy(reference,output,BYTES);
+        settings("off","enable=0");
+        vkp_effects_set_scaling(9);
+        vkp_effects_set_upscale_sharpness(level);
+        assert(vkp_effects_prepare_generated(w,h,OW,OH));
+        draw(w,h,OW,OH,0,DISPLAY_DIRECT);
+        assert(!memcmp(reference,output,BYTES));
+        draw(w,h,OW,OH,0,DISPLAY_GENERATED);
+        assert(!memcmp(reference,output,BYTES));
+    }
+    vkp_effects_set_scaling(0);
+    vkp_effects_set_upscale_sharpness(75);
+    vkUnmapMemory(g_dev,memory);
+    vkDestroyBuffer(g_dev,patterned,NULL);
+    vkFreeMemory(g_dev,memory,NULL);
+    patterned=VK_NULL_HANDLE;
+    free(reference);
+    puts("PASS ZeroSR display filter direct and generated");
+}
+#endif
+
+/* Hand the real fragment shader a non-symmetric packed correction. Check
+ * the half-pixel layout independently by indexing the doubled lattice.
+ * Exercise both sides of the quiet-region taper on a constant scene. */
+static int knot_value(int i,int j) { return 3*((i*11+j*19)%15-7); }
+
+static float knot_expected(int w,int h,int ow,int oh,int x,int y) {
+    double u = fmin(w-1,fmax(0,(x+.5)*w/ow-.5));
+    double v = fmin(h-1,fmax(0,(y+.5)*h/oh-.5));
+    int i = (int)u, j = (int)v;
+    u -= i;
+    v -= j;
+    const double wx[] = {(1-u)*(1-2*u), 4*u*(1-u), u*(2*u-1)};
+    const double wy[] = {(1-v)*(1-2*v), 4*v*(1-v), v*(2*v-1)};
+    double fx = fmax(.25, (double)w/ow), fy = fmax(.25, (double)h/oh);
+    double fade = fmax(0., fmax(fx,fy)+.5*(fx+fy)-1.);
+    const double gains[] = {pow(1.-fade,3), 1.-fade*.5, 1.-fade*.25};
+    double delta = 0;
+    for (int a=0; a<3; ++a) for (int b=0; b<3; ++b)
+        delta += wx[a]*wy[b]*gains[(a%2)+(b%2)]*knot_value(i*2+a,j*2+b);
+    /* Uniform grey has zero local covariance. Only the predicted
+     * correction supplies evidence of a stroke, before the RGB clamp. */
+    double residual = delta*.31/127;
+    double t = fmin(1., fmax(0., (6.*fabs(residual)-.035)/(.39-.035)));
+    double s = fmin(1., fmax(0., ((double)w*h/((double)ow*oh)-.50)/(.94-.50)));
+    double detail = 1. - (1. - s*s*(3.-2.*s)) * (1. - t*t*(3.-2.*t));
+    return 128 + fmin(5.,fmax(-5.,255*residual*detail));
+}
+
+static void test_knots(int grid_supported) {
+    const int sizes[][4] = {{1280,720,1920,1080},{960,540,1920,1080},
+                            {131,219,197,327},{129,81,129,151},{97,67,486,353},
+                            {159,121,193,146}};
+    /* Start cold with a dormant GPU display setting. No GPU feature
+     * target or neural pipeline should be needed to run the NPU.
+     * Older DD has no intervening display-filter test after test_any.
+     * Let its moving-size window expire before the first cold draw. */
+    test_time += JSR_KNOT_GAP_NS;
+    OK(vkDeviceWaitIdle(g_dev));
+    zsr_destroy();
+#ifdef ZERO_DISPLAY_FILTER
+    vkp_effects_set_scaling(9);
+#endif
+    fg_mode = FGE_FG_OFF;
+    for (unsigned k=0; k<sizeof(sizes)/sizeof(sizes[0]); ++k) {
+        const int w=sizes[k][0], h=sizes[k][1], ow=sizes[k][2], oh=sizes[k][3];
+        settings("npu","temporal=0\nnpu_knots=1\nsharp=0.20");
+        assert(abs(draw(w,h,ow,oh,128,0)-128)<=1);
+        assert(g_q8_img.w==w && g_q8_img.h==h && g_res_img.w==1);
+        assert(!g_grid_fb[0] && g_npu_knot_pct==20 && g_npu_thr_alive);
+        uint64_t token=g_npu_delay.pending.source;
+        publish_correction(0,0);
+        draw(w,h,ow,oh,190,1);
+        assert(g_npu_uploaded==token && g_q8_img.initialized);
+        assert(g_zsr.out && !g_zsr.cells && !g_zsr.feat[g_context].img);
+        int dark=0, light=0, quiet=0;
+        for (int j=0;j<=23;j++) for (int i=0;i<=23;i++) {
+            int x=i*(ow-1)/23, y=j*(oh-1)/23;
+            float expected = knot_expected(w,h,ow,oh,x,y);
+            dark += expected<125;
+            light += expected>131;
+            quiet += fabs(expected-128)<.5;
+            for (int c=0;c<3;c++) assert(fabs(output[4*(y*ow+x)+c]-expected)<=2);
+        }
+        assert(dark && light && quiet);
+        publish_correction(1,0);
+        assert(abs(draw(w,h,ow,oh,200,0)-190)<=1);
+        /* A slider change creates another graph. Do not borrow the old reply. */
+        publish_correction(0,0);
+        settings("npu","temporal=0\nnpu_knots=1\nsharp=0.40");
+        assert(abs(draw(w,h,ow,oh,147,0)-147)<=1 && g_npu_knot_pct==40);
+        settings("npu","temporal=0");
+        draw(w,h,ow,oh,90,0);
+        assert(g_npu_knot_pct==-1);
+        assert(k<2 || !grid_supported ? !g_q8_img.img : g_q8_img.w==2*w);
+    }
+    /* A moving size cannot have a ready side-7 graph. Drop the old
+     * packet once and draw the current base at each new size. */
+    settings("npu","temporal=0\nnpu_knots=1\nsharp=0");
+    assert(abs(draw(128,80,192,120,112,0)-112)<=1 && g_npu_thr_alive);
+    publish_correction(0,0);
+    int idle=0;
+    for (int i=0;i<24;i++) {
+        int w=i&1 ? 129 : 127;
+        assert(abs(draw(w,80,192,120,120+i,0)-(120+i))<=1);
+        assert(!g_jsr_slots && !g_npu_thr_alive && !g_npu_in_buf[0]);
+        assert(!g_npu_uploaded && !g_npu_delay.display.source && !g_q8_img.img);
+        assert(!g_zsr.cells && !g_zsr.feat[g_context].img);
+        if (!i) idle=framegen_waits;
+        assert(framegen_waits==idle);
+    }
+    /* draw() advances a simulated clock by one sixtieth of a second. */
+    for (int i=1;i<=6;i++)
+        assert(abs(draw(129,80,192,120,150+i,0)-(150+i))<=1 && !g_npu_thr_alive);
+    assert(abs(draw(129,80,192,120,160,0)-160)<=1 && g_npu_thr_alive);
+    uint64_t fresh=g_npu_delay.pending.source;
+    publish_correction(0,0);
+    draw(129,80,192,120,190,1);
+    assert(fresh && g_npu_uploaded==fresh && g_npu_delay.display.source==fresh);
+    settings("npu","temporal=1\nnpu_knots=1\nsharp=0.20\ntsr=1");
+    /* On the changed frame there is no history and no matching packet.
+     * Start collecting phases at the next matching size. */
+    phase_at(1200,131,83);
+    assert(abs(draw(131,83,192,120,132,0)-132)<=1);
+    assert(!g_jsr_slots && !g_npu_thr_alive && !g_npu_uploaded && !g_jsr_history.count);
+    for (unsigned i=1;i<=15;i++) {
+        phase_at(1200+i,131,83);
+        if (i>=JITTER_SHM_RING) publish_correction(0,0);
+        draw(131,83,192,120,128,i>=JITTER_SHM_RING);
+        if (i+1<JITTER_SHM_RING) {
+            assert(!g_npu_thr_alive && !g_npu_delay.display.source);
+            assert(g_jsr_history.count==(unsigned)i);
+        } else assert(!g_npu_knot_pct && g_npu_thr_alive);
+    }
+    assert(g_jsr_history.count==JITTER_SHM_RING);
+#ifdef ZERO_DISPLAY_FILTER
+    vkp_effects_set_scaling(0);
+#endif
+    settings("any","temporal=0");
+    const VkPipeline decoder = g_zsr.out;
+    assert(abs(draw(131,83,192,120,121,1)-121)<=1);
+    assert(decoder && decoder==g_zsr.out && g_zsr.cells && g_zsr.feat[g_context].img);
+    puts("PASS NPU shared knots and misses, slider and layout changes");
+}
+
+/* A 24 fps input outlasts the geometry timer on draw four. Until
+ * the replacement graph can open we still owe the current picture.
+ * Capture unique colours so a repeated source cannot pass this test. */
+static void test_short_stay(void) {
+    fg_mode=FGE_FG_OFF;
+    for (int temporal=0;temporal<2;temporal++) {
+        settings("npu",temporal ? "temporal=1\nnpu_knots=1\nsharp=0\ntsr=1" :
+                                  "temporal=0\nnpu_knots=1\nsharp=0");
+        phase_at(2000,129,81);
+        draw(129,81,193,121,30,0);
+        for (int i=0;i<28;i++) {
+            test_time+=25000000;
+            int w=(i/7)%2 ? 133 : 131;
+            phase_at(2001+i,w,81);
+            int value=36+i*6;
+            assert(abs(draw(w,81,193,121,value,0)-value)<=1);
+            assert(!g_npu_thr_alive && !g_npu_delay.display.source && !g_npu_uploaded);
+        }
+        /* The eighth draw is eligible. The first correction must
+         * still belong to that eighth picture on the next draw. */
+        test_time+=25000000;
+        phase_at(2029,133,81);
+        assert(abs(draw(133,81,193,121,211,0)-211)<=1);
+        uint64_t fresh=g_npu_delay.pending.source;
+        assert(fresh && g_npu_thr_alive);
+        publish_correction(0,0);
+        test_time+=25000000;
+        phase_at(2030,133,81);
+        draw(133,81,193,121,217,1);
+        assert(g_npu_uploaded==fresh && g_npu_delay.display.source==fresh);
+    }
+    puts("PASS current picture throughout short holds below the worker draw count");
+}
+
+
+#if __has_include("zsr_missed_frag.h")
+/* The missing-response reconstruction is optional and uses no neural
+ * pipeline. Test both draw paths with visible edges, including after
+ * a failure to compile the optional shader. */
+static void test_missed(void) {
+    enum { W=129, H=81, OW=257, OH=161, BYTES=OW*OH*4 };
+    VkDeviceMemory memory;
+    uint8_t *src=host_buffer(W*H*4,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&patterned,&memory);
+    uint8_t *plain=malloc(BYTES), *edge=malloc(BYTES);
+    assert(src && plain && edge);
+    fg_mode=FGE_FG_OFF;
+    for (int i=0;i<W*H;i++) {
+        src[4*i]=(i*3u+(i/W)*7u)%173;
+        src[4*i+1]=(i%W+(i/W)*2)%19<5 ? 217 : 75;
+        src[4*i+2]=((i%W+i/W)%7)*35;
+        src[4*i+3]=255;
+    }
+    zsr_destroy();
+    settings("any","temporal=0\ngrid_strength=0\nsharp=0");
+    draw(W,H,OW,OH,0,1);
+    assert(g_zsr.out && g_zsr.cells && !g_zsr.missed && !g_zsr.tried_missed);
+    memcpy(plain,output,BYTES);
+    zsr_destroy();
+    assert(!zsr_npu_output(0) && g_zsr.out && !g_zsr.missed && !g_zsr.tried_missed && !g_zsr.cells);
+    PFN_vkCreateShaderModule original=g_vk.CreateShaderModule;
+    g_vk.CreateShaderModule=reject_module;
+    assert(!zsr_npu_output(1) && g_zsr.tried_missed && !g_zsr.missed);
+    g_vk.CreateShaderModule=original;
+    settings("npu","temporal=0\nnpu_knots=1\ngrid_strength=1\nsharp=0");
+    draw(W,H,OW,OH,0,0);
+    assert(!g_zsr.missed && !g_zsr.cells && g_zsr.out && !memcmp(plain,output,BYTES));
+    settings("any","temporal=0\nsharp=0");
+    draw(W,H,OW,OH,0,1);
+    zsr_destroy();
+    settings("npu","temporal=0\nnpu_knots=1\ngrid_strength=1\nsharp=0");
+    draw(W,H,OW,OH,0,0);
+    assert(g_zsr.missed && !g_zsr.cells && !g_zsr.feat[g_context].img && g_npu_thr_alive);
+    memcpy(edge,output,BYTES);
+    int changed=0;
+    for (int i=0;i<BYTES;i++) {
+        int delta=abs((int)edge[i]-plain[i]);
+        changed+=delta>1;
+        assert(delta<=26 && (i%4!=3 || edge[i]==255));
+    }
+    assert(changed>OW*OH/10);
+    publish_correction(1,0);
+    draw(W,H,OW,OH,0,0);
+    assert(!memcmp(edge,output,BYTES) && !g_npu_uploaded);
+    publish_correction(0,0);
+    draw(W-1,H,OW,OH,0,0);
+    draw(W,H,OW,OH,0,0);
+    assert(!g_npu_thr_alive && !g_npu_uploaded && !memcmp(edge,output,BYTES));
+    settings("npu","temporal=0\nnpu_knots=1\ngrid_strength=0\nsharp=0");
+    draw(W-1,H,OW,OH,0,0);
+    draw(W,H,OW,OH,0,0);
+    assert(!memcmp(plain,output,BYTES) && !g_zsr.cells);
+    vkUnmapMemory(g_dev,memory);
+    vkDestroyBuffer(g_dev,patterned,NULL);
+    vkFreeMemory(g_dev,memory,NULL);
+    patterned=VK_NULL_HANDLE;
+    free(plain);
+    free(edge);
+    puts("PASS missed response edges, resize and disabled or unavailable pipeline");
+}
+#endif
+
+
 static void test_abandoned_fold(void) {
     /* A direct NPU job starts after the fence. Discard the failed fold
      * without applying a correction or assuming its layouts took effect. */
@@ -1094,6 +1511,282 @@ static void test_declined_pair(void) {
     fg_mode=FGE_FG_OFF;
     puts("PASS declined pair repeats");
 }
+
+#ifndef ZERO_GRID_RETRY
+/* Exercise the guarded branch through the actual configuration, recording,
+ * shader cache, claim and receipt paths. A successful submit is the only
+ * point at which the fixture can see an acknowledgment. */
+static void publish_tag(unsigned frame, int acknowledged) {
+    test_time += 25000000;
+    request_at(JSR_SHM_DEFAULT,frame,1440,810);
+    requested.swap_w = requested.target_w;
+    requested.swap_h = requested.target_h;
+    requested.flags |= JITTER_SHM_FLAG_FEEDBACK;
+    unsigned shift = 3*(frame % JITTER_SHM_RING);
+    if (!(requested.pad1 & JITTER_CHAIN_MASK)) requested.pad1 |= 1u << 24;
+    requested.pad1 = (requested.pad1 & ~((7u << shift) | JITTER_PREVIOUS_ACK)) |
+        JITTER_IMAGES_PRESENT | ((1u + frame % 3) << shift) |
+        (acknowledged ? JITTER_PREVIOUS_ACK : 0u);
+    write_ledger(JSR_SHM_DEFAULT);
+}
+
+static void draw_tag(unsigned frame, unsigned serial, unsigned owner, int fresh, int ack) {
+    const uint64_t stamp = requested.slots[frame % JITTER_SHM_RING].timestamp_ns;
+    const struct jitter_attachment a = {4,serial,stamp,50 + frame % 3,1440,810};
+    jsr_attach_source(&a,owner,0);
+    write_ledger(JSR_SHM_DEFAULT);
+    draw(1440,810,1920,1080,75,g_jsr_cfg.grid_mode == JSR_GRID_LITE && fresh);
+    const long bytes = ledger_size(JSR_SHM_DEFAULT);
+    assert(bytes == (long)sizeof(requested) + (ack ? (long)sizeof(struct jitter_queue_ack) : 0));
+    if (ack) {
+        struct jitter_queue_ack got;
+        FILE *file = fopen(JSR_SHM_DEFAULT,"rb");
+        assert(file && !fseek(file,sizeof(requested),SEEK_SET) &&
+               fread(&got,1,sizeof(got),file)==sizeof(got) && !fclose(file));
+        const struct jitter_queue_ack want = {stamp,frame,requested.game_pid,
+            requested.seq_begin,0,requested.seq_end};
+        assert(jitter_queue_state(want,got)==1);
+        if (g_jsr_cfg.grid_mode == JSR_GRID_LITE) assert(got.interval_us==16667);
+    }
+}
+
+/* The DD reader uses a sequence around the focus fields and a separate
+ * count for game frames. Rewrite in place while it holds a read-only map. */
+static void publish_focus(uint32_t game, uint32_t width, int steam, int torn, uint64_t stamp) {
+    static uint64_t count;
+    uint32_t header[32] = {0x46484444,1,1,game,++count,0,2+torn,width,810,120000,steam};
+    uint64_t entry[2] = {25000000, stamp};
+    FILE *file = fopen(JSR_FOCUS_PATH,count==1?"wb":"r+b");
+    assert(file && fwrite(header,1,sizeof(header),file)==sizeof(header) &&
+           fwrite(entry,1,sizeof(entry),file)==sizeof(entry) && !fclose(file));
+}
+
+static void test_proxy_phase(void) {
+    requested.pad1 = 5u << 24;
+    publish_tag(1030,0);
+    struct jitter_attachment a = {11,1,test_time,57,1440,810};
+    jsr_attach_source(&a,72,1);
+    publish_focus(83,1440,0,0,test_time-100000001);
+    assert(!jsr_proxy_focus(83,test_time));
+    publish_focus(83,1440,1,0,test_time);
+    assert(!jsr_proxy_focus(83,test_time));  /* Steam */
+    publish_focus(83,1440,0,1,test_time);
+    assert(!jsr_proxy_focus(83,test_time));  /* incomplete update */
+    publish_focus(83,1439,0,0,test_time);
+    assert(!jsr_proxy_focus(83,test_time));
+    publish_focus(70,1440,0,0,test_time);
+    draw(1440,810,1920,1080,75,1);
+    assert(!g_jsr_history.count && ledger_size(JSR_SHM_DEFAULT)==sizeof(requested));
+    publish_focus(83,1440,0,0,test_time);
+    draw(1440,810,1920,1080,75,1);
+    assert(g_jsr_identity.owner==72 && g_jsr_history.game==83 && g_jsr_history.surface==11);
+    assert(ledger_size(JSR_SHM_DEFAULT)==sizeof(requested)+sizeof(struct jitter_queue_ack));
+    assert(!jsr_proxy_focus(83,test_time+100000000)); /* stalled publisher */
+    publish_tag(1031,1);
+    publish_focus(83,1440,0,0,test_time);
+    ++a.serial;
+    a.commit_ns = test_time;
+    uint64_t pick;
+    jsr_attach_source(&a,71,1);
+    assert(jsr_guarded_commit(&requested,test_time,&pick)==JSR_NO_MATCH);
+    ++a.surface;
+    jsr_attach_source(&a,72,1);
+    assert(jsr_guarded_commit(&requested,test_time,&pick)==JSR_NO_MATCH);
+    requested.pad1 = 6u << 24;
+    publish_tag(1032,0);
+    a.commit_ns = test_time;
+    jsr_attach_source(&a,72,1);
+    assert(jsr_guarded_commit(&requested,test_time,&pick)==JSR_LATEST && pick==1032);
+    jsr_focus_close();
+}
+
+/* A matching PID cannot make a 720p publication describe an 810p
+ * composition. Exercise target, swapchain and attachment independently. */
+static void test_mismatched_scene(void) {
+    const uint64_t locks = g_jsr_frames_locked;
+    for (int i=0;i<4;++i) {
+        requested.pad1 = (10u+i)<<24;
+        publish_tag(1060+i,0);
+        if (i==0 || i==1) { requested.target_w=1280; requested.target_h=720; }
+        if (i!=1) { requested.swap_w=1280; requested.swap_h=720; }
+        struct jitter_attachment a = {20,1,test_time,57,1440,810};
+        if (i==3) { a.width=1280; a.height=720; } /* stretched to fill */
+        jsr_attach_source(&a,83,0);
+        write_ledger(JSR_SHM_DEFAULT);
+        uint64_t previous = last_display;
+        draw(1440,810,1920,1080,75,g_jsr_cfg.grid_mode==JSR_GRID_LITE);
+        assert(!g_jsr_history.count && locks==g_jsr_frames_locked);
+        assert(ledger_size(JSR_SHM_DEFAULT)==sizeof(requested));
+        assert(last_display && (!previous || last_display!=previous+1));
+    }
+    requested.pad1 = 14u<<24;
+    publish_tag(1064,0);
+    requested.target_w += 5;
+    draw_tag(1064,1,83,1,0);
+    assert(!g_jsr_history.count);
+    requested.target_w -= 1;
+    draw_tag(1064,1,83,1,1);
+    assert(g_jsr_history.count==1);
+}
+
+static void test_commit_phase(void) {
+    const char *trial = "shm=" JSR_SHM_DEFAULT "\ntemporal=1\ncommit_phase=1";
+    fg_mode = FGE_FG_NEURON;
+    settings("lite",trial);
+    assert(g_jsr_cfg.commit_phase);
+    requested = (struct jitter_shm_state){0};
+    for (int i=0;i<10;++i) {
+        publish_tag(1000+i,i!=0);
+        draw_tag(1000+i,1+i,83,1,1);
+        assert(last_display && g_jsr_history.count==(unsigned)(i<7?i+1:8));
+    }
+    uint64_t previous = last_display;
+    publish_tag(1010,1);
+    /* Recording a tagged input is provisional too. Abandon it while
+     * a different command completes. The retry still has the prior ID. */
+    const struct jitter_attachment retry = {4,11,test_time,50+1010%3,1440,810};
+    jsr_attach_source(&retry,83,0);
+    record(single,1440,810,1920,1080,75,1,VK_NULL_HANDLE,0);
+    assert(g_commit_command == single && g_commit_display == previous+1);
+    uint64_t hidden = 0;
+    assert(!jsr_pair_claim(single,&hidden) && !hidden);
+    other_command();
+    vkp_effects_input_begin(single,1);
+    assert(!g_commit_command && previous == g_commit_display);
+    assert(g_jsr_identity.frame == 1009 && g_jsr_history.frame == 1009 && !receipt_written());
+    publish_tag(1011,0);
+    draw_tag(1010,11,83,1,0); /* the later head cannot describe this commit */
+    assert(g_jsr_history.count==8 && g_jsr_history.frame==1010 && last_display==previous+1);
+    draw_tag(1010,11,83,0,0);
+    assert(g_jsr_history.count==8 && last_display==previous+1);
+    draw_tag(1011,12,83,1,1);
+    assert(g_jsr_history.count==8 && last_display==previous+2);
+    draw_tag(1011,12,83,0,0);
+    assert(last_display==previous+2);
+    draw_tag(1011,13,83,1,0); /* new attachment, stale head */
+    assert(!g_jsr_history.count && last_display>previous+3);
+    previous = last_display;
+    publish_tag(1012,1);
+    draw_tag(1012,13,83,1,1);
+    assert(g_jsr_history.count==1 && last_display>previous+1);
+    publish_tag(1013,1);
+    draw_tag(1013,14,72,1,0); /* another program */
+    assert(!g_jsr_history.count);
+    previous = last_display;
+    publish_tag(1014,0);
+    draw_tag(1014,15,0,1,0); /* no eligible fullscreen draw */
+    assert(!g_jsr_history.count && last_display>previous+1);
+
+    /* A missing tag cannot silently disable the guard. A value other than 1 disables it. */
+    publish_tag(1015,0);
+    requested.pad1 = 0;
+    draw_tag(1015,16,0,1,0);
+    assert(last_display && !g_jsr_history.count);
+    settings("lite","shm=" JSR_SHM_DEFAULT "\ncommit_phase=2");
+    publish_tag(1016,1);
+    draw_tag(1016,17,0,1,1);
+    assert(!g_jsr_cfg.commit_phase && !last_display && !g_jsr_history.surface);
+
+    /* Start cold on a new chain and a full unacknowledged ring. */
+    settings("lite",trial);
+    for (int i=0;i<8;++i) publish_tag(1017+i,0);
+    requested.pad1 ^= 3u << 24;
+    draw_tag(1024,25,83,1,0);
+    assert(!g_jsr_history.count);
+    requested.pad1 = 0;
+    publish_tag(1025,0);
+    draw_tag(1025,26,83,1,1);
+    assert(g_jsr_history.count==1 && g_jsr_history.surface==4);
+
+    fg_mode = FGE_FG_OFF;
+    publish_tag(1026,1);
+    draw_tag(1026,27,83,1,1);
+    assert(!last_display && g_jsr_history.count==2 && g_jsr_history.surface==4);
+    draw_tag(1026,27,83,0,0);
+    assert(g_jsr_history.count==2);
+    fg_mode = FGE_FG_GPU;
+    publish_tag(1027,1);
+    draw_tag(1027,28,0,1,0);
+    assert(!g_jsr_history.count && !last_display);
+
+    /* Apply the same owner test to the fixed-ratio matcher. */
+    fg_mode = FGE_FG_NEURON;
+    requested.pad1 = 2u << 24; /* new swapchain for the new surface */
+    publish_tag(1028,0);
+    requested.swap_w = requested.target_w = 1280;
+    requested.swap_h = requested.target_h = 720;
+    const struct jitter_attachment legacy = {9,1,test_time,56,1280,720};
+    jsr_attach_source(&legacy,83,0);
+    write_ledger(JSR_SHM_DEFAULT);
+    draw(1280,720,1920,1080,75,1);
+    assert(last_display && g_jsr_history.surface==9 && g_jsr_history.frame==1028);
+    assert(ledger_size(JSR_SHM_DEFAULT)==(long)(sizeof(requested)+sizeof(struct jitter_queue_ack)));
+
+    test_proxy_phase();
+    test_mismatched_scene();
+
+    requested.pad1 = 21u << 24;
+    publish_tag(1060,0);
+    requested.flags &= ~JITTER_SHM_FLAG_FEEDBACK;
+    draw_tag(1060,1,83,1,1);
+    publish_tag(1061,1);
+    requested.flags &= ~JITTER_SHM_FLAG_FEEDBACK;
+    requested.seq_begin ^= JITTER_PRESENT_PENDING;
+    draw_tag(1061,2,83,1,0);
+    assert(g_jsr_identity.frame == 1060 && !g_jsr_history.count);
+    requested.seq_begin = requested.seq_end;
+    draw_tag(1061,2,83,1,1);
+    assert(g_jsr_history.count == 1 && g_jsr_history.frame == 1061);
+    draw_tag(1061,2,83,0,0);
+    assert(g_jsr_history.count == 1);
+
+    /* The paired fold has a separate receipt and displays its own source.
+     * Deny the DSP lease so no model or fallback GPU generation is needed. */
+    atomic_store(&feature_lease,0);
+    settings("npu",trial);
+    test_mismatched_scene();
+    requested.pad1 = 4u << 24;
+    publish_tag(1100,0);
+    draw_tag(1100,27,83,1,1);
+    previous = last_display;
+    assert(g_jsr_receipt.seq && previous && g_npu_paired);
+    publish_tag(1101,1);
+    publish_tag(1102,0);
+    draw_tag(1101,28,83,1,0);
+    assert(g_jsr_history.frame==1101 && previous==last_display);
+    draw_tag(1102,29,83,1,1);
+    assert(g_jsr_history.frame==1102 && previous+1==last_display);
+    draw_tag(1102,29,83,0,0);
+    assert(previous+1==last_display);
+    publish_tag(1103,1);
+    before_submitted = supersede;
+    draw_tag(1103,30,83,1,0);
+    before_submitted = NULL;
+    requested.pad1 = 0;
+    publish_tag(1105,0);
+    draw_tag(1105,32,72,1,0);
+    assert(!g_jsr_history.count);
+    previous = last_display;
+    publish_tag(1106,0);
+    draw_tag(1106,33,72,1,0);
+    assert(last_display>previous+1 && !g_jsr_history.count);
+    can_pair=0;
+    requested.pad1 = 7u << 24;
+    publish_tag(1107,0);
+    draw_tag(1107,34,83,1,0);
+    previous = last_display;
+    publish_tag(1108,0);
+    draw_tag(1108,35,83,1,0);
+    assert(previous && last_display>previous+1);
+    can_pair=1;
+    draw_tag(1108,35,83,0,0);
+    assert(last_display>previous+1); /* repeat with no prior paired display */
+    jsr_attach_source(NULL,0,0);
+    fg_mode=FGE_FG_OFF;
+    printf("PASS continuous commit identity, display adjacency and receipts\n");
+}
+
+#endif
 
 static void test_submit_receipt(int grid_supported) {
     fg_mode = FGE_FG_OFF;
@@ -1331,10 +2024,22 @@ static void grid_retry(void) {
         if (interrupted && (f==0 || f==10 || f==12)) {
             /* No queue submit or callback. The next draw resets this command. */
             uint64_t before=test_time;
+            int next=f ? (g_jsr_head+1)%g_jsr_slots : 0;
+            struct jsr_acc_label saved=g_acc_label[next];
             record(single,W,H,OW,OH,0,1,VK_NULL_HANDLE,0);
             assert(g_jsr_submit.provisional==single && g_jsr_submit.unbound==unbound_input);
             assert(g_jsr_previous.history.count==(f ? 8 : 0));
             assert(!f || g_jsr_previous.history.frame==(f==10 ? 9u : 11u));
+            if (f==10) {
+                /* An abandoned command must roll back phase metadata as
+                 * well as the source cursor, even across a rotation. */
+                assert(g_jsr_head==next);
+                g_acc_label[next].rotation=(saved.rotation+1)&3;
+                vkp_effects_input_begin(unbound_input ? VK_NULL_HANDLE : single,1);
+                struct jsr_acc_label prior=g_acc_label[next];
+                assert(prior.rotation==saved.rotation && prior.pid==saved.pid &&
+                       prior.pattern==saved.pattern && prior.yflip==saved.yflip);
+            }
             test_time=before; /* same accepted timestamps as the control */
         }
         if (f==12) continue; /* skip this source in both arms */
@@ -1399,6 +2104,9 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     vkGetPhysicalDeviceMemoryProperties(pd,&mp);
     vkp_effects_bind_device(dev,pd,&mp);
     vkp_effects_device_features(di.pNext);
+#ifdef ZSR_KNOT_BUFFER
+    test_knot_import();
+#endif
     assert(g_grid_extended == grid_supported);
     VkCommandPool pool;
     VkCommandPoolCreateInfo pc={.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
@@ -1418,6 +2126,10 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     grid_retry();
 #else
     g_vk.CmdPushConstants = trace_motion;
+#ifdef ZERO_DISPLAY_FILTER
+    test_filter_capacity();
+    test_scaler_startup();
+#endif
     run(grid_supported);
     test_motion_failures();
     test_accumulator();
@@ -1429,13 +2141,24 @@ static void session(VkInstance instance, VkPhysicalDevice pd, int grid_supported
     for (int tsr=1;tsr>=0;tsr--) {
         test_abandoned_input("lite",320,180,427,240,grid_supported,tsr);
         test_abandoned_input("full",320,180,480,270,grid_supported,tsr);
+        if (tsr) test_abandoned_input("any",320,180,427,240,1,tsr);
     }
     test_abandoned_fold();
     test_unbound_input(grid_supported);
+    test_any(grid_supported);
+#ifdef ZERO_DISPLAY_FILTER
+    test_display_filter();
+#endif
+    test_knots(grid_supported);
+#if __has_include("zsr_missed_frag.h")
+    test_missed();
+#endif
+    test_short_stay();
     test_abandoned_pair();
     test_declined_pair();
     if (grid_supported) {
         test_visible_phase();
+        test_commit_phase();
         const int parallel=timeline && !JSR_DIRECT_R8;
         test_feature_timing(1079,607,1440,900,parallel);
         test_feature_timing(1440,810,1920,1080,parallel);
@@ -1492,8 +2215,8 @@ int main(int argc,char **argv) {
 #undef LOAD
     uint32_t count=1;
     VkPhysicalDevice pd;
-    OK(vkEnumeratePhysicalDevices(instance,&count,&pd));
-    assert(count==1);
+    VkResult found=vkEnumeratePhysicalDevices(instance,&count,&pd);
+    assert((found==VK_SUCCESS||found==VK_INCOMPLETE) && count);
     VkPhysicalDeviceFeatures features;
     vkGetPhysicalDeviceFeatures(pd,&features);
     assert(features.shaderStorageImageExtendedFormats);

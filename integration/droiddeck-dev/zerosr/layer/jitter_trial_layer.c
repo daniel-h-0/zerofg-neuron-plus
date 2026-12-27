@@ -1,99 +1,24 @@
 /*
  * VK_LAYER_THOR_jitter_trial: DroidDeck-level sub-pixel jitter injection trial for ZeroSR.
  *
- * Implements three switchable injection backends in one standalone Vulkan layer (Windows x64 + DroidDeck aarch64 glibc):
+ * Implements two switchable injection backends in one standalone Vulkan layer (aarch64 glibc and Android):
  *   1. mode=viewport   — sub-pixel VkViewport.x/y shift (|j| < 0.5), Vulkan 1.0 core, pass + draw gated
  *                        (handles both dynamic viewports and static pipeline viewports + DXVK secondary CBs).
  *   2. mode=spirv      — SPIR-V vertex shader BuiltIn Position patcher reading a 64-bit BDA struct
  *                        { jx_ndc, jy_ndc, w_guard, 0 } with bit-exact w != 1.0 perspective guard
  *                        (zero descriptor/push-constant collisions; automatically spares fullscreen quads & 2D HUD).
- *   3. mode=sampleloc  — VK_EXT_sample_locations at VK_SAMPLE_COUNT_1_BIT (desktop comparison baseline;
- *                        cleanly refuses on Adreno/Turnip where sampleLocationSampleCounts omits 1_BIT).
  *
- * Settings: environment first, then JITTER_TRIAL_CONFIG file (reread every 0.5 s):
- *   mode=viewport|spirv|sampleloc|off      env JITTER_TRIAL_MODE     (default viewport)
- *   pattern=rgss4|halton8|diag2|fixed|off  env JITTER_TRIAL_PATTERN  (default rgss4)
- *   fixed_x=4  fixed_y=-4                  (in 1/16 px steps, for pattern=fixed)
- *   skip=swapchain,ldr,fullscreen,small    env JITTER_TRIAL_SKIP     (default swapchain,ldr,fullscreen,small)
- *   reach=wide|classic|ortho               env JITTER_TRIAL_REACH    (default wide: mode=spirv finds the scene by where the
- *                                        game draws solid geometry, see "which passes show the scene"; classic:
- *                                        skip, require_depth and match_res decide, as in the other modes, and as they
- *                                        do when skip or match_res is set without reach; ortho: wide, and vertices
- *                                        with w == 1 move too. The compositor's check can choose classic or ortho
- *                                        for one process: classic_pid, ortho_pid in the skip file)
- *   require_depth=1                        env JITTER_TRIAL_REQ_DEPTH (default 1: pass must have depth attachment)
- *   require_depth_state=1                  env JITTER_TRIAL_REQ_DSTATE (default 1: pipeline depthTest||depthWrite)
- *   w_guard=1                              env JITTER_TRIAL_W_GUARD  (default 1: spirv skips bit-exact w==1.0)
- *   match_res=auto|any|WxH                 env JITTER_TRIAL_RES      (default auto)
- *   flip_y=auto|0|1                        env JITTER_TRIAL_FLIP_Y   (default auto: infer from viewport.height < 0)
- *   step_on=present|submit                 env JITTER_TRIAL_STEP_ON  (default present; submit for headless tests)
- *   queue_us=0..25000                     paired adaptive pacing deadline (Linux/Android, default off)
- *   queue_next=2                         defer receipt and explicit cap until next publish (non-paired SPIR-V only);
- *                                        with pace_fps=60 and queue_us=25000, each entry first spaces four
- *                                        publications 25 ms apart to drain a compositor backlog. Any other
- *                                        value, or no key, keeps the post-present receipt and cap.
- *   queue_feedback=1                     opt in to a matched period up to 26250 us with RGSS4,
- *                                        post-present pacing, pace_fps=40 and queue_us=25000
- *   pace_fps=30..120                      explicit game cap, overrides adaptive rate (default off)
- *   log_every=5                            env JITTER_TRIAL_LOG_EVERY
- *   dump=1                                 (list every pass and draw class of next frame)
- *   phase_log=<path>                       env JITTER_TRIAL_PHASE_LOG (optional per-frame phase ledger)
- *   Log: JITTER_TRIAL_LOG, else stderr.
- *   State for the app: layer.state beside JITTER_TRIAL_SHM, one line per process (Linux/Android,
- *   see "state for the app" below). It says whether the process can jitter and, when not, why.
+ * Settings: environment first, then the JITTER_TRIAL_CONFIG file, reread every 0.5 s.
+ * SETTINGS.md ("Layer settings") describes every key and its default.
+ * Log: JITTER_TRIAL_LOG, else stderr.
+ * State for the app: layer.state beside JITTER_TRIAL_SHM, one line per process (Linux/Android,
+ * see "state for the app" below). It says whether the process can jitter and, when not, why.
  */
 #include "vulkan/vk_layer.h"
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#define EXPORT
-typedef volatile long jt_atomic;
-static long at_get(jt_atomic *v) { return InterlockedCompareExchange(v, 0, 0); }
-static void at_set(jt_atomic *v, long x) { InterlockedExchange(v, x); }
-static long at_add(jt_atomic *v, long x) { return InterlockedExchangeAdd(v, x); }
-static void lock_take(jt_atomic *l) { while (InterlockedExchange(l, 1)) YieldProcessor(); }
-static void lock_give(jt_atomic *l) { InterlockedExchange(l, 0); }
-static uint64_t now_ms(void) { return GetTickCount64(); }
-static uint64_t now_ns(void) {
-    /* Millisecond system ticks can repeat across consecutive desktop frames.
-     * Use the monotonic counter so the same history checks run on both hosts. */
-    LARGE_INTEGER count, freq;
-    if (!QueryPerformanceFrequency(&freq) || !QueryPerformanceCounter(&count) || !freq.QuadPart)
-        return now_ms() * 1000000ull;
-    uint64_t q = (uint64_t)count.QuadPart, f = (uint64_t)freq.QuadPart;
-    return (q / f) * 1000000000ull + (q % f) * 1000000000ull / f;
-}
-static unsigned long proc_id(void) { return GetCurrentProcessId(); }
-static void write_shm_file(const char *path, int *fd_inout, const void *buf, size_t len) {
-    (void)fd_inout;
-    if (!path || !*path) return;
-    FILE *f = fopen(path, "wb");
-    if (f) { fwrite(buf, 1, len, f); fclose(f); }
-}
-static int read_small_file(const char *path, char *buf, int cap) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return -1;
-    int n = (int)fread(buf, 1, (size_t)cap - 1, f);
-    fclose(f);
-    buf[n < 0 ? 0 : n] = 0;
-    return n;
-}
-static void append_log(const char *path, const char *text, int len) {
-    if (path && *path) {
-        FILE *f = fopen(path, "ab");
-        if (f) { fwrite(text, 1, (size_t)len, f); fclose(f); return; }
-    }
-    fwrite(text, 1, (size_t)len, stderr);
-    fflush(stderr);
-}
-#else
 void *malloc(size_t);
 void *calloc(size_t, size_t);
 void *realloc(void *, size_t);
@@ -110,6 +35,7 @@ long read(int, void *, size_t);
 long write(int, const void *, size_t);
 long pwrite(int, const void *, size_t, long);
 long pread(int, void *, size_t, long);
+int flock(int, int);
 int close(int);
 struct jt_timespec { long tv_sec; long tv_nsec; };
 int clock_gettime(int, struct jt_timespec *);
@@ -119,6 +45,10 @@ int rename(const char *, const char *);
 int unlink(const char *);
 #define JT_O_RDONLY  0
 #define JT_O_WRONLY  01
+#define JT_O_RDWR    02
+#define JT_LOCK_EX   2
+#define JT_LOCK_NB   4
+#define JT_LOCK_UN   8
 #define JT_O_CREAT   0100
 #define JT_O_TRUNC   01000
 #define JT_O_APPEND  02000
@@ -159,10 +89,17 @@ static unsigned long proc_id(void) { return (unsigned long)getpid(); }
 static void write_shm_file(const char *path, int *fd_inout, const void *buf, size_t len) {
     if (!path || !*path) return;
     if (*fd_inout < 0)
-        *fd_inout = open(path, JT_O_WRONLY | JT_O_CREAT | JT_O_CLOEXEC, 0644);
-    if (*fd_inout >= 0) {
-        if (pwrite(*fd_inout, buf, len, 0) != (long)len) { close(*fd_inout); *fd_inout = -1; }
+        *fd_inout = open(path, JT_O_WRONLY | JT_O_CREAT | JT_O_CLOEXEC | JT_O_NOFOLLOW, 0644);
+    if (*fd_inout < 0) return;
+    /* Exclude a conditional seal from another producer. Never wait for a
+     * competing writer or unlock a descriptor whose lock we didn't get. */
+    int fd = *fd_inout;
+    if (flock(fd, JT_LOCK_EX | JT_LOCK_NB) == 0) {
+        long n = pwrite(fd, buf, len, 0);
+        if (flock(fd, JT_LOCK_UN) == 0 && n == (long)len) return;
     }
+    close(fd);
+    *fd_inout = -1;
 }
 static int read_small_file(const char *path, char *buf, int cap) {
     int fd = open(path, JT_O_RDONLY | JT_O_CLOEXEC);
@@ -183,12 +120,10 @@ static void append_log(const char *path, const char *text, int len) {
     if (fd >= 0) { write(fd, text, (size_t)len); close(fd); }
     else write(2, text, (size_t)len);
 }
-#endif
 
 #include "spirv_jitter.h"
 #include "jitter_shm.h"
 
-#define LAYER_NAME "VK_LAYER_THOR_jitter_trial"
 #define MAX_INSTANCES 8
 #define MAX_DEVICES 16
 #define MAX_VPS 16
@@ -197,16 +132,17 @@ static float jt_fabs(float x) { return x < 0.0f ? -x : x; }
 
 /* ---------------------------------------------------------------- patterns & modes */
 
-enum { MODE_OFF = 0, MODE_VIEWPORT = 1, MODE_SPIRV = 2, MODE_SAMPLELOC = 3 };
-enum { PAT_OFF = 0, PAT_RGSS4 = 1, PAT_HALTON8 = 2, PAT_DIAG2 = 3, PAT_FIXED = 4, PAT_GRID2X2 = 5 };
+enum { MODE_OFF = 0, MODE_VIEWPORT = 1, MODE_SPIRV = 2 }; /* 3 was sampleloc, a desktop baseline */
+/* 2 to 4 were other tables. The ledger keeps their numbers. */
+enum { PAT_OFF = 0, PAT_RGSS4 = 1, PAT_GRID2X2 = 5 };
 enum { SKIP_SWAPCHAIN = 1, SKIP_LDR = 2, SKIP_DEPTHONLY = 4, SKIP_FULLSCREEN = 8, SKIP_SMALL = 16 };
 enum { RES_AUTO = 0, RES_ANY = 1, RES_EXACT = 2 };
 enum { FLIP_AUTO = 0, FLIP_OFF = 1, FLIP_ON = 2 };
 enum { STEP_PRESENT = 0, STEP_SUBMIT = 1 };
 
 static const char *mode_name(int m) {
-    static const char *names[4] = { "off", "viewport", "spirv", "sampleloc" };
-    return names[m & 3];
+    static const char *names[3] = { "off", "viewport", "spirv" };
+    return names[m];
 }
 static const char *pat_name(int p) {
     static const char *names[6] = { "off", "rgss4", "halton8", "diag2", "fixed", "grid2x2" };
@@ -216,25 +152,23 @@ static const char *pat_name(int p) {
 /* All offsets in 1/16th pixel steps, strictly in [-7, +7] so |j| <= 0.4375 < 0.5 */
 static const int8_t RGSS4[4][2]   = { { -2, -6 }, {  6, -2 }, { -6,  2 }, {  2,  6 } };
 static const int8_t GRID2X2[4][2] = { { -4, -4 }, {  4, -4 }, { -4,  4 }, {  4,  4 } };
-static const int8_t DIAG2[2][2]   = { { -4, -4 }, {  4,  4 } };
-static const int8_t HALTON8[8][2] = { {  0, -3 }, { -4,  3 }, {  4, -5 }, { -6, -1 },
-                                      {  2,  5 }, { -2, -7 }, {  6,  1 }, { -7,  7 } };
 
 static struct {
-    jt_atomic mode, pattern, fixed_x, fixed_y, arm;
+    jt_atomic mode, pattern, arm;
     jt_atomic skip, req_depth, req_dstate, w_guard, skip_alpha_test;
-    jt_atomic auto_skip_upscale, auto_skip_scaled, pid_autoskipped;
+    jt_atomic auto_skip_scaled, pid_autoskipped;
+    jt_atomic center_on_resize;
     jt_atomic reach;     /* 1: the wide pass rules ("which passes show the scene") */
     jt_atomic classic;   /* the compositor's check sent this process back to the classic rules */
     jt_atomic ortho;     /* and this: nothing followed, so vertices with w == 1 may be the scene */
     int classic_epoch;   /* the settings epoch of those decisions. Guarded by lock. */
     jt_atomic res_mode, res_w, res_h;
     jt_atomic flip_y, step_on, log_every, dump;
-    jt_atomic queue_us, pace_fps, queue_next, queue_feedback;
+    jt_atomic queue_us, pace_fps, queue_next, queue_feedback, image_tags;
     jt_atomic queue_hits, queue_late, queue_time;
     uint32_t prime_config; /* Guarded by lock. Counts reloads that change the pacing policy. */
     uint32_t dump_hash;
-    char config[512], log[512], phase_log[512], shm_path[512], autoskip_path[512];
+    char config[512], log[512], shm_path[512], autoskip_path[512];
     /* The state file for the app (see "state for the app"). Guarded by lock.
      * An empty path means none: no call is made for it. */
     char state_path[512], state_tmp[544];
@@ -245,6 +179,7 @@ static struct {
     uint64_t upscaler_at;
     int shm_fd;
     uint32_t shm_seq;
+    uint32_t writer_pid;
     struct jitter_shm_state shm_buf;
     jt_atomic lock;
     uint64_t last_reload, last_log;
@@ -259,12 +194,10 @@ enum {
     JT_WHY_APP_FEATURES = 2,    /* the application declared it off and its feature list is not copyable */
     JT_WHY_PROTECTED = 3,       /* protected queue requested */
     JT_WHY_LEGACY_BDA = 4,      /* legacy buffer address extension enabled */
-    JT_WHY_NO_SL_1X = 5,        /* sample locations: no 1x count or no variable locations */
-    JT_WHY_NO_SL_EXT = 6,       /* device lacks VK_EXT_sample_locations */
+    /* 5, 6 and 10 were reasons of the removed sample location mode. */
     JT_WHY_REJECTED = 7,        /* vkCreateDevice rejected the injected features */
     JT_WHY_NO_MEMORY = 8,       /* feature list allocation failed */
     JT_WHY_NO_BUFFER = 9,       /* the BDA uniform buffer could not be allocated */
-    JT_WHY_NO_SL_CALL = 10,     /* vkCmdSetSampleLocationsEXT missing */
     JT_WHY_UNPREPARED = 11,     /* created unarmed, or for a mode other than the requested one */
     JT_WHY_BORN_OFF = 12,       /* created with mode=off and unarmed: no hooks, so it stays off */
     JT_WHY_SETTINGS = 20,       /* settings: mode=off */
@@ -275,7 +208,7 @@ enum {
 
 static struct {
     jt_atomic frames, passes, passes_jit, draws, draws_jit, draws_skipped_fs, draws_skipped_dstate, draws_skipped_alpha;
-    jt_atomic shaders_seen, shaders_patched, pipelines, pipes_static_vp, pipes_sl;
+    jt_atomic shaders_seen, shaders_patched, pipelines, pipes_static_vp;
     jt_atomic lost[8], unpatched; /* lost: one for each enum rule */
     jt_atomic asked;              /* pipelines refused once, to get the shader behind a fingerprint */
 } counts;
@@ -286,50 +219,14 @@ static void phase_of_q16(long frame_idx, int pat, int *ix_out, int *iy_out, int 
     if (pat == PAT_RGSS4) {
         period = 4; pid = (int)((unsigned long)frame_idx & 3u);
         ix = RGSS4[pid][0]; iy = RGSS4[pid][1];
-    } else if (pat == PAT_HALTON8) {
-        period = 8; pid = (int)((unsigned long)frame_idx & 7u);
-        ix = HALTON8[pid][0]; iy = HALTON8[pid][1];
-    } else if (pat == PAT_DIAG2) {
-        period = 2; pid = (int)((unsigned long)frame_idx & 1u);
-        ix = DIAG2[pid][0]; iy = DIAG2[pid][1];
     } else if (pat == PAT_GRID2X2) {
         period = 4; pid = (int)((unsigned long)frame_idx & 3u);
         ix = GRID2X2[pid][0]; iy = GRID2X2[pid][1];
-    } else if (pat == PAT_FIXED) {
-        period = 1; pid = 0;
-        ix = (int)at_get(&cfg.fixed_x);
-        iy = (int)at_get(&cfg.fixed_y);
-        if (ix < -7) ix = -7;
-        if (ix > 7) ix = 7;
-        if (iy < -7) iy = -7;
-        if (iy > 7) iy = 7;
     }
     if (ix_out) *ix_out = ix;
     if (iy_out) *iy_out = iy;
     if (pid_out) *pid_out = pid;
     if (period_out) *period_out = period;
-}
-
-static void jlog(const char *fmt, ...) {
-    char line[1024];
-    int head = 0;
-    const char *p = "jitter-trial[";
-    while (*p) line[head++] = *p++;
-    char digits[24]; int nd = 0;
-    unsigned long id = proc_id();
-    do { digits[nd++] = (char)('0' + id % 10); id /= 10; } while (id && nd < 20);
-    while (nd) line[head++] = digits[--nd];
-    line[head++] = ']'; line[head++] = ':'; line[head++] = ' ';
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(line + head, sizeof(line) - (size_t)head - 2, fmt, ap);
-    va_end(ap);
-    if (n < 0) n = 0;
-    if (n > (int)sizeof(line) - head - 2) n = (int)sizeof(line) - head - 2;
-    n += head;
-    line[n++] = '\n';
-    line[n] = 0;
-    append_log(cfg.log, line, n);
 }
 
 static int jt_snprintf(char *buf, size_t cap, const char *fmt, ...) {
@@ -340,12 +237,19 @@ static int jt_snprintf(char *buf, size_t cap, const char *fmt, ...) {
     return n;
 }
 
-static void log_phase_entry(long frame, int pid, float jx, float jy, int mode, int applied_passes, int applied_draws) {
-    if (!cfg.phase_log[0]) return;
-    char line[160];
-    int n = jt_snprintf(line, sizeof(line), "%ld %d %.6f %.6f %s %d %d\n",
-                        frame, pid, (double)jx, (double)jy, mode_name(mode), applied_passes, applied_draws);
-    if (n > 0) append_log(cfg.phase_log, line, n < (int)sizeof(line) ? n : (int)sizeof(line) - 1);
+static void jlog(const char *fmt, ...) {
+    char line[1024];
+    int head = jt_snprintf(line, sizeof(line), "jitter-trial[%lu]: ", (unsigned long)proc_id());
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(line + head, sizeof(line) - (size_t)head - 2, fmt, ap);
+    va_end(ap);
+    if (n < 0) n = 0;
+    if (n > (int)sizeof(line) - head - 2) n = (int)sizeof(line) - head - 2;
+    n += head;
+    line[n++] = '\n';
+    line[n] = 0;
+    append_log(cfg.log, line, n);
 }
 
 /* ---------------------------------------------------------------- config parsing */
@@ -374,17 +278,13 @@ static int parse_mode(const char *s, int len) {
     if (word_is(s, len, "off")) return MODE_OFF;
     if (word_is(s, len, "viewport")) return MODE_VIEWPORT;
     if (word_is(s, len, "spirv")) return MODE_SPIRV;
-    if (word_is(s, len, "sampleloc")) return MODE_SAMPLELOC;
     return -1;
 }
 
 static int parse_pat(const char *s, int len) {
     if (word_is(s, len, "off")) return PAT_OFF;
     if (word_is(s, len, "rgss4")) return PAT_RGSS4;
-    if (word_is(s, len, "halton8")) return PAT_HALTON8;
-    if (word_is(s, len, "diag2")) return PAT_DIAG2;
     if (word_is(s, len, "grid2x2")) return PAT_GRID2X2;
-    if (word_is(s, len, "fixed")) return PAT_FIXED;
     return -1;
 }
 
@@ -484,19 +384,17 @@ static int file_names_my_pid(const char *path, int epoch, const char *word) {
 }
 
 static void reload(int first) {
-    int mode = MODE_VIEWPORT, pat = PAT_RGSS4, fx = 4, fy = -4, arm = 0;
+    int mode = MODE_VIEWPORT, pat = PAT_RGSS4, arm = 0;
     int skip = SKIP_SWAPCHAIN | SKIP_LDR | SKIP_FULLSCREEN | SKIP_SMALL;
     int req_depth = 1, req_dstate = 1, w_guard = 1, skip_alpha = 0;
     int auto_up = 1, auto_sc = 1, taa_epoch = -1;
-    int queue_us = 0, pace_fps = 0, queue_next = 0, feedback = 0;
+    int queue_us = 0, pace_fps = 0, queue_next = 0, feedback = 0, image_tags = 0, center_on_resize = 0;
     int rmode = RES_AUTO, rw = 0, rh = 0, flip_y = FLIP_AUTO, step_on = STEP_PRESENT, every = 5;
     int reach = -1; /* unset: wide, unless the settings choose passes by hand */
     const char *e; int tmp;
     if ((e = getenv("JITTER_TRIAL_MODE")) && (tmp = parse_mode(e, (int)strlen(e))) >= 0) mode = tmp;
     if ((e = getenv("JITTER_TRIAL_PATTERN")) && (tmp = parse_pat(e, (int)strlen(e))) >= 0) pat = tmp;
     if ((e = getenv("JITTER_TRIAL_ARM")) && parse_int(e, (int)strlen(e), &tmp)) arm = tmp != 0;
-    if ((e = getenv("JITTER_TRIAL_FIXED_X")) && parse_int(e, (int)strlen(e), &tmp)) fx = tmp;
-    if ((e = getenv("JITTER_TRIAL_FIXED_Y")) && parse_int(e, (int)strlen(e), &tmp)) fy = tmp;
     int by_hand = 0;
     if ((e = getenv("JITTER_TRIAL_REACH"))) reach = !strcmp(e, "ortho") ? 2 : strcmp(e, "classic") != 0;
     if ((e = getenv("JITTER_TRIAL_SKIP"))) { skip = parse_skip(e, (int)strlen(e)); by_hand = 1; }
@@ -532,14 +430,16 @@ static void reload(int first) {
                 else if (word_is(key, kl, "arm") && parse_int(val, vl, &tmp)) arm = tmp != 0;
                 else if (word_is(key, kl, "queue_us") && parse_int(val, vl, &tmp))
                     queue_us = tmp > 0 && tmp <= 25000 ? tmp : 0;
+                else if (word_is(key, kl, "image_tags"))
+                    image_tags = word_is(val, vl, "1");
                 else if (word_is(key, kl, "queue_feedback"))
                     feedback = word_is(val, vl, "1");
+                else if (word_is(key, kl, "center_on_resize"))
+                    center_on_resize = word_is(val, vl, "1");
                 else if (word_is(key, kl, "queue_next"))
                     queue_next = word_is(val, vl, "2");
                 else if (word_is(key, kl, "pace_fps") && parse_int(val, vl, &tmp))
                     pace_fps = tmp >= 30 && tmp <= 120 ? tmp : 0;
-                else if (word_is(key, kl, "fixed_x") && parse_int(val, vl, &tmp)) fx = tmp;
-                else if (word_is(key, kl, "fixed_y") && parse_int(val, vl, &tmp)) fy = tmp;
                 else if (word_is(key, kl, "skip")) { skip = parse_skip(val, vl); by_hand = 1; }
                 else if (word_is(key, kl, "reach")) reach = word_is(val, vl, "ortho") ? 2 : !word_is(val, vl, "classic");
                 else if (word_is(key, kl, "require_depth") && parse_int(val, vl, &tmp)) req_depth = tmp != 0;
@@ -579,7 +479,7 @@ static void reload(int first) {
     /* One step before "no jitter": a picture that did not follow the shift
      * under the wide rules goes back to the classic ones and is checked
      * again. The file names one process, so the decision is kept here. */
-    if (cfg.classic_epoch != taa_epoch || pat != PAT_RGSS4) { at_set(&cfg.classic, 0); at_set(&cfg.ortho, 0); }
+    if (cfg.classic_epoch != taa_epoch || pat != PAT_RGSS4 || (at_get(&cfg.reach) == 2 && reach != 2)) { at_set(&cfg.classic, 0); at_set(&cfg.ortho, 0); }
     if (reach == 2) at_set(&cfg.ortho, 1); /* by hand */
     if (reach && pat == PAT_RGSS4 && !at_get(&cfg.classic) && !at_get(&cfg.ortho) &&
         file_names_my_pid(cfg.autoskip_path, taa_epoch, "ortho_pid")) {
@@ -605,16 +505,18 @@ static void reload(int first) {
 
     int old_mode = (int)at_get(&cfg.mode), old_pat = (int)at_get(&cfg.pattern);
     at_set(&cfg.mode, mode); at_set(&cfg.pattern, pat); at_set(&cfg.arm, arm);
-    at_set(&cfg.fixed_x, fx); at_set(&cfg.fixed_y, fy);
     at_set(&cfg.skip, skip); at_set(&cfg.req_depth, req_depth);
     at_set(&cfg.req_dstate, req_dstate); at_set(&cfg.w_guard, w_guard);
     at_set(&cfg.skip_alpha_test, skip_alpha);
-    at_set(&cfg.auto_skip_upscale, auto_up); at_set(&cfg.auto_skip_scaled, auto_sc);
+    at_set(&cfg.auto_skip_scaled, auto_sc);
+    at_set(&cfg.center_on_resize, center_on_resize && mode == MODE_SPIRV &&
+                                   pat == PAT_RGSS4 && step_on == STEP_PRESENT);
     /* A changed pacing policy asks for a fresh drain on the next deferred
      * present. Rereading an unchanged file does not. */
     if (at_get(&cfg.queue_next) != queue_next || at_get(&cfg.pace_fps) != pace_fps ||
         at_get(&cfg.queue_us) != queue_us || old_mode != mode || old_pat != pat ||
         at_get(&cfg.step_on) != step_on) ++cfg.prime_config;
+    at_set(&cfg.image_tags, image_tags && step_on == STEP_PRESENT);
     at_set(&cfg.queue_feedback, feedback && !queue_next && pace_fps == 40 && queue_us == 25000 &&
            mode == MODE_SPIRV && pat == PAT_RGSS4 && step_on == STEP_PRESENT);
     at_set(&cfg.queue_next, queue_next);
@@ -635,7 +537,6 @@ static void settings_init(void) {
     if (!cfg.ready) {
         copy_env(cfg.config, sizeof(cfg.config), "JITTER_TRIAL_CONFIG");
         copy_env(cfg.log, sizeof(cfg.log), "JITTER_TRIAL_LOG");
-        copy_env(cfg.phase_log, sizeof(cfg.phase_log), "JITTER_TRIAL_PHASE_LOG");
         copy_env(cfg.shm_path, sizeof(cfg.shm_path), "JITTER_TRIAL_SHM");
         copy_env(cfg.autoskip_path, sizeof(cfg.autoskip_path), "JITTER_TRIAL_AUTOSKIP");
         if (!cfg.autoskip_path[0] && cfg.shm_path[0]) {
@@ -647,7 +548,6 @@ static void settings_init(void) {
                 memcpy(cfg.autoskip_path + sl, "auto-skip.state", 16);
             }
         }
-#ifndef _WIN32
         if (cfg.shm_path[0]) {
             /* layer.state beside jitter-state.bin, and this process's own temporary name. */
             size_t sl = strlen(cfg.shm_path);
@@ -658,7 +558,6 @@ static void settings_init(void) {
                 jt_snprintf(cfg.state_tmp, sizeof(cfg.state_tmp), "%s.%lu.tmp", cfg.state_path, proc_id());
             }
         }
-#endif
         cfg.shm_fd = -1;
         reload(1);
         cfg.last_reload = cfg.last_log = now_ms();
@@ -786,7 +685,6 @@ static void map_free(struct map *m) {
  * header. The common dynamic case needs no viewport storage at all. */
 struct pipe_info {
     uint8_t patched : 1, alpha_test : 1;
-    uint8_t sampled;
     uint8_t dynamic_vp, dynamic_vp_count;
     uint8_t depth_test, depth_write;
     uint8_t has_dyn_depth_test, has_dyn_depth_write;
@@ -870,19 +768,11 @@ static dkey key_of(const void *object) { return *(dkey *)object; }
  * the owning table lock and never evict a live key. */
 struct dispatch_slot { void *volatile key; void *value; };
 static void *dispatch_key(struct dispatch_slot *slot) {
-#if defined(_WIN32)
-    return InterlockedCompareExchangePointer(&slot->key, NULL, NULL);
-#else
     return __atomic_load_n(&slot->key, __ATOMIC_ACQUIRE);
-#endif
 }
 static void set_dispatch(struct dispatch_slot *slot, void *key, void *value) {
     if (key) slot->value = value;
-#if defined(_WIN32)
-    InterlockedExchangePointer(&slot->key, key);
-#else
     __atomic_store_n(&slot->key, key, __ATOMIC_RELEASE);
-#endif
     if (!key) slot->value = NULL;
 }
 #define CB_CACHE_BUCKETS 128
@@ -895,7 +785,6 @@ struct inst {
     PFN_vkDestroyInstance destroy;
     PFN_vkGetPhysicalDeviceFeatures2 features2;
     PFN_vkGetPhysicalDeviceProperties props;
-    PFN_vkGetPhysicalDeviceProperties2 props2;
     PFN_vkGetPhysicalDeviceMemoryProperties mem_props;
     PFN_vkEnumerateDeviceExtensionProperties dev_exts;
 };
@@ -907,7 +796,6 @@ struct dev {
     int armed;           /* 1 if initialized with live mode switching enabled */
     int why, why_mode;   /* JT_WHY_* and the mode it was found for, which this device cannot run; 0 when there is none */
     int has_bda;
-    int has_sampleloc_1x;
     float vp_min, vp_max;
     VkPipelineStageFlags bda_stages;
     VkBuffer bda_buf;
@@ -916,6 +804,9 @@ struct dev {
 
     jt_atomic frame_seq;
     jt_atomic swap_w, swap_h;
+    jt_atomic centered_left;
+    unsigned long resize_frame; /* these two are guarded by submit_lock */
+    unsigned resize_hold;
     jt_atomic inferred_flip_y;  /* 0 unknown, 1 normal (h>0), 2 flipped (h<0) */
     jt_atomic latched_flip_y;   /* latched at frame boundary so flip_y never changes mid-frame! */
     jt_atomic flip_kept;        /* the latched direction was seen again in this frame */
@@ -924,11 +815,12 @@ struct dev {
     jt_atomic scene_w, scene_h, view_w, view_h, flat;
     int scene_other, flat_run, wide_used; /* guarded by submit_lock */
     jt_atomic submit_lock, pace_last_ns;
-#ifndef _WIN32
     /* Guarded by cfg.lock. A pending receipt belongs to one live swapchain. */
     struct jitter_queue_ack next_ack;
     VkQueue next_queue;
     VkSwapchainKHR next_sc;
+    VkSwapchainKHR pending_sc; /* cfg.lock, all present policies */
+    uint32_t pending_image;
     VkSwapchainKHR tagged_sc; /* cfg.lock */
     uint64_t tagged_owner; /* full process-local generation, never truncated to the wire epoch */
     jt_atomic tagged_ack;
@@ -941,12 +833,10 @@ struct dev {
     VkSwapchainKHR prime_sc;
     uint64_t prime_last, prime_started;
     unsigned prime_stable, prime_remaining;
-#endif
     struct rendered submitted;
 
     PFN_vkGetDeviceProcAddr gdpa;
     PFN_vkDestroyDevice destroy;
-    PFN_vkCreateImage create_img;
     PFN_vkCreateImageView create_view;
     PFN_vkDestroyImageView destroy_view;
     PFN_vkCreateSwapchainKHR create_sc;
@@ -980,7 +870,6 @@ struct dev {
     PFN_vkCmdSetViewportWithCount set_vp_cnt, set_vp_cnt_ext;
     PFN_vkCmdSetDepthTestEnable set_depth_test, set_depth_test_ext;
     PFN_vkCmdSetDepthWriteEnable set_depth_write, set_depth_write_ext;
-    PFN_vkCmdSetSampleLocationsEXT set_sl;
     PFN_vkCmdUpdateBuffer update_buf;
     PFN_vkCmdPipelineBarrier barrier;
     PFN_vkCmdDraw draw;
@@ -1003,7 +892,7 @@ struct dev {
 
     struct map views;    /* image view -> format << 8 | swapchain_bit */
     struct map images;   /* swapchain image -> swapchain */
-    struct map fbs;      /* framebuffer -> (swapchain_bit | imageless_bit | 4) | (w << 16) | (h << 40) */
+    struct map fbs;      /* framebuffer -> (swapchain_bit | imageless_bit) | (w << 16) | (h << 32) */
     struct map rps;      /* render pass -> colours | all_ldr << 8 | has_depth << 9 | first_fmt << 32 */
     struct map variants;     /* unmodified app module -> optional jitter shader */
     struct map frag_discard; /* fragment module -> refcount (present iff fragment shader has discard) */
@@ -1075,7 +964,6 @@ static int supports_mode(const struct dev *d, int mode) {
     if (d->active_mode == MODE_OFF) return 0;
     if (mode == MODE_VIEWPORT) return d->active_mode == MODE_VIEWPORT || d->armed;
     if (mode == MODE_SPIRV) return d->has_bda;
-    if (mode == MODE_SAMPLELOC) return d->has_sampleloc_1x;
     return 0;
 }
 
@@ -1097,7 +985,6 @@ static int supports_mode(const struct dev *d, int mode) {
  * (two processes can rewrite at once, and the later one wins). Nothing here
  * can fail towards the game: a file that cannot be written is tried again at
  * the next change or tick. The ledger is not involved. */
-#ifndef _WIN32
 #define JT_STATE_LINES 8
 
 static uint64_t boot_ms(void) {
@@ -1213,7 +1100,6 @@ static void state_note(const struct dev *d) {
     }
     state_write();
 }
-#endif
 
 /* ---------------------------------------------------------------- format & pass rules */
 
@@ -1451,27 +1337,6 @@ static enum rule decide_pass(struct dev *d, const struct pass_desc *p, const str
 
 /* ---------------------------------------------------------------- mode helpers */
 
-static void apply_sample_locations(struct dev *d, VkCommandBuffer cb, int enable, float jx, float jy) {
-    if (!d->has_sampleloc_1x || !d->set_sl) return;
-    /* World shifted right by +jx means sample point inside pixel shifts LEFT by -jx: sx = 0.5 - jx */
-    VkSampleLocationEXT loc;
-    loc.x = enable ? (0.5f - jx) : 0.5f;
-    loc.y = enable ? (0.5f - jy) : 0.5f;
-    if (loc.x < 0.0f) loc.x = 0.0f;
-    if (loc.x > 0.9375f) loc.x = 0.9375f;
-    if (loc.y < 0.0f) loc.y = 0.0f;
-    if (loc.y > 0.9375f) loc.y = 0.9375f;
-    VkSampleLocationsInfoEXT info;
-    memset(&info, 0, sizeof(info));
-    info.sType = VK_STRUCTURE_TYPE_SAMPLE_LOCATIONS_INFO_EXT;
-    info.sampleLocationsPerPixel = VK_SAMPLE_COUNT_1_BIT;
-    info.sampleLocationGridSize.width = 1;
-    info.sampleLocationGridSize.height = 1;
-    info.sampleLocationsCount = 1;
-    info.pSampleLocations = &loc;
-    d->set_sl(cb, &info);
-}
-
 static int update_bda_for_pass(struct dev *d, VkCommandBuffer cb, struct cb_state *st,
                                int eligible, float w, float h, float jx, float jy) {
     if (!d->has_bda || !d->bda_buf || !d->update_buf || !d->barrier) return 0;
@@ -1603,6 +1468,11 @@ static struct phase phase_at(struct dev *d, long frame, uint32_t w, uint32_t h) 
     phase.w = w;
     phase.h = h;
     phase_of_q16(frame, phase.pattern, &phase.ix, &phase.iy, &phase.pid, &phase.period);
+    /* There is no history on a transient size. Draw at the pixel centre
+     * and let the normal inactive ledger path report no jitter. Never
+     * relabel an already recorded command buffer as a centred sample. */
+    if (at_get(&cfg.center_on_resize) && at_get(&d->centered_left))
+        phase.ix = phase.iy = 0;
     return phase;
 }
 
@@ -1691,10 +1561,6 @@ static void prepare_draw(struct dev *d, VkCommandBuffer cb, uint32_t vertex_coun
             ++st->recorded.skip_alpha;
         return;
     }
-    if (mode == MODE_SAMPLELOC) {
-        if (want && st->pipe.sampled) credit_draws(st, 1);
-        return;
-    }
     if (mode != MODE_VIEWPORT || !want) return;
     int eff_dt = st->pipe.has_dyn_depth_test ? (st->dyn_depth_test_set ? st->dyn_depth_test : 1) : st->pipe.depth_test;
     int eff_dw = st->pipe.has_dyn_depth_write ? (st->dyn_depth_write_set ? st->dyn_depth_write : 1) : st->pipe.depth_write;
@@ -1759,8 +1625,6 @@ static void begin_pass_common(struct dev *d, VkCommandBuffer cb, const struct pa
                                           shift_w, shift_h, st->jx, st->jy);
         if (mode == MODE_SPIRV && !shifted) st->pass_eligible = 0;
     }
-    if (mode == MODE_SAMPLELOC && d->has_sampleloc_1x)
-        apply_sample_locations(d, cb, st->pass_eligible, st->jx, st->jy);
 }
 
 /* ---------------------------------------------------------------- pass hooks */
@@ -1810,31 +1674,36 @@ static void end_rendering_any(VkCommandBuffer cb, int khr) {
 static void VKAPI_CALL jt_CmdEndRendering(VkCommandBuffer cb) { end_rendering_any(cb, 0); }
 static void VKAPI_CALL jt_CmdEndRenderingKHR(VkCommandBuffer cb) { end_rendering_any(cb, 1); }
 
-static void renderpass_into(struct dev *d, struct pass_desc *p, const VkRenderPassBeginInfo *bi) {
+/* What was noted when the render pass and the framebuffer were created. Returns the framebuffer's word. */
+static uint64_t known_pass(struct dev *d, struct pass_desc *p, VkRenderPass rp, VkFramebuffer fb) {
     uint64_t v = 0, f = 0;
     p->all_ldr = 1;
-    p->w = bi->renderArea.extent.width;
-    p->h = bi->renderArea.extent.height;
-    if (map_get(&d->rps, H(bi->renderPass), &v)) {
+    if (map_get(&d->rps, H(rp), &v)) {
         p->colours = (int)(v & 0xff);
         p->all_ldr = (int)((v >> 8) & 1);
         p->has_depth = (int)((v >> 9) & 1);
         if (p->colours) p->first_colour = (VkFormat)(v >> 32);
     }
-    if (map_get(&d->fbs, H(bi->framebuffer), &f)) {
+    if (map_get(&d->fbs, H(fb), &f)) {
         if (f & 1) p->swapchain = 1;
         if (p->w == 0) p->w = (uint32_t)((f >> 16) & 0xffffu);
         if (p->h == 0) p->h = (uint32_t)((f >> 32) & 0xffffu);
-        if (f & 2) {
-            for (const VkBaseInStructure *s = (const VkBaseInStructure *)bi->pNext; s; s = s->pNext)
-                if (s->sType == VK_STRUCTURE_TYPE_RENDER_PASS_ATTACHMENT_BEGIN_INFO) {
-                    const VkRenderPassAttachmentBeginInfo *a = (const VkRenderPassAttachmentBeginInfo *)s;
-                    for (uint32_t i = 0; i < a->attachmentCount; i++) {
-                        uint64_t vv;
-                        if (map_get(&d->views, H(a->pAttachments[i]), &vv) && (vv & 1)) p->swapchain = 1;
-                    }
+    }
+    return f;
+}
+
+static void renderpass_into(struct dev *d, struct pass_desc *p, const VkRenderPassBeginInfo *bi) {
+    p->w = bi->renderArea.extent.width;
+    p->h = bi->renderArea.extent.height;
+    if (known_pass(d, p, bi->renderPass, bi->framebuffer) & 2) {
+        for (const VkBaseInStructure *s = (const VkBaseInStructure *)bi->pNext; s; s = s->pNext)
+            if (s->sType == VK_STRUCTURE_TYPE_RENDER_PASS_ATTACHMENT_BEGIN_INFO) {
+                const VkRenderPassAttachmentBeginInfo *a = (const VkRenderPassAttachmentBeginInfo *)s;
+                for (uint32_t i = 0; i < a->attachmentCount; i++) {
+                    uint64_t vv;
+                    if (map_get(&d->views, H(a->pAttachments[i]), &vv) && (vv & 1)) p->swapchain = 1;
                 }
-        }
+            }
     }
 }
 
@@ -1909,18 +1778,7 @@ static VkResult VKAPI_CALL jt_BeginCommandBuffer(VkCommandBuffer cb, const VkCom
             if (s->sType == VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO)
                 dyn = (const VkCommandBufferInheritanceRenderingInfo *)s;
         if (ii->renderPass) {
-            uint64_t v = 0, f = 0;
-            if (map_get(&d->rps, H(ii->renderPass), &v)) {
-                p.colours = (int)(v & 0xff);
-                p.all_ldr = (int)((v >> 8) & 1);
-                p.has_depth = (int)((v >> 9) & 1);
-                if (p.colours) p.first_colour = (VkFormat)(v >> 32);
-            }
-            if (ii->framebuffer && map_get(&d->fbs, H(ii->framebuffer), &f)) {
-                if (f & 1) p.swapchain = 1;
-                p.w = (uint32_t)((f >> 16) & 0xffffu);
-                p.h = (uint32_t)((f >> 32) & 0xffffu);
-            }
+            known_pass(d, &p, ii->renderPass, ii->framebuffer);
         } else if (dyn) {
             for (uint32_t i = 0; i < dyn->colorAttachmentCount; i++) {
                 VkFormat f = dyn->pColorAttachmentFormats[i];
@@ -2345,11 +2203,9 @@ struct pipeline_edit {
     const VkViewport *viewports; /* borrowed only during this create call */
     struct stage_edit shader;
     VkPipelineDynamicStateCreateInfo dyn;
-    VkPipelineMultisampleStateCreateInfo ms;
-    VkPipelineSampleLocationsStateCreateInfoEXT sl;
     VkDynamicState *states;
     uint8_t want_unpatched_lib;
-    uint8_t is_linking;
+    uint8_t is_linking, is_library;
     uint8_t has_swappable_lib;
     VkPipeline *swapped_libs;
     void *pnext_copy;
@@ -2402,7 +2258,6 @@ static int swap_linked_pre_libs(struct dev *d, VkGraphicsPipelineCreateInfo *gp,
     /* Clone the pNext prefix up to VkPipelineLibraryCreateInfoKHR so we can swap
      * any patched PRE_RASTERIZATION library for its companion unpatched_lib. */
     size_t prefix_bytes = 0;
-    int found = 0;
     const VkPipelineLibraryCreateInfoKHR *target = NULL;
     for (const VkBaseInStructure *s = (const VkBaseInStructure *)gp->pNext; s; s = s->pNext) {
         size_t sz = known_gp_pnext_size(s->sType);
@@ -2410,11 +2265,10 @@ static int swap_linked_pre_libs(struct dev *d, VkGraphicsPipelineCreateInfo *gp,
         prefix_bytes += (sz + 15u) & ~(size_t)15u;
         if (s->sType == VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR) {
             target = (const VkPipelineLibraryCreateInfoKHR *)s;
-            found = 1;
             break;
         }
     }
-    if (!found || !target || !target->libraryCount || !target->pLibraries) return 0;
+    if (!target || !target->libraryCount || !target->pLibraries) return 0;
     VkPipeline *libs = (VkPipeline *)malloc(target->libraryCount * sizeof(VkPipeline));
     uint8_t *buf = (uint8_t *)malloc(prefix_bytes);
     if (!libs || !buf) { free(libs); free(buf); return 0; }
@@ -2454,7 +2308,6 @@ static int swap_linked_pre_libs(struct dev *d, VkGraphicsPipelineCreateInfo *gp,
 static void inherit_library(struct pipeline_edit *e, const struct pipe_info *lib) {
     struct pipe_info *pi = &e->info;
     pi->patched |= lib->patched;
-    pi->sampled |= lib->sampled;
     pi->alpha_test |= lib->alpha_test;
     pi->depth_test |= lib->depth_test;
     pi->depth_write |= lib->depth_write;
@@ -2492,6 +2345,7 @@ static VkGraphicsPipelineLibraryFlagsEXT own_parts(struct dev *d, const VkGraphi
         }
     }
     e->is_linking = (uint8_t)linking;
+    e->is_library = (uint8_t)library;
     if (parts) return parts->flags;
     if (library || linking) return 0;
     return VK_GRAPHICS_PIPELINE_LIBRARY_PRE_RASTERIZATION_SHADERS_BIT_EXT |
@@ -2522,15 +2376,14 @@ static void edit_pipeline(struct dev *d, VkGraphicsPipelineCreateInfo *gp, struc
             /* If this is a standalone PRE_RASTERIZATION GPL library (fragment stage
              * is not known yet), also prepare an unpatched companion so later linking
              * with an alpha-tested fragment library can fast-link without jitter. */
-            if (pi->patched && !frag && skip_alpha &&
-                (gp->flags & VK_PIPELINE_CREATE_LIBRARY_BIT_KHR))
+            if (pi->patched && !frag && skip_alpha && e->is_library)
                 e->want_unpatched_lib = 1;
         }
     }
 
     const VkPipelineDynamicStateCreateInfo *own = gp->pDynamicState;
     uint32_t n = own ? own->dynamicStateCount : 0;
-    int dyn_samples = 0, dyn_discard = 0;
+    int dyn_discard = 0;
     for (uint32_t j = 0; j < n; j++) {
         switch (own->pDynamicStates[j]) {
         case VK_DYNAMIC_STATE_VIEWPORT: if (pre) pi->dynamic_vp = 1; break;
@@ -2538,9 +2391,6 @@ static void edit_pipeline(struct dev *d, VkGraphicsPipelineCreateInfo *gp, struc
         case VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE: if (frag) pi->has_dyn_depth_test = 1; break;
         case VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE: if (frag) pi->has_dyn_depth_write = 1; break;
         case VK_DYNAMIC_STATE_RASTERIZER_DISCARD_ENABLE: dyn_discard = 1; break;
-        case VK_DYNAMIC_STATE_SAMPLE_LOCATIONS_EXT:
-        case VK_DYNAMIC_STATE_SAMPLE_LOCATIONS_ENABLE_EXT:
-        case VK_DYNAMIC_STATE_RASTERIZATION_SAMPLES_EXT: dyn_samples = 1; break;
         default: break;
         }
     }
@@ -2557,38 +2407,14 @@ static void edit_pipeline(struct dev *d, VkGraphicsPipelineCreateInfo *gp, struc
         (d->active_mode == MODE_VIEWPORT || d->armed) && vp && vp->viewportCount &&
         vp->viewportCount <= MAX_VPS && vp->pViewports;
 
-    /* Leave applications that already manage sample locations alone. */
-    int sample = output && !dyn_samples && d->active_mode == MODE_SAMPLELOC && d->has_sampleloc_1x &&
-        gp->pMultisampleState && gp->pMultisampleState->rasterizationSamples == VK_SAMPLE_COUNT_1_BIT;
-    if (sample) {
-        for (const VkBaseInStructure *p = (const VkBaseInStructure *)gp->pMultisampleState->pNext; p; p = p->pNext)
-            if (p->sType == VK_STRUCTURE_TYPE_PIPELINE_SAMPLE_LOCATIONS_STATE_CREATE_INFO_EXT) sample = 0;
-    }
-    if (!promote && !sample) return;
-    e->states = (VkDynamicState *)malloc(((size_t)n + 2) * sizeof(*e->states));
+    if (!promote) return;
+    e->states = (VkDynamicState *)malloc(((size_t)n + 1) * sizeof(*e->states));
     if (!e->states) return;
     if (n) memcpy(e->states, own->pDynamicStates, n * sizeof(*e->states));
-    if (promote) {
-        e->states[n++] = VK_DYNAMIC_STATE_VIEWPORT;
-        pi->static_vp_count = vp->viewportCount;
-        e->viewports = vp->pViewports;
-        at_add(&counts.pipes_static_vp, 1);
-    }
-    if (sample) {
-        e->states[n++] = VK_DYNAMIC_STATE_SAMPLE_LOCATIONS_EXT;
-        e->ms = *gp->pMultisampleState;
-        e->sl.sType = VK_STRUCTURE_TYPE_PIPELINE_SAMPLE_LOCATIONS_STATE_CREATE_INFO_EXT;
-        e->sl.pNext = (void *)e->ms.pNext;
-        e->sl.sampleLocationsEnable = VK_TRUE;
-        e->sl.sampleLocationsInfo.sType = VK_STRUCTURE_TYPE_SAMPLE_LOCATIONS_INFO_EXT;
-        e->sl.sampleLocationsInfo.sampleLocationsPerPixel = VK_SAMPLE_COUNT_1_BIT;
-        e->sl.sampleLocationsInfo.sampleLocationGridSize.width = 1;
-        e->sl.sampleLocationsInfo.sampleLocationGridSize.height = 1;
-        e->ms.pNext = &e->sl;
-        gp->pMultisampleState = &e->ms;
-        pi->sampled = 1;
-        at_add(&counts.pipes_sl, 1);
-    }
+    e->states[n++] = VK_DYNAMIC_STATE_VIEWPORT;
+    pi->static_vp_count = vp->viewportCount;
+    e->viewports = vp->pViewports;
+    at_add(&counts.pipes_static_vp, 1);
     if (own) e->dyn = *own;
     e->dyn.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
     e->dyn.dynamicStateCount = n;
@@ -2653,7 +2479,7 @@ static VkResult VKAPI_CALL jt_CreateGraphicsPipelines(VkDevice device, VkPipelin
             if (!pi || !map_put(&d->pipes, H(out[i]), H(pi))) {
                 if (orig_lib) d->destroy_pipe(device, orig_lib, NULL);
                 free(pi);
-                lost_state |= edits[i].info.static_vp_count || edits[i].info.sampled;
+                lost_state |= edits[i].info.static_vp_count != 0;
             } else if (orig_lib && !map_put(&d->unpatched_libs, H(out[i]), H(orig_lib))) {
                 d->destroy_pipe(device, orig_lib, NULL);
             }
@@ -2693,17 +2519,6 @@ static void VKAPI_CALL jt_DestroyPipeline(VkDevice device, VkPipeline pipe, cons
 
 /* ---------------------------------------------------------------- resource tracking hooks */
 
-static VkResult VKAPI_CALL jt_CreateImage(VkDevice device, const VkImageCreateInfo *ci, const VkAllocationCallbacks *alloc, VkImage *out) {
-    struct dev *d = dev_of(device);
-    if (d->active_mode == MODE_SAMPLELOC && d->has_sampleloc_1x && ci && is_depth_fmt(ci->format) &&
-        !(ci->flags & VK_IMAGE_CREATE_SAMPLE_LOCATIONS_COMPATIBLE_DEPTH_BIT_EXT)) {
-        VkImageCreateInfo mine = *ci;
-        mine.flags |= VK_IMAGE_CREATE_SAMPLE_LOCATIONS_COMPATIBLE_DEPTH_BIT_EXT;
-        return d->create_img(device, &mine, alloc, out);
-    }
-    return d->create_img(device, ci, alloc, out);
-}
-
 static VkResult VKAPI_CALL jt_CreateImageView(VkDevice device, const VkImageViewCreateInfo *ci, const VkAllocationCallbacks *alloc, VkImageView *out) {
     struct dev *d = dev_of(device);
     VkResult r = d->create_view(device, ci, alloc, out);
@@ -2720,6 +2535,20 @@ static void VKAPI_CALL jt_DestroyImageView(VkDevice device, VkImageView view, co
     d->destroy_view(device, view, alloc);
 }
 
+/* Follow the compositor's short-stay rule for the continuous profiles.
+ * One frame on the first change, then the longest stay shorter than
+ * the history ring. A full ring at one size resets it. Count frame boundaries,
+ * never passes or command buffers. The first swapchain starts normally. */
+static void center_after_resize(struct dev *d) {
+    unsigned long frame = (unsigned long)at_get(&d->frame_seq);
+    unsigned long stay = frame - d->resize_frame;
+    if (!at_get(&cfg.center_on_resize)) d->resize_hold = 0;
+    else if (!d->resize_hold || stay >= JITTER_SHM_RING) d->resize_hold = 1;
+    else if (stay > d->resize_hold) d->resize_hold = (unsigned)stay;
+    d->resize_frame = frame;
+    at_set(&d->centered_left, d->resize_hold);
+}
+
 static VkResult VKAPI_CALL jt_CreateSwapchainKHR(VkDevice device, const VkSwapchainCreateInfoKHR *ci, const VkAllocationCallbacks *alloc, VkSwapchainKHR *out) {
     struct dev *d = dev_of(device);
     VkResult r = d->create_sc(device, ci, alloc, out);
@@ -2731,6 +2560,7 @@ static VkResult VKAPI_CALL jt_CreateSwapchainKHR(VkDevice device, const VkSwapch
             if (prev_w != (long)ci->imageExtent.width || prev_h != (long)ci->imageExtent.height) {
                 lock_take(&d->submit_lock);
                 memset(&d->submitted, 0, sizeof(d->submitted));
+                if (prev_w && prev_h) center_after_resize(d);
                 lock_give(&d->submit_lock);
                 at_set(&d->inferred_flip_y, 0);
                 at_set(&d->latched_flip_y, 0);
@@ -2751,13 +2581,12 @@ static VkResult VKAPI_CALL jt_GetSwapchainImagesKHR(VkDevice device, VkSwapchain
 }
 static void VKAPI_CALL jt_DestroySwapchainKHR(VkDevice device, VkSwapchainKHR sc, const VkAllocationCallbacks *alloc) {
     struct dev *d = dev_of(device);
-#ifndef _WIN32
     lock_take(&cfg.lock);
     if (d->next_sc == sc) d->next_ack.seq = 0;
+    if (d->pending_sc == sc) d->pending_sc = VK_NULL_HANDLE;
     if (d->tagged_sc == sc) d->tagged_sc = VK_NULL_HANDLE;
     if (d->prime_sc == sc) d->prime_sc = VK_NULL_HANDLE;
     lock_give(&cfg.lock);
-#endif
     if (sc) map_del_value(&d->images, H(sc));
     d->destroy_sc(device, sc, alloc);
 }
@@ -2766,7 +2595,7 @@ static VkResult VKAPI_CALL jt_CreateFramebuffer(VkDevice device, const VkFramebu
     struct dev *d = dev_of(device);
     VkResult r = d->create_fb(device, ci, alloc, out);
     if (r == VK_SUCCESS) {
-        uint64_t flags = 4, v;
+        uint64_t flags = 0, v;
         if (ci->flags & VK_FRAMEBUFFER_CREATE_IMAGELESS_BIT) flags |= 2;
         else for (uint32_t i = 0; i < ci->attachmentCount; i++)
             if (map_get(&d->views, H(ci->pAttachments[i]), &v) && (v & 1)) flags |= 1;
@@ -2783,7 +2612,7 @@ static void VKAPI_CALL jt_DestroyFramebuffer(VkDevice device, VkFramebuffer fb, 
 
 static uint64_t rp_word(uint32_t colours, int all_ldr, int has_depth, VkFormat first) {
     return (uint64_t)(colours > 255 ? 255 : colours) | (uint64_t)(all_ldr ? 1 : 0) << 8 |
-           (uint64_t)(has_depth ? 1 : 0) << 9 | (uint64_t)(uint32_t)first << 32 | 1ull << 16;
+           (uint64_t)(has_depth ? 1 : 0) << 9 | (uint64_t)(uint32_t)first << 32;
 }
 
 static VkResult VKAPI_CALL jt_CreateRenderPass(VkDevice device, const VkRenderPassCreateInfo *ci, const VkAllocationCallbacks *alloc, VkRenderPass *out) {
@@ -2841,7 +2670,6 @@ static void VKAPI_CALL jt_DestroyRenderPass(VkDevice device, VkRenderPass rp, co
 
 /* ---------------------------------------------------------------- frame boundary */
 
-#ifndef _WIN32
 /* Publish the Vulkan image index, never an address or an OS handle.
  * One writer at a time under cfg.lock. Starting a chain or returning
  * from another producer invalidates the entire old index map. */
@@ -2865,7 +2693,6 @@ static uint32_t present_images(struct dev *d, const VkPresentInfoKHR *pi,
     const unsigned shift = 3u * (frame % JITTER_SHM_RING);
     return JITTER_IMAGES_PRESENT | (tag & ~(7u << shift)) | ((pi->pImageIndices[0] + 1u) << shift);
 }
-#endif
 
 /* cfg.lock serializes the ring, runtime reloads and publication. */
 static void publish_shm(struct dev *d, long completed, const struct phase *phase, uint32_t pj, uint32_t dj,
@@ -2875,6 +2702,20 @@ static void publish_shm(struct dev *d, long completed, const struct phase *phase
     cfg.shm_seq += 2;
     if (cfg.shm_seq == 0) cfg.shm_seq = 2;
     struct jitter_shm_state *s = &cfg.shm_buf;
+    /* A failed or overtaken present cannot survive as a historical tap or
+     * lend its image index to the next chain. Drop inherited descriptors
+     * before flock: a fork shares its parent's open file description. */
+    uint32_t writer = (uint32_t)proc_id();
+    if (cfg.writer_pid && cfg.writer_pid != writer) {
+        if (cfg.shm_fd >= 0) close(cfg.shm_fd);
+        cfg.shm_fd = -1;
+        memset(s, 0, sizeof(*s));
+    }
+    cfg.writer_pid = writer;
+    if (s->seq_begin != s->seq_end) {
+        s->pad1 = 0;
+        memset(s->slots, 0, sizeof(s->slots));
+    }
     /* Slot metadata is shared. Never assign the new target's geometry or
      * shader convention to an earlier active entry in the same ring. */
     if (active && (s->target_w != phase->w || s->target_h != phase->h ||
@@ -2883,10 +2724,8 @@ static void publish_shm(struct dev *d, long completed, const struct phase *phase
         for (unsigned i = 0; i < JITTER_SHM_RING; ++i)
             if (s->slots[i].applied_draws) memset(&s->slots[i], 0, sizeof(s->slots[i]));
     }
-#ifndef _WIN32
-    s->pad1 = active && request && (phase->flags & JITTER_SHM_FLAG_FEEDBACK)
+    s->pad1 = active && request && (at_get(&cfg.image_tags) || (phase->flags & JITTER_SHM_FLAG_FEEDBACK))
                   ? present_images(d, pi, s, (uint64_t)completed) : 0;
-#endif
     s->seq_begin = cfg.shm_seq;
     s->magic = JITTER_SHM_MAGIC;
     s->version = JITTER_SHM_VERSION;
@@ -2897,7 +2736,7 @@ static void publish_shm(struct dev *d, long completed, const struct phase *phase
     s->target_h = phase->h;
     s->swap_w = (uint32_t)at_get(&d->swap_w);
     s->swap_h = (uint32_t)at_get(&d->swap_h);
-    s->game_pid = (uint32_t)proc_id();
+    s->game_pid = writer;
     s->head_frame_idx = (uint64_t)completed;
     struct jitter_shm_slot *sl = &s->slots[(uint64_t)completed % JITTER_SHM_RING];
     sl->frame_idx = (uint64_t)completed;
@@ -2910,16 +2749,21 @@ static void publish_shm(struct dev *d, long completed, const struct phase *phase
     sl->applied_draws = dj;
     s->seq_end = cfg.shm_seq;
     s->pad0 = 0;
-#ifndef _WIN32
     /* TAA auto-skip stops phase injection. Paired SR still needs GPU time
      * to prepare input even when its source has no temporal phase. */
     if (request && (active || at_get(&cfg.pid_autoskipped)) && at_get(&cfg.queue_us)) {
         s->pad0 = JITTER_QUEUE_REQUEST;
         *request = (struct jitter_queue_ack){sl->timestamp_ns, sl->frame_idx, s->game_pid, s->seq_begin, 0, s->seq_end};
     }
-#else
-    (void)request;
-#endif
+    /* Stamp before calling the driver. A Wayland commit can arrive while
+     * Present is running. Expose neither the old singleton nor the new
+     * sample until the call succeeds, even without a pacing request. */
+    if (pi) {
+        d->pending_sc = pi->swapchainCount == 1 && pi->pSwapchains && pi->pImageIndices
+                          ? pi->pSwapchains[0] : VK_NULL_HANDLE;
+        d->pending_image = d->pending_sc ? pi->pImageIndices[0] : 0;
+        s->seq_begin ^= JITTER_PRESENT_PENDING;
+    }
     write_shm_file(cfg.shm_path, &cfg.shm_fd, s, sizeof(*s));
     if (request && cfg.shm_fd < 0) request->seq = 0;
 }
@@ -2965,6 +2809,8 @@ static void close_frame_held(struct dev *d, const struct rendered *batch, struct
     c->wide = d->wide_used;
     c->ortho = ortho_scene(d);
     c->offer = wide && !c->ortho && at_get(&d->scene_w);
+    long left = at_get(&d->centered_left);
+    if (left) at_set(&d->centered_left, left - 1);
     at_set(&d->frame_seq, (long)((unsigned long)c->completed + 1u));
     lock_give(&d->submit_lock);
 }
@@ -2992,8 +2838,6 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
     uint32_t pj = active ? frame.passes_jit : 0;
     uint32_t dj = active ? frame.draws_jit : 0;
     publish_shm(d, completed, phase, pj, dj, request, c->present);
-    log_phase_entry(completed, phase->pid, active ? (float)phase->ix / 16.0f : 0.0f,
-                    active ? (float)phase->iy / 16.0f : 0.0f, phase->mode, (int)pj, (int)dj);
 
     /* Count submitted work once per frame, avoiding global atomics in
      * parallel draw recording and excluding unused command buffers. */
@@ -3014,22 +2858,20 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
     if (t - cfg.last_reload >= 500) {
         cfg.last_reload = t;
         reload(0);
-#ifndef _WIN32
         state_note(d);
-#endif
     }
     long every = at_get(&cfg.log_every);
     if (every > 0 && t - cfg.last_log >= (uint64_t)every * 1000u) {
         double s = (double)(t - cfg.last_log) / 1000.0;
         jlog("%.1f s: %ld frames (%.1f/s), mode=%s pat=%s, passes %ld (%ld jit), draws %ld (%ld jit, skip fs=%ld dstate=%ld alpha=%ld), "
-             "shaders %ld (%ld patched), pipes %ld (static_vp=%ld sl=%ld)",
+             "shaders %ld (%ld patched), pipes %ld (static_vp=%ld)",
              s, at_get(&counts.frames), (double)at_get(&counts.frames) / s,
              mode_name((int)at_get(&cfg.mode)), pat_name((int)at_get(&cfg.pattern)),
              at_get(&counts.passes), at_get(&counts.passes_jit),
              at_get(&counts.draws), at_get(&counts.draws_jit),
              at_get(&counts.draws_skipped_fs), at_get(&counts.draws_skipped_dstate), at_get(&counts.draws_skipped_alpha),
              at_get(&counts.shaders_seen), at_get(&counts.shaders_patched),
-             at_get(&counts.pipelines), at_get(&counts.pipes_static_vp), at_get(&counts.pipes_sl));
+             at_get(&counts.pipelines), at_get(&counts.pipes_static_vp));
         jlog("scene %ldx%ld view %ldx%ld%s%s, draws refused: untracked=%ld swapchain=%ld depthonly=%ld ldr=%ld no_depth=%ld size=%ld, not patched=%ld, shaders asked for=%ld",
              at_get(&d->scene_w), at_get(&d->scene_h), at_get(&d->view_w), at_get(&d->view_h),
              at_get(&d->flat) ? " flat" : "", at_get(&cfg.classic) ? " classic" : at_get(&cfg.ortho) ? " ortho" : "",
@@ -3048,7 +2890,7 @@ static void publish_frame_held(struct dev *d, const struct closed_frame *c, stru
     }
 }
 
-static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request,
+static unsigned long on_frame_boundary(struct dev *d, struct jitter_queue_ack *request,
                               const struct rendered *batch, const VkPresentInfoKHR *pi) {
     struct closed_frame c;
     lock_take(&cfg.lock);
@@ -3056,9 +2898,50 @@ static void on_frame_boundary(struct dev *d, struct jitter_queue_ack *request,
     c.present = pi;
     publish_frame_held(d, &c, request);
     lock_give(&cfg.lock);
+    return c.serial;
 }
 
-#ifndef _WIN32
+/* A present can be overtaken by another queue or process. Reopen by
+ * name and compare the entire pending publication under a nonblocking
+ * writer lock. Never hold either lock across the driver call or a wait. */
+static int confirm_present(struct dev *d, const VkPresentInfoKHR *pi, unsigned long serial) {
+    if (!pi || pi->swapchainCount != 1 || !pi->pSwapchains || !pi->pImageIndices ||
+        !pi->pSwapchains[0]) return 0;
+    int ok = 0;
+    lock_take(&cfg.lock);
+    struct jitter_shm_state *s = &cfg.shm_buf;
+    if (serial == boundary_serial && d->pending_sc == pi->pSwapchains[0] &&
+        d->pending_image == pi->pImageIndices[0] &&
+        cfg.shm_fd >= 0 && cfg.shm_seq == s->seq_end && jitter_present_pending(s) &&
+        s->game_pid == (uint32_t)proc_id() &&
+        (!(s->pad1 & JITTER_IMAGES_PRESENT) ||
+         (image_owner == d->tagged_owner && d->tagged_sc == d->pending_sc &&
+          jitter_image_slot(s->pad1, s->head_frame_idx) == pi->pImageIndices[0] + 1u))) {
+        int fd = open(cfg.shm_path, JT_O_RDWR | JT_O_CLOEXEC | JT_O_NOFOLLOW);
+        if (fd >= 0) {
+            if (flock(fd, JT_LOCK_EX | JT_LOCK_NB) == 0) {
+                struct jitter_shm_state seen;
+                if (pread(fd, &seen, sizeof(seen), 0) == (long)sizeof(seen)) {
+                    const unsigned char *a = (const unsigned char *)&seen, *b = (const unsigned char *)s;
+                    size_t i = 0;
+                    while (i < sizeof(seen) && a[i] == b[i]) ++i;
+                    if (i == sizeof(seen))
+                        ok = pwrite(fd, &s->seq_end, sizeof(s->seq_end), 0) == (long)sizeof(s->seq_end);
+                }
+            }
+            close(fd); /* Private open file description releases only our lock. */
+        }
+        if (ok) s->seq_begin = s->seq_end;
+        else { close(cfg.shm_fd); cfg.shm_fd = -1; }
+    }
+    lock_give(&cfg.lock);
+    return ok;
+}
+
+static int accepted_present(VkResult r) {
+    return r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
+}
+
 enum { JT_RECEIPT_TIMEOUT = -1 };
 
 /* Bound the producer's lead without holding the ledger lock, draining the
@@ -3205,17 +3088,14 @@ static void jt_defer(struct dev *d, VkQueue queue, const VkPresentInfoKHR *pi,
     }
     lock_give(&cfg.lock);
 }
-#endif
 
 static VkResult VKAPI_CALL jt_QueuePresentKHR(VkQueue queue, const VkPresentInfoKHR *pi) {
     struct dev *d = dev_of(queue);
     struct jitter_queue_ack request = {0};
     struct jitter_queue_ack *ack = pi && pi->swapchainCount == 1 ? &request : NULL;
-#ifndef _WIN32
+    unsigned long serial = 0;
     int deferred = 0;
-#endif
     if (at_get(&cfg.step_on) == STEP_PRESENT) {
-#ifndef _WIN32
         if (at_get(&cfg.queue_next)) {
             /* Work the game records or submits during the wait already
              * belongs to its next frame. Do not hold a lock while pacing. */
@@ -3225,16 +3105,21 @@ static VkResult VKAPI_CALL jt_QueuePresentKHR(VkQueue queue, const VkPresentInfo
             lock_give(&cfg.lock);
             deferred = jt_before_publish(d, queue, pi);
             lock_take(&cfg.lock);
+            closed.present = pi;
+            serial = closed.serial;
             publish_frame_held(d, &closed, ack);
             lock_give(&cfg.lock);
         } else
-#endif
-            on_frame_boundary(d, ack, NULL, pi);
+            serial = on_frame_boundary(d, ack, NULL, pi);
     }
     VkResult r = d->present(queue, pi);
-#ifndef _WIN32
-    if ((r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) && pi && pi->swapchainCount == 1 &&
+    /* One frame ledger cannot attribute the same draws to several
+     * swapchains. Preserve all of the driver's results, including mixed
+     * failures. A rejected call cannot issue a queue hint either. */
+    if (accepted_present(r) && pi && pi->swapchainCount == 1 &&
+        (!pi->pResults || accepted_present(pi->pResults[0])) &&
         at_get(&cfg.step_on) == STEP_PRESENT) {
+        if (!confirm_present(d, pi, serial)) request.seq = 0;
         if (deferred) jt_defer(d, queue, pi, request);
         else {
             long advised = wait_for_fold(request);
@@ -3246,7 +3131,6 @@ static VkResult VKAPI_CALL jt_QueuePresentKHR(VkQueue queue, const VkPresentInfo
             jt_pace(d, fps, advised);
         }
     }
-#endif
     return r;
 }
 
@@ -3498,31 +3382,17 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     int req_mode = (int)at_get(&cfg.mode);
     struct requested_features app = requested_features(ci);
 
-    /* Query device extensions + features/properties for BDA and sample_locations */
-    int dev_has_sl_ext = 0, dev_has_bda_ext = 0, dev_has_sl_1x = 0, dev_has_bda_feat = 0;
+    /* Query device extensions + features for BDA */
+    int dev_has_bda_ext = 0, dev_has_bda_feat = 0;
     if (in && in->dev_exts) {
         uint32_t n = 0;
         in->dev_exts(pd, NULL, &n, NULL);
         VkExtensionProperties *list = (VkExtensionProperties *)calloc(n ? n : 1, sizeof(*list));
         if (list && in->dev_exts(pd, NULL, &n, list) >= 0) {
-            for (uint32_t i = 0; i < n; i++) {
-                if (!strcmp(list[i].extensionName, VK_EXT_SAMPLE_LOCATIONS_EXTENSION_NAME)) dev_has_sl_ext = 1;
+            for (uint32_t i = 0; i < n; i++)
                 if (!strcmp(list[i].extensionName, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME)) dev_has_bda_ext = 1;
-            }
         }
         free(list);
-    }
-    if (in && in->props2 && dev_has_sl_ext) {
-        VkPhysicalDeviceSampleLocationsPropertiesEXT slp;
-        memset(&slp, 0, sizeof(slp));
-        slp.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLE_LOCATIONS_PROPERTIES_EXT;
-        VkPhysicalDeviceProperties2 p2;
-        memset(&p2, 0, sizeof(p2));
-        p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
-        p2.pNext = &slp;
-        in->props2(pd, &p2);
-        if ((slp.sampleLocationSampleCounts & VK_SAMPLE_COUNT_1_BIT) && slp.variableSampleLocations)
-            dev_has_sl_1x = 1;
     }
     if (in && in->features2 && (api >= VK_API_VERSION_1_2 || dev_has_bda_ext)) {
         VkPhysicalDeviceBufferDeviceAddressFeatures bdaf;
@@ -3568,12 +3438,6 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     const char *why = NULL;
     if (req_mode == MODE_OFF && armed) {
         active_mode = bda_skip ? MODE_VIEWPORT : MODE_SPIRV;
-    } else if (req_mode == MODE_SAMPLELOC && !dev_has_sl_1x) {
-        active_mode = MODE_OFF;
-        why = dev_has_sl_ext ? "device sampleLocationSampleCounts omits VK_SAMPLE_COUNT_1_BIT (or variableSampleLocations=false)"
-                             : "device lacks VK_EXT_sample_locations";
-        why_code = dev_has_sl_ext ? JT_WHY_NO_SL_1X : JT_WHY_NO_SL_EXT;
-        why_mode = MODE_SAMPLELOC;
     } else if (req_mode == MODE_SPIRV && bda_skip) {
         active_mode = MODE_OFF;
         why = bda_skip;
@@ -3581,17 +3445,16 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     }
     if (active_mode == MODE_SPIRV) armed = 1;
 
-    /* Modify VkDeviceCreateInfo if needed for sampleloc or spirv */
+    /* Modify VkDeviceCreateInfo if needed for spirv */
     VkResult r = VK_ERROR_INITIALIZATION_FAILED;
     int created = 0, used_copy = 0;
-    if (active_mode == MODE_SAMPLELOC || active_mode == MODE_SPIRV) {
+    if (active_mode == MODE_SPIRV) {
         uint32_t n = ci->enabledExtensionCount;
-        const char **names = (const char **)malloc((n + 2) * sizeof(char *));
+        const char **names = (const char **)malloc((n + 1) * sizeof(char *));
         const void *copy_head = NULL;
         void *chain_copy = NULL;
-        int want_copy = active_mode == MODE_SPIRV && bda_copy;
-        if (names && want_copy) chain_copy = build_bda_copy(ci, &bda_plan, &copy_head);
-        if (names && (!want_copy || chain_copy)) {
+        if (names && bda_copy) chain_copy = build_bda_copy(ci, &bda_plan, &copy_head);
+        if (names && (!bda_copy || chain_copy)) {
             for (uint32_t i = 0; i < n; i++) names[i] = ci->ppEnabledExtensionNames[i];
             uint32_t m = n;
             VkDeviceCreateInfo mine = *ci;
@@ -3600,15 +3463,10 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
             add_bda.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES;
             add_bda.bufferDeviceAddress = VK_TRUE;
 
-            if (active_mode == MODE_SAMPLELOC) {
-                if (!has_name(names, m, VK_EXT_SAMPLE_LOCATIONS_EXTENSION_NAME))
-                    names[m++] = VK_EXT_SAMPLE_LOCATIONS_EXTENSION_NAME;
-            } else if (active_mode == MODE_SPIRV) {
-                if (api < VK_API_VERSION_1_2 && !has_name(names, m, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME))
-                    names[m++] = VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME;
-                if (!app.bda_declared) { add_bda.pNext = (void *)mine.pNext; mine.pNext = &add_bda; }
-                else if (chain_copy) mine.pNext = copy_head;
-            }
+            if (api < VK_API_VERSION_1_2 && !has_name(names, m, VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME))
+                names[m++] = VK_KHR_BUFFER_DEVICE_ADDRESS_EXTENSION_NAME;
+            if (!app.bda_declared) { add_bda.pNext = (void *)mine.pNext; mine.pNext = &add_bda; }
+            else if (chain_copy) mine.pNext = copy_head;
             mine.enabledExtensionCount = m;
             mine.ppEnabledExtensionNames = names;
             r = next_create(pd, &mine, alloc, out);
@@ -3651,7 +3509,6 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     d->gdpa = gdpa;
     d->active_mode = active_mode;
     d->armed = armed;
-    d->has_sampleloc_1x = (active_mode == MODE_SAMPLELOC && dev_has_sl_1x);
     d->vp_min = props.limits.viewportBoundsRange[0];
     d->vp_max = props.limits.viewportBoundsRange[1];
     d->has_bda = (active_mode == MODE_SPIRV && dev_has_bda_feat);
@@ -3661,7 +3518,6 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
 
 #define GET(field, name) do { PFN_vkVoidFunction _fn = d->gdpa(d->handle, name); memcpy(&d->field, &_fn, sizeof(_fn)); } while (0)
     GET(destroy, "vkDestroyDevice");
-    GET(create_img, "vkCreateImage");
     GET(create_view, "vkCreateImageView");
     GET(destroy_view, "vkDestroyImageView");
     GET(create_sc, "vkCreateSwapchainKHR");
@@ -3703,7 +3559,6 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     GET(set_depth_test_ext, "vkCmdSetDepthTestEnableEXT");
     GET(set_depth_write, "vkCmdSetDepthWriteEnable");
     GET(set_depth_write_ext, "vkCmdSetDepthWriteEnableEXT");
-    GET(set_sl, "vkCmdSetSampleLocationsEXT");
     GET(update_buf, "vkCmdUpdateBuffer");
     GET(barrier, "vkCmdPipelineBarrier");
     GET(draw, "vkCmdDraw");
@@ -3735,12 +3590,6 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
             why = "failed to allocate BDA uniform buffer";
             why_code = JT_WHY_NO_BUFFER;
         }
-    } else if (d->active_mode == MODE_SAMPLELOC && !d->set_sl) {
-        d->has_sampleloc_1x = 0;
-        d->active_mode = MODE_OFF;
-        why = "vkCmdSetSampleLocationsEXT missing";
-        why_code = JT_WHY_NO_SL_CALL;
-        why_mode = MODE_SAMPLELOC;
     }
     /* A device that came up in the layer's viewport form because SPIR-V was
      * refused keeps that reason for a later mode=spirv. */
@@ -3768,18 +3617,16 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
         const char *note = "", *reason = "";
         if (d->active_mode == MODE_SPIRV && used_copy) note = " bda-feature=private-copy";
         else if (d->active_mode == MODE_VIEWPORT && req_mode == MODE_OFF && bda_skip) { note = " spirv-skipped: "; reason = bda_skip; }
-        jlog("%s: ACTIVE mode=%s pat=%s (Vulkan %u.%u.%u, vpSubPixelBits=%u, sl1x=%d, bda=0x%llx)%s%s",
+        jlog("%s: ACTIVE mode=%s pat=%s (Vulkan %u.%u.%u, vpSubPixelBits=%u, bda=0x%llx)%s%s",
              props.deviceName, mode_name(d->active_mode), pat_name((int)at_get(&cfg.pattern)),
              VK_API_VERSION_MAJOR(props.apiVersion), VK_API_VERSION_MINOR(props.apiVersion), VK_API_VERSION_PATCH(props.apiVersion),
-             props.limits.viewportSubPixelBits, d->has_sampleloc_1x, (unsigned long long)d->bda_addr, note, reason);
+             props.limits.viewportSubPixelBits, (unsigned long long)d->bda_addr, note, reason);
     } else {
         jlog("%s: OFF (%s)", props.deviceName, why ? why : "mode=off");
     }
-#ifndef _WIN32
     lock_take(&cfg.lock);
     state_note(d);
     lock_give(&cfg.lock);
-#endif
     return r;
 }
 
@@ -3841,7 +3688,6 @@ static VkResult VKAPI_CALL jt_CreateInstance(const VkInstanceCreateInfo *ci, con
                   has_name(ci->ppEnabledExtensionNames, ci->enabledExtensionCount, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
     in.features2 = has_gp2 ? (PFN_vkGetPhysicalDeviceFeatures2)gipa(*out, in.api >= VK_API_VERSION_1_1 ? "vkGetPhysicalDeviceFeatures2" : "vkGetPhysicalDeviceFeatures2KHR") : NULL;
     in.props = (PFN_vkGetPhysicalDeviceProperties)gipa(*out, "vkGetPhysicalDeviceProperties");
-    in.props2 = has_gp2 ? (PFN_vkGetPhysicalDeviceProperties2)gipa(*out, in.api >= VK_API_VERSION_1_1 ? "vkGetPhysicalDeviceProperties2" : "vkGetPhysicalDeviceProperties2KHR") : NULL;
     in.mem_props = (PFN_vkGetPhysicalDeviceMemoryProperties)gipa(*out, "vkGetPhysicalDeviceMemoryProperties");
     in.dev_exts = (PFN_vkEnumerateDeviceExtensionProperties)gipa(*out, "vkEnumerateDeviceExtensionProperties");
     int slot = -1;
@@ -3868,11 +3714,8 @@ static void VKAPI_CALL jt_DestroyInstance(VkInstance instance, const VkAllocatio
 }
 
 struct hook { const char *name; PFN_vkVoidFunction fn; };
-static PFN_vkVoidFunction VKAPI_CALL jt_GetDeviceProcAddr(VkDevice device, const char *name);
-static PFN_vkVoidFunction VKAPI_CALL jt_GetInstanceProcAddr(VkInstance instance, const char *name);
 
 static const struct hook device_hooks[] = {
-    { "vkCreateImage", (PFN_vkVoidFunction)jt_CreateImage },
     { "vkCreateImageView", (PFN_vkVoidFunction)jt_CreateImageView },
     { "vkDestroyImageView", (PFN_vkVoidFunction)jt_DestroyImageView },
     { "vkCreateSwapchainKHR", (PFN_vkVoidFunction)jt_CreateSwapchainKHR },

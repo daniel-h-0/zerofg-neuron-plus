@@ -75,6 +75,8 @@ object ZeroRuntime {
         }
     }
 
+    @Synchronized fun hasFilter() = lib != null
+
     @JvmStatic @Synchronized fun load() {
         // JNI_OnLoad resolves WaylandCompositor, which has its own static initializer.
         if (loaded || loading) return
