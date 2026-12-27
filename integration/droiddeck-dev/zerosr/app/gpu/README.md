@@ -57,6 +57,10 @@ motion and common letterboxing. The exporter verifies both the shader sources
 and their prebuilt forms. The camera search and the cut decision borrow
 existing cleanup space. The app controls and Neuron+ routing stay the same.
 
+Private builds can explicitly [test solid moving foregrounds](LAYER_REPAIR.md)
+with a second, hash-checked export. The ordinary export and app remain on
+the faster path.
+
 ReallyZero searches for motion using the previous pair’s second flow field.
 We keep that image in GENERAL while the next search reads it. The other
 flow field, unused pyramid banks and tight crops can discard their old

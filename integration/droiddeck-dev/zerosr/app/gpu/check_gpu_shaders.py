@@ -40,7 +40,12 @@ def check_jump(module):
         print(f'RC7 jump side {side} passed')
 
 
-def recipes():
+def recipes(layer_repair=False):
+    if layer_repair:
+        yield 'df_flat', 'df_flat', []
+        for target in ('', '_rgba8'):
+            flags = ['ZFG_DF_IMAGE_OUT'] + (['ZFG_DF_RGBA8'] if target else [])
+            yield 'df_paint' + target, 'df_paint', [*flags, 'ZFG_PHASE']
     for name in ('df_cam', 'df_cut'):
         yield name, name, ['ZFG_DF_CLIST_COUNT']
     for name in ('rc7_seed', 'rc7_jump'):
@@ -56,11 +61,29 @@ def recipes():
             yield 'df_final' + phase + target, 'df_final', [*defines, 'ZFG_DF_CLIST_COUNT']
 
 
-def check(root):
-    from export_zerofg import verify_tree
+def verify_linked(layer_root, linked, fast_control=None):
+    """Detect a stale build directory or a dropped prebuilt stage after linking."""
+    ordinary = {name for name, _, _ in recipes()}
+    for path, repair in ((linked, True), (fast_control, False)):
+        if path is None:
+            continue
+        data = path.read_bytes()
+        for name, _, _ in recipes(True):
+            module = binary((layer_root / 'shaders/prebuilt/rc3' / (name + '.h')).read_bytes())
+            copies = data.count(module)
+            expected = int(repair or name in ordinary)
+            if copies != expected:
+                raise ValueError(f'{path} contains {copies} copies of {name}, expected {expected}')
+
+
+def check(root, *, layer_repair=False):
+    from export_zerofg import layer_recipe, verify_tree
     pin = json.loads(Path(__file__).with_name('zerofg.json').read_text())
-    verify_tree(root, pin, patched=True)
-    headers = [root / key for key in pin['inputs'] | pin['baseShaders']
+    verify_tree(root, pin, patched=True, layer_repair=layer_repair)
+    files = pin['inputs'] | pin['baseShaders']
+    if layer_repair:
+        files.update(layer_recipe()['files'])
+    headers = [root / key for key in files
                if key.startswith('shaders/prebuilt/rc3/') and key.endswith('.h')]
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
@@ -69,7 +92,7 @@ def check(root):
             module.write_bytes(binary(header.read_bytes()))
             validate(module)
         print(f'Validated {len(headers)} prebuilt Vulkan 1.3 modules')
-        for name, stem, defines in recipes():
+        for name, stem, defines in recipes(layer_repair):
             stage = stem.split('_')[0]
             source = root / 'shaders' / stage / (stem + '.comp')
             header = folder / (name + '.h')
@@ -85,4 +108,16 @@ def check(root):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('export', type=Path)
-    check(parser.parse_args().export.resolve(strict=True))
+    parser.add_argument('--layer-repair', action='store_true', help='require the opt-in layer repair export')
+    parser.add_argument('--linked', type=Path, help='check the linked layer repair renderer or probe')
+    parser.add_argument('--fast-control', type=Path, help='also check a separate fast build for comparison')
+    args = parser.parse_args()
+    if args.linked and not args.layer_repair:
+        parser.error('--linked needs --layer-repair and the optional export')
+    if args.fast_control and not args.linked:
+        parser.error('--fast-control needs --linked')
+    root = args.export.resolve(strict=True)
+    check(root, layer_repair=args.layer_repair)
+    if args.linked:
+        verify_linked(root, args.linked, args.fast_control)
+        print('Linked GPU shader set passed')

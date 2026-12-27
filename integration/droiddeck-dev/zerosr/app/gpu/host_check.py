@@ -199,14 +199,14 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn''')
 
 
 
-def check_engines(folder, repo):
+def check_engines(folder, repo, *, layer_repair=False):
     """Run the pinned upstream fixture against this build's app library."""
     cache=(folder/'CMakeCache.txt').read_text()
     paths=dict(re.findall(r'^([A-Z_]+):(?:FILEPATH|PATH)=(.+)$',cache,re.M))
     fg=Path(paths['FG_DIR'])
     pin=json.loads(Path(__file__).with_name('zerofg.json').read_text())
     from export_zerofg import verify_tree
-    verify_tree(fg,pin,patched=True)
+    verify_tree(fg,pin,patched=True,layer_repair=layer_repair)
     test='tools/df_check.cc'
     fixture=subprocess.check_output(
         ['git','--no-lazy-fetch','--no-replace-objects','-C',repo,'cat-file','blob',
@@ -303,9 +303,12 @@ if __name__=='__main__':
     parser.add_argument('--grid15',action='store_true',help='require the ZERO_TEST_GRID15 checks')
     parser.add_argument('--engines',type=Path,metavar='ZEROFG_REPO',
                         help='exercise both app modes, HUD and split pictures with the pinned upstream fixture')
+    parser.add_argument('--layer-repair',action='store_true', help='require the opt-in export for --engines')
     parser.add_argument('build',type=Path,nargs='+')
     args=parser.parse_args()
+    if args.layer_repair and not args.engines:
+        parser.error('--layer-repair requires --engines')
     for build in args.build:
         verify(build.resolve(),args.grid15)
-        if args.engines: check_engines(build.resolve(),args.engines)
+        if args.engines: check_engines(build.resolve(),args.engines,layer_repair=args.layer_repair)
     print('PASS: Vulkan synchronization, content, memory guards, errors and timeout')

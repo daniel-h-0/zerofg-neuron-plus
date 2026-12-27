@@ -5,6 +5,10 @@ A false edit loses an interval of motion. A missed edit can blend unrelated
 scenes. These checks affect that decision in the ordinary ReallyZero path.
 RC7 and the Neuron+ worker keep their own logic.
 
+The [optional layer repair](LAYER_REPAIR.md) tests independently moving
+foregrounds after this decision. Its private rebuild, matched checks,
+driver costs and unresolved covered edits are documented separately.
+
 ## Decision and limits
 
 On a fresh pair the original flow check had no previous correlation to

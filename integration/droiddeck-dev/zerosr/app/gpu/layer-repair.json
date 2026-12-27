@@ -1,0 +1,16 @@
+{
+  "base": "91c1ae4841818d3e309eb96868c8b858b09499f3f2502d38289ac62d320bba65",
+  "patch": "e184dfe960b7c39411b4c32ee7d8037bea8f3710f744e8f7f47e876e130b9da2",
+  "before": "ad16bef1f31a97456b09cd2e47a7205cbab051bca9698dbf5d6f8077041c30b6",
+  "after": "e482b731d8f5422caaf054b5e3ee5fbd2bd84359c2748949dde40747a0a0a1e7",
+  "files": {
+    "CMakeLists.txt": "36ce3757afef4b55f74e435732192935279c003c22770e802044771e2dc97657",
+    "shaders/df/df_common.glsl": "9ae722443128da0f39672f272b0e2bd45a7452a3c5bb4e3ab4ef13f675828f7b",
+    "shaders/df/df_flat.comp": "b300270c1819edd82f0fb85f885548ef87a223ab78dbd200169cb46dec22549a",
+    "shaders/df/df_paint.comp": "a0d8ad6266ae1dde04e63a2e22a95141eff8215e5e7b89d8fd4f9c26634e323c",
+    "shaders/prebuilt/rc3/df_flat.h": "20f112490216746fed37d1b97f59f7653c267f6744db0ba60345dad09e8ac525",
+    "shaders/prebuilt/rc3/df_paint.h": "52fd0f589a3c91baabbbed4bb9a53acb5f209de7dbb85da22ce682b9a0984486",
+    "shaders/prebuilt/rc3/df_paint_rgba8.h": "b2906992175365957be74b1938f78def3913e95cbed184c598feadf407f5c4fc",
+    "src/df/df_context.cc": "ad07f5cb42fad0b4bc4784540efb3b265d7d447ef3944cc35d63f0dcc51548b3"
+  }
+}
