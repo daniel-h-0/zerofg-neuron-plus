@@ -14,7 +14,7 @@ struct Remaining {
     View camera{};
     Acceleration acceleration{};
     Scroll scroll{};
-    bool projected=false,overlay=false,fg=false;
+    bool projected=false,overlay=false,fg=false,rejected=false;
     int count=0;
 
     static Schedule range(const Schedule& s,int total,int at,int size){
@@ -42,6 +42,7 @@ struct Remaining {
         // Reattach it from the stored plans when the later slots run.
         overlay=full.overlay!=nullptr;
         fg=full.fg!=nullptr;
+        rejected=full.rejected!=nullptr;
         count=full.count-1;
         job.a=a;job.b=b;job.history=nullptr;
         job.dest=full.job.output(1);
@@ -65,6 +66,7 @@ struct Remaining {
         w.projected=projected;
         if(overlay)w.overlay=&plans.overlay;
         if(fg)w.fg=&plans.foreground;
+        if(rejected)w.rejected=&plans.foreground;
         return w;
     }
 };

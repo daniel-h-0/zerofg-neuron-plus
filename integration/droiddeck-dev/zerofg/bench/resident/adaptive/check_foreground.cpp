@@ -14,10 +14,11 @@
 #include <cstring>
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <random>
 #include <cassert>
 #include <vector>
-#include "pipeline.h"
+#include "remaining.h"
 
 using namespace zr;
 using namespace zr::adaptive;
@@ -137,12 +138,280 @@ static void check_bridges() {
     printf("%dx%d disjoint bridge writes and serial mask equivalence passed\n", W, H);
 }
 
+// Coverage is a statement about one source and one 4x4 landing.
+// Even in the eroded interior, a contradictory pair can veto repaint.
+static void check_donors() {
+    auto f = std::make_unique<Foreground>();
+    f->active = true;
+    f->tile_fg[0][0] = 1;
+    f->mask[0][0] = f->mask[0][1] = f->mask[0][2] = 3;
+    f->mask[0][3] = 1;
+    f->u.s.a[0][0] = 1 | (8 << 4);
+    using Cover = fixed::Overlay;
+    assert(f->region(1, 1, false) == Cover::Held);
+    assert(f->region(1, 1, true) == Cover::Nearby);
+    assert(f->region(5, 5, true) == Cover::Held);
+    assert(f->region(5, 5, false) == Cover::Nearby);
+    assert(f->region(3, 6, true) == Cover::Nearby);
+    assert(f->region(25, 1, false) == Cover::Nearby);
+    assert(f->region(-1, 1, false) == Cover::Empty);
+    assert(f->region(W, H, true) == Cover::Empty);
+
+    std::vector<uint8_t> a(bytes, 0), b(bytes, 0), out(bytes, 0);
+    auto state = std::make_unique<State>();
+    Job j{state.get(), a.data(), b.data(), out.data(), 0, 70, 2, false};
+    Foreground::Sway fit{f.get(), j};
+    // One quarter-grid cell moves to the right by a full sample.
+    // Only its starting site in A and its destination in B are covered.
+    state->g[0].y[4][edge+3] = 50;
+    state->g[0].y[4][edge+4] = state->g[1].y[4][edge+5] = 17;
+    state->g[0].y[4][edge+5] = 70;
+    state->g[1].y[4][edge+4] = 120;
+    state->g[1].y[4][edge+6] = 15;
+    memset(state->g[1].y[5], 80, stride);
+    fit.vx[1] = 64;
+    fit.visibility(2, 2, 1);
+    assert(f->u.s.a[2][2] == (1 | 32));
+
+    // On a wide turn the forward camera ray can leave the frame.
+    // Require the reverse ray to lose to the object, and require an
+    // actual comparison even when every foreground landing matches.
+    fit.pt_n[2] = fit.area[2] = fit.core[2] = 16;
+    for (int k = 0; k < 16; k++) {
+        int u = 8 + k % 4, v = 8 + k / 4;
+        fit.pt_u[2][k] = u;
+        fit.pt_v[2][k] = v;
+        a[(4 * v + 2) * pitch + 4 * (4 * u + 22)] = 128;
+    }
+    f->fwd_x[1][1] = -256;
+    for (int back : {0, -256, 40}) {
+        f->bwd_x[1][1] = back;
+        fit.confirmed[2] = false;
+        fit.verify(2, 8);
+        assert(fit.confirmed[2] == (back == 40));
+    }
+    fit.visibility(2, 2, 2);
+    assert(f->u.s.a[2][2] == 255);
+
+    for (int x = 0; x < 32; x++) {
+        const int y = 2, i = y * pitch + x * 4;
+        a[i] = 20;
+        b[i] = x < 8 ? 50 : x < 16 ? 68 : 120;
+        out[i] = x < 8 ? 25 : x < 16 ? 104 : 240;
+    }
+    f->paint<Project::Offset>(j, nullptr, 1, 0);
+    for (int x = 0; x < 32; x++) {
+        int expected = x < 8 ? 35 : x < 16 ? 74 : 240;
+        assert(out[2 * pitch + x * 4] == expected);
+    }
+}
+
+// A dense clipped component can recover one axis under a small lighting
+// change. A repeated texture or too few samples must retain the opt-out.
+static void check_extension() {
+    auto f = std::make_unique<Foreground>();
+    std::vector<uint8_t> a(bytes, 0), b(bytes, 0);
+    auto state = std::make_unique<State>();
+    Job j{state.get(), a.data(), b.data(), nullptr, 0, 70, 2, false};
+    for (auto& row : f->fwd_x) for (int& x : row) x = 40;
+    for (auto& row : f->bwd_x) for (int& x : row) x = -40;
+    for (bool vertical : {false, true}) for (int sign : {-1, 1}) for (bool repeats : {false, true}) {
+        const int dx = vertical ? 0 : 6 * sign, dy = vertical ? 6 * sign : 0;
+        auto color = [&](int x, int y, int c) {
+            if (repeats) return 20 + ((vertical ? y : x) % 3) * 80;
+            uint32_t z = unsigned(x) * 0x6a09e667u + unsigned(y) * 0x98f142a1u + c * 0x87654321u;
+            return 16 + int(((z ^ (z >> 16)) * 0x85ebca6bu >> 24) % 200);
+        };
+        for (int y = 0; y < 320; y++) for (int x = 0; x < 320; x++) {
+            int i = y * pitch + x * 4;
+            for (int c = 0; c < 3; c++) {
+                a[i + c] = uint8_t(color(x, y, c));
+                b[i + c] = uint8_t(color(x - dx, y - dy, c) + 5);
+            }
+        }
+        Foreground::Sway fit{f.get(), j};
+        fit.area[1] = 256; fit.core[1] = 180;
+        for (int i = 0; i < 64; i++) {
+            fit.pt_u[1][i] = 16 + 6 * (i % 8);
+            fit.pt_v[1][i] = 16 + 6 * (i / 8);
+        }
+        int16_t& axis = vertical ? fit.vy[1] : fit.vx[1];
+        axis = int16_t(sign * 64);
+        fit.pt_n[1] = 47;
+        fit.follow_edge(1);
+        assert(!fit.confirmed[1] && axis == sign * 64);
+        fit.pt_n[1] = 64;
+        fit.follow_edge(1);
+        assert(fit.confirmed[1] == !repeats);
+        assert(axis == sign * (repeats ? 64 : 96));
+        // A simultaneous false clip on the orthogonal axis should
+        // neither defeat an exact translation nor resolve an alias.
+        fit.confirmed[1] = false;
+        auto& other = vertical ? fit.vx[1] : fit.vy[1];
+        other = -64; axis = int16_t(sign * 64);
+        fit.follow_edge(1);
+        assert(fit.confirmed[1] == !repeats);
+        assert(axis == sign * (repeats ? 64 : 96) && other == (repeats ? -64 : 0));
+    }
+}
+
+// If the independent fit is implausible, every phase must match the
+// ordinary projected image. Retain a genuine endpoint of the search.
+static void check_range(State& state, Eighth* levels, Plans& plans) {
+    const int x0 = W * 65 / 100, x1 = W * 70 / 100, y0 = H / 10, y1 = H * 95 / 100;
+    const float p0 = -28.f * W / 1920.f, p4 = -36.f * W / 1920.f;
+    std::vector<uint8_t> a(bytes), b(bytes), truth(bytes), out(3 * bytes), plain(3 * bytes);
+    render_scene(a.data(), 0.f, p0, p4, true, x0, x1, y0, y1, 0, 0, -1);
+    for (int dx : {0, -2, 4, -8, 6, 8, 14}) {
+        render_scene(b.data(), 1.f, p0, p4, true, x0, x1, y0, y1, float(dx), 0, 1);
+        for (int count = 1; count <= 3; count++) {
+            memset(&state, 0, sizeof(state));
+            Job job{&state, a.data(), b.data(), out.data(), 0, 70, 2, false};
+            Work w{job, levels, count, false, &plans};
+            w.run();
+            assert(w.projected && !job.cut);
+            const bool corrected = w.fg && w.fg->paint_only;
+            const bool active = w.fg != nullptr;
+            if (diff(dx, 0) <= 4) assert(active && !corrected && w.projection_mask() == w.fg);
+            else assert(!w.projection_mask() && corrected == active);
+            if (dx == 6) assert(corrected);
+            if (dx == 14) assert(!active);
+            w.fg = nullptr;
+            job.dest = plain.data();
+            for (int k = 0; k < draw_tasks; k++) w.render(k);
+            if (!active) {
+                assert(!memcmp(out.data(), plain.data(), count * bytes));
+                continue;
+            }
+            for (int k = 0; k < count; k++) {
+                float t = float(k + 1) / (count + 1);
+                render_scene(truth.data(), t, p0, p4, true, x0, x1, y0, y1, float(dx), 0,
+                             int(std::round(2 * t - 1)));
+                int shift = int(std::round(t * dx));
+                auto error = [&](const auto& frame) {
+                    return region_mae(frame.data() + k * bytes, truth.data(),
+                                      x0 + shift + 4, y0 + 8, x1 + shift - 4, y1 - 8);
+                };
+                if (!corrected) {
+                    assert(error(out) < 3 && error(out) * 2 < error(plain));
+                    continue;
+                }
+                assert(error(out) < error(plain));
+                auto losses = [&](const auto& frame) {
+                    long long absolute = 0, severe = 0;
+                    for (int i = 0; i < bytes; i += 4) {
+                        int peak = 0;
+                        for (int c = 0; c < 3; c++) {
+                            int d = diff(frame[k * bytes + i + c], truth[i + c]);
+                            absolute += d; peak = high(peak, d);
+                        }
+                        severe += peak >= 64;
+                    }
+                    return std::make_pair(absolute, severe);
+                };
+                auto off = losses(plain), on = losses(out);
+                assert(on.first < off.first && on.second <= off.second);
+                if (on.second == off.second) {
+                    // A tie may only preserve the identical old outliers.
+                    for (int i = 0; i < bytes; i += 4) {
+                        auto bad = [&](const auto& frame) {
+                            for (int c = 0; c < 3; c++)
+                                if (diff(frame[k * bytes + i + c], truth[i + c]) >= 64) return true;
+                            return false;
+                        };
+                        assert(bad(out) == bad(plain));
+                    }
+                }
+            }
+        }
+    }
+    printf("%dx%d donor and bounded sway checks passed at all phases\n", W, H);
+}
+
+
+// A camera can explain a weak fragment better in both directions.
+// Keep the proposal for voting and remove only its final paint.
+static void check_screen() {
+    using F=Foreground;
+    auto f=std::make_unique<F>();
+    auto state=std::make_unique<State>();
+    Job j{state.get(),nullptr,nullptr,nullptr,0,70,2,false};
+    F::Sway fit{f.get(),j};
+    for (int y : {8,9}) for (int x=0; x<qw; x++) {
+        state->g[0].y[y][edge+x]=uint8_t(x*16);
+        state->g[1].y[y][edge+x]=uint8_t((x-1)*16);
+    }
+    int x=4,y=4;
+    f->fwd_x[1][1]=8; f->bwd_x[1][1]=-8;
+    f->mask[y][x]=3; f->comp[y][x]=1;
+    assert(fit.visibility(x,y,1)==128);
+    assert(fit.camera_wins(x,y,128) && !fit.camera_wins(x,y,63));
+    assert(!fit.camera_wins(0,y,128));
+    F::Sway::tiles(&fit,1,0);
+    assert(f->tile_fg[1][1]==F::screened && f->mask[y][x]==3);
+    assert(!f->u.s.b[y][x] && !f->u.s.a[y][x]);
+    f->bwd_x[1][1]=0;
+    F::Sway::tiles(&fit,1,0);
+    assert(f->u.s.b[y][x]==3);
+    fit.confirmed[1]=true;
+    F::Sway::tiles(&fit,1,0);
+    assert(f->tile_fg[1][1]==1 && f->u.s.a[y][x]==255);
+}
+
+static void check_edge_vote() {
+    auto state=std::make_unique<State>();
+    auto plans=std::make_unique<Plans>();
+    std::vector<uint8_t> a(bytes),b(bytes),out(3*bytes);
+    for (int y=0;y<H;y++) for (int x=0;x<W;x++) for (int c=0;c<4;c++) {
+        int i=y*pitch+4*x+c;
+        a[i]=uint8_t((x/32)%2*192);
+        b[i]=uint8_t(((x+W-96)/32)%2*192);
+    }
+    Job j{state.get(),a.data(),b.data(),out.data(),0,70,2,false};
+    Work w{j,nullptr,3,false,plans.get()};
+    w.camera.valid=w.camera.guide=true;
+    auto& f=plans->foreground;
+    w.rejected=&f;
+    Project p{w.camera};
+    int y=64;
+    Plan q{};
+    auto vote=[&](int x,int local,int camera) {
+        w.camera.model.p[0]=float(camera);
+        q.main={local,0,0};
+        return p.confirm_edge(j,q,f,x,y);
+    };
+    assert(!vote(0,0,96));
+    memset(f.mask,2,sizeof(f.mask));
+    // At the left edge one valid direction is enough. Neither
+    // nonexistent landings nor a good local fit can prove a reveal.
+    assert(vote(0,0,96));
+    assert(!vote(0,96,96) && !vote(0,0,16) && !vote(0,0,2*W));
+    assert(vote(256,-64,96) && !vote(256,64,96));
+    assert(!f.active && !w.fg && f.region(1,y,false)==fixed::Overlay::Empty);
+    Remaining rest;
+    rest.take(w,a.data(),b.data());
+    auto tail=rest.restore(*plans);
+    assert(tail.rejected==&f && !tail.fg && !tail.projection_mask());
+    q.main={0,0,0};
+    assert(Project{tail.camera}.confirm_edge(tail.job,q,f,0,y));
+    auto levels=std::make_unique<Eighth[]>(2);
+    tail.levels=levels.get();
+    tail.prepared();
+    assert(!tail.rejected);
+}
+
 int main() {
+    check_screen();
+    check_edge_vote();
+    check_extension();
+    check_donors();
     check_bridges();
     std::vector<uint8_t> a(bytes), b(bytes), gt(bytes), out(bytes), out_old(bytes);
     auto st = std::make_unique<State>();
     auto lv = std::make_unique<Eighth[]>(2);
     auto pl = std::make_unique<Plans>();
+
+    check_range(*st, lv.get(), *pl);
 
     // Test 1: Fast perspective yaw with stationary shaded 3D weapon (x in [0.65W, 0.70W], y in [0.1H, 0.95H])
     const int wx0 = (W * 65) / 100, wx1 = (W * 70) / 100;

@@ -6,12 +6,14 @@
   "private_repo_main": "108f5eb4d5b600f1db8987aeb1991d358d178765",
   "files": {
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
-    "engine-since-zero-02.patch": "16320e32f1a870ede711c4fb5149d7051775d2bce2e17b159b5da0facae44a82",
+    "engine-since-zero-02.patch": "75ed715dee5af98b1d9fb6cd8fe7535d1e77568db7b01a74299e36b8c7444440",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
     "zerofg/bench/resident/README.md": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
-    "zerofg/bench/resident/adaptive/check_foreground.cpp": "7f6df094522bde5fe4385998e0e1350892997dd222e5e5dc56a7c31f9c53e3ae",
+    "zerofg/bench/resident/adaptive/check_foreground.cpp": "f30d34956c900858137b0a8c53b5707741c20aea3250c253c4386bd969264123",
+    "zerofg/bench/resident/adaptive/check_lattice.cpp": "aa8efecad26a65b86b5f0c662c457bc82bf9d1fae3514f7b215723a849dc0876",
+    "zerofg/bench/resident/adaptive/check_lattice.h": "8391d47d1f9d7b4b24a1d65d1143266bdcc02b62cb65710090ac92fe915a54bf",
     "zerofg/bench/resident/adaptive/check_mesh.cpp": "443e69a7d819af7c2d7070c714444c009d07c6c4e5be933578cc0bc897672c3e",
-    "zerofg/bench/resident/adaptive/foreground.h": "54e52e581577be8fb27bf47da7014301a0553966bf6367b80224b4cb841db2e1",
+    "zerofg/bench/resident/adaptive/foreground.h": "065167985387494847667685a5d7815a559d268f500dd2239502d75c0f1adfff",
     "zerofg/bench/resident/adaptive/joined/README.md": "38b70e85e711a98910d971da4c73d36401924916d62eba80a8ed3c2f0a91042d",
     "zerofg/bench/resident/adaptive/joined/edge.h": "85ad01645dbeab7bae95ef3d7a812666c0c2ce235a3d9140b85decd07c888b9d",
     "zerofg/bench/resident/adaptive/joined/protect/README.md": "1eaf093e8af0b237b20a7df0339c21e79eb22e8d178f83371e0515d6ab37a48d",
@@ -519,6 +521,8 @@
   "engine_new_files": [
     "bench/resident/README.md",
     "bench/resident/adaptive/check_foreground.cpp",
+    "bench/resident/adaptive/check_lattice.cpp",
+    "bench/resident/adaptive/check_lattice.h",
     "bench/resident/adaptive/check_mesh.cpp",
     "bench/resident/adaptive/foreground.h",
     "bench/resident/adaptive/joined/README.md",
@@ -570,6 +574,7 @@
     "bench/resident/adaptive/check_remaining.cpp",
     "bench/resident/adaptive/check_scroll.cpp",
     "bench/resident/adaptive/check_view.cpp",
+    "bench/resident/adaptive/coats.h",
     "bench/resident/adaptive/compass.h",
     "bench/resident/adaptive/consensus.h",
     "bench/resident/adaptive/meridian.h",
@@ -581,6 +586,7 @@
     "bench/resident/adaptive/remaining.h",
     "bench/resident/adaptive/schedule.h",
     "bench/resident/adaptive/scroll.h",
+    "bench/resident/adaptive/sheets.h",
     "bench/resident/adaptive/test.cpp",
     "bench/resident/adaptive/turn.h",
     "bench/resident/adaptive/view.h",
@@ -606,15 +612,16 @@
     "bench/resident/adaptive/check_remaining.cpp",
     "bench/resident/adaptive/check_scroll.cpp",
     "bench/resident/adaptive/check_view.cpp",
+    "bench/resident/adaptive/coats.h",
     "bench/resident/adaptive/compass.h",
     "bench/resident/adaptive/consensus.h",
     "bench/resident/adaptive/meridian.h",
     "bench/resident/adaptive/overlap.h",
-    "bench/resident/adaptive/project.h",
     "bench/resident/adaptive/pyramid.h",
     "bench/resident/adaptive/remaining.h",
     "bench/resident/adaptive/schedule.h",
     "bench/resident/adaptive/scroll.h",
+    "bench/resident/adaptive/sheets.h",
     "bench/resident/adaptive/test.cpp",
     "bench/resident/adaptive/turn.h",
     "bench/resident/adaptive/view.h",
@@ -682,9 +689,21 @@
     "zerofg/bench/resident/adaptive/stack/replay_publication.py": "Optional --check-only skips timing and --check-visibility checks exposed and covered pixels against controls."
   },
   "effective_engine_files": {
+    "bench/resident/adaptive/bands.h": {
+      "standalone": "60a3fcea6df5c449a0c1a23da4a93e9a4e7449ac18d213f3c770aca8a18f4471",
+      "prepared": "60a3fcea6df5c449a0c1a23da4a93e9a4e7449ac18d213f3c770aca8a18f4471"
+    },
     "bench/resident/adaptive/check_foreground.cpp": {
-      "standalone": "7f6df094522bde5fe4385998e0e1350892997dd222e5e5dc56a7c31f9c53e3ae",
-      "prepared": "7f6df094522bde5fe4385998e0e1350892997dd222e5e5dc56a7c31f9c53e3ae"
+      "standalone": "f30d34956c900858137b0a8c53b5707741c20aea3250c253c4386bd969264123",
+      "prepared": "f30d34956c900858137b0a8c53b5707741c20aea3250c253c4386bd969264123"
+    },
+    "bench/resident/adaptive/check_lattice.cpp": {
+      "standalone": "aa8efecad26a65b86b5f0c662c457bc82bf9d1fae3514f7b215723a849dc0876",
+      "prepared": "aa8efecad26a65b86b5f0c662c457bc82bf9d1fae3514f7b215723a849dc0876"
+    },
+    "bench/resident/adaptive/check_lattice.h": {
+      "standalone": "8391d47d1f9d7b4b24a1d65d1143266bdcc02b62cb65710090ac92fe915a54bf",
+      "prepared": "8391d47d1f9d7b4b24a1d65d1143266bdcc02b62cb65710090ac92fe915a54bf"
     },
     "bench/resident/adaptive/check_mesh.cpp": {
       "standalone": "443e69a7d819af7c2d7070c714444c009d07c6c4e5be933578cc0bc897672c3e",
@@ -698,25 +717,29 @@
       "standalone": "dcabf13eec1bd274d88e6cfb8cd5528103c06106379d586545a864ec9c2e3498",
       "prepared": "dcabf13eec1bd274d88e6cfb8cd5528103c06106379d586545a864ec9c2e3498"
     },
+    "bench/resident/adaptive/coats.h": {
+      "standalone": "f6d970859078d7ffa1ba10945a9c1a2d17e4a626967a4ed81a01e466edf45df8",
+      "prepared": "f6d970859078d7ffa1ba10945a9c1a2d17e4a626967a4ed81a01e466edf45df8"
+    },
     "bench/resident/adaptive/foreground.h": {
-      "standalone": "54e52e581577be8fb27bf47da7014301a0553966bf6367b80224b4cb841db2e1",
-      "prepared": "54e52e581577be8fb27bf47da7014301a0553966bf6367b80224b4cb841db2e1"
+      "standalone": "065167985387494847667685a5d7815a559d268f500dd2239502d75c0f1adfff",
+      "prepared": "065167985387494847667685a5d7815a559d268f500dd2239502d75c0f1adfff"
     },
     "bench/resident/adaptive/modes.h": {
       "standalone": "c670b71a3e9319212705796a65fedc8153e36340da78aaa4e175ce15f8e3523d",
       "prepared": "f8ac81f28ba2b0648423189f089cdde853c97a91bfa8c2d038635b4b2ef8edcb"
     },
     "bench/resident/adaptive/pipeline.h": {
-      "standalone": "e3ebb449ea29bbb149f35715b8aed54b874ea826f92ae0d4d02c12f22f467724",
-      "prepared": "bb93815980953e1bf798326ce2e525afff9d383638c8b7b70578a55a58ae95bd"
+      "standalone": "d74c9ef4269087f1fed0a97c14051936a9b3689bdf9c62c118a209202d91a000",
+      "prepared": "b943edc25100d701cd9d8dc88f30cf0c84aa1e83b9508d481fb59366466ceda2"
     },
     "bench/resident/adaptive/project.h": {
-      "standalone": "9ccbc64797f4d4ee95c552d69ef80b87ea10f239430803e9e31545b3502173eb",
-      "prepared": "9ccbc64797f4d4ee95c552d69ef80b87ea10f239430803e9e31545b3502173eb"
+      "standalone": "f229cff36b0c6d72fba87ad0378e337be5b6abf2dda208702ca857c7b222e4af",
+      "prepared": "f229cff36b0c6d72fba87ad0378e337be5b6abf2dda208702ca857c7b222e4af"
     },
     "bench/resident/adaptive/remaining.h": {
-      "standalone": "02e32f6a800cd7a754b4c2f9bdd74a2ec0f42a45dce40c06dcb67e2a0780700d",
-      "prepared": "02e32f6a800cd7a754b4c2f9bdd74a2ec0f42a45dce40c06dcb67e2a0780700d"
+      "standalone": "f9e4719b96a0104d4d85222cf30ddd3667619379455a38395918612fd78dcf8c",
+      "prepared": "f9e4719b96a0104d4d85222cf30ddd3667619379455a38395918612fd78dcf8c"
     },
     "bench/resident/adaptive/schedule.h": {
       "standalone": "bb419972ea640e3f3baf7ab3d3ed81b0c3505f9b12e134d711b614b937cb987e",
@@ -725,6 +748,10 @@
     "bench/resident/adaptive/scroll.h": {
       "standalone": "0dc62c3d49e1352c4c0fba56b133b8ffe731c4f8124a193c289c2b4ea1631233",
       "prepared": "a9ecc8eb1a8882d71c15057060e2da163a8e10c30911dbea84fbd5cb40256599"
+    },
+    "bench/resident/adaptive/sheets.h": {
+      "standalone": "b1175065906dec177df7ebaf6d8236280e3875441f10c4badb2d5e176e630c01",
+      "prepared": "b1175065906dec177df7ebaf6d8236280e3875441f10c4badb2d5e176e630c01"
     }
   },
   "review_runtime": {

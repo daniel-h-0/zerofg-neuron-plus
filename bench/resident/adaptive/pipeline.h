@@ -61,6 +61,7 @@ struct Work {
     bool projected=false;
     const fixed::Overlay* overlay=nullptr;
     const Foreground* fg=nullptr;
+    const Foreground* rejected=nullptr;
     Acceleration acceleration{};
     void follow(CameraSequence& seq,unsigned elapsed){
         seq.advance(job.src,projected && !job.cut && job.mode>=Schedule::clock_mode,camera,acceleration,elapsed);
@@ -78,7 +79,7 @@ struct Work {
         line.valid=false;
         camera={};
         scroll={};
-        projected=false;overlay=nullptr;fg=nullptr;acceleration.active=false;
+        projected=false;overlay=nullptr;fg=nullptr;rejected=nullptr;acceleration.active=false;
     }
     void compare(int j){
         int at=j*8*pitch;
@@ -240,6 +241,7 @@ struct Work {
            camera.valid && camera.guide && !camera.translation){
             rc=Foreground::prepare<Project>(plans->foreground,job,levels,camera,run);
             if(!rc && plans->foreground.active)fg=&plans->foreground;
+            if(!rc && !projected && plans->foreground.rejected)rejected=&plans->foreground;
         }
         if(!rc && sheets.active){
             for(auto& row:job.s->fine)for(auto& v:row)v=sheets.front;
@@ -306,11 +308,12 @@ struct Work {
         for(int j=0;j<ny;j++)plan(j);
         if(staggered(job.mode))for(int k=0;k<(ny+1)*split;k++)connect(k);
     }
+    const Foreground* projection_mask() const{return fg && fg->paint_only?nullptr:fg;}
     void render(int k){render_at(k,nullptr);}
     void render_at(int k,const Job* source){
         if(scroll.active){scroll.draw(job,source,count,k);return;}
         if(projected){
-            Project{camera,overlay,acceleration.active?&acceleration:nullptr,fg}.render(job,source,count,k);
+            Project{camera,overlay,acceleration.active?&acceleration:nullptr,projection_mask()}.render(job,source,count,k);
             if(fg)fg->paint<Project::Offset>(job,source,count,k);
             if(overlay)overlay->paint(job,count,k,job.mode>=63);
             return;
@@ -345,7 +348,7 @@ struct Work {
             if(staggered(job.mode)){
                 unsigned changed=0;
                 if(job.mode>=52 && camera.valid && camera.guide)
-                    changed=Project{camera,overlay,nullptr,fg}.draw(job,source,plans,count,k);
+                    changed=Project{camera,overlay,nullptr,projection_mask()}.draw(job,source,plans,count,k,rejected);
                 int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
                     int(camera.model.p[0]):0;
                 bool local=job.mode>=66 && !camera.valid && !line.valid;
@@ -415,7 +418,7 @@ struct Work {
         Plans local;
         plans=&local;
         run_planned(seq,elapsed);
-        overlay=nullptr;fg=nullptr;
+        overlay=nullptr;fg=nullptr;rejected=nullptr;
         plans=nullptr;
     }
     void run(CameraSequence* seq=nullptr,unsigned elapsed=0) {

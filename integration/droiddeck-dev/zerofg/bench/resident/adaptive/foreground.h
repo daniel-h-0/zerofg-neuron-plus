@@ -13,12 +13,18 @@ struct Foreground {
     static constexpr int min_seeds = 3;
 
     bool active;
+    // A corrected fit beyond the original range can repaint a supported
+    // silhouette. It cannot exclude a camera vote or claim a donor.
+    bool paint_only, rejected;
     // Eighth-res (8x8 px) mask:
     //   0 = background
     //   1 = 8px border band outside silhouette (pixel-exact check / disocclusion border)
-    //   2 = 8px core rim along silhouette (pixel-exact check / Held disocclusion)
-    //   3 = eroded core interior (unconditional fg / Held disocclusion)
+    //   2 = 8px core rim along silhouette (pixel and coverage checks)
+    //   3 = eroded core interior (stronger evidence of coverage)
     alignas(8) uint8_t mask[eh][ew];
+    // Both nonzero values mark exactly the same geometric coverage.
+    // Screened tiles use a narrower map for painting alone.
+    static constexpr uint8_t screened = 2;
     uint8_t tile_fg[ny][nx];
     uint8_t tile_halo[ny][nx];
     // A silhouette in this tile or one of its eight neighbors.
@@ -72,19 +78,22 @@ struct Foreground {
     }
 
     uint8_t at_quarter(int uq, int vq) const {
-        if (!active || unsigned(uq) >= qw || unsigned(vq) >= qh) return 0;
+        if (!active || paint_only || unsigned(uq) >= qw || unsigned(vq) >= qh) return 0;
         return mask[vq >> 1][uq >> 1];
     }
 
-    fixed::Overlay::Coverage region(int x, int y) const {
-        if (!active || unsigned(x) >= W || unsigned(y) >= H) return fixed::Overlay::Empty;
+    fixed::Overlay::Coverage region(int x, int y, bool later) const {
+        if (!active || paint_only || unsigned(x) >= W || unsigned(y) >= H) return fixed::Overlay::Empty;
         uint8_t m = mask[y >> 3][x >> 3];
-        if (m >= 2) return fixed::Overlay::Held;
+        if (m >= 2) {
+            int bit = ((x >> 2) & 1) + 2 * ((y >> 2) & 1) + 4 * later;
+            if ((u.s.a[y >> 3][x >> 3] >> bit) & 1) return fixed::Overlay::Held;
+        }
         return m ? fixed::Overlay::Nearby : fixed::Overlay::Empty;
     }
 
     bool near_tile(int tx, int ty) const {
-        return active && tile_near[ty][tx];
+        return active && !paint_only && tile_near[ty][tx];
     }
     // False if no cell within 32 pixels of this place is set.
     bool near_pixel(int x, int y) const {
@@ -488,8 +497,9 @@ struct Foreground {
     // 3 rows above to 15 below. Adjacent jobs write to separate copies
     // of the grown mask. Jobs using the same copy are at least 18 rows
     // apart, including the shorter end bands. Merge after the barrier.
-    static constexpr int bridge_tasks=jobs;
-    static_assert(eh/bridge_tasks>=18);
+    // Keep as many independent bands as the write radius permits.
+    static constexpr int bridge_tasks=eh/18;
+    static_assert(bridge_tasks>=jobs && eh/bridge_tasks>=18);
     static int drift(int slope,int d){
         return slope>=0?(slope*d+4)>>3:-((4-slope*d)>>3);
     }
@@ -593,27 +603,34 @@ struct Foreground {
         Foreground* self;
         const Grid* a;
         const Grid* b;
+        const Job& source;
         // High-gradient quarter-res sample coordinates per component (up to 64 pts each)
         static constexpr int max_pts = 64;
         uint16_t pt_u[max_comps + 1][max_pts];
         uint16_t pt_v[max_comps + 1][max_pts];
         int pt_n[max_comps + 1]{};
         int speed[max_comps + 1]{};
+        int area[max_comps + 1]{}, core[max_comps + 1]{};
+        bool confirmed[max_comps + 1]{};
         int16_t vx[max_comps + 1]{};
         int16_t vy[max_comps + 1]{};
         int left = ew, right = -1, top = eh, bottom = -1;
-        Sway(Foreground* f, const Grid* x, const Grid* y) : self(f), a(x), b(y) {}
+        Sway(Foreground* f, const Job& j) : self(f), a(&j.s->g[j.src & 1]),
+            b(&j.s->g[(j.src + 1) & 1]), source(j) {}
 
         // Kept cells are exactly those of class 2 and 3.
         void collect(int n_comps) {
             const auto& f = *self;
-            int count[max_comps + 1]{}, step[max_comps + 1]{}, wait[max_comps + 1]{};
+            int step[max_comps + 1]{}, wait[max_comps + 1]{};
             auto inner = [&](auto fn) {
                 for (int v = 1; v < eh - 1; v++)
                     each(f.comp[v], [&](int u) { if (u >= 1 && u < ew - 1) fn(v, u, f.comp[v][u]); });
             };
-            inner([&](int, int, int cid) { count[cid]++; });
-            for (int c = 1; c <= n_comps; c++) step[c] = high(1, count[c] / max_pts);
+            inner([&](int v, int u, int cid) {
+                area[cid]++;
+                core[cid] += f.mask[v][u] == 3;
+            });
+            for (int c = 1; c <= n_comps; c++) step[c] = high(1, area[c] / max_pts);
             inner([&](int v, int u, int cid) {
                 if (wait[cid]) { wait[cid]--; return; }
                 wait[cid] = step[cid] - 1;
@@ -670,6 +687,108 @@ struct Foreground {
             }
             s.vx[c] = int16_t(best_dx2 * 8);
             s.vy[c] = int16_t(best_dy2 * 8);
+            s.verify(c, lim2);
+        }
+        // A fixed overlay can skew the orthogonal coordinate or pull
+        // the quarter-grid proposal to zero. Retry a single-axis shift
+        // on a dense, dominant component. Every trial fits a common
+        // brightness shift. Verification uses raw RGB on the full set.
+        void follow_edge(int c) {
+            constexpr int edge2 = 8, reach = 8;
+            const int n = pt_n[c];
+            if (n < 48 || area[c] < 128 || 3 * core[c] < area[c]) return;
+            bool side = diff(vx[c], 0) >= 8 * (edge2 - 1);
+            bool up = diff(vy[c], 0) >= 8 * (edge2 - 1);
+            if (!side && !up && (vx[c] || vy[c])) return;
+            const int old_x = rnd(vx[c], 16), old_y = rnd(vy[c], 16);
+            auto error = [&](int dx, int dy) {
+                int16_t deltas[2 * ((max_pts + 3) / 4)][3];
+                int offsets[17]{}, count = 0;
+                auto residual = [&](const uint8_t* p, const uint8_t* q) {
+                    auto& d = deltas[count++];
+                    for (int i = 0; i < 3; i++) d[i] = int16_t(q[i] - p[i]);
+                    offsets[bound(8 + (d[0] + d[1] + d[2]) / 3, 16)]++;
+                };
+                for (int k = 0; k < n; k += 4) {
+                    int x = 4 * pt_u[c][k] + 2, y = 4 * pt_v[c][k] + 2;
+                    if (x < reach || x >= W - reach || y < reach || y >= H - reach) continue;
+                    int at = x * 4 + y * pitch, move = dx * 4 + dy * pitch;
+                    residual(source.a + at, source.b + at + move);
+                    residual(source.a + at - move, source.b + at);
+                }
+                if (count < 24) return 0;
+                int median = -8, mid = count / 2;
+                while (mid >= offsets[median + 8]) mid -= offsets[median++ + 8];
+                int cost = 0;
+                for (int k = 0; k < count; k++) {
+                    auto& d = deltas[k];
+                    cost += low(96, diff(d[0], median) + diff(d[1], median) + diff(d[2], median));
+                }
+                return cost;
+            };
+            int start = error(old_x, old_y);
+            if (!start) return;
+            int best = start, next = start, horizontal = old_x, vertical = old_y;
+            auto trial = [&](int x, int y) {
+                if (x == old_x && y == old_y) return;
+                int cost = error(x, y);
+                if (cost < best) {
+                    next = best; best = cost; horizontal = x; vertical = y;
+                } else next = low(next, cost);
+            };
+            if (side || up) {
+                for (int d = 3; d <= reach; d++) {
+                    if (side) trial(old_x < 0 ? -d : d, 0);
+                    if (up) trial(0, old_y < 0 ? -d : d);
+                }
+            } else {
+                for (int d = -4; d <= 4; d++) if (d) {
+                    trial(d, 0); trial(0, d);
+                }
+            }
+            if (4 * best >= 3 * start || 10 * best >= 9 * next) return;
+            auto a = vx[c], b = vy[c];
+            vx[c] = int16_t(horizontal * 16); vy[c] = int16_t(vertical * 16);
+            verify(c, edge2);
+            if (!confirmed[c]) { vx[c] = a; vy[c] = b; }
+        }
+        // A still match on the low-resolution grid is only a proposal.
+        // At the sampled high-gradient points, test both directions at
+        // full resolution. Compare with the camera where it can see the
+        // other frame. At a wide turn often only one camera ray lands.
+        void verify(int c, int limit) {
+            const int n = pt_n[c];
+            if (n < 12 || 4 * core[c] < area[c]) return;
+            const int dx = rnd(vx[c], 16), dy = rnd(vy[c], 16);
+            int matched = 0, better = 0, seen = 0, object = 0, camera = 0;
+            for (int k = 0; k < n; k++) {
+                const int x = pt_u[c][k] * 4 + 2, y = pt_v[c][k] * 4 + 2;
+                const int tx = x / 32, ty = y / 32;
+                auto error = [&](bool reverse, int u, int v) {
+                    if (unsigned(x + u) >= W || unsigned(y + v) >= H) return -1;
+                    auto p = (reverse ? source.b : source.a) + y * pitch + 4 * x;
+                    auto q = (reverse ? source.a : source.b) + (y + v) * pitch + 4 * (x + u);
+                    return low(128, diff(p[0], q[0]) + diff(p[1], q[1]) + diff(p[2], q[2]));
+                };
+                int a = error(false, dx, dy), b = error(true, -dx, -dy);
+                if (a < 0 || b < 0) continue;
+                matched += a <= 24 && b <= 24;
+                int early = error(false, (self->fwd_x[ty][tx] + 1) >> 1, (self->fwd_y[ty][tx] + 1) >> 1);
+                int late = error(true, (self->bwd_x[ty][tx] + 1) >> 1, (self->bwd_y[ty][tx] + 1) >> 1);
+                if (early < 0 && late < 0) continue;
+                if (early >= 0) { object += a; camera += early; }
+                if (late >= 0) { object += b; camera += late; }
+                better += (early < 0 || a + 4 < early) && (late < 0 || b + 4 < late);
+                seen++;
+            }
+            // A clipped fit needs direct agreement at three quarters of
+            // the probes. Away from the limit, allow lower support only
+            // for a filled shape that wins by a wide margin.
+            const bool clipped = high(diff(vx[c], 0), diff(vy[c], 0)) >= 8 * (limit - 1);
+            if (2 * seen < n || 5 * better < 3 * seen || 2 * object >= camera) return;
+            if (clipped && 4 * matched < 3 * n) return;
+            confirmed[c] = 3 * matched >= 2 * n ||
+                           (2 * matched >= n && 2 * core[c] >= area[c] && 3 * object < camera);
         }
         void bound_mask() {
             for (int v = 0; v < eh; v++) {
@@ -681,6 +800,54 @@ struct Foreground {
                 left = low(left, 8 * i); right = high(right, 8 * k - 1);
                 top = low(top, v); bottom = v;
             }
+        }
+        // The camera vote can ignore an ambiguous patch without hiding
+        // a donor. For an unconfirmed fragment, check each quarter-grid
+        // landing separately. The low nibble covers A and the high one B.
+        // The closed-mask scratch is free after classification.
+        int visibility(int u, int v, int c) const {
+            uint8_t& bits = self->u.s.a[v][u];
+            if (confirmed[c]) { bits = 255; return 0; }
+            const int dx = vx[c] / 4, dy = vy[c] / 4;
+            int cost = 0;
+            bits = 0;
+            for (int i = 0; i < 4; i++) {
+                int x = 2 * u + (i & 1), y = 2 * v + (i >> 1);
+                int l = a->row(y)[x], r = b->row(y)[x];
+                if (!dx && !dy) {
+                    int d = diff(l, r);
+                    cost += 2 * d;
+                    if (d <= 12) bits |= 17 << i;
+                } else {
+                    int early = diff(l, samp_q(*b, 16*x + dx, 16*y + dy));
+                    int late = diff(r, samp_q(*a, 16*x - dx, 16*y - dy));
+                    cost += early + late;
+                    if (early <= 12) bits |= 1 << i;
+                    if (late <= 12) bits |= 16 << i;
+                }
+            }
+            return cost;
+        }
+        // A weak fragment may include a real moving edge of the scene.
+        // Veto its paint only when both camera footprints are in bounds
+        // and explain the cell more than twice as well as the object.
+        bool camera_wins(int u, int v, int object) const {
+            if (object < 8 * 8) return false;
+            int tx = u / 4, ty = v / 4;
+            int ax = 2 * self->fwd_x[ty][tx], ay = 2 * self->fwd_y[ty][tx];
+            int bx = 2 * self->bwd_x[ty][tx], by = 2 * self->bwd_y[ty][tx];
+            auto inside = [&](int x, int y) {
+                return unsigned(32*u + x) < (qw - 2)*16 && unsigned(32*v + y) < (qh - 2)*16;
+            };
+            if (!inside(ax, ay) || !inside(bx, by)) return false;
+            int camera = 0;
+            for (int i = 0; i < 4; i++) {
+                int x = 2 * u + (i & 1), y = 2 * v + (i >> 1);
+                camera += diff(a->row(y)[x], samp_q(*b, 16*x + ax, 16*y + ay));
+                camera += diff(b->row(y)[x], samp_q(*a, 16*x + bx, 16*y + by));
+                if (2 * camera >= object) return false;
+            }
+            return true;
         }
         static void tiles(void* opaque, int ty, int) {
             typedef uint32_t __attribute__((may_alias)) Four;
@@ -711,8 +878,24 @@ struct Foreground {
                     }
                     f.vx16[ty][tx] = s.vx[dom];
                     f.vy16[ty][tx] = s.vy[dom];
+                    if (!f.paint_only) {
+                        const bool screen = dom && !s.confirmed[dom];
+                        if (screen) f.tile_fg[ty][tx] = screened;
+                        for (int v = v0; v < v1; v++) {
+                            if (screen) memcpy(f.u.s.b[v] + u0, f.mask[v] + u0, 4);
+                            for (int u = u0; u < u1; u++) {
+                                if (!f.mask[v][u]) continue;
+                                int c = f.comp[v][u];
+                                if (!c && !screen) continue;
+                                int cost = s.visibility(u, v, c ? c : dom);
+                                if (screen && (!c || c == dom) && s.camera_wins(u, v, cost))
+                                    f.u.s.b[v][u] = 0;
+                            }
+                        }
+                    }
                 }
 
+                if (f.paint_only) continue;
                 // Check if midpoint camera taps from this tile hit the foreground mask
                 int mx = (f.fwd_x[ty][tx] + f.fwd_x[ty][tx + 1] + f.fwd_x[ty + 1][tx] + f.fwd_x[ty + 1][tx + 1]) >> 3;
                 int my = (f.fwd_y[ty][tx] + f.fwd_y[ty][tx + 1] + f.fwd_y[ty + 1][tx] + f.fwd_y[ty + 1][tx + 1]) >> 3;
@@ -767,7 +950,7 @@ struct Foreground {
 
     template<class ProjectType, class ViewType, class Run>
     static int prepare(Foreground& f, const Job& j, const Eighth* levels, const ViewType& view, Run run) {
-        f.active = false;
+        f.active = f.paint_only = f.rejected = false;
         if (!levels || !view.valid || !view.guide) return 0;
 
         using ModelT = decltype(view.model);
@@ -897,15 +1080,46 @@ struct Foreground {
 
         // Fit one small foreground sway vector (vx16, vy16) per kept component (<= 8 components)
         // using strided quarter-res samples for half-pixel full-res accuracy at minimal cost.
-        Sway sway{&f, &j.s->g[j.src & 1], &j.s->g[(j.src + 1) & 1]};
+        Sway sway{&f, j};
         sway.collect(n_comps);
         rc = run(Sway::fit, &sway, n_comps);
         if (rc) return rc;
+        // A small HUD component cannot vouch for unrelated fragments.
+        // Keep the ordinary camera vote unless verified objects cover
+        // half the proposed mask, or a third even after erosion.
+        int anchored = 0, solid = 0;
+        for (int c = 1; c <= n_comps; c++) if (sway.confirmed[c]) {
+            anchored += sway.area[c];
+            solid += sway.core[c];
+        }
+        if (2 * anchored < kept && 3 * solid < kept) {
+            // Only one component can cover two thirds of the proposal.
+            // The overflow bucket may contain unrelated fragments.
+            int selected = 0;
+            for (int c = 1; c <= n_comps && c < max_comps; c++)
+                if (3 * sway.area[c] >= 2 * kept) selected = c;
+            if (!selected) { f.rejected = true; return 0; }
+            sway.follow_edge(selected);
+            if (!sway.confirmed[selected]) { f.rejected = true; return 0; }
+            f.paint_only = high(diff(sway.vx[selected], 0), diff(sway.vy[selected], 0)) > 4 * 16;
+            // Do not use the new evidence for neighboring components.
+            // Their parts of the outer band must also disappear.
+            if (n_comps > 1) for (int v = 0; v < eh; v++) each(f.mask[v], [&](int u) {
+                if (f.comp[v][u] == selected) return;
+                f.comp[v][u] = 0;
+                if (f.mask[v][u] == 1) {
+                    for (int y = high(0, v - 1); y <= low(eh - 1, v + 1); y++)
+                        for (int x = high(0, u - 1); x <= low(ew - 1, u + 1); x++)
+                            if (f.comp[y][x] == selected) return;
+                }
+                f.mask[v][u] = 0;
+            });
+        }
         // Populate tile_fg, tile_halo, vx16, vy16 from eighth-res mask and per-component sway
-        sway.bound_mask();
+        if (!f.paint_only) sway.bound_mask();
         rc = run(Sway::tiles, &sway, ny);
         if (rc) return rc;
-        f.spread_tiles();
+        if (!f.paint_only) f.spread_tiles();
         f.active = true;
         return 0;
     }
@@ -933,6 +1147,7 @@ struct Foreground {
             if (!tile_fg[row][tx]) continue;
             const int x0 = tx * 32;
             const int fvx = vx16[row][tx], fvy = vy16[row][tx];
+            const auto& paint_map = tile_fg[row][tx] == screened ? u.s.b : mask;
             for (int slot = 0; slot < Count; slot++) {
                 const float t = window.schedule.time(Count, slot);
                 const int part = phase(window, Count, slot);
@@ -942,7 +1157,7 @@ struct Foreground {
                 const Job& j = (source && !here) ? *source : window;
                 const int last = H - 1 - j.first_row;
                 for (int y = y0; y < y1; y++) {
-                    const uint8_t* mr = mask[y >> 3] + tx * 4;
+                    const uint8_t* mr = paint_map[y >> 3] + tx * 4;
                     uint32_t m_int = 0, m_rim = 0, m_bdr = 0;
                     for (int c = 0; c < 4; c++) {
                         uint8_t mv = mr[c];
@@ -972,12 +1187,21 @@ struct Foreground {
                     auto bdr_take = Q6_Q_and_QQ(
                         Q6_Q_not_Q(Q6_Q_vcmp_gt_VwVw(fg_sad, Q6_V_vsplat_R(24))),
                         good_vs);
+                    // An eroded core can still contain an independently
+                    // moving detail. Let a strong disagreement veto paint.
+                    auto core_take = Q6_Q_or_QQ(
+                        Q6_Q_not_Q(Q6_Q_vcmp_gt_VwVw(fg_sad, Q6_V_vsplat_R(36))),
+                        Q6_Q_and_QQ(Q6_Q_not_Q(Q6_Q_vcmp_gt_VwVw(fg_sad, Q6_V_vsplat_R(64))), good_vs));
+                    auto core_soft = Q6_Q_and_QQ(
+                        Q6_Q_not_Q(Q6_Q_vcmp_gt_VwVw(fg_sad, Q6_V_vsplat_R(72))),
+                        Q6_Q_not_Q(Q6_Q_vcmp_gt_VwVw(fg_sad, fg_vs_bg)));
                     auto p_int = mask_pred(m_int);
                     auto p_rim = mask_pred(m_rim);
                     auto p_bdr = mask_pred(m_bdr);
-                    auto full = Q6_Q_or_QQ(p_int, Q6_Q_or_QQ(Q6_Q_and_QQ(p_rim, rim_take),
-                                                             Q6_Q_and_QQ(p_bdr, bdr_take)));
-                    auto soft = Q6_Q_and_QQ(p_rim, rim_soft);
+                    auto full = Q6_Q_or_QQ(Q6_Q_and_QQ(p_int, core_take),
+                        Q6_Q_or_QQ(Q6_Q_and_QQ(p_rim, rim_take), Q6_Q_and_QQ(p_bdr, bdr_take)));
+                    auto soft = Q6_Q_or_QQ(Q6_Q_and_QQ(p_int, core_soft),
+                                            Q6_Q_and_QQ(p_rim, rim_soft));
                     V res = Q6_V_vmux_QVV(soft, mean(bg, fg_col), bg);
                     res = Q6_V_vmux_QVV(full, fg_col, res);
                     *reinterpret_cast<V*>(out) = res;
@@ -993,9 +1217,11 @@ struct Foreground {
                             fg_sad += diff(a_c, b_c);
                             fg_vs_bg += diff(fg_c[c], out[4 * i + c]);
                         }
-                        bool take = (mv == 3);
-                        bool soft = false;
-                        if (mv == 2) {
+                        bool take = false, soft = false;
+                        if (mv == 3) {
+                            take = fg_sad <= 36 || (fg_sad <= 64 && 2 * fg_sad <= fg_vs_bg + 12);
+                            soft = !take && fg_sad <= 72 && fg_sad <= fg_vs_bg;
+                        } else if (mv == 2) {
                             take = fg_sad <= 36 && (fg_sad <= 18 || 2 * fg_sad <= fg_vs_bg + 12);
                             soft = !take && fg_sad <= 52 && fg_sad <= fg_vs_bg;
                         } else if (mv == 1) {

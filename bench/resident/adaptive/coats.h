@@ -70,9 +70,10 @@ struct Coats {
             }
         }
     }
-    bool detect(const Job& j){
+    bool detect(const Job& j,ColorCount* one=nullptr){
         ColorCount a[3]{},b[3]{};
         popular(j.a,a);
+        if(one)*one=a[1].n<32?a[0]:ColorCount{};
         if(a[0].n<64 || a[1].n<32)return false;
         popular(j.b,b);
         if(b[0].n<64 || b[1].n<32)return false;

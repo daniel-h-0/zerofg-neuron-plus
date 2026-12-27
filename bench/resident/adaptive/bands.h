@@ -127,6 +127,7 @@ struct Bands {
                         full.camera=b.w.camera;
                         full.overlay=b.w.overlay;
                         full.fg=b.w.fg;
+                        full.rejected=b.w.rejected;
                         full.render(task);
                         return;
                     }

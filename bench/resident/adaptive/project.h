@@ -569,22 +569,28 @@ struct Project {
     }
     // A merely plausible fit can compete on a tile, but has to beat
     // both the local motion and staying still on additional luma probes.
-    bool use(const Job& j,const Plan& p,int x,int y) const{
+    template<bool Proposal=false>
+    bool use(const Job& j,const Plan& p,int x,int y,bool direct=false) const{
         if(view.translation)return use_shift(j,p,x,y);
         auto& a=j.s->g[j.src&1];
         auto& b=j.s->g[(j.src+1)&1];
-        const bool fg_here=fg && fg->active && (fg->tile_fg[y/32][x/32] || fg->tile_halo[y/32][x/32]);
+        const bool fg_here=Proposal || (fg && fg->active && (fg->tile_fg[y/32][x/32] || fg->tile_halo[y/32][x/32]));
+        auto occupied=[&](int u,int v){
+            if constexpr(Proposal)
+                return unsigned(u)<qw && unsigned(v)<qh && fg->mask[v>>1][u>>1]!=0;
+            return fg->at_quarter(u,v)!=0;
+        };
         float cost=0,local=0,still=0;
         int tested=0;
         for(int v=y/4+2;v<low(qh,y/4+8);v+=4)for(int u=x/4+1;u<x/4+8;u+=2){
-            if(fg_here && fg->at_quarter(u,v))continue;
+            if(fg_here && occupied(u,v))continue;
             float dx,dy;
             View::symmetric(view.model,coord(u*4+2-W/2),coord(v*4+2-H/2),dx,dy);
             if(!View::inside(u,v,dx*.125f,dy*.125f))continue;
             if(fg_here){
                 int au=u-nearest(dx*.125f),av=v-nearest(dy*.125f);
                 int bu=u+nearest(dx*.125f),bv=v+nearest(dy*.125f);
-                if(fg->at_quarter(au,av) || fg->at_quarter(bu,bv))continue;
+                if(occupied(au,av) || occupied(bu,bv))continue;
             }
             ++tested;
             cost+=View::cap(View::error(a,b,u,v,dx*.125f,dy*.125f));
@@ -592,10 +598,65 @@ struct Project {
             still+=View::cap(float(diff(a.row(v)[u],b.row(v)[u])));
         }
         if(fg_here){
-            if(tested<2)return fg->tile_fg[y/32][x/32]!=0;
+            if(tested<2)return Proposal?direct:fg->tile_fg[y/32][x/32]!=0;
             return cost<=1.20f*local+2.5f*tested && cost<0.85f*still+2.0f*tested;
         }
         return tested>=3 && cost<.55f*local && cost<.45f*still;
+    }
+    // When both endpoints do not cover the camera trajectory, a local
+    // motion derived at the frame edge may run in the opposite direction.
+    // Rejected foreground does not hide or paint anything. It can nominate
+    // a tile for an independent check of the available endpoint samples.
+    bool confirm_edge(const Job& j,const Plan& plan,const Foreground& f,int x,int y) const{
+        int end=low(H,y+32);
+        int cx=x+16,cy=(y+end)/2;
+        float u,v;
+        View::symmetric(view.model,coord(cx-W/2),coord(cy-H/2),u,v);
+        int dx=nearest(u),dy=nearest(v);
+        if(diff(dx,0)+diff(dy,0)<48)return false;
+        auto p=plan.main;
+        bool clipped=diff(dx,0)>=low(cx,W-cx)||diff(dy,0)>=low(cy,H-cy);
+        bool opposing=dx*p.x+dy*p.y<0 && diff(p.x,0)+diff(p.y,0)>=48 &&
+                       diff(dx,p.x)+diff(dy,p.y)>=128;
+        if(!opposing && !clipped)return false;
+        // Require a proposal in this tile or at a camera landing. Never
+        // use these unconfirmed cells to reject a donor or color a pixel.
+        auto touches=[&](int x0,int y0){
+            for(int v=high(0,y0/8);v<low(eh,(y0+39)/8);v++)
+                for(int u=high(0,x0/8);u<low(ew,(x0+39)/8);u++)
+                    if(f.mask[v][u])return true;
+            return false;
+        };
+        bool direct=touches(x,y);
+        if(!direct && (clipped || (!touches(x-dx/2,y-dy/2) && !touches(x+dx/2,y+dy/2))))return false;
+        if(!Project{view,overlay,nullptr,&f}.use<true>(j,plan,x,y,direct))return false;
+        struct Cost {
+            int n=0,sum=0;
+            void add(const uint8_t* from,const uint8_t* to){
+                sum+=low(128,diff(*from,*to)+diff(from[1],to[1])+diff(from[2],to[2]));
+                n++;
+            }
+            int mean()const{return (sum+n/2)/n;}
+        } still,cam,local;
+        const int samples=4*(end-y)/8;
+        for(int y0=y+6;y0<end;y0+=8)for(int x0=x+6;x0<x+32;x0+=8){
+            int at=y0*pitch+4*x0;
+            still.add(j.a+at,j.b+at);
+            Step step{coord(x0-W/2),coord(y0-H/2),view.model};
+            for(int sign=-1;sign<=1;sign+=2){
+                auto tap=step.tap(0,float(sign));
+                auto add=[&](Cost& cost,int ox,int oy){
+                    if(unsigned(x0+ox)>=W || unsigned(y0+oy)>=H)return;
+                    cost.add((sign<0?j.b:j.a)+at,(sign<0?j.a:j.b)+at+ox*4+oy*pitch);
+                };
+                add(cam,tap.x+(tap.fx>=8),tap.y+(tap.fy>=8));
+                add(local,p.x*sign,p.y*sign);
+            }
+        }
+        if(cam.n<samples/2 || local.n<samples/2)return false;
+        int m=cam.mean(),n=local.mean();
+        return (opposing && still.mean()>=72 && n>=72 && m<still.mean() && m<n+16) ||
+               (clipped && n>=96 && 3*m<2*n);
     }
     // Whole-frame projection can skip the fine field and both votes.
     // Require a large residual reduction versus both the original
@@ -740,7 +801,7 @@ struct Project {
     int visible_pair(int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
         const int y=(row+end)/2;
         const int ya=end-row>4?row+1:y,yb=end-row>4?end-2:y;
-        auto test=[&](Offset v,bool& from_fg){
+        auto test=[&](Offset v,bool& from_fg,bool later){
             int x=v.x+ox+(v.fx>=8),z=y+v.y+(v.fy>=8);
             auto ov=overlay?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
             auto fm=fixed::Overlay::Empty;
@@ -749,7 +810,7 @@ struct Project {
             if(fg && fg->near_pixel(x,z)){
                 int dy=v.y+(v.fy>=8);
                 auto take=[&](int px,int py){
-                    auto r=fg->region(px,py);
+                    auto r=fg->region(px,py,later);
                     if(r>fm)fm=r;
                 };
                 take(x-3,ya+dy);take(x+3,ya+dy);
@@ -759,7 +820,7 @@ struct Project {
             return fm>ov?fm:ov;
         };
         bool fg_l=false,fg_r=false;
-        auto left=test(a,fg_l),right=test(b,fg_r);
+        auto left=test(a,fg_l,false),right=test(b,fg_r,true);
         if(!left && !right)return 0;
         bool l=left==fixed::Overlay::Held,r=right==fixed::Overlay::Held;
         if(l && !r && b.interior(row,end,H-1)){a=Offset(-32,0,0);return Replaced;}
@@ -1300,7 +1361,7 @@ struct Project {
             write(j,x,y,end,slot,phase(window,count,slot),a,b,0,32,view.translation);
         }
     }
-    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k) const{
+    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr) const{
         int row=k/(nx/group),i0=k%(nx/group)*group;
         unsigned done=0;
         PitchSteps steps;
@@ -1341,7 +1402,8 @@ struct Project {
         }
         for(int i=i0;i<i0+group;i++){
             int x=i*32,y=row*32;
-            if(plans && !use(window,plans->p[row][i],x,y))continue;
+            if(plans && !use(window,plans->p[row][i],x,y) &&
+               (!rejected || !confirm_edge(source?*source:window,plans->p[row][i],*rejected,x,y)))continue;
             done|=1u<<(i-i0);
             if(plans && view.translation){
                 pan(window,source,count,x,y,low(y+32,H),view.model.p);

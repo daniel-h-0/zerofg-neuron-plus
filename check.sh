@@ -36,4 +36,5 @@ for height in 720 1080; do
     run "$height" adaptive/check_substep
     run "$height" adaptive/check_remaining
     run "$height" adaptive/check_foreground
+    run "$height" adaptive/check_lattice
 done
