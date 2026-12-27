@@ -2399,10 +2399,11 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
 
 resolved:
     g_jsr_frames_run++;
-    /* A late recording is evidence about the dispatch stall, never a
-     * second receipt. A discarded command restores the prior identity. */
+    /* Only the freshly matched head can witness a recording stall.
+     * fidx may already refer to an older display on the paired NPU path.
+     * This writes no receipt and rolls back with the provisional identity. */
     if (guarded && permit_receipt && cmd && cmd == g_jsr_submit.provisional)
-        jsr_record_bound(&g_jsr_identity, fidx, jsr_now_ns());
+        jsr_record_bound(&g_jsr_identity, shm.head_frame_idx, jsr_now_ns());
 #ifdef ZERO_LIVE_METRICS
     if (is_new) {
         const int supported = g_jsr_cfg.grid_mode == JSR_GRID_NPU

@@ -1797,6 +1797,25 @@ static void test_commit_phase(void) {
     atomic_store(&feature_lease,0);
     settings("npu",trial);
     test_mismatched_scene();
+    /* Paired NPU draws carry the previous display. The gap witness
+     * belongs to the current producer even while that display is old. */
+    requested.pad1 = 5u << 24;
+    for (int i=0;i<10;++i) {
+        publish_tag(1070+i,i!=0);
+        draw_tag(1070+i,50+i,83,1,1);
+    }
+    publish_tag(1080,1);
+    normal_draw = g_vk.CmdDraw;
+    g_vk.CmdDraw = slow_record;
+    draw_tag(1080,60,83,1,0);
+    assert(g_vk.CmdDraw==normal_draw && g_jsr_identity.frame==1080);
+    assert(g_jsr_identity.recorded==test_time);
+    for (int i=1;i<=4;++i) {
+        test_time -= 5000000; /* four 20 ms publications */
+        publish_tag(1080+i,0);
+    }
+    draw_tag(1084,64,83,1,1);
+    assert(g_jsr_identity.frame==1084 && !g_jsr_identity.recorded && g_jsr_history.count==1);
     requested.pad1 = 4u << 24;
     publish_tag(1100,0);
     draw_tag(1100,27,83,1,1);
