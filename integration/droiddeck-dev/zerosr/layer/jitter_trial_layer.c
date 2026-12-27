@@ -3067,7 +3067,12 @@ static int jt_before_publish(struct dev *d, VkQueue queue, const VkPresentInfoKH
     int prime = jt_prime_step(d, enabled, pi->pSwapchains[0], prior);
     d->next_ack.seq = 0;
     lock_give(&cfg.lock);
-    if (prior.seq) (void)wait_for_fold(prior);
+    /* This is the last chance to mark the preceding image. The
+     * receipt still has to match its complete tuple. present_images
+     * checks the sequence again under the publication lock and
+     * drops the bit on chain or writer replacement. */
+    if (prior.seq && wait_for_fold(prior) > 0)
+        at_set(&d->tagged_ack, prior.seq);
     if (enabled) jt_pace(d, prime ? JT_PRIME_FPS : fps, 0);
     return enabled;
 }

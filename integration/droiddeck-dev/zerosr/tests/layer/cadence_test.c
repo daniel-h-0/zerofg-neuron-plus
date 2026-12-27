@@ -1036,6 +1036,39 @@ static void present_images_test(void) {
     set_device_slot(0, NULL);
 }
 
+static void deferred_tag_test(void) {
+    live_start("queue_next=2\nimage_tags=1");
+    chain_image = 1;
+    deferred_frame(&chain, 4000, -1);
+    const uint32_t epoch = wire.pad1 & JITTER_CHAIN_MASK;
+    assert(epoch && !(wire.pad1 & JITTER_PREVIOUS_ACK));
+    chain_image = 2;
+    deferred_frame(&chain, 4000, 400);
+    assert(wire.pad1 & JITTER_PREVIOUS_ACK);
+    assert((wire.pad1 & JITTER_CHAIN_MASK) == epoch);
+    assert(jitter_image_slot(wire.pad1, wire.head_frame_idx - 1) == 2);
+    assert(jitter_image_slot(wire.pad1, wire.head_frame_idx) == 3);
+    deferred_frame(&chain, 4000, -1);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    drop_read = 1;
+    deferred_frame(&chain, 4000, 400);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    drop_read = 0;
+    deferred_frame(&chain, 4000, 400);
+    assert(wire.pad1 & JITTER_PREVIOUS_ACK);
+    driver_result = VK_ERROR_OUT_OF_DATE_KHR;
+    deferred_frame(&chain, 4000, 400);
+    assert(!device.next_ack.seq);
+    driver_result = VK_SUCCESS;
+    deferred_frame(&chain, 4000, 400);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    jt_DestroySwapchainKHR((VkDevice)&handle, chain_sc, NULL);
+    deferred_frame(&chain, 4000, 400);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    chain_image = 1;
+    set_device_slot(0, NULL);
+}
+
 static void alternating_owner_test(void) {
     static struct dev a, b;
     chain_sc = (VkSwapchainKHR)(uintptr_t)41;
@@ -1178,6 +1211,7 @@ int main(void) {
     resize_test();
     alternating_owner_test();
     present_images_test();
+    deferred_tag_test();
     pressure_test();
     unchanged_test();
     state_test();

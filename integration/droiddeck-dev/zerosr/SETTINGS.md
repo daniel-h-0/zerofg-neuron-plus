@@ -69,6 +69,11 @@ at frame boundaries every 500 ms for live overrides.
 - `queue_feedback=1` enables Adaptive feedback only with `mode=spirv`, `pattern=rgss4`,
   `step_on=present`, `pace_fps=40`, `queue_us=25000` and no deferred receipt.
   The [Android profile](app/README.md#frame-pacing) has additional eligibility checks.
+- `image_tags=1` records the presented image index on an active single swapchain
+  with `step_on=present`. The native trial supports image indices 0 through 6.
+  A matching receipt for the previous publication is recorded even when the
+  wait is deferred. Timeouts and chain replacement give no such evidence.
+  Pair it with `commit_phase=1` below for a strict test.
 - `queue_next=2` (optional, SPIR-V without the paired NPU route, with a positive `pace_fps` and `queue_us`; Linux/Android).
   The app sets it for Grid Lite with generated frames at a 60 fps cap:
   the previous present's receipt is awaited and the cap applied on entry to the next present instead of after the current one.
@@ -137,6 +142,7 @@ DroidDeck Zero app. The app writes it anew when a game starts and whenever a set
 | `grid_strength` (1.0) | How much of the network's correction is applied |
 | `npu_sync=0\|1` (0) | With `grid=npu` and without Neuron+: 1 waits up to 12 ms for the correction, 0 uses it only if it is there. With Neuron+ the [NPU frame timing](app/README.md#npu-scheduling) decides |
 | `temporal=0\|1` (1) | 0 shows the spatial picture only |
+| `commit_phase=0\|1` (0) | Native trial. Require a matching visible producer and image tag before using a temporal phase. Keep `phase_lag=0`. A missing or ambiguous match withholds temporal history. |
 | `tsr=0\|1` (1) | 1 selects the accumulator. With continuous GPU or NPU corrections it uses the [learned history filter](temporal_bench/TRAINING.md). 0 selects the older four-phase resolve |
 | `sharp=0..1` (0.20) | Display sharpening. The [spatial profiles](app/README.md#upscaling-only) start at 0 on both processors. They still apply the full correction. With the accumulator, sharpening applies after history |
 | `sign=1\|-1` (1), `phase_lag=0..3` (0) | Corrections to the labels, for diagnosis |
