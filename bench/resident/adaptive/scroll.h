@@ -33,9 +33,17 @@ struct Scroll {
             int p=v*stride+u*step;
             return Coats::word(a+p)==Coats::word(b+p);
         };
+        // Check the two adjacent 4x4 footprints before touching the
+        // full-resolution endpoints. A fixed rectangle at least 16 rows
+        // tall has one of these entirely inside it, even at an edge.
+        auto stable=[&](int u,int v){
+            int x=row?u/4:v/4,y=row?v/4:u/4;
+            return j.s->g[0].row(y)[x]==j.s->g[1].row(y)[x];
+        };
         for(int v=16;v<height;v+=32){
             if(v<diff(cross,0) || v>=height-diff(cross,0))continue;
             for(int u=32;u+16<width;u+=64){
+                if(!stable(u,v) && !stable(u,v-4))continue;
                 if(!fixed(u,v) || !fixed(u-16,v) || !fixed(u+16,v))continue;
                 int l=u-16,r=u+17;
                 while(l>=16 && fixed(l-16,v))l-=16;
@@ -45,6 +53,15 @@ struct Scroll {
                 u=r-1;
                 if(r-l<=2*reach)continue;
                 if(l<reach || r>width-reach)continue;
+                // A later row through the same confirmed rectangle
+                // needs no second scan of both vertical boundaries.
+                bool seen=false;
+                for(int i=0;i<npanels;i++){
+                    const auto& p=panels[i];
+                    seen|=row?(l==p.left && r==p.right && v<p.bottom):
+                              (l==p.top && r==p.bottom && v<p.right);
+                }
+                if(seen)continue;
                 int n=low(4,reach),lo=0,hi=0;
                 for(int i=0;i<n;i++){
                     int p=v*stride+(l+i)*step,q=v*stride+(r-i-1)*step;
@@ -63,7 +80,6 @@ struct Scroll {
                 while(bot<height && span(bot))bot++;
                 if(bot-top<16)continue;
                 Panel block=row?Panel{l,top,r,bot}:Panel{top,l,bot,r};
-                bool seen=false;
                 for(int i=0;i<npanels;i++)
                     seen|=panels[i].left==block.left && panels[i].top==block.top;
                 if(!seen){
@@ -364,9 +380,21 @@ struct Scroll {
         return 0;
     }
     void draw(const Job& window,const Job* source,int count,int k)const{
-        using Tap=Project::Offset;
         int first=32*(k/(nx/group)),end=low(H,first+32);
         int x0=32*group*(k%(nx/group));
+        // Keep the unmasked loop on tiles outside a confirmed panel
+        // and all its possible donors, including custom phases.
+        for(int i=0;i<npanels;i++){
+            const auto& p=panels[i];
+            if(x0-diff(dx,0)<p.right && x0+32*group+diff(dx,0)>p.left &&
+               first-diff(dy,0)<p.bottom && end+diff(dy,0)>p.top)
+                return draw_range<true>(window,source,count,x0,first,end);
+        }
+        draw_range<false>(window,source,count,x0,first,end);
+    }
+    template<bool Masked>
+    void draw_range(const Job& window,const Job* source,int count,int x0,int first,int end)const{
+        using Tap=Project::Offset;
         // A witness can look farther than an interpolated tap. Fall back
         // to the mapped originals for all taps of an incomplete band.
         int reach=diff(dy,0);
@@ -385,7 +413,7 @@ struct Scroll {
             Tap back{x,-dx*16,-dy*16},ahead{x,dx*16,dy*16};
             for(int y=first-j.first_row;y<end-j.first_row;y++){
                 int loc=y*pitch+x*4;
-                uint32_t pin=npanels?pinned(x,y+j.first_row):0;
+                uint32_t pin=Masked?pinned(x,y+j.first_row):0;
                 bool anchored=hold_edge[(y+j.first_row)>=H/2];
 #ifdef __hexagon__
                 V a=load(j.a+loc),b=load(j.b+loc),z=sad(a,b),zero=Q6_V_vzero();
@@ -422,7 +450,7 @@ struct Scroll {
                     // An exposed strip can have one donor behind the
                     // panel. Use only the endpoint that still sees it.
                     uint32_t hiddenA=0,hiddenB=0;
-                    if(npanels){
+                    if constexpr(Masked){
                         hiddenA=pinned(left.x,y+j.first_row+left.y);
                         hiddenB=pinned(right.x,y+j.first_row+right.y);
                     }

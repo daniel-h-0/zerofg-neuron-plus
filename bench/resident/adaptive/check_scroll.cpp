@@ -162,7 +162,7 @@ static void decisions(){
 }
 // Identical interior at both endpoints. Only contradictory boundary
 // witnesses distinguish the fixed control from the translating patch.
-static void repeat_panel(int cell,int factor,bool fixed,bool vertical,int sign){
+static void repeat_panel(int cell,int factor,bool fixed,bool vertical,int sign,bool extra=false){
     const int step=sign*cell;
     const int dx=vertical?0:step,dy=vertical?step:0;
     auto draw=[&](Pixels32& image,int phase){
@@ -176,6 +176,12 @@ static void repeat_panel(int cell,int factor,bool fixed,bool vertical,int sign){
         if(fixed)sx=sy=0;
         for(int y=94;y<222;y++)for(int x=940;x<1148;x++)
             image[(y+sy)*W+x+sx]=((x/cell+y/cell)&1)?0xff0aee2cu:0xffa10bffu;
+        // A second, 16-pixel thin control. The one seed row in it
+        // has a partial 4x4 footprint, with a complete one just above.
+        if(extra)for(int v=289;v<305;v++)for(int u=310;u<523;u++){
+            int x=vertical?v:u,y=vertical?u:v;
+            image[(y+sy)*W+x+sx]=((x/cell+y/cell)&1)?0xff987654u:0xff789abcu;
+        }
     };
     Pixels32 a(size),b(size),out((factor-1)*size),truth(size);
     draw(a,0);draw(b,factor);
@@ -198,12 +204,27 @@ static void repeat_panel(int cell,int factor,bool fixed,bool vertical,int sign){
     Bands bands{w,local.data(),j,true};
     assert(!bands.execute([](Bands::Stage,auto fn,void* ctx,int n){return reverse_tasks(fn,ctx,n);}));
     assert(out==result);
+    if(extra){
+        assert(w.scroll.npanels==2 && factor==4);
+        // The tile dispatcher must include donors near each control
+        // even for a nonuniform phase set and reversed task order.
+        assert(j.schedule.set(0x05030206,3));
+        for(int k=0;k<draw_tasks;k++)w.render(k);
+        j.dest=plane(out);
+        for(int k=draw_tasks;k-->0;){
+            int y=32*(k/(nx/group)),x=32*group*(k%(nx/group));
+            w.scroll.draw_range<true>(j,nullptr,factor-1,x,y,low(y+32,H));
+        }
+        assert(out==result);
+    }
 }
 int main(){
     for(int cell:{3,4,5})for(int factor:{2,4})for(bool fixed:{false,true}){
         repeat_panel(cell,factor,fixed,false,-1);
         repeat_panel(cell,factor,fixed,true,1);
     }
+    repeat_panel(4,4,true,false,1,true);
+    repeat_panel(4,4,true,true,-1,true);
     translate(-8,0,2,false,true,70);
     translate(24,-16,4,false,true,70);
     decisions();
