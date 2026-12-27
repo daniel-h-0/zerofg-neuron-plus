@@ -15,6 +15,7 @@
  *
  * Keys: zerosr/SETTINGS.md in the workspace has them, with their defaults. What is not said there:
  *   commit_phase=0|1    (require a tagged, drawn source, see TEMPORAL.md)
+ *   pipeline_cache=0|1  (reuse compiled pipelines in a private build, default 0)
  *   same_source=0|1      (paired Early only, hold up to 6.2 ms for this source)
  *   async_source=0|1     (same_source only, let a timeline release the queued tail)
  *   early_fold=0|1       (paired only, let HTP start after the luma fold, default 0)
@@ -115,6 +116,7 @@ struct jsr_conf {
     int npu_sync;     /* 0=async zero-stall, 1=wait up to 12ms */
     int commit_phase; /* strict producer and drawn surface, native opt-in */
     int recenter;     /* optional current-picture placement during the first probe */
+    int pipeline_cache;
     int same_source;  /* Experimental, requires a queued paired HTP input */
     int async_source; /* Experimental, negotiates a Vulkan 1.2 host signal */
     int early_fold;   /* Optional earlier HTP fence for queued Neuron+ only */
@@ -416,6 +418,7 @@ static void jsr_poll_conf(void) {
         else if (!strcmp(k, "npu_sync")) c.npu_sync = atoi(v) != 0;
         else if (!strcmp(k, "commit_phase")) c.commit_phase = !strcmp(v, "1");
         else if (!strcmp(k, "recenter")) c.recenter = !strcmp(v, "1");
+        else if (!strcmp(k, "pipeline_cache")) c.pipeline_cache = !strcmp(v, "1");
         else if (!strcmp(k, "same_source")) c.same_source = !strcmp(v, "1");
         else if (!strcmp(k, "async_source")) c.async_source = !strcmp(v, "1");
         else if (!strcmp(k, "early_fold")) c.early_fold = !strcmp(v, "1");
@@ -722,9 +725,34 @@ static void jsr_hist_destroy(void) {
     g_probe_after_resize = 0;
 }
 
+#if defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)
+#include "jsr_pipeline_cache.h"
+static struct jsr_pipeline_store g_jsr_pipelines;
+#ifdef DD_ZERO_PRIVATE
+static char g_jsr_cache_root[] = ZERO_ROOT;
+#else
+static char g_jsr_cache_root[] = "cache";
+#endif
+static VkPipelineCache jsr_pipelines(void) {
+    if (!g_jsr_cfg.pipeline_cache || !g_vk.GetPhysicalDeviceProperties || !g_pd) return VK_NULL_HANDLE;
+    if (g_jsr_pipelines.tried) return g_jsr_pipelines.cache;
+    /* Strip the trailing slash so O_NOFOLLOW checks the directory itself. */
+    size_t n = strlen(g_jsr_cache_root);
+    if (n && g_jsr_cache_root[n-1] == '/') g_jsr_cache_root[n-1] = 0;
+    VkPhysicalDeviceProperties p;
+    g_vk.GetPhysicalDeviceProperties(g_pd, &p);
+    return jsr_pipeline_begin(&g_jsr_pipelines, g_jsr_cache_root, g_dev, g_vk.GetDeviceProcAddr, &p);
+}
+#else
+#define jsr_pipelines() VK_NULL_HANDLE
+#endif
+
 static void jsr_release_objects(void) {
     g_knot_extent.last = 0;
     if (!g_dev) return;
+#if defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)
+    jsr_pipeline_end(&g_jsr_pipelines, g_jsr_cache_root, g_dev, g_jsr_cfg.pipeline_cache);
+#endif
     jsr_dump_buffers_destroy();
     jsr_probe_destroy();
     jsr_hist_destroy();
@@ -798,7 +826,7 @@ static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_si
         .layout = pl
     };
     VkPipeline p = VK_NULL_HANDLE;
-    VkResult r = g_vk_create_compute_pipelines(g_dev, VK_NULL_HANDLE, 1, &ci, NULL, &p);
+    VkResult r = g_vk_create_compute_pipelines(g_dev, jsr_pipelines(), 1, &ci, NULL, &p);
     g_vk.DestroyShaderModule(g_dev, comp, NULL);
     if (r != VK_SUCCESS) { droiddeck_log("error", "effects: %s: vkCreateComputePipelines %d", name, (int)r); return VK_NULL_HANDLE; }
     return p;
@@ -836,7 +864,7 @@ static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag
                                        .pColorBlendState = &cb, .pDynamicState = &ds, .layout = pl,
                                        .renderPass = rp, .subpass = 0};
     VkPipeline p = VK_NULL_HANDLE;
-    VkResult r = g_vk.CreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, &p);
+    VkResult r = g_vk.CreateGraphicsPipelines(g_dev, jsr_pipelines(), 1, &pi, NULL, &p);
     g_vk.DestroyShaderModule(g_dev, frag, NULL);
     if (r != VK_SUCCESS) { droiddeck_log("error", "effects: %s: vkCreateGraphicsPipelines %d", name, (int)r); return VK_NULL_HANDLE; }
     return p;

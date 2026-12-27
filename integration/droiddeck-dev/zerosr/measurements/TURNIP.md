@@ -54,6 +54,40 @@ from the scheduled input of the displayed real source to readback.
 The two-period count is a diagnostic for the two-input queue. This
 offscreen test neither presents those pictures nor measures scanout.
 
+## Pipeline cache trial · 2026-12-27
+
+`pipeline_cache=1` opts in for this process. For a private Turnip replay
+create `cache/` with mode 0700 in the isolated working directory, then use
+the same directory for the second process. The app uses its private Zero
+directory. Both save `zerosr-pipelines-v1.bin` on clean compositor teardown.
+The Vulkan header, device, driver, ABI, size and payload fingerprint must
+match. An unreadable, truncated or incompatible file is a cache miss.
+Use only the compositor's own data. The fingerprint detects corruption
+and cannot authenticate a cache from another source.
+
+Measured on Adreno 740, DD-Turnip 1.9.0. The fixed-overlay forest walk
+ran at 60→120 with 1280×720 RGSS4 input, 1920×1080 output and Neuron+
+mode 70. Each process measured 120 pairs after 32 warm-up inputs.
+The times below are the slowest **warm-up** input to finish readback,
+excluding process and device opening.
+
+| SR route | Empty cache | Next two processes | Saved bytes |
+| --- | ---: | ---: | ---: |
+| GPU continuous | 1,394 ms | 235 and 293 ms | 363,317 |
+| NPU Early | 1,267 ms | 77 and 77 ms | 282,413 |
+
+The GPU route without caching took 1,395 ms. Replacing the file with four
+invalid bytes took 1,367 ms and replaced it after the run. These three
+cold starts produced identical retained pictures. Warm starts matched
+each other. The cold and warm groups differed because the long stall
+breaks the label sequence. The retained real pictures differed by 0.045
+RGB levels on average, up to 65 in one channel. A control inserted
+`if (i == 8) usleep(660000);` immediately before the replay loop's
+`const double now=tick();` so both groups crossed the same reset.
+Both the final source and the generated image then matched byte for byte
+on each route. All 13 runs generated 120/120 midpoints. Early corrected
+120/120 on each run. See the [binary and image hashes](evidence/turnip/pipeline-cache.json).
+
 ## Legacy fixtures
 
 **17–18 December 2026 UTC · 540p and 720p → 1080p · one midpoint per pair**
