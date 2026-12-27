@@ -160,7 +160,52 @@ static void decisions(){
     assert(!w.scroll.active && w.kind==Pair::Same);
 }
 }
+// Identical interior at both endpoints. Only contradictory boundary
+// witnesses distinguish the fixed control from the translating patch.
+static void repeat_panel(int cell,int factor,bool fixed,bool vertical,int sign){
+    const int step=sign*cell;
+    const int dx=vertical?0:step,dy=vertical?step:0;
+    auto draw=[&](Pixels32& image,int phase){
+        int sx=phase*dx,sy=phase*dy;
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+            unsigned u=unsigned(x-sx),v=unsigned(y-sy);
+            unsigned z=(u*0x5050d5u+v*0xa7c15u+0x165667b1u);
+            z=(z^(z>>13))*0x85ebca6bu;
+            image[y*W+x]=0xff000000u|(z&0xffffffu);
+        }
+        if(fixed)sx=sy=0;
+        for(int y=94;y<222;y++)for(int x=940;x<1148;x++)
+            image[(y+sy)*W+x+sx]=((x/cell+y/cell)&1)?0xff0aee2cu:0xffa10bffu;
+    };
+    Pixels32 a(size),b(size),out((factor-1)*size),truth(size);
+    draw(a,0);draw(b,factor);
+    auto s=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    auto pl=std::make_unique<Plans>();
+    Job j{s.get(),plane(a),plane(b),plane(out),0,70,2,false};
+    Work w{j,levels.get(),factor-1,false,pl.get()};
+    w.run();
+    assert(w.scroll.active && w.scroll.dx==dx*factor && w.scroll.dy==dy*factor);
+    for(int slot=1;slot<factor;slot++){
+        draw(truth,slot);
+        auto* p=reinterpret_cast<uint32_t*>(j.output(slot-1));
+        // Both the panel and the moving texture outside it.
+        for(int y=0;y<H;y++)for(int x=0;x<W;x++)assert(p[y*W+x]==truth[y*W+x]);
+    }
+    Pixels32 result(out.size());
+    j.dest=plane(result);
+    std::vector<uint8_t> local(Bands::storage,0x5b);
+    Bands bands{w,local.data(),j,true};
+    assert(!bands.execute([](Bands::Stage,auto fn,void* ctx,int n){return reverse_tasks(fn,ctx,n);}));
+    assert(out==result);
+}
 int main(){
+    for(int cell:{3,4,5})for(int factor:{2,4})for(bool fixed:{false,true}){
+        repeat_panel(cell,factor,fixed,false,-1);
+        repeat_panel(cell,factor,fixed,true,1);
+    }
+    translate(-8,0,2,false,true,70);
+    translate(24,-16,4,false,true,70);
     decisions();
     neighboring_shift();
     translate(-22,0,2,true,true);
