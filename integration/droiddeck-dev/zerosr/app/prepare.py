@@ -73,6 +73,13 @@ def verify_probe(release, metadata):
     """Require the same pinned engine and local compatibility patch in both binaries."""
     gpu = release / "gpu"
     probe = json.loads((gpu/"probe.json").read_text(encoding="utf-8-sig"))
+    if "gpuDispatch" in probe or "gpuDispatch" in metadata:
+        import runpy
+        if probe.get("gpuDispatch") != metadata.get("gpuDispatch"):
+            raise ValueError("probe and compositor dispatch choices disagree")
+        verify = runpy.run_path(str(HERE / "gpu/export_zerofg.py"))["verify_dispatch"]
+        verify(release / "native/zfg", metadata,
+               (release / "native/libdroiddeckwayland.so", gpu / "libzerogpucheck.so"))
     engine = dict(zerofg=FG_PIN["revision"], directRgba8=FG_PIN["directRgba8"],
                   denseFlow=FLOW_SHA, zeroFgPatch=FG_PIN["zeroFgPatch"])
     if (probe["schema"] != 1 or probe["compositorHasSyncFix"] is not True or

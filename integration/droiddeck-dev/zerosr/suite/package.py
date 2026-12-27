@@ -229,6 +229,9 @@ def assemble(root, dest):
     # Preserve both the documented exporter path and build_overlay's relative imports.
     gpu = TRIAL / "app/gpu"
     layer = runpy.run_path(str(gpu / "export_zerofg.py"))
+    dispatch = layer["dispatch_recipe"]()
+    if "gpuDispatch" in receipt and receipt["gpuDispatch"] != layer["DISPATCH_SHA256"]:
+        raise ValueError("unexpected GPU dispatch receipt")
     recipe = layer["layer_recipe"]()
     manifest = checked(file_data(gpu / "layer-repair.json"), layer["REPAIR_SHA256"], "layer-repair.json")
     overlay = "zerofg-layer-repair.patch"
@@ -236,6 +239,9 @@ def assemble(root, dest):
               "layer-repair.json": manifest, overlay: checked(file_data(gpu / overlay), recipe["patch"], overlay),
               "ndk_host.ps1": file_data(gpu / "ndk_host.ps1"), "zerofg.json": engine,
               FG_PATCH: checked(file_data(gpu / FG_PATCH), receipt["zeroFgPatch"], FG_PATCH)}
+    export["dispatch.json"] = checked(file_data(gpu / "dispatch.json"), layer["DISPATCH_SHA256"], "dispatch.json")
+    export["zerofg-dispatch.patch"] = checked(file_data(gpu / "zerofg-dispatch.patch"),
+                                              dispatch["patch"], "zerofg-dispatch.patch")
     for prefix in ("app/gpu/", "source/app/gpu/"):
         review.update({prefix + name: data for name, data in export.items()})
     for name in ("layer/build.ps1", *("tests/layer/harness/" + n for n in (
@@ -279,6 +285,7 @@ def assemble(root, dest):
     shared = {**{"measurements/" + name: data for name, data in reports.items()},
               "build.json": meta, "app/gpu/zerofg.json": engine,
               "app/gpu/layer-repair.json": manifest,
+              "app/gpu/dispatch.json": export["dispatch.json"],
               "profiles.json": (json.dumps(PROFILES, indent=2) + "\n").encode(),
               "turnip-build-match.json": (json.dumps(comparison, indent=2, sort_keys=True) + "\n").encode()}
     for name in ("suite/presentation.patch", *git(TRIAL, "ls-files", "-z", "--", "*.md").decode("utf-8").split("\0")):

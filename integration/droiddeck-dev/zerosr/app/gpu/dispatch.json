@@ -1,0 +1,21 @@
+{
+  "base": "9c8493e87d562faf80dcd1a282896e6b892583ef5e4d5e22d95c0128c8d552e5",
+  "before": "5a9bfdf55f3f0561e65081ef211ec20a201b9e23b49be84d76a6444819a4f97c",
+  "after": "18cb940e302d9248af8a830e1e69de11d4b02bd37da43a19369689c2cc0cda65",
+  "patch": "5a0d94665ecfb4b7885f9313c074472869bb0a10c12f468629674b5b93efc127",
+  "measured": "2652020494724cf0826166f3a47d9c972d6ff2803e48f723586db7624a31b5a4",
+  "files": {
+    "CMakeLists.txt": "fecc186a204bbfb41ddae9bdd2c20ad741378e2b7286dff2fef814a05e95cd33",
+    "src/df/dispatch/df_clean_t.comp": "689f545e4807619fe932f49d2a64fd355e949b58e2def8a0d2580a9df1ad6dc3",
+    "src/df/dispatch/df_clean_t.h": "a842f0d50bb7808e13d1835b976053f11aab759de10df019b726b3f66cfa37ad",
+    "src/df/dispatch/df_clean_t_rgba8.h": "8852ef59f0817b0221a88dce4607807b2637dad8dd5873dbea18e456b081a9b2",
+    "src/df/dispatch/df_context.cc": "7d19d60186ea4e4b69d8d704d875d2e77e56b83844ad39c92840a18cb99c2d14",
+    "src/df/dispatch/df_final.comp": "23d0b63d633b103852ae55433af7da7f8bbed4240e94d15ee62ca4155594f9bb",
+    "src/df/dispatch/df_final.h": "16404df8c2cbd23ac2da7e57643a5c313d74c55d5b4a1a14cef04986f43bb3b3",
+    "src/df/dispatch/df_final_phase.h": "0102ed3410fb50ea78e9d6664f4c0d8ddda1a257d8b92b4cc7bf8347a6d687a2",
+    "src/df/dispatch/df_final_phase_rgba8.h": "d2469749d8f10769fec840b1343f77f3e05cd0e7af2f3d4bcb7a4024ad3914f7",
+    "src/df/dispatch/df_final_rgba8.h": "5461a4499b3ab6504aa7ff8ad9dec1924cbf42658f047e2e1d82a7fc86dd00d7",
+    "src/df/dispatch/select.h": "ef255a2eb41d3419ee430df4e89c596b2eb00dd12a685f864ff1308bd1df6e12",
+    "src/zerofg.cc": "ca027568db398ddd73191536bbd912676f1aa5f4c34fd367bdd39437cec7943c"
+  }
+}

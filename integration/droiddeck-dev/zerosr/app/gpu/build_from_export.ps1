@@ -55,6 +55,12 @@ foreach ($name in $headers) {
     }
 }
 $fg = "$root/zfg"
+$dispatch = $spec.PSObject.Properties.Name -ccontains 'gpuDispatch'
+if ($dispatch) {
+    $python = (Get-Command python3 -CommandType Application).Source
+    & $python -X utf8 "$PSScriptRoot/export_zerofg.py" --verify-dispatch "$root/build.json" $fg --linked "$root/libdroiddeckwayland.so"
+    if ($LASTEXITCODE) { throw 'Unexpected compositor dispatch export' }
+}
 $file = 'src/df/df_context.cc'
 $rc7 = 'src/rc7/rc7_context.cc'
 $base = $pin.unpatched
@@ -69,6 +75,8 @@ foreach ($change in $pin.patchedFiles.PSObject.Properties) {
     }
 }
 foreach ($inputFile in $inputs) {
+    # The optional manifest verified the whole tree including these two overrides.
+    if ($dispatch -and $inputFile.Name -cin 'CMakeLists.txt','src/zerofg.cc') { continue }
     $change = $pin.patchedFiles.PSObject.Properties[$inputFile.Name]
     $expected = if ($isPatched -and $inputFile.Name -ceq 'CMakeLists.txt') { $pin.cmake }
                 elseif ($isPatched -and $inputFile.Name -ceq 'shaders/prebuilt/rc3/df_cut.h') { $pin.sceneCut }
@@ -124,7 +132,11 @@ if (!$isPatched) {
 }
 & "$PSScriptRoot/android.ps1" -DroidDeck "$root/dd" -ZeroFG $fg -OutputRoot $out -Sdk $Sdk -Ndk $spec.ndk
 $binary = "$out/libzerogpucheck.so"
-[ordered]@{
+if ($dispatch) {
+    & $python -X utf8 "$PSScriptRoot/export_zerofg.py" --verify-dispatch "$root/build.json" $fg --linked $binary
+    if ($LASTEXITCODE) { throw 'Probe lost a ZeroFG dispatch path' }
+}
+$probeReceipt = [ordered]@{
     schema = 1
     droiddeck = $spec.droiddeck
     zerofg = $spec.zerofg
@@ -139,5 +151,7 @@ $binary = "$out/libzerogpucheck.so"
     compositorHasSyncFix = $isPatched
     probe = Get-GpuProbeHash $binary
     bytes = (Get-Item -LiteralPath $binary).Length
-} | ConvertTo-Json | Set-Content -LiteralPath "$out/probe.json"
+}
+if ($dispatch) { $probeReceipt.gpuDispatch = $spec.gpuDispatch }
+$probeReceipt | ConvertTo-Json | Set-Content -LiteralPath "$out/probe.json"
 Get-FileHash -LiteralPath $binary

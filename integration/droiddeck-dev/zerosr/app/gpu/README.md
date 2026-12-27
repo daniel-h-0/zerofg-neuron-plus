@@ -7,6 +7,46 @@ An additional reference draw uses the same input with residual strength zero.
 The probe has no window, game title, capture files, settings changes or NPU
 service. The Android child clears its environment before opening Vulkan.
 
+## Optional ReallyZero Auto dispatch
+
+Set `ZERO_GPU_DISPATCH=1` for both the standalone and companion builds
+to include a second GPU implementation alongside the ordinary one.
+`build_overlay.ps1` also accepts `-GpuDispatch`. The default build stays
+unchanged. Build both products again without the option to remove it.
+The choice is independent of the Neuron+ foreground trial. The separate
+layer repair experiment remains a different export.
+
+In this build, ReallyZero Auto selects the measured shaders and fewer
+descriptor writes only on an Adreno 740 with driver ID / version
+`8 / 2150252597` or `18 / 109457507`. An unknown model, missing query,
+different version or explicit backend keeps the ordinary path.
+The RC7 engine is unchanged. Android logs the chosen context as
+`ReallyZero dispatch=joined` or `ReallyZero dispatch=ordinary` under
+`ZeroFG` at creation. The driver IDs are Vulkan IDs and the version
+values are the raw driver integers. Compare exact values.
+
+The source export keeps the historical manifest and patch, then applies
+`zerofg-dispatch.patch`. The separate `dispatch.json` pins the complete
+result, including both sets of prebuilt shaders. The compositor and the
+probe include matching `gpuDispatch` fields in their build receipts.
+Their `denseFlow` field continues to identify the ordinary fallback.
+
+The offscreen study tested 53 pairs at each height and driver. All 2,520
+generated frames matched their ordinary controls. Median paired GPU savings
+at 720p and 1080p were 0.205 and 0.416 ms on the system driver, 0.159
+and 0.387 ms on Turnip. The comparison measures GPU work on the same
+inputs. Test actual game delivery and startup separately.
+
+For the offline check, use a fresh directory for the export. The shader
+check needs Vulkan headers, a C++20 compiler, glslangValidator and
+SPIRV-Tools. Omit the final APK argument to check only the sources.
+
+```bash
+python3 -B export_zerofg.py --gpu-dispatch "$ZEROFG" "$WORK/dual"
+python3 -B check_dispatch.py "$WORK/dual" --apk "$APK"
+```
+
+
 ## Direct output in ReallyZero
 
 The compositor and this check both enable upstream

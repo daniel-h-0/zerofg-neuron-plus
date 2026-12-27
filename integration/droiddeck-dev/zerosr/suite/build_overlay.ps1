@@ -10,6 +10,7 @@ param(
     [ValidateSet('c83d4bc','8283f43','0525a46','2943af0','cc7a51d','5e3228a')][string]$BaseRevision='c83d4bc',
     [int]$Jobs=6,
     [switch]$FromExport,
+    [switch]$GpuDispatch=($env:ZERO_GPU_DISPATCH -ceq '1'),
     [switch]$ZeroLab,
     [switch]$DroidDeckLab,
     [string]$Sdk=$env:ANDROID_HOME
@@ -72,7 +73,9 @@ function Export-NativeSources($Repo,$Pin,$Name,$Parts) {
 }
 Export-NativeSources $DroidDeck $ddPin 'dd' @($cpp,'tools/upscale','tools/vr/src','tools/gpuload/src','xr-core/src/main/cpp')
 # The compositor and Checks use the same pinned, offline export on every host.
-$fgJson=& $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" $ZeroFG "$root/zfg"
+$fgArgs=@($ZeroFG,"$root/zfg")
+if ($GpuDispatch) { $fgArgs=@('--gpu-dispatch')+$fgArgs }
+$fgJson=& $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" @fgArgs
 if ($LASTEXITCODE) { throw 'ZeroFG export failed' }
 $fgSpec=$fgJson | ConvertFrom-Json
 # 8283f43 shares the hooks of c83d4bc (compositor_patch in prepare.py).
@@ -146,7 +149,7 @@ if ($ZeroLab -or $DroidDeckLab) {
         $inputs[$file.Name]=(Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()
     }
 }
-[ordered]@{
+$nativeReceipt=[ordered]@{
     droiddeck=$ddPin
     zerofg=$fgSpec.zerofg
     directRgba8=$fgSpec.directRgba8
@@ -160,5 +163,11 @@ if ($ZeroLab -or $DroidDeckLab) {
     zeroLab=[bool]$ZeroLab
     droidDeckLab=[bool]$DroidDeckLab
     overlay=$inputs
-} | ConvertTo-Json -Depth 4 | Set-Content "$root/build.json"
+}
+if ($GpuDispatch) { $nativeReceipt.gpuDispatch=$fgSpec.gpuDispatch }
+$nativeReceipt | ConvertTo-Json -Depth 4 | Set-Content "$root/build.json"
+if ($GpuDispatch) {
+    & $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" --verify-dispatch "$root/build.json" "$root/zfg" --linked $lib
+    if ($LASTEXITCODE) { throw 'Native build lost a ZeroFG dispatch path' }
+}
 Get-FileHash $lib

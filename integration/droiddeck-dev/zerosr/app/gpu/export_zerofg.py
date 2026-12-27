@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import json
+import re
+import struct
 from pathlib import Path
 import subprocess
 import tarfile
@@ -10,6 +12,9 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 PATCH = HERE / "zerofg-1e4b887c-clean-sync.patch"
+DISPATCH_PIN = HERE / "dispatch.json"
+DISPATCH_PATCH = HERE / "zerofg-dispatch.patch"
+DISPATCH_SHA256 = "0992490b3fcbbc983256a29e3fbfb66049511918f1c919e1907393276e3c4aff"
 REPAIR_PIN = HERE / "layer-repair.json"
 REPAIR_PATCH = HERE / "zerofg-layer-repair.patch"
 REPAIR_SHA256 = "9d206bd1f612eaad78c9dded4a3ca0477d9c092ec71dfcf04e47cfb20421df4c"
@@ -44,7 +49,38 @@ def layer_recipe() -> dict:
     return recipe
 
 
-def verify_tree(root: Path, pin: dict, *, patched: bool, layer_repair: bool = False):
+def dispatch_recipe() -> dict:
+    """Pin the two-context export separately from the historical ordinary and layer trees."""
+    check(DISPATCH_PIN, DISPATCH_SHA256)
+    recipe = json.loads(DISPATCH_PIN.read_bytes())
+    check(HERE / "zerofg.json", recipe["base"])
+    check(DISPATCH_PATCH, recipe["patch"])
+    return recipe
+
+
+def verify_dispatch(root: Path, receipt: dict, linked=()):
+    """Verify the selected tree and require both copies of each changed stage after linking."""
+    if receipt.get("gpuDispatch") != DISPATCH_SHA256:
+        raise ValueError("Unexpected ZeroFG dispatch receipt")
+    pin = json.loads((HERE / "zerofg.json").read_bytes())
+    verify_tree(root, pin, patched=True, gpu_dispatch=True)
+    candidate = root / "src/df/dispatch"
+    modules = set()
+    for header in candidate.glob("df_*.h"):
+        for path in (header, root / "shaders/prebuilt/rc3" / header.name):
+            words = re.findall(rb"\b0x([0-9a-fA-F]{8})u\b", path.read_bytes())
+            if len(words) < 5 or int(words[0], 16) != 0x07230203:
+                raise ValueError(f"Missing SPIR-V module in {path}")
+            modules.add(struct.pack(f"<{len(words)}I", *(int(v, 16) for v in words)))
+    if len(modules) != 12:
+        raise ValueError("Expected six ordinary and six optimized modules")
+    for binary in linked:
+        data = binary.read_bytes()
+        if any(data.count(module) != 1 for module in modules):
+            raise ValueError(f"Missing or duplicated ZeroFG dispatch module in {binary}")
+
+
+def verify_tree(root: Path, pin: dict, *, patched: bool, layer_repair: bool = False, gpu_dispatch: bool = False):
     """Check both shader sets and the exact sources at either side of the patch."""
     expected = {**pin["inputs"], **pin["baseSources"], **pin["baseShaders"]}
     expected[SOURCE] = pin["denseFlow" if patched else "unpatched"]
@@ -57,6 +93,11 @@ def verify_tree(root: Path, pin: dict, *, patched: bool, layer_repair: bool = Fa
         if not pin["patchedFiles"].keys() <= originals.keys() - {CUT, "CMakeLists.txt"}:
             raise ValueError("Unexpected ZeroFG patch input")
         expected.update(pin["patchedFiles"])
+    if gpu_dispatch:
+        recipe = dispatch_recipe()
+        if not patched or layer_repair or tree_digest(root) != recipe["after"]:
+            raise ValueError("Unexpected ZeroFG dispatch tree")
+        expected.update(recipe["files"])
     if layer_repair:
         recipe = layer_recipe()
         if not patched or tree_digest(root) != recipe["after"]:
@@ -66,8 +107,10 @@ def verify_tree(root: Path, pin: dict, *, patched: bool, layer_repair: bool = Fa
         check(root / name, digest)
 
 
-def export(repo: Path, target: Path, *, layer_repair: bool = False) -> dict:
+def export(repo: Path, target: Path, *, layer_repair: bool = False, gpu_dispatch: bool = False) -> dict:
     """Write a fresh source directory and return its native build receipt fields."""
+    if layer_repair and gpu_dispatch:
+        raise ValueError("Select a single ZeroFG overlay")
     if target.exists() or target.is_symlink():
         raise FileExistsError(f"Use a fresh ZeroFG directory: {target}")
     pin = json.loads((HERE / "zerofg.json").read_text(encoding="utf-8"))
@@ -98,6 +141,13 @@ def export(repo: Path, target: Path, *, layer_repair: bool = False) -> dict:
                  "--git-dir=.git", "--work-tree=.", "apply", "--no-index"]
         subprocess.run([*apply, PATCH], check=True)
         verify_tree(root, pin, patched=True)
+        if gpu_dispatch:
+            recipe = dispatch_recipe()
+            if tree_digest(root) != recipe["before"]:
+                raise ValueError("Unexpected ZeroFG base for dispatch")
+            subprocess.run([*apply, DISPATCH_PATCH], check=True)
+            receipt["gpuDispatch"] = DISPATCH_SHA256
+            verify_dispatch(root, receipt)
         if layer_repair:
             recipe = layer_recipe()
             if tree_digest(root) != recipe["before"]:
@@ -112,12 +162,25 @@ def export(repo: Path, target: Path, *, layer_repair: bool = False) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--layer-repair", action="store_true",
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--gpu-dispatch", action="store_true",
+                        help="build both ordinary and qualified ReallyZero Auto engines")
+    choice.add_argument("--verify-dispatch", action="store_true",
+                        help="verify an existing build receipt and exported source tree")
+    parser.add_argument("--linked", action="append", type=Path, default=[],
+                        help="require all twelve dispatch modules in this binary")
+    choice.add_argument("--layer-repair", action="store_true",
                         help="opt in to experimental two-motion visibility repair with extra GPU cost")
     parser.add_argument("repo", type=Path)
     parser.add_argument("target", type=Path)
     args = parser.parse_args()
     try:
-        print(json.dumps(export(args.repo, args.target, layer_repair=args.layer_repair)))
+        if args.verify_dispatch:
+            verify_dispatch(args.target, json.loads(args.repo.read_text(encoding="utf-8-sig")), args.linked)
+        elif args.linked:
+            parser.error("--linked requires --verify-dispatch")
+        else:
+            print(json.dumps(export(args.repo, args.target, layer_repair=args.layer_repair,
+                                    gpu_dispatch=args.gpu_dispatch)))
     except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
         parser.error(str(error))

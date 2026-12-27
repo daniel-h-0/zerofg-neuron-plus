@@ -115,6 +115,7 @@ def verify_phone_inputs(release, lab, apk):
             "wrong Android build kind")
     verify_pair(native, phone)
     verify_probe(release, phone)
+    require(phone.get("gpuDispatch") == lab.get("gpuDispatch"), "phone and Lab use different GPU dispatch")
     for k in ("droiddeck", "reference", "ndk", "runtime", "zerofg", "directRgba8", "denseFlow", "zeroFgPatch"):
         require(lab[k] == phone[k], "phone and Lab use different " + k)
     def sources(metadata, root):
