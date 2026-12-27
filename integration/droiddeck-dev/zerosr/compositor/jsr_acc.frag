@@ -81,6 +81,9 @@ mediump vec4 placed(mediump sampler2D p, vec2 x, vec2 inv, float width) {
 }
 #endif
 
+#ifdef JSR_POST
+#include "jsr_post.glsl"
+#endif
 void main() {
     vec2 kc = 1. / pc.size.xy, kh = 1. / pc.size.zw;
     ivec2 cell = ivec2(src * .5 + .25);
@@ -91,7 +94,32 @@ void main() {
 #endif
     // No samples: nothing here moves against the local contrast, so this is drawn over the scene
     // and not jittered. This frame is already right in place.
+#ifdef JSR_POST
+    // Reject movement of content fixed in screen space. An edge that
+    // repeats at the same projection can instead be stable world detail.
+    vec2 guard = round(texelFetch(u_moves, cell, 0).zw * 255.);
+    float calm = pc.cfg.w > .5 && guard.x >= 4. && distance(move, pc.jit.xy) < .05 ? 1. : 0.;
+    mediump float pin = 0.;
+    float world = 0.;
+    if (pc.cfg.w > .5 && distance(move, pc.jit.xy) < .05) {
+        vec2 query = (src + .5) * (.25 / vec2(textureSize(u_screen, 0)));
+        vec4 evidence = textureLod(u_screen, query, 0.);
+
+        vec4 ask = textureGather(u_screen, query, 0);
+        float peak = max(max(ask.x, ask.y), max(ask.z, ask.w));
+        float runner = max(max(min(ask.x, ask.y), min(ask.z, ask.w)), min(max(ask.x, ask.y), max(ask.z, ask.w)));
+        float centered = evidence.x;
+        float vote = max(centered, min(peak - 1., runner + 1.4));
+        pin = smoothstep(1.5, 3.7, vote);
+        world = 1. - smoothstep(-.1, 2.45, vote);
+        pin *= 1. - calm;
+
+        B.w *= 1. - pin;
+    }
+    vec2 s = src + (B.w > 0. ? (1. - pin) * move : vec2(0)), us = s * kc + .5 * kc, uh = uv + F * kh;
+#else
     vec2 s = src + (B.w > 0. ? move : vec2(0)), us = s * kc + .5 * kc, uh = uv + F * kh;
+#endif
 
     // With q = f(1 - f), a bilinear value plus q times its excess over the mean of its two
     // neighbours, for each axis, is Catmull-Rom. The colour of this frame bends as its green does.
@@ -248,15 +276,96 @@ void main() {
     // by adding colour at fixed YCoCg brightness.
     shown.x -= .60 * dot(amount, vec2(.1404, .4304));
 
+#ifdef JSR_POST
+    // Reproject the original colours, independent of the recursive
+    // estimate. The learned correction is bounded and display only.
+    if (pc.cfg.w > .5 && world > .001 && calm < .5 && f2 > 0.25) {
+        vec2 rsz = pc.size.xy / pc.size.zw;
+        vec2 v0 = F * rsz;
+        vec2 old = textureLod(u_lastflow, uv + F * kh, 0.).xy;
+        vec2 v1 = old * rsz;
+        float mismatch = length(v1 - v0);
+        float stable = 1. - smoothstep(.24, 1.75, mismatch);
+        vec2 p0 = src + move;
+        vec2 p1 = src + v0 + pc.er[0].xy;
+        vec2 p2 = src + v0 + v1 + pc.er[1].xy;
+        vec2 p3 = src + v0 + 2. * v1 + pc.er[2].xy;
+        vec3 q0 = textureLod(u_cur, (p0 + .5) * kc, 0.).rgb;
+        vec3 q1 = textureLod(prior1, (p1 + .5) * kc, 0.).rgb;
+        vec3 q2 = textureLod(prior2, (p2 + .5) * kc, 0.).rgb;
+        vec3 q3 = textureLod(prior3, (p3 + .5) * kc, 0.).rgb;
+        vec3 error = vec3(dot(abs(q1 - q0), ycc), dot(abs(q2 - q0), ycc), dot(abs(q3 - q0), ycc)) / (.019 + range);
+        vec3 match = 1. - smoothstep(vec3(.10), vec3(0.65), error);
+        match *= vec3(1.0, 0.9, 0.7);
+        vec3 go = vec3(1., stable, stable);
+        match *= go * (.55 + .45 * support);
+        float total = dot(match, vec3(1.));
+        vec3 mid = (q0 + q1 * match.x + q2 * match.y + q3 * match.z) / (1. + total);
+        float yy = dot(mid, ycc);
+        vec3 proposal = vec3(yy, .5 * (mid.r - mid.b), mid.g - yy);
+        float cover = total / (1. + total);
+        float wmix = clamp(1.1 * cover, 0., 1.);
+
+        float jump = max(max(dot(abs(left - c), ycc), dot(abs(right - c), ycc)),
+                         max(dot(abs(up - c), ycc), dot(abs(down - c), ycc)));
+        float steep = smoothstep(.014, .065, jump);
+        float fade = steep * 0.69;
+        vec3 spatialOnly = vec3(dot(q0, ycc), .5 * (q0.r - q0.b), q0.g - dot(q0, ycc));
+        vec3 supportOnly = vec3(d, tint);
+        vec3 change = mix(shown, proposal, wmix * 0.58);
+        vec3 deflicker = mix(change, mix(spatialOnly, supportOnly, 0.7 * support), fade * (1. - wmix));
+        shown = mix(shown, deflicker,
+                    (1. - pin) * world * (1. - smoothstep(2.25, 16.0, f2)) *
+                        (.5 + .5 * (1. - smoothstep(.02, .10, abs(M - now.x)))));
+
+        vec2 grad = .5 * vec2(dot(right - left, ycc), dot(down - up, ycc));
+        float gg = abs(grad.x) + abs(grad.y);
+        float sz = max(.36 * range, .67 * gg + .6 * abs(lap)) + .025;
+        float r = 1. / sz;
+        float mc = (M - now.x) * r, ds = (d - now.x) * r, errML = (shown.x - now.x) * r;
+        float vv = dot(F, F);
+        float mt = (dot(q0, ycc) - now.x) * r;
+        vec3 past = vec3(dot(q1 - q0, ycc), dot(q2 - q0, ycc), dot(q3 - q0, ycc)) * r;
+        vec3 pdist = vec3(dot(abs(q1 - q0), ycc), dot(abs(q2 - q0), ycc), dot(abs(q3 - q0), ycc)) * r;
+        float cc = dot(textureLod(u_cur, uv, 0.).rgb, ycc);
+        float cl = (cc - now.x) * r;
+
+        float result = zsr_learn(
+            vec4(area, .025 * r, support, sign(B.w)), vec4(gg * r, abs(lap * r), abs(errML), abs(res * r)),
+            vec4(abs(mc), pdist.x, abs(cl), abs(mt)), vec4(vv / (vv + 4.), mismatch / (mismatch + .8), pdist.yz),
+            vec4(abs(ds), abs(dot(dx - dy, ycc) * r), abs(dot(grad, fs - .5) * r), abs(was * r)),
+            vec4(-errML, res * r, lap * r, ds), vec4(past, cl));
+        shown.x += clamp(result * world * sz * (1. - pin), -.155, .155);
+    }
+
+    if (pc.cfg.w > .5 && B.w > 0. && pin < .25 && distance(move, pc.jit.xy) < .05)
+        shown.x += world * (1. - pin) * post_wire(kc, s, B.z);
+#endif
     // For a settled surface the four original taps are sharper than
     // recursively sampling history. Keep the moving estimate warm in
     // parallel. A phase correction, a cut or an overlay cancels the blend.
     // This changes the displayed colour only, never the history.
     mediump float settled = smoothstep(1., 4., cnt) * (1. - smoothstep(.001, .015, f2)) * support;
+#ifdef JSR_POST
+    if (pin > .01) {
+        vec3 mid = textureLod(u_cur, uv, 0.).rgb;
+        float y = dot(mid, ycc);
+        vec3 unshifted = vec3(y, .5 * (mid.r - mid.b), mid.g - y);
+        unshifted.x += clamp(bend + .6 * res, -.065, .065);
+        shown = mix(shown, unshifted, smoothstep(.2, .95, pin));
+        settled *= 1. - pin;
+    }
+    float baseSettled = settled;
+    settled = max(settled, calm);
+#endif
     if (pc.cfg.w > .5 && settled > 0. && distance(move, pc.jit.xy) < .05) {
         float width = .10 + .79 * area;
         vec2 s1 = src + pc.er[0].xy, s2 = src + pc.er[1].xy, s3 = src + pc.er[2].xy;
+#ifdef JSR_POST
+        mediump vec4 p0 = placed(u_cur, src + move, kc, width);
+#else
         mediump vec4 p0 = placed(u_cur, s, kc, width);
+#endif
         mediump vec4 p1 = placed(prior1, s1, kc, width);
         mediump vec4 p2 = placed(prior2, s2, kc, width);
         mediump vec4 p3 = placed(prior3, s3, kc, width);
@@ -269,7 +378,12 @@ void main() {
         mediump vec3 q1 = textureLod(prior1, (s1 + .5) * kc, 0.).rgb;
         mediump vec3 q2 = textureLod(prior2, (s2 + .5) * kc, 0.).rgb;
         mediump vec3 q3 = textureLod(prior3, (s3 + .5) * kc, 0.).rgb;
+#ifdef JSR_POST
+        mediump vec3 q0 = textureLod(u_cur, (src + move + .5) * kc, 0.).rgb;
+        mediump vec4 linear = vec4(dot(q0, ycc), dot(q1, ycc), dot(q2, ycc), dot(q3, ycc));
+#else
         mediump vec4 linear = vec4(dot(c, ycc), dot(q1, ycc), dot(q2, ycc), dot(q3, ycc));
+#endif
         weights /= dot(weights, vec4(1.));
 
         // These features are symmetric in the four observations. They
@@ -294,9 +408,17 @@ void main() {
 
         // Zero gains give the equal-weight bilinear mean. Unit gains
         // recover the original position-weighted sharp reconstruction.
+#ifdef JSR_POST
+        mediump vec3 meanRGB = .25 * (q0 + q1 + q2 + q3);
+#else
         mediump vec3 meanRGB = .25 * (c + q1 + q2 + q3);
+#endif
         mediump vec3 meanSharp = .25 * (p0.rgb + p1.rgb + p2.rgb + p3.rgb);
+#ifdef JSR_POST
+        mediump vec3 nearRGB = q0 * weights.x + q1 * weights.y + q2 * weights.z + q3 * weights.w;
+#else
         mediump vec3 nearRGB = c * weights.x + q1 * weights.y + q2 * weights.z + q3 * weights.w;
+#endif
         mediump vec3 nearSharp = p0.rgb * weights.x + p1.rgb * weights.y + p2.rgb * weights.z + p3.rgb * weights.w;
         mediump vec3 meanShift = meanSharp - meanRGB;
         mediump vec3 actual = meanRGB + gains.x * meanShift + gains.y * (nearRGB - meanRGB)
@@ -308,9 +430,27 @@ void main() {
         // At larger ratios retain more of the learned estimate on fine
         // detail. Otherwise prefer the balanced cycle, still respecting
         // all the motion, history and disocclusion checks above.
+#ifdef JSR_POST
+        mediump float stationary = mix(.5, .9, smoothstep(.32, .62, area)) * baseSettled;
+        stationary = mix(stationary, baseSettled, 1. - reliable);
+
+        if (calm > .5) {
+            vec4 u = textureGather(u_cur, uv, 1), v = textureGather(prior1, uv, 1), w = textureGather(prior2, uv, 1),
+                 z = textureGather(prior3, uv, 1);
+            vec4 hi = max(max(u, v), max(w, z)), lo = min(min(u, v), min(w, z));
+            float band = hi4(hi) - low4(lo);
+            float drift = hi4(hi - lo);
+            float mark = smoothstep(.09, .28, drift / (band + .01));
+            float softY = dot(linear, vec4(.25));
+            fresh.x += 0.23 * (1. - smoothstep(.025, .08, band)) * mark * clamp(centre - softY, -.035, .035);
+            calm *= mark;
+        }
+        shown = mix(shown, fresh, max(stationary, calm));
+#else
         mediump float stationary = mix(.5, .9, smoothstep(.32, .62, area)) * settled;
         stationary = mix(stationary, settled, 1. - reliable);
         shown = mix(shown, fresh, stationary);
+#endif
     }
 #ifdef JSR_SHOW
     mediump float n = B.w * NMAX;

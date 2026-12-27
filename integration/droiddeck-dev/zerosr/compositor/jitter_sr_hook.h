@@ -16,6 +16,7 @@
  * Keys: zerosr/SETTINGS.md in the workspace has them, with their defaults. What is not said there:
  *   commit_phase=0|1    (require a tagged, drawn source, see TEMPORAL.md)
  *   pipeline_cache=0|1  (reuse compiled pipelines in a private build, default 0)
+ *   post_motion=0|1     (registered motion trial for continuous RGSS4, default 0)
  *   same_source=0|1      (paired Early only, hold up to 6.2 ms for this source)
  *   async_source=0|1     (same_source only, let a timeline release the queued tail)
  *   early_fold=0|1       (paired only, let HTP start after the luma fold, default 0)
@@ -116,6 +117,7 @@ struct jsr_conf {
     int npu_sync;     /* 0=async zero-stall, 1=wait up to 12ms */
     int commit_phase; /* strict producer and drawn surface, native opt-in */
     int recenter;     /* optional current-picture placement during the first probe */
+    int post_motion;  /* optional registered samples and screen detection on continuous RGSS4 */
     int pipeline_cache;
     int same_source;  /* Experimental, requires a queued paired HTP input */
     int async_source; /* Experimental, negotiates a Vulkan 1.2 host signal */
@@ -251,6 +253,7 @@ static float g_jsr_jx[JSR_HIST_N], g_jsr_jy[JSR_HIST_N];
 static uint64_t g_jsr_frames_run = 0;
 static uint64_t g_jsr_frames_locked = 0;
 static uint64_t g_jsr_frames_grid = 0;
+static uint64_t g_jsr_post_sources;
 
 /* Double-buffered 240x135 closed-loop jitter / TAA probe readback (zero extra GPU stalls).
  * The window, votes and lock gate live in jitter_verify.h. */
@@ -419,6 +422,7 @@ static void jsr_poll_conf(void) {
         else if (!strcmp(k, "npu_sync")) c.npu_sync = atoi(v) != 0;
         else if (!strcmp(k, "commit_phase")) c.commit_phase = !strcmp(v, "1");
         else if (!strcmp(k, "recenter")) c.recenter = !strcmp(v, "1");
+        else if (!strcmp(k, "post_motion")) c.post_motion = !strcmp(v, "1");
         else if (!strcmp(k, "pipeline_cache")) c.pipeline_cache = !strcmp(v, "1");
         else if (!strcmp(k, "same_source")) c.same_source = !strcmp(v, "1");
         else if (!strcmp(k, "async_source")) c.async_source = !strcmp(v, "1");
@@ -450,7 +454,7 @@ static void jsr_poll_conf(void) {
     g_jsr_conf_size = st.st_size;
     if (g_jsr_cfg.enable != c.enable || g_jsr_cfg.mode != c.mode || g_jsr_cfg.temporal != c.temporal ||
         g_jsr_cfg.grid_mode != c.grid_mode || g_jsr_cfg.npu_knots != c.npu_knots ||
-        g_jsr_cfg.phase_lag != c.phase_lag ||
+        g_jsr_cfg.phase_lag != c.phase_lag || g_jsr_cfg.post_motion != c.post_motion ||
         g_jsr_cfg.sign != c.sign || g_jsr_cfg.auto_skip_taa != c.auto_skip_taa ||
         g_jsr_cfg.taa_epoch != c.taa_epoch || g_jsr_cfg.verify != c.verify || g_jsr_cfg.auto_flip_y != c.auto_flip_y ||
         strcmp(g_jsr_cfg.shm_path, c.shm_path) || strcmp(g_jsr_cfg.autoskip_path, c.autoskip_path)) {
@@ -946,7 +950,7 @@ static int jsr_sets(VkDescriptorSetLayout layout, uint32_t n, VkDescriptorSet *o
 
 /* The accumulator's cursors (jsr_acc.h). warm means the tiles hold the
  * last frame's motion. depth counts distinct resolves up to one cycle. */
-struct jsr_acc_cursor { int head, bank, valid, warm, ready, voted, turn, depth; uint32_t tick; };
+struct jsr_acc_cursor { int head, bank, valid, warm, ready, voted, turn, depth, post_ready; uint32_t tick; };
 /* What each source slot was labelled, for the accumulator's own check of it. */
 static struct jsr_acc_label g_acc_label[JSR_HIST_N];
 
@@ -957,6 +961,7 @@ static struct jsr_checkpoint {
     struct jsr_history history;
     struct jsr_identity identity;
     uint64_t commit_display;
+    uint64_t post_sources;
     VkImage scene;
     int head, grid, probe, yflip;
     float jx, jy;
@@ -976,6 +981,7 @@ static void jsr_track_recording(VkCommandBuffer cmd) {
     const int next = (g_jsr_head + 1) % g_jsr_slots;
     g_jsr_previous = (struct jsr_checkpoint){
         .history=g_jsr_history, .identity=g_jsr_identity, .commit_display=g_commit_display, .scene=g_jsr_last_scene,
+        .post_sources=g_jsr_post_sources,
         .head=g_jsr_head, .grid=g_jsr_grid_cached, .probe=g_probe_wr, .yflip=g_verify.yflip,
         .jx=g_jsr_jx[next], .jy=g_jsr_jy[next], .label=g_acc_label[next],
         .color=g_jsr_hist[0].initialized, .residual=g_res_img.initialized, .packed=g_q8_img.initialized,
@@ -995,6 +1001,7 @@ static void jsr_discard_recording(void) {
     g_jsr_history = g_jsr_previous.history;
     g_jsr_identity = g_jsr_previous.identity;
     g_commit_display = g_jsr_previous.commit_display;
+    g_jsr_post_sources = g_jsr_previous.post_sources;
     g_commit_command = VK_NULL_HANDLE;
     g_jsr_last_scene = g_jsr_previous.scene;
     g_jsr_head = g_jsr_previous.head;
@@ -2246,7 +2253,10 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         jsr_img_ready(cmd, &g_res_img);
     }
 
-    const int use_acc = locked && want_acc && !resident && jsr_acc_ensure(scene_w, scene_h, cw, ch) && jsr_acc_draws_into(dst->view);
+    const int post = g_jsr_cfg.post_motion && (want_any || knots_route) && g_jsr_cfg.mode == 1 &&
+        g_jsr_cfg.verify == 1 && !g_jsr_cfg.phase_lag && g_jsr_cfg.sign == 1.0f &&
+        g_jsr_cfg.auto_flip_y && g_acc_label[i0].pattern == 1;
+    const int use_acc = locked && want_acc && !resident && jsr_acc_ensure(scene_w, scene_h, cw, ch, post) && jsr_acc_draws_into(dst->view);
     if (!use_acc) {
         jsr_acc_invalidate();
         if (g_jsr_history.count != JITTER_SHM_RING) locked = 0;
@@ -2424,11 +2434,11 @@ resolved:
         g_jsr_submit.eligible = 1;
     if (locked) g_jsr_frames_locked++;
     if (g_jsr_frames_run == 1 || (g_jsr_frames_run % 300) == 0) {
-        droiddeck_log("effects", "thor-jitter-sr: frames=%llu locked=%llu grid=%llu (%dx%d->%dx%d gside=%d) mode=%d fidx=%llu pid=%u j=(%.3f,%.3f)",
+        droiddeck_log("effects", "thor-jitter-sr: frames=%llu locked=%llu grid=%llu (%dx%d->%dx%d gside=%d) mode=%d fidx=%llu pid=%u j=(%.3f,%.3f) post_motion_sources=%llu",
                       (unsigned long long)g_jsr_frames_run, (unsigned long long)g_jsr_frames_locked,
                       (unsigned long long)g_jsr_frames_grid,
                       scene_w, scene_h, cw, ch, gside, g_jsr_cfg.mode,
-                      (unsigned long long)fidx, pid, (double)jx, (double)jy);
+                      (unsigned long long)fidx, pid, (double)jx, (double)jy, (unsigned long long)g_jsr_post_sources);
     }
 
     if (locked_out) *locked_out = locked;

@@ -3,6 +3,32 @@
 This page is the record of the bench and of what it decided. For how the accumulator works, with drawings, read
 [How ZeroSR adds up frames](../TEMPORAL.md) first.
 
+The optional `post_motion=1` trial reprojects the last three original
+colours. A small network estimates screen overlays at quarter width and
+height. A single compute group fits an eight-parameter displacement from
+the compositor's tiles. For a missing stroke the current shade must be
+quiet, the fit must be coherent across intervals and two older samples
+must support the stroke. The moving colour correction only affects the
+display. The sign, phase, cycle and screen checks still matter.
+The trial takes no engine velocity, depth or UI input.
+
+Run `python3 verify_post.py STOCK_CHAIN TEST_CHAIN SCENE` with a 720p
+RGSS4 input of at least 24 frames. The check compares 1080p bytes,
+resubmission and eleven unsupported settings. Build either executable
+with `build_chain.sh`. `ZERO_POST_MOTION=1` changes the test build's
+default. A command-line setting wins. In a requested replay,
+`post_motion_sources` counts distinct source draws that reached the
+extra resolve after a complete cycle. It cannot establish how many
+pixels changed, whether the source labels were correct or what scanned
+out. Explicitly compare a centered control, late labels, moving wires,
+text changes and a prefiltered image. Keep results for each input type.
+
+The Thor's Turnip run accepted the import. For the same worker the
+Qualcomm system driver returned `VK_ERROR_EXTENSION_NOT_PRESENT`
+when the replay required import. Use the copy control there and record
+the driver and transport with the timing. The zero-copy and copy timing
+series must stay separate.
+
 Game captures cannot say whether a resolve is right: there is no reference, and the in-line dump breaks the
 pacing the resolve depends on. This bench renders scenes whose correct output is known, feeds the compositor's
 real chain exactly what a game would, and scores the result by class of content.

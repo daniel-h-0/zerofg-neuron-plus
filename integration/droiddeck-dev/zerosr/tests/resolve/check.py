@@ -21,8 +21,12 @@ ACC_VARIANTS = {"jsr_acc_cell.frag": ("jsr_acc.frag", ("JSR_HTP_CELLS",)),
                 "jsr_acc_any.frag": ("jsr_acc.frag", ("JSR_ANY",)),
                 "jsr_acc_show_any.frag": ("jsr_acc.frag", ("JSR_SHOW", "JSR_ANY")),
                 "jsr_acc_vote.frag": ("jsr_acc_solve.frag", ("JSR_VOTE",))}
+POST_SHADERS = ("jsr_pin.frag", "jsr_decide.frag", "jsr_register.comp")
+POST_VARIANTS = {"jsr_post.frag": ("jsr_acc.frag", ("JSR_ANY", "JSR_POST")),
+                 "jsr_post_half.frag": ("jsr_acc_half.frag", ("JSR_POST",))}
 SPECIALIZATIONS = {
     **ACC_VARIANTS,
+    **POST_VARIANTS,
     "zsr_missed.frag": ("zsr_out.frag", ("ZSR_MISSED",)),
 }
 VARIANTS = {
@@ -71,6 +75,9 @@ def check(src, tools, out, update, replay="jitter_sr.frag"):
         shaders.append("jitter_rolling.frag")
     if (src / "jsr_acc.frag").is_file() or (src / "jsr_acc.h").exists():
         shaders.extend((*ACC_SHADERS, *ACC_VARIANTS))
+        if (src / "jsr_post.glsl").is_file() or (src / "jsr_post_frag.h").is_file() or (
+            (src / "jsr_acc.h").exists() and "JSR_HAS_POST_MOTION" in (src / "jsr_acc.h").read_text()):
+            shaders.extend((*POST_SHADERS, *POST_VARIANTS))
     if "ZSR_MISSED" in (src / "zsr_out.frag").read_text(encoding="utf-8"):
         shaders.append("zsr_missed.frag")
     elif (src / "zsr_missed_frag.h").exists():
@@ -125,6 +132,6 @@ if __name__ == "__main__":
     variants.add_argument("--spatial", action="store_const", dest="replay", const="jitter_spatial.frag",
                           help="replay the unlocked spatial variant")
     ap.set_defaults(replay="jitter_sr.frag")
-    ap.add_argument("--update", action="append", choices=(*SHADERS, "jitter_rolling.frag", *ACC_SHADERS), default=[],
+    ap.add_argument("--update", action="append", choices=(*SHADERS, "jitter_rolling.frag", *ACC_SHADERS, *POST_SHADERS), default=[],
                     help="regenerate headers from a named GLSL source")
     check(**vars(ap.parse_args()))

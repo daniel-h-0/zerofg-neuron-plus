@@ -1,0 +1,123 @@
+#version 450
+// Estimate perspective motion from post-process displacement tiles.
+// One group writes the transform for this interval and carries the last two.
+// Coefficients have output-pixel units. Coordinates are centred on the picture
+// and normalised by its height. No engine data or CPU motion estimate enters.
+layout(local_size_x = 64) in;
+layout(push_constant) uniform PC {
+    vec4 size;
+    vec4 flags;
+} pc;
+layout(set = 0, binding = 0) uniform sampler2D tile;
+layout(set = 0, binding = 1) uniform sampler2D fine;
+layout(set = 0, binding = 2) uniform sampler2D phase;
+layout(set = 0, binding = 3) uniform sampler2D prev;
+layout(rgba16f, set = 0, binding = 4) uniform writeonly image2D result;
+
+// For x,y in this frame, find u,v so the same point in the previous
+// frame is at (x+u,y+v) in output pixels. The two perspective coefficients
+// g,h are shared. Eliminate the affine terms before solving a 2x2 system.
+// u = A dot (1,x,y) + x*(gx+hy), v = B dot (1,x,y) + y*(gx+hy)
+shared vec4 sums[6][64];
+shared vec4 model[3];
+const vec4 scale = vec4(8., 2., .8, .5);
+// Rotation about the eye has a skew first-order term (roll). In the
+// quadratic terms perspective magnifies the shift only along that shift.
+// Translation can add parallax: check if a single pose is adequate.
+float pose(vec4 a, vec4 b) {
+    vec2 h = vec2(a.w, b.w), trans = vec2(a.x, b.x);
+    float t = length(trans), scale = length(h);
+    vec3 strain = vec3(a.y, b.z, a.z + b.y);
+    float para = dot(h, trans) / max(.01, dot(trans, trans));
+    float side = length(h - clamp(para, 0., 8.) * trans);
+    float linear = length(strain), radial = side;
+    return min(1. - smoothstep(.70, 1.25, linear / (1. + .05 * t)),
+               1. - smoothstep(1.25, 3.2, radial / (1. + .07 * t)));
+}
+void main() {
+    int lane = int(gl_LocalInvocationIndex);
+    ivec2 grid = textureSize(tile, 0);
+    // Stratify the observations across the field. Every lane visits the
+    // same number of positions. Border tiles can have fewer valid pixels.
+    bool usePair = pc.flags.x > .5 && length(texelFetch(phase, ivec2(0, 0), 0).xy) < .05 &&
+                   length(texelFetch(phase, ivec2(1, 0), 0).xy) < .05 && texelFetch(phase, ivec2(5, 0), 0).y < .5;
+    if (lane < 3) model[lane] = vec4(0.);
+    if (lane < 6) {
+        ivec2 from = ivec2(lane % 3, lane / 3);
+        imageStore(result, from + ivec2(0, 1), usePair ? texelFetch(prev, from, 0) : vec4(0.));
+    }
+    barrier();
+    if (!usePair) {
+        if (lane < 3) imageStore(result, ivec2(lane, 0), vec4(0.));
+        return;
+    }
+    for (int iteration = 0; iteration < 4; ++iteration) {
+        vec4 s0 = vec4(0.), s1 = vec4(0.), s2 = vec4(0.), s3 = vec4(0.), s4 = vec4(0.), s5 = vec4(0.);
+        vec4 a = model[0], b = model[1];
+        vec2 g = vec2(a.w, b.w);
+        for (int j = 0; j < 12; ++j) {
+            int k = 64 * j + lane;
+            ivec2 p = ivec2(k % 32, k / 32);
+            ivec2 t = min(grid - 1, (p * grid + ivec2((k * 13 + p.y * 7 + 11) % 32, (k * 11 + p.x * 2 + 7) % 24)) /
+                                        ivec2(32, 24));
+            vec2 m = texelFetch(tile, t, 0).xy;
+            vec2 score = texelFetch(fine, t, 0).zw;
+            vec2 xy = (vec2(t * 16 + 8) - .5 * pc.size.xy) / pc.size.y;
+            float x = xy.x, y = xy.y;
+            vec3 v = vec3(1., xy);
+            vec2 diff = vec2(dot(a.xyz, v), dot(b.xyz, v)) + xy * dot(xy, g) - m;
+            float d2 = dot(diff, diff);
+            float base = min(300., score.y / (score.x * score.x + .0004));
+            float useW = base * step(.8, dot(m, m));
+            float w = useW;
+            if (iteration != 0) w /= 1. + d2 / (scale[iteration] * scale[iteration]);
+            float xx = x * x, yy = y * y, xy0 = x * y, r2 = xx + yy;
+            s0 += w * vec4(1., x, y, xx);
+            s1 += w * vec4(xy0, yy, xx * x, xx * y);
+            s2 += w * vec4(x * yy, yy * y, xx * r2, xy0 * r2);
+            s3 += w * vec4(yy * r2, m.x, m.x * x, m.x * y);
+            s4 += w * vec4(m.y, m.y * x, m.y * y, x * dot(xy, m));
+            s5 += vec4(w * y * dot(xy, m), base, useW, d2 < 1. ? useW : 0.);
+        }
+        sums[0][lane] = s0;
+        sums[1][lane] = s1;
+        sums[2][lane] = s2;
+        sums[3][lane] = s3;
+        sums[4][lane] = s4;
+        sums[5][lane] = s5;
+        barrier();
+        for (int stride = 32; stride > 0; stride >>= 1) {
+            if (lane < stride)
+                for (int i = 0; i < 6; ++i)
+                    sums[i][lane] += sums[i][lane + stride];
+            barrier();
+        }
+        if (lane == 0) {
+            s0 = sums[0][0];
+            s1 = sums[1][0];
+            s2 = sums[2][0];
+            s3 = sums[3][0];
+            s4 = sums[4][0];
+            s5 = sums[5][0];
+            mat3 M = mat3(s0.xyz, vec3(s0.yw, s1.x), vec3(s0.z, s1.xy));
+            mat2x3 X = mat2x3(vec3(s0.w, s1.zw), vec3(s1.x, s1.w, s2.x));
+            mat2x3 Y = mat2x3(X[1], vec3(s1.y, s2.xy));
+            mat2 D = mat2(s2.zw, s2.w, s3.x);
+            float reg = max(.0001, s0.x * 1.e-6);
+            mat3 invM = inverse(M + mat3(reg));
+            vec3 u = invM * s3.yzw, v = invM * s4.xyz;
+            mat3x2 XT = transpose(X), YT = transpose(Y);
+            mat2 S = D + mat2(reg) - XT * invM * X - YT * invM * Y;
+            vec2 h = inverse(S) * (vec2(s4.w, s5.x) - XT * u - YT * v);
+            vec3 A = u - invM * X * h, B = v - invM * Y * h;
+            bool ok = s0.x > 3. && determinant(M) > 1.e-4 * s0.x * s0.x * s0.x &&
+                      determinant(S) > 1.e-7 * s0.x * s0.x && dot(h, h) < 250000. && dot(A, A) + dot(B, B) < 625000.;
+            model[0] = ok ? vec4(A, h.x) : vec4(0.);
+            model[1] = ok ? vec4(B, h.y) : vec4(0.);
+            model[2] =
+                ok ? vec4(s5.w / max(s5.z, .01), s5.z / max(s5.y, .01), pose(model[0], model[1]), 1.) : vec4(0.);
+        }
+        barrier();
+    }
+    if (lane < 3) imageStore(result, ivec2(lane, 0), model[lane]);
+}

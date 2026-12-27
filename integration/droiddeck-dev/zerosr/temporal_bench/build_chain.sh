@@ -25,6 +25,11 @@ wire="$new/../npu_sr/zsr_npu_proto.h"
 if [ -f "$wire" ]; then cp "$wire" "$work/src/"; fi
 options=
 if [ "${LIVE_REPLAY:-0}" = 1 ]; then options=-DDD_ZERO_REPLAY; fi
+case "${ZERO_POST_MOTION:-0}" in
+    0) ;;
+    1) options="$options -DZERO_POST_MOTION=1" ;;
+    *) echo 'ZERO_POST_MOTION must be 0 or 1' >&2; exit 2 ;;
+esac
 set -- "$here/chain_replay.c"
 if [ "${REPLAY_DRIVER:-0}" = 1 ]; then
     set -- "$@" -DDD_ZERO_DRIVER "$here/../app/gpu/driver.c" -I"$src/adrenotools/include"

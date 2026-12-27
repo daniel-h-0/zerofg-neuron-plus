@@ -40,7 +40,11 @@ layout(location = 1) flat in vec2 move;                          // the jitter: 
 layout(location = 2) flat in vec2 moved;                         // the last one's
 layout(location = 0) out vec2 flow;
 layout(location = 1) out mediump vec4 box;
+#ifdef JSR_POST
+layout(location = 2) out mediump vec4 moves;
+#else
 layout(location = 2) out mediump vec2 moves;
+#endif
 layout(location = 3) out mediump vec4 green;
 layout(location = 4) out mediump vec2 base;
 const float COUNT = 16.;  // samples the history may stand for: NMAX in jsr_acc.frag
@@ -363,12 +367,35 @@ void main() {
     flow = best;
     box = vec4(a.x, z.x, ext, still ? 0. : min(count + SAMPLE, COUNT) * (1. / COUNT));
     mediump float three = floor(again * (1. / 3.) + .01);
+#ifdef JSR_POST
+    moves.xy = (left.xy + 9. * left.zw + 81. * vec2(again - 3. * three, three)) * (1. / 255.);
+#else
     moves = (left.xy + 9. * left.zw + 81. * vec2(again - 3. * three, three)) * (1. / 255.);
+#endif
     // Only use the spare codes if the decoded ages will be exact.
     if (trend != 0. && min(left.x, left.z) > 7.5) {
         mediump float flag = trend > 0. ? trend + 1. : trend + 2.;
         moves.x = (243. + 3. * flag + (again - 3. * three)) * (1. / 255.);
     }
+#ifdef JSR_POST
+    // Compare the same projection four frames apart. Do not turn grain
+    // into a motion cue, or a stable weak line into an overlay.
+    moves.zw = vec2(0.);
+    if (learned && known && !alone && pc.st.z > .5 && state.y >= 0.23) {
+        vec4 delta = abs(green - textureGather(u_four, at, 1).wzxy);
+        vec3 c0 = abs(C[0] - textureLod(u_four, at - 1. / pc.size.xy, 0.).rgb);
+        vec3 c1 = abs(C[1] - textureLod(u_four, at + 1. / pc.size.xy, 0.).rgb);
+        vec3 diff = max(c0, c1);
+        float largest = max(max(delta.x, delta.y), max(delta.z, delta.w));
+        float colour = max(diff.r, max(diff.g, diff.b));
+        vec2 guard = round(texelFetch(u_moves, p, 0).zw * 255.);
+        vec4 step1 = abs(green - texelFetch(u_green, p, 0));
+        float varies = max(max(step1.x, step1.y), max(step1.z, step1.w));
+        float age = (largest < 0.00075 && colour < 0.0015) ? min(guard.x + 1., 15.) : 0.;
+        float activeAge = varies > 0.35 / 255. ? 4.0 : max(0., guard.y - 1.);
+        moves.zw = vec2(age, activeAge) / 255.;
+    }
+#endif
     vec2 u = gl_FragCoord.xy * h;
     base = vec2(alone || !known ? textureLod(u_l0, (gl_FragCoord.xy + j) * h, 0.).r : mid0, odd);
     if (known && !still && !alone) {

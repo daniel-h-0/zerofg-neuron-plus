@@ -268,6 +268,10 @@ int main(int argc, char **argv) {
     FILE *fi = fopen(argv[1], "rb"), *fl = fopen(argv[2], "r"), *fo = fopen(argv[3], "wb"), *fc = fopen(JSR_CONF_PATH, "w"); NEED(fi && fl && fo && fc);
     /* The sharpness all scores of this bench were taken at. The app's default is 0.20 since 2026-12-22. */
     fputs("enable=1\nmode=1\ntemporal=1\ngrid=lite\ngrid_strength=1.0\nsharp=0.40\nshm=ledger.bin\n", fc);
+#if ZERO_POST_MOTION
+    /* Trial default for comparison builds. The last explicit key wins. */
+    fputs("post_motion=1\n", fc);
+#endif
     for (int i = 4; i < argc; i++) {
         if (sscanf(argv[i], "size=%dx%d", &w, &h) == 2 || sscanf(argv[i], "out=%dx%d", &ow, &oh) == 2 || sscanf(argv[i], "pattern=%d", &pattern) == 1 ||
             sscanf(argv[i], "drop=%d", &drop) == 1 || sscanf(argv[i], "ms=%d", &ms) == 1 ||
@@ -307,6 +311,8 @@ int main(int argc, char **argv) {
         if (!strncmp(argv[i], "state=", 6)) { NEED(fstate = fopen(argv[i] + 6, "wb")); continue; }
         if (!strncmp(argv[i], "recenter=", 9))
             NEED(!strcmp(argv[i], "recenter=0") || !strcmp(argv[i], "recenter=1"));
+        if (!strncmp(argv[i], "post_motion=", 12))
+            NEED(!strcmp(argv[i], "post_motion=0") || !strcmp(argv[i], "post_motion=1"));
         fprintf(fc, "%s\n", argv[i]);
     }
     NEED(!replies || (answers && layout == KNOTS));
@@ -537,6 +543,12 @@ int main(int argc, char **argv) {
     NEED(sent && feof(fl) && !ferror(fl) && (live_last < 0 || sent == live_last + 1));
 #endif
     fprintf(stderr, "Grid dispatches or matched responses: %llu\n", (unsigned long long)g_jsr_frames_grid);
+#ifdef JSR_HAS_POST_MOTION
+    if (g_jsr_cfg.post_motion)
+        fprintf(stderr, "post_motion=1\npost_motion_sources=%llu\n", (unsigned long long)g_jsr_post_sources);
+#elif ZERO_POST_MOTION
+#error "The selected compositor has no post_motion support"
+#endif
     for (int p = 0; p < RP_MAX && pass_cnt[p]; p++) {
         qsort(pass_us[p], pass_cnt[p], sizeof(double), by_size); fprintf(stderr, "pass %2d: %6.0f us\n", p, pass_us[p][pass_cnt[p] / 2]);
     }
