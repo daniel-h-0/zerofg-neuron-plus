@@ -46,8 +46,12 @@ covered strips can skip the background tests. Small camera turns use
 a bounded inverse only within the tested ray range. Rim pixels and
 large rotations keep the full solver. The evidence checks exercise
 partial cover, moving rails, soft edges and both camera paths.
-The trial retains each target's
-existing dispatch mode. This remains experimental. A rare bad match
+For the silhouette, two overlapping vector loads stay within each row.
+Each strip finishes its own mask before neighboring rows are combined.
+Connected horizontal runs reuse the worker's label storage. Shared
+camera axes and exact integer midpoint votes reduce per-tile work.
+The trial retains each target's existing dispatch mode. This remains
+experimental. A rare bad match
 can persist, and complex 1080p fourfold sequences can exceed a 33 ms
 source interval on the worker. At 1080p even twofold generation on
 layered motion can exceed the 16.7 ms budget of a 60 fps source.
@@ -62,8 +66,8 @@ python3 -B "$dev/prepare_motion.py" --foreground-trial ../fg-motion "$SR"
 
 The standalone recipe reads committed sources at HEAD. The other two use
 the same pinned Android base as the standard builds. Each checks the
-original effective sources before applying the patch and checks all thirteen
-affected files against the corresponding trial hashes afterwards. Run
+original effective sources before applying the patch and checks every
+affected file against its entry in `EXPORT.json` afterwards. Run
 `check.sh` inside the selected engine tree (`zerofg/` in the shared motion
 bench). The staging step adds `adaptive/check_evidence` and
 `adaptive/check_stencil` to both heights.
