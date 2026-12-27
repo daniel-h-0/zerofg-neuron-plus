@@ -44,7 +44,11 @@ For a sustained run, replace the second count (240) with the number
 of measured source pairs. At most 18,000 output slots fit in the trace,
 or 150 seconds at nominal cadence, plus 32 warmup pairs. For 121 seconds
 use 7,260 at ×2, 4,840 at ×3 or 3,630 at ×4. Increase the shell timeout
-to 201 seconds and the host timeout past that. For example,
+to 201 seconds and the host timeout past that. Rebuild both launchers
+with the updated `private_child.hpp`. The old 50 second child alarm
+survives exec and kills both healthy workers with SIGALRM even when
+the shell timeout is longer. The paired launcher now adds the measured
+duration to that allowance. For example,
 
 ```sh
 timeout 201 ./turnip_replay 24 4840 npuj 1280x720 pair=1080x3 >out 2>log

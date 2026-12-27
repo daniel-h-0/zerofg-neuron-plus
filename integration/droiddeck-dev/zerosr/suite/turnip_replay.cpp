@@ -70,9 +70,10 @@ int main(int argc,char**argv){
         std::string root=cwd;
         Child sr,fg;
         const bool direct = !strncmp(argv[3],"sr",2);
+        const unsigned slots = runs*pair;
         if(!strncmp(argv[3],"npu",3) || !strncmp(argv[3],"srnpu",5))
-            htp=sr.start(root+"/npu_sr","zsr_npud",true);
-        if(!direct)hvx=fg.start(root+"/neuron_fg","owner"+std::to_string(output_height),false,output_height);
+            htp=sr.start(root+"/npu_sr","zsr_npud",true,output_height,slots);
+        if(!direct)hvx=fg.start(root+"/neuron_fg","owner"+std::to_string(output_height),false,output_height,slots);
         int rc=compositor_replay((root+"/driver/").c_str(),frames,runs,argv[3],width,height,sequence,output_height,pair);
         if(htp>=0)close(htp);
         if(hvx>=0)close(hvx);

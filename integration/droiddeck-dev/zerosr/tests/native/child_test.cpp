@@ -60,11 +60,16 @@ int worker(int argc, char **argv) {
                                small ? "/720;/vendor/dsp/cdsp;" : "/1080;/vendor/dsp/cdsp;");
     assert(strstr(dsp, suffix));
     char request = 0;
-    assert(recv(fd, &request, 1, 0) == 1 && (request == '?' || request == 'S' || request == 'F'));
+    assert(recv(fd, &request, 1, 0) == 1 && (request == '?' || request == '!' || request == 'S' || request == 'F'));
+    if (!app) {
+        const unsigned deadline = request == '!' ? 171 : 50;
+        const unsigned left = alarm(0);
+        assert(left <= deadline && left + 10 >= deadline);
+    } else assert(!alarm(0));
     assert(bool(getenv("ZERO_SR_REPORT")) == (request == 'S'));
     int death=-1;
     assert(!prctl(PR_GET_PDEATHSIG, &death));
-    assert(death==(request=='?' ? 0 : SIGKILL));
+    assert(death==((request=='?' || request=='!') ? 0 : SIGKILL));
     const pid_t id = getpid();
     assert(send(fd, &id, sizeof(id), MSG_NOSIGNAL) == sizeof(id));
     close(fd);
@@ -92,11 +97,16 @@ int main(int argc, char **argv) {
         Child child;
         int fd = child.start(dir, sr ? "zsr_npud" : "owner"+std::to_string(height), sr, sr ? 1080 : height);
         assert(query(fd) == child.pid && child.finish() && child.finish());
+        fd = child.start(dir, sr ? "zsr_npud" : "owner"+std::to_string(height),
+                         sr, sr ? 1080 : height, 4840*3);
+        assert(query(fd,'!') == child.pid && child.finish());
         fd = child.start(dir, "missing-worker", sr);
         close(fd);
         assert(!child.finish());
     }
     Child invalid;
+    try { invalid.start(dir, "owner720", false, 720, 18001); assert(false); }
+    catch (const std::runtime_error&) { assert(invalid.pid < 0); }
     try { invalid.start(dir, "owner720", false, 721); assert(false); }
     catch (const std::runtime_error&) { assert(invalid.pid < 0); }
     assert(!strcmp(getenv("LD_LIBRARY_PATH"), "original") && !strcmp(getenv("ADSP_LIBRARY_PATH"), "original"));
