@@ -39,8 +39,11 @@ trial checks the subpixel colours using the renderer's interpolation.
 It requires close agreement and a twofold reduction in loss to break
 the tie. A separate two-way check handles moving opaque slats in front of
 a moving scene and rejects repeated exterior rails. The scan runs in
-strips, keeps HUD masks authoritative
-and falls back when a dispatch fails. The trial retains each target's
+strips, keeps HUD masks authoritative and falls back when a dispatch
+fails. It reuses interpolation weights for shared shifts and stops
+evaluating a motion once its accumulated cost rules it out. The
+evidence checks exercise partial cover, moving rails and soft edges.
+The trial retains each target's
 existing dispatch mode. This remains experimental. A rare bad match
 can persist, and complex 1080p fourfold sequences can exceed a 33 ms
 source interval on the worker. At 1080p even twofold generation on

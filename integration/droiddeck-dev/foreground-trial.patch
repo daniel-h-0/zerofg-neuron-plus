@@ -6,12 +6,48 @@ index 10ae022c..54c57c83 100644
                          full.camera=b.w.camera;
 +                        full.sheets.stencil=b.w.sheets.stencil;
                          full.overlay=b.w.overlay;
+diff --git a/bench/resident/adaptive/bank.h b/bench/resident/adaptive/bank.h
+index 4426c952..6fedb0c7 100644
+--- a/bench/resident/adaptive/bank.h
++++ b/bench/resident/adaptive/bank.h
+@@ -235,2 +235,9 @@ struct Bank {
+             if(!(mag(dx)<u && mag(dy)<v && mag(dx)<(sw-1)-u && mag(dy)<(sh-1)-v))continue;
++            // Avoid sampling the two gradients and dividing by
++            // a robust weight for a fixed screen edge.
++            if constexpr(robust){
++                float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
++                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy,t.fixed) ||
++                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy,t.fixed))continue;
++            }
+             auto l=fetch(p,u-dx,v-dy),m=fetch(q,u+dx,v+dy);
+@@ -241,5 +248,2 @@ struct Bank {
+                 w=1/(1+scale*z*z+gradient*(1.f/1024));
+-                float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
+-                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy,t.fixed) ||
+-                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy,t.fixed))continue;
+             }else w=1/(1+scale*z*z);
+@@ -299,9 +303,9 @@ struct Bank {
+         if(settle<start)place();
++        // The edge map is independent of all camera proposals and
++        // sample spacings. Build it once, when the first fit starts.
++        if(edges){
++            int rc=edges->prepare(run);if(rc)return rc;
++            t.fixed=edges->dst;
++        }
+         for(int i=start;i<(j.mode>=63?last:k>4?36:25);i++){
+-            // Wait until the weak proposals have failed their early
+-            // checks. A later fit of this pair can reuse the same table.
+-            if(edges && (edges->ready || i>early)){
+-                int rc=edges->prepare(run);if(rc)return rc;
+-                t.fixed=edges->dst;
+-            }
+             t.iteration=i;
 diff --git a/bench/resident/adaptive/check_evidence.cpp b/bench/resident/adaptive/check_evidence.cpp
 new file mode 100644
-index 00000000..5c5ea97b
+index 00000000..bbbd16af
 --- /dev/null
 +++ b/bench/resident/adaptive/check_evidence.cpp
-@@ -0,0 +1,503 @@
+@@ -0,0 +1,822 @@
 +// Host and HVX probes for the independent displacement vote. Use only
 +// the upper rows and leave the full camera displacement inside them.
 +#include <cstdio>
@@ -291,6 +327,26 @@ index 00000000..5c5ea97b
 +    std::memset(a+at,0,12);
 +    std::memset(b+at,0,12);
 +    if(!project.color_conflict(j,x,y,3.f/32,0))return false;
++    // A softer edge can cast a small but strictly positive vote.
++    // Mix one-channel ramps with strong and weak gradients. A
++    // perfectly flat sample contributes to neither count.
++    auto blocked=[&](int clear,int total){
++        int n=0;
++        for(int row=0;row<8;row++)for(int col=0;col<8;col++){
++            if(!(row&1) && (col&1))continue;
++            int at=pitch*(y+4*row+2)+4*(x+4*col+2);
++            int slope=n<clear?8:n<total?3:0;
++            for(int d=-1;d<=1;d++){
++                int k=at+4*d;
++                a[k]=uint8_t(96+d*slope);
++                b[k]=uint8_t(a[k]-(n<clear?6:n<total?2:0));
++                a[k+1]=b[k+1]=a[k+2]=b[k+2]=0;
++            }
++            n++;
++        }
++        return project.color_conflict(j,x,y,3.f/32,0);
++    };
++    if(!blocked(15,48) || !blocked(16,31) || blocked(16,32) || blocked(24,24))return false;
 +    // tx=1 on the half-motion quarter grid means +8 real pixels.
 +    auto set=[&](int shift){
 +        for(int r=0;r<rows;r++)for(int c=0;c<W;c++){
@@ -478,6 +534,298 @@ index 00000000..5c5ea97b
 +    return true;
 +}
 +
++// Adjacent cells share neither coverage nor guard flags. Exercise
++// a full tile and the short final tile in a rebased window, with
++// different destinations for every requested phase.
++bool cell_masks(){
++    alignas(128) static uint8_t out[3][32*pitch];
++    std::memset(a,80,sizeof(a));
++    std::memset(b,84,sizeof(b));
++    Job window{&state,a,b,out[0],0,70,2,false};
++    window.later[0]=out[1];window.later[1]=out[2];
++    const uint8_t kinds[]={0,1,2,3,Foreground::recovered,
++        1|Foreground::guard,2|Foreground::guard|Foreground::strong,0};
++    for(int row:{0,ny-1})for(int count:{1,2,3})for(bool screen:{false,true}){
++        std::memset(static_cast<void*>(&f),0,sizeof(f));
++        std::memset(out,33,sizeof(out));
++        window.first_row=row*32;
++        int lines=low(32,H-window.first_row);
++        f.active=true;
++        f.tile_fg[row][0]=screen?Foreground::screened:1;
++        auto& coverage=screen?f.u.s.b:f.mask;
++        for(int r=0;r<lines/8;r++)for(int c=0;c<4;c++)
++            coverage[row*4+r][c]=kinds[(c+3*r+count)&7];
++        f.paint<Project::Offset>(window,nullptr,count,row*(nx/group));
++        for(int k=0;k<3;k++)for(int y=0;y<32;y++)for(int x=0;x<32;x++){
++            int code=(x/8+3*(y/8)+count)&7;
++            int want=k<count && y<lines && code>=1 && code<=3?
++                80+(4*(k+1)+(count+1)/2)/(count+1):33;
++            for(int i=0;i<4;i++)if(out[k][pitch*y+4*x+i]!=want)return false;
++        }
++    }
++    return true;
++}
++
++// On an apparent stationary rim or border, require paired camera motion,
++// a changing central ridge and both extra ridges in just one view.
++bool gratings(){
++    using Fit=Foreground::Sway;
++    using Overlay=fixed::Overlay;
++    static Overlay overlay{};
++    std::memset(static_cast<void*>(&f),0,sizeof(f));
++    std::memset(state.g,120,sizeof(state.g));
++    Fit s{&f,j};
++    s.overlay=&overlay;
++    s.confirmed[1]=true;
++    const int u=8,v=12,tx=u/4,ty=v/4;
++    const int x=u*8,y=v*8;
++    auto& word=overlay.part[y/32][x/(32*Overlay::width)].value[(x/16)%(2*Overlay::width)];
++    for(int axis:{0,1})for(int dir:{-1,1})for(int d:{-2,2})for(int polarity:{-1,1}){
++        auto trial=[&](int speed,int reverse,int change,int broken,int mask,bool held,int strength){
++            for(int row=y-16;row<y+24;row++){
++                std::memset(a+pitch*row+4*(x-16),48,160);
++                std::memset(b+pitch*row+4*(x-16),144,160);
++            }
++            for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++){
++                f.fwd_x[ty+dy][tx+dx]=axis?0:dir*speed;
++                f.fwd_y[ty+dy][tx+dx]=axis?dir*speed:0;
++                f.bwd_x[ty+dy][tx+dx]=axis?0:-dir*reverse;
++                f.bwd_y[ty+dy][tx+dx]=axis?-dir*reverse:0;
++            }
++            for(int row=0;row<8;row++){
++                int off=(y+row)*pitch+x*4;
++                int shift=16*dir*(axis?pitch:4);
++                std::memset(b+off+shift,48,32);
++                std::memset(a+off-shift,144,32);
++            }
++            for(int k=0;k<2;k++)for(int line=0;line<4;line++){
++                auto rail=[&](int shift,int delta){
++                    int col=2*u+(axis?line:shift),row=2*v+(axis?shift:line);
++                    state.g[k].y[row][edge+col]=uint8_t(120+polarity*delta);
++                };
++                rail(0,strength+(k?change:0));
++                if(broken==1 && line==2)rail(0,0);
++                bool visible=k==(dir>0);
++                rail(d,visible || (broken==2 && line==0)?24:0);
++                rail(2*d,visible && !(broken==3 && line==3)?24:0);
++            }
++            f.mask[v][u]=uint8_t(mask);
++            f.comp[v][u]=mask==1?0:1;
++            word=held?1u<<((y&28)+((x>>2)&3)):0;
++            Fit::tiles(&s,ty,0);
++            bool match=speed>=32 && reverse>=32 && change>=8 && !broken;
++            if(match!=s.grating(u,v))return false;
++            int cue=Foreground::stroke|(strength>=56?Foreground::strong:0);
++            if(match && !held && mask<=2 && strength>=56)cue=0;
++            if(f.tile_fg[ty][tx]!=Foreground::screened || f.u.s.b[v][u]!=(mask|cue))return false;
++            if(!cue){
++                for(int row=0;row<8;row++)std::memset(b+(y+row)*pitch+x*4,48,32);
++                Fit::tiles(&s,ty,0);
++                if(f.u.s.b[v][u]!=(mask|Foreground::stroke|Foreground::strong))return false;
++            }
++            return true;
++        };
++        if(!trial(32,32,8,0,2,false,56) || !trial(32,32,8,0,2,true,56))return false;
++        if(!trial(31,32,8,0,2,false,56) || !trial(32,31,8,0,2,false,56))return false;
++        if(!trial(32,-32,8,0,2,false,56) || !trial(32,32,8,0,2,false,32))return false;
++        for(int change:{0,7})if(!trial(32,32,change,0,2,false,56))return false;
++        for(int mask:{1,3})if(!trial(32,32,8,0,mask,false,56))return false;
++        for(int broken:{1,2,3})if(!trial(32,32,8,broken,2,false,56))return false;
++        for(auto& g:state.g)for(int i=-4;i<5;i++)
++            std::memset(&g.y[2*v+i][edge+2*u-4],120,9);
++    }
++    return true;
++}
++
++// The central source samples can end on the last scanline of a
++// mapped window. Both displaced neighborhoods fit one row above.
++bool edge_donors(){
++    constexpr int u=12,v=rows/8-1,x=8*u,y=8*v;
++    for(int i=0;i<=ny;i++)for(int k=0;k<=nx;k++){
++        f.fwd_x[i][k]=32;f.bwd_x[i][k]=-32;
++        f.fwd_y[i][k]=f.bwd_y[i][k]=-16;
++    }
++    auto verified=[&](int n){
++        std::memset(a,48,sizeof(a));std::memset(b,144,sizeof(b));
++        for(int i=0;i<n;i++){
++            int at=(y-8+2*(i/4)+1)*pitch+4*(x+2*(i%4)+1);
++            std::memset(a+at-64,144,3);
++            std::memset(b+at+64,48,3);
++        }
++        Foreground::Sway s{&f,j};
++        return s.moving_grating(u,v);
++    };
++    if(verified(8) || !verified(9))return false;
++    Foreground::Sway s{&f,j};
++    if(s.moving_grating(0,v) || s.moving_grating(ew-1,v) || s.moving_grating(u,0))return false;
++    Job window=j;window.first_row=32;
++    Foreground::Sway local{&f,window};
++    return !local.moving_grating(u,v);
++}
++
++// An object whose endpoints agree can lie more than 32 levels
++// from each competing midpoint donor. The two donors also have
++// to disagree with the object in opposite directions.
++bool crossed_donors(){
++    using Fit=Foreground::Sway;
++    std::memset(static_cast<void*>(&f),0,sizeof(f));
++    Fit s{&f,j};s.projected=true;
++    constexpr int u=12,v=10,x=2*u,y=2*v;
++    for(int i=0;i<2;i++)for(int k=0;k<2;k++){
++        f.fwd_x[v/4+i][u/4+k]=32;
++        f.bwd_x[v/4+i][u/4+k]=-32;
++    }
++    s.vx[1]=64;
++    auto trial=[&](int a0,int b0,int early,int late,int a1,int b1){
++        uint8_t* aa=state.g[0].y[y]+edge+x;uint8_t* bb=state.g[1].y[y]+edge+x;
++        for(int col=-6;col<=6;col++){
++            aa[col]=0;bb[col]=200;
++            state.g[0].y[y+1][edge+x+col]=0;
++            state.g[1].y[y+1][edge+x+col]=200;
++        }
++        aa[0]=a0;bb[0]=b0;aa[-2]=early;bb[2]=late;
++        aa[-1]=a1;bb[1]=b1;
++        for(int i=0;i<2;i++)for(int k=0;k<2;k++){
++            auto& a=state.g[0].y[y+i];auto& b=state.g[1].y[y+i];
++            b[edge+x+k+4]=a[edge+x+k];a[edge+x+k-4]=b[edge+x+k];
++        }
++        int cost=s.visibility(u,v,1);
++        return s.local_camera_wins(u,v,cost,1);
++    };
++    return !trial(100,100,68,132,100,100) && !trial(100,100,132,68,100,100) &&
++        trial(100,100,69,132,100,100) && trial(100,100,68,131,100,100) &&
++        trial(100,100,135,230,100,100) && trial(100,113,50,170,113,100) &&
++        trial(100,100,68,132,113,100) && trial(100,100,68,132,100,113);
++}
++
++// Compare the reduced 8-neighbor scan to a direct four-neighbor
++// reference. A checkerboard of isolated seeds also exercises label
++// exhaustion, where all subsequent components share the final label.
++bool neighbors(){
++    static Foreground ref{};
++    unsigned z=4132459;
++    auto byte=[&](){z=z*1664525u+1013904223u;return z>>24;};
++    for(unsigned density:{0u,1u,32u,128u,224u,256u,257u}){
++        std::memset(static_cast<void*>(&f),0,sizeof(f));
++        std::memset(static_cast<void*>(&ref),0,sizeof(ref));
++        uint16_t next=1;
++        for(int v=0;v<eh;v++)for(int u=0;u<ew;u++){
++            if(density==257?((u|v)&1):byte()>=density)continue;
++            uint16_t root=0;
++            auto use=[&](int y,int x){
++                if(y<0 || x<0 || x>=ew)return;
++                uint16_t label=ref.u.labels[y][x];
++                if(!label)return;
++                if(root)ref.uf_union(root,label);
++                root=ref.uf_find(label);
++            };
++            use(v-1,u-1);use(v-1,u);use(v-1,u+1);use(v,u-1);
++            uint16_t got=f.neighbor(v?f.u.labels[v-1]:nullptr,f.u.labels[v],u);
++            if(root!=got)return false;
++            if(!root){
++                if(next<Foreground::max_labels){
++                    root=next++;
++                    f.uf_parent[root]=ref.uf_parent[root]=root;
++                }else root=Foreground::max_labels-1;
++            }
++            f.u.labels[v][u]=ref.u.labels[v][u]=root;
++            f.uf_size[root]++;ref.uf_size[root]++;
++            if(byte()&1){f.uf_seeds[root]++;ref.uf_seeds[root]++;}
++        }
++        for(uint16_t i=1;i<next;i++)
++            if(f.uf_find(i)!=ref.uf_find(i) || f.uf_size[i]!=ref.uf_size[i] ||
++               f.uf_seeds[i]!=ref.uf_seeds[i])return false;
++    }
++    return true;
++}
++
++bool interior_samples(){
++    using S=Foreground::Sway;
++    auto& grid=state.g[0];
++    for(int y=0;y<qh;y++)for(int x=0;x<qw;x++)
++        grid.y[y][edge+x]=uint8_t((x+113)*(y+17)+y*19);
++    for(int x:{2,qw/2,qw-3})for(int y:{2,qh/2,qh-3})
++        for(int u=-8;u<=8;u++)for(int v=-8;v<=8;v++){
++            int ref=Foreground::samp_q(grid,16*x+2*u,16*y+2*v);
++            if(S::Shift(u,v).read(grid,x,y)!=ref)return false;
++        }
++    for(int x:{0,qw/2,qw-2})for(int y:{0,qh/2,qh-2})
++        for(int u=0;u<16;u++)for(int v=0;v<16;v++){
++            int i=16*x+u,j=16*y+v;
++            if(S::interior(grid,i,j)!=Foreground::samp_q(grid,i,j))return false;
++        }
++    return true;
++}
++
++// A slow reference scans to the first endpoint before checking
++// intermediate residuals. A noisy endpoint itself stays eligible.
++bool bridge_rays(){
++    static Eighth e{};
++    static uint8_t expected[eh][ew];
++    unsigned z=3569;
++    auto byte=[&](){z=z*1664525u+1013904223u;return z>>24;};
++    for(int trial=0;trial<8;trial++){
++        std::memset(expected,0,sizeof(expected));std::memset(f.comp,0,sizeof(f.comp));
++        for(int y=0;y<eh;y++)for(int x=0;x<ew;x++){
++            f.mask[y][x]=byte()<32;
++            f.u.s.b[y][x]=uint8_t((trial&1)?6:(byte()&135));
++            e.y[y][128+x]=uint8_t(byte()&63);
++        }
++        for(int i=0;i<64;i++)for(bool down:{true,false}){
++            int u=1+int(byte())%(ew-2),v=1+int(byte())%(eh-2);
++            f.mask[v][u]=1;f.mask[v+int(down)][u+int(!down)]=0;
++            if(down)Foreground::bridge<true>(f,f.comp,e,v,u);
++            else Foreground::bridge<false>(f,f.comp,e,v,u);
++            for(int sl=-3;sl<=3;sl++){
++                auto col=[&](int k){return u+(down?Foreground::drift(sl,k):k);};
++                auto row=[&](int k){return v+(down?k:Foreground::drift(sl,k));};
++                for(int d=2;d<=(down?16:8);d++){
++                    int x=col(d),y=row(d);
++                    if(x<=0 || x>=ew-1 || y<=0 || y>=eh-1)break;
++                    if(!f.mask[y][x])continue;
++                    bool valid=true;
++                    int ref=(e.row(v)[u]+e.row(y)[x]+1)>>1;
++                    for(int k=1;k<d;k++){
++                        if((f.u.s.b[row(k)][col(k)]&127)>6 || diff(e.row(row(k))[col(k)],ref)>26)
++                            valid=false;
++                    }
++                    if(valid)for(int k=1;k<d;k++)expected[row(k)][col(k)]=1;
++                    break;
++                }
++            }
++        }
++        if(std::memcmp(expected,f.comp,sizeof(expected)))return false;
++    }
++    return true;
++}
++
++// The first coarse pass uses the same screen edges as the final
++// dense fit. Compare all four normal equations before solving.
++bool early_stencil(){
++    static Eighth levels[2];
++    alignas(128) static uint8_t bits[ny*Bank::Stencil::line];
++    unsigned z=12345;
++    auto byte=[&](){z=z*1664525u+1013904223u;return uint8_t(z>>24);};
++    for(int y=0;y<qh;y++)for(int x=0;x<qw;x++){
++        auto p=byte();
++        state.g[0].y[y][x+edge]=p;
++        state.g[1].y[y][x+edge]=(x/16)%3?p:byte();
++    }
++    for(auto& e:levels)for(auto& r:e.y)for(auto& val:r)val=byte();
++    Bank::Stencil mask{state,bits};
++    for(int k=0;k<ny;k++)Bank::Stencil::build(&mask,k,0);
++    for(int iteration:{1,4,6,9}){
++        Bank motion{-12,16,1,1.75f};
++        Bank::Fit plain{j,motion,levels};plain.iteration=iteration;
++        Bank::Fit fast=plain;fast.fixed=bits;
++        auto fn=iteration<Bank::early?Bank::update<true,true>:Bank::update<false,true>;
++        for(int k=0;k<Bank::jobs;k++){
++            fn(&plain,k,0);fn(&fast,k,0);
++            if(std::memcmp(&plain.part[k],&fast.part[k],sizeof(Bank::Eq)))return false;
++        }
++    }
++    return true;
++}
 +int check(){
 +    for(auto& row:f.fwd_x)for(int& x:row)x=64;
 +    for(auto& row:f.bwd_x)for(int& x:row)x=-64;
@@ -500,7 +848,14 @@ index 00000000..5c5ea97b
 +    if(!fragment())return 15;
 +    if(!corners())return 16;
 +    if(!repeated_edges())return 17;
-+    std::printf("verified foreground translations, competing evidence, RGB edges, stationary strips, repeated rails, held colors, subpixel votes, local camera and corners, clipped and hidden bands at %d\n",H);
++    if(!cell_masks())return 18;
++    if(!neighbors())return 19;
++    if(!interior_samples())return 20;
++    if(!gratings())return 21;
++    if(!crossed_donors())return 23;
++    if(!edge_donors())return 24;
++    if(!bridge_rays() || !early_stencil())return 22;
++    std::printf("verified foreground translations, competing evidence, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, local camera and corners, clipped and hidden bands at %d\n",H);
 +    return 0;
 +}
 +}
@@ -1302,7 +1657,7 @@ index 00000000..8095fc0e
 +    return rc;
 +}
 diff --git a/bench/resident/adaptive/foreground.h b/bench/resident/adaptive/foreground.h
-index 2c765969..f1dc50c1 100644
+index 2c765969..56184159 100644
 --- a/bench/resident/adaptive/foreground.h
 +++ b/bench/resident/adaptive/foreground.h
 @@ -16,4 +16,8 @@ struct Foreground {
@@ -1361,7 +1716,24 @@ index 2c765969..f1dc50c1 100644
 +            }
 +        }
      }
-@@ -133,3 +159,19 @@ struct Foreground {
+@@ -120,2 +146,16 @@ struct Foreground {
+ 
++    // In the 8-connected scan, the upper neighbor already joins
++    // both upper diagonals and the left neighbor whenever present.
++    // Otherwise left and upper left also touch. Only upper right
++    // can introduce a second root, including at either boundary.
++    uint16_t neighbor(const uint16_t* up, const uint16_t* row, int x) {
++        if (up && up[x]) return uf_find(up[x]);
++        uint16_t l = x ? row[x-1] : 0;
++        if (!l && x && up) l = up[x-1];
++        uint16_t r = up && x+1 < ew ? up[x+1] : 0;
++        if (!l) return r ? uf_find(r) : 0;
++        if (r && r != l) uf_union(l, r);
++        return uf_find(l);
++    }
++
+     // Most cells are empty. Visit the set ones of a row in order, a
+@@ -133,3 +173,19 @@ struct Foreground {
      }
 +    // Keep every vector load in its row. Only lanes corresponding to
 +    // valid input coordinates are consumed. A clipped end can therefore
@@ -1381,19 +1753,28 @@ index 2c765969..f1dc50c1 100644
 +        return span.rotate ? Q6_V_vror_VR(value, span.rotate) : value;
 +    }
      static constexpr int wide=(ew+127)/128*128;
-@@ -174,4 +216,4 @@ struct Foreground {
+@@ -174,4 +230,4 @@ struct Foreground {
          auto blend=[&](int i){
 -            V a=load(reinterpret_cast<const uint8_t*>(corner[ty]+i));
 -            V b=load(reinterpret_cast<const uint8_t*>(corner[ty+1]+i));
 +            V a=slice<sizeof(*corner)>(reinterpret_cast<const uint8_t*>(corner[ty]),4*i);
 +            V b=slice<sizeof(*corner)>(reinterpret_cast<const uint8_t*>(corner[ty+1]),4*i);
              V z=add(Q6_Vw_vmpyi_VwRb(a,(4-fy)*0x01010101),Q6_Vw_vmpyi_VwRb(b,fy*0x01010101));
-@@ -379,3 +421,3 @@ struct Foreground {
+@@ -379,3 +435,3 @@ struct Foreground {
              for(int x=0;x<wide;x+=128){
 -                V b=load(f.u.s.b[v]+x),match=load(f.u.s.a[v]+x);
 +                V b=slice<ew>(f.u.s.b[v],x),match=slice<ew>(f.u.s.a[v],x);
                  V still=Q6_V_vand_VV(b,Q6_V_vsplat_R(0x7f7f7f7f));
-@@ -452,8 +494,8 @@ struct Foreground {
+@@ -442,4 +498,6 @@ struct Foreground {
+         for (int v = v0; v < v1; v++) {
+-            memcpy(f.comp[v], f.mask[v], ew);
+-            if (v == 0 || v == eh - 1) continue;
++            if (v == 0 || v == eh - 1) {
++                memcpy(f.comp[v], f.mask[v], ew);
++                continue;
++            }
+             const uint8_t* m0 = f.mask[v - 1];
+@@ -452,8 +510,8 @@ struct Foreground {
              for(int x=0;x<wide;x+=128){
 -                V b=load(f.u.s.b[v]+x),match=load(f.u.s.a[v]+x),here=load(m1+x);
 +                V b=slice<ew>(f.u.s.b[v],x),match=slice<ew>(f.u.s.a[v],x),here=slice<ew>(m1,x);
@@ -1405,11 +1786,35 @@ index 2c765969..f1dc50c1 100644
 -                    near=Q6_V_vor_VV(near,Q6_V_vor_VV(load(m+x),Q6_V_vor_VV(load(m+x-1),load(m+x+1))));
 +                    near=Q6_V_vor_VV(near,Q6_V_vor_VV(slice<ew>(m,x),Q6_V_vor_VV(slice<ew>(m,x-1),slice<ew>(m,x+1))));
                  auto q=Q6_Q_and_QQ(over(b,127),over(match,5));
-@@ -593,2 +635,3 @@ struct Foreground {
+@@ -466,2 +524,3 @@ struct Foreground {
+ #endif
++            memcpy(f.comp[v], f.mask[v], ew);
+             for (int u = 1; u < ew - 1; u++) {
+@@ -497,2 +556,6 @@ struct Foreground {
+         auto y_at=[&](int sl,int k){return Down?v+k:v+drift(sl,k);};
++        // All seven slopes share the first step. A noisy sample
++        // between the seed and any later endpoint invalidates that
++        // entire ray, including when the endpoint is still unseen.
++        if((f.u.s.b[y_at(0,1)][x_at(0,1)]&127)>6)return;
+         const int a0=ea.row(v)[u];
+@@ -501,3 +564,6 @@ struct Foreground {
+             if(x1<=0 || x1>=ew-1 || y1<=0 || y1>=eh-1)break;
+-            if(!f.mask[y1][x1])continue;
++            if(!f.mask[y1][x1]){
++                if((f.u.s.b[y1][x1]&127)>6)break;
++                continue;
++            }
+             const int ref=(a0+ea.row(y1)[x1]+1)>>1;
+@@ -506,3 +572,3 @@ struct Foreground {
+                 const int x=x_at(sl,k),y=y_at(sl,k);
+-                ok=(f.u.s.b[y][x]&127)<=6 && diff(ea.row(y)[x],ref)<=26;
++                ok=diff(ea.row(y)[x],ref)<=26;
+             }
+@@ -593,2 +659,3 @@ struct Foreground {
          const Job& source;
 +        bool projected = false;
          // High-gradient quarter-res sample coordinates per component (up to 64 pts each)
-@@ -601,2 +644,7 @@ struct Foreground {
+@@ -601,2 +668,7 @@ struct Foreground {
          bool confirmed[max_comps + 1]{};
 +        bool precise[max_comps + 1]{};
 +        int8_t brightness[max_comps + 1]{};
@@ -1417,7 +1822,7 @@ index 2c765969..f1dc50c1 100644
 +        int8_t retry_x = 0, retry_y = 0;
 +        const fixed::Overlay* overlay = nullptr;
          int16_t vx[max_comps + 1]{};
-@@ -639,2 +687,42 @@ struct Foreground {
+@@ -639,2 +711,60 @@ struct Foreground {
          }
 +        // A quiet strip can remain fixed in screen coordinates even
 +        // while most of the scene moves. Sample the strongest gradient
@@ -1459,15 +1864,43 @@ index 2c765969..f1dc50c1 100644
 +            }
 +            return selected;
 +        }
++        // collect() excludes the outer ring of eighth-size cells.
++        // Its samples lie at least two quarter-grid pixels from each
++        // edge. A half-pixel search step is one eighth on this grid
++        // and the maximum displacement is one full grid pixel.
++        struct Shift {
++            int dx, dy, a, b, c, d;
++            Shift(int x, int y) : dx(x >> 3), dy(y >> 3) {
++                int u = x & 7, v = y & 7;
++                a = (8-u)*(8-v); b = u*(8-v);
++                c = (8-u)*v;     d = u*v;
++            }
++            int read(const Grid& g, int x, int y) const {
++                auto p = g.y[y+dy] + edge + x + dx;
++                auto q = g.y[y+dy+1] + edge + x + dx;
++                return (a*p[0] + b*p[1] + c*q[0] + d*q[1] + 32) >> 6;
++            }
++        };
++
          static void fit(void* opaque, int index, int) {
-@@ -677,2 +765,6 @@ struct Foreground {
+@@ -654,6 +784,7 @@ struct Foreground {
+             auto eval = [&](int dx2, int dy2) {
+-                int qdx = dx2 * 2, qdy = dy2 * 2;
++                if ((!dx2 && !dy2) || (dx2 == best_dx2 && dy2 == best_dy2)) return;
++                Shift shift(dx2, dy2);
+                 int err = (diff(dx2, 0) + diff(dy2, 0)) * (npts >> 3);
+                 for (int k = 0; k < npts && err < best_err; k++)
+-                    err += diff(from[k], samp_q(gb, s.pt_u[c][k] * 16 + qdx, s.pt_v[c][k] * 16 + qdy));
++                    err += diff(from[k], shift.read(gb, s.pt_u[c][k], s.pt_v[c][k]));
+                 if (err < best_err) { best_err = err; best_dx2 = dx2; best_dy2 = dy2; }
+@@ -677,2 +808,6 @@ struct Foreground {
              s.verify(c, lim2);
 +            // The pool owns the HVX contexts. Only this job writes
 +            // the retry vector. The coordinator consumes it after all
 +            // components have finished their ordinary votes.
 +            if (c == s.retry_id) s.search_rigid(c);
          }
-@@ -736,2 +828,16 @@ struct Foreground {
+@@ -736,2 +871,16 @@ struct Foreground {
              if (4 * best >= 3 * start || 10 * best >= 9 * next) return;
 +            // Recover a secondary shift when the first axis is resolved.
 +            // A uniform/non-textured axis should remain at zero.
@@ -1484,7 +1917,7 @@ index 2c765969..f1dc50c1 100644
 +                if (4 * best >= 3 * second) { horizontal = x; vertical = y; }
 +            }
              auto a = vx[c], b = vy[c];
-@@ -741,2 +847,125 @@ struct Foreground {
+@@ -741,2 +890,125 @@ struct Foreground {
          }
 +        // The final bucket may contain many unrelated components.
 +        // Neither the regular retry nor the sparse one may select it.
@@ -1610,7 +2043,7 @@ index 2c765969..f1dc50c1 100644
 +            }
 +        }
          // A still match on the low-resolution grid is only a proposal.
-@@ -745,9 +974,20 @@ struct Foreground {
+@@ -745,9 +1017,20 @@ struct Foreground {
          // other frame. At a wide turn often only one camera ray lands.
 -        void verify(int c, int limit) {
 +        void verify(int c, int limit, bool strict = false, bool screened = false) {
@@ -1633,7 +2066,7 @@ index 2c765969..f1dc50c1 100644
 +                    continue;
 +                }
                  const int tx = x / 32, ty = y / 32;
-@@ -762,2 +1002,15 @@ struct Foreground {
+@@ -762,2 +1045,15 @@ struct Foreground {
                  matched += a <= 24 && b <= 24;
 +                if ((large || strict) && a <= 24 && b <= 24) {
 +                    // Demand a common RGB shift, including zero, before
@@ -1649,7 +2082,7 @@ index 2c765969..f1dc50c1 100644
 +                    }
 +                }
                  int early = error(false, (self->fwd_x[ty][tx] + 1) >> 1, (self->fwd_y[ty][tx] + 1) >> 1);
-@@ -775,5 +1028,10 @@ struct Foreground {
+@@ -775,5 +1071,10 @@ struct Foreground {
              if (2 * seen < n || 5 * better < 3 * seen || 2 * object >= camera) return;
 -            if (clipped && 4 * matched < 3 * n) return;
 -            confirmed[c] = 3 * matched >= 2 * n ||
@@ -1662,7 +2095,28 @@ index 2c765969..f1dc50c1 100644
 +                    this->brightness[c] = int8_t(i - 8);
 +                }
          }
-@@ -838,2 +1096,127 @@ struct Foreground {
+@@ -817,2 +1118,13 @@ struct Foreground {
+         }
++        // Each call below has checked room for a complete 2×2
++        // cell and its right and lower interpolation neighbors.
++        static int interior(const Grid& g, int x, int y) {
++            int u = x & 15, v = y & 15;
++            auto p = g.y[y>>4] + edge + (x>>4);
++            auto q = g.y[(y>>4)+1] + edge + (x>>4);
++            int l = p[0]*(16-u) + p[1]*u;
++            int r = q[0]*(16-u) + q[1]*u;
++            return (l*(16-v) + r*v + 128) >> 8;
++        }
++
+         // A weak fragment may include a real moving edge of the scene.
+@@ -832,4 +1144,4 @@ struct Foreground {
+                 int x = 2 * u + (i & 1), y = 2 * v + (i >> 1);
+-                camera += diff(a->row(y)[x], samp_q(*b, 16*x + ax, 16*y + ay));
+-                camera += diff(b->row(y)[x], samp_q(*a, 16*x + bx, 16*y + by));
++                camera += diff(a->row(y)[x], interior(*b, 16*x + ax, 16*y + ay));
++                camera += diff(b->row(y)[x], interior(*a, 16*x + bx, 16*y + by));
+                 if (2 * camera >= object) return false;
+@@ -838,2 +1150,236 @@ struct Foreground {
          }
 +        // A perspective turn changes displacement within a 32px tile.
 +        // For a moving but unverified fragment, compare against the
@@ -1693,14 +2147,30 @@ index 2c765969..f1dc50c1 100644
 +            for (int i = 0; i < 4; i++) {
 +                int x = 2 * u + (i & 1), y = 2 * v + (i >> 1);
 +                int l = a->row(y)[x], r = b->row(y)[x];
-+                int early = diff(l, samp_q(*b, 16*x + ax, 16*y + ay));
-+                int late = diff(r, samp_q(*a, 16*x + bx, 16*y + by));
++                int early = diff(l, interior(*b, 16*x + ax, 16*y + ay));
++                int late = diff(r, interior(*a, 16*x + bx, 16*y + by));
 +                camera += early + late;
 +                if (3 * camera >= 2 * object) return false;
-+                wins += early + 1 < diff(l, samp_q(*b, 16*x + dx, 16*y + dy));
-+                wins += late + 1 < diff(r, samp_q(*a, 16*x - dx, 16*y - dy));
++                wins += early + 1 < diff(l, interior(*b, 16*x + dx, 16*y + dy));
++                wins += late + 1 < diff(r, interior(*a, 16*x - dx, 16*y - dy));
 +            }
-+            return wins >= 4;
++            if (wins < 4) return false;
++            // Endpoint matches can straddle a reveal. Keep the normal
++            // pixel test when a quiet sample supports the object in
++            // both directions but the projected midpoint donors lie
++            // well on opposite sides of the observed colors.
++            int bits = self->u.s.a[v][u];
++            int both = bits & (bits >> 4);
++            for (int i = 0; i < 4; i++) if (both & (1 << i)) {
++                int x = 2 * u + (i & 1), y = 2 * v + (i >> 1);
++                int l = a->row(y)[x], r = b->row(y)[x];
++                if (diff(l, r) > 12) continue;
++                int early = samp_q(*a, 16*x + ((bx+1)>>1), 16*y + ((by+1)>>1));
++                int late = samp_q(*b, 16*x + ((ax+1)>>1), 16*y + ((ay+1)>>1));
++                if (low(early, late) + 32 <= low(l, r) &&
++                    high(early, late) >= high(l, r) + 32) return false;
++            }
++            return true;
 +        }
 +        // Test the sign of a repeated edge even when the 16x32 word
 +        // detector misses a small glyph. Require one stable endpoint
@@ -1767,6 +2237,99 @@ index 2c765969..f1dc50c1 100644
 +            }
 +            return false;
 +        }
++        // An apparently stationary rim or border can also be the last line of
++        // a moving grating. Require two more ridges on the same side
++        // in one view, both completely absent in the other, and camera
++        // motion across at least two periods in both directions.
++        // Keep the stroke when the central line itself stays fixed.
++        bool grating(int u, int v) const {
++            int tx = u / 4, ty = v / 4;
++            for (int axis = 0; axis < 2; axis++) {
++                int f = axis ? self->fwd_y[ty][tx] : self->fwd_x[ty][tx];
++                int r = axis ? self->bwd_y[ty][tx] : self->bwd_x[ty][tx];
++                if (!((f >= 32 && r <= -32) || (f <= -32 && r >= 32))) continue;
++                const int width = axis ? qh : qw, height = axis ? qw : qh;
++                auto at = [&](const Grid& g, int x, int y) {
++                    return axis ? g.row(x)[y] : g.row(y)[x];
++                };
++                for (int i = 0; i < 2; i++) {
++                    int x = 2 * (axis ? v : u) + i, y = 2 * (axis ? u : v);
++                    if (x < 1 || x >= width - 1) continue;
++                    int sign = at(*a, x, y) < at(*a, x-1, y) ? -1 : 1;
++                    auto ridge = [&](const Grid& g, int p, int q) {
++                        int mid = at(g, p, q);
++                        return sign * (mid - at(g, p-1, q)) >= 24 &&
++                               sign * (mid - at(g, p+1, q)) >= 24;
++                    };
++                    if (!ridge(*a, x, y) || !ridge(*b, x, y)) continue;
++                    for (int first = y-2; first <= y; first += 2) {
++                        if (first < 0 || first+4 > height) continue;
++                        auto both = [&](int q) {
++                            return diff(at(*a, x, q), at(*b, x, q)) >= 8 &&
++                                   ridge(*a, x, q) && ridge(*b, x, q);
++                        };
++                        if (!both(first) || !both(first+1) || !both(first+2) || !both(first+3)) continue;
++                        for (int d = -2; d <= 2; d += 4) {
++                            if (x+2*d < 1 || x+2*d >= width-1) continue;
++                            auto side = [&](const Grid& g) {
++                                int n = 0;
++                                for (int k = first; k < first+4; k++)
++                                    n += ridge(g, x+d, k) + ridge(g, x+2*d, k);
++                                return n;
++                            };
++                            int p = side(*a);
++                            if ((p == 0 || p == 8) && side(*b) == 8-p) return true;
++                        }
++                    }
++                }
++            }
++            return false;
++        }
++        // The repeated edge can still belong to a changing screen
++        // graphic. Demand a lower camera error at full resolution in
++        // both directions on a majority of independent RGB samples.
++        bool moving_grating(int u, int v) const {
++            if (source.first_row || !source.a || !source.b) return false;
++            int tx = u / 4, ty = v / 4, x = 2 * (u & 3) + 1, y = 2 * (v & 3) + 1;
++            auto shift = [&](const int m[ny+1][nx+1]) {
++                int top = (8-x) * m[ty][tx] + x * m[ty][tx+1];
++                int bottom = (8-x) * m[ty+1][tx] + x * m[ty+1][tx+1];
++                // Half pixels at corners to sixteenths at this cell.
++                return ((8-y) * top + y * bottom + 4) >> 3;
++            };
++            auto fits = [&](int dx, int dy) {
++                return unsigned(8*u + (dx >> 4)) < W-8 && unsigned(8*v + (dy >> 4)) < H-8;
++            };
++            int ax = shift(self->fwd_x), ay = shift(self->fwd_y);
++            int bx = shift(self->bwd_x), by = shift(self->bwd_y);
++            if (!fits(ax, ay) || !fits(bx, by)) return false;
++            int object = 0, camera = 0, wins = 0;
++            for (int i = 0; i < 16; i++) {
++                int at = 4 * (8*u + 2*(i&3) + 1) + pitch * (8*v + 2*(i>>2) + 1);
++                auto cost = [&](const uint8_t* ref, const uint8_t* src, int dx, int dy) {
++                    const auto* p = src + (at + 4 * (dx >> 4) + pitch * (dy >> 4));
++                    auto mix = [](int a, int b, int w) { return (a*(16-w) + b*w + 8) >> 4; };
++                    int loss = 0;
++                    for (int k = 0; k < 3; k++) {
++                        int l = mix(p[k], p[k+4], dx&15);
++                        int r = mix(p[k+pitch], p[k+pitch+4], dx&15);
++                        loss += diff(ref[at+k], mix(l, r, dy&15));
++                    }
++                    return low(loss, 128);
++                };
++                // The unshifted tap can be on the last scanline.
++                // It does not have a bilinear neighborhood there.
++                int still = 0;
++                for (int k = 0; k < 3; k++) still += diff(source.a[at+k], source.b[at+k]);
++                still = low(still, 128);
++                int early = cost(source.a, source.b, ax, ay);
++                int late = cost(source.b, source.a, bx, by);
++                object += 2 * still;
++                camera += early + late;
++                wins += high(early, late) + 4 < still;
++            }
++            return wins > 8 && 4 * camera < 3 * object;
++        }
 +        // An uneven silhouette can have holes. Inside the bounds of a
 +        // verified integer fit only, independently test any missing cell.
 +        // Stationary colors and detected overlays cannot count as support.
@@ -1790,7 +2353,7 @@ index 2c765969..f1dc50c1 100644
 +            return valid >= 3;
 +        }
          static void tiles(void* opaque, int ty, int) {
-@@ -857,4 +1240,14 @@ struct Foreground {
+@@ -857,4 +1403,14 @@ struct Foreground {
                  }
 -                if (any) {
 -                    f.tile_fg[ty][tx] = 1;
@@ -1807,7 +2370,7 @@ index 2c765969..f1dc50c1 100644
 +                if (any || filled) {
 +                    f.tile_fg[ty][tx] = filled ? screened : 1;
                      // For border-only tiles (mask==1, comp==0), look at 1-cell dilated neighbor for component sway
-@@ -867,7 +1260,19 @@ struct Foreground {
+@@ -867,7 +1423,19 @@ struct Foreground {
                      f.vy16[ty][tx] = s.vy[dom];
 +                    if (s.overlay && (f.paint_only || (dom && s.precise[dom]))) {
 +                        // The moving fit is new evidence. Withhold paint
@@ -1829,7 +2392,7 @@ index 2c765969..f1dc50c1 100644
 -                            if (screen) memcpy(f.u.s.b[v] + u0, f.mask[v] + u0, 4);
 +                            if (screen || stationary) memcpy(f.u.s.b[v] + u0, f.mask[v] + u0, 4);
                              for (int u = u0; u < u1; u++) {
-@@ -875,6 +1280,14 @@ struct Foreground {
+@@ -875,6 +1443,16 @@ struct Foreground {
                                  int c = f.comp[v][u];
 -                                if (!c && !screen) continue;
 -                                int cost = s.visibility(u, v, c ? c : dom);
@@ -1842,18 +2405,20 @@ index 2c765969..f1dc50c1 100644
 +                                if (veto) f.u.s.b[v][u] = 0;
 +                                else if (stationary) {
 +                                    uint8_t cue = s.ink(u, v);
-+                                    if (cue == stroke && f.mask[v][u] == 1 &&
-+                                        !s.overlay->region(u * 8, v * 8, true) && s.repeated_ridge(u, v))
++                                    if (((cue == stroke && f.mask[v][u] == 1 && s.repeated_ridge(u, v)) ||
++                                         (cue == (stroke | strong) && f.mask[v][u] <= 2 &&
++                                          s.grating(u, v) && s.moving_grating(u, v))) &&
++                                        !s.overlay->region(u * 8, v * 8, true))
 +                                        cue = 0;
 +                                    f.u.s.b[v][u] |= cue;
 +                                }
                              }
-@@ -884,3 +1297,3 @@ struct Foreground {
+@@ -884,3 +1462,3 @@ struct Foreground {
  
 -                if (f.paint_only) continue;
 +                if (f.paint_only && !f.reveals()) continue;
                  // Check if midpoint camera taps from this tile hit the foreground mask
-@@ -938,4 +1351,6 @@ struct Foreground {
+@@ -938,4 +1516,6 @@ struct Foreground {
      template<class ProjectType, class ViewType, class Run>
 -    static int prepare(Foreground& f, const Job& j, const Eighth* levels, const ViewType& view, Run run) {
 +    static int prepare(Foreground& f, const Job& j, const Eighth* levels, const ViewType& view,
@@ -1861,7 +2426,27 @@ index 2c765969..f1dc50c1 100644
          f.active = f.paint_only = f.rejected = false;
 +        f.reveal_x = f.reveal_y = 0;
          if (!levels || !view.valid || !view.guide) return 0;
-@@ -1070,3 +1485,7 @@ struct Foreground {
+@@ -984,18 +1564,3 @@ struct Foreground {
+                 if (!(mv & 1)) return;
+-                uint16_t best = 0;
+-                auto check_nb = [&](int ny2, int nx2) {
+-                    if (ny2 < 0 || nx2 < 0 || nx2 >= ew) return;
+-                    uint16_t l = f.u.labels[ny2][nx2];
+-                    if (!l) return;
+-                    l = f.uf_find(l);
+-                    if (!best) best = l;
+-                    else if (l != best) {
+-                        f.uf_union(best, l);
+-                        best = f.uf_find(best);
+-                    }
+-                };
+-                check_nb(v - 1, u - 1);
+-                check_nb(v - 1, u);
+-                check_nb(v - 1, u + 1);
+-                check_nb(v, u - 1);
++                uint16_t best = f.neighbor(v ? f.u.labels[v-1] : nullptr, lr, u);
+                 if (!best) {
+@@ -1070,3 +1635,7 @@ struct Foreground {
          Sway sway{&f, j};
 +        sway.overlay = graphic;
 +        sway.projected = projected;
@@ -1869,7 +2454,7 @@ index 2c765969..f1dc50c1 100644
 +        int selected = sway.largest(n_comps);
 +        if (selected && 3 * sway.area[selected] >= kept) sway.retry_id = selected;
          rc = run(Sway::fit, &sway, n_comps);
-@@ -1081,18 +1500,31 @@ struct Foreground {
+@@ -1081,18 +1650,31 @@ struct Foreground {
          }
 -        if (2 * anchored < kept && 3 * solid < kept) {
 -            // Only one component can cover two thirds of the proposal.
@@ -1913,7 +2498,7 @@ index 2c765969..f1dc50c1 100644
 -                if (f.mask[v][u] == 1) {
 +                if (!stationary && f.mask[v][u] == 1) {
                      for (int y = high(0, v - 1); y <= low(eh - 1, v + 1); y++)
-@@ -1105,6 +1537,6 @@ struct Foreground {
+@@ -1105,6 +1687,6 @@ struct Foreground {
          // Populate tile_fg, tile_halo, vx16, vy16 from eighth-res mask and per-component sway
 -        if (!f.paint_only) sway.bound_mask();
 +        if (!f.paint_only || f.reveals()) sway.bound_mask();
@@ -1922,7 +2507,7 @@ index 2c765969..f1dc50c1 100644
 -        if (!f.paint_only) f.spread_tiles();
 +        if (!f.paint_only) f.spread_tiles(graphic);
          f.active = true;
-@@ -1126,2 +1558,44 @@ struct Foreground {
+@@ -1126,2 +1708,44 @@ struct Foreground {
      }
 +    // At full resolution a repeated RGB edge must use the same
 +    // neighbor in both frames. The alpha byte is not edge evidence.
@@ -1967,25 +2552,45 @@ index 2c765969..f1dc50c1 100644
 +        return peak;
 +    }
  #endif
-@@ -1146,5 +1620,8 @@ struct Foreground {
-                     const uint8_t* mr = paint_map[y >> 3] + tx * 4;
+@@ -1136,2 +1760,22 @@ struct Foreground {
+             const auto& paint_map = tile_fg[row][tx] == screened ? u.s.b : mask;
++            // Each group of eight lines and every requested phase use
++            // the same four cells. Decode their coverage once per tile.
++            struct Cells {
++                uint32_t core, rim, border, extra, strong, stroke, guard;
++            } cells[4]{};
++            for (int v = y0; v < y1; v += 8) {
++                const uint8_t* mr = paint_map[v >> 3] + tx * 4;
++                auto& b = cells[(v - y0) >> 3];
++                for (int c = 0; c < 4; c++) {
++                    uint32_t lanes = 0xffu << (8*c);
++                    if (mr[c] & guard) b.guard |= lanes;
++                    if (mr[c] & stroke) b.stroke |= lanes;
++                    if (mr[c] & strong) b.strong |= lanes;
++                    uint8_t mv = mr[c] & 7;
++                    if (mv == 3) b.core |= lanes;
++                    else if (mv == 2) b.rim |= lanes;
++                    else if (mv == 1) b.border |= lanes;
++                    else if (mv == recovered) b.extra |= lanes;
++                }
++            }
+             for (int slot = 0; slot < Count; slot++) {
+@@ -1145,11 +1789,5 @@ struct Foreground {
+                 for (int y = y0; y < y1; y++) {
+-                    const uint8_t* mr = paint_map[y >> 3] + tx * 4;
 -                    uint32_t m_int = 0, m_rim = 0, m_bdr = 0;
-+                    uint32_t m_int = 0, m_rim = 0, m_bdr = 0, m_extra = 0, m_strong = 0, m_stroke = 0, m_guard = 0;
-                     for (int c = 0; c < 4; c++) {
+-                    for (int c = 0; c < 4; c++) {
 -                        uint8_t mv = mr[c];
-+                        if (mr[c] & guard) m_guard |= 0xffu << (8*c);
-+                        if (mr[c] & stroke) m_stroke |= 0xffu << (8*c);
-+                        if (mr[c] & strong) m_strong |= 0xffu << (8*c);
-+                        uint8_t mv = mr[c] & 7;
-                         if (mv == 3) m_int |= 0xffu << (8 * c);
-@@ -1152,4 +1629,5 @@ struct Foreground {
-                         else if (mv == 1) m_bdr |= 0xffu << (8 * c);
-+                        else if (mv == recovered) m_extra |= 0xffu << (8 * c);
-                     }
+-                        if (mv == 3) m_int |= 0xffu << (8 * c);
+-                        else if (mv == 2) m_rim |= 0xffu << (8 * c);
+-                        else if (mv == 1) m_bdr |= 0xffu << (8 * c);
+-                    }
 -                    if (!(m_int | m_rim | m_bdr)) continue;
++                    const auto& bits = cells[(y - y0) >> 3];
++                    const auto& [m_int, m_rim, m_bdr, m_extra, m_strong, m_stroke, m_guard] = bits;
 +                    if (!(m_int | m_rim | m_bdr | m_extra)) continue;
                      const int ry = y - j.first_row;
-@@ -1186,2 +1664,15 @@ struct Foreground {
+@@ -1186,2 +1824,15 @@ struct Foreground {
                      auto p_bdr = mask_pred(m_bdr);
 +                    if (m_extra || m_guard) {
 +                        int base = ry * pitch + x0 * 4;
@@ -2001,7 +2606,7 @@ index 2c765969..f1dc50c1 100644
 +                        }
 +                    }
                      auto full = Q6_Q_or_QQ(Q6_Q_and_QQ(p_int, core_take),
-@@ -1192,2 +1683,30 @@ struct Foreground {
+@@ -1192,7 +1843,47 @@ struct Foreground {
                      res = Q6_V_vmux_QVV(full, fg_col, res);
 +                    if (m_guard & m_strong) {
 +                        // A high-contrast screen edge can survive inside
@@ -2032,7 +2637,8 @@ index 2c765969..f1dc50c1 100644
 +                        res = Q6_V_vmux_QVV(use, value, res);
 +                    }
                      *reinterpret_cast<V*>(out) = res;
-@@ -1195,4 +1714,15 @@ struct Foreground {
+ #else
++                    const uint8_t* mr = paint_map[y >> 3] + tx * 4;
                      for (int i = 0; i < 32; i++) {
 -                        uint8_t mv = mr[i >> 3];
 -                        if (!mv) continue;
@@ -2050,11 +2656,11 @@ index 2c765969..f1dc50c1 100644
 +                            if (mv == recovered) mv = 1;
 +                        }
                          int fg_c[4], fg_sad = 0, fg_vs_bg = 0;
-@@ -1205,2 +1735,3 @@ struct Foreground {
+@@ -1205,2 +1896,3 @@ struct Foreground {
                          }
 +                        if (quiet <= fg_sad) continue;
                          bool take = false, soft = false;
-@@ -1215,2 +1746,12 @@ struct Foreground {
+@@ -1215,2 +1907,12 @@ struct Foreground {
                          }
 +                        if ((take || soft) && (m_guard & m_strong & (1u << i))) {
 +                            int base = ry * pitch + (x0 + i) * 4;
@@ -2067,7 +2673,7 @@ index 2c765969..f1dc50c1 100644
 +                            if (da > 0 && db > 0) continue;
 +                        }
                          if (take) {
-@@ -1220,2 +1761,15 @@ struct Foreground {
+@@ -1220,2 +1922,15 @@ struct Foreground {
                          }
 +                        if (check && (mv == 3 || fg_sad < 96)) {
 +                            int contrast = 0;
@@ -2109,7 +2715,7 @@ index d22a1f4d..fd775287 100644
 +                if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
                  if(overlay)overlay->paint(job,count,k);
 diff --git a/bench/resident/adaptive/project.h b/bench/resident/adaptive/project.h
-index c5858f9e..e4715ab2 100644
+index c5858f9e..cb8319cd 100644
 --- a/bench/resident/adaptive/project.h
 +++ b/bench/resident/adaptive/project.h
 @@ -363,2 +363,61 @@ struct Project {
@@ -2398,7 +3004,7 @@ index c5858f9e..e4715ab2 100644
 -        if(has_mask()){
 +        if(has_mask() && !clear_pair(y,end,narrow,a,b,c,d)){
              risk=visible_pair(y,end,narrow?8:16,a,b,window.mode>=65);
-@@ -1269,2 +1506,64 @@ struct Project {
+@@ -1269,2 +1506,66 @@ struct Project {
      }
 +    // A local estimate and the camera can round to exactly the
 +    // same pair of RGB addresses despite different subpixel motion.
@@ -2423,7 +3029,7 @@ index c5858f9e..e4715ab2 100644
 +    template<bool Fine=false>
 +    bool color_conflict(const Job& j,int x,int y,float tx,float ty)const{
 +        if(j.first_row || y+32>H)return false;
-+        int wins=0,local=0,camera=0;
++        int wins=0,support=0,local=0,camera=0;
 +        auto offset=[](float dx,float dy){return 4*nearest(4*dx)+pitch*nearest(4*dy);};
 +        const int object=offset(tx,ty);
 +        bool distinct=false;
@@ -2441,6 +3047,7 @@ index c5858f9e..e4715ab2 100644
 +            if constexpr(Fine){
 +                l=subpixel_cost(j,at,tx,ty);
 +                z=subpixel_cost(j,at,u,v);
++                support+=l<=near_limit && l<z;
 +                wins+=l<=near_limit && l+4<z;
 +            }else{
 +                auto error=[&](int delta){
@@ -2455,15 +3062,16 @@ index c5858f9e..e4715ab2 100644
 +            }
 +            local+=l;camera+=z;
 +        }
-+        // Interpolation itself can lower an error. Require at least
-+        // half of the samples to agree closely with the candidate
-+        // and a twofold reduction in total loss before trusting it.
-+        if constexpr(Fine)return wins<24 || 2*local>=camera;
++        // Interpolation can lower error even on an alias. Require a
++        // twofold reduction and half the samples to win clearly. On
++        // softer edges accept one third clear wins only when two thirds
++        // improve and agree closely. Flat ties never count as support.
++        if constexpr(Fine)return 2*local>=camera || (wins<24 && (wins<16 || support<32));
 +        if(!distinct)return color_conflict<true>(j,x,y,tx,ty);
 +        return wins<24 && local+48>=camera;
 +    }
      // A strongly supported object can move differently from the view.
-@@ -1349,4 +1648,9 @@ struct Project {
+@@ -1349,4 +1650,9 @@ struct Project {
          }
 +        if(!(n>=6 && wins*2>=n && local+n<factor*total))return false;
 +        // Preserve strong objects and large independent motion. Recheck
@@ -2474,7 +3082,7 @@ index c5858f9e..e4715ab2 100644
 -        return n>=6 && wins*2>=n && local+n<factor*total;
 +        return true;
      }
-@@ -1419,3 +1723,3 @@ struct Project {
+@@ -1419,3 +1725,3 @@ struct Project {
                      float t[2];
 -                    if(secondary(window,x,y,t[0],t[1])){
 +                    if(secondary(source?*source:window,x,y,t[0],t[1])){

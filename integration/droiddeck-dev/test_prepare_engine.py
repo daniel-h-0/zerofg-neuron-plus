@@ -28,7 +28,7 @@ class EngineTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "effective worker mismatch"):
                         prepare_engine.verify_effective(root, manifest, variant)
                     for name in ("check_evidence.cpp", "check_stencil.cpp", "bands.h",
-                                 "foreground.h", "project.h"):
+                                 "foreground.h", "project.h", "bank.h"):
                         fixture = root / "bench/resident/adaptive" / name
                         contents = fixture.read_bytes()
                         fixture.write_bytes(contents + b"\n")
