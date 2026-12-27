@@ -14,7 +14,7 @@ struct jsr_binding {
     unsigned hits;
 };
 struct jsr_identity {
-    uint64_t surface, serial, frame, stamp, committed, buffer;
+    uint64_t surface, serial, frame, stamp, committed, buffer, recorded;
     uint32_t game, chain, uncertain, owner, resumed;
     struct jsr_binding image[8];
 };
@@ -33,6 +33,15 @@ static inline int jsr_keep_anchor(const struct jsr_identity *id,
 }
 
 enum jsr_match { JSR_NO_MATCH, JSR_LATEST, JSR_TIMED, JSR_BUFFER, JSR_SAME };
+
+/* A first-use pipeline build may block the dispatch thread after it
+ * identified an input. Keep that interval distinct from an idle game.
+ * This is part of the provisional identity and rolls back with it. */
+static inline void jsr_record_bound(struct jsr_identity *id, uint64_t frame, uint64_t now) {
+    if (id->owner && id->serial && !id->uncertain && frame == id->frame &&
+        now >= id->committed && now - id->committed >= 100000000ull)
+        id->recorded = now;
+}
 
 static inline void jsr_learn(struct jsr_identity *id, unsigned index, uint64_t buffer) {
     for (unsigned i = 1; i < 8; ++i)
@@ -78,10 +87,14 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
          * no conflicting image evidence. The usual range, timestamp
          * and slot checks below must still establish the unique head. */
         unsigned index = jitter_image_slot(s->pad1, head);
+        const int recent_recording = id->recorded >= id->committed &&
+            id->recorded - id->committed >= 100000000ull &&
+            now >= id->recorded && now - id->recorded < 100000000ull;
         if (s->magic != JITTER_SHM_MAGIC || s->version != JITTER_SHM_VERSION ||
             !s->seq_begin || (s->seq_begin & 1u) || !(s->flags & JITTER_SHM_FLAG_ACTIVE) ||
             id->uncertain || !id->stamp || id->stamp > id->committed ||
-            now - id->stamp >= 500000000ull || !jitter_image_slot(s->pad1, id->frame) ||
+            (now - id->stamp >= 500000000ull && !recent_recording) ||
+            !jitter_image_slot(s->pad1, id->frame) ||
             a->serial <= id->serial || head <= id->frame ||
             a->serial - id->serial != head - id->frame ||
             (id->image[index].hits >= 2 && id->image[index].buffer != a->buffer))
@@ -176,6 +189,7 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
     id->serial = a->serial;
     id->buffer = a->buffer;
     id->committed = a->commit_ns;
+    id->recorded = 0;
     id->frame = pick;
     id->stamp = s->slots[pick % JITTER_SHM_RING].timestamp_ns;
     id->uncertain = match == JSR_NO_MATCH;

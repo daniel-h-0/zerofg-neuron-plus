@@ -78,7 +78,12 @@ the temporal history. See the [host validation](suite/host_chain.c).
 After a stall of at least 100 ms, the old buffer associations and picture
 history must start over. A fresh, unacknowledged head can still be identified
 if the proven producer and surface remain bound and the old timestamp is
-still in the same chain, less than half a second old. Every intervening
+still in the same chain. The limit is half a second from the publication.
+A first-use pipeline build can itself block recording longer than this.
+For a matched, submitted command that spent at least 100 ms on that path,
+the boundary can also be used for less than 100 ms from the end of
+recording. A discarded recording rolls back the boundary. The old frame
+cannot itself earn a late receipt or supply a temporal sample. Every intervening
 publication needs a valid image tag and a strictly increasing timestamp.
 Attachment and publication counts must advance by the same positive amount.
 Conflicting learned buffer evidence blocks recovery. A hole in an

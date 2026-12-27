@@ -284,6 +284,43 @@ static void resume_test() {
     // when the two clocks advanced identically through a long stall.
     a = publish(21,1075);
     refuse(id,a,s,a.commit_ns);
+    // The first switch into a new resolve can spend two seconds
+    // recording an already identified source. The next fresh commit
+    // can span several publications, all still visible in the ring.
+    auto late = id;
+    jsr_record_bound(&late,19,2595*ms);
+    jsr_record_bound(&late,20,600*ms);
+    assert(!late.recorded);
+    publish(21,2570);
+    publish(22,2580);
+    a = publish(23,2598);
+    refuse(late,a,s,a.commit_ns);
+    jsr_record_bound(&late,20,2595*ms);
+    assert(late.recorded==2595*ms);
+    auto bad = late;
+    bad.recorded = a.commit_ns+1;
+    refuse(bad,a,s,a.commit_ns);
+    bad = late;
+    bad.recorded = a.commit_ns-100*ms;
+    refuse(bad,a,s,a.commit_ns);
+    auto hole = s;
+    hole.slots[6].timestamp_ns = 0;
+    refuse(late,a,hole,a.commit_ns);
+    auto mismatch = a;
+    --mismatch.serial;
+    refuse(late,mismatch,s,a.commit_ns);
+    mismatch = a;
+    ++mismatch.buffer;
+    // After the earlier gap no consecutive acknowledged pair has
+    // relearned a binding. Supply a known one for the conflict test.
+    bad = late;
+    bad.image[1+23%3] = {a.buffer,2};
+    refuse(bad,mismatch,s,a.commit_ns);
+    assert(jsr_identify(&late,&a,&s,a.commit_ns,&pick)==JSR_LATEST && pick==23);
+    assert(!late.recorded && late.resumed);
+    assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&late)==JSR_RESTART && h.count==1);
+    a = publish(24,3300);
+    refuse(late,a,s,a.commit_ns);
 }
 
 static void cycle_test() {

@@ -1629,6 +1629,16 @@ static void test_mismatched_scene(void) {
     assert(g_jsr_history.count==1);
 }
 
+/* Model a slow first-use pipeline after identity selection. Delay the
+ * dispatch thread once. Driver work and queue submission stay real. */
+static PFN_vkCmdDraw normal_draw;
+static void VKAPI_CALL slow_record(VkCommandBuffer cmd, uint32_t vertices,
+                                   uint32_t instances, uint32_t first, uint32_t start) {
+    g_vk.CmdDraw = normal_draw;
+    test_time += 2000000000ull;
+    normal_draw(cmd,vertices,instances,first,start);
+}
+
 static void test_commit_phase(void) {
     const char *trial = "shm=" JSR_SHM_DEFAULT "\ntemporal=1\ncommit_phase=1";
     fg_mode = FGE_FG_NEURON;
@@ -1658,6 +1668,24 @@ static void test_commit_phase(void) {
     publish_tag(999,1);
     draw_tag(999,81,83,1,1);
     assert(g_jsr_history.count==2);
+    publish_tag(1000,1);
+    normal_draw = g_vk.CmdDraw;
+    g_vk.CmdDraw = slow_record;
+    draw_tag(1000,82,83,1,0);
+    assert(g_vk.CmdDraw==normal_draw && g_jsr_identity.recorded==test_time);
+    publish_tag(1001,0);
+    publish_tag(1002,0);
+    publish_tag(1003,0);
+    draw_tag(1003,85,83,1,1);
+    assert(g_jsr_identity.frame==1003 && !g_jsr_identity.recorded && g_jsr_history.count==1);
+    publish_tag(1004,1);
+    const struct jitter_attachment slow = {4,86,test_time,50+1004%3,1440,810};
+    jsr_attach_source(&slow,83,0);
+    g_vk.CmdDraw = slow_record;
+    record(single,1440,810,1920,1080,75,1,VK_NULL_HANDLE,0);
+    assert(g_jsr_identity.recorded && !receipt_written());
+    vkp_effects_input_begin(single,1);
+    assert(g_jsr_identity.frame==1003 && !g_jsr_identity.recorded && !receipt_written());
     requested = (struct jitter_shm_state){0};
     for (int i=0;i<10;++i) {
         publish_tag(1000+i,i!=0);
