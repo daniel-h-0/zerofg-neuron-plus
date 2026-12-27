@@ -152,7 +152,9 @@ Run these commands in `gpu/` with PowerShell 7. Set `$Out` to the staging
 root used by [build_overlay.ps1](../../suite/build_overlay.ps1), `$Sdk` to the
 Android SDK root and `$python` to your Python 3 executable. The existing
 `$Out/native` supplies the patched DroidDeck sources, ZeroFG export,
-NDK version and build receipt. Use a fresh `$Out/gpu`.
+NDK version and build receipt. The helper checks the required headers and
+every additional `.h` recorded by basename in the native overlay. Use a fresh
+`$Out/gpu`.
 
 ```powershell
 .\build_from_export.ps1 -NativeRoot "$Out/native" -OutputRoot "$Out/gpu" -Sdk $Sdk
@@ -160,14 +162,18 @@ NDK version and build receipt. Use a fresh `$Out/gpu`.
 
 Use Linux or Windows x86-64, Git, CMake 3.22+ and the pinned Android NDK.
 Rebuild the native export for this patch. A previous patch or a stale
-compositor receipt fails validation. An unpatched tree matching both current pins
-can receive the patch in a disposable probe copy for diagnostics. Such a probe has
-`compositorHasSyncFix=false` and cannot be packaged.
+compositor receipt fails validation. The current compositor needs the patched
+batch and history API to compile. An older diagnostic compositor can use
+an unpatched tree matching both current pins if its adapter supports that API
+version and its own build includes the RC7 source. The helper patches only a
+disposable probe copy. The diagnostic receipt must have no patch ID. If
+present, the DenseFlow hash must match the unpatched source. The resulting
+probe has `compositorHasSyncFix=false` and cannot be packaged.
 
 Package **only libzerogpucheck.so** in lib/arm64-v8a, alongside the app's
 existing libhook_impl.so, libmain_hook.so and libc++_shared.so. The .so is a
 PIE executable. Launch it by its extracted path in nativeLibraryDir. Never
-load it with System.loadLibrary. The probe is about 1.6 MiB stripped and uses
+load it with System.loadLibrary. The probe is about 2.6 MiB stripped and uses
 16 KiB ELF load alignment. It statically links ZeroFG, AdrenoTools and the
 NDK C++ runtime. The hooks already in the APK use its own shared C++ runtime.
 The -BuildHooks flag on android.ps1 is for an isolated shell test only.
@@ -252,7 +258,7 @@ One numeric JSON line is written on stdout. Example from a no-root Turnip run.
 | 7 | Vulkan operation failed |
 | 8 | Allocation failed |
 | 9 | Submission deadline |
-| 10 | Buffer guard failed |
+| 10 | Buffer guard or sample count check failed |
 | 11 | Grid output check failed |
 | 12 | Frame generation unsupported |
 | 13 | Frame generation initialization failed |
@@ -326,7 +332,8 @@ python3 host_check.py --grid15 build
 
 The test requires synchronization validation to be active. Negative controls
 cover invalid arguments, explicit driver failure, filenames, a changed guard,
-timeouts, unwritten pixels, an unchanged residual and a copied endpoint.
+too many or too few samples, timeouts, unwritten pixels, an unchanged
+residual and a copied endpoint.
 The optional Grid15 test uses simulated driver identities, real Vulkan
 pipelines and byte comparisons on both Lite and Full outputs. It also
 rejects failed pipeline pairs, checks teardown and reinitializes the

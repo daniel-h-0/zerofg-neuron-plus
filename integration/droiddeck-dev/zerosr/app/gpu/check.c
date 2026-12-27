@@ -102,7 +102,8 @@ static void setup(void) {
     VkInstanceCreateInfo ci = {.sType=VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,.pApplicationInfo=&app};
     checked(g_vk.CreateInstance(&ci,NULL,&instance));
     vk_loader_load_instance(instance);
-    NEED(g_vk.EnumeratePhysicalDevices && g_vk.GetPhysicalDeviceProperties2 &&
+    NEED(g_vk.DestroyInstance && g_vk.EnumeratePhysicalDevices && g_vk.GetPhysicalDeviceProperties &&
+         g_vk.GetPhysicalDeviceProperties2 && g_vk.GetPhysicalDeviceMemoryProperties &&
          g_vk.GetPhysicalDeviceQueueFamilyProperties && g_vk.CreateDevice && g_vk.GetDeviceProcAddr,LOADER);
     VkPhysicalDevice devices[16];
     uint32_t n=16;
@@ -115,7 +116,6 @@ static void setup(void) {
     stats.api=10*VK_API_VERSION_MAJOR(api)+VK_API_VERSION_MINOR(api);
     NEED(api>=VK_API_VERSION_1_1,DEVICE);
     if (api>=VK_API_VERSION_1_2) {
-        NEED(g_vk.GetPhysicalDeviceProperties2,DEVICE);
         VkPhysicalDeviceDriverProperties driver = {.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
         VkPhysicalDeviceProperties2 prop = {.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,.pNext=&driver};
         g_vk.GetPhysicalDeviceProperties2(pd,&prop);
@@ -125,6 +125,7 @@ static void setup(void) {
     VkQueueFamilyProperties families[64];
     uint32_t count=64, family=0;
     g_vk.GetPhysicalDeviceQueueFamilyProperties(pd,&count,families);
+    NEED(count<=sizeof families/sizeof *families,DEVICE);
     const VkQueueFlags flags=VK_QUEUE_GRAPHICS_BIT|VK_QUEUE_COMPUTE_BIT;
     while (family<count && (!families[family].queueCount || (families[family].queueFlags & flags)!=flags)) ++family;
     NEED(family<count,DEVICE);
@@ -146,6 +147,7 @@ static void setup(void) {
     VkDevice dev;
     checked(g_vk.CreateDevice(pd,&di,NULL,&dev));
     vk_loader_load_device(dev);
+    NEED(g_vk.GetDeviceQueue,LOADER);
     g_vk.GetDeviceQueue(dev,family,0,&queue);
     VkPhysicalDeviceMemoryProperties memory;
     g_vk.GetPhysicalDeviceMemoryProperties(pd,&memory);
@@ -231,14 +233,16 @@ static unsigned mae100(uint64_t total,unsigned n) {
 static int unwritten(const uint8_t *p) {
     return p[0]==0xcb && p[1]==0xcb && p[2]==0xcb && p[3]==0xcb;
 }
-static void score(int frame, int have_fg) {
+static void score_grid(int frame, int have_fg, int step) {
     /* Keep a sparse sample of B for the next A. Never keep or export a capture. */
     static uint8_t previous[SAMPLE_COUNT][3], half[SAMPLE_COUNT][3];
     unsigned n=0, changed=0, interior=0;
     uint64_t left=0,right=0,mid=0;
     NEED(swatches(real.pixels),GRID_CONTENT);
     if (have_fg) NEED(swatches(generated.pixels),FG_CONTENT);
-    for (int y=STEP/2; y<OUT_H; y+=STEP) for (int x=STEP/2; x<OUT_W; x+=STEP,++n) {
+    NEED(step>0 && step<=OUT_H,GUARD);
+    for (int y=step/2; y<OUT_H; y+=step) for (int x=step/2; x<OUT_W; x+=step,++n) {
+        NEED(n<SAMPLE_COUNT,GUARD);
         const int offset=(y*OUT_W+x)*4;
         const uint8_t *b=real.pixels+offset;
         NEED(!unwritten(b),GRID_CONTENT);
@@ -263,6 +267,7 @@ static void score(int frame, int have_fg) {
     } else NEED(changed>=n/4,GRID_CONTENT);
     ++stats.grid;
     if (have_fg) {
+        NEED(interior>0,GUARD);
         stats.left=mae100(left,interior);
         stats.right=mae100(right,interior);
         stats.mid=mae100(mid,interior);
@@ -338,7 +343,7 @@ static void draw(int frame,int use_fg,int expected_model) {
     verify_guards(&upload);
     verify_guards(&real);
     if (generate) verify_guards(&generated);
-    score(frame,generate);
+    score_grid(frame,generate,STEP);
 }
 
 static void start_watchdog(void) {

@@ -280,7 +280,7 @@ def verify(folder, grid15=False):
                         (['--turnip','/untrusted','libvulkan_freedreno.so','/untrusted'],5)):
         check(probe,args,status)
     for control,status in (('names',0),('guard',10),('fence',9),('timeout',2),('turnip-timeout',2),
-                           ('unwritten',11),('unchanged',11),('endpoint',14)):
+                           ('dense',10),('sparse',10),('unwritten',11),('unchanged',11),('endpoint',14)):
         response=check(controls,[control],status)
         assert response['turnip']==int(control=='turnip-timeout')
     first=check(probe,['--grid-only'],0,validation=True)

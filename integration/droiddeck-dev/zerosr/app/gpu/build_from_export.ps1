@@ -35,12 +35,22 @@ if ($spec.directRgba8 -isnot [string] -or $spec.directRgba8 -cne $pin.directRgba
     throw 'Compositor was not built with direct RGBA8 support from the current ZeroFG pin'
 }
 $src = "$root/dd/app/src/main/cpp/waylandcomp/src"
-foreach ($name in 'grid_weights.h','grid_first_frag.h','grid_hidden_frag.h','grid_head15_comp.h','grid_head20_comp.h',
-                   'grid_continuous.h','grid_continuous_comp.h',
-                   'jitter_sr_hook.h','jitter_npu_grid.h','zero_timeline.h','jitter_spatial_frag.h','jitter_sequence.h','jitter_verify.h','jitter_shm.h',
-                   'jitter_rolling_frag.h','jsr_motion.h','jitter_cam_frag.h','jitter_detail_frag.h',
-                   'jitter_motion_frag.h','jitter_sr_frag.h','jitter_scene_frag.h','zero_transport.h') {
-    if ((Get-GpuProbeHash "$src/$name") -cne $spec.overlay.$name) {
+# Keep the mandatory legacy set. Newer exports record additional headers
+# beside it, including the motion shaders. Only read direct .h basenames
+# here. The same receipt can name patches and pair-test files elsewhere.
+$headers = @('grid_weights.h','grid_first_frag.h','grid_hidden_frag.h','grid_head15_comp.h','grid_head20_comp.h',
+             'grid_continuous.h','grid_continuous_comp.h',
+             'jitter_sr_hook.h','jitter_npu_grid.h','zero_timeline.h','jitter_spatial_frag.h','jitter_sequence.h','jitter_verify.h','jitter_shm.h',
+             'jitter_rolling_frag.h','jsr_motion.h','jitter_cam_frag.h','jitter_detail_frag.h',
+             'jitter_motion_frag.h','jitter_sr_frag.h','jitter_scene_frag.h','zero_transport.h')
+foreach ($record in $spec.overlay.PSObject.Properties) {
+    if ($record.Name -cmatch '\A[A-Za-z0-9_][A-Za-z0-9_.-]*\.h\z' -and $record.Name -cnotin $headers) {
+        $headers += $record.Name
+    }
+}
+foreach ($name in $headers) {
+    if ($spec.overlay.$name -isnot [string] -or !(Test-Path -LiteralPath "$src/$name" -PathType Leaf) -or
+        (Get-GpuProbeHash "$src/$name") -cne $spec.overlay.$name) {
         throw "Native overlay and receipt disagree on $name"
     }
 }
@@ -82,6 +92,12 @@ if ($isPatched -and ($spec.denseFlow -isnot [string] -or $spec.denseFlow -cne $f
     throw 'Compositor receipt does not match the exported ZeroFG patch'
 }
 if (!$isPatched) {
+    # An older diagnostic receipt may omit these fields. If it does make
+    # a source claim, it must describe the actual unpatched export.
+    if ($null -ne $spec.zeroFgPatch -or
+        ($null -ne $spec.denseFlow -and ($spec.denseFlow -isnot [string] -or $spec.denseFlow -cne $base))) {
+        throw 'Compositor receipt does not match the unpatched ZeroFG source'
+    }
     $copy = "$out/source"
     New-Item -ItemType Directory -Path $copy | Out-Null
     foreach ($part in 'CMakeLists.txt','src','include','shaders','tools','LICENSE','LICENSE-GPL-2.0','ATTRIBUTION.md') {

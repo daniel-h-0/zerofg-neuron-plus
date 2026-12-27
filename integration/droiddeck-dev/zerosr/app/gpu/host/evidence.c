@@ -37,18 +37,34 @@ int main(int argc,char **argv) {
     real.pixels=calloc(1,OUT_BYTES);
     NEED(real.pixels,ALLOCATION);
     for (int c=0;c<3;++c) real.pixels[4*(32*OUT_W+OUT_W*(2*c+1)/6)+c]=210;
-    score(-1,0);
+    /* A denser grid would overrun both arrays before a final count check.
+     * A sparser grid must fail even on the warmup frame. */
+    if (!strcmp(argv[1],"dense")) {
+        /* The first excess position is deliberately unwritten. A late guard
+         * would report GRID_CONTENT here instead of GUARD. */
+        const int step=STEP-1, columns=(OUT_W-1-step/2)/step+1;
+        const int x=step/2+(SAMPLE_COUNT%columns)*step, y=step/2+(SAMPLE_COUNT/columns)*step;
+        NEED(x<OUT_W && y<OUT_H,BAD_ARGS);
+        memset(real.pixels+4*(y*OUT_W+x),0xcb,4);
+        score_grid(-1,0,step);
+        finish(PASS);
+    }
+    if (!strcmp(argv[1],"sparse")) {
+        score_grid(-1,0,STEP+1);
+        finish(PASS);
+    }
+    score_grid(-1,0,STEP);
     if (!strcmp(argv[1],"unwritten")) {
         memset(real.pixels+96*OUT_W*4,0xcb,OUT_BYTES-96*OUT_W*4);
-        score(0,0);
+        score_grid(0,0,STEP);
         finish(PASS);
-    } else if (!strcmp(argv[1],"unchanged")) score(0,0);
+    } else if (!strcmp(argv[1],"unchanged")) score_grid(0,0,STEP);
     else if (!strcmp(argv[1],"endpoint")) {
         memset(real.pixels+96*OUT_W*4,80,OUT_BYTES-96*OUT_W*4);
-        score(0,0);
+        score_grid(0,0,STEP);
         memset(real.pixels+96*OUT_W*4,160,OUT_BYTES-96*OUT_W*4);
         generated.pixels=real.pixels;
-        score(1,1);
+        score_grid(1,1,STEP);
     } else finish(BAD_ARGS);
     finish(PASS);
 }
