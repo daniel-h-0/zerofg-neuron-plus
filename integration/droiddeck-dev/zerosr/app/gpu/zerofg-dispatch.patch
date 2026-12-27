@@ -1346,7 +1346,7 @@ diff --git a/src/df/dispatch/df_context.cc b/src/df/dispatch/df_context.cc
 new file mode 100644
 --- /dev/null
 +++ b/src/df/dispatch/df_context.cc
-@@ -0,0 +1,1570 @@
+@@ -0,0 +1,1580 @@
 +// ReallyZero (Mode::kReallyZero), the dense flow: RC5 seed 2 from the ZeroFG laboratory, the Eco form of its `df` profile
 +// (testbed/src/core/df_runner.cc on the algorithm repository), written from the published algorithms (DIS, Kroeger et al. 2016; the Super SloMo
 +// midpoint flow) and the laboratory's own cleanup:
@@ -1381,7 +1381,13 @@ new file mode 100644
 +#include "vulkan_dispatch.h"
 +#include "vulkan_image.h"
 +
++// The paired packed-format modules must stay as private as the
++// direct RGBA8 modules below. Ordinary shader exports are unchanged.
++namespace {
 +#include "df_clean_t.h"
++#include "df_final.h"
++#include "df_final_phase.h"
++}
 +#include "df_clist.h"
 +#include "df_halo.h"
 +#ifdef ZFG_DF_ALT_PASS
@@ -1394,8 +1400,6 @@ new file mode 100644
 +#include "df_cut.h"
 +#include "df_dense.h"
 +#include "df_down.h"
-+#include "df_final.h"
-+#include "df_final_phase.h"
 +#ifdef ZFG_DF_DIRECT_RGBA8
 +namespace {
 +#include "df_final_rgba8.h"
@@ -2896,6 +2900,9 @@ new file mode 100644
 +
 +}  // namespace
 +
++#if defined(__GNUC__)
++__attribute__((visibility("hidden")))
++#endif
 +std::unique_ptr<AlgorithmContext> CreateDfContext(const CreateInfo& create_info, Status* status) {
 +  auto context = std::make_unique<DfContext>(create_info, kFinest, /*starts=*/true, /*product=*/true, /*retain_pyramid=*/true);
 +  if (!context->Initialize()) {
@@ -2906,6 +2913,9 @@ new file mode 100644
 +  return context;
 +}
 +
++#if defined(__GNUC__)
++__attribute__((visibility("hidden")))
++#endif
 +std::unique_ptr<DenseFlowSource> CreateDenseFlowSource(const CreateInfo& create_info, uint32_t finest, Status* status, bool starts, bool retain_pyramid) {
 +  auto context = std::make_unique<DfContext>(create_info, finest, starts, false, retain_pyramid);
 +  if (!context->Initialize()) {
@@ -12706,7 +12716,7 @@ diff --git a/src/df/dispatch/select.h b/src/df/dispatch/select.h
 new file mode 100644
 --- /dev/null
 +++ b/src/df/dispatch/select.h
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,53 @@
 +#pragma once
 +
 +#include <cstring>
@@ -12718,11 +12728,14 @@ new file mode 100644
 +#endif
 +
 +namespace zerofg {
++#if defined(__GNUC__)
++__attribute__((visibility("hidden")))
++#endif
 +std::unique_ptr<AlgorithmContext> CreateJoinedDfContext(const CreateInfo&, Status*);
 +
 +// Only the two measured ICD builds on the Adreno 740. Version numbers
 +// from different drivers are opaque, so never compare them by magnitude.
-+inline bool MeasuredDispatchDriver(const VkPhysicalDeviceProperties& device, VkDriverId driver) {
++static inline bool MeasuredDispatchDriver(const VkPhysicalDeviceProperties& device, VkDriverId driver) {
 +  const auto* model = std::strstr(device.deviceName, "740");
 +  if (!model || (model != device.deviceName && model[-1] >= '0' && model[-1] <= '9') ||
 +      (model[3] >= '0' && model[3] <= '9')) return false;
@@ -12730,7 +12743,7 @@ new file mode 100644
 +         (driver == VK_DRIVER_ID_MESA_TURNIP && device.driverVersion == 109457507u);
 +}
 +
-+inline bool UseJoinedDispatch(const CreateInfo& request) {
++static inline bool UseJoinedDispatch(const CreateInfo& request) {
 +  if (request.mode != Mode::kReallyZero || request.backend != Backend::kAuto) return false;
 +  const VulkanContext& v = request.vulkan;
 +  if (!v.instance || !v.physical_device || !v.get_instance_proc_addr) return false;
@@ -12743,7 +12756,7 @@ new file mode 100644
 +  return MeasuredDispatchDriver(properties.properties, driver.driverID);
 +}
 +
-+inline std::unique_ptr<AlgorithmContext> SelectDfContext(
++static inline std::unique_ptr<AlgorithmContext> SelectDfContext(
 +    const CreateInfo& request, const CreateInfo& resolved, Status* status) {
 +  const bool joined = UseJoinedDispatch(request);
 +  auto result = joined ? CreateJoinedDfContext(resolved, status) : nullptr;

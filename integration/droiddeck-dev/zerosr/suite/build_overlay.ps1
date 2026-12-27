@@ -167,7 +167,7 @@ $nativeReceipt=[ordered]@{
 if ($GpuDispatch) { $nativeReceipt.gpuDispatch=$fgSpec.gpuDispatch }
 $nativeReceipt | ConvertTo-Json -Depth 4 | Set-Content "$root/build.json"
 if ($GpuDispatch) {
-    & $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" --verify-dispatch "$root/build.json" "$root/zfg" --linked $lib
+    & $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" --verify-dispatch "$root/build.json" "$root/zfg" --linked $lib --nm "$llvm/llvm-nm$($tools.Exe)"
     if ($LASTEXITCODE) { throw 'Native build lost a ZeroFG dispatch path' }
 }
 Get-FileHash $lib

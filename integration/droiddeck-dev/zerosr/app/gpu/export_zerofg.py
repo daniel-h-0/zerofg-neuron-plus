@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 PATCH = HERE / "zerofg-1e4b887c-clean-sync.patch"
 DISPATCH_PIN = HERE / "dispatch.json"
 DISPATCH_PATCH = HERE / "zerofg-dispatch.patch"
-DISPATCH_SHA256 = "0992490b3fcbbc983256a29e3fbfb66049511918f1c919e1907393276e3c4aff"
+DISPATCH_SHA256 = "2d8fedea8f9d7afd028eb52c3048f0e6141e345eb4b9f6c560a079883d92f66c"
 REPAIR_PIN = HERE / "layer-repair.json"
 REPAIR_PATCH = HERE / "zerofg-layer-repair.patch"
 REPAIR_SHA256 = "9d206bd1f612eaad78c9dded4a3ca0477d9c092ec71dfcf04e47cfb20421df4c"
@@ -58,7 +58,17 @@ def dispatch_recipe() -> dict:
     return recipe
 
 
-def verify_dispatch(root: Path, receipt: dict, linked=()):
+def verify_dispatch_abi(binary, nm):
+    """Reject private data or helper names in the dynamic table, including C++ names."""
+    output = subprocess.check_output([nm, "-D", "--defined-only", binary], text=True)
+    symbols = [line.split()[-1] for line in output.splitlines() if line.strip()]
+    private = ("joined_df_", "CreateJoinedDfContext", "CreateJoinedDenseFlowSource",
+               "SelectDfContext", "UseJoinedDispatch", "MeasuredDispatchDriver")
+    if not symbols or any(key in symbol for symbol in symbols for key in private):
+        raise ValueError(f"Unexpected ZeroFG dispatch exports in {binary}")
+
+
+def verify_dispatch(root: Path, receipt: dict, linked=(), nm=None):
     """Verify the selected tree and require both copies of each changed stage after linking."""
     if receipt.get("gpuDispatch") != DISPATCH_SHA256:
         raise ValueError("Unexpected ZeroFG dispatch receipt")
@@ -76,6 +86,8 @@ def verify_dispatch(root: Path, receipt: dict, linked=()):
         raise ValueError("Expected six ordinary and six optimized modules")
     for binary in linked:
         data = binary.read_bytes()
+        if nm and not data.startswith(b"!<arch>\\n"):
+            verify_dispatch_abi(binary, nm)
         if any(data.count(module) != 1 for module in modules):
             raise ValueError(f"Missing or duplicated ZeroFG dispatch module in {binary}")
 
@@ -167,6 +179,7 @@ if __name__ == "__main__":
                         help="build both ordinary and qualified ReallyZero Auto engines")
     choice.add_argument("--verify-dispatch", action="store_true",
                         help="verify an existing build receipt and exported source tree")
+    parser.add_argument("--nm", type=Path, help="also check dynamic exports with the target llvm-nm")
     parser.add_argument("--linked", action="append", type=Path, default=[],
                         help="require all twelve dispatch modules in this binary")
     choice.add_argument("--layer-repair", action="store_true",
@@ -175,8 +188,10 @@ if __name__ == "__main__":
     parser.add_argument("target", type=Path)
     args = parser.parse_args()
     try:
+        if args.nm and not args.linked:
+            parser.error("--nm requires --linked")
         if args.verify_dispatch:
-            verify_dispatch(args.target, json.loads(args.repo.read_text(encoding="utf-8-sig")), args.linked)
+            verify_dispatch(args.target, json.loads(args.repo.read_text(encoding="utf-8-sig")), args.linked, args.nm)
         elif args.linked:
             parser.error("--linked requires --verify-dispatch")
         else:
