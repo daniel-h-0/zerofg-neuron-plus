@@ -45,7 +45,7 @@ internal enum class ZeroKey(
     NPU_KNOTS("npu_knots", "0"),
     PAIRED_KNOTS("paired_knots", "0"),
     POST_MOTION("post_motion", "0"),
-    PIPELINE_CACHE("pipeline_cache", "0", "0", "1", "system"),
+    PIPELINE_CACHE("pipeline_cache", "0", "0", "1", "fg"),
     // Diagnostic. Neither native reader knows this name. See ZeroSettings.layerLog.
     LAYER_LOG("layer_log", "0");
 
@@ -129,7 +129,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     val canCache get() = sr != "off" || forcedGeneration
     // Keep the user's stored choice while another engine is selected.
     val pipelinePolicy get() = when {
-        fg == "gpu" && get(ZeroKey.PIPELINE_CACHE) == "system" -> "system"
+        fg == "gpu" && get(ZeroKey.PIPELINE_CACHE) == "fg" -> "fg"
         canCache && get(ZeroKey.PIPELINE_CACHE) == "1" -> "1"
         else -> "0"
     }
@@ -228,6 +228,8 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             val fields = ZeroKey.entries.associateWith { key ->
                 val stored = raw[key.id]
                 val value = when {
+                    // The short-lived system-only trial did not opt in to Turnip.
+                    key == ZeroKey.PIPELINE_CACHE && stored == "system" -> key.initial
                     legacy && key == ZeroKey.SCHEDULE -> key.initial
                     key == ZeroKey.SCHEDULE && raw["early_fold"] == "1" -> "early"
                     legacy && key == ZeroKey.LAYER -> when (oldInject) {

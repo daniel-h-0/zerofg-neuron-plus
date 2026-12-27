@@ -110,14 +110,17 @@ private fun settingsTest() {
     for (engine in ZeroKey.FG.values) for (grid in ZeroKey.SR.values) {
         val off = ZeroSettings.disabled.with(ZeroKey.FG, engine).with(ZeroKey.SR, grid)
         val full = off.with(ZeroKey.PIPELINE_CACHE, "1")
-        val limited = off.with(ZeroKey.PIPELINE_CACHE, "system")
+        val limited = off.with(ZeroKey.PIPELINE_CACHE, "fg")
+        val oldTrial = limited.profile() + (ZeroKey.PIPELINE_CACHE.id to "system")
+        check(ZeroSettings.decode(oldTrial) == off)
+        check(ZeroSettings.decode(oldTrial).profile() == off.profile())
         check(ZeroSettings.decode(limited.profile()) == limited)
         check(limited.usePipelineCache == (engine == "gpu"))
         check(limited.same(off) == (engine != "gpu"))
-        check(limited.encode().compositor.fields()["pipeline_cache"] == if (engine == "gpu") "system" else null)
+        check(limited.encode().compositor.fields()["pipeline_cache"] == if (engine == "gpu") "fg" else null)
         check(full.pipelinePolicy == if (off.canCache) "1" else "0")
         check(limited.same(full) == !off.canCache)
-        check(limited.with(ZeroKey.FG, "gpu").pipelinePolicy == "system")
+        check(limited.with(ZeroKey.FG, "gpu").pipelinePolicy == "fg")
     }
     var cases = 0
     val deferred = mutableSetOf<String>()

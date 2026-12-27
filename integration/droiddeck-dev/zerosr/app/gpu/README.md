@@ -162,27 +162,40 @@ The engine neither stores nor frees it. Enabling a cache does not affect
 which engine, backend or driver the user selected.
 
 In Frame pacing, **Reuse compiled GPU pipelines** starts off. **All
-effects** still emits `pipeline_cache=1` for the original shared SR and
-FG cache. **System GPU FG only** emits `pipeline_cache=system` only when
-ZeroFG GPU is selected. Switching to another engine keeps the preference
-in the profile and removes the key from the effective configuration.
-The private renderer checks the loaded Qualcomm driver (ID 8, version
-2150252597), Vulkan 1.2 or later and the Adreno 740 model. On a mismatch,
-missing capability or cache creation error it uses the original pipelines
-without an application cache. It never selects a different driver.
+effects** retains `pipeline_cache=1` and shares a single file between
+SR and FG. Switching drivers can replace that file. **ZeroFG GPU only**
+emits `pipeline_cache=fg` when ZeroFG GPU is selected. Other engines keep
+the preference in the profile and omit the key from the effective
+configuration. A profile saved by the short-lived `system` trial falls
+back to off to avoid extending an earlier choice to Turnip.
 
-The system-only store lives under `zerofg-system-v1/` inside the existing
-private cache root. It cannot replace the shared cache file or supply SR
-pipelines. Each store has the same 4 MiB limit, driver, device and UUID
-checks, private directory checks and clean-teardown save. A change from
-one policy to another can leave existing pipelines alive until the
-renderer closes. Use a fresh renderer to measure a change.
+The private FG-only path requires Vulkan 1.2 or later, an Adreno 740
+and one of the following measured driver combinations. Its private
+folders keep both drivers' files and the original shared file separate.
 
-On the tested device, restoring this driver's compiled pipelines reduced
-CPU time spent on setup and the first two recordings. Turnip was already
-fast with no application cache in the same process. An empty application
-cache made its first use considerably slower. The setting is optional.
-Pipeline creation timing does not measure game frame pacing.
+| Driver | Vulkan driver ID | Driver version | Folder |
+| --- | ---: | ---: | --- |
+| Qualcomm system | 8 | 2150252597 | `zerofg-system-v1/` |
+| Turnip | 18 | 109457507 | `zerofg-turnip-v1/` |
+
+Other drivers, missing functions, unsafe folders and failed cache creation
+leave the renderer on its original uncached path. It never selects a
+different driver. Each cache has a 4 MiB payload limit. The loader checks
+file type, ownership, permissions, link count, byte count, ABI, integrity,
+driver, vendor, device and pipeline UUID before passing data to Vulkan.
+An unusable file gives an empty cache. A normal renderer close can
+replace it atomically. Existing pipelines stay live until the renderer
+closes. Use a new process to compare settings.
+
+A first-renderer replay on the tested device used the original shared
+setting with only GPU ZeroFG active. Loading a file from an earlier
+process reduced median CPU time for setup and the first ×2 and ×4
+recordings from 370–374 ms to 5–6 ms on the system driver and from
+312–316 ms to 2–3 ms on Turnip. These ranges span 720p and 1080p with
+three independent starts per condition. Turnip can already be fast
+without an application cache on a second renderer in the same process.
+An empty application cache can force that renderer to recompile.
+These offscreen measurements exclude presentation and game pacing.
 
 The native receipts use `zerofg` for the ABI revision and `directRgba8` for
 the newer source revision. They also identify the patch and final DenseFlow
