@@ -132,7 +132,7 @@ DroidDeck Zero app. The app writes it anew when a game starts and whenever a set
 | `mode=0..3` (1) | 0 DroidDeck's own scaler, 1 ZeroSR, 2 split screen (left spatial only), 3 the sample count in colours |
 | `grid=any\|lite\|full\|npu\|off` (lite) | ZeroSR GPU, Grid Lite or Full on GPU, the selected NPU model, or no neural correction |
 | `pipeline_cache=0\|1` (0) | In private builds, reuse up to 4 MiB of compiled Vulkan pipelines on the same driver. The compositor saves on clean shutdown in its own directory, and the shell replay uses a pre-created private `cache/`. Leave off for cold tests. |
-| `npu_knots=0\|1` (0) | With `grid=npu`, 1 requests ZeroSR NPU at every supported ratio. 0 keeps the existing fixed and Grid models. The app sends 1 only with frame generation off |
+| `npu_knots=0\|1` (0) | With `grid=npu`, 1 requests ZeroSR NPU at every supported ratio. 0 keeps the existing fixed and Grid models. The app has separate choices for scaling alone and for buffered Neuron+ (`paired_knots` in a saved profile). Both write this native key. Current frame and Parallel keep Grid |
 | `grid_strength` (1.0) | How much of the network's correction is applied |
 | `npu_sync=0\|1` (0) | With `grid=npu` and without Neuron+: 1 waits up to 12 ms for the correction, 0 uses it only if it is there. With Neuron+ the [NPU frame timing](app/README.md#npu-scheduling) decides |
 | `temporal=0\|1` (1) | 0 shows the spatial picture only |

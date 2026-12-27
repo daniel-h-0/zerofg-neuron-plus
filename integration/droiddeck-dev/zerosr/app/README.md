@@ -62,15 +62,17 @@ confirms the compositor is receiving the phase signal.
 |---|---|---|---|
 | Off | Zero off | ZeroFG GPU only | Neuron+ only |
 | Reconstruct | Select Reconstruct and Off | Select Reconstruct and ZeroFG GPU | Reconstruct + N+ |
+| ZeroSR GPU | ZeroSR GPU | Select ZeroSR GPU and ZeroFG GPU | Select ZeroSR GPU and Neuron+ |
+| ZeroSR NPU | ZeroSR NPU | Uses the Grid route below | **NPU model with Neuron+ → ZeroSR (trial)** |
 | Grid Lite | Grid Lite only | Lite + GPU | Lite + N+ |
 | Grid Full | Select Full under Image | Select Full and ZeroFG GPU | Select Full and Neuron+ |
-| NPU SR | NPU SR only | NPU SR + GPU | NPU pair |
+| NPU SR | NPU Grid + jitter | NPU SR + GPU | NPU pair |
 
 The named profiles are starting points. Select **Image → Reconstruction**
 and **Frames → Engine** independently to keep your other settings.
 **DroidDeck** delegates generation to the regular menu. Its queued or
-LSFG NPU path can omit NPU SR correction. For NPU SR use one of the
-three explicit choices in the table.
+LSFG NPU path can omit NPU SR correction. For NPU SR use an explicit
+choice in the table.
 
 If NPU access is unavailable, Zero suspends the entire saved NPU profile,
 including any GPU half. A missed Neuron+ job leaves the real frame on
@@ -100,10 +102,12 @@ game's saved settings can change the result. Verify both sizes in **Checks**.
 
 A near-native percentage can round to native size. NPU detail needs
 at least one growing axis and no shrinking axis, a source of at least
-64 pixels per side and output sides up to 4096. At 960×540 or 1280×720
-to 1920×1080, Hexagon produces the correction directly. For other
-supported ratios it extracts Lite features at the original size and
-the GPU reconstructs the output. GPU Grid offers both Lite and Full.
+64 pixels per side and output sides up to 4096. **ZeroSR NPU** uses
+one network for all supported ratios. The **Grid** NPU path uses a
+different set of networks. At
+960×540 or 1280×720 to 1920×1080 it produces the correction directly.
+For other supported ratios it extracts Lite features at the original
+size and the GPU reconstructs the output. GPU Grid offers both Lite and Full.
 
 Neuron+ takes 1280×720 or 1920×1080 RGBA8 directly. For other output
 sizes Zero defaults to **Real frames only**. If the generator cannot
@@ -118,6 +122,15 @@ inputs stay real. Presets reset this option. Check the reported input size,
 padding or scale, and worker size before comparing runs.
 
 ### NPU scheduling
+
+For continuous NPU scaling with Neuron+, choose **NPU pair**, then
+**Image → NPU model with Neuron+ → ZeroSR (trial)**. This choice is
+independent of the NPU model used with generation off. It is available
+with **Normal** and **Early start**. Switching to **Current frame** or
+**Parallel** uses Grid and keeps the trial selection for when you switch
+back. Applying a preset clears the trial. Existing profiles stay on Grid
+with Neuron+ until you select the trial. Allow time for the NPU graph to
+load on the first frame and after a size change.
 
 The 12 ms wait in **Image** applies to NPU SR without Neuron+.
 For NPU SR with Neuron+, use **Frames → Processor options → NPU frame timing**.

@@ -41,8 +41,9 @@ internal enum class ZeroKey(
     NEURON_FIT("neuron_fit", "off", "off", "auto"),
     // Opt in separately. WAIT may contain an old paired-path value.
     LITE_PACING("lite_pacing", "0", "0", "1", "adaptive"),
-    // Only applied with frame generation off. Keep the paired worker's layout and schedule.
+    // A saved SR-only choice must not change what an existing Neuron+ preset runs.
     NPU_KNOTS("npu_knots", "0"),
+    PAIRED_KNOTS("paired_knots", "0"),
     // Diagnostic. Neither native reader knows this name. See ZeroSettings.layerLog.
     LAYER_LOG("layer_log", "0");
 
@@ -85,13 +86,18 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     fun same(other: ZeroSettings): Boolean = chosen() == other.chosen()
 
     private fun chosen(): ZeroSettings = with(ZeroKey.LAYER_LOG, "0")
-        .with(ZeroKey.NPU_KNOTS, if (useNpuKnots) "1" else "0").let {
+        .with(ZeroKey.NPU_KNOTS, if (useNpuKnots && !paired) "1" else "0")
+        .with(ZeroKey.PAIRED_KNOTS, if (useNpuKnots && paired) "1" else "0").let {
             if (sr == "off") it.with(ZeroKey.SHARP, ZeroKey.SHARP.initial).with(ZeroKey.DETAIL, ZeroKey.DETAIL.initial) else it
         }
 
     val sr get() = get(ZeroKey.SR)
     val fg get() = get(ZeroKey.FG)
-    val useNpuKnots get() = sr == "npu" && fg == "off" && get(ZeroKey.NPU_KNOTS) == "1"
+    // The continuous worker has no current-source path. Keep this in sync
+    // with jsr_source_mode so a Current or Parallel selection is honored.
+    val canPairKnots get() = paired && get(ZeroKey.SCHEDULE) in setOf("normal", "early")
+    val useNpuKnots get() = (sr == "npu" && fg == "off" && get(ZeroKey.NPU_KNOTS) == "1") ||
+        (canPairKnots && get(ZeroKey.PAIRED_KNOTS) == "1")
     val usesNpu get() = sr == "npu" || fg == "neuron"
     val requestsJitter get() = sr != "off" && get(ZeroKey.PATTERN) != "off"
     val wantsLayer get() = when (get(ZeroKey.LAYER)) {
@@ -181,7 +187,8 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     }
 
     companion object {
-        private val optionalKeys = setOf(ZeroKey.LAYER_LOG.id, ZeroKey.LITE_PACING.id, ZeroKey.NEURON_FIT.id, ZeroKey.NPU_KNOTS.id)
+        private val optionalKeys = setOf(ZeroKey.LAYER_LOG.id, ZeroKey.LITE_PACING.id, ZeroKey.NEURON_FIT.id,
+            ZeroKey.NPU_KNOTS.id, ZeroKey.PAIRED_KNOTS.id)
         val defaults = ZeroSettings(ZeroKey.entries.associateWith { it.initial })
         val disabled = defaults.with(ZeroKey.FG, "off")
         private val compositorKeys = listOf(ZeroKey.FG, ZeroKey.MODE, ZeroKey.WORKERS, ZeroKey.POWER, ZeroKey.VIEW, ZeroKey.SHARP,

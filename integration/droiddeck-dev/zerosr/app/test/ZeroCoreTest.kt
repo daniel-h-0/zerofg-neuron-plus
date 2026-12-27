@@ -40,6 +40,22 @@ private fun settingsTest() {
     check(ZeroSummary.selection(gpu).startsWith("ZeroSR GPU"))
     check(!npu.same(npu.with(ZeroKey.NPU_KNOTS, "0")))
     check(npu.with(ZeroKey.FG, "neuron").let { !it.useNpuKnots && it.paired && it.same(it.with(ZeroKey.NPU_KNOTS, "0")) })
+    for (timing in ZeroKey.SCHEDULE.values) for (fg in ZeroKey.FG.values) {
+        val old = ZeroPreset.TEMPORAL_NPU.settings().with(ZeroKey.FG, fg).with(ZeroKey.SCHEDULE, timing)
+        val next = old.with(ZeroKey.PAIRED_KNOTS, "1")
+        val pairedModel = fg == "neuron" && timing in setOf("normal", "early")
+        check(next.canPairKnots == pairedModel)
+        check(next.useNpuKnots == (fg == "off" || pairedModel))
+        check(next.same(old) == !pairedModel)
+        check(ZeroSettings.decode(next.profile()) == next)
+        check(ZeroSettings.decode(next.profile() - "paired_knots") == old)
+        check(ZeroPreset.PAIRED_120.settings(next)[ZeroKey.PAIRED_KNOTS] == "0")
+        val (comp, layer) = next.encode()
+        check(comp.fields() == if (pairedModel) old.encode().compositor.fields() + ("npu_knots" to "1")
+            else old.encode().compositor.fields())
+        check(layer == old.encode().layer)
+        check(next.resolve(false) == ZeroSettings.disabled)
+    }
     check(ZeroPreset.AUTO.settings(npu) == ZeroPreset.AUTO.settings())
     for (preset in temporalPresets) {
         val onNpu = preset == ZeroPreset.TEMPORAL_NPU
@@ -84,8 +100,7 @@ private fun settingsTest() {
                 val center = s.fg == "off" && continuous && layer["pattern"] == "rgss4"
                 check(layer["center_on_resize"] == if (center) "1" else null)
                 check(comp["fg"] == s.fg)
-                check(comp["npu_knots"] == if (s.sr == "npu" && s.fg == "off" &&
-                    s[ZeroKey.NPU_KNOTS] == "1") "1" else null)
+                check(comp["npu_knots"] == if (s.useNpuKnots) "1" else null)
                 check(comp["grid"] == if (s.sr == "hybrid") "off" else s.sr)
                 check(comp["fg_force_mult"] == if (s.forcedGeneration) s[ZeroKey.MULTIPLIER] else "0")
                 if (s.paired) check(comp["npu_sync"] == "0")
@@ -582,7 +597,7 @@ private fun layerLogSettingsTest() {
     var cases = 0
     for (preset in originalPresets) for (edit in ZeroKey.entries) {
         // Freeze the original 1624 cases. New pacing selections are tested separately.
-        if (edit == key || edit == ZeroKey.LITE_PACING || edit == ZeroKey.NEURON_FIT || edit == ZeroKey.NPU_KNOTS) continue
+        if (edit in setOf(key, ZeroKey.LITE_PACING, ZeroKey.NEURON_FIT, ZeroKey.NPU_KNOTS, ZeroKey.PAIRED_KNOTS)) continue
         for (value in edit.values) {
             if ((edit == ZeroKey.SR && value == "any") || (edit == ZeroKey.SHARP && value == "0.10")) continue
             val was = preset.settings().earlier()
@@ -598,7 +613,8 @@ private fun layerLogSettingsTest() {
             check((logged != layer) == off.wantsLayer && on.encode() == ZeroFiles(comp, logged))
             // Saved and reported only when on.
             check(key.id !in off.profile() && key.id !in off.listed() && off.entries()[key.id] == "0")
-            check(on.profile() == off.profile() + (key.id to "1") && on.listed() == on.entries() - ZeroKey.LITE_PACING.id - ZeroKey.NEURON_FIT.id - ZeroKey.NPU_KNOTS.id)
+            check(on.profile() == off.profile() + (key.id to "1") && on.listed() == on.entries() -
+                ZeroKey.LITE_PACING.id - ZeroKey.NEURON_FIT.id - ZeroKey.NPU_KNOTS.id - ZeroKey.PAIRED_KNOTS.id)
             check(ZeroSettings.decode(off.profile()) == off && ZeroSettings.decode(off.listed()) == off)
             check(ZeroSettings.decode(on.profile()) == on && on != off)
             // The switch is no part of what the settings are called or compared as.
@@ -626,7 +642,9 @@ private fun layerLogSettingsTest() {
         "auto_skip_scaled" to "1", "w_guard" to "1", "require_depth" to "1",
         "require_depth_state" to "1",
     )
-    check(base.entries() == stock + (key.id to "0") + (ZeroKey.LITE_PACING.id to "0") + (ZeroKey.NEURON_FIT.id to "off") + (ZeroKey.NPU_KNOTS.id to "0") && base.listed().toString() == stock.toString())
+    check(base.entries() == stock + (key.id to "0") + (ZeroKey.LITE_PACING.id to "0") +
+        (ZeroKey.NEURON_FIT.id to "off") + (ZeroKey.NPU_KNOTS.id to "0") + (ZeroKey.PAIRED_KNOTS.id to "0"))
+    check(base.listed().toString() == stock.toString())
     val saved = stock - "npu_schedule" + ("early_fold" to "0")
     check(base.profile().toString() == saved.toString())
     // Each of the three saved shapes is read with or without the switch, and nothing looser.
@@ -1421,6 +1439,17 @@ private fun launchTest() {
             if (names.isNotEmpty()) check(runCatching { ZeroPayload.select(settings, arch, all - names.first()) }.isFailure)
         }
         check(runCatching { ZeroPayload.select(settings, null, all) }.isFailure == settings.usesNpu)
+    }
+    for (arch in listOf("v73", "v81")) {
+        val s = ZeroPreset.PAIRED_120.settings().with(ZeroKey.PAIRED_KNOTS, "1")
+        val full = ZeroPayload.select(s.with(ZeroKey.PAIRED_KNOTS, "0"), arch, all)
+        val models = full.filterNot { it.endsWith(".ctx") }.toSet()
+        check(full.size == models.size + 2 && models.count { it.endsWith("resident_skel.so") } == 2)
+        check(ZeroPayload.select(s, arch, models) == models)
+        check(ZeroPayload.select(s.with(ZeroKey.SCHEDULE, "early"), arch, models) == models)
+        for (schedule in listOf("current", "parallel")) {
+            check(ZeroPayload.select(s.with(ZeroKey.SCHEDULE, schedule), arch, all) == full)
+        }
     }
     check(ZeroPayload.select(ZeroSettings.defaults, "v73", emptySet()).isEmpty())
     check(ZeroPayload.select(ZeroPreset.GPU_UPSCALE.settings(), null, emptySet()).isEmpty())

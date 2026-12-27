@@ -41,12 +41,16 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
         edit.field("Reconstruction", SR) { if (it == "off") "Off" else ZeroSummary.sr(it) }
         if (s.sr == "npu" && s.fg == "off")
             edit.field("NPU model", NPU_KNOTS) { if (it == "1") "ZeroSR" else "Grid" }
+        if (s.canPairKnots)
+            edit.field("NPU model with Neuron+", PAIRED_KNOTS) { if (it == "1") "ZeroSR (trial)" else "Grid" }
         ZeroNote(when (s.sr) {
             "off" -> "DroidDeck controls the image. Choose Reconstruct to try temporal filtering without a neural correction."
             "npu" -> when {
+                s.paired && !s.canPairKnots -> "Grid is active. ZeroSR with Neuron+ needs Normal or Early start timing."
+                s.paired && s.useNpuKnots -> "ZeroSR and Neuron+ share the NPU. Changing size loads a new graph. Check correction coverage and pacing in Checks."
                 s.useNpuKnots && s.effectivePattern != "off" -> "ZeroSR NPU feeds unsharpened detail to the accumulator. Sharpening applies to the displayed result."
                 s.useNpuKnots -> "Zero sharpening still restores detail. For a soft picture try 10% and watch thin lines in motion. Changing size or sharpening loads a new NPU graph. The GPU draws the base image while it loads."
-                s[NPU_KNOTS] == "1" -> "Grid is active. Set frame generation to Off to resume ZeroSR NPU."
+                !s.paired && s[NPU_KNOTS] == "1" -> "Grid is active. Set frame generation to Off to resume ZeroSR NPU."
                 else -> "Grid uses dedicated models at 720p or 540p to 1080p. At other sizes the NPU extracts features and the GPU reconstructs the output."
             }
             "hybrid" -> "Reconstruct adds up jittered frames when jitter is active. It skips the neural correction."
