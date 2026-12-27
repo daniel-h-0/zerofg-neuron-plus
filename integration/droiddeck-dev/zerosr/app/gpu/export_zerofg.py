@@ -86,7 +86,7 @@ def verify_dispatch(root: Path, receipt: dict, linked=(), nm=None):
         raise ValueError("Expected six ordinary and six optimized modules")
     for binary in linked:
         data = binary.read_bytes()
-        if nm and not data.startswith(b"!<arch>\\n"):
+        if nm and not data.startswith(b"!<arch>\n"):
             verify_dispatch_abi(binary, nm)
         if any(data.count(module) != 1 for module in modules):
             raise ValueError(f"Missing or duplicated ZeroFG dispatch module in {binary}")
