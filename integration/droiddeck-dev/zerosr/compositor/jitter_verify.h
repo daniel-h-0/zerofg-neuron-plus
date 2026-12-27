@@ -206,6 +206,17 @@ static inline void jsr_probe_luma(const uint8_t *p, int n, int layout, float *ds
     }
 }
 
+/* Nonempty word of candidate pixels, read left to right. */
+static inline int jsr_probe_first_bit(uint32_t bits) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_ctzll(bits);
+#else
+    int j = 0;
+    while (!(bits & 1u)) { ++j; bits >>= 1; }
+    return j;
+#endif
+}
+
 /* Measure one window of five consecutive w x h luma frames. Returns r->vote.
  * suite/verify_test.cpp compares PASS and LOW with the first probe's arithmetic. */
 static inline int jsr_probe_window(const float *const y[5], const float jx[5], const float jy[5],
@@ -225,7 +236,8 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
     for (int i = 0; i < w * h; i++) {
         double d = fabs((double)y4[i] - (double)y0[i]);
         mad_same += d;
-        if (d < 2.0) { stat_sum += d; stat_cnt++; }
+        stat_sum += d < 2.0 ? d : 0.0;
+        stat_cnt += d < 2.0;
     }
     mad_same /= (double)(w * h);
     r->mad_same = mad_same;
@@ -235,7 +247,33 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
         const double stat_mad = stat_cnt > 0 ? stat_sum / (double)stat_cnt : 2.0;
         if (mad_same > 25.0 || stat_share < 0.60 || stat_mad > 0.75) return r->vote;
     }
-    int tex_total = 0, tex_stat = 0;
+    /* Early partial-motion rejection needs all stationary texture, even
+     * edges that never respond. Pack each row into consecutive words.
+     * One fixed crop takes 4256 bytes independent of target resolution.
+     * For larger offline fixtures, reconstruct the uncached tail below. */
+    enum { LANES = 32, BLOCKS = ((JSR_PROBE_W - 2 + LANES - 1) / LANES) * (JSR_PROBE_H - 2) };
+    uint32_t hit[BLOCKS];
+    int tex_total = 0, tex_stat = 0, block = 0;
+    for (int yy = 1; yy < h - 1; yy++) {
+        for (int x = 1; x < w - 1; x += LANES) {
+            int count = w - 1 - x < LANES ? w - 1 - x : LANES;
+            uint32_t bits = 0;
+            for (int j = 0; j < count; j++) {
+                int idx = yy * w + x + j;
+                double gx = 0.5 * ((double)y0[idx + 1] - (double)y0[idx - 1]);
+                double gy = 0.5 * ((double)y0[idx + w] - (double)y0[idx - w]);
+                int textured = !(gx * gx + gy * gy < 100.0);
+                int still = (fabs((double)y4[idx] - (double)y0[idx]) < 2.0);
+                tex_total += textured;
+                tex_stat += textured & still;
+                bits |= (uint32_t)(textured & still) << j;
+            }
+            if (block < BLOCKS) hit[block] = bits;
+            block++;
+        }
+    }
+    if (partial && (tex_total < 200 || (double)tex_stat < 0.55 * (double)tex_total))
+        return r->vote;
 
     /* 2. Responsive edges (stationary, textured, changed by >= 1 level within
      *    the cycle) give the original least-squares gain. Every stationary
@@ -248,7 +286,7 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
     int hist[JSR_PROBE_BINS];
     memset(hist, 0, sizeof(hist));
     /* The same spatial edge and response tests feed all three shifts.
-     * Visit each pixel once, in the original row order for each sum.
+     * Read only the selected candidates, in row order for every sum.
      * Histogram votes still include quiet edges. */
     double exs[3], eys[3], xt[3] = {0}, yt[3] = {0};
     double sxx = 0.0, syy = 0.0, sxy = 0.0;
@@ -257,74 +295,70 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
         exs[k] = sgn * (double)(jx[k + 1] - jx[0]);
         eys[k] = sgn * (double)(jy[k + 1] - jy[0]);
     }
-    /* One bit per pixel of the fixed crop, independent of image size. */
-    uint64_t responsive[(JSR_PROBE_N + 63) / 64] = {0};
+    block = 0;
     for (int yy = 1; yy < h - 1; yy++) {
-        for (int x = 1; x < w - 1; x++) {
-            int idx = yy * w + x;
-            const double base = (double)y0[idx];
-            double gx = 0.5 * ((double)y0[idx + 1] - (double)y0[idx - 1]);
-            double gy = 0.5 * ((double)y0[idx + w] - (double)y0[idx - w]);
-            if (gx * gx + gy * gy < 100.0) continue;
-            ++tex_total;
-            if (fabs((double)y4[idx] - base) >= 2.0) continue;
-            ++tex_stat;
-            const double d[3] = {base - y[1][idx], base - y[2][idx], base - y[3][idx]};
-            double c1 = fabs(d[0]), c2 = fabs(d[1]), c3 = fabs(d[2]);
-            double cmax = c1 > c2 ? (c1 > c3 ? c1 : c3) : (c2 > c3 ? c2 : c3);
-            for (int k = 0; k < 3; k++) {
-                /* At gain 1 this pixel would change by p. Two levels or more,
-                 * so 8-bit rounding moves its own gain by at most 0.25. */
-                double p = gx * exs[k] + gy * eys[k];
-                if (fabs(p) >= 2.0) {
-                    int b = (int)floor((d[k] / p + JSR_PROBE_BIN_MAX) * (JSR_PROBE_BINS / (2.0 * JSR_PROBE_BIN_MAX)));
-                    hist[b < 0 ? 0 : b >= JSR_PROBE_BINS ? JSR_PROBE_BINS - 1 : b]++;
-                    counts[k]++;
-                    cyclic += cmax >= 8.0;
+        for (int x = 1; x < w - 1; x += LANES, block++) {
+            const int count = w - 1 - x < LANES ? w - 1 - x : LANES;
+            uint32_t bits = block < BLOCKS ? hit[block] : UINT32_MAX >> (LANES - count);
+            while (bits) {
+                const int j = jsr_probe_first_bit(bits);
+                bits &= bits - 1;
+                const int idx = yy * w + x + j;
+                const double base = (double)y0[idx];
+                double gx = 0.5 * ((double)y0[idx + 1] - (double)y0[idx - 1]);
+                double gy = 0.5 * ((double)y0[idx + w] - (double)y0[idx - w]);
+                if (block >= BLOCKS && (gx * gx + gy * gy < 100.0 || fabs((double)y4[idx] - base) >= 2.0))
+                    continue;
+                const double d[3] = {base - y[1][idx], base - y[2][idx], base - y[3][idx]};
+                double c1 = fabs(d[0]), c2 = fabs(d[1]), c3 = fabs(d[2]);
+                double cmax = c1 > c2 ? (c1 > c3 ? c1 : c3) : (c2 > c3 ? c2 : c3);
+                for (int k = 0; k < 3; k++) {
+                    /* At gain 1 this pixel would change by p. Two levels or more,
+                     * so 8-bit rounding moves its own gain by at most 0.25. */
+                    double p = gx * exs[k] + gy * eys[k];
+                    if (fabs(p) >= 2.0) {
+                        int b = (int)floor((d[k] / p + JSR_PROBE_BIN_MAX) * (JSR_PROBE_BINS / (2.0 * JSR_PROBE_BIN_MAX)));
+                        hist[b < 0 ? 0 : b >= JSR_PROBE_BINS ? JSR_PROBE_BINS - 1 : b]++;
+                        counts[k]++;
+                        cyclic += cmax >= 8.0;
+                    }
                 }
-            }
-            if (cmax < 1.0) continue;
-            sxx += gx * gx; syy += gy * gy; sxy += gx * gy;
-            edges++;
-            sum_dt += c1;
-            if (idx < JSR_PROBE_N) responsive[idx >> 6] |= UINT64_C(1) << (idx & 63);
-            for (int k = 0; k < 3; k++) {
-                xt[k] += gx * d[k];
-                yt[k] += gy * d[k];
+                /* From here on the same mask tracks only responders. */
+                if (cmax < 1.0) {
+                    if (block < BLOCKS) hit[block] &= ~((uint32_t)1 << j);
+                    continue;
+                }
+                sxx += gx * gx; syy += gy * gy; sxy += gx * gy;
+                edges++;
+                sum_dt += c1;
+                for (int k = 0; k < 3; k++) {
+                    xt[k] += gx * d[k];
+                    yt[k] += gy * d[k];
+                }
             }
         }
     }
-    if (partial && (tex_total < 200 || (double)tex_stat < 0.55 * (double)tex_total))
-        return r->vote;
-
-    /* Preserve sum_dt's phase-major order, down to the last bit. Walk
-     * only responding edges on the remaining two phases. */
+    /* Add the remaining responses in the original phase-major order. */
     for (int m = 2; m <= 3; m++) {
-        const int cells = w * h < JSR_PROBE_N ? w * h : JSR_PROBE_N;
-        for (int k = 0; k < (cells + 63) / 64; ++k) {
-            uint64_t bits = responsive[k];
-            while (bits) {
-#if defined(__GNUC__) || defined(__clang__)
-                const int i = k * 64 + __builtin_ctzll(bits);
-#else
-                int i = k * 64;
-                for (uint64_t scan = bits; !(scan & 1); scan >>= 1) ++i;
-#endif
-                sum_dt += fabs((double)y0[i] - y[m][i]);
-                bits &= bits - 1;
+        block = 0;
+        for (int yy = 1; yy < h - 1; yy++) {
+            for (int x = 1; x < w - 1; x += LANES, block++) {
+                const int count = w - 1 - x < LANES ? w - 1 - x : LANES;
+                uint32_t bits = block < BLOCKS ? hit[block] : UINT32_MAX >> (LANES - count);
+                while (bits) {
+                    const int j = jsr_probe_first_bit(bits);
+                    bits &= bits - 1;
+                    const int idx = yy * w + x + j;
+                    const double base = (double)y0[idx];
+                    if (block >= BLOCKS) {
+                        double gx = 0.5 * ((double)y0[idx + 1] - (double)y0[idx - 1]);
+                        double gy = 0.5 * ((double)y0[idx + w] - (double)y0[idx - w]);
+                        if (gx * gx + gy * gy < 100.0 || fabs((double)y4[idx] - base) >= 2.0) continue;
+                        if (fabs(base - y[1][idx]) < 1.0 && fabs(base - y[2][idx]) < 1.0 && fabs(base - y[3][idx]) < 1.0) continue;
+                    }
+                    sum_dt += fabs(base - y[m][idx]);
+                }
             }
-        }
-        /* The compositor always fits the mask. Larger offline fixtures
-         * can re-evaluate the tail without growing the stack. */
-        for (int idx = JSR_PROBE_N; idx < w * (h - 1) - 1; ++idx) {
-            if (idx <= w || idx % w == 0 || idx % w == w - 1) continue;
-            double a = y0[idx];
-            if (fabs(y4[idx] - a) >= 2.0) continue;
-            double gx = 0.5 * ((double)y0[idx + 1] - y0[idx - 1]);
-            double gy = 0.5 * ((double)y0[idx + w] - y0[idx - w]);
-            if (gx * gx + gy * gy < 100.0) continue;
-            if (fabs(a - y[1][idx]) < 1.0 && fabs(a - y[2][idx]) < 1.0 && fabs(a - y[3][idx]) < 1.0) continue;
-            sum_dt += fabs(a - y[m][idx]);
         }
     }
     for (int m = 1; m <= 3; m++) {

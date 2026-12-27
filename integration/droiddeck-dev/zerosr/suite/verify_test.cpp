@@ -1046,6 +1046,10 @@ static void test_lock_rules() {
     test_oracle();
     test_probe_support(W, H);
     test_probe_support(W + 19, H + 6);
+    // The interior spans 31, 32 and 33 bits. The tall crop also
+    // exercises fully occupied words beyond the fixed mask capacity.
+    for (int w : {33, 34, 35}) test_probe_support(w, 77);
+    test_probe_support(66, 600);
     test_guard_off_matches_former_probe();
     test_state_for_the_app();
     test_direction_window();
