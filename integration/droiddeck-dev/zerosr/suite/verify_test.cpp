@@ -352,6 +352,66 @@ static void test_oracle() {
     CHECK(votes[JSR_VOTE_NONE] > 0 && votes[JSR_VOTE_PASS] > 0 && votes[JSR_VOTE_LOW] > 0 && rejected > 0);
 }
 
+// Give every eligible gradient its exact labelled change. Quiet edges
+// still vote in the histogram. The final plane also exercises the
+// partially stationary branch and the rejection of weak texture.
+static void test_probe_support(int w, int h) {
+    const int n = w * h;
+    std::vector<float> frames(5 * n);
+    const float *y[5] = {};
+    float jx[5], jy[5];
+    for (int k = 0; k < 5; k++) {
+        y[k] = frames.data() + k * n;
+        jx[k] = RG[k % 4][0] / 16.0f;
+        jy[k] = RG[k % 4][1] / 16.0f;
+    }
+    for (int i = 0; i < n; i++) {
+        frames[i] = 48.0f + 12 * ((i % w) % 8) + 8 * ((i / w) % 8);
+        frames[4 * n + i] = frames[i] + (i % 7 == 0 ? 14.0f : 0.0f);
+    }
+    int edges = 0, samples = 0, minimum = n, followed = 0, cyclic = 0;
+    double sum = 0.0;
+    for (int k = 1; k < 4; k++) {
+        int contributing = 0;
+        for (int row = 1; row < h - 1; row++) {
+            for (int col = 1; col < w - 1; col++) {
+                const int i = row * w + col;
+                const float gx = (frames[i + 1] - frames[i - 1]) * 0.5f;
+                const float gy = (frames[i + w] - frames[i - w]) * 0.5f;
+                const bool quiet = i % 5 == 0;
+                float change[4] = {};
+                for (int m = 1; m < 4; m++)
+                    change[m] = gx * (jx[m] - jx[0]) + gy * (jy[m] - jy[0]);
+                frames[k * n + i] = frames[i] - (quiet ? 0.0f : change[k]);
+                if (i % 7 == 0) continue;
+                if (!quiet) {
+                    edges += k == 1;
+                    sum += std::fabs(change[k]);
+                }
+                if (std::fabs(change[k]) < 2.0f) continue;
+                contributing++;
+                followed += !quiet;
+                cyclic += !quiet && (std::fabs(change[1]) >= 8.0f || std::fabs(change[2]) >= 8.0f ||
+                                      std::fabs(change[3]) >= 8.0f);
+            }
+        }
+        samples += contributing;
+        minimum = std::min(minimum, contributing);
+    }
+    jsr_probe_result r;
+    CHECK(jsr_probe_window(y, jx, jy, 1.0, w, h, &r) == JSR_VOTE_PASS);
+    CHECK(r.solved && !r.dead && r.gain == 1.0 && r.mad_same > JSR_PROBE_MAD_SAME);
+    CHECK(r.edges == edges && r.texels == minimum && r.mad_cross == sum / (3 * edges));
+    CHECK(r.follow == (double)followed / samples && r.cyclic == (double)cyclic / samples);
+
+    for (int i = 0; i < n; i++) {
+        frames[i] = i == n / 2 ? 192.0f : 80.0f;
+        frames[4 * n + i] = frames[i] + (i % 7 == 0 ? 14.0f : 0.0f);
+    }
+    CHECK(jsr_probe_window(y, jx, jy, 1.0, w, h, &r) == JSR_VOTE_NONE);
+    CHECK(r.mad_same > JSR_PROBE_MAD_SAME && !r.solved && !r.dead && !r.texels && !r.edges);
+}
+
 // Guard off: the vote stream, counters and verdict follow the former hook exactly,
 // including frames below the draw floor and gaps in the frame index.
 static void test_guard_off_matches_former_probe() {
@@ -984,6 +1044,8 @@ static void test_lock_rules() {
     test_phase();
     test_luma();
     test_oracle();
+    test_probe_support(W, H);
+    test_probe_support(W + 19, H + 6);
     test_guard_off_matches_former_probe();
     test_state_for_the_app();
     test_direction_window();
