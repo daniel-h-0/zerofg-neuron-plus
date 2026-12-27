@@ -6,11 +6,11 @@
   "private_repo_main": "108f5eb4d5b600f1db8987aeb1991d358d178765",
   "files": {
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
-    "engine-since-zero-02.patch": "ac7b99bc0fec3242358f2f48cbbdbcfaed30f9c2cfd294f31b9882863c1ce9e4",
+    "engine-since-zero-02.patch": "d5e5d4d05b70367757e1a8b49420dd572f125b02e1afd8b822ff2de3f233f8e0",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
     "zerofg/bench/resident/README.md": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "0079f353ce47a3df147ea8a8df6288476135be47f28016d5cba5ee7f3fde2277",
-    "zerofg/bench/resident/adaptive/check_mesh.cpp": "a8f815e0ab1358e752a694f45d890a405257e53795f6965359882a35c64cdebb",
+    "zerofg/bench/resident/adaptive/check_mesh.cpp": "443e69a7d819af7c2d7070c714444c009d07c6c4e5be933578cc0bc897672c3e",
     "zerofg/bench/resident/adaptive/foreground.h": "505c5cb394e9ee15a01484b6972d38d7af2a777f30122af7579b008b7b04db15",
     "zerofg/bench/resident/adaptive/joined/README.md": "38b70e85e711a98910d971da4c73d36401924916d62eba80a8ed3c2f0a91042d",
     "zerofg/bench/resident/adaptive/joined/edge.h": "85ad01645dbeab7bae95ef3d7a812666c0c2ce235a3d9140b85decd07c888b9d",

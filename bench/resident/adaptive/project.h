@@ -1385,7 +1385,7 @@ struct Project {
             float rate=32.f/W*(absf(p[2]+2*p[4]*cx+p[5]*cy)+absf(p[3]+p[4]*cy));
             int height=fg_fine?8:rate>=1?8:16;
             for(int v=y;v<end;v+=height)
-                strip_pair(window,source,count,x,v,low(v+height,end),height,fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);
+                strip_pair(window,source,count,x,v,low(v+height,end),low(height,end-v),fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);
         }
         return done;
     }

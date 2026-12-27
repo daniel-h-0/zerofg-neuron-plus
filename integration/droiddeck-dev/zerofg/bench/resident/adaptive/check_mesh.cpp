@@ -2,6 +2,7 @@
 // 1) displacements interpolated from the mesh of a drawing task,
 // 2) one mask lookup for a strip instead of one for every sample,
 // 3) the end of a camera fit that only follows its sampling grid.
+// Also the short strip that ends the bottom row of tiles at 1080p.
 #ifdef NDEBUG
 #error Run this check with assertions enabled
 #endif
@@ -152,9 +153,54 @@ void check_settled(){
     again.reset();
     for(int i=0;i<4;i++)assert(!again.add(z));
 }
+
+// Tiles that share the picture with local plans are drawn in 16-row strips.
+// The last one at 1080p has eight rows and must be placed by its own center.
+void check_bottom(){
+    auto state=std::make_unique<State>();
+    auto plans=std::make_unique<Plans>();
+    View v;
+    v.valid=v.guide=true;
+    v.model.p[0]=9;v.model.p[1]=14;v.model.p[2]=14;v.model.p[3]=12;
+    std::vector<uint8_t> a(bytes),b(bytes),out(bytes),want(bytes),wrong(bytes);
+    for(int y=0;y<H;y++)for(int x=0;x<W;x++){
+        float u,w;
+        View::symmetric(v.model,Project::coord(x-W/2),Project::coord(y-H/2),u,w);
+        auto f=[](float c,float r){return uint8_t(128+50*std::sin(r*.8f+c*.05f)+50*std::sin(c*.3f-r*.1f));};
+        memset(&a[y*pitch+4*x],f(x+.5f*u,y+.5f*w),4);
+        memset(&b[y*pitch+4*x],f(x-.5f*u,y-.5f*w),4);
+    }
+    Job j{state.get(),a.data(),b.data(),out.data(),0,70,2,false};
+    for(int row=0;row<qh;row++)prepare(j,row);
+    Project p{v};
+    const int y=32*(ny-1);
+    int drawn=0,sensitive=0;
+    for(int i0=0;i0<nx;i0+=group){
+        unsigned done=p.draw(j,nullptr,plans.get(),1,(ny-1)*(nx/group)+i0/group);
+        for(int i=0;i<group;i++)if(done>>i&1){
+            const int x=32*(i0+i);
+            auto strips=[&](std::vector<uint8_t>& to,bool clipped){
+                Job k=j;k.dest=to.data();
+                for(int r=y;r<H;r+=16)
+                    p.strip_pair(k,nullptr,1,x,r,low(r+16,H),clipped?low(16,H-r):16,false,false);
+            };
+            strips(want,true);strips(wrong,false);
+            bool other=false;
+            for(int r=y;r<H;r++){
+                const int at=r*pitch+4*x;
+                assert(!memcmp(&out[at],&want[at],128));
+                other|=memcmp(&wrong[at],&want[at],128)!=0;
+            }
+            drawn++;sensitive+=other;
+        }
+    }
+    printf("bottom %d: %d tiles, %d of them differ with a 16-row center\n",H,drawn,sensitive);
+    assert(drawn>nx/4 && sensitive>0);
+}
 }
 
 int main(){
+    if constexpr(H%16!=0)check_bottom();
     check_displacements();
     check_mask();
     check_settled();
