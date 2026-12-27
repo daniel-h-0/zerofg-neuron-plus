@@ -97,6 +97,7 @@ void main() {
 #ifdef JSR_POST
     // Reject movement of content fixed in screen space. An edge that
     // repeats at the same projection can instead be stable world detail.
+    float absent = texelFetch(fit, ivec2(3, 1), 0).x;
     vec2 guard = round(texelFetch(u_moves, cell, 0).zw * 255.);
     float calm = pc.cfg.w > .5 && guard.x >= 4. && distance(move, pc.jit.xy) < .05 ? 1. : 0.;
     mediump float pin = 0.;
@@ -115,6 +116,15 @@ void main() {
         pin *= 1. - calm;
 
         B.w *= 1. - pin;
+    }
+    // Strong evidence for a centred source. Discard history here, too,
+    // so a change in assistance cannot bring shifted text back.
+    if (absent > .5) {
+        B.w = 0.;
+        F = vec2(0.);
+        pin = 0.;
+        calm = 0.;
+        world = 0.;
     }
     vec2 s = src + (B.w > 0. ? (1. - pin) * move : vec2(0)), us = s * kc + .5 * kc, uh = uv + F * kh;
 #else
@@ -314,7 +324,9 @@ void main() {
         vec3 supportOnly = vec3(d, tint);
         vec3 change = mix(shown, proposal, wmix * 0.58);
         vec3 deflicker = mix(change, mix(spatialOnly, supportOnly, 0.7 * support), fade * (1. - wmix));
-        shown = mix(shown, deflicker,
+        float frequency = texelFetch(fit, ivec2(3, 0), 0).x;
+        float rawAmount = mix(0.55, 1., frequency);
+        shown = mix(shown, deflicker, rawAmount *
                     (1. - pin) * world * (1. - smoothstep(2.25, 16.0, f2)) *
                         (.5 + .5 * (1. - smoothstep(.02, .10, abs(M - now.x)))));
 
@@ -335,7 +347,13 @@ void main() {
             vec4(abs(mc), pdist.x, abs(cl), abs(mt)), vec4(vv / (vv + 4.), mismatch / (mismatch + .8), pdist.yz),
             vec4(abs(ds), abs(dot(dx - dy, ycc) * r), abs(dot(grad, fs - .5) * r), abs(was * r)),
             vec4(-errML, res * r, lap * r, ds), vec4(past, cl));
-        shown.x += clamp(result * world * sz * (1. - pin), -.155, .155);
+        shown.x += rawAmount * clamp(result * world * sz * (1. - pin), -.155, .155);
+
+        // On a filtered source use the supported in-frame curvature
+        // in place of some of the learned anti-flicker correction.
+        float edgeSoft = smoothstep(.008, .052, gg + abs(lap));
+        float extra = (.15 * lap + .36 * bend + .1 * res) * edgeSoft;
+        shown.x += (1. - frequency) * world * (1. - pin) * clamp(extra, -.048, .048);
     }
 
     if (pc.cfg.w > .5 && B.w > 0. && pin < .25 && distance(move, pc.jit.xy) < .05)

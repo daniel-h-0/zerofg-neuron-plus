@@ -21,6 +21,7 @@
 // residuals=FILE and acc_residuals=FILE take the unfolded R8 residual
 // planes of the Lab 13 1.5x and 2x specialists, only at those sizes.
 // lead=N labels every picture N frames too new, slip=AT:N changes that lag at frame AT.
+// evidence=1 reads post-process phase and detail decisions for the sources using it.
 // state=FILE writes what the accumulator believes, log=1 prints the compositor's own log.
 // Anything else is written to compositor.conf as it stands. One line a frame goes
 // to stdout: frame, phase, verify verdict, frames locked so far, GPU microseconds, and
@@ -264,6 +265,7 @@ int main(int argc, char **argv) {
     uint64_t matched = 0;
     int acc_answers = 0, stock = 0;
     enum packet_layout layout = KNOTS;
+    int evidence = 0;
     FILE *fstate = NULL;   /* state=FILE: what the accumulator believes: per frame the tiles' motion as smoothed, searched, picked and solved, then per 2 x 2 source pixels its motion, box and accumulated luma */
     FILE *fi = fopen(argv[1], "rb"), *fl = fopen(argv[2], "r"), *fo = fopen(argv[3], "wb"), *fc = fopen(JSR_CONF_PATH, "w"); NEED(fi && fl && fo && fc);
     /* The sharpness all scores of this bench were taken at. The app's default is 0.20 since 2026-12-22. */
@@ -276,6 +278,7 @@ int main(int argc, char **argv) {
         if (sscanf(argv[i], "size=%dx%d", &w, &h) == 2 || sscanf(argv[i], "out=%dx%d", &ow, &oh) == 2 || sscanf(argv[i], "pattern=%d", &pattern) == 1 ||
             sscanf(argv[i], "drop=%d", &drop) == 1 || sscanf(argv[i], "ms=%d", &ms) == 1 ||
             sscanf(argv[i], "loops=%d", &loops) == 1 || sscanf(argv[i], "lead=%d", &lead) == 1 || sscanf(argv[i], "slip=%d:%d", &slip, &then) == 2 || sscanf(argv[i], "passes=%d", &passes) == 1) continue;
+        if (!strcmp(argv[i], "evidence=1")) { evidence = 1; continue; }
         if (!strcmp(argv[i], "log=1")) { quiet = 0; continue; }
         if (!strncmp(argv[i], "replies=", 8)) {
             NEED(!replies);
@@ -315,6 +318,10 @@ int main(int argc, char **argv) {
             NEED(!strcmp(argv[i], "post_motion=0") || !strcmp(argv[i], "post_motion=1"));
         fprintf(fc, "%s\n", argv[i]);
     }
+    NEED(!evidence || (!answers && !loops && !drop));
+#ifndef JSR_HAS_POST_EVIDENCE
+    NEED(!evidence);
+#endif
     NEED(!replies || (answers && layout == KNOTS));
     if (answers) {
         NEED(!drop && !lead && !slip && !loops && !fstate && !passes && ms > 0 && ms < 100);
@@ -359,7 +366,7 @@ int main(int argc, char **argv) {
     if (!live_count)
 #endif
     { NEED(jsr_img_create(&scene, w, h, FX_FORMAT, usage) == 0); }
-    VkBuffer vb; VkDeviceMemory vm; uint16_t *vote = (uint16_t *)host_buffer(16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &vb, &vm);
+    VkBuffer vb; VkDeviceMemory vm; uint16_t *vote = (uint16_t *)host_buffer(evidence ? 40 : 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &vb, &vm);
     const int hw = (w + 1) / 2, hh = (h + 1) / 2, tw = (hw + 7) / 8, th = (hh + 7) / 8; const size_t tl = (size_t)tw * th * 8, at[8] = {0, tl, 2 * tl, 3 * tl, 4 * tl, 4 * tl + (size_t)hw * hh * 4, 4 * tl + (size_t)hw * hh * 8, 4 * tl + (size_t)hw * hh * 12};
     VkBuffer sb; VkDeviceMemory sm; uint8_t *believe = host_buffer(at[7], VK_BUFFER_USAGE_TRANSFER_DST_BIT, &sb, &sm);
     static struct jitter_shm_state s; int f, pid; float jx, jy; int cnt = 0, n = 0;
@@ -477,6 +484,22 @@ int main(int argc, char **argv) {
             vkCmdCopyImageToBuffer(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vb, 1, &v);
             barrier(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
         }
+#ifdef JSR_HAS_POST_EVIDENCE
+        const int registered = evidence && voted && g_acc.post && g_acc.c.post_ready;
+        if (registered) {
+            VkImage im = g_acc.i.reg[g_acc.c.bank].img;
+            VkBufferImageCopy v = {.bufferOffset = 16, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                                   .imageOffset = {3, 0, 0}, .imageExtent = {1, 3, 1}};
+            VkPipelineStageFlags read = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+            barrier(cmdb, im, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    read, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+            vkCmdCopyImageToBuffer(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vb, 1, &v);
+            barrier(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, read,
+                    VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+        }
+#endif
         if (voted && fstate) {
             const VkImage im[7] = {g_acc.i.tile[g_acc.c.bank].img, g_acc.i.coarse.img, g_acc.i.pick.img, g_acc.i.fine.img, g_acc.i.flow[g_acc.c.bank].img, g_acc.i.box[g_acc.c.bank].img, g_acc.i.base[g_acc.c.bank].img};
             for (int k = 0; k < 7; k++) {
@@ -508,6 +531,13 @@ int main(int argc, char **argv) {
             for (int p = 0; p < pass_n; p++) if (pass_cnt[p] < 512) pass_us[p][pass_cnt[p]++] = (t[2 + p] - (p ? t[1 + p] : t[0])) * tick / 1000;
         }
         double us = (t[1] - t[0]) * tick / 1000; if (f >= 8 && cnt < 512) pass_us[RP_MAX][cnt++] = us;
+#ifdef JSR_HAS_POST_EVIDENCE
+        if (registered) {
+            fprintf(stderr, "post_evidence %d", f);
+            for (int k = 8; k < 20; ++k) fprintf(stderr, " %.8g", half(vote[k]));
+            fputc('\n', stderr);
+        }
+#endif
         if (fstate) fwrite(believe, 1, at[7], fstate);
         if (answers) {
             // Keep stdout in the same order as the written pictures.

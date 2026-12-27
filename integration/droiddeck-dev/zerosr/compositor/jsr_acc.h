@@ -463,9 +463,10 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
             ACC_RUN(ACC_DECIDE, t->f.screen[w], m->screen[w], t->decide);
             t->c.post_ready = 1;
         }
-        if (t->post && g_acc_prog.pipe[ACC_POST])
-            jsr_register_motion(cmd, w, &pc, valid && any != NULL);
         ACC_RUN(ACC_HALF, t->f.half[w], m->flow[w], t->half[b][head]);
+        if (t->post && g_acc_prog.pipe[ACC_POST])
+            jsr_register_motion(cmd, w, &pc, valid && any != NULL,
+                                pc.st[2] > .5f && jsr_same_projection(now, &g_acc_label[last], 1));
 #undef ACC_RUN
 
         t->c.bank = w;

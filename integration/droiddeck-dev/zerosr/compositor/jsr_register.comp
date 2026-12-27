@@ -13,6 +13,8 @@ layout(set = 0, binding = 1) uniform sampler2D fine;
 layout(set = 0, binding = 2) uniform sampler2D phase;
 layout(set = 0, binding = 3) uniform sampler2D prev;
 layout(rgba16f, set = 0, binding = 4) uniform writeonly image2D result;
+layout(set = 0, binding = 5) uniform sampler2D green;
+layout(set = 0, binding = 6) uniform sampler2D olderTile;
 
 // For x,y in this frame, find u,v so the same point in the previous
 // frame is at (x+u,y+v) in output pixels. The two perspective coefficients
@@ -34,23 +36,7 @@ float pose(vec4 a, vec4 b) {
     return min(1. - smoothstep(.70, 1.25, linear / (1. + .05 * t)),
                1. - smoothstep(1.25, 3.2, radial / (1. + .07 * t)));
 }
-void main() {
-    int lane = int(gl_LocalInvocationIndex);
-    ivec2 grid = textureSize(tile, 0);
-    // Stratify the observations across the field. Every lane visits the
-    // same number of positions. Border tiles can have fewer valid pixels.
-    bool usePair = pc.flags.x > .5 && length(texelFetch(phase, ivec2(0, 0), 0).xy) < .05 &&
-                   length(texelFetch(phase, ivec2(1, 0), 0).xy) < .05 && texelFetch(phase, ivec2(5, 0), 0).y < .5;
-    if (lane < 3) model[lane] = vec4(0.);
-    if (lane < 6) {
-        ivec2 from = ivec2(lane % 3, lane / 3);
-        imageStore(result, from + ivec2(0, 1), usePair ? texelFetch(prev, from, 0) : vec4(0.));
-    }
-    barrier();
-    if (!usePair) {
-        if (lane < 3) imageStore(result, ivec2(lane, 0), vec4(0.));
-        return;
-    }
+void solvePose(int lane, ivec2 grid) {
     for (int iteration = 0; iteration < 4; ++iteration) {
         vec4 s0 = vec4(0.), s1 = vec4(0.), s2 = vec4(0.), s3 = vec4(0.), s4 = vec4(0.), s5 = vec4(0.);
         vec4 a = model[0], b = model[1];
@@ -119,5 +105,98 @@ void main() {
         }
         barrier();
     }
+}
+
+void main() {
+    int lane = int(gl_LocalInvocationIndex);
+    ivec2 grid = textureSize(tile, 0);
+    // Stratify the observations across the field. Every lane visits the
+    // same number of positions. Border tiles can have fewer valid pixels.
+    bool usePair = pc.flags.x > .5 && length(texelFetch(phase, ivec2(0, 0), 0).xy) < .05 &&
+                   length(texelFetch(phase, ivec2(1, 0), 0).xy) < .05 && texelFetch(phase, ivec2(5, 0), 0).y < .5;
+    if (lane < 3) model[lane] = vec4(0.);
+    if (lane < 6) {
+        ivec2 from = ivec2(lane % 3, lane / 3);
+        imageStore(result, from + ivec2(0, 1), usePair ? texelFetch(prev, from, 0) : vec4(0.));
+    }
+    barrier();
+    if (pc.flags.x < .5) {
+        if (lane < 3) imageStore(result, ivec2(3, lane), vec4(0.));
+    }
+    if (usePair) solvePose(lane, grid);
     if (lane < 3) imageStore(result, ivec2(lane, 0), model[lane]);
+    if (pc.flags.x < .5) return;
+
+    // Sharply sampled input needs different treatment from a picture
+    // already bandlimited by the game. Estimate the ratios of cross
+    // and axial second differences to local variation over the frame.
+    ivec2 extent = textureSize(green, 0);
+    // Without a physical jitter the estimated velocity tends to contain
+    // the labelled step itself. Compare two consecutive velocities after
+    // removing the component along a moving camera. Acceleration across
+    // that direction is the stronger indication of a missing projection.
+    vec2 seen = pc.flags.yz - texelFetch(phase, ivec2(0, 0), 0).xy;
+    vec4 last = texelFetch(prev, ivec2(3, 1), 0);
+    vec4 lastStep = texelFetch(prev, ivec2(3, 2), 0);
+    vec2 change = seen - lastStep.xy - lastStep.zw;
+    vec2 votes = vec2(0.);
+    bool compare = last.z > 1.5 && pc.flags.w > .5;
+    vec4 terms = vec4(0.);
+    for (int j = 0; j < 12; ++j) {
+        int k = 64 * j + lane;
+        ivec2 p = ivec2(k % 32, k / 32);
+        ivec2 cells = max(ivec2(1), extent - 1);
+        ivec2 jitter = ivec2((k * 13 + p.y * 7 + 11) % 32, (k * 11 + p.x * 2 + 7) % 24);
+        ivec2 t = (p * cells + (jitter * cells) / ivec2(32, 24)) / ivec2(32, 24);
+        if (compare) {
+            ivec2 sampleTile = min(grid - 1, (p * grid + jitter) / ivec2(32, 24));
+            vec2 recent = texelFetch(tile, sampleTile, 0).xy * pc.size.xy / pc.size.zw;
+            vec2 prior = texelFetch(olderTile, sampleTile, 0).xy * pc.size.xy / pc.size.zw;
+            vec2 grade = texelFetch(fine, sampleTile, 0).zw;
+            vec2 way = .5 * (prior + recent);
+            way *= inversesqrt(dot(way, way) + .5);
+            vec2 dv = recent - prior;
+            vec2 stillDelta = dv - dot(dv, way) * way;
+            vec2 bare = stillDelta - .64 * (change - dot(change, way) * way);
+            float wt = min(1., 40. * grade.y) / (1. + 50. * grade.x * grade.x);
+            votes += wt / (vec2(dot(stillDelta, stillDelta), dot(bare, bare)) + .095);
+        }
+        vec4 q = texelFetch(green, t, 0);
+        float r = texelFetch(green, min(t + ivec2(1, 0), extent - 1), 0).z;
+        float d = texelFetch(green, min(t + ivec2(0, 1), extent - 1), 0).y;
+        vec4 dif = abs(q.xxww - q.yzyz);
+        vec2 lap = abs(q.zy + vec2(r, d) - 2. * q.w);
+        terms += vec4(abs(q.x + q.w - q.y - q.z), dot(dif, vec4(1.)), lap.x + lap.y,
+                      dif.z + dif.w + abs(r - q.w) + abs(d - q.w));
+    }
+    sums[0][lane] = terms;
+    sums[1][lane] = vec4(votes, 0., 0.);
+    barrier();
+    for (int stride = 32; stride > 0; stride >>= 1) {
+        if (lane < stride) {
+            sums[0][lane] += sums[0][lane + stride];
+            sums[1][lane] += sums[1][lane + stride];
+        }
+        barrier();
+    }
+    if (lane == 0) {
+        terms = sums[0][0];
+        float axial = terms.z / max(terms.w, .01);
+        float crossRatio = terms.x / max(terms.y, .01);
+        float amount = max(smoothstep(.83, .96, axial), smoothstep(.17, .26, crossRatio));
+        vec4 previous = texelFetch(prev, ivec2(3, 0), 0);
+        if (previous.w > .5) amount = mix(previous.x, amount, .32);
+        imageStore(result, ivec2(3, 0), vec4(amount, axial, crossRatio, 1.));
+        vec2 support = sums[1][0].xy;
+        float score = (support.y - support.x) / (support.y + support.x + 3.);
+        float age = pc.flags.w > .5 ? min(12., last.z + 1.) : 0.;
+        float average = mix(last.y, score, max(.34, 1. / max(1., age - 2.)));
+        // Hysteresis prevents repeated switches on weak motion. A broken
+        // projection cycle clears both the decision and accumulated votes.
+        bool keep = last.x > .5 && average > .045 && score > -.25;
+        bool start = average > .22 && score > .05;
+        float flag = age >= 4. && (start || keep) ? 1. : 0.;
+        imageStore(result, ivec2(3, 1), vec4(flag, average, age, score));
+        imageStore(result, ivec2(3, 2), vec4(seen, seen - lastStep.xy));
+    }
 }
