@@ -12,7 +12,7 @@ static unsigned copies;
 static PFN_vkCreateBuffer create_buffer;
 static PFN_vkCmdFillBuffer fill_buffer;
 static VkDeviceSize storage_bytes;
-static unsigned hide_storage, blits, fills;
+static unsigned hide_storage, blits, fills, parameters;
 
 /* Measure the requests, independent of the driver's allocation granularity.
  * These callbacks see only ReallyZero, never Grid or the test staging buffers. */
@@ -25,6 +25,7 @@ static VkResult VKAPI_CALL test_create_buffer(VkDevice dev,const VkBufferCreateI
 static void VKAPI_CALL test_fill(VkCommandBuffer cmd,VkBuffer buffer,VkDeviceSize start,
         VkDeviceSize size,uint32_t value) {
     ++fills;
+    if (size == 4) ++parameters;
     fill_buffer(cmd,buffer,start,size,value);
 }
 
@@ -73,6 +74,33 @@ static PFN_vkVoidFunction VKAPI_CALL test_instance(VkInstance in,const char *nam
     if (!strcmp(name,"vkGetDeviceProcAddr")) return (PFN_vkVoidFunction)test_device;
     if (!strcmp(name,"vkGetPhysicalDeviceFormatProperties")) return (PFN_vkVoidFunction)test_format;
     return vk_loader_gipa()(in,name);
+}
+
+/* Record speculative work against the most recent real image. No upload,
+ * draw or queue submission from this attempt reaches the GPU. */
+static void discard_pair(unsigned seq,unsigned count,unsigned written,int cold) {
+    const unsigned before=blits;
+    parameters=copies=0;
+    checked(g_vk.ResetCommandBuffer(cmd,0));
+    VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    checked(g_vk.BeginCommandBuffer(cmd,&begin));
+    struct fx_target *dst=&g_t[0];
+    transition(dst->img,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL);
+    transition(midpoint.img,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
+    zfg_process(cmd,dst->img,dst->view,OUT_W,OUT_H,FX_FORMAT,seq,count);
+    for (unsigned i=0;i<written;++i)
+        zfg_generate(cmd,i,count,midpoint.img,midpoint.view,OUT_W,OUT_H);
+    NEED(zfg_group_complete(count)==(written==count),FG_ENGINE);
+    NEED(parameters==(cold?8:0) && copies==(written==count),FG_ENGINE);
+    NEED(blits==before+written*hide_storage,FG_ENGINE);
+    blits=before;
+    checked(g_vk.EndCommandBuffer(cmd));
+    zfg_discard_history_update();
+    zfg_discard_history_update();  /* Both abort and teardown may report it. */
+    NEED(!zfg_group_complete(count),FG_ENGINE);
+    float accepted,rate;
+    zfg_telemetry(&accepted,&rate);
+    NEED(accepted==(cold?0:1),FG_ENGINE);
 }
 
 /* The game records all phases in one command buffer. Reject each phase in
@@ -150,8 +178,15 @@ int main(void) {
         draw(-1,0,GRID_MODEL_15_LITE);
         draw(0,1,GRID_MODEL_15_LITE);
         for (int i=1;i<=2;i++) {
-            fills=0;
+            /* Compare the direct control with a fallback run interrupted
+             * by both a complete x4 and an unfinished x3, cold and warm. */
+            if (hide_storage) {
+                discard_pair(i+1,3,3,i==1);
+                discard_pair(i+1,2,1,i==1);
+            }
+            fills=parameters=0;
             draw(i,1,GRID_MODEL_15_LITE);
+            NEED(parameters==(i==1?8:0),FG_ENGINE);
             /* The default 1080p engine fits in six storage-buffer bytes per
              * pixel without the old linear pyramid or per-pixel HUD hold. */
             NEED(storage_bytes && storage_bytes<=6ULL*OUT_W*OUT_H,ALLOCATION);

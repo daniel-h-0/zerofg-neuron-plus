@@ -120,7 +120,7 @@ int main(int c, char** v) {
     for (int i = 0; i < phases; i++) out[i] = image(W, H);
     zerofg::CreateInfo info{};
     info.vulkan = {inst, pd, d, gipa};
-    info.frame_context_count = 4;
+    info.frame_context_count = 5;  // N + 1 for x4, matching DroidDeck.
     info.mode = zerofg::Mode::kReallyZero;  // as DroidDeck: ZeroFG 1.3.0 holds a second engine and takes that one unless told
     auto& cap = info.capabilities;
     cap.effective_api_version = std::min<uint32_t>(pr.properties.apiVersion, VK_API_VERSION_1_3);

@@ -1192,7 +1192,7 @@ index a8e9af1f2fb9804c453cf484d65d0fcad22f3d84..0c0a8e311db9bb80461d84f1c1e9009e
 +    0x000200F8u, 0x000003D9u, 0x000100FDu, 0x00010038u,
  };
 diff --git a/src/df/df_context.cc b/src/df/df_context.cc
-index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfca03217a3 100644
+index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..71e87755e6a64450aee76b7c5a2e9d039ced1c47 100644
 --- a/src/df/df_context.cc
 +++ b/src/df/df_context.cc
 @@ -48,9 +48,11 @@
@@ -1225,7 +1225,84 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfc
  
  constexpr uint32_t Groups(uint32_t extent, uint32_t local) { return (extent + local - 1) / local; }
  
-@@ -603,7 +607,8 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -190,7 +194,31 @@ struct Level {
+   int32_t flow0 = 0, flow1 = 0;
+ };
+
+-class DfContext final : public AlgorithmContext, public DenseFlowSource {
++// These CPU decisions describe command-buffer effects. A dropped buffer
++// leaves every GPU resource at its previous contents, even on first use.
++// Restoring the descriptor cursor also keeps abandoned phases from
++// consuming slots reserved for earlier submissions still in flight.
++struct BatchState {
++  bool have_last_ = false;     // the flow images hold last pair's answer
++  bool cut_fresh_ = true;      // this pair continues none: no last cut correlation (product bit 1024)
++  uint64_t start_sequence_ = 0;  // the B (Image::sequence) of the pair that answer is from; 0 unknown
++  bool flow_ready_ = false;    // the last record succeeded: its pyramid, flow and crops can serve another phase of its pair
++  struct PyramidIdentity {
++    uint64_t sequence = 0;
++    uint32_t width = 0, height = 0;
++    VkFormat format = VK_FORMAT_UNDEFINED;
++    ActiveRect rect{};
++  } pyramid_identity_;
++  bool pyramid_valid_ = false, pyramid_reuse_ = false;
++  uint32_t pyramid_a_ = 0, pyramid_b_ = 1;
++  bool hud_runs_zeroed_ = false;
++  bool rule_cells_zeroed_ = false;
++  uint32_t rule_pair_ = 0;   // pairs since the cells were zeroed (ZFG_DF_HUD_EVERY)
++  uint32_t hud_pair_ = 0;     // RZ+ HUD hold: the stamp of the pair being recorded (its runs carry the last pair they were seen in)
++  uint32_t slot_ = 0;
++};
++
++class DfContext final : public AlgorithmContext, public DenseFlowSource, private BatchState {
+  public:
+   explicit DfContext(const CreateInfo& create_info, uint32_t finest = kFinest, bool starts = false, bool product = false, bool retain_pyramid = false)
+       : vulkan_(create_info.vulkan), capabilities_(create_info.capabilities), backend_(create_info.backend), finest_(finest), starts_(starts), product_(product), retain_pyramid_(retain_pyramid), frame_contexts_(std::max(1u, create_info.frame_context_count)) {}
+@@ -219,6 +247,35 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+   }
+   void ForgetStart() override { have_last_ = false; }
+   void SetPairRepeat(bool repeat) override { pair_repeat_ = repeat; }
++
++  void BeginPlainBatch() override {
++    if (recording_) return;
++    saved_ = *this;
++#ifdef ZFG_DF_PROFILE
++    batch_queries_ = 0;
++#endif
++    recording_ = true;
++  }
++  void EndPlainBatch(bool submitted) override {
++    if (recording_ && !submitted) {
++      static_cast<BatchState&>(*this) = saved_;
++#ifdef ZFG_DF_PROFILE
++      // A timestamp in a never-submitted buffer will never be available.
++      for (uint32_t i = 0; i < kProfSlots; ++i)
++        if (batch_queries_ & (1u << i)) prof_n_[i] = 0;
++#endif
++    }
++    recording_ = false;
++  }
++  void ResetPlainHistory() override {
++    // Target loss can invalidate the stream independently of GPU fences.
++    // Leave in-flight descriptor slots alone.
++    EndPlainBatch(false);
++    const uint32_t slot = slot_;
++    static_cast<BatchState&>(*this) = {};
++    slot_ = slot;
++  }
++
+   void SetPictureSize(uint32_t width, uint32_t height) override {
+     requested_picture_ = {width, height};
+   }
+@@ -256,6 +313,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+   }
+
+   Status Resize(uint32_t width, uint32_t height, VkFormat input_format, VkFormat output_format) override {
++    recording_ = false;
+     InvalidatePyramidCache();
+     flow_ready_ = false;
+     start_sequence_ = 0;
+@@ -603,7 +661,8 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
          {&patch_flow_, VkDeviceSize(max_patches_) * 16},
          {&middle_, pixels * 4},
          {&dummy_, 256},
@@ -1235,7 +1312,7 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfc
          {&halo_, (ProductOpts() & 512) != 0 ? blocks * 3 * 4 : 4},
  #ifdef ZFG_DF_ALT_PASS
          {&alt_, VkDeviceSize(levels_[finest_].w) * levels_[finest_].h * 4 * 4},
-@@ -973,7 +978,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -973,7 +1032,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
      } push{{int32_t(rect.x), int32_t(rect.y)}, {int32_t(width_), int32_t(height_)}, {int32_t(width_), int32_t(height_)}};
      static_assert(sizeof(CropPush) == 24);
      for (uint32_t s = 0; s < 2; ++s) {
@@ -1244,7 +1321,7 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfc
                     kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
        Dispatch(cmd, Stage::kCrop, s, &push, sizeof(push), Groups(width_, 8), Groups(height_, 8));
        ImageBarrier(cmd, tight_[s].image(), VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kCompute,
-@@ -995,6 +1000,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -995,6 +1054,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
  
    // The pyramid and the flow: once per pair.
    void RecordFlowPart(VkCommandBuffer cmd, bool picture) {
@@ -1252,7 +1329,7 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfc
      const VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
      // Normally every internal image is rewritten. On a cache hit, A is the exact
      // former B and stays GENERAL; only the other pyramid bank is discarded.
-@@ -1004,9 +1010,12 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1004,9 +1064,12 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
        if (!pyramid_reuse_ || pyramid_a_ != 1) internal.push_back(pyr_b_[l].image());
      }
      internal.push_back(flow_image_[0].image());
@@ -1267,7 +1344,7 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfc
                     VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
      }
  
-@@ -1130,7 +1139,8 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1130,7 +1193,8 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
        ImageBarrier(cmd, target, output.layout, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                     VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
      } else {
@@ -1277,7 +1354,7 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfc
                     VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
      }
      // The final pass writes every pixel; the cleanup then redoes the tiles with a doubt. Zero's base without it (kBaseClean) records neither
-@@ -1158,6 +1168,11 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1158,6 +1222,11 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
        Push cut;
        cut.a[0] = int32_t(levels_[level].w); cut.a[1] = int32_t(levels_[level].h);
        cut.b[0] = kCutCorrelation;
@@ -1289,14 +1366,69 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfc
        Dispatch(cmd, Stage::kCut, PyramidSet(level), &cut, sizeof(cut), Groups(levels_[level].w, 8), Groups(levels_[level].h, 8));
  #if defined(ZFG_DF_ALT_PASS) && !defined(ZFG_DF_ALT_PATCH)
        // Lab EDGE_CAND 6: the alternative motions beside the cut's first dispatch (both read only the pair's flow and pyramid), sharing its
-@@ -1308,6 +1323,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1307,21 +1376,10 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+   VkExtent2D requested_picture_{};
    uint32_t picture_w_ = 0, picture_h_ = 0;  // the picture's size when it is not the flow's Reals' size (RC7)
    bool product_ = false;       // RC5 itself: the flow's grid and the loop's limit follow the resolution
-   bool have_last_ = false;     // the flow images hold last pair's answer
-+  bool cut_fresh_ = true;      // this pair continues none: no last cut correlation (product bit 1024)
-   uint64_t start_sequence_ = 0;  // the B (Image::sequence) of the pair that answer is from; 0 unknown
-   bool flow_ready_ = false;    // the last record succeeded: its pyramid, flow and crops can serve another phase of its pair
+-  bool have_last_ = false;     // the flow images hold last pair's answer
+-  uint64_t start_sequence_ = 0;  // the B (Image::sequence) of the pair that answer is from; 0 unknown
+-  bool flow_ready_ = false;    // the last record succeeded: its pyramid, flow and crops can serve another phase of its pair
    float phase_ = 0.5f;         // the record's phase (MFG); the final pass's phase form away from 0.5
+   float picture_phase_ = 0.5f;  // SetPicturePhase, for the next RecordPicture / RecordPictureFrom
+   bool picture_repeat_ = false, pair_repeat_ = false;
+   bool retain_pyramid_ = false;  // enabled explicitly by standalone RZ and the RC7 source owner
+-  struct PyramidIdentity {
+-    uint64_t sequence = 0;
+-    uint32_t width = 0, height = 0;
+-    VkFormat format = VK_FORMAT_UNDEFINED;
+-    ActiveRect rect{};
+-  } pyramid_identity_;
+-  bool pyramid_valid_ = false, pyramid_reuse_ = false;
+-  uint32_t pyramid_a_ = 0, pyramid_b_ = 1;
+
+   bool initialized_ = false;
+   bool use_subgroup_ = false;
+@@ -1349,9 +1407,6 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+   OwnedBuffer flow_, patch_flow_, middle_, dummy_, clean_, halo_;
+   OwnedBuffer hud_runs_;      // RZ+ HUD hold: one run of pairs per picture pixel (product only)
+   OwnedBuffer rule_cells_;    // RZ+ HUD rule: per 4 x 4 cell its run and its weight (ZFG_DF_HUD_RULE)
+-  bool hud_runs_zeroed_ = false;
+-  bool rule_cells_zeroed_ = false;
+-  uint32_t rule_pair_ = 0;   // pairs since the cells were zeroed (ZFG_DF_HUD_EVERY)
+   std::array<float, 8> hud_params_ = LoadHudParams();   // the rule's weights and gate (kHudRuleWeights; a lab build may override them)
+   static std::array<float, 8> LoadHudParams() {
+     std::array<float, 8> v;
+@@ -1367,10 +1422,11 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+ #endif
+     return v;
+   }   // the HUD rule's cells, zeroed in the flow part
+-  uint32_t hud_pair_ = 0;     // RZ+ HUD hold: the stamp of the pair being recorded (its runs carry the last pair they were seen in)
+   PFN_vkCmdDispatchIndirect cmd_dispatch_indirect_ = nullptr;
+   VkSampler sampler_ = VK_NULL_HANDLE;
+-  uint32_t frame_contexts_ = 1, slot_ = 0;
++  uint32_t frame_contexts_ = 1;
++  BatchState saved_{};
++  bool recording_ = false;
+ #ifdef ZFG_DF_PROFILE
+   // Diagnosis only (2026-12-08, why one Turnip runs this engine 60 % slower than another): a GPU timestamp after every dispatch; each
+   // dispatch is charged the time since the timestamp before it (its barrier and any fill included). Read back when its frame context
+@@ -1387,7 +1443,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+   std::array<double, size_t(Stage::kCount)> prof_sum_{};
+   std::array<uint32_t, size_t(Stage::kCount)> prof_cnt_{};
+   double prof_total_ = 0.0;
+-  uint32_t prof_records_ = 0;
++  uint32_t prof_records_ = 0, batch_queries_ = 0;
+   void ProfCollect(uint32_t s) {
+     if (prof_n_[s] < 2) return;
+     uint64_t ts[kProfMax];
+@@ -1419,6 +1475,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+     }
+     const uint32_t s = slot_ % kProfSlots;
+     ProfCollect(s);
++    if (recording_) batch_queries_ |= 1u << s;
+     prof_reset_(cmd, prof_pool_, s * kProfMax, kProfMax);
+     prof_n_[s] = 0;
+     ProfMark(cmd, 255);
 diff --git a/src/rc7/rc7_context.cc b/src/rc7/rc7_context.cc
 index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57d40aff88 100644
 --- a/src/rc7/rc7_context.cc
@@ -1426,3 +1558,69 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
        const VkBufferCopy last{field, field * 4, field};
        dispatch_.cmd_copy_buffer(cmd_, front_.buffer(), front_.buffer(), 1, &last);
        MemoryBarrier(VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+diff --git a/include/zerofg/zerofg.h b/include/zerofg/zerofg.h
+index 331c07ac5bc42edffe87cd467a669f6959c14190..c738c36f63eed85b7c2fb7db59e687ca9df28673 100644
+--- a/include/zerofg/zerofg.h
++++ b/include/zerofg/zerofg.h
+@@ -191,6 +191,16 @@ class Interpolator {
+                      float phase,
+                      const Image& output);
+
++  // Optional transaction for a plain ReallyZero batch (one real pair,
++  // no external HUD planes). Begin before the first phase. End once after
++  // vkQueueSubmit, including false if the buffer is abandoned. Never
++  // roll back a submitted command buffer, even on a late present failure.
++  // Do not nest, resize or mix other calls inside a batch. Reset between
++  // streams when sequence numbers could repeat. These calls do not wait.
++  void BeginReallyZeroBatch();
++  void EndReallyZeroBatch(bool submitted);
++  void ResetReallyZeroHistory();
++
+   // The HUD of one Real, as a host that sees the draws can give it (ARMSX2's
+   // ZeroGS, from the PS2's GS): every HUD draw drawn a second time,
+   // with the game's own blend, into a plane cleared to black (p) and one
+diff --git a/src/algorithm.h b/src/algorithm.h
+index 5398014c130041c326e028fc8c45d96273214566..f7b83b056c54862e278d56dc36c2d01dbcc3ca23 100644
+--- a/src/algorithm.h
++++ b/src/algorithm.h
+@@ -28,6 +28,11 @@ class AlgorithmContext {
+   // the sequences and the geometry). The engine then records only what depends on the phase: the per-pair work (the flow, Zero's
+   // surfaces and layers down to the mattes) is the last record's. Cleared after the call.
+   virtual void SetPairRepeat(bool /*repeat*/) {}
++
++  // Only a plain ReallyZero batch can be abandoned after recording.
++  virtual void BeginPlainBatch() {}
++  virtual void EndPlainBatch(bool /*submitted*/) {}
++  virtual void ResetPlainHistory() {}
+ };
+
+ // ReallyZero, the dense flow (Mode::kReallyZero): one context whatever the frame context index.
+diff --git a/src/zerofg.cc b/src/zerofg.cc
+index 98b055d284e615a6eccf4f6691c82db81593a930..0e2c6d4cdd0ead8c1dc6f11f11a83326ddf65a20 100644
+--- a/src/zerofg.cc
++++ b/src/zerofg.cc
+@@ -131,6 +131,24 @@ Status Interpolator::Interpolate(VkCommandBuffer command_buffer,
+   return status;
+ }
+
++void Interpolator::BeginReallyZeroBatch() {
++  if (create_info_.mode != Mode::kReallyZero) return;
++  pair_valid_ = false;  // permit phase reuse only within this command buffer
++  contexts_.front()->BeginPlainBatch();
++}
++
++void Interpolator::EndReallyZeroBatch(bool submitted) {
++  if (create_info_.mode != Mode::kReallyZero) return;
++  contexts_.front()->EndPlainBatch(submitted);
++  pair_valid_ = false;
++}
++
++void Interpolator::ResetReallyZeroHistory() {
++  if (create_info_.mode != Mode::kReallyZero) return;
++  pair_valid_ = false;
++  contexts_.front()->ResetPlainHistory();
++}
++
+ void Interpolator::NotePair(bool valid, bool hud, const Image& previous, const Image& current, float phase) {
+   pair_valid_ = valid;
+   pair_hud_ = hud;

@@ -28,6 +28,11 @@ def verify_tree(root: Path, pin: dict, *, patched: bool):
     if patched:
         expected["CMakeLists.txt"] = pin["cmake"]
         expected[CUT] = pin["sceneCut"]
+        # Every local override must also have a separately pinned original.
+        originals = pin["inputs"] | pin["baseSources"] | pin["baseShaders"]
+        if not pin["patchedFiles"].keys() <= originals.keys() - {CUT, "CMakeLists.txt"}:
+            raise ValueError("Unexpected ZeroFG patch input")
+        expected.update(pin["patchedFiles"])
     for name, digest in expected.items():
         check(root / name, digest)
 

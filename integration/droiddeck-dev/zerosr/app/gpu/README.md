@@ -52,6 +52,21 @@ flow field, unused pyramid banks and tight crops can discard their old
 contents once previous compute work is ordered. The shared blit source
 must also wait for the last transfer read before a new phase writes it.
 
+DroidDeck wraps all phases of a plain ReallyZero pair in one recording
+batch, with five descriptor contexts for ×4. A failed or abandoned submit
+restores the last submitted pyramid, flow, cut state, HUD counters and
+descriptor cursor. The first successful use still initializes all eight
+HUD parameters. A partially generated group whose real frame *did* submit
+keeps its live descriptor slots and starts the next solve cold. A later
+presentation failure cannot undo work already submitted. Replacing the
+stream clears its identity and HUD history.
+
+This local API covers ReallyZero’s ordinary inputs. The layered RC7 engine
+and external HUD planes retain their existing submission contracts. Both
+DroidDeck overlays delay each generation image’s transition to GENERAL
+in the CPU layout tracker until a successful submission. The target can
+then be reused safely even if only one slot of a larger ring was in use.
+
 The native receipts use `zerofg` for the ABI revision and `directRgba8` for
 the newer source revision. They also identify the patch and final DenseFlow
 source. The exporter and probe builder verify the source files, CMake recipe
@@ -285,6 +300,16 @@ and a cropped 10-bit source. With no readback or helper barriers between
 phases, the validation layer can see hazards in shared scratch storage.
 A barrier counter requires the next pair to keep the shared pyramid bank
 and second flow field, even on drivers that preserve discarded contents.
+
+The same four-image test then abandons a complete first pair and part
+of a later pair, requiring byte-identical results. Three live descriptor
+sets and two discarded phases fill all five slots. Reusing a live set
+invalidates the earlier command buffer under validation. The 1080p
+adapter probe separately exercises real history copies with a fence,
+failed phases, repeated discard, startup and warm HUD fills, and direct
+versus transfer output. Run `tests/native/droiddeck_routes.sh` from the
+ZeroSR root on clean trees at `cc7a51d` and `8283f43` for the ring
+layout and Auto-to-Compat tests.
 
 The test compares ordinary and forced 2D cleanup byte for byte and checks
 rejections before unsupported work reaches a queue. RC7 must decline a

@@ -53,9 +53,16 @@ $hash = Get-GpuProbeHash "$fg/$file"
 $isPatched = $hash -ceq $fixed
 if (!$isPatched -and $hash -cne $base) { throw 'Unrecognized dense flow source' }
 $inputs = @($pin.inputs.PSObject.Properties) + @($pin.baseSources.PSObject.Properties) + @($pin.baseShaders.PSObject.Properties)
+foreach ($change in $pin.patchedFiles.PSObject.Properties) {
+    if ($change.Name -cnotin $inputs.Name -or $change.Name -cin 'CMakeLists.txt','shaders/prebuilt/rc3/df_cut.h') {
+        throw "Unexpected ZeroFG patch target $($change.Name)"
+    }
+}
 foreach ($inputFile in $inputs) {
+    $change = $pin.patchedFiles.PSObject.Properties[$inputFile.Name]
     $expected = if ($isPatched -and $inputFile.Name -ceq 'CMakeLists.txt') { $pin.cmake }
                 elseif ($isPatched -and $inputFile.Name -ceq 'shaders/prebuilt/rc3/df_cut.h') { $pin.sceneCut }
+                elseif ($isPatched -and $change) { $change.Value }
                 else { $inputFile.Value }
     if ((Get-GpuProbeHash "$fg/$($inputFile.Name)") -cne $expected) {
         throw "Unexpected ZeroFG input $($inputFile.Name)"
@@ -92,6 +99,11 @@ if (!$isPatched) {
         throw 'ZeroFG sync patch did not match the expected output'
     }
     $fg = $copy
+    foreach ($change in $pin.patchedFiles.PSObject.Properties) {
+        if ((Get-GpuProbeHash "$fg/$($change.Name)") -cne $change.Value) {
+            throw "ZeroFG sync patch disagrees on $($change.Name)"
+        }
+    }
     Write-Warning 'Only the probe copy received the RC7 compatibility patch. Apply the same patch to the native build inputs before shipping.'
 }
 & "$PSScriptRoot/android.ps1" -DroidDeck "$root/dd" -ZeroFG $fg -OutputRoot $out -Sdk $Sdk -Ndk $spec.ndk

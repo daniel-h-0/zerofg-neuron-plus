@@ -44,8 +44,9 @@ def batch_fixture(code, adapt):
     """Use the pinned fixture's device, pattern and teardown, with no barriers
     or readback inside the four-image batch. Every phase has its own output.
     """
-    code=adapt(code,'bool source = false,','bool crop = false, blit = false, source = false,')
-    code=adapt(code,'if (!source &&', '''if (!std::strcmp(argv[i], "--crop")) crop = true;
+    code=adapt(code,'bool source = false,','bool drop = false, crop = false, blit = false, source = false,')
+    code=adapt(code,'if (!source &&', '''if (!std::strcmp(argv[i], "--drop")) drop = true;
+    else if (!std::strcmp(argv[i], "--crop")) crop = true;
     else if (!std::strcmp(argv[i], "--blit")) blit = true;
     else if (!source &&''')
     code=adapt(code,'const auto format = hud ?', 'const auto format = crop ?')
@@ -76,6 +77,24 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn''')
     fills = discards = 0;
     auto a = images[k == 3], b = images[k != 3];
     if (k == 3) b.sequence = 3;  // B of the first pair is A of the next
+    if (drop && (k == 0 || k == 3)) {
+      // Record into an independent buffer and abandon it. At k=3 the
+      // earlier command buffer already references three of the five
+      // descriptor slots. Failing to rewind would clobber a live set.
+      VkCommandBuffer scratch;
+      REQUIRE(vkAllocateCommandBuffers(device, &cai, &scratch) == VK_SUCCESS);
+      REQUIRE(vkBeginCommandBuffer(scratch, &begin) == VK_SUCCESS);
+      auto old_indirect = indirect;
+      fg->BeginReallyZeroBatch();
+      for (int p = 0; p < (k ? 2 : 3); ++p) {
+        REQUIRE(fg->Interpolate(scratch, k + p, a, b, 0.25f * (p + 1), images[p + 2]) == zerofg::Status::kSuccess);
+      }
+      REQUIRE(vkEndCommandBuffer(scratch) == VK_SUCCESS);
+      vkFreeCommandBuffers(device, pool, 1, &scratch);
+      fg->EndReallyZeroBatch(false);
+      indirect = old_indirect;
+      fills = discards = 0;
+    }
     const float phase = k == 3 ? 0.5f : 0.25f * (1 + k);
     REQUIRE(fg->Interpolate(cmd, k, a, b, phase, images[k + 2]) == zerofg::Status::kSuccess);
     if (k == 0) { cold = discards; REQUIRE(cold > 2); }
@@ -154,6 +173,10 @@ def check_engines(folder, repo):
                         if run(binary,[grid,*args,'--grid'],0,validation=True) is None:
                             raise ValueError('Inconsistent split blit support on one device')
                         assert output.read_bytes()==grid.read_bytes(), f'cleanup mismatch: {output}'
+                    if mode=='Batch':
+                        retry=src.with_suffix('.retry.bin')
+                        run(binary,[retry,*args,'--drop'],0,validation=True)
+                        assert output.read_bytes()==retry.read_bytes(), f'abandoned buffer changed pixels: {output}'
                     print('PASS',output)
 
 

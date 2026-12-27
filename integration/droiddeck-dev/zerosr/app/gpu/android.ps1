@@ -33,7 +33,8 @@ try {
         $targets += 'main_hook'
         $products += @('adrenotools/src/hook/libhook_impl.so', 'adrenotools/src/hook/libmain_hook.so')
     }
-    & cmake --build "$root/build" --parallel 5 --target @targets
+    $jobs = if ($env:THOR_JOBS -match '^[1-9][0-9]*$') { [int]$env:THOR_JOBS } else { 5 }
+    & cmake --build "$root/build" --parallel $jobs --target @targets
     if ($LASTEXITCODE) { throw 'build failed' }
     foreach ($item in $products) {
         $lib = Join-Path $root ([IO.Path]::GetFileName($item))
