@@ -34,12 +34,17 @@ build time. It checks individual foreground motions against visible endpoint
 colours, preserves supported stationary features and limits repaint on a
 moving background. Where the background changes, a second local motion check
 can withhold an uncertain foreground overwrite or fall back to the visible
-surface. A separate two-way check handles moving opaque slats in front of
-a moving scene. The scan runs in strips, keeps HUD masks authoritative
+surface. If both motions round to the same pair of source pixels, the
+trial checks the subpixel colours using the renderer's interpolation.
+It requires close agreement and a twofold reduction in loss to break
+the tie. A separate two-way check handles moving opaque slats in front of
+a moving scene and rejects repeated exterior rails. The scan runs in
+strips, keeps HUD masks authoritative
 and falls back when a dispatch fails. The trial retains each target's
 existing dispatch mode. This remains experimental. A rare bad match
 can persist, and complex 1080p fourfold sequences can exceed a 33 ms
-source interval on the worker.
+source interval on the worker. At 1080p even twofold generation on
+layered motion can exceed the 16.7 ms budget of a 60 fps source.
 Keep a standard build for comparison.
 
 ```sh

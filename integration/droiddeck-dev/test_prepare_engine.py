@@ -27,7 +27,8 @@ class EngineTest(unittest.TestCase):
                     self.assertIn("adaptive/check_stencil", (root / "check.sh").read_text())
                     with self.assertRaisesRegex(ValueError, "effective worker mismatch"):
                         prepare_engine.verify_effective(root, manifest, variant)
-                    for name in ("check_evidence.cpp", "check_stencil.cpp", "bands.h"):
+                    for name in ("check_evidence.cpp", "check_stencil.cpp", "bands.h",
+                                 "foreground.h", "project.h"):
                         fixture = root / "bench/resident/adaptive" / name
                         contents = fixture.read_bytes()
                         fixture.write_bytes(contents + b"\n")
