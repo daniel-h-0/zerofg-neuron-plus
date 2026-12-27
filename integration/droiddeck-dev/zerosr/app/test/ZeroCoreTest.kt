@@ -885,7 +885,11 @@ private fun liveTest() {
     check(ZeroLive.upscale("$timed 0 0 0", 760) == z)
     val knots = timed.replace("3 23", "5 23")
     check(ZeroLive.upscale("$knots 0 0 0", 760) == z.copy(route = 5))
-    check(ZeroLive.upscale("$knots 1 0 0", 760) == null)
+    check(ZeroLive.upscale("$knots 1 0 0", 760) == z.copy(route = 5, split = 1))
+    check(ZeroLive.upscale(knots.replace("S3", "S5") + " 29 0 0 2 1", 760) ==
+        z.copy(route = 5, split = 29, order = ZeroLive.CorrectionOrder(2, 1)))
+    for (bad in listOf("0 1 0", "1 1 1", "31 0 0"))
+        check(ZeroLive.upscale("$knots $bad", 760) == null)
     val moving = "S4 3300 1281 720 1920 1080 5 5 6 0 0 0 0 0 0 5"
     val resized = checkNotNull(ZeroLive.upscale(moving, 3310))
     check(resized.resizes == 5 && resized.route == 5 && resized.total == 6)

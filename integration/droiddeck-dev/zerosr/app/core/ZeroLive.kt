@@ -135,7 +135,8 @@ internal data class ZeroLive(
                     (it.detail == 0 || it.wantsDetail) &&
                     it.current <= it.total && it.split <= it.total &&
                     it.timeline <= minOf(it.current, it.split) &&
-                    (it.current + it.split == 0 || it.route == 3 && it.supported) &&
+                    (it.current + it.split == 0 || it.supported &&
+                        (it.route == 3 || it.route == 5 && it.current == 0)) &&
                     (it.order == null || it.route == 5 && it.supported && it.strength &&
                         it.order.possible(it.total, it.grid)) &&
                     (!changing || it.route in 4..5 && it.supported && !it.temporal &&
