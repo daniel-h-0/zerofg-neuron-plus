@@ -50,6 +50,12 @@ which reset both. A and B are shared across games. A session can override
   still acts. Any value but 0 turns off the probe's own search for that lag.
   **Detail** still turns off Adaptive [pacing](#frame-pacing)'s frame matching.
 
+The phone build includes two copies of the layer. Android Wine uses
+the Bionic build. For a Proton launch inside Linux the guest script
+selects the glibc build for that run, leaving Steam’s tool choice alone.
+Enabling the layer in the menu requests jitter. A lock during play
+confirms the compositor is receiving the phase signal.
+
 ### Combining the processors
 
 | Reconstruction | Frames off | ZeroFG GPU | Neuron+ |

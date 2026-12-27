@@ -1402,7 +1402,9 @@ private fun launchTest() {
     gate.commit(ordinary, ok, { first }, { 99500 }) { writes++ }
     check(writes == 2 && gate.status(first, 99500) == ok)
 
-    val all = listOf("VkLayer_thor_jitter_trial.json", "libVkLayer_thor_jitter_trial.so") +
+    val all = listOf("", "glibc/").flatMap { prefix ->
+        listOf("VkLayer_thor_jitter_trial.json", "libVkLayer_thor_jitter_trial.so").map { prefix + it }
+    } +
         listOf("", "v81/").flatMap { arch ->
             listOf("sr/ctx/zerosr15_opt3.ctx", "sr/ctx/zerosr20_opt3.ctx",
                 "sr/libQnnHtpV" + (if (arch == "") "73" else "81") + "Skel.so",
@@ -1415,7 +1417,7 @@ private fun launchTest() {
             check(names.none { it.startsWith(if (arch == "v73") "v81/" else "workers/") })
             check(names.count { "/sr/" in it } == if (settings.useNpuKnots) 1 else if (settings.sr == "npu") 3 else 0)
             check(names.count { "resident_skel" in it } == if (settings.fg == "neuron") 2 else 0)
-            check(names.count { "jitter_trial" in it } == if (settings.wantsLayer) 2 else 0)
+            check(names.count { "jitter_trial" in it } == if (settings.wantsLayer) 4 else 0)
             if (names.isNotEmpty()) check(runCatching { ZeroPayload.select(settings, arch, all - names.first()) }.isFailure)
         }
         check(runCatching { ZeroPayload.select(settings, null, all) }.isFailure == settings.usesNpu)
@@ -1966,6 +1968,15 @@ private fun wineGuardTest() {
     ZeroWineGuard.repair(session, java.io.File(folder, "none"))
     check(library.readText() == known.getValue(session) && !java.io.File(folder, "none").exists())
     check(ZeroWineGuard.MARK.isNotEmpty() && ZeroWineGuard.MARK.none { it.isWhitespace() })
+    val game = "usr/local/bin/droiddeck-game-env"
+    val path = "/data/user/0/test.app/files/zero-trial"
+    val call = "    launch, launch_env = system_graphics_launch(launch, launch_env)\n"
+    val prepared = checkNotNull(ZeroWineGuard.fixed(game, call, path))
+    check(prepared.endsWith(call) && path in prepared && "__ZERO_DIR__" !in prepared)
+    check(ZeroWineGuard.fixed(game, prepared, path) == null)
+    check(ZeroWineGuard.fixed(game, call + call, path) == null)
+    check(ZeroWineGuard.fixed(game, call, path + "/../other") == null)
+    check(ZeroWineGuard.fixed(game, call, path + "\"") == null)
     folder.deleteRecursively()
 }
 

@@ -344,12 +344,13 @@ def patch_controls(edit):
 
 def patch_scripts(s):
     """DroidDeck's guest scripts see a game of DroidDeck-Bionic. The record of copied scripts names this change."""
-    guard = "com.droiddeck.launcher.session.zero.ZeroWineGuard"
+    package = "com.droiddeck.launcher.session.zero"
+    guard = package + ".ZeroWineGuard"
     copy = """                context.assets.open("linuxfs/$asset").use { input ->
                     staged.outputStream().use { output -> FileUtils.copy(input, output) }
                 }
 """
-    s = once(s, copy, copy + f"                {guard}.repair(asset, staged)\n")
+    s = once(s, copy, copy + f"                {guard}.repair(asset, staged, {package}.ZeroAssets.root)\n")
     return once(s, 'return "${apk.path} ${apk.length()} ${apk.lastModified()}"',
                 'return "${apk.path} ${apk.length()} ${apk.lastModified()} ${' + guard + '.MARK}"')
 
@@ -377,6 +378,7 @@ def install_controls(dd, workers, *, lab=False, fingerprint=None, runtime_id=Non
         raise ValueError("unknown DroidDeck revision")
     # No paths or arbitrary text from a manifest may become Kotlin expressions.
     allowed = {"VkLayer_thor_jitter_trial.json", "libVkLayer_thor_jitter_trial.so"}
+    allowed |= {"glibc/" + name for name in allowed}
     for arch, prefix in (("73", ""), ("81", "v81/")):
         if arch == "81" and not any(k.startswith(prefix) for k in workers):
             continue
@@ -488,6 +490,7 @@ def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
         extra["assets/zero/workers/sr/"+name] = payload / name
     for name in ("libVkLayer_thor_jitter_trial.so", "VkLayer_thor_jitter_trial.json"):
         extra["assets/zero/"+name] = layer / name
+        extra["assets/zero/glibc/"+name] = layer.parent / "jitter-trial-linux-aarch64" / name
     for name, file in extra.items():
         path = binary / name
         path.parent.mkdir(exist_ok=True, parents=True)

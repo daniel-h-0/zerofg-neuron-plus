@@ -29,8 +29,10 @@ internal object ZeroPayload {
         val names = workers(arch, settings.sr == "npu", ratios,
             if (settings.fg == "neuron") listOf(720, 1080) else emptyList()).toMutableSet()
         if (settings.wantsLayer) {
-            names.add("libVkLayer_thor_jitter_trial.so")
-            names.add("VkLayer_thor_jitter_trial.json")
+            for (prefix in listOf("", "glibc/")) {
+                names.add(prefix + "libVkLayer_thor_jitter_trial.so")
+                names.add(prefix + "VkLayer_thor_jitter_trial.json")
+            }
         }
         require(assets.containsAll(names))
         return names
