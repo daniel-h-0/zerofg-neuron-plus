@@ -10,6 +10,7 @@ Zero 06, 07 and 08 are the releases with it as described here. Zero 05 has its f
 
 - [The idea in one minute](#the-idea-in-one-minute)
 - [From the game to the panel](#from-the-game-to-the-panel)
+- [Present and draw identity](#present-and-draw-identity)
 - [Why the picture is jittered](#why-the-picture-is-jittered)
 - [What happens in each frame](#what-happens-in-each-frame): [search](#1-find-the-motion), [phase](#2-find-out-which-phase-is-shown), [trust](#3-decide-what-to-trust), [accumulate](#4-add-the-samples)
 - [Special cases](#special-cases): [things thinner than a pixel](#things-thinner-than-a-pixel), [HUD and menus](#hud-and-menus), [a still camera](#a-still-camera), [the game's own TAA](#games-with-their-own-taa)
@@ -47,6 +48,48 @@ ZeroSR is not built into the game. Two pieces make it work from outside:
 
 In the usual setup two things run on the NPU, the phone chip's processor for neural networks: the network that corrects the spatial picture, and Neuron+, which
 makes the frames between two real ones. The accumulator runs on the GPU, which the game needs too. That is why its cost matters so much.
+
+## Present and draw identity
+
+The game layer publishes an unconfirmed record on entry to Present.
+Only success or suboptimal on the single swapchain, including its own
+result when supplied, can complete that same record. A rejected or
+overtaken call leaves a sequence mismatch. The compositor can keep
+the previous attachment as an anchor but draws a spatial frame.
+The following publication drops the intervening samples. A successful
+Vulkan queue submission is still needed for the compositor receipt.
+Neither event establishes that a particular display refresh showed it.
+
+For a stricter native test, set `image_tags=1` in the game layer and
+`commit_phase=1` in the compositor, with present stepping and zero phase
+lag. Both keys default off. Feedback already supplies the image tags.
+The extra tags alone do not change the producer cap, queue policy or
+requested interval. Republishing an app profile replaces both files.
+
+The guarded path requires a topmost, opaque, full-frame DMA-BUF draw,
+its swapchain dimensions, a matching producer and a unique publication.
+Gamescope must also report a recent frame with the matching game in
+focus, Steam unfocused and matching dimensions. A cropped source,
+composited pointer, repeat or unknown owner cannot earn a receipt.
+Only consecutive identified inputs can form a Neuron+ pair. A failed
+recording rolls back the attachment and display sequence along with
+the temporal history. See the [host validation](suite/host_chain.c).
+
+After a stall of at least 100 ms, the old buffer associations and picture
+history must start over. A fresh, unacknowledged head can still be identified
+if the proven producer and surface remain bound and the old timestamp is
+still in the same chain, less than half a second old. Every intervening
+publication needs a valid image tag and a strictly increasing timestamp.
+Attachment and publication counts must advance by the same positive amount.
+Conflicting learned buffer evidence blocks recovery. A hole in an
+unacknowledged chain cannot turn the last publication into a singleton.
+Only the new head can earn a receipt on submission. The intervening
+pictures stay unacknowledged.
+
+Matching by time and a learned buffer association can withhold valid
+frames. Measure admission and stalls along with phase error before
+enabling this on a new route. The default continues to use the existing
+attachment matcher for the adaptive 720p Grid Lite path.
 
 ## Why the picture is jittered
 

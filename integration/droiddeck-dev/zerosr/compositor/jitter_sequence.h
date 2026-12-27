@@ -15,7 +15,7 @@ struct jsr_binding {
 };
 struct jsr_identity {
     uint64_t surface, serial, frame, stamp, committed, buffer;
-    uint32_t game, chain, uncertain, owner;
+    uint32_t game, chain, uncertain, owner, resumed;
     struct jsr_binding image[8];
 };
 
@@ -63,11 +63,33 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
         now - top->timestamp_ns >= 100000000ull || !jitter_image_slot(s->pad1, head))
         return JSR_NO_MATCH;
 
-    if (id->surface == a->surface && id->game == s->game_pid && id->chain == chain &&
-        id->serial && (a->serial < id->serial || a->commit_ns < id->committed))
+    const int same = id->serial && id->surface == a->surface &&
+        id->game == s->game_pid && id->chain == chain;
+    if (same && (a->serial < id->serial || a->commit_ns < id->committed))
         return JSR_NO_MATCH;
-    if (id->surface != a->surface || id->game != s->game_pid || id->chain != chain ||
-        !id->serial || a->commit_ns - id->committed >= 100000000ull) {
+    const int gap = same && a->commit_ns - id->committed >= 100000000ull;
+    const int guarded_gap = gap && id->owner;
+    const int resume = guarded_gap && !(s->pad1 & JITTER_PREVIOUS_ACK);
+    if (resume) {
+        /* A cap change can take longer than a fresh commit is allowed
+         * to sit in the queue. A full unacknowledged ring cannot start
+         * cold. Use the old binding only as a lower bound. Require a
+         * previously proven owner, one attachment per publication and
+         * no conflicting image evidence. The usual range, timestamp
+         * and slot checks below must still establish the unique head. */
+        unsigned index = jitter_image_slot(s->pad1, head);
+        if (s->magic != JITTER_SHM_MAGIC || s->version != JITTER_SHM_VERSION ||
+            !s->seq_begin || (s->seq_begin & 1u) || !(s->flags & JITTER_SHM_FLAG_ACTIVE) ||
+            id->uncertain || !id->stamp || id->stamp > id->committed ||
+            now - id->stamp >= 500000000ull || !jitter_image_slot(s->pad1, id->frame) ||
+            a->serial <= id->serial || head <= id->frame ||
+            a->serial - id->serial != head - id->frame ||
+            (id->image[index].hits >= 2 && id->image[index].buffer != a->buffer))
+            return JSR_NO_MATCH;
+        for (unsigned i = 1; i < 8; ++i)
+            if (i != index && id->image[i].hits >= 2 && id->image[i].buffer == a->buffer)
+                return JSR_NO_MATCH;
+    } else if (!same || gap) {
         memset(id, 0, sizeof(*id));
         id->surface = a->surface;
         id->game = s->game_pid;
@@ -91,6 +113,10 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
                     now - v->timestamp_ns >= 100000000ull) return JSR_NO_MATCH;
                 --pick;
             }
+            /* The producer clears the whole index map on a new chain.
+             * A hole inside another run does not mark its beginning. */
+            for (uint64_t age = head - pick + 2; age < JITTER_SHM_RING; ++age)
+                if (jitter_image_slot(s->pad1, head - age)) return JSR_NO_MATCH;
             if (s->slots[pick % JITTER_SHM_RING].timestamp_ns > a->commit_ns)
                 return JSR_NO_MATCH;
             if (pick != head)
@@ -145,6 +171,8 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
             jsr_learn(id, jitter_image_slot(s->pad1, head), a->buffer);
         }
     }
+    if (resume) memset(id->image, 0, sizeof(id->image));
+    id->resumed = guarded_gap;
     id->serial = a->serial;
     id->buffer = a->buffer;
     id->committed = a->commit_ns;
@@ -230,7 +258,7 @@ static inline int jsr_source_sequence(struct jsr_history *h, const struct jitter
                h->pattern == s->pattern && h->flags == s->flags &&
                h->width == s->target_w && h->height == s->target_h;
     if (same && h->frame == wanted && h->timestamp == v->timestamp_ns) return JSR_REPEAT;
-    int next = same && wanted > h->frame && wanted - h->frame == 1 &&
+    int next = same && (!id || !id->resumed) && wanted > h->frame && wanted - h->frame == 1 &&
                v->timestamp_ns > h->timestamp && v->timestamp_ns - h->timestamp < 500000000ull;
     h->game = s->game_pid; h->mode = s->mode; h->pattern = s->pattern; h->flags = s->flags;
     h->surface = surface; h->chain = chain;

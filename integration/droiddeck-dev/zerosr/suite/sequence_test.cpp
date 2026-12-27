@@ -185,6 +185,107 @@ static void identity_test() {
     assert(identify(commit(20)) == JSR_NO_MATCH);
 }
 
+// Switching caps can leave a fresh commit more than 100 ms after the
+// last accepted one. The full ring can no longer bootstrap from scratch.
+static void resume_test() {
+    constexpr uint64_t ms = 1000000;
+    jitter_shm_state s{};
+    s.seq_begin = s.seq_end = 40;
+    s.magic = JITTER_SHM_MAGIC; s.version = JITTER_SHM_VERSION;
+    s.game_pid = 42; s.flags = JITTER_SHM_FLAG_ACTIVE; s.mode = 2; s.pattern = 1;
+    s.target_w = s.swap_w = 1280;
+    s.target_h = s.swap_h = 720;
+    s.pad1 = JITTER_IMAGES_PRESENT | (2u << 24) | JITTER_PREVIOUS_ACK;
+    auto publish = [&](uint64_t f, uint64_t t) {
+        auto p = (uint32_t)(f % 4);
+        auto off = jsr_phase_step(1,p);
+        auto pos = f % JITTER_SHM_RING;
+        s.slots[pos] = {f, t*ms, p, 4, off[0], off[1], 1, 1};
+        s.pad1 = (s.pad1 & ~(7u << (3*pos))) | ((1u+(uint32_t)(f%3)) << (3*pos));
+        s.head_frame_idx = f;
+        s.seq_begin = s.seq_end += 2;
+        return jitter_attachment{9, 100+f, t*ms+1, 17+f%3, 1280, 720};
+    };
+    jsr_identity proof{};
+    jsr_history h{};
+    uint64_t pick = 0;
+    for (unsigned i=1; i<=12; ++i) {
+        auto a = publish(i,i*25);
+        assert(jsr_identify(&proof,&a,&s,a.commit_ns,&pick)==JSR_LATEST && pick==i);
+        proof.owner = 42;
+        assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&proof)==(i==1?JSR_RESTART:JSR_ADVANCE));
+    }
+    assert(h.count==8 && proof.image[1].hits==2);
+    s.pad1 &= ~JITTER_PREVIOUS_ACK;
+    auto a = publish(13,400);
+    auto refuse = [&](jsr_identity id, jitter_attachment att, jitter_shm_state state, uint64_t now) {
+        uint64_t none = 77;
+        assert(jsr_identify(&id,&att,&state,now,&none)==JSR_NO_MATCH && none==77);
+    };
+    refuse({},a,s,a.commit_ns);
+    auto id = proof;
+    id.uncertain = 1;
+    refuse(id,a,s,a.commit_ns);
+    id = proof; id.owner = 0;
+    refuse(id,a,s,a.commit_ns);
+    // The independent adaptive route still starts cold on a genuine
+    // singleton. It cannot borrow the guarded route's anchor.
+    auto single = s;
+    single.pad1 &= ~JITTER_IMAGES_MASK | (7u<<15);
+    assert(jsr_identify(&id,&a,&single,a.commit_ns,&pick)==JSR_LATEST && pick==13);
+    for (int i=0; i<18; ++i) {
+        auto bad = a;
+        auto state = s;
+        if (i==0) ++bad.surface;
+        if (i==1) ++bad.serial;
+        if (i==2) --bad.serial;
+        if (i==3) --bad.width;
+        if (i==4) bad.commit_ns -= 2;
+        if (i==5) ++bad.buffer;
+        if (i==6) ++state.game_pid;
+        if (i==7) state.pad1 ^= 1u<<24;
+        if (i==8) ++state.slots[4].timestamp_ns;
+        if (i==9) ++state.seq_end;
+        if (i==10) state.pad1 &= ~(7u<<12);
+        if (i==11) ++state.slots[4].frame_idx;
+        if (i==12) state.seq_begin = state.seq_end = 0;
+        if (i==13) state.seq_begin = state.seq_end = 1;
+        if (i==14) state.flags &= ~JITTER_SHM_FLAG_ACTIVE;
+        if (i==15) state.magic = 0;
+        if (i==16) ++state.version;
+        if (i==17) bad.buffer = 17;
+        refuse(proof,bad,state,a.commit_ns);
+        if (i==10) refuse({},bad,state,a.commit_ns);
+    }
+    refuse(proof,a,s,a.commit_ns+100*ms);
+    id = proof;
+    assert(jsr_identify(&id,&a,&s,a.commit_ns,&pick)==JSR_LATEST && pick==13);
+    for (auto b : id.image) assert(!b.hits);
+    assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&id)==JSR_RESTART && h.count==1);
+    assert(jsr_identify(&id,&a,&s,a.commit_ns,&pick)==JSR_SAME);
+    assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&id)==JSR_REPEAT);
+    for (unsigned i=14; i<=20; ++i) {
+        a = publish(i,400+25*(i-13));
+        auto delayed = proof;
+        auto result = jsr_identify(&delayed,&a,&s,a.commit_ns,&pick);
+        if (i==20) assert(result==JSR_NO_MATCH); // proof overwritten
+        else {
+            assert(result==JSR_LATEST && pick==i);
+            auto fewer = a; --fewer.serial;
+            refuse(proof,fewer,s,a.commit_ns);
+            auto hole = s; hole.slots[5].timestamp_ns = 0;
+            refuse(proof,a,hole,a.commit_ns);
+        }
+        assert(jsr_identify(&id,&a,&s,a.commit_ns,&pick)==JSR_LATEST && pick==i);
+        assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&id)==JSR_ADVANCE);
+    }
+    assert(h.count==8);
+    // The last bound is no longer usable after half a second even
+    // when the two clocks advanced identically through a long stall.
+    a = publish(21,1075);
+    refuse(id,a,s,a.commit_ns);
+}
+
 static void cycle_test() {
     jsr_acc_label labels[9]{};
     for (int delay=0; delay<=1; ++delay) {
@@ -223,6 +324,7 @@ static void cycle_test() {
 int main() {
     pending_test();
     identity_test();
+    resume_test();
     cycle_test();
     const uint64_t start = 100000000;
     auto period = [=](uint64_t delay, uint64_t age) {

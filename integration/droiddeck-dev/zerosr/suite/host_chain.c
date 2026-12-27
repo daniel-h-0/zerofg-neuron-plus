@@ -1634,6 +1634,30 @@ static void test_commit_phase(void) {
     fg_mode = FGE_FG_NEURON;
     settings("lite",trial);
     assert(g_jsr_cfg.commit_phase);
+    /* Simulate a long cap transition. The new commit itself is fresh,
+     * the previous producer receipt was missed and the ring is full.
+     * Throw the first recovery away before submitting the retry. */
+    requested = (struct jitter_shm_state){.pad1=6u<<24};
+    for (int i=0;i<10;++i) {
+        publish_tag(988+i,i!=0);
+        draw_tag(988+i,70+i,83,1,1);
+    }
+    assert(g_jsr_history.count==8);
+    const uint64_t history_display = last_display;
+    test_time+=96000000;
+    publish_tag(998,0);
+    const struct jitter_attachment resumed = {4,80,test_time,50+998%3,1440,810};
+    jsr_attach_source(&resumed,83,0);
+    record(single,1440,810,1920,1080,75,1,VK_NULL_HANDLE,0);
+    assert(g_jsr_identity.frame==998 && g_jsr_history.count==1 && !receipt_written());
+    other_command();
+    vkp_effects_input_begin(single,1);
+    assert(g_jsr_identity.frame==997 && g_jsr_history.count==8 && !receipt_written());
+    draw_tag(998,80,83,1,1);
+    assert(g_jsr_history.count==1 && last_display>history_display+1);
+    publish_tag(999,1);
+    draw_tag(999,81,83,1,1);
+    assert(g_jsr_history.count==2);
     requested = (struct jitter_shm_state){0};
     for (int i=0;i<10;++i) {
         publish_tag(1000+i,i!=0);
