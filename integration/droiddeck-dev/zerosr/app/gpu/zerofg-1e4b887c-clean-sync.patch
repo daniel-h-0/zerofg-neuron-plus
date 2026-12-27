@@ -1192,7 +1192,7 @@ index a8e9af1f2fb9804c453cf484d65d0fcad22f3d84..0c0a8e311db9bb80461d84f1c1e9009e
 +    0x000200F8u, 0x000003D9u, 0x000100FDu, 0x00010038u,
  };
 diff --git a/src/df/df_context.cc b/src/df/df_context.cc
-index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..cda217a3e4e13b4530aaab82c0587f73adfe0a13 100644
+index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..e95553a712814dd44b30c36310e47dfca03217a3 100644
 --- a/src/df/df_context.cc
 +++ b/src/df/df_context.cc
 @@ -48,9 +48,11 @@
@@ -1235,6 +1235,15 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..cda217a3e4e13b4530aaab82c0587f73
          {&halo_, (ProductOpts() & 512) != 0 ? blocks * 3 * 4 : 4},
  #ifdef ZFG_DF_ALT_PASS
          {&alt_, VkDeviceSize(levels_[finest_].w) * levels_[finest_].h * 4 * 4},
+@@ -973,7 +978,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+     } push{{int32_t(rect.x), int32_t(rect.y)}, {int32_t(width_), int32_t(height_)}, {int32_t(width_), int32_t(height_)}};
+     static_assert(sizeof(CropPush) == 24);
+     for (uint32_t s = 0; s < 2; ++s) {
+-      ImageBarrier(cmd, tight_[s].image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0,
++      ImageBarrier(cmd, tight_[s].image(), VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, kCompute, VK_ACCESS_2_SHADER_WRITE_BIT,
+                    kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+       Dispatch(cmd, Stage::kCrop, s, &push, sizeof(push), Groups(width_, 8), Groups(height_, 8));
+       ImageBarrier(cmd, tight_[s].image(), VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, kCompute,
 @@ -995,6 +1000,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
  
    // The pyramid and the flow: once per pair.
@@ -1243,7 +1252,32 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..cda217a3e4e13b4530aaab82c0587f73
      const VkPipelineStageFlags2 kCompute = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
      // Normally every internal image is rewritten. On a cache hit, A is the exact
      // former B and stays GENERAL; only the other pyramid bank is discarded.
-@@ -1158,6 +1164,11 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1004,9 +1010,12 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+       if (!pyramid_reuse_ || pyramid_a_ != 1) internal.push_back(pyr_b_[l].image());
+     }
+     internal.push_back(flow_image_[0].image());
+-    internal.push_back(flow_image_[1].image());
++    // Quad patch search reads flowT1 from the preceding pair. Keep that
++    // field in GENERAL and make the preceding solve visible before reuse.
++    if (starts_ && have_last_) ComputeBarrier(cmd);
++    else internal.push_back(flow_image_[1].image());
+     for (VkImage image : internal) {
+-      ImageBarrier(cmd, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, kCompute,
++      ImageBarrier(cmd, image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, kCompute, VK_ACCESS_2_SHADER_WRITE_BIT, kCompute,
+                    VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+     }
+ 
+@@ -1130,7 +1139,8 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+       ImageBarrier(cmd, target, output.layout, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                    VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT, kCompute, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+     } else {
+-      ImageBarrier(cmd, target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, 0, kCompute,
++      // The previous phase may still be blitting from this shared fallback image.
++      ImageBarrier(cmd, target, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_BLIT_BIT, 0, kCompute,
+                    VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+     }
+     // The final pass writes every pixel; the cleanup then redoes the tiles with a doubt. Zero's base without it (kBaseClean) records neither
+@@ -1158,6 +1168,11 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
        Push cut;
        cut.a[0] = int32_t(levels_[level].w); cut.a[1] = int32_t(levels_[level].h);
        cut.b[0] = kCutCorrelation;
@@ -1255,7 +1289,7 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..cda217a3e4e13b4530aaab82c0587f73
        Dispatch(cmd, Stage::kCut, PyramidSet(level), &cut, sizeof(cut), Groups(levels_[level].w, 8), Groups(levels_[level].h, 8));
  #if defined(ZFG_DF_ALT_PASS) && !defined(ZFG_DF_ALT_PATCH)
        // Lab EDGE_CAND 6: the alternative motions beside the cut's first dispatch (both read only the pair's flow and pyramid), sharing its
-@@ -1308,6 +1319,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
+@@ -1308,6 +1323,7 @@ class DfContext final : public AlgorithmContext, public DenseFlowSource {
    uint32_t picture_w_ = 0, picture_h_ = 0;  // the picture's size when it is not the flow's Reals' size (RC7)
    bool product_ = false;       // RC5 itself: the flow's grid and the loop's limit follow the resolution
    bool have_last_ = false;     // the flow images hold last pair's answer

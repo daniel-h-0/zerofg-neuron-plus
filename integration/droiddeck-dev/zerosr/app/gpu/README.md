@@ -46,6 +46,12 @@ Qualcomm's driver returned garbage sums, and ReallyZero never recognised a cut.
 Both change only the scene-cut shader and its host inputs (`sceneCut` in the
 pin), no app control or Neuron+ routing.
 
+ReallyZero searches for motion using the previous pair’s second flow field.
+We keep that image in GENERAL while the next search reads it. The other
+flow field, unused pyramid banks and tight crops can discard their old
+contents once previous compute work is ordered. The shared blit source
+must also wait for the last transfer read before a new phase writes it.
+
 The native receipts use `zerofg` for the ABI revision and `directRgba8` for
 the newer source revision. They also identify the patch and final DenseFlow
 source. The exporter and probe builder verify the source files, CMake recipe
@@ -272,6 +278,13 @@ equal and split picture sizes. Each case runs on Auto and Compat at
 641×361. The first three pictures share a pair at phases ¼, ½ and ¾.
 The split case repeats the midpoint through the blit path. It reports a
 skip on devices without a 10-bit blit destination.
+
+Three additional ReallyZero cases run each backend with four distinct
+outputs in one command buffer. They cover direct RGBA8, transfer fallback,
+and a cropped 10-bit source. With no readback or helper barriers between
+phases, the validation layer can see hazards in shared scratch storage.
+A barrier counter requires the next pair to keep the shared pyramid bank
+and second flow field, even on drivers that preserve discarded contents.
 
 The test compares ordinary and forced 2D cleanup byte for byte and checks
 rejections before unsupported work reaches a queue. RC7 must decline a

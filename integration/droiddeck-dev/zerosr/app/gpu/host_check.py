@@ -40,6 +40,60 @@ def check(binary, args, expected, *, validation=False):
     return report
 
 
+def batch_fixture(code, adapt):
+    """Use the pinned fixture's device, pattern and teardown, with no barriers
+    or readback inside the four-image batch. Every phase has its own output.
+    """
+    code=adapt(code,'bool source = false,','bool crop = false, blit = false, source = false,')
+    code=adapt(code,'if (!source &&', '''if (!std::strcmp(argv[i], "--crop")) crop = true;
+    else if (!std::strcmp(argv[i], "--blit")) blit = true;
+    else if (!source &&''')
+    code=adapt(code,'const auto format = hud ?', 'const auto format = crop ?')
+    code=adapt(code,'const int count = split ? 7 : (hud ? 5 : 3);', 'const int count = 6;')
+    code=adapt(code,'output = k == 2 || k >= 5;', 'output = k >= 2;')
+    code=adapt(code,'if (k == 6) im.usage', '''if (crop && !output) {
+      im.width += 8;
+      im.active_rect = {0, 0, w, h};
+    }
+    if (blit && output) im.usage''')
+    code=adapt(code,'VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn', '''// Only the flow fields and pyramid banks have this discard destination.
+uint32_t discards;
+VKAPI_ATTR void VKAPI_CALL Barrier(VkCommandBuffer cmd, const VkDependencyInfo* deps) {
+  for (uint32_t i = 0; i < deps->imageMemoryBarrierCount; ++i) {
+    const auto& b = deps->pImageMemoryBarriers[i];
+    if (b.oldLayout == VK_IMAGE_LAYOUT_UNDEFINED &&
+        b.dstAccessMask == (VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT)) ++discards;
+  }
+  vkCmdPipelineBarrier2(cmd, deps);
+}
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn''')
+    code=adapt(code,'  if (!std::strcmp(name, "vkCmdFillBuffer"))', '''  if (!std::strcmp(name, "vkCmdPipelineBarrier2")) return PFN_vkVoidFunction(Barrier);
+  if (!std::strcmp(name, "vkCmdFillBuffer"))''')
+    first=code.index('  zerofg::Interpolator::HudPlanes overlay')
+    end=code.index('  REQUIRE(indirect ==', first)
+    return code[:first]+'''  uint32_t cold = 0;
+  for (int k = 0; k < 4; ++k) {
+    fills = discards = 0;
+    auto a = images[k == 3], b = images[k != 3];
+    if (k == 3) b.sequence = 3;  // B of the first pair is A of the next
+    const float phase = k == 3 ? 0.5f : 0.25f * (1 + k);
+    REQUIRE(fg->Interpolate(cmd, k, a, b, phase, images[k + 2]) == zerofg::Status::kSuccess);
+    if (k == 0) { cold = discards; REQUIRE(cold > 2); }
+    else if (k == 3) REQUIRE(discards * 2 == cold);  // retain one pyramid and the old B flow
+    else REQUIRE(discards == 0);
+  }
+  barrier();
+  for (int k = 0; k < 4; ++k) {
+    copy.bufferOffset = (k + 2) * w * h * 4;
+    const auto& out = images[k + 2];
+    vkCmdCopyImageToBuffer(cmd, out.image, out.layout, buffer, 1, &copy);
+  }
+  barrier();
+  const auto picture_fills = fills;
+''' + code[end:]
+
+
+
 def check_engines(folder, repo):
     """Run the pinned upstream fixture against this build's app library."""
     cache=(folder/'CMakeCache.txt').read_text()
@@ -61,8 +115,9 @@ def check_engines(folder, repo):
 
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         src=Path(tmp)/'check.cc'
-        for mode in ('ReallyZero','RC7'):
-            code=adapt(fixture.decode(),'info.vulkan =',f'info.mode = zerofg::Mode::k{mode}; info.vulkan =')
+        for mode in ('ReallyZero','RC7','Batch'):
+            engine='ReallyZero' if mode=='Batch' else mode
+            code=adapt(fixture.decode(),'info.vulkan =',f'info.mode = zerofg::Mode::k{engine}; info.vulkan =')
             if mode=='RC7':
                 # The layered engine also dispatches render lists and clears
                 # its own history. One render list may span the whole frame.
@@ -74,6 +129,7 @@ def check_engines(folder, repo):
                 code=adapt(code,'indirect == (grid ? 0u : (hud ? 9u : 4u))','indirect > (hud ? 9u : 4u)')
                 code=adapt(code,'picture_fills == (hud ? 3u : 1u)','picture_fills == (hud ? 8u : 6u)')
                 code=adapt(code,'REQUIRE(fills == 1);','REQUIRE(fills == 6);')
+            if mode=='Batch': code=batch_fixture(code,adapt)
             src.write_text(code)
             binary=Path(tmp)/mode
             subprocess.run([paths['CMAKE_CXX_COMPILER'],'-std=c++17','-O2','-I',fg/'include',
@@ -82,6 +138,8 @@ def check_engines(folder, repo):
             cases=[(mode,[]),(mode+'-HUD',['--hud'])]
             if mode=='ReallyZero':
                 cases.extend([('DenseFlowSource',['--source']),('Split',['--split'])])
+            if mode=='Batch':
+                cases=[(mode,[]), ('BatchBlit',['--blit']), ('BatchCrop',['--crop'])]
             for name,flags in cases:
                 for backend in ('Auto','Compat'):
                     output=folder/f'{name}-{backend}.bin'
