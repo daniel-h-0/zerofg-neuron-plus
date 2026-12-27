@@ -188,6 +188,28 @@ void main() {
             if (continuous && prior == 0 && t != prior && !gap && !heldBack &&
                 changed >= 20. && all < 96. && x[t] < 12.)
                 t = prior;
+
+            // When the motion fit is weak, a pan can line up with a
+            // different offset for one draw. Keep weak corrections that
+            // fit the older picture. Discount them if many tiles appear
+            // stationary or the current vote clearly favours the label.
+            // A timing gap, a recent repeat or a small moving window
+            // still uses the recovery rules above.
+            if (continuous && t != prior && alone && !gap && !heldBack &&
+                exact < RARE && changed >= 20.) {
+                bool opposed = (own > FEWEST * all && x[t] < .017 * all);
+                if (x[t] < RARE * all && dot(went, went) < .90 &&
+                    (now[t] > ago[t] || stood > .20 * all || opposed)) {
+                    sum = vec4(0.);
+                    t = prior;
+                }
+                // A shake across half the screen can imitate an offset
+                // without any current match. A genuine initial offset
+                // can look just as empty until the older vote settles.
+                if (all >= 1800. && now[t] == 0. &&
+                    dot(now, vec4(1.)) < .017 * all &&
+                    (ago[t] < FEWEST * all || dot(went, went) < 2.)) t = prior;
+            }
             bool older = t != prior && (alone || ago[t] > now[t]);          // wrong for a while: the history is off as well
             // A new label can arrive with the very same picture.
             onHold = continuous && state.w > 0. && asked >= 4.
@@ -225,7 +247,10 @@ void main() {
                           && x[t] < max(min(.035 * all, max(12., .025 * all)), own * 1.5);
             if (uncertain && !gap) { t = prior; older = false; }
             if (quiet && !gap) { t = prior; older = false; sum = vec4(0.); doubt = false; }
-            if ((stood > .7 * all && !quiet && (!continuous || changed >= 16.)) || onHold) {
+            // A steady pan may cancel a projection step, giving the
+            // same optical flow as a repeated picture. On the continuous
+            // route use the raw luma comparison for this override.
+            if ((!continuous && stood > .7 * all) || onHold) {
                 t = rep; older = false;
             }
             if (t != prior) { sum = vec4(-COOL); doubt = true; }
