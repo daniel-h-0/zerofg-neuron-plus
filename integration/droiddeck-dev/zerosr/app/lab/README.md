@@ -8,9 +8,12 @@ root, install the separate **DroidDeck Zero** app instead.
 ## Requirements
 
 - Rooted arm64 Android 11 or newer, primary Android user, ADB and Python 3.10+.
-- An exact DroidDeck APK match. The builds **cc7a51d**, **2943af0**, **0525a46**, **8283f43** and **c83d4bc**
+- An exact DroidDeck APK match. The builds **5e3228a**, **cc7a51d**, **2943af0**, **0525a46**, **8283f43** and **c83d4bc**
   have different checksums. Match the ZIP suffix to the commit in About.
   A matching version number alone is insufficient.
+- The development builder also accepts the publisher-signed LSFG 4 branch
+  at `5e3228a`. Use the matching overlay and retain the branch's Tier 1
+  mode and display view cleanup. A Zero 13 release ZIP cannot target it.
 - The ZIP of [Zero 13](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13) is for **cc7a51d**, a preview after DroidDeck 0.9.0. Those of
   Zero 08 to 12 are for **2943af0**, those of Zero 05 to 07
   are for **0525a46**. All have the temporal accumulator. Zero 04's ZIP is for

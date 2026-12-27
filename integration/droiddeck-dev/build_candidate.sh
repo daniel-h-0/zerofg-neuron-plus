@@ -29,10 +29,8 @@ done
 pin=$(cd "$app" && python3 - "$STOCK_APK" <<'PY'
 import sys
 from pathlib import Path
-from prepare import BASES, CURRENT, digest
-if BASES.get(digest(Path(sys.argv[1]))) != CURRENT:
-    raise SystemExit("Expected the publisher APK of the current DroidDeck base")
-print(CURRENT)
+from prepare import build_revision
+print(build_revision(Path(sys.argv[1])))
 PY
 )
 mkdir -- "$2"
@@ -95,7 +93,7 @@ PY
 if [[ $1 == --signed ]];then
     python3 "$app/phone/build.py"
     name=$(cd "$app" && python3 -c 'from prepare import PHONE_APK; print(PHONE_APK)')
-    python3 "$app/export_frontend.py" --output "$out/frontend" --apk "$B/$name" --dd-source "$DROIDDECK"
+    python3 "$app/export_frontend.py" --output "$out/frontend" --apk "$B/$name" --base-apk "$OLD/official.apk" --dd-source "$DROIDDECK"
     (cd "$B" && sha256sum "$name" > "$name.sha256")
 fi
 echo "Candidate output in $out"

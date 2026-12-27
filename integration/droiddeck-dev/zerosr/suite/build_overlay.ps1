@@ -7,7 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Reference,
     [Parameter(Mandatory)][string]$Runtime,
     [string]$Ndk='28.2.13676358',
-    [ValidateSet('c83d4bc','8283f43','0525a46','2943af0','cc7a51d')][string]$BaseRevision='c83d4bc',
+    [ValidateSet('c83d4bc','8283f43','0525a46','2943af0','cc7a51d','5e3228a')][string]$BaseRevision='c83d4bc',
     [int]$Jobs=6,
     [switch]$FromExport,
     [switch]$ZeroLab,
@@ -55,6 +55,7 @@ $ddPin=@{
     '8283f43'='8283f43c2b4d7b720fcc297f1aaa44441c1db517'
     '0525a46'='0525a46d8eb4df9b10d03578eccd6841c9b34ed5'
     '2943af0'='2943af017cfa683e311a07a18f1fa28de286c393'
+    '5e3228a'='5e3228af77cc7fc44613ee531684f6df3db63348'
     'cc7a51d'='cc7a51d9788b640994cb42225d4af02f3749cba1'
 }[$BaseRevision]
 $archiveFlags=@('--no-lazy-fetch','--no-replace-objects','-c','core.autocrlf=false')

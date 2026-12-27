@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run against a pristine DroidDeck source tree: cc7a51d or 8283f43. The hooks that fit are used.
+# Run against a pristine DroidDeck source tree at 5e3228a, cc7a51d or 8283f43.
 # No SDK, device or network.
 set -euo pipefail
 ulimit -c 0
@@ -15,7 +15,10 @@ for dir in tools/tests app/src/main/cpp/{adrenotools/include,shaders,waylandcomp
     cp -R "$stock/$dir/." "$dir/"
 done
 hooks=droiddeck-c83d4bc-jitter-sr.patch host=droiddeck-host.patch hold=() views=()
-if git apply --check --no-index "$j/compositor/droiddeck-cc7a51d-jitter-sr.patch" 2>/dev/null; then
+if git apply --check --no-index "$j/compositor/droiddeck-5e3228a-jitter-sr.patch" 2>/dev/null; then
+    hooks=droiddeck-5e3228a-jitter-sr.patch host=droiddeck-host-5e3228a.patch
+    views=(framegen_storage_views)
+elif git apply --check --no-index "$j/compositor/droiddeck-cc7a51d-jitter-sr.patch" 2>/dev/null; then
     hooks=droiddeck-cc7a51d-jitter-sr.patch host=droiddeck-host-cc7a51d.patch
     # In DroidDeck's main since 55cf853e7: a freed display buffer's view is forgotten before its handle comes back.
     views=(framegen_storage_views)

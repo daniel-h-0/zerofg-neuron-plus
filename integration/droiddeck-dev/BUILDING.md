@@ -2,6 +2,15 @@
 
 This source builds for DroidDeck `cc7a51d`, with the ZeroSR accumulator, as does the [Zero 13 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is for `8283f43` and has the TSR. To build that one, use tag `dd-zero-04` and its copy of this guide.
 
+The development builder can also target the LSFG 4 branch. Set `STOCK_APK`
+to the publisher APK with SHA-256
+`6d94ecda58878fefec0093072427f6128aaba3cded2addd12c63342d3b005e0a`
+and point `DROIDDECK` at a repository containing
+`5e3228af77cc7fc44613ee531684f6df3db63348`. The digest selects the
+revision for the native patch, Android sources and Lab companion together.
+The resulting Lab archive ends in `5e3228a.zip`. Keep it separate from
+the earlier build. The two publisher APKs share a version name.
+
 Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone containing commit `108f5eb4`. The Android integration pins mode 70. For the standalone engine through mode 71, use the [separate build guide](../../BUILD.md).
 
 - [Build the app or its native components](#complete-android-candidate)
@@ -53,7 +62,7 @@ bash "$dev/build_candidate.sh" --signed ../zero-phone
 
 The side-by-side APK is `../zero-phone/staging/DroidDeck-Zero-13-arm64.apk`. The matching Android frontend, manifest and rebuild instructions are in `../zero-phone/frontend/`. Keep the repository revision with the export for native rebuilds.
 
-**Optional rooted overlay.** The [Zero Lab 02 installer](zerosr/app/lab/README.md) targets regular DroidDeck at `cc7a51d` and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
+**Optional rooted overlay.** The [Zero Lab 02 installer](zerosr/app/lab/README.md) targets the same DroidDeck revision as the signed candidate and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
 
 ```sh
 bash integration/droiddeck-dev/build_lab.sh ../zero-phone ../zero-lab

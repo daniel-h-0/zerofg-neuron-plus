@@ -10,7 +10,7 @@ import tarfile
 import zipfile
 
 from native import HERE, LAB_ROOT, ROOT, between, once
-from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, PREVIOUS
+from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, LSFG4, PREVIOUS
 
 PACKAGE = "com.droiddeck.launcher.zero"
 # The side-by-side app, Lab input guard and exported frontend must agree.
@@ -26,6 +26,14 @@ WAYLAND = SO + "libdroiddeckwayland.so"
 FG_PATCH = HERE / "gpu/zerofg-1e4b887c-clean-sync.patch"
 FG_PIN = json.loads((HERE / "gpu/zerofg.json").read_text(encoding="utf-8"))
 FLOW_SHA = FG_PIN["denseFlow"]
+
+
+def build_revision(apk):
+    """Only bases with current controls and packaging are build inputs."""
+    revision = BASES.get(digest(apk))
+    if revision not in (CURRENT, LSFG4):
+        raise ValueError("publisher APK digest")
+    return revision
 
 
 def compositor_patch(revision):
@@ -437,9 +445,7 @@ def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
     if (src / ".git").exists():
         raise ValueError("use a disposable export")
     official = build / "official.apk"
-    revision = BASES.get(digest(official))
-    if revision != CURRENT:
-        raise ValueError("publisher APK digest")
+    revision = build_revision(official)
     binary = lab / "binary"
     pins = packs(subprocess.check_output([analyzer, "dex", "code", "--class",
                  "com.droiddeck.launcher.BuildConfig", official], text=True), revision)
