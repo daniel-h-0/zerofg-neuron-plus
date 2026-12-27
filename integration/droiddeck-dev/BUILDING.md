@@ -29,6 +29,29 @@ its own review and a matching regression run before updating the hash.
 The checks include a clipped last strip at 1080p, split custom phase
 schedules and single-writer foreground bridges at both heights.
 
+The optional [foreground trial](foreground-trial.patch) changes the worker at
+build time. It checks individual foreground motions against visible endpoint
+colours, preserves supported stationary features and limits repaint on a
+moving background. It retains each target's existing dispatch mode. This
+remains experimental. A rare bad match can persist, and expensive 1080p
+fourfold sequences can use nearly a whole source interval on the worker.
+Keep a standard build for comparison.
+
+```sh
+dev=integration/droiddeck-dev
+python3 -B "$dev/prepare_engine.py" --standalone --foreground-trial ../fg-standalone
+python3 -B "$dev/prepare_engine.py" --foreground-trial ../fg-android
+python3 -B "$dev/prepare_motion.py" --foreground-trial ../fg-motion "$SR"
+```
+
+The standalone recipe reads committed sources at HEAD. The other two use
+the same pinned Android base as the standard builds. Each checks the
+original effective sources before applying the patch and checks all eight
+affected files against the corresponding trial hashes afterwards. Run
+`check.sh` inside the selected engine tree (`zerofg/` in the shared motion
+bench). The staging step adds `adaptive/check_evidence` to both heights.
+Set `SR` to the ZeroSR checkout only for the shared motion command.
+
 [build_candidate.sh](build_candidate.sh) and [build_lab.sh](build_lab.sh) work offline with local inputs and populated caches. They do not install or publish anything. Use new output directories with existing parents.
 
 Export these variables as absolute paths.
@@ -53,6 +76,10 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 dev=integration/droiddeck-dev
 bash "$dev/build_candidate.sh" --native ../zero-native
 ```
+
+For a complete trial build insert `--foreground-trial` before `--native`
+or `--signed` and choose another output directory. Omitting this flag
+builds the standard worker.
 
 **Signed app.** This command includes the full native build. Keep the entire output directory for the optional Lab build. The Lab builder checks the APK against the exported frontend and the current production sources. Rebuild the app after changing those inputs.
 

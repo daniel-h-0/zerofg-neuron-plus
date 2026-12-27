@@ -2,8 +2,13 @@
 # Rebuild the side-by-side Android app. No device, network fetch, install or publication.
 set -euo pipefail
 umask 077
+engine_args=()
+if [[ ${1:-} == --foreground-trial ]]; then
+    engine_args+=(--foreground-trial)
+    shift
+fi
 if [[ $# != 2 || ($1 != --native && $1 != --signed) ]];then
-    echo "usage: bash build_candidate.sh --native|--signed NEW_OUTPUT_DIRECTORY" >&2
+    echo "usage: bash build_candidate.sh [--foreground-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 : "${DROIDDECK:?local DroidDeck checkout}" "${ZEROFG:?local ZeroFG checkout}" "${STOCK_APK:?publisher APK}"
@@ -44,7 +49,7 @@ cp "$STOCK_APK" "$OLD/official.apk"
 git --no-lazy-fetch --no-replace-objects -c core.autocrlf=false -C "$DROIDDECK" archive -o "$OLD/pinned.tar" "$pin"
 tar xf "$OLD/pinned.tar" -C "$V/dd"
 python3 "$abi" --from-apk "$OLD/official.apk" --out "$B/stock"
-python3 "$here/prepare_engine.py" "$out/engine"
+python3 "$here/prepare_engine.py" "${engine_args[@]}" "$out/engine"
 bash "$out/engine/bench/resident/present/link/build_inline_checks.sh" "$B/neuron_fg"
 # The Android owners retain the NDK used by the existing worker package.
 # Use the same generated interface for v73 and v81.

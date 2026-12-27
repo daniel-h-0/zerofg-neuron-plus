@@ -7,6 +7,7 @@
   "files": {
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
     "engine-since-zero-02.patch": "dc69b67d1ac69b0d6f156d55393ae778fec715dc3ff740dfdd40f9d179b1dd00",
+    "foreground-trial.patch": "3a883f0b895ae8fa0282e92950c22a3c4579fe6ddcd13cd4494b2ddf9b4de414",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
     "zerofg/bench/resident/README.md": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "f30d34956c900858137b0a8c53b5707741c20aea3250c253c4386bd969264123",
@@ -902,5 +903,39 @@
       "zerosr/tests/resolve/network_control.py"
     ],
     "notes": "Compositor and current Android integration, with the exported build interfaces retained. File digests below cover the resulting public-tree variants."
+  },
+  "foreground_trial": {
+    "bench/resident/adaptive/check_evidence.cpp": {
+      "prepared": "1e2d9b90634b780ba312110e8382b68226894e5f1d01fc06e85a6f610a056583",
+      "standalone": "1e2d9b90634b780ba312110e8382b68226894e5f1d01fc06e85a6f610a056583"
+    },
+    "bench/resident/adaptive/check_foreground.cpp": {
+      "prepared": "5b455cdaf50374834625a8dffe5202d015606b85ccde1917a28f33380a231259",
+      "standalone": "5b455cdaf50374834625a8dffe5202d015606b85ccde1917a28f33380a231259"
+    },
+    "bench/resident/adaptive/check_lattice.cpp": {
+      "prepared": "04481dee738650c900f29fa866f1db3a18800f2bbaea720386cc40a71a5aa2af",
+      "standalone": "04481dee738650c900f29fa866f1db3a18800f2bbaea720386cc40a71a5aa2af"
+    },
+    "bench/resident/adaptive/check_lattice.h": {
+      "prepared": "3f0644c910aaa7cb40a3d11deaa424f5d4eb31a6b09bdbee4a9581352fe0fe76",
+      "standalone": "3f0644c910aaa7cb40a3d11deaa424f5d4eb31a6b09bdbee4a9581352fe0fe76"
+    },
+    "bench/resident/adaptive/foreground.h": {
+      "prepared": "89709eb5a29b671b5d616df63424e0ea45c8abd46884969e506f11c9731912ba",
+      "standalone": "89709eb5a29b671b5d616df63424e0ea45c8abd46884969e506f11c9731912ba"
+    },
+    "bench/resident/adaptive/pipeline.h": {
+      "prepared": "011e06776ef2e3a8883984db04278aa94efc6d26d7d3482d78f73fd6bd56ebd6",
+      "standalone": "d23c6444324013264361b403643b7a0d62b2f6c7464b4f37fc54ff5e148aea51"
+    },
+    "bench/resident/adaptive/project.h": {
+      "prepared": "f647531819ab81abc8d64ab1ffe2c5d1e4301bf0f0b00bb30b9ba1482e834e1e",
+      "standalone": "f647531819ab81abc8d64ab1ffe2c5d1e4301bf0f0b00bb30b9ba1482e834e1e"
+    },
+    "bench/resident/adaptive/sheets.h": {
+      "prepared": "657f27b8038a1c0953931db50e8b5a019da598375bc0b3379e3dc09e86ce1b99",
+      "standalone": "657f27b8038a1c0953931db50e8b5a019da598375bc0b3379e3dc09e86ce1b99"
+    }
   }
 }

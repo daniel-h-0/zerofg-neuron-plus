@@ -15,6 +15,33 @@ import prepare_motion
 
 
 class EngineTest(unittest.TestCase):
+    def test_foreground_trial_is_separate_from_dispatch_and_motion(self):
+        manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())
+        with tempfile.TemporaryDirectory() as tmp:
+            for variant, motion in (("standalone", False), ("prepared", False), ("prepared", True)):
+                with self.subTest(variant=variant, motion=motion):
+                    root = Path(tmp) / f"{variant} trial {motion}"
+                    prepare_engine.prepare(root, motion=motion, foreground=True, standalone=variant == "standalone")
+                    prepare_engine.verify_effective(root, manifest, variant, foreground=True)
+                    self.assertIn("adaptive/check_evidence", (root / "check.sh").read_text())
+                    with self.assertRaisesRegex(ValueError, "effective worker mismatch"):
+                        prepare_engine.verify_effective(root, manifest, variant)
+                    fixture = root / "bench/resident/adaptive/check_evidence.cpp"
+                    fixture.write_bytes(fixture.read_bytes() + b"\n")
+                    with self.assertRaisesRegex(ValueError, "effective worker mismatch: .*check_evidence"):
+                        prepare_engine.verify_effective(root, manifest, variant, foreground=True)
+
+    def test_foreground_trial_requires_all_eight_pins(self):
+        manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())
+        manifest["foreground_trial"].pop("bench/resident/adaptive/check_lattice.cpp")
+        with self.assertRaisesRegex(ValueError, "incomplete foreground trial"):
+            prepare_engine.verify_effective(Path("."), manifest, "standalone", foreground=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "empty"
+            with self.assertRaisesRegex(ValueError, "motion replay requires"):
+                prepare_engine.prepare(dest, motion=True, standalone=True)
+            self.assertFalse(dest.exists())
+
     def test_effective_workers(self):
         manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())
         prepare_engine.verify_effective(prepare_engine.HERE.parents[1], manifest, "standalone")
@@ -101,6 +128,11 @@ class EngineTest(unittest.TestCase):
             header = Path("bench/resident/adaptive/stack/publication.h")
             self.assertTrue((fg / header).is_file())
             self.assertFalse((root / "normal" / header).exists())
+            trial = root / "trial"
+            prepare_motion.stage_motion(trial, sr, foreground=True)
+            self.assertTrue((trial / "zerofg" / header).is_file())
+            self.assertTrue((trial / "zerofg/bench/resident/adaptive/check_evidence.cpp").is_file())
+            self.assertFalse((fg / "bench/resident/adaptive/check_evidence.cpp").exists())
 
     def test_bad_export(self):
         with tempfile.TemporaryDirectory() as tmp:

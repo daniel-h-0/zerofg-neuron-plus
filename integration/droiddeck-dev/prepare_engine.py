@@ -11,9 +11,16 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
-def verify_effective(root, manifest, variant):
+def verify_effective(root, manifest, variant, *, foreground=False):
     """Check the actual headers after patching. The two builds keep different modes."""
-    expected = manifest["effective_engine_files"]
+    expected = dict(manifest["effective_engine_files"])
+    if foreground:
+        changes = manifest["foreground_trial"]
+        affected = {"project.h", "pipeline.h", "foreground.h", "sheets.h", "check_foreground.cpp",
+                    "check_lattice.cpp", "check_lattice.h", "check_evidence.cpp"}
+        if set(changes) != {"bench/resident/adaptive/" + name for name in affected}:
+            raise ValueError("incomplete foreground trial inventory")
+        expected.update(changes)
     required = {"project.h", "foreground.h", "pipeline.h", "schedule.h", "remaining.h", "modes.h"}
     if not {"bench/resident/adaptive/" + name for name in required} <= expected.keys():
         raise ValueError("incomplete effective worker inventory")
@@ -27,10 +34,14 @@ def verify_effective(root, manifest, variant):
             raise ValueError(f"{variant} effective worker mismatch: {name}")
 
 
-def prepare(output, *, motion=False):
+def prepare(output, *, motion=False, foreground=False, standalone=False):
+    if motion and standalone:
+        raise ValueError("motion replay requires the prepared engine")
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"choose a new directory: {output}")
     manifest = json.loads((HERE / "EXPORT.json").read_text())
+    if foreground and "foreground-trial.patch" not in manifest["files"]:
+        raise ValueError("missing foreground trial patch digest")
     base = manifest["private_repo_main"]
     overlays = list(manifest["engine_new_files"])
     if motion:
@@ -49,35 +60,55 @@ def prepare(output, *, motion=False):
     with tempfile.TemporaryDirectory(dir=output.parent) as temp:
         stage = Path(temp)
         archive = stage / "base.tar"
-        subprocess.run(["git", "archive", "-o", str(archive.resolve()), base,
-                        "bench", "rpc", "third_party", "check.sh", "integration/droiddeck"],
+        files = ["bench", "rpc", "third_party", "check.sh"]
+        if not standalone:
+            files.append("integration/droiddeck")
+        subprocess.run(["git", "archive", "-o", str(archive.resolve()), "HEAD" if standalone else base, *files],
                        cwd=HERE.parents[1], check=True)
         subprocess.run(["tar", "-xf", archive.name], cwd=stage, check=True)
         archive.unlink()
         # git apply can silently skip all paths inside a checkout, even with
         # --no-index. Keep its path resolution rooted in the staged archive.
         env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(stage.resolve().parent))
-        for patch in (stage / "integration/droiddeck/neuron.patch", HERE / "engine-since-zero-02.patch"):
+        patches = () if standalone else (stage / "integration/droiddeck/neuron.patch", HERE / "engine-since-zero-02.patch")
+        for patch in patches:
             subprocess.run(["git", "apply", "--no-index", str(patch.resolve())],
                            cwd=stage, env=env, check=True)
         if motion:
             shutil.copy(stage / "bench/resident/worker.cpp", stage / "worker-baseline.cpp")
             subprocess.run(["git", "apply", "--no-index", str(HERE / "motion.patch")],
                            cwd=stage, env=env, check=True)
-        for name in overlays:
+        for name in ([] if standalone else overlays):
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(HERE / "zerofg" / name, target)
-        verify_effective(stage, manifest, "prepared")
-        tool = stage / "integration/droiddeck-dev/build_workers.sh"
-        tool.parent.mkdir()
-        shutil.copy(HERE / tool.name, tool)
-        subprocess.run(["bash", str(tool.resolve()), "--check"], cwd=stage, check=True)
+        variant = "standalone" if standalone else "prepared"
+        verify_effective(stage, manifest, variant)
+        if foreground:
+            subprocess.run(["git", "apply", "--no-index", str(HERE / "foreground-trial.patch")],
+                           cwd=stage, env=env, check=True)
+            verify_effective(stage, manifest, variant, foreground=True)
+            check = stage / "check.sh"
+            marker = '    run "$height" adaptive/check_lattice'
+            text = check.read_text()
+            if text.count(marker) != 1:
+                raise ValueError("missing trial check anchor")
+            check.write_text(text.replace(marker, marker + '\n    run "$height" adaptive/check_evidence'))
+        if not standalone:
+            tool = stage / "integration/droiddeck-dev/build_workers.sh"
+            tool.parent.mkdir()
+            shutil.copy(HERE / tool.name, tool)
+            subprocess.run(["bash", str(tool.resolve()), "--check"], cwd=stage, check=True)
         stage.rename(output)
-    print(f"Prepared {output} from {base}")
+    print(f"Prepared {output} from {'HEAD' if standalone else base}, foreground trial {foreground}")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    prepare(parser.parse_args().output)
+    parser.add_argument("--foreground-trial", action="store_true",
+                        help="use the opt-in donor, camera and foreground tests and worker")
+    parser.add_argument("--standalone", action="store_true",
+                        help="stage the checkout's standalone dispatch instead of the Android engine")
+    args = parser.parse_args()
+    prepare(args.output, foreground=args.foreground_trial, standalone=args.standalone)
