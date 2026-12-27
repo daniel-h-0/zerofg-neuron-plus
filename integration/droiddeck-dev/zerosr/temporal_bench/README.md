@@ -25,6 +25,57 @@ real chain exactly what a game would, and scores the result by class of content.
 A replay must call `vkp_effects_input_submitted` after each submission. Without it the hook takes every recording
 for a discarded one, never locks, and shows the spatial path under a temporal name.
 
+## Training and reference data
+
+[Training and testing the controller](TRAINING.md) covers the stationary
+and moving models, shader parity and full-chain checks. The current
+renderer stores an instance ID and fractional screen coverage for each
+reference pixel alongside class and motion. Keep `instance.u32` and
+`coverage.r8` together with `truth.rgba`, `id.bin` and `flow.bin`.
+A normal score accepts previous colour only from bilinear taps on the
+same surface. Older captures without either extra file can still be
+scored by class. Compare like with like. `match=class` explicitly runs the
+old method on a newer capture.
+
+`python3 verify_render.py RENDER TEXTURES` checks four overlay modes,
+motion, coverage, cuts and the independent layers used in training.
+The `inputs=1` exports are for reference comparisons. ZeroSR receives
+colour and the phase ledger.
+
+## Replaying with an explicit Vulkan driver
+
+Set `REPLAY_DRIVER=1` when building to use the same driver selection as
+[the GPU check](../app/gpu/README.md). The default build still links
+Vulkan directly. The optional build dispatches all calls through one
+loader, including timestamp queries and shutdown. It reports the driver
+ID and GPU on stderr. An invalid profile request aborts before replay.
+
+On Linux run `python3 temporal_bench/verify_driver.py "$cpp" "$clip"`
+from the ZeroSR directory. Use a 720p RGSS clip of at least 16 frames
+with `in.rgba` and `labels.txt`. The test compares the two 1080p outputs
+byte for byte and checks that four invalid driver requests fail. Select
+one Vulkan device for both runs.
+
+On Android use matching arm64 adrenotools libraries and headers from
+the patched build. For example, with an NDK compiler in `CC` and the
+adrenotools build folder in `adreno`, run on the host
+
+```sh
+libs="$adreno/libadrenotools.a $adreno/lib/linkernsbypass/liblinkernsbypass.a"
+LIVE_REPLAY=1 REPLAY_DRIVER=1 CC="$CC" \
+VULKAN="$libs -ldl -lc++_static -lc++abi -lunwind -llog -landroid -latomic -Wl,--exclude-libs,ALL -DVKP_KNOT_IMPORT -DVKP_KNOT_TIMELINE" \
+  sh temporal_bench/build_chain.sh "$cpp" "$work/chain"
+```
+
+Use paths without spaces in the linker flags. In an isolated test
+directory, leave `ZPROFILE`, `ZLIBRARY` and `ZHOOKS` unset for the platform
+driver. For Turnip set all three to the absolute profile directory, the
+driver file name and the absolute native library directory. Verify the
+profile hash, hook libraries and dependencies first. The two hooks from
+an APK can depend on its `libc++_shared.so`. A Turnip run must report
+driver ID 18. Check the worker and picture separately. A successful
+loader test says nothing about the number of frames presented.
+
 ## What this bench decided (2026-12-21)
 
 ZeroSR had two temporal stages in a row: a four-phase resolve of the last four inputs, then a recursive TSR (V1 to

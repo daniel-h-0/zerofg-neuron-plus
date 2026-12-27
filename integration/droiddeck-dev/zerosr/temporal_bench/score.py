@@ -10,25 +10,39 @@ detail  high-pass picture projected on the truth's: 1 = all of the detail that
         should be there and in phase with it; noise does not raise it
 BINDIR holds score (built from score.cpp). Scores are kept beside the frames.
 """
-import argparse, json, subprocess
+import argparse, json, os, subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from sr_reference import checked, planes
 
 ORDER = ['all', 'opaque', 'foliage', 'wire', 'actor', 'held', 'hud']
 
 
 def one(a, q, o):
-    exe, c = Path(a.bin) / 'score', o.with_suffix('.json')
-    if not c.exists() or c.stat().st_mtime < max(o.stat().st_mtime, exe.stat().st_mtime):
-        c.write_text(subprocess.run([exe, Path(a.seqs) / q, o, f'first={a.first}', f'size={a.size}', 'frames=1'], capture_output=True, text=True, check=True).stdout)
-    return q, o.stem, json.loads(c.read_text())
+    exe, c, seq, options = Path(a.bin) / 'score', o.with_suffix('.json'), Path(a.seqs) / q, [f'first={a.first}', f'size={a.size}']
+    match = getattr(a, 'match', 'auto')
+    options.append('match=' + match)
+    files = planes(seq)
+    sources = [o, exe, *(seq / n for n in files)]
+    if c.exists() and c.stat().st_mtime_ns >= max(p.stat().st_mtime_ns for p in sources):
+        r = json.loads(c.read_text())
+        if r.get('options') == options:
+            try:
+                return q, o.stem, checked(files, r, match)
+            except ValueError:
+                pass  # legacy cache or reference type changed
+    r = json.loads(subprocess.run([exe, seq, o, *options, 'frames=1'], stdout=subprocess.PIPE, text=True, check=True).stdout) | {'options': options}
+    checked(files, r, match)
+    c.write_text(json.dumps(r))
+    return q, o.stem, r
 
 
 def main():
     p = argparse.ArgumentParser(); [p.add_argument(x) for x in ('bin', 'seqs', 'outs')]
     p.add_argument('--only', nargs='*', default=[]); p.add_argument('--arms', nargs='*', default=[]); p.add_argument('--classes', nargs='*', default=ORDER)
-    p.add_argument('--first', type=int, default=14); p.add_argument('--size', default='1920x1080'); p.add_argument('--jobs', type=int, default=12)
+    p.add_argument('--first', type=int, default=14); p.add_argument('--size', default='1920x1080'); p.add_argument('--jobs', type=int, default=int(os.environ.get('THOR_JOBS', 12)))
     p.add_argument('--brief', action='store_true', help='means over the sequences only')
+    p.add_argument('--match', choices=('auto', 'class', 'nearest', 'support', 'strict'), default='auto')
     a = p.parse_args(); res = {}
     todo = [(q.name, o) for q in sorted(Path(a.outs).iterdir()) if q.is_dir() and (not a.only or q.name in a.only) for o in sorted(q.glob('*.rgba')) if not a.arms or o.stem in a.arms]
     with ThreadPoolExecutor(a.jobs) as ex:

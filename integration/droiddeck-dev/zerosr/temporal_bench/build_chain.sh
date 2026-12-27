@@ -10,8 +10,24 @@ mkdir -p "$work/stub/android"; cp -r "$src/waylandcomp/src" "$work/src"; cp -r "
 echo 'typedef struct ANativeWindow ANativeWindow;' >"$work/stub/android/native_window.h"
 echo 'typedef struct AHardwareBuffer AHardwareBuffer;' >"$work/stub/android/hardware_buffer.h"
 if [ -n "$rev" ]; then
-    new="$work/then"; mkdir "$new"
-    git -C "$here/../compositor" archive "$rev" . | tar -x -C "$new"
+    top=$(git -C "$here" rev-parse --show-toplevel)
+    at=integration/droiddeck-dev/zerosr
+    git -C "$top" archive "$rev" "$at/compositor" | tar -x -C "$work"
+    new="$work/$at/compositor"
+    wire="$at/npu_sr/zsr_npu_proto.h"
+    if git -C "$top" cat-file -e "$rev:$wire" 2>/dev/null; then
+        git -C "$top" archive "$rev" "$wire" | tar -x -C "$work"
+    fi
 else new="$here/../compositor"; fi
 for h in "$new"/*.h; do n=$(basename "$h"); for d in "$work/src" "$work/generated" "$work/shaders"; do [ -e "$d/$n" ] && cp "$h" "$d/$n"; done; [ -e "$work/src/$n" ] || cp "$h" "$work/src/$n"; done
-"${CC:-cc}" -std=gnu11 -O2 -fno-strict-aliasing -pthread -w -I"$work/stub" -I"$work/src" -I"$work/generated" -I"$work/shaders" "$here/chain_replay.c" -o "$out" ${VULKAN:--l:libvulkan.so.1} -lm
+# A staged DroidDeck tree may carry an older worker layout.
+wire="$new/../npu_sr/zsr_npu_proto.h"
+if [ -f "$wire" ]; then cp "$wire" "$work/src/"; fi
+options=
+if [ "${LIVE_REPLAY:-0}" = 1 ]; then options=-DDD_ZERO_REPLAY; fi
+set -- "$here/chain_replay.c"
+if [ "${REPLAY_DRIVER:-0}" = 1 ]; then
+    set -- "$@" -DDD_ZERO_DRIVER "$here/../app/gpu/driver.c" -I"$src/adrenotools/include"
+    : "${VULKAN:=-ldl}"
+fi
+"${CC:-cc}" $options -std=gnu11 -O2 -fno-strict-aliasing -pthread -w -I"$work/stub" -I"$work/src" -I"$work/generated" -I"$work/shaders" "$@" -o "$out" ${VULKAN:--l:libvulkan.so.1} -lm
