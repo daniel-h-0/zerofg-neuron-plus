@@ -38,13 +38,15 @@ combines two [pinned ZeroFG trees](zerofg.json).
 The [local patch](zerofg-1e4b887c-clean-sync.patch) links RC7, keeps the new
 shader symbols private and orders RC7’s first HUD and front-cost clears.
 It passes the full picture’s actual format to DenseFlow, checks tiling and
-rejects oversized RC7 buffers or indirect render lists. It also carries one fix
-from ZeroFG's next release: a fast camera turn is no longer taken for a scene
-cut, which showed the newer frame instead of a generated one. A second fix, ours,
-gives that shader's shared arrays a plain size: with a size chosen by an option,
-Qualcomm's driver returned garbage sums, and ReallyZero never recognised a cut.
-Both change only the scene-cut shader and its host inputs (`sceneCut` in the
-pin), no app control or Neuron+ routing.
+rejects oversized RC7 buffers or indirect render lists. It also carries the
+upstream flow check for fast turns. The cut reduction keeps its shared arrays
+at a literal 64 entries. Qualcomm’s driver returned incorrect sums when an
+option selected their size and ReallyZero missed every edit.
+
+The [camera and scene-cut checks](QUALITY.md) cover a fresh pair, ambiguous
+motion and common letterboxing. The exporter verifies both the shader sources
+and their prebuilt forms. The camera search and the cut decision borrow
+existing cleanup space. The app controls and Neuron+ routing stay the same.
 
 ReallyZero searches for motion using the previous pair’s second flow field.
 We keep that image in GENERAL while the next search reads it. The other

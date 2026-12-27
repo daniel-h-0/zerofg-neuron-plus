@@ -2,9 +2,9 @@
   "revision": "1e4b887c535d68d94051a9603026d04f60994e0b",
   "directRgba8": "61f264b2e524675a5eeadbf21bab0f126060b6a3",
   "unpatched": "b93730aba5e9676e715d161da3ae31868fbf0293159f2a71a9ee1679c09fc179",
-  "denseFlow": "819a4b745d839b0cc47aaac9e5a2ddaf24ce1511f15942995a30ddc27c559ea4",
-  "zeroFgPatch": "070a183717add553414740f03b208a47a360aa1177655af08f039a754c1f47f4",
-  "sceneCut": "97bf69822b157c7e73d028203c2b46376cd4a329bc9e5db3accc9e51590712da",
+  "denseFlow": "245709b7203307ed87db0bb25d92c305e991fa37cd23a5a818ec5524fe17870c",
+  "zeroFgPatch": "8cedb394988fa5317ee626695d4435307f9ac5a99bd817853fd888c8b309ea16",
+  "sceneCut": "3455672cc5ecd62d3e62ebae78a2fa81f0795d7f451b8b7880bb49d44829dd84",
   "cmake": "474c78fbbd0bbead864f1c4fb33dc6a4f7ed424c81a1ebdc8ca92be149b62ee7",
   "rc7Unpatched": "19b42b33e7ac4d8f858c6d9592d01975c7f2f6ef3f21d50f6c9f8a13a627dd3e",
   "rc7": "168c9381a28c45a231f451aba0f26ab61d54246da5d6891eedf4ab656a382fb5",
@@ -34,6 +34,8 @@
     "include/zerofg/backend_capabilities.h": "594d2cb501044ef09ff734a9c4045e01e57155c329fbe599b773df727e247791",
     "include/zerofg/inline_pacer.h": "c2423d8a53970288ce4f246aa2da694379a33599a9b6901b2e0afe425afcd18e",
     "include/zerofg/zerofg.h": "12a5fccda5ae032c62ae4afe7957a19d1d899d52dfbb99e6ae9d23c4eea0322a",
+    "shaders/df/df_cam.comp": "7f2d88bf1dfee58017346bb481db66976acfdf80e2f7eb4e3969098a8d7a2a3a",
+    "shaders/df/df_cut.comp": "29e73fd4955f4dcfcf9e6211260a06d6948e42c7c85796e50e56bcb539ac1302",
     "src/algorithm.h": "bc185be04b6ea677cbecf24991d109151b803a9df672586633856197516d889d",
     "src/vulkan_buffer.h": "4656f227cb4c968650030b19d73353a63703e7883293513bb31e9cb7c31a051d",
     "src/zerofg.cc": "68a7a1197cf3ada0b14e357f9d6d4c52c043fc07cd3cfce5ca956f87a387ae10"
@@ -105,6 +107,9 @@
   "patchedFiles": {
     "include/zerofg/zerofg.h": "5a4ab125fb8fe706704e259e8ff97d0601cd7a9cf501b70be0663b0b687a1d3a",
     "src/algorithm.h": "df94e57fb47e0982d64a1863cf147573e16df5488353cd10fdf7d8320d050f1f",
-    "src/zerofg.cc": "0a473459285f016098c116cf04e056d16746489e496c5bcf08c516cd68a376fe"
+    "src/zerofg.cc": "0a473459285f016098c116cf04e056d16746489e496c5bcf08c516cd68a376fe",
+    "shaders/df/df_cut.comp": "5511b0d0a7b24d95e44c0553b153e074150e8451a483694bb9c7ffec48701599",
+    "shaders/df/df_cam.comp": "2ba702894ec2fb705bd7665a4be6d7286c1c6fa84c04e09ccb253a0717eb193c",
+    "shaders/prebuilt/rc3/df_cam.h": "4ee3455029f95e39abd58a88a19dedf3e10c97a7c99ec5562de5c9abb3a1fd9a"
   }
 }

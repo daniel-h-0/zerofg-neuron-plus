@@ -1,0 +1,181 @@
+# ReallyZero camera and scene changes
+
+A detected edit shows the second real frame (B) for every generated phase.
+A false edit loses an interval of motion. A missed edit can blend unrelated
+scenes. These checks affect that decision in the ordinary ReallyZero path.
+RC7 and the Neuron+ worker keep their own logic.
+
+## Decision and limits
+
+On a fresh pair the original flow check had no previous correlation to
+compare. It always took the conservative branch. We retain that fallback
+with two exceptions that require good forward and backward correspondence.
+A valid point must land inside the second frame, match luma within 12 of 255
+and return to within 0.8 pixels at the cut pyramid level.
+
+* For a broad pan, the existing camera search must beat every nonlocal
+  alternative by more than one luma level and more than 1/16 of the winning
+  cost. Shifts within two Manhattan steps of the winner can differ by
+  rounding. The motion must cover at least 1/16 of picture width by the
+  first requested phase, capped at the midpoint. The camera error must be
+  below 75% of image contrast. At least one third of samples must confirm
+  its direction and size. Correlation after warping must reach 0.5.
+* A moving fine pattern can invert correlation even with a zero camera
+  shift. Require a low camera error, stable luma distribution, correlation
+  after warping of at least 0.55, and at least 60% of samples confirming a
+  small nonzero motion close to that of the center. A quiet rotation alone
+  is insufficient.
+
+Matching dark top and bottom bands can hide even an obvious splice.
+Check shared bars at both edges. Require a luma distribution change,
+poor camera match, weak lit correlation and very little valid motion away
+from the border. At least one quarter of total absolute luma change must
+go in each direction. This protects against brightness ramps on turns.
+On a continuing sequence require a drop in correlation as well. Side-only
+bars can pin the camera estimate to the wrong axis on a rapid turn, so
+they keep the original policy.
+
+The camera search writes 625 scores only on a fresh picture with enough
+existing cleanup-list space. Each cut lane checks at most one of them.
+A small image without that capacity cannot use the pan exception. The
+first eleven tile flags hold reduction results until the decision clears
+them. Even 64×64 has sixteen flags. Correlation history after both lists
+stays separate. There is no new buffer, dispatch or readback in the
+production path. Additional samples and more frequent interpolation still
+cost time.
+
+Two endpoints cannot tell when a turn stopped. The displacement check kept
+the measured 82-pixel stop safe. A larger instantaneous move can still be
+indistinguishable from a sustained pan. A uniform change in brightness can
+also resemble a change of scene. Some predominantly darker cuts are still
+missed. A replay on software Vulkan cannot establish handset timing,
+presentation or gameplay quality.
+
+## Reproduce on Linux
+
+Use the [Linux probe build](README.md#linux-verification), a Vulkan
+validation layer and NumPy. Run the synchronization check separately
+because the quality fixture inserts readback barriers. The default
+quality reference is the second real image. For the paired test, supply a
+trusted probe build using the preceding engine and the same upstream
+fixture. Use separate, freshly configured build and export directories.
+
+~~~sh
+python3 host_check.py --grid15 --engines "$ZEROFG_REPO" build
+python3 quality_check.py build --baseline "$PREVIOUS_BUILD" --report quality.csv
+~~~
+
+The fixture uses the pinned device and allocation code with procedural
+1280×720 RGBA8 inputs. No game files are needed. It logs the camera shift
+and cost, competing shift flag, forward and reverse agreement, support,
+correlations, brightness changes, decision, exact copies of A and B and
+the RGB output digest. All counters come from the actual Vulkan reduction.
+An independent checker verifies the final pixels. The light pulse peaks
+at a single real frame. Its return continues the preceding pair.
+
+RGB mean absolute error (MAE) is on a 0–255 scale. A severe pixel misses
+any channel by at least 64 levels. Count newly severe and corrected pixels
+separately. An isolated severe pixel has no other severe pixel in its 3×3
+neighborhood. A broad error can shrink and leave isolated points.
+The report distinguishes newly severe isolated pixels from points that
+were already bad. It also tracks formerly clean 3×3 neighborhoods that
+gain an isolated error and the reverse direction.
+
+The worst tile records the largest increase in MAE over 32×32 tiles,
+including partial edge tiles at their actual area. Edge error uses target
+gradients of at least 40 levels. A moving edge also requires an endpoint
+change of 12 levels. The worst moving boundary uses only tiles with
+at least 32 such pixels. Edits are policy checks against B.
+The two periodic directions share identical endpoints and deliberately
+have different midpoint targets.
+
+### Synthetic comparison
+
+Both arms used direct RGBA8, five contexts and the same source fixture.
+The preceding pin included the synchronization and submission fixes.
+The comparison includes the ambiguous and policy targets described above.
+
+| Backend | Output times | Improved | Unchanged | Worse | Mean MAE | Severe corrected | Newly severe | Isolated |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Auto | 53 | 14 | 39 | 0 | 20.287 → 12.000 | 5,136,135 | 279,922 | 74,972 → 63,655 |
+| Compat | 53 | 6 | 47 | 0 | 21.312 → 17.587 | 1,751,792 | 55,460 | 80,330 → 80,201 |
+
+Auto recovered the six fast-pan phases, the five ×3 and ×4 slat phases,
+and three letterboxed edits. Compat cleared fewer cut decisions because
+its flow did not confirm the wide pan. The largest local MAE increases
+were 27.08 and 25.83 respectively. The held checkerboard, central slats,
+covered edits, stops, tied shifts, exposure controls, flash and unchanged
+picture retained previous output. The flash still has visible residual
+error. The three darker edits, plus both edits with only side bars, were
+left unchanged. The isolated count includes the policy targets. It can
+rise on individual phases, particularly the ×4 slats, even when the total
+number of severe errors falls.
+
+## Independent starts
+
+The larger offline replay used recorded turns and procedural layers. Every
+control RGB digest matched the preceding replay. Both arms ran unmodified
+on software Vulkan and started from empty history for each pair.
+
+* On 742 hidden targets, 26 improved and 716 stayed exact. Mean MAE fell
+  from 14.928 to 14.182. Of the original 96 pan targets, nine improved.
+  Six of the other 120 turn targets improved. All six targets in the
+  82-pixel stop retained B.
+* On the 26 changed targets, 5,661,947 severe pixels were corrected and
+  234,552 appeared. Isolated counts fell from 64,986 to 32,184. The
+  worst local tile increased by 72.22 levels despite a lower frame error.
+* Of 229 edit policy targets, B copies rose from 115 to 127. No earlier
+  success was lost. All 15 covered edits and 54 of 56 unpadded splices
+  kept B. The padded splice result rose from 10 to 22 of 98. All 272
+  padded uninterrupted targets and ten controls without hidden truth
+  retained their pixels.
+* An extra 972 output times applied gain and offset ramps to moving
+  inputs. One improved and the others stayed exact. Simpler border rules
+  damaged those ramps. The final guard also missed many darker edits.
+
+## Handheld check
+
+On the AYN Thor, the Qualcomm driver and Turnip each ran three rounds of
+the same shell-only 720p replay. It used the linked engine, without a
+surface or real app content. A pair was first recorded normally and then
+retried after abandoning one or more command buffers. It also included
+three consecutive ×4 pairs. The rerendered pixels, fill counts and blits
+matched for all six backend and output combinations on both drivers.
+
+The following counts use the 30 unique known-motion targets on each
+driver. The three edit targets and one ambiguous direction are excluded.
+RGBA8 storage output, RGBA8 via blit and packed 10-bit output produced the
+same improvement counts. The table shows direct RGBA8. All three edits
+showed B after the change, compared with two before.
+
+| Driver | Backend | Improved | Unchanged | Worse | MAE | Severe pixels | Isolated pixels |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Qualcomm | Auto | 11 | 19 | 0 | 18.989 → 7.214 | 5,557,453 → 1,203,202 | 34,949 → 27,052 |
+| Turnip | Auto | 11 | 19 | 0 | 18.989 → 7.215 | 5,557,454 → 1,203,249 | 34,948 → 27,048 |
+| Qualcomm | Compat | 3 | 27 | 0 | 18.620 → 14.914 | 5,625,088 → 4,449,492 | 33,704 → 36,775 |
+| Turnip | Compat | 3 | 27 | 0 | 18.620 → 14.914 | 5,625,086 → 4,449,490 | 33,704 → 36,775 |
+
+Compat's ×4 slats are the important exception to the aggregate isolated
+improvement. They lost over one million severe pixels but gained 3,071
+isolated ones on each driver.
+
+### GPU cost
+
+GPU timestamps bracketed the entire batch of generated phases. Exclude
+upload, readback, presentation, discarded recordings and the diagnostic
+trace. The table reports the median paired change on Auto with direct
+RGBA8. Positive values took longer. The ×2 change is one distinct fixture
+repeated three times. Each ×3 and ×4 change uses two fixtures.
+
+| Decision | Batches | Qualcomm ms | Turnip ms |
+|---|---:|---:|---:|
+| Interpolated in both | 24 | +0.006 | +0.010 |
+| Copied B in both, excluding steady | 9 | −0.0004 | +0.010 |
+| New interpolation ×2 | 3 | +1.38 | +1.00 |
+| New interpolation ×3 | 6 | +3.03 | +2.15 |
+| New interpolation ×4 | 6 | +5.28 | +3.79 |
+| New edit | 3 | −2.99 | −2.05 |
+
+The cost of generating frames that previously copied an endpoint is
+substantial. These offscreen samples do not measure scanout or sustained
+game cadence.
