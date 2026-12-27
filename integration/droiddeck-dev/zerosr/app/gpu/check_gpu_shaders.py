@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 
 def binary(header):
@@ -76,6 +77,50 @@ def verify_linked(layer_root, linked, fast_control=None):
                 raise ValueError(f'{path} contains {copies} copies of {name}, expected {expected}')
 
 
+def check_payload(apk, modules, *, repair):
+    """Check the two optimized arm64 products without extracting or executing them."""
+    renderer = 'lib/arm64-v8a/libdroiddeckwayland.so'
+    probe = 'lib/arm64-v8a/libzerogpucheck.so'
+    # DfContext selects the eight-lane specialization for quad search.
+    # The probe also dead-strips the three compositor-only HUD stages.
+    unused = {'df_patch_q'}
+    if not repair:
+        unused.update(('df_flat', 'df_paint', 'df_paint_rgba8'))
+    with zipfile.ZipFile(apk) as archive:
+        for path in (renderer, probe):
+            if archive.namelist().count(path) != 1:
+                raise ValueError(f'{apk} needs exactly one {path}')
+            info = archive.getinfo(path)
+            if not 64 <= info.file_size <= 64 * 1024 * 1024:
+                raise ValueError(f'{apk} unexpected library size for {path}')
+            data = archive.read(info)
+            if data[:7] != b'\x7fELF\x02\x01\x01' or struct.unpack_from('<HH', data, 16) != (3, 183):
+                raise ValueError(f'{apk} expected an arm64 shared object or PIE for {path}')
+            count = 0
+            for name, module in modules.items():
+                copies = data.count(module)
+                hud = name in ('hud_compose', 'hud_occupancy', 'hud_prep')
+                expected = int(name not in unused and (path != probe or not hud))
+                if copies != expected:
+                    raise ValueError(f'{apk} {path} contains {copies} copies of {name}, expected {expected}')
+                count += copies
+            print(f'{apk.name} {path} matched {count} GPU stages')
+
+
+def verify_packages(layer_root, fast, layer):
+    """Use the checked optional headers to test both presence and absence."""
+    from export_zerofg import layer_recipe
+    pin = json.loads(Path(__file__).with_name('zerofg.json').read_text())
+    files = pin['inputs'] | pin['baseShaders'] | layer_recipe()['files']
+    modules = {Path(name).stem: binary((layer_root / name).read_bytes())
+               for name in files if name.startswith('shaders/prebuilt/rc3/') and name.endswith('.h')}
+    if len(modules) != 71 or len(set(modules.values())) != len(modules):
+        raise ValueError('Expected 71 distinct linked-stage candidates')
+    for paths, repair in ((fast, False), (layer, True)):
+        for apk in paths:
+            check_payload(apk, modules, repair=repair)
+
+
 def check(root, *, layer_repair=False):
     from export_zerofg import layer_recipe, verify_tree
     pin = json.loads(Path(__file__).with_name('zerofg.json').read_text())
@@ -111,13 +156,21 @@ if __name__ == '__main__':
     parser.add_argument('--layer-repair', action='store_true', help='require the opt-in layer repair export')
     parser.add_argument('--linked', type=Path, help='check the linked layer repair renderer or probe')
     parser.add_argument('--fast-control', type=Path, help='also check a separate fast build for comparison')
+    parser.add_argument('--fast-apk', action='append', type=Path, default=[],
+                        help='check the ordinary arm64 renderer and GPU probe inside a final APK')
+    parser.add_argument('--layer-apk', action='append', type=Path, default=[],
+                        help='require both packaged libraries to include the optional repair')
     args = parser.parse_args()
     if args.linked and not args.layer_repair:
         parser.error('--linked needs --layer-repair and the optional export')
     if args.fast_control and not args.linked:
         parser.error('--fast-control needs --linked')
+    if (args.fast_apk or args.layer_apk) and not args.layer_repair:
+        parser.error('APK checks need --layer-repair and the optional export as a reference for both builds')
     root = args.export.resolve(strict=True)
     check(root, layer_repair=args.layer_repair)
     if args.linked:
         verify_linked(root, args.linked, args.fast_control)
         print('Linked GPU shader set passed')
+    if args.fast_apk or args.layer_apk:
+        verify_packages(root, args.fast_apk, args.layer_apk)

@@ -398,6 +398,28 @@ instructions. Repeat the hardware check after changing the pair.
 python3 check_gpu_shaders.py "$FG"
 ```
 
+### Verify the final renderer and probe together
+
+Use the [optional shader export](LAYER_REPAIR.md#private-rebuild) as a
+reference even when checking an ordinary build. Its three additional
+modules let the same check detect an accidental opt-in or a stale linked
+library. No APK is installed, unpacked to disk or executed.
+
+```sh
+python3 check_gpu_shaders.py --layer-repair "$WORK/layer" \
+    --fast-apk "$STANDALONE" --fast-apk "$LAB_RUNTIME"
+```
+
+The optimized arm64 renderer must contain one copy of each of 67
+expected shader modules and the GPU probe must contain 64. The quad
+patch search uses the eight-lane specialization, so the older quad
+module is absent. The probe also omits the three compositor HUD stages.
+For a private build with the experimental repair in **both** libraries,
+use `--layer-apk` in place of `--fast-apk`. The expected counts rise to
+70 and 67. These flags can be repeated. This checks shader identity in
+the optimized libraries, independently of the signer, hook ABI, CPU
+implementation or game behavior.
+
 ## Source notices
 
 Retain the DroidDeck GPLv3 terms and matching source, including the local
