@@ -256,6 +256,36 @@ DroidDeck host tests exercise slot trimming, the real endpoint, effects,
 abort and failed submission against the patched presenter. Neither test
 emulates the hardware cost of foreign memory.
 
+### Native SR target exchange
+
+The `5e3228a` queued Neuron+ presenter can retain a native 720p or
+1080p RGBA8 ZeroSR result directly. Set `fg=neuron` and start the
+session with `neuron_exchange=ready` to allocate compatible real
+pictures while keeping the ordinary input copies. Switch to `1`
+to enable the trial on the next settings reload. Both `0` and
+`ready` keep the control copies. The default `0` at session open
+keeps the original allocation. A live change cannot add attachment
+support to existing images.
+
+On a successful submission the renderer takes a free tiled image and
+leaves the resolved image with the queue. The previous real picture
+remains readable until it is consumed or discarded. Both history banks
+keep a framebuffer for each of the three rotating display views so a
+target change does not require a device-wide wait. The separate DSP
+input copy always remains. A rejected submit leaves both owners unchanged.
+This is independent of `neuron_blit`, which addresses generated output.
+
+Other presenters, fitted canvases, non-SR inputs, additional effects and
+unavailable spare views all keep the input copy. Holding a native 1080p
+result avoids one logical copy of 8,294,400 bytes. Compression, cache
+traffic and real-frame latency need a device measurement.
+
+The Vulkan queue test in `suite/fit_host_checks.sh` keeps two requests
+outstanding, alternates control transfers with exchanges, rejects
+submissions, drops accepted jobs and verifies pixels in the real frame,
+640×360 and 160×90 blits, DSP input and
+generated outputs. It emulates the display owner and the DSP.
+
 ### Early HTP submission
 
 The paired 720p and 540p paths accept `early_fold=1` in `compositor.conf`.

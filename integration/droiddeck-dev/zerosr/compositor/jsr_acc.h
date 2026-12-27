@@ -67,11 +67,18 @@ struct jsr_acc_images {
 struct jsr_acc_targets { VkFramebuffer raw[2], lvl[ACC_LEVELS], coarse, cost, pick, slope, step, vote, tally, phase[2], tile[2], half[2], pin, screen[2]; };
 enum { ACC_IMAGES = sizeof(struct jsr_acc_images) / sizeof(struct jsr_img), ACC_TARGETS = sizeof(struct jsr_acc_targets) / sizeof(VkFramebuffer) };
 
+#ifdef JSR_EXTRA_VIEWS
+enum { ACC_VIEWS = 1 + JSR_EXTRA_VIEWS };
+#else
+enum { ACC_VIEWS = 1 };
+#endif
+struct jsr_acc_main { VkImageView view; VkFramebuffer fb[2]; };
+
 static struct jsr_acc_state {
     union { struct jsr_acc_images i; struct jsr_img image[ACC_IMAGES]; };
     union { struct jsr_acc_targets f; VkFramebuffer target[ACC_TARGETS]; };
-    VkFramebuffer main_fb[2];
-    VkImageView shown;            /* the display target main_fb was made for */
+    struct jsr_acc_main main[ACC_VIEWS];
+    int selected;
     VkDescriptorPool pool;
     /* [b] is the bank that holds the previous frame, [head] the source slot. */
     VkDescriptorSet pyr[2][ACC_LEVELS], solve, tally, coarse[2], cost[2], pick[2], slope[2][2], vote[2], phase[2], smooth[2];
@@ -83,14 +90,21 @@ static struct jsr_acc_state {
 #include "jsr_register.h"
 static void jsr_acc_invalidate(void) { g_acc.c.valid = g_acc.c.warm = g_acc.c.depth = g_acc.c.post_ready = 0; }
 
-/* The last pass draws into DroidDeck's own target as well, so its framebuffers must go with it. */
+/* One main framebuffer pair per live display view. A queued real frame
+ * can remain in use while the next source draws to the returned target.
+ * Never evict an in-flight pair to make room for a new one. */
+static void jsr_acc_drop_main(struct jsr_acc_main *m) {
+    for (int b = 0; b < 2; ++b) if (m->fb[b]) g_vk.DestroyFramebuffer(g_dev, m->fb[b], NULL);
+    *m = (struct jsr_acc_main){0};
+}
 static void jsr_acc_forget_target(void) {
-    for (int b = 0; b < 2; ++b) if (g_acc.main_fb[b]) g_vk.DestroyFramebuffer(g_dev, g_acc.main_fb[b], NULL);
-    g_acc.main_fb[0] = g_acc.main_fb[1] = VK_NULL_HANDLE;
-    g_acc.shown = VK_NULL_HANDLE;
+    for (int i = 0; i < ACC_VIEWS; ++i) jsr_acc_drop_main(&g_acc.main[i]);
 }
 /* effects_chain.c, before it destroys a target; the queue has settled. */
-static void jsr_target_gone(VkImageView view) { if (view && view == g_acc.shown) jsr_acc_forget_target(); }
+static void jsr_target_gone(VkImageView view) {
+    for (int i = 0; i < ACC_VIEWS; ++i)
+        if (view && g_acc.main[i].view == view) jsr_acc_drop_main(&g_acc.main[i]);
+}
 
 static void jsr_acc_release(void) {
     jsr_registration_release();
@@ -390,13 +404,34 @@ static void jsr_acc_errors(int h, int last, float er[3][4]) {
 }
 
 static int jsr_acc_draws_into(VkImageView view) {
+    if (!view) return 0;
     struct jsr_acc_state *t = &g_acc;
-    if (t->shown == view) return 1;
-    if (t->shown && (vkp_completion_unknown() || !vkp_framegen_wait_idle())) return 0;
-    jsr_acc_forget_target();
-    for (int b = 0; b < 2; ++b)
-        if (!jsr_acc_views(&t->main_fb[b], g_acc_prog.rp_main, t->ow, t->oh, 2, (VkImageView[]){view, t->i.hist[b].view})) { jsr_acc_forget_target(); return 0; }
-    t->shown = view;
+    int slots = 1, free_slot = -1;
+#ifdef JSR_EXTRA_VIEWS
+    if (JSR_KEEP_VIEWS) slots = ACC_VIEWS;
+#endif
+    for (int i = 0; i < ACC_VIEWS; ++i) {
+        if (t->main[i].view == view) {
+            t->selected = i;
+            return 1;
+        }
+        if (i < slots && free_slot < 0 && !t->main[i].view) free_slot = i;
+    }
+    if (free_slot < 0) {
+        if (vkp_completion_unknown() || !vkp_framegen_wait_idle()) return 0;
+        jsr_acc_forget_target();
+        free_slot = 0;
+    }
+    struct jsr_acc_main *m = &t->main[free_slot];
+    for (int b = 0; b < 2; ++b) {
+        if (!jsr_acc_views(&m->fb[b], g_acc_prog.rp_main, t->ow, t->oh, 2, (VkImageView[]){view, t->i.hist[b].view})) {
+            m->fb[b] = VK_NULL_HANDLE;
+            jsr_acc_drop_main(m);
+            return 0;
+        }
+    }
+    m->view = view;
+    t->selected = free_slot;
     return 1;
 }
 
@@ -505,7 +540,7 @@ static void jsr_acc_run(VkCommandBuffer cmd, int head, int gside, VkDescriptorSe
                             gside > 2 ? g_jsr_cfg.grid_str * -.46f * 128.0f / 127.0f : 0.0f, .25f * g_jsr_cfg.sharp};
     memcpy(pc.st, worth, sizeof(worth));
     if (any) { pc.st[1] = 1.0f; pc.st[2] = 0.0f; }   /* its weights hold the strength already */
-    jsr_acc_begin(cmd, g_acc_prog.rp_main, t->main_fb[w], t->ow, t->oh);
+    jsr_acc_begin(cmd, g_acc_prog.rp_main, t->main[t->selected].fb[w], t->ow, t->oh);
     g_vk.CmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, any ? 3 : cells ? 2 : 1, ds, any ? 1 : 0, any);
     const int post = any && t->c.post_ready && pc.cfg[3] > .5f && g_acc_prog.pipe[ACC_POST];
     const int main = (any ? ACC_MAIN_ANY : cells ? ACC_MAIN_CELL : ACC_MAIN) + (g_jsr_cfg.mode >= 2);

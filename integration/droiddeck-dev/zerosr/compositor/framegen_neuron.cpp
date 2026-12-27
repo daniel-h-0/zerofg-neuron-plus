@@ -99,6 +99,7 @@ std::atomic<int> g_conf_neuron_mode{70};
 std::atomic<int> g_conf_neuron_corner{1};
 std::atomic<int> g_conf_neuron_workers{4};
 std::atomic<int> g_conf_pair{0};
+std::atomic<int> g_conf_exchange{0};  // native SR target exchange, 2 reserves a copy control
 std::atomic<int> g_conf_blit{0};  // neuron_blit=1: native planes at queued display
 /* Fit stage (neuron_fit.h). Off by default: other sizes pass real frames through, as before. */
 std::atomic<int> g_conf_fit{nfit::kOff};         // neuron_fit=off|pad|scale|auto
@@ -213,6 +214,10 @@ LinearSlot    g_linear[ZFN_SLOTS]{};
 // Reuse on the same queue is ordered by the input barrier. Only jobs still
 // in the FIFO need distinct real images. DD keeps all its flight fences.
 TiledSlot     g_real[kMaxPending]{};
+#ifdef VKP_NEURON_REAL_SLOTS
+static_assert(kMaxPending == VKP_NEURON_REAL_SLOTS);
+bool          g_real_renderable = false;  // fixed at session opening
+#endif
 
 /* Fit stage. g_sess_w/h is the worker's canvas (what the linear planes hold); g_game_w/h is the
  * game frame's size (source, g_real and DD's ring). They differ only when g_fit.fitted. */
@@ -822,6 +827,9 @@ void destroy_vulkan_resources(bool can_destroy) {
     }
     for (auto &slot : g_linear) slot = {};
     for (auto &slot : g_real) slot = {};
+#ifdef VKP_NEURON_REAL_SLOTS
+    g_real_renderable = false;
+#endif
     for (auto &slot : g_fit_in) slot = {};
     for (auto &slot : g_fit_out) slot = {};
     g_fit_qp = VK_NULL_HANDLE;
@@ -1303,7 +1311,15 @@ bool open_session(uint32_t w, uint32_t h) {
     }
 
     if (ok) ok = init_linear_slot_ownership();
-    if (ok) ok = create_canvases(g_real, kMaxPending, w, h, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT);
+    VkImageUsageFlags real_usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+#ifdef VKP_NEURON_REAL_SLOTS
+    /* Match FX_TARGET_USAGE on request. Existing sessions cannot gain
+     * colour attachment support on a settings reload. */
+    g_real_renderable = nfit::native(w, h) && w == width && h == height && !g_fit.fitted && !g_fit_route &&
+                        g_conf_exchange.load(std::memory_order_relaxed);
+    if (g_real_renderable) real_usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+#endif
+    if (ok) ok = create_canvases(g_real, kMaxPending, w, h, real_usage);
     if (ok && g_fit.fitted && g_fit_route == 1)
         ok = create_canvases(g_fit_in, kMaxPending, width, height, 0) &&
              create_canvases(g_fit_out, ZFN_OUTPUTS, width, height, 0);
@@ -1357,7 +1373,7 @@ void fge_neuron_poll_conf(void) {
     int n_mode = 70;
     int n_corner = 1;
     int n_workers = 4;
-    int htp = 0, blit = 0;
+    int htp = 0, blit = 0, exchange = 0;
     int fit = nfit::kOff, fit_canvas = 0, fit_route = 1, fit_time = 0, fit_check = 0;
 
     char line[384];
@@ -1389,6 +1405,8 @@ void fge_neuron_poll_conf(void) {
         } else if (strcmp(k, "neuron_workers") == 0) {
             int nw = atoi(v);
             if (nw >= 1 && nw <= 4) n_workers = nw;
+        } else if (strcmp(k, "neuron_exchange") == 0) {
+            exchange = !strcmp(v, "1") ? 1 : !strcmp(v, "ready") ? 2 : 0;
         } else if (strcmp(k, "neuron_blit") == 0) {
             blit = strcmp(v, "1") == 0;
         } else if (strcmp(k, "neuron_fit") == 0) {
@@ -1418,6 +1436,7 @@ void fge_neuron_poll_conf(void) {
 
     g_conf_pair.store(htp && mode == FGE_FG_NEURON, std::memory_order_relaxed);
     g_conf_blit.store(blit && mode == FGE_FG_NEURON, std::memory_order_relaxed);
+    g_conf_exchange.store(mode == FGE_FG_NEURON ? exchange : 0, std::memory_order_relaxed);
     const int prev_mode = g_conf_mode.exchange(mode, std::memory_order_relaxed);
     const int prev_mult = g_conf_force_mult.exchange(force_mult, std::memory_order_relaxed);
     g_conf_neuron_mode.store(n_mode, std::memory_order_relaxed);
@@ -1674,29 +1693,45 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
     const int32_t  b_slot = static_cast<int32_t>(g_in_seq);
     const double   now    = now_ms();
 
-    // Both copies read the same source and write disjoint images. Acquire
-    // them together and publish both writes before the input fence signals.
+    /* The normal path copies to two disjoint destinations. On a native
+     * exchange, the complete SR target stays in GENERAL for queued
+     * display. The separate input for the DSP is still mandatory. */
+    auto &real = g_real[flight_idx];
+    bool exchange = false;
+#ifdef VKP_NEURON_REAL_SLOTS
+    const int exchange_mode = g_conf_exchange.load(std::memory_order_relaxed);
+    exchange = g_real_renderable && exchange_mode == 1 &&
+               vkp_effects_real_prepare(flight_idx, source, real.img, real.mem, g_game_w, g_game_h);
+#endif
     VkMemoryBarrier order{};
     order.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
     order.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
     order.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
 
-    const auto &real = g_real[flight_idx];
+    /* Returning the spare to the renderer can put an attachment write
+     * after an older queued read. Order those uses on the same queue. */
+    VkPipelineStageFlags dst = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    if (exchange) {
+        order.srcAccessMask |= VK_ACCESS_MEMORY_READ_BIT;
+        order.dstAccessMask |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        dst |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    }
     const VkImage linear = g_linear[b_slot].img;
     VkImageMemoryBarrier images[2] = {
         staging_barrier(real.img, !real.defined, VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT),
         linear_owner_barrier(linear, true, VK_ACCESS_TRANSFER_WRITE_BIT)};
-    g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             0, 1, &order, 0, nullptr, 2, images);
+    const uint32_t first = exchange ? 1 : 0;
+    g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, dst,
+                             0, 1, &order, 0, nullptr, 2 - first, images + first);
 
     const uint32_t qslot = static_cast<uint32_t>(seq % kFlights);
     fit_stamp(cmd, 4 * qslot, true);
-    /* The real frame keeps the game's size; the worker's plane gets the canvas. At a native size the two
-     * are the same, and the picture is one whole copy. */
-    VkImageCopy whole{};
-    whole.srcSubresource = whole.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    whole.extent = {g_game_w, g_game_h, 1};
-    g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, real.img, VK_IMAGE_LAYOUT_GENERAL, 1, &whole);
+    if (!exchange) {
+        VkImageCopy whole{};
+        whole.srcSubresource = whole.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        whole.extent = {g_game_w, g_game_h, 1};
+        g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, real.img, VK_IMAGE_LAYOUT_GENERAL, 1, &whole);
+    }
     if (g_fit_route == 0) {
         record_fit_picture(cmd, source, linear);
     } else {
@@ -1718,7 +1753,7 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
     images[0] = staging_barrier(real.img, false, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT);
     images[1] = linear_owner_barrier(linear, false, VK_ACCESS_TRANSFER_WRITE_BIT);
     g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                             0, 0, nullptr, 0, nullptr, 2, images);
+                             0, 0, nullptr, 0, nullptr, 2 - first, images + first);
 
     /* Submit without waiting and hand the input fence to the Neuron+ worker. */
     VkFence fold = VK_NULL_HANDLE;
@@ -1731,6 +1766,9 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
     const bool adjacent = (!display && !g_prev_display) ||
                           (display && g_prev_display && display == g_prev_display + 1);
     g_real[flight_idx].defined = true;
+#ifdef VKP_NEURON_REAL_SLOTS
+    if (exchange) vkp_effects_real_commit(flight_idx, &real.img, &real.mem);
+#endif
     g_in_seq = (g_in_seq + 1) % ZFN_INPUTS;
     const uint64_t b_id = ++g_id_seq;
     const bool consecutive = adjacent && had_previous && (serial == g_last_serial + 1) && ((now - g_last_frame_ms) <= kStaleMs);
