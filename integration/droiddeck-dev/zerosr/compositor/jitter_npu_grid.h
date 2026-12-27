@@ -96,7 +96,7 @@ static uint64_t g_npu_claimed[2];
 static uint64_t g_budget_ticket;
 static uint32_t g_budget_pid, g_budget_us;
 static uint64_t g_npu_dsp_returned;
-static int g_npu_missed[2];
+static int g_npu_missed[2], g_npu_consumed[2];
 static uint64_t g_npu_last_skip, g_npu_skips;
 static int g_npu_req_slot = -1;
 static int g_npu_in_cached[2], g_npu_in_invalidate[2];
@@ -198,6 +198,7 @@ static int jsr_npu_reserve_slot_locked(uint64_t ticket, int slot) {
     if (!ticket || (unsigned)slot >= 2 || !g_npu_thr_alive || g_npu_thr_stop || g_npu_claimed[slot])
         return 0;
     g_npu_claimed[slot] = ticket;
+    g_npu_consumed[slot] = 0;
     return 1;
 }
 
@@ -320,6 +321,15 @@ uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display) {
             return 0;
         }
         g_npu_missed[ticket & 1] = *display && *display != ticket && *display != g_npu_uploaded;
+        /* A submitted successor has committed its choice for the delayed
+         * source. A repeat keeps that choice. The first source can still
+         * appear on the next draw, so require an adjacent successor and
+         * the exact outstanding loan. Its own fence still retires it. */
+        const uint64_t prior = g_npu_delay.display.source;
+        if (g_npu_missed[ticket & 1] && prior && prior + 1 == ticket &&
+            g_npu_delay.pending.source == ticket && g_npu_claimed[prior & 1] == prior &&
+            !(g_npu_req_pending && g_npu_req_source == prior))
+            g_npu_consumed[prior & 1] = 1;
         jsr_pair_budget_locked(receipt, ticket);
         pthread_mutex_unlock(&g_npu_mu);
         /* An accepted ticket on the tail proves that both submissions
@@ -347,6 +357,10 @@ void jsr_pair_complete(uint64_t ticket, int success, uint64_t period_ns) {
         if (success && jsr_pair_too_late(ticket, g_npu_last_skip, g_npu_missed[slot],
                                          jsr_now_ns()-g_npu_fold_ns[slot], period_ns)) {
             g_npu_last_skip = ticket;
+            ++g_npu_skips;
+        } else if (success && g_npu_consumed[slot]) {
+            /* No future resolve can use this ticket. Leave the ordinary
+             * retry cadence untouched for sources still in play. */
             ++g_npu_skips;
         } else if (success && jsr_npu_submit_slot_locked(ticket, slot)) {
             while (g_npu_req_pending && g_npu_req_source == ticket && g_npu_dsp_returned != ticket && !g_npu_thr_stop)

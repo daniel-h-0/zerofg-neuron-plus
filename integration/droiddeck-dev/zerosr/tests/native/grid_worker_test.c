@@ -206,6 +206,63 @@ static void record_input(VkCommandBuffer cmd, uint64_t ticket, int bytes, int ge
     g_npu_fold_ns[slot] = jsr_now_ns();
 }
 
+/* A claim is evidence of a committed decision only after the matching
+ * submission. Failed invalidation exposes a dispatch without a RUN. */
+static void delayed_decisions(VkCommandBuffer input, VkCommandBuffer other, int bytes) {
+    const struct jsr_delay saved = g_npu_delay;
+    const int reset = g_jsr_reset_pending;
+    const uint64_t last_skip = g_npu_last_skip;
+    enum { NORMAL, FIRST, GAP, WRONG_LOAN, ABANDON, DECLINE, BUSY, FAILED, STALE, UPLOADED };
+    for (int mode = NORMAL; mode <= UPLOADED; ++mode) {
+        /* Reuse the exact same source numbers and both input slots so a
+         * stale marker cannot silently suppress the next loan. */
+        const uint64_t prior = mode == WRONG_LOAN ? 199 : 201;
+        reserve(prior);
+        record_input(input, 202, bytes, 1);
+        g_npu_delay.display.source = mode == FIRST ? 202 : mode == GAP ? 199 : 201;
+        g_npu_delay.pending.source = mode == STALE ? 201 : 202;
+        g_npu_uploaded = mode == UPLOADED ? 201 : 0;
+        uint64_t displayed = 0;
+        assert(!jsr_pair_claim(input, &displayed));
+        if (mode == ABANDON) {
+            vkp_effects_input_begin(other, 0);
+            assert(!jsr_pair_claim(input, &displayed));
+        } else {
+            submit_input(input);
+            assert(!jsr_pair_claim(other, &displayed));
+            if (mode == DECLINE) {
+                vkp_effects_input_complete(input);
+                assert(!jsr_pair_claim(input, &displayed));
+            } else if (mode == BUSY) {
+                reserve(200);
+                assert(!jsr_pair_claim(input, &displayed));
+                jsr_pair_complete(200, 0, 25000000);
+            } else {
+                assert(jsr_pair_claim(input, &displayed) == 202);
+                assert(displayed == g_npu_delay.display.source);
+                assert(!jsr_pair_claim(input, &displayed));
+            }
+        }
+        assert(g_npu_claimed[1] == prior); /* keep the loan through its own fence */
+        const int before = atomic_load(&invalidate_count);
+        const uint64_t skipped = g_npu_skips;
+        /* Force a retry under the age rule. Only the committed successor
+         * may suppress it. A failed fence has its own release path. */
+        g_npu_last_skip = prior - 1;
+        jsr_pair_complete(prior, mode != FAILED, 25000000);
+        jsr_pair_complete(prior, 1, 25000000);
+        jsr_pair_complete(202, 0, 25000000);
+        wait_for_worker();
+        assert(g_npu_last_skip == prior - 1);
+        assert(g_npu_skips == skipped + (mode == NORMAL));
+        assert(atomic_load(&invalidate_count) == before + (mode != NORMAL && mode != FAILED));
+    }
+    g_npu_delay = saved;
+    g_npu_uploaded = 0;
+    g_npu_last_skip = last_skip;
+    g_jsr_reset_pending = reset;
+}
+
 /* A synthetic host semaphore drives the same observer, socket worker and
  * two destination loans used by the renderer. No real Vulkan call here. */
 static uint64_t test_serial, test_retired, test_signaled;
@@ -475,6 +532,7 @@ static void exercise(int side, int timeline) {
     jsr_pair_complete(3, 1, 16666667);
     wait_for_worker();
     assert(atomic_load(&invalidate_count) == 1 && !g_npu_out_valid);
+    delayed_decisions(input, other, bytes);
     atomic_store(&invalidate_ok, 1);
     atomic_store(&allow_lease, 0);
     reserve(4);
@@ -579,6 +637,23 @@ static void exercise(int side, int timeline) {
         assert(!jsr_npu_submit_slot_locked(ticket+1, 1-slot));
         jsr_npu_release_slot_locked(ticket+1, 1-slot);
         pthread_mutex_unlock(&g_npu_mu);
+        if (ticket == 5) {
+            /* Once RUN has started, a later paired submit cannot cancel
+             * the worker, steal its input or release its DSP lease. */
+            const struct jsr_delay saved = g_npu_delay;
+            record_input(input, 6, bytes, 1);
+            g_npu_delay.display.source = 5;
+            g_npu_delay.pending.source = 6;
+            submit_input(input);
+            assert(jsr_pair_claim(input, &displayed) == 6 && displayed == 5);
+            jsr_pair_complete(5, 1, 25000000);
+            jsr_pair_complete(6, 0, 25000000);
+            pthread_mutex_lock(&g_npu_mu);
+            assert(g_npu_req_pending && g_npu_req_source == 5 && g_npu_claimed[1] == 5);
+            assert(!g_npu_consumed[1] && atomic_load(&dsp_busy));
+            pthread_mutex_unlock(&g_npu_mu);
+            g_npu_delay = saved;
+        }
         // A legacy worker may answer a request for cells with linear output.
         done.type = ZSR_MSG_DONE;
         if (!m.pad && ticket % 3 == 0) done.pad = 0;
