@@ -2201,10 +2201,31 @@ index 0e060904ccc2136bd5fb9372f7bb1f7a737bf43b..4cc981197c5791a5ad6606418896a19c
      prof_n_[s] = 0;
      ProfMark(cmd, 255);
 diff --git a/src/rc7/rc7_context.cc b/src/rc7/rc7_context.cc
-index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57d40aff88 100644
+index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..46abde20f9757494285fefed916551f5aa99059c 100644
 --- a/src/rc7/rc7_context.cc
 +++ b/src/rc7/rc7_context.cc
-@@ -219,6 +219,12 @@ class Rc7Context final : public AlgorithmContext {
+@@ -205,6 +205,20 @@ class Rc7Context final : public AlgorithmContext {
+
+   bool Initialize() {
+     if (!dispatch_.Load(vulkan_.instance, vulkan_.device, vulkan_.get_instance_proc_addr) || !dispatch_.cmd_pipeline_barrier_2 || !dispatch_.cmd_blit_image || !dispatch_.create_sampler) return false;
++    // The Adreno 740 vendor compiler faults inside vkCreateComputePipelines
++    // on RC7's label propagation. Decline that build before compiling anything.
++    // Turnip can run the same shader on the same hardware.
++    VkPhysicalDeviceProperties properties{};
++    dispatch_.get_physical_device_properties(vulkan_.physical_device, &properties);
++    if (properties.vendorID == 0x5143u && properties.deviceID == 0x43050a01u && properties.driverVersion == 0x802a4035u) {
++      auto get_properties = reinterpret_cast<PFN_vkGetPhysicalDeviceProperties2>(
++          vulkan_.get_instance_proc_addr(vulkan_.instance, "vkGetPhysicalDeviceProperties2"));
++      if (!get_properties) return false;
++      VkPhysicalDeviceDriverProperties driver{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
++      VkPhysicalDeviceProperties2 identity{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &driver};
++      get_properties(vulkan_.physical_device, &identity);
++      if (!driver.driverID || driver.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY) return false;
++    }
+     cmd_update_buffer_ = reinterpret_cast<PFN_vkCmdUpdateBuffer>(dispatch_.get_device_proc_addr(vulkan_.device, "vkCmdUpdateBuffer"));
+     cmd_dispatch_indirect_ = reinterpret_cast<PFN_vkCmdDispatchIndirect>(dispatch_.get_device_proc_addr(vulkan_.device, "vkCmdDispatchIndirect"));
+     cmd_clear_color_image_ = reinterpret_cast<PFN_vkCmdClearColorImage>(dispatch_.get_device_proc_addr(vulkan_.device, "vkCmdClearColorImage"));
+@@ -219,6 +233,12 @@ class Rc7Context final : public AlgorithmContext {
      if (!HasOptimalFeatures(input_format, VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) || !HasOptimalFeatures(VK_FORMAT_R8G8B8A8_UNORM, work) ||
          !HasOptimalFeatures(VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_BLIT_SRC_BIT))
        return Status::kUnsupported;
@@ -2217,7 +2238,7 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
      const bool direct = output_format == VK_FORMAT_A2B10G10R10_UNORM_PACK32;
      if (!direct && !HasOptimalFeatures(output_format, VK_FORMAT_FEATURE_BLIT_DST_BIT)) return Status::kUnsupported;
  
-@@ -257,7 +263,7 @@ class Rc7Context final : public AlgorithmContext {
+@@ -257,7 +277,7 @@ class Rc7Context final : public AlgorithmContext {
      if (!dense_) return status;
      if (kBaseFullSize) dense_->SetPictureSize(width, height);
      status = dense_->Resize(width / 2, height / 2, VK_FORMAT_A2B10G10R10_UNORM_PACK32);
@@ -2226,7 +2247,7 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
      if (status == Status::kSuccess) status = CreatePipelines();
      if (status != Status::kSuccess) {
        DestroyWorking();
-@@ -281,6 +287,17 @@ class Rc7Context final : public AlgorithmContext {
+@@ -281,6 +301,17 @@ class Rc7Context final : public AlgorithmContext {
          previous.layout == VK_IMAGE_LAYOUT_UNDEFINED || current.layout == VK_IMAGE_LAYOUT_UNDEFINED)
        return Status::kInvalidArgument;
      if (!(phase > 0.0f && phase < 1.0f)) return Status::kUnsupported;
@@ -2244,7 +2265,7 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
      phase_ = phase;
      if (Phased() && !EnsurePhasePipelines()) return Status::kVulkanError;
      const ActiveRect rect = ResolveRect(previous), current_rect = ResolveRect(current);
-@@ -296,8 +313,6 @@ class Rc7Context final : public AlgorithmContext {
+@@ -296,8 +327,6 @@ class Rc7Context final : public AlgorithmContext {
            if (status != Status::kSuccess) return status;
          }
      }
@@ -2253,7 +2274,7 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
  
      // MFG: another phase of the pair just recorded (Interpolator::Interpolate checked the sequences and the geometry). Its prepared Reals,
      // base flow, surfaces and layers stand; only the phase's picture is recorded (ComposePhase).
-@@ -399,20 +414,20 @@ class Rc7Context final : public AlgorithmContext {
+@@ -399,20 +428,20 @@ class Rc7Context final : public AlgorithmContext {
      }
      Image reals[2];
      for (uint32_t s = 0; s < 2; ++s) {
@@ -2279,7 +2300,7 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
      }
      // The base at this record's phase; on a repeat, only its picture (the flow is the pair's).
      dense_->SetPicturePhase(phase_, repeat);
-@@ -528,13 +543,20 @@ class Rc7Context final : public AlgorithmContext {
+@@ -528,13 +557,20 @@ class Rc7Context final : public AlgorithmContext {
    void SetPairRepeat(bool repeat) override { pair_repeat_ = repeat; }
  
   private:
@@ -2301,7 +2322,7 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
      const VkImageUsageFlags work = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
      for (OwnedImage& image : soft_) {
        const Status status = image.Create(vulkan_, dispatch_, lw_, lh_, VK_FORMAT_R8G8B8A8_UNORM, work);
-@@ -586,6 +608,7 @@ class Rc7Context final : public AlgorithmContext {
+@@ -586,6 +622,7 @@ class Rc7Context final : public AlgorithmContext {
          {&skip_, 256, storage | dst | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT},
      };
      for (const auto& b : buffers) {
@@ -2309,7 +2330,7 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
        status = b.buffer->Create(vulkan_, dispatch_, b.size, b.usage);
        if (status != Status::kSuccess) return status;
      }
-@@ -1176,6 +1199,8 @@ class Rc7Context final : public AlgorithmContext {
+@@ -1176,6 +1213,8 @@ class Rc7Context final : public AlgorithmContext {
      Run(kSGate, 32, 1, 0);
      Barrier();
      if (!hud_memory_) {
@@ -2318,7 +2339,7 @@ index 50c3dc39f7b6d6a11cafc10ea7b21c577ab8c229..8001f1f1ed00fa4076e4a75e3d6b6a57
        const VkDeviceSize points = VkDeviceSize(lw_) * lh_;
        dispatch_.cmd_fill_buffer(cmd_, plan_.buffer(), VkDeviceSize(P_HUD * 2 + 1) * points * 4, points * 4, 0);
        // The cells' memory (kHudCells) starts empty too.
-@@ -1256,8 +1281,9 @@ class Rc7Context final : public AlgorithmContext {
+@@ -1256,8 +1295,9 @@ class Rc7Context final : public AlgorithmContext {
      // The front's field: both pictures in every round. Flips: first evaluation into 1, the rounds back to 1, two medians, the soft step into 0. Only the matte's points run; everywhere else it is cleared here.
      // B of the last pair is A of this one when the host says so: its field, kept before it goes, is a candidate of the first evaluation; a field of another scene is just a candidate that loses.
      const VkDeviceSize ln = VkDeviceSize(lw_) * lh_, field = ln * 8;

@@ -40,6 +40,53 @@ def check(binary, args, expected, *, validation=False):
     return report
 
 
+def rc7_driver_fixture(code, adapt):
+    """Simulate the observed driver and its neighbors at API creation only."""
+    code=adapt(code,'uint32_t indirect = 0;', '''uint32_t indirect = 0;
+enum class Driver { Native, Fault, Vendor, Device, Version, Turnip, Unset, Missing };
+Driver simulated = Driver::Native;
+
+void Identity(VkPhysicalDeviceProperties* p) {
+  if (simulated == Driver::Native) return;
+  p->vendorID = 0x5143u + (simulated == Driver::Vendor);
+  p->deviceID = 0x43050a01u + (simulated == Driver::Device);
+  p->driverVersion = 0x802a4035u + (simulated == Driver::Version);
+}
+VKAPI_ATTR void VKAPI_CALL Properties2(VkPhysicalDevice gpu, VkPhysicalDeviceProperties2* props) {
+  vkGetPhysicalDeviceProperties2(gpu, props);
+  Identity(&props->properties);
+  for (auto* p = static_cast<VkBaseOutStructure*>(props->pNext); p; p = p->pNext) {
+    if (p->sType != VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES) continue;
+    auto* d = reinterpret_cast<VkPhysicalDeviceDriverProperties*>(p);
+    d->driverID = simulated == Driver::Unset ? VkDriverId{} :
+                  simulated == Driver::Turnip ? VK_DRIVER_ID_MESA_TURNIP : VK_DRIVER_ID_QUALCOMM_PROPRIETARY;
+  }
+}''')
+    code=adapt(code,'  vkGetPhysicalDeviceProperties(gpu, props);', '''  vkGetPhysicalDeviceProperties(gpu, props);
+  Identity(props);''')
+    code=adapt(code,'  return vkGetInstanceProcAddr(i, name);', '''  if (simulated != Driver::Native && !std::strcmp(name, "vkGetPhysicalDeviceProperties2"))
+    return simulated == Driver::Missing ? nullptr : PFN_vkVoidFunction(Properties2);
+  return vkGetInstanceProcAddr(i, name);''')
+    return adapt(code,'  auto fg = source ? nullptr : zerofg::Interpolator::Create(info);', '''  for (auto variant : {Driver::Fault, Driver::Vendor, Driver::Device, Driver::Version,
+                       Driver::Turnip, Driver::Unset, Driver::Missing}) {
+    simulated = variant;
+    const bool block = variant == Driver::Fault || variant == Driver::Missing || variant == Driver::Unset;
+    for (auto mode : {zerofg::Mode::kZero, zerofg::Mode::kReallyZero}) {
+      auto options = info;
+      options.mode = mode;
+      auto status = zerofg::Status::kInvalidArgument;
+      auto check = zerofg::Interpolator::Create(options, &status);
+      if (block && mode == zerofg::Mode::kZero) {
+        REQUIRE(!check && status == zerofg::Status::kUnsupported);
+      } else {
+        REQUIRE(check && status == zerofg::Status::kSuccess);
+      }
+    }
+  }
+  simulated = Driver::Native;
+  auto fg = source ? nullptr : zerofg::Interpolator::Create(info);''')
+
+
 def batch_fixture(code, adapt):
     """Use the pinned fixture's device, pattern and teardown, with no barriers
     or readback inside the four-image batch. Every phase has its own output.
@@ -138,6 +185,7 @@ def check_engines(folder, repo):
             engine='ReallyZero' if mode=='Batch' else mode
             code=adapt(fixture.decode(),'info.vulkan =',f'info.mode = zerofg::Mode::k{engine}; info.vulkan =')
             if mode=='RC7':
+                code=rc7_driver_fixture(code,adapt)
                 # The layered engine also dispatches render lists and clears
                 # its own history. One render list may span the whole frame.
                 code=adapt(code,'limit = Limit::Format;', '''grid = true;

@@ -43,6 +43,18 @@ upstream flow check for fast turns. The cut reduction keeps its shared arrays
 at a literal 64 entries. Qualcomm’s driver returned incorrect sums when an
 option selected their size and ReallyZero missed every edit.
 
+DroidDeck's current and legacy adapters both select ReallyZero. The
+retained native API also accepts `Mode::kZero` (`kRC7`). On the Thor's
+Adreno 740, the proprietary Vulkan compiler crashed while creating RC7's
+label propagation pipeline (`kJump`). For vendor ID `0x5143`, device ID
+`0x43050a01` and driver version `0x802a4035` together, RC7 now checks
+the Vulkan driver ID. `Interpolator::Create` returns null with
+`Status::kUnsupported` for the Qualcomm proprietary driver or if the ID
+cannot be read. The check runs before pipeline creation. Turnip on the
+same device can run RC7. Other driver versions retain the original
+behavior and require their own qualification. There is no automatic
+switch of engine or driver.
+
 The [camera and scene-cut checks](QUALITY.md) cover a fresh pair, ambiguous
 motion and common letterboxing. The exporter verifies both the shader sources
 and their prebuilt forms. The camera search and the cut decision borrow
@@ -315,7 +327,11 @@ layout and Auto-to-Compat tests.
 
 The test compares ordinary and forced 2D cleanup byte for byte and checks
 rejections before unsupported work reaches a queue. RC7 must decline a
-device limit too small for a single render class. On Linux lavapipe
+device limit too small for a single render class. The fixture also
+simulates the affected Qualcomm ID and checks that only RC7 declines
+it, including when the ID query is unavailable. Turnip and changes to
+each of vendor, device or version are positive controls for both engines.
+The simulated identities are removed before rendering. On Linux lavapipe
 (2026-12-20) all 12 cases passed synchronization validation. The six
 original no-HUD, equal-size streams matched the previous exporter byte for
 byte. This comparison measures no device timing.
