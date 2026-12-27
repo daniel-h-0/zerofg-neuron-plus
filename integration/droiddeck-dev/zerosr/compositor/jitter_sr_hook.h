@@ -114,6 +114,7 @@ struct jsr_conf {
     int npu_knots;   /* request a side-7 reply, including at 1.5x and 2x */
     int npu_sync;     /* 0=async zero-stall, 1=wait up to 12ms */
     int commit_phase; /* strict producer and drawn surface, native opt-in */
+    int recenter;     /* optional current-picture placement during the first probe */
     int same_source;  /* Experimental, requires a queued paired HTP input */
     int async_source; /* Experimental, negotiates a Vulkan 1.2 host signal */
     int early_fold;   /* Optional earlier HTP fence for queued Neuron+ only */
@@ -414,6 +415,7 @@ static void jsr_poll_conf(void) {
         else if (!strcmp(k, "npu_knots")) c.npu_knots = !strcmp(v, "1");
         else if (!strcmp(k, "npu_sync")) c.npu_sync = atoi(v) != 0;
         else if (!strcmp(k, "commit_phase")) c.commit_phase = !strcmp(v, "1");
+        else if (!strcmp(k, "recenter")) c.recenter = !strcmp(v, "1");
         else if (!strcmp(k, "same_source")) c.same_source = !strcmp(v, "1");
         else if (!strcmp(k, "async_source")) c.async_source = !strcmp(v, "1");
         else if (!strcmp(k, "early_fold")) c.early_fold = !strcmp(v, "1");
@@ -2290,8 +2292,17 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     if (any) {
         if (htp_knots && !g_jsr_cfg.temporal && gside != ZSR_KNOTS)
             zsr_show_missed(cmd, dst, any_source, scene_w, scene_h, any_weights, g_jsr_cfg.grid_str);
-        else
-            zsr_show_from(cmd, dst, any_source, knots, scene_w, scene_h, any_weights);
+        else {
+            /* Never use the incoming frame's vote to move a delayed source.
+             * Translate the filter and its correction together. A preview
+             * does not commit history or change the reported lock. */
+            const int preview = g_jsr_cfg.recenter && g_jsr_cfg.mode == 1 &&
+                i0 == g_jsr_head && !direct && !g_jsr_reset_pending && labelled &&
+                jsr_preview_offset(&g_verify, g_jsr_cfg.verify, hold);
+            const float shift = preview ? g_jsr_cfg.sign : 0.f;
+            zsr_show_from(cmd, dst, any_source, knots, scene_w, scene_h, any_weights,
+                          shift * jx, shift * jy);
+        }
         goto resolved;
     }
     /* Only here: the routes above draw with their own pipelines, and this

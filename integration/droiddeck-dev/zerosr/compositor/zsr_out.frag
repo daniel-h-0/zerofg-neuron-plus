@@ -4,14 +4,14 @@
 // outer taps at a cell boundary would also jump the limits of the clamp.
 precision mediump float;
 precision highp int;
-layout(push_constant) uniform PC { highp vec4 ndc; highp vec4 size; highp vec4 out_size; } pc;
+layout(push_constant) uniform PC { highp vec4 ndc; highp vec4 size; highp vec4 out_size; highp vec2 shift; } pc;
 layout(set = 0, binding = 0) uniform sampler2D u_scene;
 #include "zsr_cell.glsl"
 layout(location = 0) in highp vec2 fragTexCoord;
 layout(location = 0) out vec4 outColor;
 
 void main() {
-    highp vec2 p = gl_FragCoord.xy * (pc.size.zw / pc.out_size.xy) - .5;
+    highp vec2 p = gl_FragCoord.xy * (pc.size.zw / pc.out_size.xy) - .5 + pc.shift;
     highp vec2 uv = (p + .5) * pc.size.xy;
     vec2 f = fract(p), q = f * (1. - f);
     vec3 a = textureLodOffset(u_scene, uv, 0., ivec2(-1,  0)).rgb;

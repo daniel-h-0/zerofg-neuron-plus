@@ -754,6 +754,23 @@ static inline int jsr_verify_lock(const struct jsr_verify *v, int admitted, int 
     return admitted && why == JSR_HOLD_NONE;
 }
 
+/* Optional display experiment for the first short run. High draw counts
+ * permit a spatial offset only. They cannot prove that the picture
+ * followed the labels, supply a lock, or override a negative probe. */
+static inline int jsr_preview_offset(const struct jsr_verify *v, int guard, int hold) {
+    if (guard != 1 || hold != JSR_HOLD_UNVERIFIED || !v->bound ||
+        !(v->flags & JITTER_SHM_FLAG_ACTIVE) || (v->flags & JITTER_SHM_FLAG_FLAT) ||
+        !v->auto_phase || v->need != 1 || v->verdict != JSR_VERIFY_NONE ||
+        v->lo_verdict != JSR_VERIFY_NONE || v->low || v->dead || v->lo_dead ||
+        v->dead_told || v->lo_dead_told || v->first_hold || v->candidate ||
+        v->confirming || v->flip_votes || !v->run || v->run != v->seen ||
+        v->run >= JITTER_SHM_RING) return 0;
+    for (uint32_t i = 0; i < v->run; ++i)
+        if (v->run_draws[(v->run_pos + JITTER_SHM_RING - i) % JITTER_SHM_RING] < JSR_PROBE_MIN_DRAWS)
+            return 0;
+    return 1;
+}
+
 /* 1 the first time a hold reason occurs for this identity. */
 static inline int jsr_verify_tell(struct jsr_verify *v, int hold) {
     if (!hold || (v->told & (unsigned)hold)) return 0;

@@ -1,10 +1,65 @@
 # Turnip replay on AYN Thor
 
+## Paired accumulator replay
+
+The private harness now measures 60→120, 40→120 and 30→120 at 1280×720
+or 1920×1080. It records all requested substeps. Neuron+ stays on the
+NPU throughout. Select GPU continuous SR with `gpu` or NPU SR with
+`normal`, `early`, `current` or `parallel`. The latter use the app's
+fixed or continuous Grid contract. Side 7 is the unpaired NPU model.
+The new command is separate from the old 60j timing fixture below.
+
+Use the existing [private launch precautions](PAIR.md). Build with
+`suite/build_turnip.ps1` and stage the reviewed Turnip library and hooks
+in `driver/`, the matching owner in `neuron_fg/owner720` or
+`neuron_fg/owner1080` and its skel in the matching height directory.
+Keep the SR worker, libraries and contexts in `npu_sr/`. For each run,
+prepare 16–128 rendered sources at 120 divided by the multiplier in
+frames per second. Render a fresh centered control with pattern=off.
+With jitter, use pattern=rgss and whole cycles starting at phase zero.
+The labels must describe the supplied pixels. The checker catches
+inconsistent labels but cannot infer the projection from raw bytes.
+
+```sh
+# On the host, using a fresh destination
+python3 suite/pair_input.py "$clip" "$input" --size 1280x720 --height 1080 \
+  --multiplier 3 --schedule parallel --jitter
+# In the isolated working directory with the prepared input and workers
+sha256sum -c INPUT.sha256 && : >ledger.bin && : >skip.state &&
+  timeout 45 ./turnip_replay 24 240 npuj 1280x720 pair=1080x3 >out 2>log
+# On the host after retrieval
+python3 suite/pair_delivery.py out
+python3 suite/test_pair_delivery.py
+```
+
+Use the command printed by the preparer for the actual input count.
+The example assumes 24 frames. Save stdout, stderr, both manifests,
+settings and the images for B on the final measured pair and each
+preceding interpolated phase. Use a fresh output directory and check
+the retained source, phase count and correction status before comparing.
+Each repeated input cycle can introduce a real
+edit. Input wraps and source-ID gaps are distinct events.
+
+The validator cross-checks three counters. Worker pair IDs number
+submissions, SR tickets can advance at invalidation, and the real
+image may lag the incoming source by one. Correction counts come from
+the applied residual and a worker receipt for that exact source.
+Eligibility covers every measured SR display on the NPU route. GPU SR
+has no HTP eligibility. The 32 warm-up sources stay in the trace and
+have their own maximum latency. GPU timestamps span execution on the
+device, including any split-submit gap. Output timing includes readback
+of the real image and all generated pictures. The HVX call includes
+transport. HTP execution time excludes transfers. Image age is the time
+from the scheduled input of the displayed real source to readback.
+The two-period count is a diagnostic for the two-input queue. This
+offscreen test neither presents those pictures nor measures scanout.
+
+## Legacy fixtures
+
 **17–18 December 2026 UTC · 540p and 720p → 1080p · one midpoint per pair**
 
 These replays predate the [accumulator](../temporal_bench/README.md), the default since
-2026-12-21. The Thor now runs `DD-Turnip_v1.8.0-thor`; the driver versions below
-are earlier ones.
+2026-12-21. These older driver versions describe the archived runs only.
 
 Use **Neuron Light** for the most headroom or **Neuron** for Grid Lite detail.
 Both generate frames on Hexagon. Choose **Paired** for experiments that move
@@ -205,8 +260,9 @@ The runner copies a pinned driver from the device for each test. The
 review archive contains the replay source. The workspace supplies the
 toolchain, matching hooks, runtime dependencies and private footage.
 
-`build_turnip.ps1` still calls Windows NDK tools, so it does not build on
-Linux as written. `run_isolated.ps1` offers only `1.2.0-thor`, `1.6.0`
+`build_turnip.ps1` supports Linux and Windows x86-64 with the matching
+NDK and a configured native build. Set `ANDROID_HOME` or supply `-Sdk`.
+The workspace runner `run_isolated.ps1` offers only `1.2.0-thor`, `1.6.0`
 and `1.7.0`, not the driver in use. The workspace's `THOR_NPU.md`,
 "A full GPU", records a GPU-hang register value in every DD-Turnip since 0.6.0
 as released. Before a replay that fills the GPU, read that section and

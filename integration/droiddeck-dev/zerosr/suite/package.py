@@ -246,16 +246,16 @@ def assemble(root, dest):
                  *sorted(p.name for p in c.glob("jsr_acc*.frag"))):
         review["source/compositor/" + name] = file_data(c / name)
     review.update(neuron_patches())
-    for name in ("metrics.py", "midpoints.py", "fixture.py", "video_input.py", "turnip_metrics.py",
-                 "check_cells.py", "presentation.py", "presentation.sh",
+    for name in ("metrics.py", "midpoints.py", "fixture.py", "video_input.py", "turnip_metrics.py", "pair_delivery.py",
+                 "check_cells.py", "pair_input.py", "presentation.py", "presentation.sh",
                  "gameplay.py", "order_linear.py", "order_integrated.py", "order_integrated.patch",
-                 "test_order_linear.py", "test_order_integrated.py"):
+                 "test_order_linear.py", "test_order_integrated.py", "test_pair_delivery.py"):
         review["suite/" + name] = file_data(HERE / name)
     for name in ("pair_probe.cpp", "pair_check.hpp", "sequence_test.cpp", "verify_test.cpp",
                  "verify_bounds_test.cpp", "protocol_test.cpp", "private_child.hpp",
-                 "turnip_replay.cpp", "turnip_replay.c", "host_chain.c", "host_chain.py",
-                 "host_cells.h", "host_motion.h", "build_overlay.ps1", "build_probe.ps1",
-                 "build_turnip.ps1", "run_isolated.ps1", "compile_sr.sh", "verify_sr.py"):
+                 "turnip_replay.cpp", "turnip_replay.c", "turnip_trace.h", "host_chain.c", "host_chain.py",
+                 "host_cells.h", "host_motion.h", "host_packet.h", "build_overlay.ps1", "build_probe.ps1",
+                 "build_turnip.ps1", "turnip_hooks.ps1", "run_isolated.ps1", "compile_sr.sh", "verify_sr.py"):
         review["source/suite/" + name] = file_data(HERE / name)
     review["source/app/phone/compile.sh"] = file_data(TRIAL / "app/phone/compile.sh")
     reports, tested = measurements(TRIAL / "measurements")

@@ -18,7 +18,7 @@ _Static_assert(sizeof(kZsrWeights) / sizeof(kZsrWeights[0]) == 6, "Expected six 
 _Static_assert(ZSR_VEC4S == 485, "Wrong GPU weights for zsr_cells.frag");
 _Static_assert(ZSR_VEC4S * 16 <= 16384, "GPU model exceeds minimum uniform buffer range");
 enum { ZSR_SOURCES = 12, ZSR_SLOTS = 16, ZSR_SLOT_BYTES = (ZSR_VEC4S * 16 + 255) & ~255 };
-struct zsr_pc { float ndc[4], size[4], out_size[4]; };
+struct zsr_pc { float ndc[4], size[4], out_size[4], shift[2]; };
 static struct {
     VkRenderPass rp;
     VkDescriptorSetLayout dsl;
@@ -208,7 +208,7 @@ static VkDescriptorSet zsr_source(int i, VkImageView view) {
 static void zsr_sources_gone(void) { memset(g_zsr.src_view, 0, sizeof(g_zsr.src_view)); }
 
 static struct zsr_pc zsr_constants(int w, int h, int ow, int oh) {
-    return (struct zsr_pc){{-1, -1, 1, 1}, {1.f / w, 1.f / h, (float)w, (float)h}, {(float)ow, (float)oh, ZSR_GROUPS}};
+    return (struct zsr_pc){{-1, -1, 1, 1}, {1.f / w, 1.f / h, (float)w, (float)h}, {(float)ow, (float)oh, ZSR_GROUPS}, {0.f, 0.f}};
 }
 
 /* Pass 1, for a picture of w x h that will be shown at ow x oh. Returns the offset of the weights, for whoever reads the cells. */
@@ -227,8 +227,10 @@ static uint32_t zsr_cells(VkCommandBuffer cmd, VkDescriptorSet scene, int w, int
 
 /* Pass 2, into a target of the chain. Leaves the viewport at its size, as every pass of the chain expects. */
 static void zsr_show_from(VkCommandBuffer cmd, struct fx_target *dst, VkDescriptorSet scene,
-                          VkDescriptorSet knots, int w, int h, uint32_t weights) {
+                          VkDescriptorSet knots, int w, int h, uint32_t weights, float dx, float dy) {
     struct zsr_pc pc = zsr_constants(w, h, dst->w, dst->h);
+    pc.shift[0] = dx;
+    pc.shift[1] = dy;
     /* Preserve the unmodified cubic control at zero decode strength. */
     pc.out_size[3] = fminf(1.f, fmaxf(0.f, g_zsr.strength));
     zsr_pass(cmd, g_rp, g_zsr.out, dst, scene, knots, weights, &pc);
@@ -240,7 +242,7 @@ static void zsr_show_from(VkCommandBuffer cmd, struct fx_target *dst, VkDescript
 static inline void zsr_show_missed(VkCommandBuffer cmd, struct fx_target *dst, VkDescriptorSet scene,
                                    int w, int h, uint32_t weights, float strength) {
     if (!g_zsr.missed || !(strength > 0.f)) {
-        zsr_show_from(cmd, dst, scene, scene, w, h, weights);
+        zsr_show_from(cmd, dst, scene, scene, w, h, weights, 0.f, 0.f);
         return;
     }
     struct zsr_pc pc = zsr_constants(w, h, dst->w, dst->h);
@@ -251,5 +253,5 @@ static inline void zsr_show_missed(VkCommandBuffer cmd, struct fx_target *dst, V
 }
 
 static inline void zsr_show(VkCommandBuffer cmd, struct fx_target *dst, VkDescriptorSet scene, int w, int h, uint32_t weights) {
-    zsr_show_from(cmd, dst, scene, g_zsr.feat[g_context].ds, w, h, weights);
+    zsr_show_from(cmd, dst, scene, g_zsr.feat[g_context].ds, w, h, weights, 0.f, 0.f);
 }

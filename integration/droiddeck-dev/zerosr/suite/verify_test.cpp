@@ -755,6 +755,54 @@ static void test_gaps() {
 
 // The crop from input i is available on input i+1. A size change
 // discards the old verdict, even when the next label has the same owner.
+static void test_preview_offset() {
+    struct jsr_verify v;
+    jsr_verify_reset(&v);
+    CHECK(jsr_verify_bind(&v, 17, 2, 1, JITTER_SHM_FLAG_ACTIVE));
+    v.need = 1;
+    v.auto_phase = 1;
+    const int wait = JSR_HOLD_UNVERIFIED;
+    CHECK(!jsr_preview_offset(&v, 1, wait));
+    for (unsigned i=0; i<JITTER_SHM_RING; ++i) {
+        jsr_verify_admit(&v, i ? JSR_ADVANCE : JSR_RESTART, 204);
+        const auto before = v;
+        CHECK(jsr_preview_offset(&v, 1, wait) == (i+1 < JITTER_SHM_RING));
+        CHECK(!jsr_preview_offset(&v, 2, wait));
+        CHECK(!jsr_preview_offset(&v, 0, wait));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_NONE));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_NOPROBE));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_DEAD));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_SCREEN));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_SKIP));
+        CHECK(v.run == before.run && v.seen == before.seen && v.verdict == before.verdict);
+        for (int reason = 0; reason < 12; ++reason) {
+            auto other = v;
+            switch (reason) {
+                case 0: other.first_hold = 1; break;
+                case 1: other.low = 1; break;
+                case 2: other.dead = 1; break;
+                case 3: other.flags |= JITTER_SHM_FLAG_FLAT; break;
+                case 4: other.flags = 0; break;
+                case 5: other.verdict = JSR_VERIFY_SKIP; break;
+                case 6: other.auto_phase = 0; break;
+                case 7: other.candidate = 1; break;
+                case 8: other.confirming = 1; break;
+                case 9: other.flip_votes = 1; break;
+                case 10: other.run_draws[other.run_pos] = 49; break;
+                case 11: other.need = 0; break;
+            }
+            CHECK(!jsr_preview_offset(&other, 1, wait));
+        }
+    }
+    jsr_verify_admit(&v, JSR_RESTART, 204);
+    CHECK(!jsr_preview_offset(&v, 1, wait)); // a gap is not a fresh probe
+    jsr_verify_admit(&v, JSR_INACTIVE, 0);
+    CHECK(!jsr_preview_offset(&v, 1, wait));
+    jsr_verify_admit(&v, JSR_RESTART, 1);
+    jsr_verify_admit(&v, JSR_ADVANCE, 204);
+    CHECK(!jsr_preview_offset(&v, 1, wait)); // low draw count earlier in this run
+}
+
 static void test_first_window() {
     std::vector<uint8_t> rgba(4 * N);
     jsr_verify &v = state_a;
@@ -930,6 +978,7 @@ static void test_first_hold() {
 static void test_lock_rules() {
     test_glyphs_over_cloud();
     test_gaps();
+    test_preview_offset();
     test_first_window();
     test_first_hold();
     test_phase();

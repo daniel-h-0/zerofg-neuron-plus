@@ -60,6 +60,31 @@ four in a row: a dropped frame only means that one position is seen a little lat
 
 What has been added up so far is called the *history* from here on.
 
+### First-picture placement trial
+
+The native option `recenter=1` is off by default. The continuous filter can
+translate the spatial reconstruction and its prediction together during
+the first unbroken run of high-draw labels. The option only affects the
+current source during an unverified hold in normal verification mode.
+It requires an available probe and automatic phase detection. A contrary
+vote, low draw count, delayed source or skipped jitter rules it out.
+It never adds samples to the history or changes the lock decision.
+
+Six 24-frame Vulkan comparisons at 1280×720 to 1920×1080 showed why this
+is still a trial. With the option off, all 18 Zero outputs matched the
+earlier build byte for byte. With it on, average RGB error over the
+whole clips fell from 3.318 to 3.042, with 263,203 fewer pixels wrong by
+at least 64 in a channel. The settled scores were identical. The three
+fixed or blinking HUDs got worse by 0.63 to 1.02 levels. The HUD that
+followed the projection improved by 0.91. A full-screen shift cannot
+distinguish these cases before seeing a second frame.
+
+The paired size-step test deliberately shifts the first frame after a
+reset. In its 14 unlocked frames the count fell from 52,931 to 22,182.
+This is a stress test. The layer can already omit jitter during a resize.
+Reproduce with the PC comparison suite and step runner, first with the
+ordinary chain, then with `--previous` and `--recenter`.
+
 ## What happens in each frame
 
 ![Diagram of four steps, with what each compares this frame with. The search: the last frame. The fit: the accumulated picture. Trust: the accumulated picture and the frame four back. Accumulate blends and writes the picture that is shown and kept.](figures/flow.svg)

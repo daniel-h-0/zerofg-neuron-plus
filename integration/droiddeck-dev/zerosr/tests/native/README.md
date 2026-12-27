@@ -342,7 +342,7 @@ printf '#pragma once\n#define ZERO_ROOT "/data/user/0/com.droiddeck.launcher.zer
 c++ -std=c++20 -O2 -pthread -I"$out/cfg" tests/native/child_test.cpp -ldl -o "$out/launch/child-test"
 (
   cd "$out/launch" || exit 1
-  for worker in owner1080 zsr_npud libzero720.so libzero1080.so libzerosr.so
+  for worker in owner720 owner1080 zsr_npud libzero720.so libzero1080.so libzerosr.so
   do
     cp child-test "$worker"
   done

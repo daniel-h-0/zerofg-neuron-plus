@@ -3,6 +3,10 @@
  * backend for DroidDeck.
  */
 #include "framegen_neuron.h"
+#if defined(DD_ZERO_REPLAY) && defined(ZERO_TRACE_PAIR)
+extern "C" void zero_replay_neuron(uint64_t ticket, uint64_t a, uint64_t b, unsigned planned,
+                                    unsigned generated, double elapsed_ms);
+#endif
 
 #include <android/hardware_buffer.h>
 #include <dlfcn.h>
@@ -1800,6 +1804,9 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
     uint32_t gn = job.out_ngen;
     if (!images || gn > capacity || gn > ZFN_OUTPUTS || !g_sess ||
         g_session_faulted.load(std::memory_order_acquire)) gn = 0;
+#if defined(DD_ZERO_REPLAY) && defined(ZERO_TRACE_PAIR)
+    zero_replay_neuron(job.sr_ticket, job.pair.a_id, job.pair.b_id, job.pair.count, gn, job.dsp_ms);
+#endif
 
     /* neuron_fit_time=1: this job's input stamps completed with its fence; the output pair of
      * this slot is read before its reset is recorded again below. */

@@ -514,6 +514,10 @@ static void *jsr_npu_worker_main(void *arg) {
                 g_npu_out_side = side;
             }
             g_npu_last_exec_us = exec_us;
+#if defined(DD_ZERO_REPLAY) && defined(ZERO_TRACE_PAIR)
+            extern void zero_replay_htp(uint64_t ticket, uint32_t elapsed_us);
+            zero_replay_htp(ticket, exec_us);
+#endif
             g_npu_frames_ok++;
             if (g_current_ticket == ticket) {
                 g_current_finished_ns = jsr_now_ns();

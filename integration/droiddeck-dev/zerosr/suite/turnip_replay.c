@@ -24,6 +24,7 @@ static int drains;
 static double tick(void){ return jsr_now_ns() * 1e-6; }
 #define REQUIRE(expr) do { if(!(expr)){fprintf(stderr,"FAIL: line %d: %s\n",__LINE__,#expr);_Exit(3);} }while(0)
 #define OK(expr) do { VkResult res=(expr); if(res!=VK_SUCCESS){fprintf(stderr,"FAIL: line %d: %s = %d\n",__LINE__,#expr,res);_Exit(4);} }while(0)
+#include "turnip_trace.h"
 void droiddeck_log(const char *tag,const char *fmt,...) {
     va_list args;va_start(args,fmt);fprintf(stderr,"%s ",tag);
     vfprintf(stderr,fmt,args);va_end(args);fputc('\n',stderr);
@@ -85,6 +86,7 @@ int vkp_pass_wait_source(VkCommandBuffer tail,VkSemaphore sem,uint64_t value,uin
 }
 VkFence vkp_pass_queue_neuron(VkFence *fold){
     VkCommandBuffer first=pending_fold.tail ? pending_fold.first : input;
+    trace_end(input,4*input_serial);
     *fold=VK_NULL_HANDLE;
     if(pending_fold.tail){
         REQUIRE(input==pending_fold.tail);
@@ -110,12 +112,13 @@ static int sample_index(int frame,int sequence) {
     int index=frame-(sequence?SEQ_START:15);
     return index>=0 && index<(sequence?SEQ_LENGTH:1) ? index : -1;
 }
-static void sample_file(const char *name,const unsigned char *ptr,size_t count){
+static void sample_file(const char *name,const unsigned char *ptr,size_t count,size_t bytes){
     FILE *fp=fopen(name,"wb");REQUIRE(fp);
-    REQUIRE(fwrite(ptr,1920*1080*4,count,fp)==count);
+    REQUIRE(fwrite(ptr,bytes,count,fp)==count);
     REQUIRE(fclose(fp)==0);
 }
-/* A timing-only sideband fixture. The video itself has no injected jitter. */
+/* The legacy 60j fixture is timing only. For pair=...j use an input
+ * actually rendered with the matching RGSS4 sequence, starting at zero. */
 static void publish(int fd, int i,int width,int height){
     static struct jitter_shm_state s={.magic=JITTER_SHM_MAGIC,.version=JITTER_SHM_VERSION,
         .flags=JITTER_SHM_FLAG_ACTIVE,.mode=2,.pattern=1,.game_pid=1};
@@ -132,8 +135,11 @@ struct result {
     unsigned long long source,residual,display;
     int async_slot;
 };
-int compositor_replay(const char *driver,int frames,int runs,const char*profile,int width,int height,int sequence){
-    const unsigned side=zsr_side(width,height,1920,1080);
+int compositor_replay(const char *driver,int frames,int runs,const char*profile,int width,int height,int sequence,
+                      int oh,int pair){
+    const double opened=tick();
+    const int ow=oh*16/9, mult=pair?pair:2;
+    const unsigned side=zsr_side(width,height,ow,oh);
     REQUIRE(side);
     const int continuous=side==ZSR_FEATURES;
     const int direct=!strncmp(profile,"sr",2), single_htp=!strncmp(profile,"srnpu",5);
@@ -142,8 +148,8 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
     const int packed=htp && continuous;
     const int extended=grid || packed;
     const int limited=!strncmp(profile,"srlimited",9);
-    const int paced=strstr(profile,"60")!=NULL, pipeline=!direct && (paced || strstr(profile,"queue"));
-    const int jitter=strstr(profile,"60j")!=NULL;
+    const int paced=pair || strstr(profile,"60")!=NULL, pipeline=!direct && (paced || strstr(profile,"queue"));
+    const int jitter=pair ? profile[strlen(profile)-1]=='j' : strstr(profile,"60j")!=NULL;
     const int ledger=jitter?open("ledger.bin",O_WRONLY):-1;
     REQUIRE(!jitter || ledger>=0);
     REQUIRE(!vk_loader_open(driver,"libvulkan_freedreno.so",driver));
@@ -179,6 +185,10 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         .pQueueCreateInfos=&qi,.enabledExtensionCount=4,.ppEnabledExtensionNames=extensions,
         .pNext=extended ? &features : NULL};
     jsr_poll_conf();
+    if(pair){
+        REQUIRE(g_jsr_cfg.enable && !g_jsr_cfg.npu_knots && !g_jsr_cfg.npu_sync && g_jsr_cfg.tsr);
+        REQUIRE(g_jsr_cfg.temporal==jitter && g_jsr_cfg.grid_mode==(htp?JSR_GRID_NPU:JSR_GRID_ANY));
+    }
     const int timeline=g_jsr_cfg.async_source;
     REQUIRE(!timeline || (g_jsr_cfg.same_source && g_jsr_cfg.early_fold && !strncmp(profile,"npu",3)));
     VkPhysicalDeviceVulkan12Features v12={.sType=VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
@@ -199,6 +209,7 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         rc=g_vk.CreateDevice(pd,&di,NULL,&device);
     }
     OK(rc);vk_loader_load_device(device);
+    if(pair) trace_open(instance,pd,device,props.properties.limits.timestampPeriod,runs+PAIR_WARM);
     g_vk.GetDeviceQueue(device,0,0,&queue);
     VkPhysicalDeviceMemoryProperties mp;
     g_vk.GetPhysicalDeviceMemoryProperties(pd,&mp);
@@ -225,30 +236,34 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
     if(direct) REQUIRE(fge_neuron_conf_mode()==FGE_FG_OFF);
     else {
         REQUIRE(fge_neuron_conf_mode()==FGE_FG_NEURON && fge_neuron_start());
-        fge_neuron_configure(2,120);
+        fge_neuron_configure(mult,120);
         /* Benchmark steady-state work from the first queued source. DD
          * presents real frames during startup instead of waiting here. */
         const double limit = tick() + 5000.0;
         do {
-            REQUIRE(fge_neuron_prepare(1920,1080,FX_FORMAT));
+            REQUIRE(fge_neuron_prepare(ow,oh,FX_FORMAT));
             const int state = fge_neuron_session_state();
             if (state == FGE_NEURON_READY) break;
             REQUIRE(state == FGE_NEURON_OPENING && tick() < limit);
             usleep(1000);
         } while (1);
     }
-    struct jsr_img scene={0},mid={0};
+    struct jsr_img scene={0},mid[3]={0};
+    VkImage images[3]={0};
     const int usage=VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
     REQUIRE(!jsr_img_create(&scene,width,height,FX_FORMAT,usage));
-    REQUIRE(!jsr_img_create(&mid,1920,1080,FX_FORMAT,usage));
+    for(int z=0;z<mult-1;z++){
+        REQUIRE(!jsr_img_create(&mid[z],ow,oh,FX_FORMAT,usage));
+        images[z]=mid[z].img;
+    }
     VkBuffer upload,readback;
     VkDeviceMemory um,rm;
-    const size_t bytes=width*height*4, large=1920*1080*4;
+    const size_t bytes=width*height*4, large=ow*oh*4;
     uint8_t *src=host_buffer(frames*bytes,VK_BUFFER_USAGE_TRANSFER_SRC_BIT,&upload,&um);
     const size_t samples=sequence?SEQ_LENGTH:1;
     const size_t stride=(1+samples)*large;
-    unsigned captured=0, corrected=0;
-    uint8_t *dst=host_buffer((direct?1:2)*stride,VK_BUFFER_USAGE_TRANSFER_DST_BIT,&readback,&rm);
+    unsigned captured=0, corrected=0, sampled_phases=mult-1;
+    uint8_t *dst=host_buffer((direct?1:mult)*stride,VK_BUFFER_USAGE_TRANSFER_DST_BIT,&readback,&rm);
     REQUIRE(src && dst);
     for(int k=0;k<frames;k++){
         char name[48];snprintf(name,sizeof(name),"in_%02d.rgba",k);
@@ -263,7 +278,9 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
     const int paired_htp=!strncmp(profile,"npu",3);
     REQUIRE(!same || (g_jsr_cfg.early_fold && paired_htp));
     const int source_lag=single_htp || (paired_htp && !same);
-    const int warm=32;
+    const int warm=PAIR_WARM;
+    if(pair) printf("paced_pair=%d warm=%d cold_ms=%.4f early=%d same=%d parallel=%d\n",
+                    mult,warm,tick()-opened,g_jsr_cfg.early_fold,same,timeline);
     unsigned long long applied=0;
     struct result records[2]={0};
     double epoch=0,last=0;
@@ -274,12 +291,11 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         REQUIRE(!pending_fold.tail);
         fold_index=i&1;
         input=commands[i&1];input_done=fences[i&1];
-        /* Rebase overdue startup work only. An unconditional epoch reset
-         * at frame 24 used to feed two consecutive inputs almost at once,
-         * often dropping a perfectly usable correction at the sample edge. */
+        /* Rebase overdue startup work only. An unconditional reset would feed
+         * two inputs almost at once and drop a usable correction. */
         const double now=tick();
         if(!i) epoch=now;
-        double due=paced ? epoch+i*(1000./60) : now;
+        double due=paced ? epoch+i*(1000.*mult/120.) : now;
         if(paced && i<warm && now>due){epoch+=now-due;due=now;}
         double wait=due-tick();
         if(wait>0)usleep((useconds_t)(wait*1000));
@@ -289,26 +305,31 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         uint64_t prior=g_jsr_frames_grid,locks=g_jsr_frames_locked;
         double start=tick();
         begin(input);
+        trace_begin(input,4*i);
         vkp_effects_input_begin(input,!direct);
         transfer(input,scene.img,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
         g_vk.CmdCopyBufferToImage(input,upload,scene.img,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&cp);
-        VkImage resolved=vkp_effects_run(input,scene.img,width,height,1920,1080,&rw,&rh);
+        VkImage resolved=vkp_effects_run(input,scene.img,width,height,ow,oh,&rw,&rh);
         if(pending_fold.tail)input=pending_fold.tail;
-        REQUIRE(resolved && rw==1920 && rh==1080 && g_jsr_frames_run==(uint64_t)i+1);
-        if(!i) {
-            REQUIRE(g_jsr_slots==(jitter?8:1)+htp);
+        REQUIRE(resolved && rw==ow && rh==oh && g_jsr_frames_run==(uint64_t)i+1);
+        if(!i && pair && !htp && !jitter){
+            /* An unshifted GPU source is sampled in place. The
+             * paired path still feeds that resolve to Neuron+. */
+            REQUIRE(g_zsr.out && !g_jsr_slots && !g_res_img.img && !g_fold_pipe);
+        } else if(!i) {
+            REQUIRE(g_jsr_slots==jsr_history_slots(jitter,htp));
             REQUIRE(g_spatial_pipe && !g_detail_pipe);
             REQUIRE(!!g_grid_first_pipe==extended && !!g_grid_ubo_buf==extended);
             REQUIRE(!!g_hd15_pipe==(grid && side==3) && !!g_hd20_pipe==(grid && side==4));
             REQUIRE(!!g_hd_cont_pipe==(grid && continuous) && !!g_hd_q8_pipe==packed);
             REQUIRE(!!g_grid_fb[0]==grid && !!g_grid_fb[1]==grid && !!g_q8_img.img==packed);
             REQUIRE(!packed || (g_q8_img.w==2*width && g_q8_img.h==height));
-            REQUIRE(!!g_fold_pipe==htp && g_res_img.w==(grid||htp ? 1920 : 1));
+            REQUIRE(!!g_fold_pipe==htp && g_res_img.w==(grid||htp ? ow : 1));
             REQUIRE(!limited || (g_grid_state < 0 && !g_grid_extended));
         }
         if(!direct){
             transfer(input,resolved,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL);
-            fge_neuron_frame(input,resolved,1,NULL,NULL,1,i+1);
+            fge_neuron_frame(input,resolved,mult-1,NULL,NULL,mult-1,i+1);
             REQUIRE(queued>0);
         }
         uint64_t shown=g_npu_delay.display.source;
@@ -317,8 +338,13 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         const int sample=sample_index(i-single_htp,sequence);
         if(i>=warm || (sequence && sample_index(i-source_lag,sequence)>=0)){
             REQUIRE(locked==jitter);
-            REQUIRE(!!g_jsr_pipe==jitter && !!g_mot_pipe==jitter && !!g_cam_pipe==jitter);
-            REQUIRE(!!g_detail_pipe==(jitter && g_jsr_cfg.temporal_detail));
+            if(pair){
+                REQUIRE(!jitter || g_acc_prog.pipe[htp ? ACC_MAIN : ACC_MAIN_ANY]);
+                REQUIRE(htp || used);
+            } else {
+                REQUIRE(!!g_jsr_pipe==jitter && !!g_mot_pipe==jitter && !!g_cam_pipe==jitter);
+                REQUIRE(!!g_detail_pipe==(jitter && g_jsr_cfg.temporal_detail));
+            }
             if(g_npu_paired || single_htp){
                 REQUIRE(same==g_npu_same);
                 REQUIRE(shown+source_lag==g_npu_source && (!used || shown==g_npu_uploaded));
@@ -328,7 +354,7 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         }
         if(direct) {
             cp.bufferOffset=(sample+1)*large;
-            cp.imageExtent=(VkExtent3D){1920,1080,1};
+            cp.imageExtent=(VkExtent3D){ow,oh,1};
             g_vk.CmdCopyImageToBuffer(input,resolved,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback,1,&cp);
             submit(input,input_done);
             vkp_effects_input_submitted(input);
@@ -353,32 +379,46 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
             last=finish;
             continue;
         }
-        records[i&1]=(struct result){start,queued,drain_ms,due,used,locked,g_npu_source,
-                                       used?g_npu_uploaded:0,shown,g_async_draw?g_async_slot:-1};
+        const uint64_t incoming=pair && !htp ? (uint64_t)i+1 : g_npu_source;
+        if(pair && !htp) shown=incoming;
+        records[i&1]=(struct result){start,queued,drain_ms,due,used,locked,incoming,
+                                       used && htp?g_npu_uploaded:0,shown,g_async_draw?g_async_slot:-1};
         if(pipeline && !i) continue;
         }
         const int k=i-pipeline;
         struct result r=records[k&1];
         begin(output);
-        transfer(output,mid.img,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
+        trace_begin(output,4*k+2);
+        for(int z=0;z<mult-1;z++) transfer(output,images[z],VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
         VkImage real=0;
         uint32_t out_w=0,out_h=0;
-        uint32_t n=fge_neuron_queue_out(output,&mid.img,NULL,1,&real,&out_w,&out_h);
-        REQUIRE(real && out_w==1920 && out_h==1080 && (k<warm || n==1));
-        const int sample=sample_index(k-source_lag,sequence);
+        uint32_t n=fge_neuron_queue_out(output,images,NULL,mult-1,&real,&out_w,&out_h);
+        REQUIRE(real && out_w==ow && out_h==oh && n<mult && (pair || k<warm || n==1));
+        /* Cache state and the first pipeline build can change admission
+         * during warm-up. Compare the final measured source instead. */
+        const int sample=pair ? (k==runs+warm-1 ? 0 : -1) : sample_index(k-source_lag,sequence);
         double done=tick();
-        cp.imageExtent=(VkExtent3D){1920,1080,1};
-        for(int z=0;z<=!!n;z++){
+        cp.imageExtent=(VkExtent3D){ow,oh,1};
+        for(unsigned z=0;z<=n;z++){
             cp.bufferOffset=z*stride+(sample+1)*large;
-            VkImage img=z?mid.img:real;
+            VkImage img=z?images[z-1]:real;
             transfer(output,img,VK_IMAGE_LAYOUT_GENERAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
             g_vk.CmdCopyImageToBuffer(output,img,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,readback,1,&cp);
             transfer(output,img,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL);
         }
+        trace_end(output,4*k+2);
         submit(output,output_done);
         OK(g_vk.WaitForFences(device,1,&output_done,VK_TRUE,1000000000ull));
         double finish=tick();
         retired_serial=(uint64_t)k+1;
+        if(pair){
+            REQUIRE(trace.retired==k+1 && pairs[k].generated==n);
+            pairs[k].input=r.source;
+            pairs[k].shown=r.display;
+            pairs[k].due_ms=r.due-opened;
+            pairs[k].start_ms=r.start-opened;
+            pairs[k].finish_ms=finish-opened;
+        }
         if(r.async_slot>=0){
             REQUIRE(timeline && r.source==r.display);
             pthread_mutex_lock(&g_npu_mu);
@@ -389,11 +429,15 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
             pthread_mutex_unlock(&g_npu_mu);
         }
         if(sample>=0){
-            REQUIRE(n==1);
+            REQUIRE(pair || n==mult-1);
+            sampled_phases=n;
             captured |= 1u<<sample;
             corrected |= (unsigned)r.used<<sample;
         }
-        if(k==15+source_lag)
+        if(pair && sample>=0)
+            printf("retained=%d source=%llu grid=%d locked=%d generated=%u\n",
+                   (k-source_lag)%frames,r.display,r.used,r.locked,n);
+        if(!pair && k==15+source_lag)
             printf("sample=%d grid=%d locked=%d\n",15%frames,r.used,r.locked);
         if(k>=warm){
             applied+=r.used;
@@ -427,20 +471,24 @@ int compositor_replay(const char *driver,int frames,int runs,const char*profile,
         REQUIRE(completed && completed>=applied && completed<=(uint64_t)warm+runs);
     }
     printf("early_fold requested=%d submitted=%d\n",g_jsr_cfg.early_fold,fold_submissions);
-    printf("input=%dx%d output=1920x1080 temporal_detail=%d%s\n",
-           width,height,!!g_detail_pipe,continuous?" continuous=1":"");
+    printf("input=%dx%d output=%dx%d temporal_detail=%d%s\n",
+           width,height,ow,oh,!!g_detail_pipe,continuous?" continuous=1":"");
     printf("grid=%llu drains=%d skips_including_warmup=%llu\n",applied,drains,(unsigned long long)g_npu_skips);
     printf("probe_done=%d clean_votes=%d low_votes=%d\n",g_verify.verdict!=JSR_VERIFY_NONE,g_verify.ok,g_verify.low);
     REQUIRE(captured==(1u<<samples)-1);
     if(sequence) printf("sequence=%zu first=%d grid_bits=%u\n",samples,SEQ_START,corrected);
-    sample_file("real.rgba",dst+large,samples);
-    if(!direct)sample_file("mid.rgba",dst+stride+large,samples);
+    sample_file("real.rgba",dst+large,samples,large);
+    const char *midfiles[]={"mid.rgba","mid2.rgba","mid3.rgba"};
+    if(!direct) for(unsigned z=1;z<=sampled_phases;z++)
+        sample_file(midfiles[z-1],dst+z*stride+large,samples,large);
     if(!direct)fge_neuron_stop();
-    jsr_img_destroy(&scene);jsr_img_destroy(&mid);
+    jsr_img_destroy(&scene);
+    for(int z=0;z<mult-1;z++) jsr_img_destroy(&mid[z]);
     g_vk.UnmapMemory(device,um);g_vk.UnmapMemory(device,rm);
     g_vk.DestroyBuffer(device,upload,NULL);g_vk.DestroyBuffer(device,readback,NULL);
     g_vk.FreeMemory(device,um,NULL);g_vk.FreeMemory(device,rm,NULL);
     vkp_effects_destroy();fge_neuron_device_lost();
+    if(pair) trace_close(device);
     for(int k=0;k<2;k++)zero_fold_destroy(device,&folds[k]);
     for(int k=0;k<2;k++)g_vk.DestroyFence(device,fences[k],NULL);
     g_vk.DestroyFence(device,output_done,NULL);

@@ -68,6 +68,9 @@ float textureAtOutput(highp ivec2 op) {
     colour = cell[cell.index("mediump vec4 zsr_colour(") :]
     spatial = read("zsr_out.frag")
     spatial = spatial[spatial.index("void main()") :]
+    # The control uses the original Grid constants. Keep optional
+    # continuous-only startup placement off in this comparison.
+    spatial = spatial.replace(" + pc.shift", "")
     spatial = change(
         spatial,
         "zsr_correction(p, pc.size.zw)",

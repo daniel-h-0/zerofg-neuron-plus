@@ -13,16 +13,17 @@ struct Child {
         return fd;
     }
 #endif
-    int start(const std::string& dir,const std::string& bin,bool sr) {
+    int start(const std::string& dir,const std::string& bin,bool sr,int height=1080) {
         check(pid<=0,"worker already running");
+        check(height==720 || height==1080,"worker height");
 #ifdef ZERO_CHECK
         (void)dir; (void)bin;
-        return start_private(sr ? 0 : 1080);
+        return start_private(sr ? 0 : height);
 #else
         int fds[2];
         const std::string path=dir+"/"+bin;
         const std::string ld="LD_LIBRARY_PATH="+dir+":/vendor/lib64:/system/lib64";
-        const std::string dsp="ADSP_LIBRARY_PATH="+dir+(sr?"":"/1080")+
+        const std::string dsp="ADSP_LIBRARY_PATH="+dir+(sr?"":"/"+std::to_string(height))+
             ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp";
         // Do all allocation and environment work before fork. setenv in a
         // child of a threaded process can deadlock on an inherited lock.

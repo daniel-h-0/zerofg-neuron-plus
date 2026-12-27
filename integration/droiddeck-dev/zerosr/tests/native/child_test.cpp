@@ -56,7 +56,8 @@ int worker(int argc, char **argv) {
     const char *dsp = getenv("ADSP_LIBRARY_PATH");
     assert(ld && strstr(ld, ":/vendor/lib64:/system/lib64") && dsp);
     const char *suffix = app ? (sr ? ZERO_WORK "sr;" : small ? ZERO_WORK "720;" : ZERO_WORK "1080;")
-                             : (sr ? ";/vendor/dsp/cdsp;" : "/1080;/vendor/dsp/cdsp;");
+                             : (sr ? ";/vendor/dsp/cdsp;" :
+                               small ? "/720;/vendor/dsp/cdsp;" : "/1080;/vendor/dsp/cdsp;");
     assert(strstr(dsp, suffix));
     char request = 0;
     assert(recv(fd, &request, 1, 0) == 1 && (request == '?' || request == 'S' || request == 'F'));
@@ -86,14 +87,18 @@ int main(int argc, char **argv) {
     assert(getcwd(dir, sizeof(dir)));
     assert(!setenv("ZERO_TEST_INHERIT", "yes", 1));
     assert(!setenv("LD_LIBRARY_PATH", "original", 1) && !setenv("ADSP_LIBRARY_PATH", "original", 1));
-    for (bool sr : {false, true}) {
+    for (int height : {0, 720, 1080}) {
+        const bool sr = height == 0;
         Child child;
-        int fd = child.start(dir, sr ? "zsr_npud" : "owner1080", sr);
+        int fd = child.start(dir, sr ? "zsr_npud" : "owner"+std::to_string(height), sr, sr ? 1080 : height);
         assert(query(fd) == child.pid && child.finish() && child.finish());
         fd = child.start(dir, "missing-worker", sr);
         close(fd);
         assert(!child.finish());
     }
+    Child invalid;
+    try { invalid.start(dir, "owner720", false, 721); assert(false); }
+    catch (const std::runtime_error&) { assert(invalid.pid < 0); }
     assert(!strcmp(getenv("LD_LIBRARY_PATH"), "original") && !strcmp(getenv("ADSP_LIBRARY_PATH"), "original"));
 
     // A failed waiter must never start a DSP program or consume another
