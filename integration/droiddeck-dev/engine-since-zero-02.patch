@@ -364,10 +364,10 @@ index 3d3e844..f5db561 100644
      // releasing the early slot and changing the exposed schedule.
      for(int k:{6,7,8}){
 diff --git a/bench/resident/adaptive/check_scroll.cpp b/bench/resident/adaptive/check_scroll.cpp
-index 25ff3ad..c1319e5 100644
+index 25ff3ad..4f655be 100644
 --- a/bench/resident/adaptive/check_scroll.cpp
 +++ b/bench/resident/adaptive/check_scroll.cpp
-@@ -160,7 +160,73 @@ static void decisions(){
+@@ -160,7 +160,97 @@ static void decisions(){
      assert(!w.scroll.active && w.kind==Pair::Same);
  }
  }
@@ -417,6 +417,18 @@ index 25ff3ad..c1319e5 100644
 +    assert(out==result);
 +    if(extra){
 +        assert(w.scroll.npanels==2 && factor==4);
++        // The first rectangle spans multiple dispatch bands. A forward
++        // pass and a reverse pass must produce the same merged list.
++        Scroll other;
++        assert(!other.find(j,factor-1,[](auto task,void* data,int count){
++            for(int i=0;i<count;i++)task(data,i,0);
++            return 0;
++        }));
++        assert(other.npanels==w.scroll.npanels);
++        for(int i=0;i<other.npanels;i++){
++            auto a=other.panels[i],b=w.scroll.panels[i];
++            assert(a.left==b.left && a.right==b.right && a.top==b.top && a.bottom==b.bottom);
++        }
 +        // The tile dispatcher must include donors near each control
 +        // even for a nonuniform phase set and reversed task order.
 +        assert(j.schedule.set(0x05030206,3));
@@ -427,6 +439,18 @@ index 25ff3ad..c1319e5 100644
 +            w.scroll.draw_range<true>(j,nullptr,factor-1,x,y,low(y+32,H));
 +        }
 +        assert(out==result);
++        // A changed pixel inside an otherwise identical full vector
++        // must still use both sources when both shifted donors are hidden.
++        constexpr int glyph=160*W+1024;
++        b[glyph]^=0x00ffffffu;
++        for(int k=0;k<draw_tasks;k++)w.render(k);
++        for(int slot=0;slot<factor-1;slot++){
++            auto t=phase(j,factor-1,slot);
++            for(int c=0;c<4;c++){
++                int at=glyph*4+c;
++                assert(j.output(slot)[at]==lerp(j.a[at],j.b[at],t));
++            }
++        }
 +    }
 +}
  int main(){
@@ -1544,10 +1568,10 @@ index 5f3be2c..2722f3c 100644
          if(!valid(word,count))return false;
          *this={};
 diff --git a/bench/resident/adaptive/scroll.h b/bench/resident/adaptive/scroll.h
-index 11dc99b..1fdcefe 100644
+index 11dc99b..e8d2bf3 100644
 --- a/bench/resident/adaptive/scroll.h
 +++ b/bench/resident/adaptive/scroll.h
-@@ -10,6 +10,93 @@ struct Scroll {
+@@ -10,6 +10,114 @@ struct Scroll {
      int dx=0,dy=0;
      bool active=false,hold_edge[2]{};
  
@@ -1559,7 +1583,8 @@ index 11dc99b..1fdcefe 100644
 +    static constexpr int max_panels=4;
 +    Panel panels[max_panels]{};
 +    int npanels=0;
-+    void locate_panels(const Job& j){
++    static constexpr int strips=4;
++    void locate_panels(const Job& j,int part){
 +        const bool row=diff(dx,0)>=diff(dy,0);
 +        const int shift=row?dx:dy,reach=diff(shift,0);
 +        const int cross=(row?dy:dx)*(shift<0?-1:1);
@@ -1579,9 +1604,29 @@ index 11dc99b..1fdcefe 100644
 +            int x=row?u/4:v/4,y=row?v/4:u/4;
 +            return j.s->g[0].row(y)[x]==j.s->g[1].row(y)[x];
 +        };
-+        for(int v=16;v<height;v+=32){
++        const int lines=(height+15)/32;
++        const int first=lines*part/strips,end=lines*(part+1)/strips;
++        for(int v=16+32*first;v<16+32*end;v+=32){
 +            if(v<diff(cross,0) || v>=height-diff(cross,0))continue;
++#ifdef __hexagon__
++            // On a horizontal scroll both tests come from contiguous
++            // 4x4 luma rows. Stage their minima in worker-local storage.
++            alignas(128) V minima[(qw+127)/128];
++            if(row){
++                auto changes=[&](int y,int x){
++                    return Q6_Vub_vabsdiff_VubVub(load(j.s->g[0].row(y)+x),
++                                                 load(j.s->g[1].row(y)+x));
++                };
++                for(int x=0;x<qw;x+=128)
++                    minima[x/128]=Q6_Vub_vmin_VubVub(changes(v/4,x),changes(v/4-1,x));
++            }
++#endif
 +            for(int u=32;u+16<width;u+=64){
++#ifdef __hexagon__
++                if(row){
++                    if(reinterpret_cast<const uint8_t*>(minima)[u/4])continue;
++                }else
++#endif
 +                if(!stable(u,v) && !stable(u,v-4))continue;
 +                if(!fixed(u,v) || !fixed(u-16,v) || !fixed(u+16,v))continue;
 +                int l=u-16,r=u+17;
@@ -1641,11 +1686,31 @@ index 11dc99b..1fdcefe 100644
      // Refine up to two coarse clusters. In mode 61 first try every
      // integer displacement, even if the coarse field is ambiguous.
      struct Search {
-@@ -277,12 +364,25 @@ struct Scroll {
+@@ -277,12 +385,45 @@ struct Scroll {
          if(rc)return rc;
          dx=scan.best.x;dy=scan.best.y;active=dx||dy;
          for(int i=0;i<2;i++)hold_edge[i]=scan.edge[i];
-+        if(active && j.mode>=70)locate_panels(j);
++        if(!active || j.mode<70 || high(diff(dx,0),diff(dy,0))<2)return 0;
++        // Independent row ranges can see the same panel. Merge in
++        // raster order at the barrier, regardless of completion order.
++        Scroll local[strips]{};
++        struct Batch { Scroll* out; const Job& job; int dx,dy; };
++        Batch batch{local,j,dx,dy};
++        rc=run([](void* context,int part,int){
++            auto& b=*static_cast<Batch*>(context);
++            auto& target=b.out[part];
++            target.dx=b.dx;target.dy=b.dy;
++            target.locate_panels(b.job,part);
++        },&batch,strips);
++        if(rc)return rc;
++        for(auto& shard:local)for(int i=0;i<shard.npanels;i++){
++            const auto& p=shard.panels[i];
++            bool seen=false;
++            for(int k=0;k<npanels;k++)
++                seen|=p.left==panels[k].left && p.top==panels[k].top;
++            if(!seen)panels[npanels++]=p;
++            if(npanels==max_panels)return 0;
++        }
          return 0;
      }
      void draw(const Job& window,const Job* source,int count,int k)const{
@@ -1668,15 +1733,34 @@ index 11dc99b..1fdcefe 100644
          // A witness can look farther than an interpolated tap. Fall back
          // to the mapped originals for all taps of an incomplete band.
          int reach=diff(dy,0);
-@@ -301,6 +401,7 @@ struct Scroll {
+@@ -301,6 +442,26 @@ struct Scroll {
              Tap back{x,-dx*16,-dy*16},ahead{x,dx*16,dy*16};
              for(int y=first-j.first_row;y<end-j.first_row;y++){
                  int loc=y*pitch+x*4;
 +                uint32_t pin=Masked?pinned(x,y+j.first_row):0;
++                if constexpr(Masked){
++                    // Even deep inside the panel keep an animated
++                    // glyph on the normal path.
++                    if(pin==~0u){
++#ifdef __hexagon__
++                        V a=load(j.a+loc);
++                        if(Coats::pack(Q6_Q_vcmp_eq_VwVw(a,load(j.b+loc)))==~0u){
++                            for(int slot=0;slot<count;slot++)
++                                *reinterpret_cast<V*>(j.output(slot)+loc)=a;
++                            continue;
++                        }
++#else
++                        if(!memcmp(j.a+loc,j.b+loc,128)){
++                            for(int slot=0;slot<count;slot++)memcpy(j.output(slot)+loc,j.a+loc,128);
++                            continue;
++                        }
++#endif
++                    }
++                }
                  bool anchored=hold_edge[(y+j.first_row)>=H/2];
  #ifdef __hexagon__
                  V a=load(j.a+loc),b=load(j.b+loc),z=sad(a,b),zero=Q6_V_vzero();
-@@ -322,6 +423,7 @@ struct Scroll {
+@@ -322,6 +483,7 @@ struct Scroll {
                      unsupported=Q6_Q_vcmp_gt_VwVw(Q6_Vw_vmax_VwVw(l,r),zero);
                      if(anchored)unsupported=Q6_Q_or_QQ(unsupported,absent);
                  }
@@ -1684,7 +1768,7 @@ index 11dc99b..1fdcefe 100644
                  auto fixed=Q6_Q_vcmp_eq_VwVw(a,b);
                  auto close=Q6_Q_and_QQ(Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(21),z),
                       Q6_Q_vcmp_gt_VwVw(gap,add(add(z,Q6_Vw_vasl_VwR(z,2)),Q6_V_vsplat_R(24))));
-@@ -333,10 +435,25 @@ struct Scroll {
+@@ -333,10 +495,25 @@ struct Scroll {
                      Tap left{x,-tx[slot]*16,-ty[slot]*16};
                      Tap right{x,(dx-tx[slot])*16,(dy-ty[slot])*16};
                      auto out=j.output(slot)+loc;
@@ -1710,7 +1794,7 @@ index 11dc99b..1fdcefe 100644
                      V l=Q6_V_vmux_QVV(noA,q,p),r=Q6_V_vmux_QVV(noB,p,q);
                      auto conflict=Q6_Q_not_Q(Q6_Q_vcmp_eq_VwVw(l,r));
                      auto hold=Q6_Q_and_QQ(fixed,Q6_Q_or_QQ(conflict,unsupported));
-@@ -353,9 +470,12 @@ struct Scroll {
+@@ -353,9 +530,12 @@ struct Scroll {
                          bool off=gap!=0;
                          if(j.mode>=61)
                              off=(d1!=2048 && d1) || (d2!=2048 && d2) || (absent && anchored);

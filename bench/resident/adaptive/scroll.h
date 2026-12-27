@@ -20,7 +20,8 @@ struct Scroll {
     static constexpr int max_panels=4;
     Panel panels[max_panels]{};
     int npanels=0;
-    void locate_panels(const Job& j){
+    static constexpr int strips=4;
+    void locate_panels(const Job& j,int part){
         const bool row=diff(dx,0)>=diff(dy,0);
         const int shift=row?dx:dy,reach=diff(shift,0);
         const int cross=(row?dy:dx)*(shift<0?-1:1);
@@ -40,9 +41,29 @@ struct Scroll {
             int x=row?u/4:v/4,y=row?v/4:u/4;
             return j.s->g[0].row(y)[x]==j.s->g[1].row(y)[x];
         };
-        for(int v=16;v<height;v+=32){
+        const int lines=(height+15)/32;
+        const int first=lines*part/strips,end=lines*(part+1)/strips;
+        for(int v=16+32*first;v<16+32*end;v+=32){
             if(v<diff(cross,0) || v>=height-diff(cross,0))continue;
+#ifdef __hexagon__
+            // On a horizontal scroll both tests come from contiguous
+            // 4x4 luma rows. Stage their minima in worker-local storage.
+            alignas(128) V minima[(qw+127)/128];
+            if(row){
+                auto changes=[&](int y,int x){
+                    return Q6_Vub_vabsdiff_VubVub(load(j.s->g[0].row(y)+x),
+                                                 load(j.s->g[1].row(y)+x));
+                };
+                for(int x=0;x<qw;x+=128)
+                    minima[x/128]=Q6_Vub_vmin_VubVub(changes(v/4,x),changes(v/4-1,x));
+            }
+#endif
             for(int u=32;u+16<width;u+=64){
+#ifdef __hexagon__
+                if(row){
+                    if(reinterpret_cast<const uint8_t*>(minima)[u/4])continue;
+                }else
+#endif
                 if(!stable(u,v) && !stable(u,v-4))continue;
                 if(!fixed(u,v) || !fixed(u-16,v) || !fixed(u+16,v))continue;
                 int l=u-16,r=u+17;
@@ -376,7 +397,27 @@ struct Scroll {
         if(rc)return rc;
         dx=scan.best.x;dy=scan.best.y;active=dx||dy;
         for(int i=0;i<2;i++)hold_edge[i]=scan.edge[i];
-        if(active && j.mode>=70)locate_panels(j);
+        if(!active || j.mode<70 || high(diff(dx,0),diff(dy,0))<2)return 0;
+        // Independent row ranges can see the same panel. Merge in
+        // raster order at the barrier, regardless of completion order.
+        Scroll local[strips]{};
+        struct Batch { Scroll* out; const Job& job; int dx,dy; };
+        Batch batch{local,j,dx,dy};
+        rc=run([](void* context,int part,int){
+            auto& b=*static_cast<Batch*>(context);
+            auto& target=b.out[part];
+            target.dx=b.dx;target.dy=b.dy;
+            target.locate_panels(b.job,part);
+        },&batch,strips);
+        if(rc)return rc;
+        for(auto& shard:local)for(int i=0;i<shard.npanels;i++){
+            const auto& p=shard.panels[i];
+            bool seen=false;
+            for(int k=0;k<npanels;k++)
+                seen|=p.left==panels[k].left && p.top==panels[k].top;
+            if(!seen)panels[npanels++]=p;
+            if(npanels==max_panels)return 0;
+        }
         return 0;
     }
     void draw(const Job& window,const Job* source,int count,int k)const{
@@ -414,6 +455,25 @@ struct Scroll {
             for(int y=first-j.first_row;y<end-j.first_row;y++){
                 int loc=y*pitch+x*4;
                 uint32_t pin=Masked?pinned(x,y+j.first_row):0;
+                if constexpr(Masked){
+                    // Even deep inside the panel keep an animated
+                    // glyph on the normal path.
+                    if(pin==~0u){
+#ifdef __hexagon__
+                        V a=load(j.a+loc);
+                        if(Coats::pack(Q6_Q_vcmp_eq_VwVw(a,load(j.b+loc)))==~0u){
+                            for(int slot=0;slot<count;slot++)
+                                *reinterpret_cast<V*>(j.output(slot)+loc)=a;
+                            continue;
+                        }
+#else
+                        if(!memcmp(j.a+loc,j.b+loc,128)){
+                            for(int slot=0;slot<count;slot++)memcpy(j.output(slot)+loc,j.a+loc,128);
+                            continue;
+                        }
+#endif
+                    }
+                }
                 bool anchored=hold_edge[(y+j.first_row)>=H/2];
 #ifdef __hexagon__
                 V a=load(j.a+loc),b=load(j.b+loc),z=sad(a,b),zero=Q6_V_vzero();

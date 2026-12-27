@@ -206,6 +206,18 @@ static void repeat_panel(int cell,int factor,bool fixed,bool vertical,int sign,b
     assert(out==result);
     if(extra){
         assert(w.scroll.npanels==2 && factor==4);
+        // The first rectangle spans multiple dispatch bands. A forward
+        // pass and a reverse pass must produce the same merged list.
+        Scroll other;
+        assert(!other.find(j,factor-1,[](auto task,void* data,int count){
+            for(int i=0;i<count;i++)task(data,i,0);
+            return 0;
+        }));
+        assert(other.npanels==w.scroll.npanels);
+        for(int i=0;i<other.npanels;i++){
+            auto a=other.panels[i],b=w.scroll.panels[i];
+            assert(a.left==b.left && a.right==b.right && a.top==b.top && a.bottom==b.bottom);
+        }
         // The tile dispatcher must include donors near each control
         // even for a nonuniform phase set and reversed task order.
         assert(j.schedule.set(0x05030206,3));
@@ -216,6 +228,18 @@ static void repeat_panel(int cell,int factor,bool fixed,bool vertical,int sign,b
             w.scroll.draw_range<true>(j,nullptr,factor-1,x,y,low(y+32,H));
         }
         assert(out==result);
+        // A changed pixel inside an otherwise identical full vector
+        // must still use both sources when both shifted donors are hidden.
+        constexpr int glyph=160*W+1024;
+        b[glyph]^=0x00ffffffu;
+        for(int k=0;k<draw_tasks;k++)w.render(k);
+        for(int slot=0;slot<factor-1;slot++){
+            auto t=phase(j,factor-1,slot);
+            for(int c=0;c<4;c++){
+                int at=glyph*4+c;
+                assert(j.output(slot)[at]==lerp(j.a[at],j.b[at],t));
+            }
+        }
     }
 }
 int main(){
