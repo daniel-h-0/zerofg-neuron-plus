@@ -50,6 +50,16 @@ For the silhouette, two overlapping vector loads stay within each row.
 Each strip finishes its own mask before neighboring rows are combined.
 Connected horizontal runs reuse the worker's label storage. Shared
 camera axes and exact integer midpoint votes reduce per-tile work.
+The displacement search packs adjacent quarter-grid samples. It stops
+either direction of the rigid translation vote when the remaining
+samples cannot change the decision. On the Thor, all 2,296 measured
+worker calls matched the reference phase checksums and cut decisions
+across both heights and cache modes. At 1080p, 34 of 287 paired-cache
+calls still exceeded 16.67 ms, all with added foreground layers.
+These are worker times. They exclude rendering and presentation.
+The `foreground_source` entry in `EXPORT.json` records the Thor
+revision and input hashes for this patch. Its exporter checks all
+three layouts before replacing either file.
 The trial retains each target's existing dispatch mode. This remains
 experimental. A rare bad match
 can persist, and complex 1080p fourfold sequences can exceed a 33 ms
