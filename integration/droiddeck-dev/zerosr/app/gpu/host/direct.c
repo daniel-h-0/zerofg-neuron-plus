@@ -4,6 +4,7 @@
 #define main gpu_probe_main
 #include "../check.c"
 #undef main
+#include <math.h>
 
 static PFN_vkGetPhysicalDeviceFormatProperties get_format;
 static PFN_vkCmdBlitImage blit;
@@ -109,6 +110,8 @@ static void discard_pair(unsigned seq,unsigned count,unsigned written,int cold) 
     struct fx_target *dst=&g_t[0];
     transition(dst->img,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_GENERAL);
     transition(midpoint.img,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_GENERAL);
+    /* This speculative group has a different count from the x2 check. */
+    zfg_set_phases(NULL,0);
     zfg_process(cmd,dst->img,dst->view,OUT_W,OUT_H,FX_FORMAT,seq,count);
     for (unsigned i=0;i<written;++i)
         zfg_generate(cmd,i,count,midpoint.img,midpoint.view,OUT_W,OUT_H);
@@ -123,6 +126,86 @@ static void discard_pair(unsigned seq,unsigned count,unsigned written,int cold) 
     float accepted,rate;
     zfg_telemetry(&accepted,&rate);
     NEED(accepted==(cold?0:1),FG_ENGINE);
+    const float midpoint_phase=.5f;
+    zfg_set_phases(&midpoint_phase,1);
+}
+
+/* A bad explicit schedule cannot become evenly spaced, leave a usable
+ * prefix, or borrow slots from the last group. B still updates history. */
+static void schedules(struct jsr_img *ring) {
+    static const struct {
+        unsigned supplied, count, valid;
+        float times[4];
+    } cases[]={
+        {3,3,0,{.25f,.5f,.5f}}, {3,3,0,{.25f,.75f,.5f}},
+        {2,2,0,{.5f,.5f}}, {2,2,0,{.75f,.25f}},
+        {3,3,0,{.25f,NAN,.75f}}, {2,2,0,{.25f,INFINITY}},
+        {1,1,0,{-INFINITY}}, {1,1,0,{-1.f}}, {1,1,0,{1.1f}},
+        {2,2,0,{0.f,.5f}}, {2,2,0,{.5f,1.f}},
+        {4,3,0,{.2f,.4f,.6f,.8f}}, {2,1,0,{.25f,.75f}},
+        {1,2,0,{.25f}}, {1,1,1,{.75f}}, {2,2,1,{.25f,.75f}},
+        {3,3,1,{1.f/255,.5f,254.f/255}}
+    };
+    struct fx_target *dst=&g_t[0];
+    VkCommandBufferBeginInfo begin={.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    zfg_set_phases(NULL,1);
+    NEED(zfg_phase(0,1)==0.f,FG_ENGINE);
+    const float third=1.f/3;
+    zfg_set_phases(&third,UINT32_MAX);
+    NEED(zfg_phase(0,1)==0.f,FG_ENGINE);
+    unsigned seq=11;
+    for (unsigned k=0;k<sizeof(cases)/sizeof(*cases);++k) {
+        const unsigned count=cases[k].count, valid=cases[k].valid;
+        zfg_set_phases(cases[k].times,cases[k].supplied);
+        for (unsigned i=0;i<count;++i) NEED(zfg_phase(i,count)==(valid?cases[k].times[i]:0.f),FG_ENGINE);
+        NEED(zfg_phase(count,count)==0.f,FG_ENGINE);
+        copies=fills=0;
+        checked(g_vk.ResetCommandBuffer(cmd,0));
+        checked(g_vk.BeginCommandBuffer(cmd,&begin));
+        zfg_process(cmd,dst->img,dst->view,OUT_W,OUT_H,FX_FORMAT,seq,count);
+        NEED(copies==!valid,FG_ENGINE);
+        for (unsigned i=0;i<count;++i)
+            zfg_generate(cmd,i,count,ring[i].img,ring[i].view,OUT_W,OUT_H);
+        NEED(copies==1 && (fills!=0)==valid,FG_ENGINE);
+        for (unsigned i=1;i<=3;++i) NEED(zfg_group_complete(i)==(valid && i==count),FG_CONTENT);
+        checked(g_vk.EndCommandBuffer(cmd));
+        if (k==0 || (valid && count==1)) {
+            /* Submit the real alone on rejection, then a late singleton.
+             * Only submitted groups may change the accepted count. */
+            checked(g_vk.ResetFences(g_dev,1,&fence));
+            VkSubmitInfo si={.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO,.commandBufferCount=1,.pCommandBuffers=&cmd};
+            checked(g_vk.QueueSubmit(queue,1,&si,fence));
+            zfg_commit_history_update();
+            checked(g_vk.WaitForFences(g_dev,1,&fence,VK_TRUE,3000000000ull));
+            float accepted,rate;
+            zfg_telemetry(&accepted,&rate);
+            NEED(accepted==(valid?count:0),FG_ENGINE);
+            ++seq;
+        } else zfg_discard_history_update();
+        NEED(!zfg_group_complete(count),FG_ENGINE);
+    }
+    /* Out-of-order and repeated callbacks must also invalidate a group.
+     * A later call in the expected order cannot recover its earlier prefix. */
+    const float subset[]={.25f,.75f};
+    const struct { unsigned prefix, index, count; } callbacks[]={
+        {0,1,2}, {1,0,2}, {0,0,1}
+    };
+    for (unsigned k=0;k<sizeof(callbacks)/sizeof(*callbacks);++k) {
+        copies=0;
+        zfg_set_phases(subset,2);
+        checked(g_vk.ResetCommandBuffer(cmd,0));
+        checked(g_vk.BeginCommandBuffer(cmd,&begin));
+        zfg_process(cmd,dst->img,dst->view,OUT_W,OUT_H,FX_FORMAT,seq,2);
+        if (callbacks[k].prefix) zfg_generate(cmd,0,2,ring[0].img,ring[0].view,OUT_W,OUT_H);
+        zfg_generate(cmd,callbacks[k].index,callbacks[k].count,ring[0].img,ring[0].view,OUT_W,OUT_H);
+        for (unsigned i=0;i<2;++i)
+            zfg_generate(cmd,i,2,ring[i].img,ring[i].view,OUT_W,OUT_H);
+        NEED(copies==1 && !zfg_group_complete(1) && !zfg_group_complete(2),FG_ENGINE);
+        checked(g_vk.EndCommandBuffer(cmd));
+        zfg_discard_history_update();
+    }
+    zfg_set_phases(NULL,0);
+    NEED(zfg_phase(0,2)==third,FG_ENGINE);
 }
 
 /* The game records all phases in one command buffer. Reject each phase in
@@ -188,6 +271,7 @@ static void groups(void) {
         }
         NEED(!zfg_group_complete(3),FG_ENGINE);
     }
+    schedules(ring);
     for (unsigned i=0;i<3;++i) jsr_img_destroy(&ring[i]);
 }
 

@@ -76,6 +76,21 @@ keeps its live descriptor slots and starts the next solve cold. A later
 presentation failure cannot undo work already submitted. Replacing the
 stream clears its identity and HUD history.
 
+For explicit timing, call `zfg_set_phases` before `zfg_process` with one
+to three finite phases strictly increasing between zero and one. Pass
+the exact generated count. If only the first and last quarters survive,
+send `{0.25f, 0.75f}` with count two. Use `zfg_set_phases(NULL, 0)` to
+return to automatic timing. The adapter freezes the complete schedule
+before recording any generated output. Invalid or mismatched times,
+including a repeated phase, withhold the entire group. A repeated or
+out-of-order generation callback also invalidates an unfinished group.
+The real frame still updates history on successful submission.
+
+The timing check belongs to the DroidDeck adapter. Individual library
+calls can still evaluate independent samples of a pair. Neuron+ checks
+its own schedule on the link and also requires times representable on
+its common rational grid. A rejected group stays on the selected path.
+
 This local API covers ReallyZero’s ordinary inputs. The layered RC7 engine
 and external HUD planes retain their existing submission contracts. Both
 DroidDeck overlays delay each generation image’s transition to GENERAL
