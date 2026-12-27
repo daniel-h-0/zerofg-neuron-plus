@@ -352,8 +352,8 @@ struct Work {
                 if(count==1){
                     // Refine the single half-step only. Keep all multiframe and
                     // other inline phases on the established reconstruction.
-                    bool refine=job.mode>=70 && !line.valid && !camera.translation &&
-                                phase(job,1,0)==2;
+                    bool refine=job.mode>=70 && !job.schedule.partial &&
+                                !line.valid && !camera.translation && phase(job,1,0)==2;
                     stagger<1>(job,*plans,k,complete,changed,pan,local,refine);
                 }else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan,local);
                 else stagger<3>(job,*plans,k,complete,changed,pan,local);

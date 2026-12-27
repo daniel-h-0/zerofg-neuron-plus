@@ -76,6 +76,9 @@ struct Schedule {
         return a;
     }
     int d=0,n[outputs]{},part[outputs]{};
+    // An internal slice of a larger batch keeps the original drawing policy.
+    // The wire word still describes only the requested phase times.
+    bool partial=false;
     bool set(uint32_t word,int count){
         if(!valid(word,count))return false;
         *this={};

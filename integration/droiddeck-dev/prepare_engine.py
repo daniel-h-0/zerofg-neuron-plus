@@ -11,6 +11,22 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
+def verify_effective(root, manifest, variant):
+    """Check the actual headers after patching. The two builds keep different modes."""
+    expected = manifest["effective_engine_files"]
+    required = {"project.h", "foreground.h", "pipeline.h", "schedule.h", "remaining.h", "modes.h"}
+    if not {"bench/resident/adaptive/" + name for name in required} <= expected.keys():
+        raise ValueError("incomplete effective worker inventory")
+    for name, variants in expected.items():
+        path = Path(name)
+        if not path.is_relative_to("bench/resident/adaptive") or ".." in path.parts:
+            raise ValueError(f"invalid effective source: {name}")
+        actual = root / path
+        if (actual.is_symlink() or not actual.is_file() or
+                hashlib.sha256(actual.read_bytes()).hexdigest() != variants[variant]):
+            raise ValueError(f"{variant} effective worker mismatch: {name}")
+
+
 def prepare(output, *, motion=False):
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"choose a new directory: {output}")
@@ -52,6 +68,7 @@ def prepare(output, *, motion=False):
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(HERE / "zerofg" / name, target)
+        verify_effective(stage, manifest, "prepared")
         tool = stage / "integration/droiddeck-dev/build_workers.sh"
         tool.parent.mkdir()
         shutil.copy(HERE / tool.name, tool)

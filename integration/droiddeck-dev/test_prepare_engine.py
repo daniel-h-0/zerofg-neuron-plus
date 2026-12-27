@@ -15,6 +15,18 @@ import prepare_motion
 
 
 class EngineTest(unittest.TestCase):
+    def test_effective_workers(self):
+        manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())
+        prepare_engine.verify_effective(prepare_engine.HERE.parents[1], manifest, "standalone")
+        with tempfile.TemporaryDirectory() as tmp:
+            for motion in (False, True):
+                root = Path(tmp) / ("motion" if motion else "normal")
+                prepare_engine.prepare(root, motion=motion)
+                header = root / "bench/resident/adaptive/project.h"
+                header.write_bytes(header.read_bytes() + b"\n")
+                with self.assertRaisesRegex(ValueError, "prepared effective worker mismatch: .*project.h"):
+                    prepare_engine.verify_effective(root, manifest, "prepared")
+
     def test_document_paths(self):
         """Follow relative file links in the source export, without the Thor workspace."""
         root = Path(__file__).resolve().parent

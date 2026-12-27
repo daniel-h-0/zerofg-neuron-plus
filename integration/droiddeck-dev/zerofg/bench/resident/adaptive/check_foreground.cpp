@@ -6,11 +6,16 @@
 // 3) Pure textured or repeating-stripe camera turn with no foreground object:
 //    fg stays inactive (zero false positives).
 // 4) Windowed band rendering matches full-frame bit-for-bit.
+#ifdef NDEBUG
+#error Run this check with assertions enabled
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <cmath>
 #include <memory>
+#include <random>
+#include <cassert>
 #include <vector>
 #include "pipeline.h"
 
@@ -79,7 +84,61 @@ static double region_mae(const uint8_t* a, const uint8_t* b, int x0, int y0, int
     return sum / (n ? n : 1);
 }
 
+// Simulate each job on empty destinations, including writes that would
+// merely set an already-set cell. No two jobs may write the same byte.
+// The union must match a single pass starting at every eligible cell.
+static void check_bridges() {
+    using F = Foreground;
+    Job j{};
+    auto lv = std::make_unique<Eighth[]>(2);
+    auto f = std::make_unique<F>(), ref = std::make_unique<F>();
+    F::BandCtx ctx{f.get(), &j, lv.get(), {}};
+    std::mt19937 rng(604321);
+    for (int trial = -2; trial < 160; trial++) {
+        const int rate = 2 + trial % 8 * 5;
+        for (int y = 0; y < eh; y++) for (int x = 0; x < ew; x++) {
+            lv[0].y[y][x+128] = trial % 4 == 0 ? rng() % 256 : 90 + rng() % 11;
+            f->mask[y][x] = x && y && x < ew-1 && y < eh-1 && int(rng() % 100) < rate;
+            f->u.s.b[y][x] = trial % 3 == 0 ? rng() % 13 : 0;
+        }
+        if (trial < 0) {
+            // Crossing slopes over old and current job boundaries.
+            int y = eh / (trial == -1 ? 12 : F::bridge_tasks);
+            for (int r : {y-2, y-1, y+1, y+2}) for (int i = 0; i < 3; i++)
+                f->mask[r][20-i] = f->mask[r][26+i] = 1;
+            f->mask[y][48] = f->mask[y+16][42] = f->mask[y-3][56] = 1;
+        }
+        memcpy(ref->mask, f->mask, sizeof(f->mask));
+        for (int y = 1; y < eh-1; y++) for (int x = 1; x < ew-1; x++) if (f->mask[y][x]) {
+            if (x < ew-2 && !f->mask[y][x+1]) F::bridge<false>(*f, ref->mask, lv[0], y, x);
+            if (y < eh-2 && !f->mask[y+1][x]) F::bridge<true>(*f, ref->mask, lv[0], y, x);
+        }
+        memset(ref->u.s.a, 0, sizeof(ref->u.s.a));
+        memset(ref->comp, 0, sizeof(ref->comp));
+        for (int i = 0; i < F::bridge_tasks; i++) {
+            memset(f->u.s.a, 0, sizeof(f->u.s.a));
+            memset(f->comp, 0, sizeof(f->comp));
+            F::bridge_band(&ctx, i, 0);
+            auto add = [](auto& seen, const auto& writes) {
+                for (int y = 0; y < eh; y++) for (int x = 0; x < ew; x++) {
+                    assert(!(seen[y][x] & writes[y][x]));
+                    seen[y][x] |= writes[y][x];
+                }
+            };
+            add(ref->u.s.a, f->u.s.a);
+            add(ref->comp, f->comp);
+        }
+        memcpy(f->comp, f->mask, sizeof(f->mask));
+        memcpy(f->u.s.a, f->mask, sizeof(f->mask));
+        for (int i = F::bridge_tasks; i--;) F::bridge_band(&ctx, i, 0);
+        F::join_bridges(*f);
+        assert(!memcmp(f->u.s.a, ref->mask, sizeof(f->mask)));
+    }
+    printf("%dx%d disjoint bridge writes and serial mask equivalence passed\n", W, H);
+}
+
 int main() {
+    check_bridges();
     std::vector<uint8_t> a(bytes), b(bytes), gt(bytes), out(bytes), out_old(bytes);
     auto st = std::make_unique<State>();
     auto lv = std::make_unique<Eighth[]>(2);

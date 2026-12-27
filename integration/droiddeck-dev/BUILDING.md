@@ -10,6 +10,16 @@ Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone c
 
 ## Complete Android candidate
 
+For changes to motion or reconstruction, check the effective worker in
+addition to the exported patch files. Run `(cd integration/droiddeck-dev && python3 -B -m unittest test_prepare_engine)`.
+The standalone worker retains mode 71. Normal and shared-motion Android
+preparations retain mode 70. The effective file hashes in EXPORT.json are
+separate for each target. Preparation checks them after applying both
+patches, optional motion support and copied sources. A changed header needs
+its own review and a matching regression run before updating the hash.
+The checks include a clipped last strip at 1080p, split custom phase
+schedules and single-writer foreground bridges at both heights.
+
 [build_candidate.sh](build_candidate.sh) and [build_lab.sh](build_lab.sh) work offline with local inputs and populated caches. They do not install or publish anything. Use new output directories with existing parents.
 
 Export these variables as absolute paths.

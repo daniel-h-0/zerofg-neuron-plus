@@ -143,7 +143,11 @@ struct Foreground {
         uint8_t cell[128+wide+128];
         uint8_t* at(){return cell+128;}
         void read(const uint8_t* src){
-            for(int x=0;x<wide;x+=128)*reinterpret_cast<V*>(at()+x)=load(src+x);
+            // The next plane can be another job's output. On the last
+            // row, a full-width load of the tail would read that plane.
+            static_assert(ew>=128 && ew<=256);
+            *reinterpret_cast<V*>(at())=load(src);
+            *reinterpret_cast<HVX_UVector*>(at()+ew-128)=load(src+ew-128);
             at()[-1]=src[0];at()[ew]=src[ew-1];
         }
     };
@@ -480,14 +484,17 @@ struct Foreground {
 
     // Join two parts of a silhouette across a short gap that is still
     // and of an even brightness, along seven slopes with a run of up to
-    // 8 cells or a rise of up to 16. A bridge only ever sets cells and
-    // reads none of them, so the rows can go in any order.
-    static constexpr int bridge_tasks=12;
+    // 8 cells or a rise of up to 16. A starting row can set cells from
+    // 3 rows above to 15 below. Adjacent jobs write to separate copies
+    // of the grown mask. Jobs using the same copy are at least 18 rows
+    // apart, including the shorter end bands. Merge after the barrier.
+    static constexpr int bridge_tasks=jobs;
+    static_assert(eh/bridge_tasks>=18);
     static int drift(int slope,int d){
         return slope>=0?(slope*d+4)>>3:-((4-slope*d)>>3);
     }
     template<bool Down>
-    static void bridge(Foreground& f,const Eighth& ea,int v,int u){
+    static void bridge(const Foreground& f,uint8_t (*dst)[ew],const Eighth& ea,int v,int u){
         constexpr int reach=Down?16:8;
         auto x_at=[&](int sl,int k){return Down?u+drift(sl,k):u+k;};
         auto y_at=[&](int sl,int k){return Down?v+k:v+drift(sl,k);};
@@ -502,13 +509,14 @@ struct Foreground {
                 const int x=x_at(sl,k),y=y_at(sl,k);
                 ok=(f.u.s.b[y][x]&127)<=6 && diff(ea.row(y)[x],ref)<=26;
             }
-            if(ok)for(int k=1;k<d;k++)f.u.s.a[y_at(sl,k)][x_at(sl,k)]=1;
+            if(ok)for(int k=1;k<d;k++)dst[y_at(sl,k)][x_at(sl,k)]=1;
             break;
         }
     }
     static void bridge_band(void* opaque,int index,int){
         auto& ctx=*static_cast<BandCtx*>(opaque);
         auto& f=*ctx.self;
+        auto dst=(index&1)?f.comp:f.u.s.a;
         const Eighth& ea=ctx.levels[ctx.job->src&1];
         const int v0=high(1,index*eh/bridge_tasks),v1=low(eh-1,(index+1)*eh/bridge_tasks);
         for(int v=v0;v<v1;v++){
@@ -519,14 +527,19 @@ struct Foreground {
                 const uint64_t next=w>>8|(i+1<ew/8?here[i+1]<<56:0);
                 for(uint64_t end=w&~next;end;end&=end-1){
                     int u=8*i+(__builtin_ctzll(end)>>3);
-                    if(u>=1 && u<ew-2)bridge<false>(f,ea,v,u);
+                    if(u>=1 && u<ew-2)bridge<false>(f,dst,ea,v,u);
                 }
                 if(v<eh-2)for(uint64_t end=w&~below[i];end;end&=end-1){
                     int u=8*i+(__builtin_ctzll(end)>>3);
-                    if(u>=1 && u<ew-1)bridge<true>(f,ea,v,u);
+                    if(u>=1 && u<ew-1)bridge<true>(f,dst,ea,v,u);
                 }
             }
         }
+    }
+
+    static void join_bridges(Foreground& f){
+        for(int y=0;y<eh;y++)
+            for(int i=0;i<ew/8;i++)words(f.u.s.a[y])[i]|=words(f.comp[y])[i];
     }
 
     template<bool Dilate, bool SrcIsMask>
@@ -777,6 +790,7 @@ struct Foreground {
         memcpy(f.u.s.a, f.mask, sizeof(f.mask));
         rc = run(bridge_band, &ctx, bridge_tasks);
         if (rc) return rc;
+        join_bridges(f);
         rc = run(morph_band<true, false>, &ctx, jobs);
         if (rc) return rc;
         rc = run(morph_band<false, false>, &ctx, jobs);

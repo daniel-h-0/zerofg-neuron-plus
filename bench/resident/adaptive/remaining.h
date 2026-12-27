@@ -19,6 +19,7 @@ struct Remaining {
 
     static Schedule range(const Schedule& s,int total,int at,int size){
         Schedule q{};
+        q.partial=size<total;
         q.d=s.span(total);
         for(int i=0;i<size;i++){
             q.n[i]=s.step(at+i);

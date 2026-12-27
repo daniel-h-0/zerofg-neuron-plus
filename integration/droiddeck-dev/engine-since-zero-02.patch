@@ -326,6 +326,43 @@ index f3182e0..008112e 100644
  exe="$tmp/report"
  a="$tmp/a"; b="$tmp/b"; r="$tmp/res"
  expect_failure() {
+diff --git a/bench/resident/adaptive/check_remaining.cpp b/bench/resident/adaptive/check_remaining.cpp
+index 3d3e844..f5db561 100644
+--- a/bench/resident/adaptive/check_remaining.cpp
++++ b/bench/resident/adaptive/check_remaining.cpp
+@@ -123,6 +123,8 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
+     Remaining saved;
+     saved.take(w,a.data(),b.data());
+     assert(w.count==1 && saved.count==count-1 && saved.job.dest==next.data());
++    assert(w.job.schedule.partial && saved.job.schedule.partial);
++    assert(!base.schedule.partial);
+     if(H==1080 && (w.needs_plans() || (w.fitted() && !j.cut))){
+         Bands bands{w,scratch.data(),j,true};
+         assert(!bands.execute(run));
+@@ -141,6 +143,7 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
+     std::fill(scratch.begin(),scratch.end(),0xe4);
+     levels.reset();
+     Work tail=saved.restore(*plans);
++    assert(tail.job.schedule.partial);
+     assert(tail.overlay==w.overlay);
+     if(H==1080 && (tail.needs_plans() || (tail.fitted() && !tail.job.cut))){
+         Bands bands{tail,scratch.data(),tail.job,true};
+@@ -153,6 +156,15 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
+ }
+ 
+ int main(){
++    // Both the first and remaining slot can be a midpoint. Neither is a
++    // standalone request. Exercise both local and guided motion.
++    for(int pattern:{0,3}){
++        compare(70,2,0x00020104u,pattern);
++        compare(70,2,0x00030204u,pattern);
++        compare(70,3,0x05030206u,pattern);
++        compare(70,2,0,pattern);
++        compare(70,3,0,pattern);
++    }
+     // Exercise the wider camera search and its anchored HUD mask after
+     // releasing the early slot and changing the exposed schedule.
+     for(int k:{6,7,8}){
 diff --git a/bench/resident/adaptive/check_view.cpp b/bench/resident/adaptive/check_view.cpp
 index 9335d17..e3b6972 100644
 --- a/bench/resident/adaptive/check_view.cpp
@@ -532,7 +569,7 @@ index 4741f5b..5c6d63f 100644
      }
      // Sides are left, right, above, below. Never borrow from a confirmed
 diff --git a/bench/resident/adaptive/pipeline.h b/bench/resident/adaptive/pipeline.h
-index d471994..e5fc9ba 100644
+index d471994..388031a 100644
 --- a/bench/resident/adaptive/pipeline.h
 +++ b/bench/resident/adaptive/pipeline.h
 @@ -60,6 +60,7 @@ struct Work {
@@ -574,7 +611,7 @@ index d471994..e5fc9ba 100644
              if(overlay)overlay->paint(job,count,k,job.mode>=63);
              return;
          }
-@@ -330,7 +337,7 @@ struct Work {
+@@ -330,18 +337,19 @@ struct Work {
              if(staggered(job.mode)){
                  unsigned changed=0;
                  if(job.mode>=52 && camera.valid && camera.guide)
@@ -583,7 +620,13 @@ index d471994..e5fc9ba 100644
                  int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
                      int(camera.model.p[0]):0;
                  bool local=job.mode>=66 && !camera.valid && !line.valid;
-@@ -342,6 +349,7 @@ struct Work {
+                 if(count==1){
+                     // Refine the single half-step only. Keep all multiframe and
+                     // other inline phases on the established reconstruction.
+-                    bool refine=job.mode>=70 && !line.valid && !camera.translation &&
+-                                phase(job,1,0)==2;
++                    bool refine=job.mode>=70 && !job.schedule.partial &&
++                                !line.valid && !camera.translation && phase(job,1,0)==2;
                      stagger<1>(job,*plans,k,complete,changed,pan,local,refine);
                  }else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan,local);
                  else stagger<3>(job,*plans,k,complete,changed,pan,local);
@@ -1375,10 +1418,10 @@ index 5d1cf22..4615518 100644
          for(int dy=-ey;dy<=ey;dy++){
            const int end=Wide && diff(dy,0)>6?8:sx;
 diff --git a/bench/resident/adaptive/remaining.h b/bench/resident/adaptive/remaining.h
-index a658ac7..528a073 100644
+index a658ac7..7c090bc 100644
 --- a/bench/resident/adaptive/remaining.h
 +++ b/bench/resident/adaptive/remaining.h
-@@ -14,7 +14,7 @@ struct Remaining {
+@@ -14,11 +14,12 @@ struct Remaining {
      View camera{};
      Acceleration acceleration{};
      Scroll scroll{};
@@ -1387,7 +1430,12 @@ index a658ac7..528a073 100644
      int count=0;
  
      static Schedule range(const Schedule& s,int total,int at,int size){
-@@ -40,6 +40,7 @@ struct Remaining {
+         Schedule q{};
++        q.partial=size<total;
+         q.d=s.span(total);
+         for(int i=0;i<size;i++){
+             q.n[i]=s.step(at+i);
+@@ -40,6 +41,7 @@ struct Remaining {
          // Like the motion field, the completed map stays in the session.
          // Reattach it from the stored plans when the later slots run.
          overlay=full.overlay!=nullptr;
@@ -1395,7 +1443,7 @@ index a658ac7..528a073 100644
          count=full.count-1;
          job.a=a;job.b=b;job.history=nullptr;
          job.dest=full.job.output(1);
-@@ -62,6 +63,7 @@ struct Remaining {
+@@ -62,6 +64,7 @@ struct Remaining {
          w.scroll=scroll;
          w.projected=projected;
          if(overlay)w.overlay=&plans.overlay;
@@ -1403,6 +1451,20 @@ index a658ac7..528a073 100644
          return w;
      }
  };
+diff --git a/bench/resident/adaptive/schedule.h b/bench/resident/adaptive/schedule.h
+index 5f3be2c..2722f3c 100644
+--- a/bench/resident/adaptive/schedule.h
++++ b/bench/resident/adaptive/schedule.h
+@@ -78,6 +78,9 @@ struct Schedule {
+         return a;
+     }
+     int d=0,n[outputs]{},part[outputs]{};
++    // An internal slice of a larger batch keeps the original drawing policy.
++    // The wire word still describes only the requested phase times.
++    bool partial=false;
+     bool set(uint32_t word,int count){
+         if(!valid(word,count))return false;
+         *this={};
 diff --git a/bench/resident/adaptive/test.cpp b/bench/resident/adaptive/test.cpp
 index 720dd4d..b41d668 100644
 --- a/bench/resident/adaptive/test.cpp
