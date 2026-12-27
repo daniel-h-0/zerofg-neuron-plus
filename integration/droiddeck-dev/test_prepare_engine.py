@@ -31,7 +31,7 @@ class EngineTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "effective worker mismatch: .*check_evidence"):
                         prepare_engine.verify_effective(root, manifest, variant, foreground=True)
 
-    def test_foreground_trial_requires_all_eight_pins(self):
+    def test_foreground_trial_requires_all_pins(self):
         manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())
         manifest["foreground_trial"].pop("bench/resident/adaptive/check_lattice.cpp")
         with self.assertRaisesRegex(ValueError, "incomplete foreground trial"):

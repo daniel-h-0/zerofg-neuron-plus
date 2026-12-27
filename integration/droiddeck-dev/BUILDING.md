@@ -46,11 +46,22 @@ python3 -B "$dev/prepare_motion.py" --foreground-trial ../fg-motion "$SR"
 
 The standalone recipe reads committed sources at HEAD. The other two use
 the same pinned Android base as the standard builds. Each checks the
-original effective sources before applying the patch and checks all eight
+original effective sources before applying the patch and checks all ten
 affected files against the corresponding trial hashes afterwards. Run
 `check.sh` inside the selected engine tree (`zerofg/` in the shared motion
 bench). The staging step adds `adaptive/check_evidence` to both heights.
 Set `SR` to the ZeroSR checkout only for the shared motion command.
+
+The trial packs four masked quarter strips into one HVX operation where
+their inputs allow it. It skips visibility work only outside the expanded
+foreground and overlay regions. Check the packed samples against the
+one-strip reference on both Hexagon targets with the SDK configured below.
+
+```sh
+bash "$dev/check_foreground.sh" ../fg-android
+bash "$dev/check_foreground.sh" ../fg-standalone --standalone
+bash "$dev/check_foreground.sh" ../fg-motion/zerofg
+```
 
 [build_candidate.sh](build_candidate.sh) and [build_lab.sh](build_lab.sh) work offline with local inputs and populated caches. They do not install or publish anything. Use new output directories with existing parents.
 
