@@ -56,11 +56,17 @@ def settings(text):
         else:
             values[name] = integer(value, 100000)
     for key, choices in (("npu_knots", ("0", "1")), ("same_source", ("0", "1")), ("async_source", ("0", "1")),
+                         ("post_motion", ("0", "1")), ("pipeline_cache", ("0", "1")),
                          ("queue_feedback", ("0", "1")), ("neuron_fit", ("off", "auto", "pad", "scale"))):
         setting = re.findall(r"^" + key + r"=(.*)$", text, re.M)
         if setting:
             require(len(setting) == 1 and setting[0] in choices, "invalid " + key)
             values[key] = setting[0]
+    if values.get("post_motion") == "1":
+        require(values["enable"] == "1" and values["temporal"] == "1" and
+                values["pattern"] == "rgss4" and values["phase_lag"] == 0 and
+                (values["grid"] == "any" or values.get("npu_knots") == "1"),
+                "motion detail requires continuous RGSS4 with automatic phase")
     if values.get("npu_knots") == "1":
         require(values["grid"] == "npu" and values["fg"] in ("off", "neuron") and
                 values.get("same_source") != "1" and

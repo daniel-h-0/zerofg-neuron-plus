@@ -93,6 +93,12 @@ internal fun ZeroImagePage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) -> 
             else -> "Grid 2 × 2"
         } }
         ZeroNote("The Vulkan layer shifts sampling by a fraction of a pixel each frame. Disable jitter if menus move or text softens.")
+        if (s.canPostMotion) {
+            edit.toggle("Motion detail (trial)", POST_MOTION)
+            ZeroNote("Uses four jittered frames to recover thin moving detail and keep text steady. Adds GPU work and may soften games that already filter the image.")
+        } else if (s[POST_MOTION] == "1") {
+            ZeroNote("Motion detail is paused. It needs ZeroSR, RGSS 4, Output preview and the default jitter direction and delay.")
+        }
         if (s.requestsJitter) {
             if (s[PATTERN] == "rgss4") edit.toggle("Pause jitter if the game already uses TAA", DETECT_TAA)
         }
@@ -174,6 +180,10 @@ internal fun ZeroFramesPage(ui: ZeroUi, s: ZeroSettings, save: (ZeroSettings) ->
         }
     }
     ZeroSection("Frame pacing") {
+        if (s.canCache) {
+            edit.toggle("Reuse compiled GPU pipelines", PIPELINE_CACHE)
+            ZeroNote("Saves a driver cache in app storage when the renderer closes. It can shorten the first pause on a later launch with the same driver.")
+        }
         edit.field("Vulkan layer", LAYER) { when (it) {
             "auto" -> "As needed"
             "always" -> "Preload"

@@ -77,6 +77,36 @@ private fun settingsTest() {
         check(ZeroPreset.NPU_UPSCALE.settings(s)[ZeroKey.NPU_KNOTS] == "0")
     }
     check(ZeroSettings.decode(npu.profile() - "npu_knots") == npu.with(ZeroKey.NPU_KNOTS, "0"))
+    for (preset in temporalPresets) {
+        val baseMotion = preset.settings()
+        val motion = baseMotion.with(ZeroKey.POST_MOTION, "1")
+        check(motion.usePostMotion && !baseMotion.usePostMotion && !motion.same(baseMotion))
+        check(motion.encode().compositor.fields() == baseMotion.encode().compositor.fields() + ("post_motion" to "1"))
+        check(motion.encode().layer == baseMotion.encode().layer)
+        check(ZeroSettings.decode(motion.profile() - "post_motion") == baseMotion)
+        val overrides = listOf(ZeroKey.PATTERN to "off", ZeroKey.PATTERN to "grid2x2", ZeroKey.SR to "lite",
+            ZeroKey.LAG to "1", ZeroKey.SIGN to "-1", ZeroKey.FLIP to "0", ZeroKey.LAYER to "never",
+            ZeroKey.VIEW to "2", ZeroKey.VIEW to "3")
+        for ((key, value) in overrides) {
+            val paused = motion.with(key, value)
+            val other = baseMotion.with(key, value)
+            check(!paused.usePostMotion && paused.same(other) && paused.encode() == other.encode())
+            check(ZeroSettings.decode(paused.profile()).with(key, motion[key]) == motion)
+        }
+        val both = motion.with(ZeroKey.PIPELINE_CACHE, "1")
+        check(both.usePipelineCache && !motion.same(both) && preset.settings(both) == baseMotion)
+        check(both.encode().compositor.fields() == motion.encode().compositor.fields() + ("pipeline_cache" to "1"))
+        check(ZeroSettings.decode(both.profile()) == both)
+    }
+    for (schedule in ZeroKey.SCHEDULE.values) {
+        val trial = ZeroPreset.TEMPORAL_NPU.settings().with(ZeroKey.FG, "neuron")
+            .with(ZeroKey.SCHEDULE, schedule).with(ZeroKey.PAIRED_KNOTS, "1").with(ZeroKey.POST_MOTION, "1")
+        check(trial.usePostMotion == (schedule in listOf("normal", "early")))
+        check(trial.usePostMotion == ("post_motion" in trial.encode().compositor.fields()))
+    }
+    val idle = ZeroSettings.disabled.with(ZeroKey.PIPELINE_CACHE, "1")
+    check(idle.same(ZeroSettings.disabled) && !idle.usePipelineCache)
+    check(idle.with(ZeroKey.FG, "gpu").usePipelineCache)
     var cases = 0
     val deferred = mutableSetOf<String>()
     for (profile in ZeroPreset.entries) {
@@ -97,6 +127,8 @@ private fun settingsTest() {
                 val comp = c.fields()
                 val layer = l.fields()
                 val continuous = s.sr == "any" || s.useNpuKnots
+                check(comp["post_motion"] == if (s.usePostMotion) "1" else null)
+                check(comp["pipeline_cache"] == if (s.usePipelineCache) "1" else null)
                 val center = s.fg == "off" && continuous && layer["pattern"] == "rgss4"
                 check(layer["center_on_resize"] == if (center) "1" else null)
                 check(comp["fg"] == s.fg)
@@ -597,7 +629,8 @@ private fun layerLogSettingsTest() {
     var cases = 0
     for (preset in originalPresets) for (edit in ZeroKey.entries) {
         // Freeze the original 1624 cases. New pacing selections are tested separately.
-        if (edit in setOf(key, ZeroKey.LITE_PACING, ZeroKey.NEURON_FIT, ZeroKey.NPU_KNOTS, ZeroKey.PAIRED_KNOTS)) continue
+        if (edit in setOf(key, ZeroKey.LITE_PACING, ZeroKey.NEURON_FIT, ZeroKey.NPU_KNOTS, ZeroKey.PAIRED_KNOTS,
+            ZeroKey.POST_MOTION, ZeroKey.PIPELINE_CACHE)) continue
         for (value in edit.values) {
             if ((edit == ZeroKey.SR && value == "any") || (edit == ZeroKey.SHARP && value == "0.10")) continue
             val was = preset.settings().earlier()
@@ -614,7 +647,8 @@ private fun layerLogSettingsTest() {
             // Saved and reported only when on.
             check(key.id !in off.profile() && key.id !in off.listed() && off.entries()[key.id] == "0")
             check(on.profile() == off.profile() + (key.id to "1") && on.listed() == on.entries() -
-                ZeroKey.LITE_PACING.id - ZeroKey.NEURON_FIT.id - ZeroKey.NPU_KNOTS.id - ZeroKey.PAIRED_KNOTS.id)
+                ZeroKey.LITE_PACING.id - ZeroKey.NEURON_FIT.id - ZeroKey.NPU_KNOTS.id - ZeroKey.PAIRED_KNOTS.id -
+                ZeroKey.POST_MOTION.id - ZeroKey.PIPELINE_CACHE.id)
             check(ZeroSettings.decode(off.profile()) == off && ZeroSettings.decode(off.listed()) == off)
             check(ZeroSettings.decode(on.profile()) == on && on != off)
             // The switch is no part of what the settings are called or compared as.
@@ -643,7 +677,8 @@ private fun layerLogSettingsTest() {
         "require_depth_state" to "1",
     )
     check(base.entries() == stock + (key.id to "0") + (ZeroKey.LITE_PACING.id to "0") +
-        (ZeroKey.NEURON_FIT.id to "off") + (ZeroKey.NPU_KNOTS.id to "0") + (ZeroKey.PAIRED_KNOTS.id to "0"))
+        (ZeroKey.NEURON_FIT.id to "off") + (ZeroKey.NPU_KNOTS.id to "0") + (ZeroKey.PAIRED_KNOTS.id to "0") +
+        (ZeroKey.POST_MOTION.id to "0") + (ZeroKey.PIPELINE_CACHE.id to "0"))
     check(base.listed().toString() == stock.toString())
     val saved = stock - "npu_schedule" + ("early_fold" to "0")
     check(base.profile().toString() == saved.toString())

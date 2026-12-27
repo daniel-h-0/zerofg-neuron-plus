@@ -44,6 +44,8 @@ internal enum class ZeroKey(
     // A saved SR-only choice must not change what an existing Neuron+ preset runs.
     NPU_KNOTS("npu_knots", "0"),
     PAIRED_KNOTS("paired_knots", "0"),
+    POST_MOTION("post_motion", "0"),
+    PIPELINE_CACHE("pipeline_cache", "0"),
     // Diagnostic. Neither native reader knows this name. See ZeroSettings.layerLog.
     LAYER_LOG("layer_log", "0");
 
@@ -86,6 +88,8 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     fun same(other: ZeroSettings): Boolean = chosen() == other.chosen()
 
     private fun chosen(): ZeroSettings = with(ZeroKey.LAYER_LOG, "0")
+        .with(ZeroKey.POST_MOTION, if (usePostMotion) "1" else "0")
+        .with(ZeroKey.PIPELINE_CACHE, if (usePipelineCache) "1" else "0")
         .with(ZeroKey.NPU_KNOTS, if (useNpuKnots && !paired) "1" else "0")
         .with(ZeroKey.PAIRED_KNOTS, if (useNpuKnots && paired) "1" else "0").let {
             if (sr == "off") it.with(ZeroKey.SHARP, ZeroKey.SHARP.initial).with(ZeroKey.DETAIL, ZeroKey.DETAIL.initial) else it
@@ -118,6 +122,12 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     val detectTaa get() = effectivePattern == "rgss4" && get(ZeroKey.DETECT_TAA) == "1"
     val forcedGeneration get() = fg == "neuron" || fg == "gpu"
     val paired get() = sr == "npu" && fg == "neuron"
+    val canPostMotion get() = (sr == "any" || useNpuKnots) && effectivePattern == "rgss4" &&
+        get(ZeroKey.VIEW) == "1" && get(ZeroKey.LAG) == "0" &&
+        get(ZeroKey.SIGN) == "1" && get(ZeroKey.FLIP) == "auto"
+    val usePostMotion get() = canPostMotion && get(ZeroKey.POST_MOTION) == "1"
+    val canCache get() = sr != "off" || forcedGeneration
+    val usePipelineCache get() = canCache && get(ZeroKey.PIPELINE_CACHE) == "1"
 
     /**
      * The layer can wait for the previous receipt and apply the cap on entry to the next
@@ -152,6 +162,8 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             appendLine("enable=" + if (sr == "off") "0" else "1")
             appendLine("grid=$grid")
             if (useNpuKnots) appendLine("npu_knots=1")
+            if (usePostMotion) appendLine("post_motion=1")
+            if (usePipelineCache) appendLine("pipeline_cache=1")
             appendLine("temporal=" + if (temporal) "1" else "0")
             appendLine("temporal_detail=" + if (temporal) get(ZeroKey.DETAIL) else "0")
             appendLine("auto_skip_taa=" + if (detectTaa) "1" else "0")
@@ -188,7 +200,7 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
 
     companion object {
         private val optionalKeys = setOf(ZeroKey.LAYER_LOG.id, ZeroKey.LITE_PACING.id, ZeroKey.NEURON_FIT.id,
-            ZeroKey.NPU_KNOTS.id, ZeroKey.PAIRED_KNOTS.id)
+            ZeroKey.NPU_KNOTS.id, ZeroKey.PAIRED_KNOTS.id, ZeroKey.POST_MOTION.id, ZeroKey.PIPELINE_CACHE.id)
         val defaults = ZeroSettings(ZeroKey.entries.associateWith { it.initial })
         val disabled = defaults.with(ZeroKey.FG, "off")
         private val compositorKeys = listOf(ZeroKey.FG, ZeroKey.MODE, ZeroKey.WORKERS, ZeroKey.POWER, ZeroKey.VIEW, ZeroKey.SHARP,
