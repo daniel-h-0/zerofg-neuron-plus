@@ -46,14 +46,11 @@ option selected their size and ReallyZero missed every edit.
 DroidDeck's current and legacy adapters both select ReallyZero. The
 retained native API also accepts `Mode::kZero` (`kRC7`). On the Thor's
 Adreno 740, the proprietary Vulkan compiler crashed while creating RC7's
-label propagation pipeline (`kJump`). For vendor ID `0x5143`, device ID
-`0x43050a01` and driver version `0x802a4035` together, RC7 now checks
-the Vulkan driver ID. `Interpolator::Create` returns null with
-`Status::kUnsupported` for the Qualcomm proprietary driver or if the ID
-cannot be read. The check runs before pipeline creation. Turnip on the
-same device can run RC7. Other driver versions retain the original
-behavior and require their own qualification. There is no automatic
-switch of engine or driver.
+original label propagation pipeline (`kJump`). Always use the matched
+`rc7_seed` and `rc7_jump` pair from this export. Reusing the winning label
+computed during seeding avoids the second cost search and restores
+[RC7 on the affected driver](QUALITY.md#rc7-on-the-thor). No automatic
+switch of engine or driver is involved.
 
 The [camera and scene-cut checks](QUALITY.md) cover a fresh pair, ambiguous
 motion and common letterboxing. The exporter verifies both the shader sources
@@ -325,16 +322,23 @@ versus transfer output. Run `tests/native/droiddeck_routes.sh` from the
 ZeroSR root on clean trees at `cc7a51d` and `8283f43` for the ring
 layout and Auto-to-Compat tests.
 
+RC7 also runs three phases and the next pair in one buffer for packed
+storage output, RGBA8 blits and cropped input. Discarding the old contents
+still requires the base image to wait for its last sampled read and the
+blit source to wait for the previous transfer read. Reused input banks
+and crops wait for earlier compute work before their layout changes.
+On software Vulkan, 34 phases per output route previously produced
+16 such hazards on packed storage and 32 on RGBA8. Both reached zero
+with the same RGB hashes across all 68 outputs.
+
 The test compares ordinary and forced 2D cleanup byte for byte and checks
 rejections before unsupported work reaches a queue. RC7 must decline a
-device limit too small for a single render class. The fixture also
-simulates the affected Qualcomm ID and checks that only RC7 declines
-it, including when the ID query is unavailable. Turnip and changes to
-each of vendor, device or version are positive controls for both engines.
-The simulated identities are removed before rendering. On Linux lavapipe
-(2026-12-20) all 12 cases passed synchronization validation. The six
-original no-HUD, equal-size streams matched the previous exporter byte for
-byte. This comparison measures no device timing.
+device limit too small for a single render class. Both engines must
+accept the affected Qualcomm ID, a missing driver ID, Turnip and changes
+to each of vendor, device or version. The simulated identities apply only
+at creation. All 24 engine cases and eight Grid15 cases passed software
+Vulkan checks with the same output bytes as before the shader repair.
+These comparisons measure no device timing.
 
 ### Check the engine shaders
 
@@ -348,11 +352,19 @@ cmake -S "$FG" -B shader-check -DZEROFG_PREBUILT_SHADERS=OFF \
 cmake --build shader-check --target zerofg_check_prebuilt_shaders zerofg
 ```
 
-RC7 always uses the 47 pinned legacy headers, including in source builds.
-The exporter and `--engines` check their hashes. Recompiling the old RC7
-recipes with these tools changes IDs in `cons`, `gain` and `srefit`, and
-constant ordering in `gain`. All 68 shipped modules passed `spirv-val` for
-Vulkan 1.3.
+RC7 always uses 47 pinned headers, including in source builds. These
+include the two corrected shaders and 45 unchanged originals. Recompiling
+all the old RC7 recipes with these tools changes IDs in `cons`, `gain` and
+`srefit`, and constant ordering in `gain`.
+
+Run this from the probe folder with the same tools to validate all 68
+modules for Vulkan 1.3 and reproduce both changed pairs byte for byte.
+It also checks that each specialized RC7 jump shader stays free of loops
+and phi instructions. Repeat the hardware check for changes to the pair.
+
+```sh
+python3 check_gpu_shaders.py "$FG"
+```
 
 ## Source notices
 

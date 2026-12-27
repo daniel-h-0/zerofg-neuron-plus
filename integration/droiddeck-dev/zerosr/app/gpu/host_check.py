@@ -41,7 +41,7 @@ def check(binary, args, expected, *, validation=False):
 
 
 def rc7_driver_fixture(code, adapt):
-    """Simulate the observed driver and its neighbors at API creation only."""
+    """Keep the affected driver and its neighbors eligible for the revised shader."""
     code=adapt(code,'uint32_t indirect = 0;', '''uint32_t indirect = 0;
 enum class Driver { Native, Fault, Vendor, Device, Version, Turnip, Unset, Missing };
 Driver simulated = Driver::Native;
@@ -70,33 +70,29 @@ VKAPI_ATTR void VKAPI_CALL Properties2(VkPhysicalDevice gpu, VkPhysicalDevicePro
     return adapt(code,'  auto fg = source ? nullptr : zerofg::Interpolator::Create(info);', '''  for (auto variant : {Driver::Fault, Driver::Vendor, Driver::Device, Driver::Version,
                        Driver::Turnip, Driver::Unset, Driver::Missing}) {
     simulated = variant;
-    const bool block = variant == Driver::Fault || variant == Driver::Missing || variant == Driver::Unset;
     for (auto mode : {zerofg::Mode::kZero, zerofg::Mode::kReallyZero}) {
       auto options = info;
       options.mode = mode;
       auto status = zerofg::Status::kInvalidArgument;
       auto check = zerofg::Interpolator::Create(options, &status);
-      if (block && mode == zerofg::Mode::kZero) {
-        REQUIRE(!check && status == zerofg::Status::kUnsupported);
-      } else {
-        REQUIRE(check && status == zerofg::Status::kSuccess);
-      }
+      REQUIRE(check && status == zerofg::Status::kSuccess);
     }
   }
   simulated = Driver::Native;
   auto fg = source ? nullptr : zerofg::Interpolator::Create(info);''')
 
 
-def batch_fixture(code, adapt):
+def batch_fixture(code, adapt, *, layered=False):
     """Use the pinned fixture's device, pattern and teardown, with no barriers
     or readback inside the four-image batch. Every phase has its own output.
     """
-    code=adapt(code,'bool source = false,','bool drop = false, crop = false, blit = false, source = false,')
+    code=adapt(code,'bool source = false,','bool drop = false, crop = false, packed = false, blit = false, source = false,')
     code=adapt(code,'if (!source &&', '''if (!std::strcmp(argv[i], "--drop")) drop = true;
     else if (!std::strcmp(argv[i], "--crop")) crop = true;
+    else if (!std::strcmp(argv[i], "--packed")) packed = true;
     else if (!std::strcmp(argv[i], "--blit")) blit = true;
     else if (!source &&''')
-    code=adapt(code,'const auto format = hud ?', 'const auto format = crop ?')
+    code=adapt(code,'const auto format = hud ?', 'const auto format = (crop || packed) ?')
     code=adapt(code,'const int count = split ? 7 : (hud ? 5 : 3);', 'const int count = 6;')
     code=adapt(code,'output = k == 2 || k >= 5;', 'output = k >= 2;')
     code=adapt(code,'if (k == 6) im.usage', '''if (crop && !output) {
@@ -104,7 +100,7 @@ def batch_fixture(code, adapt):
       im.active_rect = {0, 0, w, h};
     }
     if (blit && output) im.usage''')
-    code=adapt(code,'VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn', '''// Only the flow fields and pyramid banks have this discard destination.
+    code=adapt(code,'VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn', '''// Track discarded pyramid and flow images in the ReallyZero batch.
 uint32_t discards;
 VKAPI_ATTR void VKAPI_CALL Barrier(VkCommandBuffer cmd, const VkDependencyInfo* deps) {
   for (uint32_t i = 0; i < deps->imageMemoryBarrierCount; ++i) {
@@ -118,13 +114,10 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn''')
     code=adapt(code,'  if (!std::strcmp(name, "vkCmdFillBuffer"))', '''  if (!std::strcmp(name, "vkCmdPipelineBarrier2")) return PFN_vkVoidFunction(Barrier);
   if (!std::strcmp(name, "vkCmdFillBuffer"))''')
     first=code.index('  zerofg::Interpolator::HudPlanes overlay')
-    end=code.index('  REQUIRE(indirect ==', first)
-    return code[:first]+'''  uint32_t cold = 0;
-  for (int k = 0; k < 4; ++k) {
-    fills = discards = 0;
-    auto a = images[k == 3], b = images[k != 3];
-    if (k == 3) b.sequence = 3;  // B of the first pair is A of the next
-    if (drop && (k == 0 || k == 3)) {
+    end=code.index('  REQUIRE(indirect ', first)
+    # Only ReallyZero implements discard recovery. RC7 must still order the
+    # base image and fallback blit between consecutive phases in one buffer.
+    abandoned = '' if layered else '''    if (drop && (k == 0 || k == 3)) {
       // Record into an independent buffer and abandon it. At k=3 the
       // earlier command buffer already references three of the five
       // descriptor slots. Failing to rewind would clobber a live set.
@@ -142,11 +135,18 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL DeviceFn''')
       indirect = old_indirect;
       fills = discards = 0;
     }
-    const float phase = k == 3 ? 0.5f : 0.25f * (1 + k);
+'''
+    retained = '' if layered else '''    else if (k == 3) REQUIRE(discards * 2 == cold);  // one pyramid and the old B flow
+'''
+    return code[:first]+'''  uint32_t cold = 0;
+  for (int k = 0; k < 4; ++k) {
+    fills = discards = 0;
+    auto a = images[k == 3], b = images[k != 3];
+    if (k == 3) b.sequence = 3;  // B of the first pair is A of the next
+''' + abandoned + '''    const float phase = k == 3 ? 0.5f : 0.25f * (1 + k);
     REQUIRE(fg->Interpolate(cmd, k, a, b, phase, images[k + 2]) == zerofg::Status::kSuccess);
     if (k == 0) { cold = discards; REQUIRE(cold > 2); }
-    else if (k == 3) REQUIRE(discards * 2 == cold);  // retain one pyramid and the old B flow
-    else REQUIRE(discards == 0);
+''' + retained + '''    else if (k < 3) REQUIRE(discards == 0);
   }
   barrier();
   for (int k = 0; k < 4; ++k) {
@@ -181,11 +181,11 @@ def check_engines(folder, repo):
 
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         src=Path(tmp)/'check.cc'
-        for mode in ('ReallyZero','RC7','Batch'):
-            engine='ReallyZero' if mode=='Batch' else mode
+        for mode in ('ReallyZero','RC7','Batch','RC7Batch'):
+            engine={'Batch':'ReallyZero','RC7Batch':'RC7'}.get(mode,mode)
             code=adapt(fixture.decode(),'info.vulkan =',f'info.mode = zerofg::Mode::k{engine}; info.vulkan =')
-            if mode=='RC7':
-                code=rc7_driver_fixture(code,adapt)
+            if engine=='RC7':
+                if mode=='RC7': code=rc7_driver_fixture(code,adapt)
                 # The layered engine also dispatches render lists and clears
                 # its own history. One render list may span the whole frame.
                 code=adapt(code,'limit = Limit::Format;', '''grid = true;
@@ -196,7 +196,7 @@ def check_engines(folder, repo):
                 code=adapt(code,'indirect == (grid ? 0u : (hud ? 9u : 4u))','indirect > (hud ? 9u : 4u)')
                 code=adapt(code,'picture_fills == (hud ? 3u : 1u)','picture_fills == (hud ? 8u : 6u)')
                 code=adapt(code,'REQUIRE(fills == 1);','REQUIRE(fills == 6);')
-            if mode=='Batch': code=batch_fixture(code,adapt)
+            if mode.endswith('Batch'): code=batch_fixture(code,adapt,layered=engine=='RC7')
             src.write_text(code)
             binary=Path(tmp)/mode
             subprocess.run([paths['CMAKE_CXX_COMPILER'],'-std=c++17','-O2','-I',fg/'include',
@@ -207,6 +207,8 @@ def check_engines(folder, repo):
                 cases.extend([('DenseFlowSource',['--source']),('Split',['--split'])])
             if mode=='Batch':
                 cases=[(mode,[]), ('BatchBlit',['--blit']), ('BatchCrop',['--crop'])]
+            if mode=='RC7Batch':
+                cases=[('RC7BatchBlit',['--blit']), ('RC7BatchPacked',['--packed']), ('RC7BatchCrop',['--crop'])]
             for name,flags in cases:
                 for backend in ('Auto','Compat'):
                     output=folder/f'{name}-{backend}.bin'

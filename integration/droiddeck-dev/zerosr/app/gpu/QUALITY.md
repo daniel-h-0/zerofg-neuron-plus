@@ -133,6 +133,45 @@ on software Vulkan and started from empty history for each pair.
   inputs. One improved and the others stayed exact. Simpler border rules
   damaged those ramps. The final guard also missed many darker edits.
 
+## RC7 on the Thor
+
+DroidDeck uses ReallyZero. The retained RC7 API also runs on the Thor.
+On 2026-12-27 Qualcomm's compiler crashed during `vkCreateComputePipelines`
+for RC7's first `kJump` shader on Adreno 740 (vendor `0x5143`, device
+`0x43050a01`, driver `0x802a4035`). The interim guard returned
+`kUnsupported` before compilation in Auto and Compat. Turnip 1.9.0 kept
+all eight RC7 hashes and both drivers kept all 272 ReallyZero outputs.
+The corrected shader pair below replaces the guard. Never replay the
+original pair on the affected driver.
+
+### The corrected pair
+
+`kSeed` already finds the first plane attaining the minimum cost. It saves
+that index in `P_RAW` during the full seed pass. All six possible indices
+fit exactly in a float. The index stays valid through three jump passes
+and a barrier before `kRaw` writes the matte over it. This adds
+no buffer or dispatch. Each jump visits the original eight neighbours
+in order, uses a strict comparison for ties and masks out-of-bounds
+candidates. The last pass uses the saved winner for the existing
+correction rule. This removes a second cost search. Unrolling the jumps
+alone still crashed the compiler. The precise compiler fault is unknown.
+
+A software Vulkan replay forced all label solves on 18 pairs per backend
+at 1280 × 720. The corrected pair matched all 2,073,600 label words and
+all 68 RGB hashes from the earlier algorithm. As a sensitivity check,
+disabling just the last correction changed 22,375 labels and 24 outputs
+on Auto, and 16,012 labels and 19 outputs on Compat.
+
+A clean arm64 build then ran on both Thor drivers with Auto and Compat.
+For each combination the shell replay exercised 34 generated phases
+at ×2, ×3 and ×4 on each of the three output requests. All 408 outputs
+passed schedule, alpha and transfer checks. RC7 uses a blit for either
+RGBA8 request and writes packed output directly. The eight original
+Turnip ×2 controls retained their hashes and error counts. The original
+Qualcomm shader could not produce a comparison. All 816 ReallyZero
+outputs matched the earlier camera revision, including the retries
+after discarding work. These are offscreen checks of the linked engine.
+
 ## Handheld check
 
 On the AYN Thor, the Qualcomm driver and Turnip each ran three rounds of
