@@ -24,7 +24,8 @@ struct Child {
 #else
         int fds[2];
         const std::string path=dir+"/"+bin;
-        const std::string ld="LD_LIBRARY_PATH="+dir+":/vendor/lib64:/system/lib64";
+        // Match zero_spawn's process-local framework and FastRPC order.
+        const std::string ld="LD_LIBRARY_PATH="+dir+":/system/lib64:/vendor/lib64";
         const std::string dsp="ADSP_LIBRARY_PATH="+dir+(sr?"":"/"+std::to_string(height))+
             ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp";
         // Do all allocation and environment work before fork. setenv in a

@@ -124,7 +124,7 @@ static void spawn_owner(const std::string &dir, int height, int client_fd) {
     }
     std::string owner_path = dir + "/owner" + std::to_string(height);
     std::string adsp_path = dir + "/" + std::to_string(height) + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp";
-    std::string ld_path = dir + ":/vendor/lib64:/system/lib64";
+    std::string ld_path = dir + ":/system/lib64:/vendor/lib64";
     char fd_str[32];
     snprintf(fd_str, sizeof(fd_str), "%d", client_fd);
 

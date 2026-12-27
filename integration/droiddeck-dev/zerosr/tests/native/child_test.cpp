@@ -54,7 +54,14 @@ int worker(int argc, char **argv) {
     assert(bool(getenv("ZERO_TEST_INHERIT")) == !app);
     const char *ld = getenv("LD_LIBRARY_PATH");
     const char *dsp = getenv("ADSP_LIBRARY_PATH");
-    assert(ld && strstr(ld, ":/vendor/lib64:/system/lib64") && dsp);
+    char dir[4096];
+    assert(getcwd(dir, sizeof(dir)));
+    assert(ld && dsp);
+    const std::string paths(ld);
+    const auto colon = paths.find(':');
+    assert(colon != std::string::npos && paths.substr(colon) == ":/system/lib64:/vendor/lib64");
+    char first[4096];
+    assert(realpath(paths.substr(0, colon).c_str(), first) && !strcmp(first, dir));
     const char *suffix = app ? (sr ? ZERO_WORK "sr;" : small ? ZERO_WORK "720;" : ZERO_WORK "1080;")
                              : (sr ? ";/vendor/dsp/cdsp;" :
                                small ? "/720;/vendor/dsp/cdsp;" : "/1080;/vendor/dsp/cdsp;");
@@ -134,4 +141,6 @@ int main(int argc, char **argv) {
         assert(kill(pid, 0) == -1 && errno == ESRCH);
     }
     assert(waitpid(-1, nullptr, WNOHANG) == -1 && errno == ECHILD);
+    assert(!strcmp(getenv("LD_LIBRARY_PATH"), "original"));
+    assert(!strcmp(getenv("ADSP_LIBRARY_PATH"), "original"));
 }

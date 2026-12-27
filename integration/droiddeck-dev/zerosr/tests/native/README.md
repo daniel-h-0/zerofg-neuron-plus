@@ -356,6 +356,32 @@ The fixture forces that error and checks that the DSP program never
 started. It also verifies the isolated replay's inherited environment,
 the app's private environment, missing programs and process cleanup.
 
+### Worker dependencies on Android
+
+The app, probe and standalone launcher keep the worker directory first,
+then search `/system/lib64` before `/vendor/lib64`. Android's framework
+can depend on a different version of a library such as `libbase.so`
+from the copy shipped with a vendor driver. Some phones still need
+the vendor directory for `libcdsprpc.so`. This order applies only
+to the spawned process. The DSP skeleton path is unchanged.
+
+For a startup failure such as [issue 18](https://github.com/daniel-h-0/zerofg-neuron-plus/issues/18),
+first separate dynamic linking from a refused DSP start or an unsupported
+canvas. On a device with bionic `--list`, use a private shell directory
+containing the exact signed APK's extracted arm64 libraries and run
+`sh worker_links.sh DIRECTORY`. Verify the APK and extracted hashes first.
+The script asks the linker for the resolution graph of each executable
+and available QNN library separately under the three search orders.
+It makes no persistent changes. Retain the exit codes and compare
+`libbase.so`, `libandroidfw.so` and `libcdsprpc.so` locations. A missing
+control dependency is useful evidence. A failure on the system-first
+path sets a nonzero script status.
+
+The shell can see different linker namespaces from an app. A dependency
+list alone does not prove that all symbols resolve or that a worker can
+open a DSP session. Confirm actual startup separately under the app UID
+on the affected system. Do not change the device-wide search path.
+
 ## Residual unpacking
 
 ZeroSR15 returns nine bytes per cell. The compositor reads sixteen cells
