@@ -420,6 +420,18 @@ struct Scroll {
         }
         return 0;
     }
+    // A repeating fixed panel can also satisfy the independent sprite
+    // shift. Preserve the panel-aware scroll result when any tap or
+    // correspondence check on this tile could intersect the panel.
+    bool layer_hits_panel(int x,int first,int end)const{
+        int rx=diff(dx,0)+diff(layer.fx,0),ry=diff(dy,0)+diff(layer.fy,0);
+        for(int i=0;i<npanels;i++){
+            const auto& p=panels[i];
+            if(x-rx<p.right && x+32+rx>p.left && first-ry<p.bottom && end+ry>p.top)
+                return true;
+        }
+        return false;
+    }
     void draw(const Job& window,const Job* source,int count,int k)const{
         int first=32*(k/(nx/group)),end=low(H,first+32);
         int x0=32*group*(k%(nx/group));
@@ -557,7 +569,7 @@ struct Scroll {
 #endif
                 }
             }
-            if(layer.active && (layer.mask[first/32]>>(x/32)&1)){
+            if(layer.active && (layer.mask[first/32]>>(x/32)&1) && !layer_hits_panel(x,first,end)){
                 auto dst=j.output(0)+(first-j.first_row)*pitch+x*4;
                 if(layer.parallax)layer.paint_pan(j,dx,x,first,end,dst);
                 else layer.patch(source?*source:j,dx,dy,x,first,end,dst);
