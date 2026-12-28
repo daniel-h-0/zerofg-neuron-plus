@@ -1013,6 +1013,7 @@ static void present_images_test(void) {
         chain_image = i % 7;
         live_frame(4000, i == 13 ? -1 : 400);
         assert(s->pad1 & JITTER_IMAGES_PRESENT);
+        assert(s->version == JITTER_SHM_VERSION && jitter_ledger_format(s));
         if (!i) epoch = s->pad1 & JITTER_CHAIN_MASK;
         assert(epoch && (s->pad1 & JITTER_CHAIN_MASK) == epoch);
         assert(!!(s->pad1 & JITTER_PREVIOUS_ACK) == (i && i != 14));
@@ -1026,7 +1027,53 @@ static void present_images_test(void) {
     assert(!jitter_image_slot(s->pad1, s->head_frame_idx - 1));
     chain_image = 7;
     live_frame(4000, 400);
-    assert(!s->pad1);
+    assert(s->pad1 & JITTER_IMAGES_PRESENT);
+    assert(!jitter_image_slot(s->pad1, s->head_frame_idx));
+    assert(jitter_image_key(s, s->head_frame_idx) == 8);
+    assert(s->version == JITTER_SHM_EXTENDED && jitter_ledger_format(s));
+    epoch = s->pad1 & JITTER_CHAIN_MASK;
+    const uint32_t flags = jitter_phase_flags(s);
+    for (unsigned i = 0; i < 42; ++i) {
+        chain_image = i % 14;
+        live_frame(4000, 400);
+        assert((s->pad1 & JITTER_CHAIN_MASK) == epoch);
+        assert(s->pad1 & JITTER_PREVIOUS_ACK);
+        assert(jitter_phase_flags(s) == flags);
+        assert(s->version == JITTER_SHM_EXTENDED && jitter_ledger_format(s));
+        for (unsigned j = 0; j <= i && j < JITTER_SHM_RING; ++j) {
+            uint64_t frame = s->head_frame_idx - j;
+            unsigned image = (i - j) % 14;
+            assert(jitter_image_slot(s->pad1, frame) == (image < 7 ? image + 1 : 0));
+            assert(jitter_image_key(s, frame) == image + 1);
+            assert(s->slots[frame % JITTER_SHM_RING].applied_draws);
+        }
+    }
+    // A narrow head does not make the preceding wide slot safe for
+    // old readers. Return to v1 exactly when it has left the ring.
+    for (unsigned k = 1; k <= JITTER_SHM_RING; ++k) {
+        chain_image = k % 7;
+        live_frame(4000, 400);
+        assert(jitter_ledger_format(s));
+        assert(s->version == (k == JITTER_SHM_RING ? JITTER_SHM_VERSION : JITTER_SHM_EXTENDED));
+        assert((s->pad1 & JITTER_CHAIN_MASK) == epoch && (s->pad1 & JITTER_PREVIOUS_ACK));
+    }
+    chain_image = 13;
+    live_frame(4000, 400);
+    // Neither a replaced swapchain nor an unrepresentable image can
+    // carry a previous high tag into the next chain.
+    jt_DestroySwapchainKHR((VkDevice)&handle, chain_sc, NULL);
+    chain_image = 0;
+    live_frame(4000, 400);
+    assert(s->flags == flags && !(s->pad1 & JITTER_PREVIOUS_ACK));
+    assert(s->version == JITTER_SHM_VERSION && jitter_ledger_format(s));
+    for (unsigned j = 1; j < JITTER_SHM_RING; ++j)
+        assert(!jitter_image_key(s, s->head_frame_idx - j));
+    chain_image = 13;
+    live_frame(4000, 400);
+    assert(jitter_image_key(s, s->head_frame_idx) == 14);
+    chain_image = 14;
+    live_frame(4000, 400);
+    assert(!s->pad1 && s->flags == flags);
     chain_image = 1;
     live_frame(4000, 400);
     assert(s->pad1 && !(s->pad1 & JITTER_PREVIOUS_ACK));

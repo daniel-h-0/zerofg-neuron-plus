@@ -70,7 +70,11 @@ at frame boundaries every 500 ms for live overrides.
   `step_on=present`, `pace_fps=40`, `queue_us=25000` and no deferred receipt.
   The [Android profile](app/README.md#frame-pacing) has additional eligibility checks.
 - `image_tags=1` records the presented image index on an active single swapchain
-  with `step_on=present`. The native trial supports image indices 0 through 6.
+  with `step_on=present`. The native trial supports image indices 0 through 13.
+  Indices 7 through 13 use the high bits of the flags word. The 384-byte
+  ledger advertises version 2 while any such slot remains in its eight-entry
+  ring. Version 1 readers reject the entire snapshot, including a narrow
+  head after a wide slot. A larger index clears the tags and breaks the chain.
   A matching receipt for the previous publication is recorded even when the
   wait is deferred. Timeouts and chain replacement give no such evidence.
   Pair it with `commit_phase=1` below for a strict test.

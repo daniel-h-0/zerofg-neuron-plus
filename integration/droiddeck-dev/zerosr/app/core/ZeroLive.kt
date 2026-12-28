@@ -242,6 +242,21 @@ internal data class ZeroLive(
         /** The ledger's newest frame. [at] is where its slot starts. */
         private class Slot(val buf: ByteBuffer, val process: Int, val frame: Long, val at: Int, val stamp: Long)
 
+        /** Same 384-byte layout for both versions. Match jitter_ledger_format. */
+        private fun ledgerFormat(buf: ByteBuffer): Boolean {
+            val flags = buf.getInt(12)
+            val wide = flags ushr 8
+            val version = buf.getInt(8)
+            if (version == 1) return wide == 0
+            val tags = buf.getInt(380)
+            if (version != 2 || wide == 0 || flags and 1 == 0 ||
+                tags and Int.MIN_VALUE == 0 || tags and 0x3f000000 == 0) return false
+            for (shift in 0..21 step 3) {
+                if (wide ushr shift and 7 != 0 && tags ushr shift and 7 != 0) return false
+            }
+            return true
+        }
+
         private fun slot(bytes: ByteArray, nowNs: Long): Slot? {
             if (bytes.size < 384) return null
             val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -249,7 +264,7 @@ internal data class ZeroLive(
             val frame = buf.getLong(48)
             val process = buf.getInt(40)
             if (seq == 0 || seq and 1 != 0 || seq != buf.getInt(376) ||
-                buf.getInt(4) != 0x544a4954 || buf.getInt(8) != 1 || frame < 0 || process <= 0) return null
+                buf.getInt(4) != 0x544a4954 || !ledgerFormat(buf) || frame < 0 || process <= 0) return null
             val at = 56 + (frame and 7L).toInt() * 40
             val stamp = buf.getLong(at + 8)
             if (buf.getLong(at) != frame || stamp <= 0 || stamp > nowNs ||

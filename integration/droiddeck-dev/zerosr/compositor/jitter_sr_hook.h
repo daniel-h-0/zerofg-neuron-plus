@@ -504,13 +504,13 @@ static int jsr_read_shm(struct jitter_shm_state *out) {
     for (int tries = 0; tries < 3; tries++) {
         struct jitter_shm_state tmp;
         if (pread(fd, &tmp, sizeof(tmp), 0) != (ssize_t)sizeof(tmp)) break;
-        if (tmp.magic == JITTER_SHM_MAGIC && tmp.version == JITTER_SHM_VERSION &&
+        if (tmp.magic == JITTER_SHM_MAGIC && jitter_ledger_format(&tmp) &&
             tmp.seq_begin != 0 && (tmp.seq_begin & 1u) == 0 && tmp.seq_begin == tmp.seq_end) {
             *out = tmp;
             confirmed = 1;
             break;
         }
-        if (tmp.magic == JITTER_SHM_MAGIC && tmp.version == JITTER_SHM_VERSION &&
+        if (tmp.magic == JITTER_SHM_MAGIC && jitter_ledger_format(&tmp) &&
             jitter_present_pending(&tmp)) {
             *out = tmp;
             break;
@@ -1998,7 +1998,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         if (!shm_active) g_jsr_history.count = 0;
     }
     /* A new game process or way of jittering starts unverified. */
-    if (shm_active && game_pid && jsr_verify_bind(&g_verify, game_pid, shm.mode, shm.pattern, shm.flags))
+    if (shm_active && game_pid && jsr_verify_bind(&g_verify, game_pid, shm.mode, shm.pattern, jitter_phase_flags(&shm)))
         g_probe_armed[0] = g_probe_armed[1] = 0;
     if (g_jsr_submit.provisional) {
         /* Bind can reset the detector. Only undo this input's admission. */

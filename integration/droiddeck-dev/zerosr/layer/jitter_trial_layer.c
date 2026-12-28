@@ -823,6 +823,7 @@ struct dev {
     uint32_t pending_image;
     VkSwapchainKHR tagged_sc; /* cfg.lock */
     uint64_t tagged_owner; /* full process-local generation, never truncated to the wire epoch */
+    uint32_t tagged_high; /* second image field, protected by cfg.lock */
     jt_atomic tagged_ack;
     long next_fps, next_budget;
     /* Queue drain state, also guarded by cfg.lock. prime_sc is the
@@ -2678,20 +2679,24 @@ static uint64_t image_owner;
 static uint32_t present_images(struct dev *d, const VkPresentInfoKHR *pi,
                                const struct jitter_shm_state *s, uint64_t frame) {
     if (!pi || pi->swapchainCount != 1 || !pi->pSwapchains || !pi->pSwapchains[0] ||
-        !pi->pImageIndices || pi->pImageIndices[0] >= 7) return 0;
+        !pi->pImageIndices || pi->pImageIndices[0] >= JITTER_IMAGE_LIMIT) return 0;
     uint32_t tag = s->pad1 & (JITTER_CHAIN_MASK | JITTER_IMAGES_MASK);
     if (!tag || !d->tagged_owner || d->tagged_owner != image_owner ||
         d->tagged_sc != pi->pSwapchains[0] || s->head_frame_idx + 1 != frame ||
         (tag >> 24) != image_epoch) {
         d->tagged_sc = pi->pSwapchains[0];
         d->tagged_owner = ++image_owner;
+        d->tagged_high = 0;
         image_epoch = image_epoch % 63 + 1;
         tag = image_epoch << 24;
     } else if (s->seq_begin && s->seq_begin == (uint32_t)at_get(&d->tagged_ack)) {
         tag |= JITTER_PREVIOUS_ACK;
     }
     const unsigned shift = 3u * (frame % JITTER_SHM_RING);
-    return JITTER_IMAGES_PRESENT | (tag & ~(7u << shift)) | ((pi->pImageIndices[0] + 1u) << shift);
+    const unsigned key = pi->pImageIndices[0] + 1u;
+    const unsigned high = key > 7u ? key - 7u : 0;
+    d->tagged_high = (d->tagged_high & ~(7u << shift)) | (high << shift);
+    return JITTER_IMAGES_PRESENT | (tag & ~(7u << shift)) | ((high ? 0u : key) << shift);
 }
 
 /* cfg.lock serializes the ring, runtime reloads and publication. */
@@ -2720,7 +2725,7 @@ static void publish_shm(struct dev *d, long completed, const struct phase *phase
      * shader convention to an earlier active entry in the same ring. */
     if (active && (s->target_w != phase->w || s->target_h != phase->h ||
                    s->mode != (uint32_t)phase->mode || s->pattern != (uint32_t)phase->pattern ||
-                   s->flags != (phase->flags | JITTER_SHM_FLAG_ACTIVE))) {
+                   jitter_phase_flags(s) != (phase->flags | JITTER_SHM_FLAG_ACTIVE))) {
         for (unsigned i = 0; i < JITTER_SHM_RING; ++i)
             if (s->slots[i].applied_draws) memset(&s->slots[i], 0, sizeof(s->slots[i]));
     }
@@ -2730,6 +2735,10 @@ static void publish_shm(struct dev *d, long completed, const struct phase *phase
     s->magic = JITTER_SHM_MAGIC;
     s->version = JITTER_SHM_VERSION;
     s->flags = phase->flags | (active ? JITTER_SHM_FLAG_ACTIVE : 0u);
+    if ((s->pad1 & JITTER_IMAGES_PRESENT) && d->tagged_high) {
+        s->flags |= d->tagged_high << 8;
+        s->version = JITTER_SHM_EXTENDED;
+    }
     s->mode = (uint32_t)phase->mode;
     s->pattern = (uint32_t)phase->pattern;
     s->target_w = phase->w;
@@ -2916,7 +2925,7 @@ static int confirm_present(struct dev *d, const VkPresentInfoKHR *pi, unsigned l
         s->game_pid == (uint32_t)proc_id() &&
         (!(s->pad1 & JITTER_IMAGES_PRESENT) ||
          (image_owner == d->tagged_owner && d->tagged_sc == d->pending_sc &&
-          jitter_image_slot(s->pad1, s->head_frame_idx) == pi->pImageIndices[0] + 1u))) {
+          jitter_image_key(s, s->head_frame_idx) == pi->pImageIndices[0] + 1u))) {
         int fd = open(cfg.shm_path, JT_O_RDWR | JT_O_CLOEXEC | JT_O_NOFOLLOW);
         if (fd >= 0) {
             if (flock(fd, JT_LOCK_EX | JT_LOCK_NB) == 0) {

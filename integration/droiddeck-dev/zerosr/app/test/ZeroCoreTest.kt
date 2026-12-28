@@ -999,7 +999,22 @@ private fun liveTest() {
         check(ZeroLive.layer(bytes, 1001) == null)
         ledger.putInt(i, original)
     }
-    ledger.putInt(12, 0).putInt(92, 0)
+    val tagged = Int.MIN_VALUE or (1 shl 24)
+    for (shift in 0..21 step 3) {
+        val flags = 1 or (7 shl (shift + 8))
+        ledger.putInt(8, 2).putInt(12, flags).putInt(380, tagged)
+        check(ZeroLive.layer(bytes, 1001)?.draws == 100)
+        check(ZeroLive.producer(bytes, 1001) == 719)
+        for (bad in listOf(0, Int.MIN_VALUE, 1 shl 24, tagged or (1 shl shift))) {
+            ledger.putInt(380, bad)
+            check(ZeroLive.layer(bytes, 1001) == null && ZeroLive.producer(bytes, 1001) == 0)
+        }
+        ledger.putInt(380, tagged).putInt(8, 1)
+        check(ZeroLive.layer(bytes, 1001) == null)
+        ledger.putInt(8, 2).putInt(12, flags xor 1)
+        check(ZeroLive.producer(bytes, 1001) == 0)
+    }
+    ledger.putInt(8, 1).putInt(380, 0).putInt(12, 0).putInt(92, 0)
     check(ZeroLive.layer(bytes, 1001)?.active == false)
     println("PASS bounded live records and phase ledger")
 }

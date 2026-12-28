@@ -16,7 +16,7 @@ struct jsr_binding {
 struct jsr_identity {
     uint64_t surface, serial, frame, stamp, committed, buffer, recorded;
     uint32_t game, chain, uncertain, owner, resumed;
-    struct jsr_binding image[8];
+    struct jsr_binding image[JITTER_IMAGE_LIMIT + 1];
 };
 
 /* A draw while the driver is still in Present must not move the anchor.
@@ -44,7 +44,7 @@ static inline void jsr_record_bound(struct jsr_identity *id, uint64_t frame, uin
 }
 
 static inline void jsr_learn(struct jsr_identity *id, unsigned index, uint64_t buffer) {
-    for (unsigned i = 1; i < 8; ++i)
+    for (unsigned i = 1; i <= JITTER_IMAGE_LIMIT; ++i)
         if (id->image[i].buffer == buffer && i != index)
             id->image[i].hits = 0;
     struct jsr_binding *b = &id->image[index];
@@ -69,7 +69,7 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
         now - a->commit_ns >= 100000000ull || a->width != s->swap_w || a->height != s->swap_h ||
         !chain || !(s->pad1 & JITTER_IMAGES_PRESENT) || !s->game_pid ||
         top->frame_idx != head || !top->timestamp_ns || top->timestamp_ns > now ||
-        now - top->timestamp_ns >= 100000000ull || !jitter_image_slot(s->pad1, head))
+        now - top->timestamp_ns >= 100000000ull || !jitter_image_key(s, head))
         return JSR_NO_MATCH;
 
     const int same = id->serial && id->surface == a->surface &&
@@ -86,20 +86,20 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
          * previously proven owner, one attachment per publication and
          * no conflicting image evidence. The usual range, timestamp
          * and slot checks below must still establish the unique head. */
-        unsigned index = jitter_image_slot(s->pad1, head);
+        unsigned index = jitter_image_key(s, head);
         const int recent_recording = id->recorded >= id->committed &&
             id->recorded - id->committed >= 100000000ull &&
             now >= id->recorded && now - id->recorded < 100000000ull;
-        if (s->magic != JITTER_SHM_MAGIC || s->version != JITTER_SHM_VERSION ||
+        if (s->magic != JITTER_SHM_MAGIC || !jitter_ledger_format(s) ||
             !s->seq_begin || (s->seq_begin & 1u) || !(s->flags & JITTER_SHM_FLAG_ACTIVE) ||
             id->uncertain || !id->stamp || id->stamp > id->committed ||
             (now - id->stamp >= 500000000ull && !recent_recording) ||
-            !jitter_image_slot(s->pad1, id->frame) ||
+            !jitter_image_key(s, id->frame) ||
             a->serial <= id->serial || head <= id->frame ||
             a->serial - id->serial != head - id->frame ||
             (id->image[index].hits >= 2 && id->image[index].buffer != a->buffer))
             return JSR_NO_MATCH;
-        for (unsigned i = 1; i < 8; ++i)
+        for (unsigned i = 1; i <= JITTER_IMAGE_LIMIT; ++i)
             if (i != index && id->image[i].hits >= 2 && id->image[i].buffer == a->buffer)
                 return JSR_NO_MATCH;
     } else if (!same || gap) {
@@ -118,7 +118,7 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
         if (s->pad1 & JITTER_PREVIOUS_ACK) {
             if (top->timestamp_ns > a->commit_ns) return JSR_NO_MATCH;
         } else {
-            while (jitter_image_slot(s->pad1, pick - 1)) {
+            while (jitter_image_key(s, pick - 1)) {
                 if (!pick || head - pick + 1 >= JITTER_SHM_RING) return JSR_NO_MATCH;
                 const struct jitter_shm_slot *v = &s->slots[(pick - 1) % JITTER_SHM_RING];
                 if (v->frame_idx != pick - 1 || !v->timestamp_ns ||
@@ -129,7 +129,7 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
             /* The producer clears the whole index map on a new chain.
              * A hole inside another run does not mark its beginning. */
             for (uint64_t age = head - pick + 2; age < JITTER_SHM_RING; ++age)
-                if (jitter_image_slot(s->pad1, head - age)) return JSR_NO_MATCH;
+                if (jitter_image_key(s, head - age)) return JSR_NO_MATCH;
             if (s->slots[pick % JITTER_SHM_RING].timestamp_ns > a->commit_ns)
                 return JSR_NO_MATCH;
             if (pick != head)
@@ -154,7 +154,7 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
         uint64_t eligible = 0, hits = 0, stamp = id->stamp;
         for (uint64_t i = id->frame + 1; ; ++i) {
             const struct jitter_shm_slot *slot = &s->slots[i % JITTER_SHM_RING];
-            const unsigned index = jitter_image_slot(s->pad1, i);
+            const unsigned index = jitter_image_key(s, i);
             if (!index || slot->frame_idx != i || slot->timestamp_ns <= stamp) return JSR_NO_MATCH;
             stamp = slot->timestamp_ns;
             if (i >= first && stamp <= a->commit_ns) {
@@ -181,7 +181,7 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
         } else if (pick != head) {
             match = JSR_TIMED;
         } else if (!id->uncertain && head == id->frame + 1 && (s->pad1 & JITTER_PREVIOUS_ACK)) {
-            jsr_learn(id, jitter_image_slot(s->pad1, head), a->buffer);
+            jsr_learn(id, jitter_image_key(s, head), a->buffer);
         }
     }
     if (resume) memset(id->image, 0, sizeof(id->image));
@@ -269,12 +269,12 @@ static inline int jsr_source_sequence(struct jsr_history *h, const struct jitter
     }
     int same = h->count && h->surface == surface && h->chain == chain &&
                h->game == s->game_pid && h->mode == s->mode &&
-               h->pattern == s->pattern && h->flags == s->flags &&
+               h->pattern == s->pattern && h->flags == jitter_phase_flags(s) &&
                h->width == s->target_w && h->height == s->target_h;
     if (same && h->frame == wanted && h->timestamp == v->timestamp_ns) return JSR_REPEAT;
     int next = same && (!id || !id->resumed) && wanted > h->frame && wanted - h->frame == 1 &&
                v->timestamp_ns > h->timestamp && v->timestamp_ns - h->timestamp < 500000000ull;
-    h->game = s->game_pid; h->mode = s->mode; h->pattern = s->pattern; h->flags = s->flags;
+    h->game = s->game_pid; h->mode = s->mode; h->pattern = s->pattern; h->flags = jitter_phase_flags(s);
     h->surface = surface; h->chain = chain;
     h->width = s->target_w; h->height = s->target_h;
     h->frame = wanted; h->timestamp = v->timestamp_ns;
@@ -309,7 +309,7 @@ static inline int jsr_submit_offer(const struct jitter_shm_state *s, int step, u
  * receipt still needs the same phase state, process, frame and sequence. */
 static inline int jsr_ack_current(const struct jitter_shm_state *s, struct jitter_queue_ack a,
                                   uint64_t now, int active) {
-    return s->magic == JITTER_SHM_MAGIC && s->version == JITTER_SHM_VERSION &&
+    return s->magic == JITTER_SHM_MAGIC && jitter_ledger_format(s) &&
            !!(s->flags & JITTER_SHM_FLAG_ACTIVE) == !!active &&
            s->head_frame_idx == a.frame && a.seq && !(a.seq & 1u) &&
            s->seq_begin == a.seq && s->seq_end == a.seq && a.seq_end == a.seq &&

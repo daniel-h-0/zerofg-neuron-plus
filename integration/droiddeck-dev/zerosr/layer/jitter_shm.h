@@ -13,6 +13,7 @@
 
 #define JITTER_SHM_MAGIC   0x544A4954u /* 'TJIT' */
 #define JITTER_SHM_VERSION 1u
+#define JITTER_SHM_EXTENDED 2u
 #define JITTER_SHM_RING    8u
 
 #define JITTER_SHM_FLAG_ACTIVE (1u << 0)
@@ -50,7 +51,7 @@ struct jitter_shm_slot {
 struct jitter_shm_state {
     uint32_t seq_begin;      /* seqlock: must match seq_end and be even/non-zero */
     uint32_t magic;          /* JITTER_SHM_MAGIC */
-    uint32_t version;        /* JITTER_SHM_VERSION */
+    uint32_t version;        /* JITTER_SHM_VERSION or JITTER_SHM_EXTENDED */
     uint32_t flags;          /* JITTER_SHM_FLAG_* */
     uint32_t mode;           /* 0=off, 1=viewport, 2=spirv (3 was sampleloc) */
     uint32_t pattern;        /* 0=off, 1=rgss4, 2=halton8, 3=diag2, 4=fixed, 5=grid2x2 */
@@ -79,6 +80,38 @@ struct jitter_shm_state {
 
 static inline uint32_t jitter_image_slot(uint32_t word, uint64_t frame) {
     return (word >> (3u * (frame % JITTER_SHM_RING))) & 7u;
+}
+
+/* Each of the eight tags has a second three-bit field in flags[31:8].
+ * Exactly one field may be nonzero. Codes 1..7 stay in pad1. Codes
+ * 8..14 leave a zero there. Mark the whole snapshot v2 until the last
+ * extended slot ages out. A v1 reader must also reject a narrow head
+ * after a wide slot: an apparent hole can look like the beginning of
+ * an unacknowledged run and bind the wrong image on a cold start.
+ * Per-slot data must never count as a change of jitter convention. */
+#define JITTER_IMAGE_LIMIT 14u
+#define JITTER_PHASE_MASK 0xffu
+static inline int jitter_ledger_format(const struct jitter_shm_state *s) {
+    const uint32_t high = s->flags >> 8;
+    if (s->version == JITTER_SHM_VERSION) return !high;
+    if (s->version != JITTER_SHM_EXTENDED || !high ||
+        !(s->flags & JITTER_SHM_FLAG_ACTIVE) || !(s->pad1 & JITTER_IMAGES_PRESENT) ||
+        !(s->pad1 & JITTER_CHAIN_MASK)) return 0;
+    /* Reject conflicting tags in older slots too, before any reader
+     * uses an apparent gap to delimit a run. */
+    for (unsigned k = 0; k < JITTER_SHM_RING; ++k)
+        if (jitter_image_slot(high, k) && jitter_image_slot(s->pad1, k)) return 0;
+    return 1;
+}
+static inline uint32_t jitter_phase_flags(const struct jitter_shm_state *s) {
+    return s->pad1 & JITTER_IMAGES_PRESENT ? s->flags & JITTER_PHASE_MASK : s->flags;
+}
+static inline uint32_t jitter_image_key(const struct jitter_shm_state *s, uint64_t frame) {
+    if (!(s->pad1 & JITTER_IMAGES_PRESENT)) return 0;
+    uint32_t low = jitter_image_slot(s->pad1, frame);
+    uint32_t high = s->version == JITTER_SHM_EXTENDED ? jitter_image_slot(s->flags >> 8, frame) : 0;
+    if (low && high) return 0;
+    return high ? 7u + high : low;
 }
 
 /* Existing v1 readers reject mismatched sequence words. Set the low

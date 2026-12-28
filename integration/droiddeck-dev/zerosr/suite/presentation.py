@@ -85,6 +85,18 @@ def worker(lines, start_ms, stop_ms):
             "mean_paired_age_ms": round(age / totals["paired"], 3) if totals["paired"] else None}
 
 
+def ledger_format(buf):
+    """Match the layer's jitter_ledger_format before reading the source clock."""
+    version, flags = struct.unpack_from("<II", buf, 8)
+    high = flags >> 8
+    if version == 1:
+        return not high
+    tags, = struct.unpack_from("<I", buf, 380)
+    if version != 2 or not high or not flags & 1 or not tags & (1 << 31) or not tags & 0x3f000000:
+        return False
+    return not any(high >> i & 7 and tags >> i & 7 for i in range(0, 24, 3))
+
+
 def source_window(text, stamps):
     """Compare Vulkan present calls and displayed buffers over the same interval.
 
@@ -101,9 +113,9 @@ def source_window(text, stamps):
         if not re.fullmatch(r"[0-9a-fA-F]{768}", record):
             raise ValueError("invalid source ledger length or format")
         buf = bytes.fromhex(record)
-        seq, magic, version = struct.unpack_from("<III", buf)
-        if not seq or seq & 1 or seq != struct.unpack_from("<I", buf, 376)[0] or (
-                magic, version) != (0x544A4954, 1):
+        seq, magic = struct.unpack_from("<II", buf)
+        if (not seq or seq & 1 or seq != struct.unpack_from("<I", buf, 376)[0] or
+                magic != 0x544A4954 or not ledger_format(buf)):
             raise ValueError("invalid source ledger header or sequence")
         w, h, pid, _, head = struct.unpack_from("<IIIIQ", buf, 32)
         frame, ns = struct.unpack_from("<QQ", buf, 56 + 40 * (head % 8))

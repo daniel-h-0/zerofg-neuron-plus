@@ -50,6 +50,60 @@ static void pending_test() {
     assert(jsr_ack_current(&s, current, later, 1));
 }
 
+static void extended_identity_test() {
+    jitter_shm_state s{};
+    s.game_pid = 42; s.mode = 2; s.pattern = 1;
+    s.swap_w = s.target_w = 1280;
+    s.swap_h = s.target_h = 720;
+    s.pad1 = JITTER_IMAGES_PRESENT | (1u << 24);
+    s.flags = JITTER_SHM_FLAG_ACTIVE;
+    jsr_identity id{};
+    jsr_history h{};
+    for (uint64_t i = 0; i < 70; ++i) {
+        uint64_t stamp = 10000000 + i * 25000000;
+        const unsigned slot = i % JITTER_SHM_RING;
+        const unsigned code = 1 + i % 14;
+        const unsigned shift = 3 * slot;
+        auto p = jsr_phase_step(s.pattern, i % 4);
+        s.seq_begin = s.seq_end = 2 * (i + 1);
+        s.head_frame_idx = i;
+        s.slots[slot] = {i, stamp, unsigned(i % 4), 4, p[0], p[1], 1, 1};
+        s.pad1 &= ~(7u << shift);
+        s.flags &= ~(7u << (shift + 8));
+        if (code <= 7) s.pad1 |= code << shift;
+        else s.flags |= (code - 7u) << (shift + 8);
+        s.version = s.flags >> 8 ? JITTER_SHM_EXTENDED : JITTER_SHM_VERSION;
+        assert(jitter_ledger_format(&s));
+        if (i >= 7) {
+            auto old = s;
+            old.version = JITTER_SHM_VERSION;
+            assert(!jitter_ledger_format(&old));
+        }
+        if (i) s.pad1 |= JITTER_PREVIOUS_ACK;
+        assert(jitter_image_key(&s, i) == code);
+        jitter_attachment a{123, i+1, stamp+1, 90+code, 1280, 720};
+        uint64_t selected = 0;
+        if (code > 7) {
+            auto legacy = s;
+            legacy.flags &= JITTER_PHASE_MASK;
+            assert(!jitter_ledger_format(&legacy));
+            auto trial = id;
+            assert(jsr_identify(&trial, &a, &legacy, stamp+2, &selected) == JSR_NO_MATCH);
+            auto malformed = s;
+            malformed.pad1 |= 1u << shift;
+            assert(!jitter_ledger_format(&malformed));
+            assert(!jitter_image_key(&malformed, i));
+            assert(jsr_identify(&trial, &a, &malformed, stamp+2, &selected) == JSR_NO_MATCH);
+        }
+        assert(jsr_identify(&id, &a, &s, stamp+2, &selected) == JSR_LATEST);
+        assert(selected == i);
+        assert(jsr_source_sequence(&h, &s, i, stamp+2, &id) == (i ? JSR_ADVANCE : JSR_RESTART));
+        assert(h.count == (i < 8 ? i + 1 : 8));
+    }
+    for (unsigned k = 1; k <= 14; ++k)
+        assert(id.image[k].hits == 2 && id.image[k].buffer == 90+k);
+}
+
 static void identity_test() {
     jsr_identity id{};
     jitter_shm_state s{};
@@ -359,6 +413,7 @@ static void cycle_test() {
 }
 
 int main() {
+    extended_identity_test();
     pending_test();
     identity_test();
     resume_test();
