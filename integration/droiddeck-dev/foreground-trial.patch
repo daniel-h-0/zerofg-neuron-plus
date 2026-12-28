@@ -530,10 +530,10 @@ index 6633e17f..4b42f19c 100644
      far_overlay();
 diff --git a/bench/resident/adaptive/check_evidence.cpp b/bench/resident/adaptive/check_evidence.cpp
 new file mode 100644
-index 00000000..fae456c7
+index 00000000..e43e9a57
 --- /dev/null
 +++ b/bench/resident/adaptive/check_evidence.cpp
-@@ -0,0 +1,2340 @@
+@@ -0,0 +1,2428 @@
 +// Host and HVX probes for the independent displacement vote. Use only
 +// the upper rows and leave the full camera displacement inside them.
 +#include <cstdio>
@@ -2800,6 +2800,92 @@ index 00000000..fae456c7
 +}
 +
 +
++// Check the optimized turn sweep against a direct evaluation on the
++// original lattice. Exercise skipped taps and rows or columns whose
++// initial position already exceeds one lattice step.
++bool turn_lattice(){
++    const auto& left=state.g[0];
++    const auto& right=state.g[1];
++    unsigned seed=3971;
++    for(auto& plane:state.g)
++        for(auto& row:plane.y)
++            for(auto& v:row){
++                seed=seed*1664525u+1013904223u;
++                v=uint8_t(seed>>24);
++            }
++    View::Model m{};
++    m.p[0]=W*.125f;m.p[1]=-H*.03125f;m.p[2]=17;m.p[3]=-42;
++    m.p[4]=W*.25f;m.p[5]=-H*.0625f;m.p[6]=14;m.p[7]=-24;
++    Job input{&state,nullptr,nullptr,nullptr,0,70,2,false};
++    View::Batch batch{input,m};
++    constexpr int step=View::step;
++    int mixed=0;
++    for(int k:{0,1,2,3,4,6,7}){
++        batch.k=k;
++        batch.coupled=(k&1)!=0;
++        m.oblique=k>=3;
++        bool measure=k==2 || k==3;
++        for(int slot=0;slot<View::jobs;slot++){
++            if(measure)View::Batch::improve<true>(&batch,slot,0);
++            else View::Batch::adjust(&batch,slot,0);
++            View::Equations expected{};
++            float extra=0;
++            float scale=k==0?1.f/576:k==1?1.f/196:k==2?1.f/64:1.f/25;
++            int used=0,clipped=0;
++            for(int i=2+k*3%step+slot*step;i<qh-2;i+=step*View::jobs)
++                for(int x=2+k*5%step;x<qw-2;x+=step){
++                    int ox=k>=2?2*((x/step+i/step)&1):0;
++                    int oy=k>=2?2*((x/step)&1):0;
++                    float px=View::coord(x*4+2+ox-W/2),py=View::coord(i*4+2+oy-H/2);
++                    float u,v;View::symmetric(m,px,py,u,v);
++                    u*=.125f;v*=.125f;
++                    float fx=x+.25f*ox,fy=i+.25f*oy;
++                    if(!View::inside(fx,fy,u,v)){clipped++;continue;}
++                    auto p=View::sample(left,fx-u,fy-v),q=View::sample(right,fx+u,fy+v);
++                    float d=p.value-q.value;
++                    if(measure)
++                        extra+=View::cap(View::absf(d))-.9f*View::cap(View::absf(float(left.row(i)[x]-right.row(i)[x])))-.125f;
++                    float gx=(p.dx+q.dx)*.125f,gy=(p.dy+q.dy)*.125f,w=1/(1+scale*d*d);
++                    if(batch.coupled)expected.add<6>(gx,gy,px,py,d,w);
++                    else expected.add(gx,gy,px,py,d,w);
++                    used++;
++                }
++            const auto& t=batch.t[slot];
++            if(std::memcmp(t.e.h,expected.h,sizeof(expected.h)))return false;
++            if(measure && extra!=t.trial[k-2])return false;
++            mixed+=used && clipped;
++        }
++    }
++    return mixed>0;
++}
++
++// The neighboring source pair four pixels away decides only close
++// projected colors. Cover all predicate combinations at both sides
++// of the eight-level threshold, including isolated alpha changes.
++bool stationary_words(){
++#ifdef __hexagon__
++    alignas(128) uint32_t left[32],right[32],p[32],q[32],bits[32];
++    for(int channel=0;channel<4;channel++)for(int level:{0,7,8,255}){
++        for(int x=0;x<32;x++){
++            left[x]=0x9b3247abu;
++            right[x]=left[x]^(((x&4)?(x&1):((x>>1)&1))<<3);
++            p[x]=q[x]=0;
++            (x&8?p[x]:q[x])=unsigned(level)<<(8*channel);
++        }
++        auto read=[](const uint32_t* a){return *reinterpret_cast<const V*>(a);};
++        for(bool check:{false,true}){
++            auto test=Project::stationary(check,read(left),read(right),read(p),read(q));
++            *reinterpret_cast<V*>(bits)=Q6_V_vmux_QVV(test,Q6_V_vsplat_R(-1),Q6_V_vzero());
++            for(int x=0;x<32;x++){
++                bool keep=left[x]==right[x] && (!check || level>=8 || left[x^4]==right[x^4]);
++                if(bits[x]!=(keep?~0u:0u))return false;
++            }
++        }
++    }
++#endif
++    return true;
++}
++
 +int check(){
 +    for(auto& row:f.fwd_x)for(int& x:row)x=64;
 +    for(auto& row:f.bwd_x)for(int& x:row)x=-64;
@@ -2859,7 +2945,9 @@ index 00000000..fae456c7
 +    if(!straight_strips())return 53;
 +    if(!open_tiles())return 54;
 +    if(!first_copy())return 46;
-+    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, packed cells, constrained turns, matching turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, clipped views, visible side, border taper, corner coverage, shared rows, strip limits, dense fit, turning fit, single donor, duplicate starts, display bits, bounded scores, narrow strips, protected tiles, blended bytes, first copy, local camera and corners, clipped and hidden bands at %d\n",H);
++    if(!stationary_words())return 56;
++    if(!turn_lattice())return 55;
++    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, packed cells, constrained turns, matching turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, clipped views, visible side, border taper, corner coverage, shared rows, strip limits, dense fit, turning fit, single donor, duplicate starts, display bits, bounded scores, narrow strips, protected tiles, turn lattice, stationary words, blended bytes, first copy, local camera and corners, clipped and hidden bands at %d\n",H);
 +    return 0;
 +}
 +}
@@ -5691,7 +5779,7 @@ index 7b71c895..3a925110 100644
 +                if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
                  if(overlay)overlay->paint(job,count,k);
 diff --git a/bench/resident/adaptive/project.h b/bench/resident/adaptive/project.h
-index 0cdf8a6e..cf3aee89 100644
+index 0cdf8a6e..4ff214bb 100644
 --- a/bench/resident/adaptive/project.h
 +++ b/bench/resident/adaptive/project.h
 @@ -163,2 +163,5 @@ struct Project {
@@ -5700,7 +5788,54 @@ index 0cdf8a6e..cf3aee89 100644
 +        }
 +        Flow straight(float t)const{
              float r=rate(t);
-@@ -360,5 +363,90 @@ struct Project {
+@@ -198,5 +201,7 @@ struct Project {
+             V other=Q6_V_vdelta_VV(Q6_V_vxor_VV(l,r),Q6_V_vsplat_R(0x10101010));
+-            auto lone=Q6_Q_and_QQ(Q6_Q_vcmp_eq_VwVw(high,Q6_V_vzero()),
+-                                   Q6_Q_not_Q(Q6_Q_vcmp_eq_VwVw(other,Q6_V_vzero())));
+-            still=Q6_Q_and_QQ(still,Q6_Q_not_Q(lone));
++            // Confirm the neighbor or require at least one channel to
++            // differ by eight. This also covers differing alpha.
++            auto supported=Q6_Q_or_QQn(Q6_Q_vcmp_eq_VwVw(other,Q6_V_vzero()),
++                                        Q6_Q_vcmp_eq_VwVw(high,Q6_V_vzero()));
++            still=Q6_Q_and_QQ(still,supported);
+         }
+@@ -336,2 +341,8 @@ struct Project {
+     static void resample(const Job& j,int x,int row,int end,int slot,int t,Rows left,Rows right){
++        // Plane selection, source locations and the stationary rule
++        // remain fixed through a strip, including a rebased window.
++        const uint8_t* src0=j.a;
++        const uint8_t* src1=j.b;
++        auto dst=j.output(slot);
++        const bool check=j.mode>=60;
+         V a=left.next(0),b=right.next(0);
+@@ -342,5 +353,5 @@ struct Project {
+             int at=pitch*y+x*4;
+-            V l=*reinterpret_cast<const V*>(j.a+at),r=*reinterpret_cast<const V*>(j.b+at);
+-            V cur=compose(j.mode>=60,l,r,p,q,t);
+-            *reinterpret_cast<V*>(j.output(slot)+at)=cur;
++            V l=*reinterpret_cast<const V*>(src0+at),r=*reinterpret_cast<const V*>(src1+at);
++            V cur=compose(check,l,r,p,q,t);
++            *reinterpret_cast<V*>(dst+at)=cur;
+             a=c;b=d;
+@@ -350,2 +361,6 @@ struct Project {
+     static void single(const Job& j,int x,int row,int end,int slot,Rows visible){
++        const uint8_t* src0=j.a;
++        const uint8_t* src1=j.b;
++        auto dst=j.output(slot);
++        const bool check=j.mode>=60;
+         V a=visible.next(0);
+@@ -353,3 +368,9 @@ struct Project {
+             V b=visible.next((y+1-row)*pitch);
+-            *reinterpret_cast<V*>(j.output(slot)+pitch*y+x*4)=exact(j,pitch*y+x*4,weighted(a,b,visible.fy));
++            int at=pitch*y+x*4;
++            V cur=weighted(a,b,visible.fy);
++            if(check){
++                V l=*reinterpret_cast<const V*>(src0+at),r=*reinterpret_cast<const V*>(src1+at);
++                cur=anchored(l,r,cur);
++            }
++            *reinterpret_cast<V*>(dst+at)=cur;
+             a=b;
+@@ -360,5 +381,90 @@ struct Project {
      }
 +    // Two neighboring fragments with identical integer sample
 +    // positions need a single source read. Keep their separate
@@ -5791,7 +5926,7 @@ index 0cdf8a6e..cf3aee89 100644
 +        restore_rows<QuarterRows>(j,x,row,end,slot,t,left,right,masks,combined);
 +    }
      // The same for a strip that crosses the edge of an image: N taps
-@@ -540,4 +628,6 @@ struct Project {
+@@ -540,4 +646,6 @@ struct Project {
          static int sample(const Grid& g,int x,int y){
 -            auto p=g.row(y>>3)+(x>>3);
 -            auto q=g.row((y>>3)+1)+(x>>3);
@@ -5800,7 +5935,7 @@ index 0cdf8a6e..cf3aee89 100644
 +            auto p=g.y[y>>3]+zr::edge+(x>>3);
 +            auto q=g.y[(y>>3)+1]+zr::edge+(x>>3);
              int a=x&7,b=y&7;
-@@ -569,2 +659,54 @@ struct Project {
+@@ -569,2 +677,54 @@ struct Project {
      }
 +    // The strict camera bounds are checked before this call.
 +    // Rounding a sum at the far edge can still reach the last row.
@@ -5855,18 +5990,18 @@ index 0cdf8a6e..cf3aee89 100644
 +        return tested>=3;
 +    }
      // A merely plausible fit can compete on a tile, but has to beat
-@@ -573,2 +715,6 @@ struct Project {
+@@ -573,2 +733,6 @@ struct Project {
      bool use(const Job& j,const Plan& p,int x,int y,bool direct=false) const{
 +        return use<Proposal>(j,p,x,y,View::Rays(view.model),direct);
 +    }
 +    template<bool Proposal=false>
 +    bool use(const Job& j,const Plan& p,int x,int y,const View::Rays& rays,bool direct=false) const{
          if(view.translation)return use_shift(j,p,x,y);
-@@ -577,2 +723,3 @@ struct Project {
+@@ -577,2 +741,3 @@ struct Project {
          const bool fg_here=Proposal || (fg && fg->active && (fg->tile_fg[y/32][x/32] || fg->tile_halo[y/32][x/32]));
 +        if(!fg_here)return bare(j,p,x,y,rays);
          auto occupied=[&](int u,int v){
-@@ -582,24 +729,23 @@ struct Project {
+@@ -582,24 +747,23 @@ struct Project {
          };
 -        float cost=0,local=0,still=0;
 -        int tested=0;
@@ -5907,7 +6042,7 @@ index 0cdf8a6e..cf3aee89 100644
 +        if(tested<2)return Proposal?direct:fg->tile_fg[y/32][x/32]!=0;
 +        return cost<=1.20f*(local*(1.f/64))+2.5f*tested && cost<0.85f*still+2.0f*tested;
      }
-@@ -610,2 +756,8 @@ struct Project {
+@@ -610,2 +774,8 @@ struct Project {
      bool confirm_edge(const Job& j,const Plan& plan,const Foreground& f,int x,int y) const{
 +        return confirm_edge(j,plan,f,x,y,View::Rays(view.model));
 +    }
@@ -5916,7 +6051,7 @@ index 0cdf8a6e..cf3aee89 100644
 +        if(taper)*taper=false;
 +        if(visible)*visible=false;
          int end=low(H,y+32);
-@@ -615,14 +767,22 @@ struct Project {
+@@ -615,14 +785,22 @@ struct Project {
          int dx=nearest(u),dy=nearest(v);
 -        if(diff(dx,0)+diff(dy,0)<48)return false;
 +        int travel=diff(dx,0)+diff(dy,0);
@@ -5945,7 +6080,7 @@ index 0cdf8a6e..cf3aee89 100644
 -                    if(f.mask[v][u])return true;
 +                    if(f.mask[v][u] && !--need)return true;
              return false;
-@@ -630,4 +790,10 @@ struct Project {
+@@ -630,4 +808,10 @@ struct Project {
          bool direct=touches(x,y);
 +        // A proposal on an interior tile may be a moving object.
 +        // Only let a landing nominate the background there.
@@ -5957,12 +6092,12 @@ index 0cdf8a6e..cf3aee89 100644
 -        if(!Project{view,overlay,nullptr,&f}.use<true>(j,plan,x,y,direct))return false;
 +        if(!Project{view,overlay,nullptr,&f}.use<true>(j,plan,x,y,rays,direct))return false;
          struct Cost {
-@@ -640,2 +806,4 @@ struct Project {
+@@ -640,2 +824,4 @@ struct Project {
          } still,cam,local;
 +        bool shared=false;
 +        int direction=0;
          const int samples=4*(end-y)/8;
-@@ -648,7 +816,10 @@ struct Project {
+@@ -648,7 +834,10 @@ struct Project {
                  auto add=[&](Cost& cost,int ox,int oy){
 -                    if(unsigned(x0+ox)>=W || unsigned(y0+oy)>=H)return;
 +                    if(unsigned(x0+ox)>=W || unsigned(y0+oy)>=H)return false;
@@ -5976,7 +6111,7 @@ index 0cdf8a6e..cf3aee89 100644
 +                shared|=a && b;
 +                if(a)direction|=sign<0?1:2;
              }
-@@ -656,5 +827,240 @@ struct Project {
+@@ -656,5 +845,240 @@ struct Project {
          if(cam.n<samples/2 || local.n<samples/2)return false;
 -        int m=cam.mean(),n=local.mean();
 -        return (opposing && still.mean()>=72 && n>=72 && m<still.mean() && m<n+16) ||
@@ -6220,7 +6355,7 @@ index 0cdf8a6e..cf3aee89 100644
 +            }
 +        }
      }
-@@ -788,4 +1194,17 @@ struct Project {
+@@ -788,4 +1212,17 @@ struct Project {
      // image is like this, and the looks cost as much as the pixels.
 +    // The four monotone displacements lie between the first and last.
 +    // At most 12 pixels separate a lane center from the tile center.
@@ -6239,11 +6374,11 @@ index 0cdf8a6e..cf3aee89 100644
 +                   unmasked(mid,l.tap[0],l.tap[3]) && unmasked(mid,r.tap[0],r.tap[3]);
 +        }
          const int y=(row+end)/2;
-@@ -800,2 +1219,3 @@ struct Project {
+@@ -800,2 +1237,3 @@ struct Project {
      }
 +    template<bool fixed_only=false>
      int visible_pair(int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
-@@ -805,3 +1225,14 @@ struct Project {
+@@ -805,3 +1243,14 @@ struct Project {
              int x=v.x+ox+(v.fx>=8),z=y+v.y+(v.fy>=8);
 -            auto ov=overlay?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
 +            if constexpr(fixed_only){
@@ -6259,7 +6394,7 @@ index 0cdf8a6e..cf3aee89 100644
 +            auto ov=graphic?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
 +            if(ov==fixed::Overlay::Held){from_fg=false;return ov;}
              auto fm=fixed::Overlay::Empty;
-@@ -809,4 +1240,7 @@ struct Project {
+@@ -809,4 +1258,7 @@ struct Project {
              static_assert(32/4>=8);
 -            if(fg && fg->near_pixel(x,z)){
 +            if(near&(Foreground::joined-1)){
@@ -6268,16 +6403,16 @@ index 0cdf8a6e..cf3aee89 100644
 +                fm=fg->corners(x,ya+dy,yb+dy,later);
 +#else
                  auto take=[&](int px,int py){
-@@ -817,2 +1251,3 @@ struct Project {
+@@ -817,2 +1269,3 @@ struct Project {
                  if(yb!=ya){take(x-3,yb+dy);take(x+3,yb+dy);}
 +#endif
              }
-@@ -828,3 +1263,3 @@ struct Project {
+@@ -828,3 +1281,3 @@ struct Project {
          if(!repair)return 0;
 -        return (left?CheckA:0)|(right?CheckB:0)|((extra||fg_l||fg_r)?Extended:0);
 +        return (left?CheckA:0)|(right?CheckB:0)|((!fixed_only && (extra||fg_l||fg_r))?Extended:0);
      }
-@@ -843,2 +1278,13 @@ struct Project {
+@@ -843,2 +1296,13 @@ struct Project {
          if(masked){
 +#ifdef __hexagon__
 +            // Test the original, monotone trajectories before interpreting
@@ -6291,7 +6426,7 @@ index 0cdf8a6e..cf3aee89 100644
 +            }
 +#endif
              for(int i=0;i<4;i++){
-@@ -908,2 +1354,7 @@ struct Project {
+@@ -908,2 +1372,7 @@ struct Project {
      }
 +    bool clear_pair(int y,int end,bool narrow,Offset a,Offset b,Offset c,Offset d)const{
 +        if(!overlay || !fg || !fg->active || fg->paint_only)return false;
@@ -6299,7 +6434,7 @@ index 0cdf8a6e..cf3aee89 100644
 +        return unmasked(mid,a,narrow?c:a) && unmasked(mid,b,narrow?d:b);
 +    }
      void pair_lines(const Job& window,const Job* source,int x,int y,int end,int slot,int part,bool narrow,
-@@ -911,3 +1362,8 @@ struct Project {
+@@ -911,3 +1380,8 @@ struct Project {
          int risk=0,other=0;
 -        if(has_mask()){
 +        // A rejected foreground leaves only stationary display bits.
@@ -6309,7 +6444,7 @@ index 0cdf8a6e..cf3aee89 100644
 +            if(narrow)other=visible_pair<true>(y,end,24,c,d,true);
 +        }else if(has_mask() && !clear_pair(y,end,narrow,a,b,c,d)){
              risk=visible_pair(y,end,narrow?8:16,a,b,window.mode>=65);
-@@ -927,2 +1383,15 @@ struct Project {
+@@ -927,2 +1401,15 @@ struct Project {
          if(narrow && !risk && !other){
 +            // When the same endpoint is invisible on both halves, the
 +            // general fringe path would discard every one of its samples.
@@ -6325,15 +6460,15 @@ index 0cdf8a6e..cf3aee89 100644
 +                    return single(j,x,row,stop,slot,HalfRows(j.a,row,a,c));
 +            }
              const Offset l[2]={a,c},r[2]={b,d};
-@@ -1128,2 +1597,3 @@ struct Project {
+@@ -1128,2 +1615,3 @@ struct Project {
      }
 +    template<bool simple=false>
      void strip_pair(const Job& window,const Job* source,int count,int x,int y,
-@@ -1131,2 +1601,3 @@ struct Project {
+@@ -1131,2 +1619,3 @@ struct Project {
                      const Times* angles=nullptr) const{
 +        if constexpr(simple)narrow=true;
          float cy=coord(y+height/2-H/2);
-@@ -1137,7 +1608,14 @@ struct Project {
+@@ -1137,7 +1626,14 @@ struct Project {
              int part=phase(window,count,slot);
 -            auto a=angles?left.travel(x,angles[slot].a):left.tap(x,-t);
 -            auto b=angles?left.travel(x,angles[slot].b):left.tap(x,1-t);
@@ -6353,17 +6488,17 @@ index 0cdf8a6e..cf3aee89 100644
 +            auto d=!narrow?b:angles?right.travel(x,angles[slot].b):at(right,1-t);
 +            if(!simple && acceleration){
                  // Shift the sampling origin along a quadratic path.
-@@ -1148,3 +1626,3 @@ struct Project {
+@@ -1148,3 +1644,3 @@ struct Project {
              }
 -            if(quarter){
 +            if(!simple && quarter){
                  four(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
-@@ -1152,3 +1630,3 @@ struct Project {
+@@ -1152,3 +1648,3 @@ struct Project {
              }
 -            if(full){
 +            if(!simple && full){
                  a.sharpen();b.sharpen();
-@@ -1269,2 +1747,70 @@ struct Project {
+@@ -1269,2 +1765,70 @@ struct Project {
      }
 +    // A local estimate and the camera can round to exactly the
 +    // same pair of RGB addresses despite different subpixel motion.
@@ -6434,25 +6569,25 @@ index 0cdf8a6e..cf3aee89 100644
 +        return wins<24 && local+48>=camera;
 +    }
      // A strongly supported object can move differently from the view.
-@@ -1273,2 +1819,5 @@ struct Project {
+@@ -1273,2 +1837,5 @@ struct Project {
      bool secondary(const Job& j,int x,int y,float& tx,float& ty)const{
 +        return secondary(j,x,y,tx,ty,View::Rays(view.model));
 +    }
 +    bool secondary(const Job& j,int x,int y,float& tx,float& ty,const View::Rays& rays)const{
          int r=y/32,i=x/32;
-@@ -1277,3 +1826,3 @@ struct Project {
+@@ -1277,3 +1844,3 @@ struct Project {
          float u,v;
 -        View::symmetric(view.model,coord(x+16-W/2),coord(y+16-H/2),u,v);
 +        rays.at(coord(x+16-W/2),coord(y+16-H/2),u,v);
          float gap=absf(m.x-u)+absf(m.y-v);
-@@ -1293,4 +1842,4 @@ struct Project {
+@@ -1293,4 +1860,4 @@ struct Project {
          for(int r=0;r<2;r++)for(int c=0;c<2;c++){
 -            View::symmetric(view.model,coord((left+6*c)*4+2-W/2),coord((top+6*r)*4+2-H/2),
 -                            corner[r][c][0],corner[r][c][1]);
 +            rays.at(coord((left+6*c)*4+2-W/2),coord((top+6*r)*4+2-H/2),
 +                    corner[r][c][0],corner[r][c][1]);
          }
-@@ -1349,4 +1898,9 @@ struct Project {
+@@ -1349,4 +1916,9 @@ struct Project {
          }
 +        if(!(n>=6 && wins*2>=n && local+n<factor*total))return false;
 +        // Preserve strong objects and large independent motion. Recheck
@@ -6463,7 +6598,7 @@ index 0cdf8a6e..cf3aee89 100644
 -        return n>=6 && wins*2>=n && local+n<factor*total;
 +        return true;
      }
-@@ -1363,3 +1917,169 @@ struct Project {
+@@ -1363,3 +1935,169 @@ struct Project {
      }
 -    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr) const{
 +    // Reconstruct the existing edge first. Skip every other tile,
@@ -6634,7 +6769,7 @@ index 0cdf8a6e..cf3aee89 100644
 +    }
 +    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr,bool repaint=false) const{
          int row=k/(nx/group),i0=k%(nx/group)*group;
-@@ -1402,6 +2122,33 @@ struct Project {
+@@ -1402,6 +2140,33 @@ struct Project {
          }
 +        // The five tiles and each optional overlay check use the
 +        // same fitted model. Normalize the axes once per draw task.
@@ -6670,12 +6805,12 @@ index 0cdf8a6e..cf3aee89 100644
 +                }
 +            }
              done|=1u<<(i-i0);
-@@ -1419,3 +2166,3 @@ struct Project {
+@@ -1419,3 +2184,3 @@ struct Project {
                      float t[2];
 -                    if(secondary(window,x,y,t[0],t[1])){
 +                    if(secondary(source?*source:window,x,y,t[0],t[1],rays)){
                          pan(window,source,count,x,y,end,t);
-@@ -1448,4 +2195,16 @@ struct Project {
+@@ -1448,4 +2213,16 @@ struct Project {
              int height=fg_fine?8:rate>=1?8:16;
 -            for(int v=y;v<end;v+=height)
 -                strip_pair(window,source,count,x,v,low(v+height,end),low(height,end-v),fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);
@@ -7351,7 +7486,7 @@ index edaa7e42..a3b68c7f 100644
 +        }else if(pan && old.layers && supported_center(j,plans,i,row,pan)){
              center={plans.middle.adjusted[row][i],{},false,false,false};
 diff --git a/bench/resident/adaptive/view.h b/bench/resident/adaptive/view.h
-index 6bcdd188..8a5ce072 100644
+index 6bcdd188..494b56bc 100644
 --- a/bench/resident/adaptive/view.h
 +++ b/bench/resident/adaptive/view.h
 @@ -21,2 +21,27 @@ struct View {
@@ -7382,7 +7517,13 @@ index 6bcdd188..8a5ce072 100644
 +            return {u-d*v,v+d*u,h,1.f};
 +        }
          // The midpoint map can fold at the rim of a very wide view.
-@@ -217,2 +242,19 @@ struct View {
+@@ -180,2 +205,5 @@ struct View {
+             if(shape){basis(x,y,u,v);u=p[0]+u*p[4];v*=p[4];return;}
++            polynomial(x,y,u,v);
++        }
++        void polynomial(float x,float y,float& u,float& v)const{
+             float s=p[2]+p[4]*x+p[5]*y;
+@@ -217,2 +245,19 @@ struct View {
      };
 +    // A twist is expressed in pixels. A batch probing one fixed
 +    // model can share the conversion to normalized ray coordinates.
@@ -7402,16 +7543,70 @@ index 6bcdd188..8a5ce072 100644
 +        }
 +    };
      Periods periods{};
-@@ -486,2 +528,3 @@ struct View {
+@@ -412,4 +457,6 @@ struct View {
+         // Reuse the two trial costs after the axial sweep.
+-        template<bool measure>
+-        static void improve(void* ptr,int slot,int){
++        // The ordinary general model has no twist or axial term.
++        // Dispatch once per batch, preserving sample and summation order.
++        template<bool measure,bool general>
++        static void sweep(void* ptr,int slot){
+             auto& r=*static_cast<Batch*>(ptr);
+@@ -423,8 +470,16 @@ struct View {
+             float scale=k==0?1.f/576:k==1?1.f/196:k==2?1.f/64:1.f/25;
+-            for(int i=2+k*3%step+slot*step;i<qh-2;i+=step*jobs)for(int x=2+k*5%step;x<qw-2;x+=step){
+-                // Mix integer and half-cell centers to reduce phase bias.
+-                int ox=k>=2?2*((x/step+i/step)&1):0;
+-                int oy=k>=2?2*((x/step)&1):0;
++            // Each job advances by four lattice rows. Their parity
++            // never changes. Advance the column phase once per tap,
++            // even for a clipped tap or a first site past one step.
++            static_assert(jobs%2==0);
++            int col=2+k*5%step,row=2+k*3%step+slot*step;
++            int first=col>=step,flip=(row/step)&1,half=k>=2?2:0;
++            for(int i=row;i<qh-2;i+=step*jobs)for(int x=col,odd=first;x<qw-2;x+=step,odd^=1){
++                int ox=(odd^flip)*half,oy=odd*half;
+                 float px=coord(x*4+2+ox-W/2),py=coord(i*4+2+oy-H/2);
+-                float dx,dy;symmetric(q,px,py,dx,dy);
++                float dx,dy;
++                if constexpr(general){
++                    q.polynomial(px,py,dx,dy);
++                    chord<true>(q,px,py,dx,dy);
++                }else symmetric(q,px,py,dx,dy);
+                 dx*=.125f;dy*=.125f;
+@@ -432,9 +487,9 @@ struct View {
+                 if(!inside(fx,fy,dx,dy))continue;
+-                auto p=sample(a,fx-dx,fy-dy),other=sample(b,fx+dx,fy+dy);
++                auto p=sample<true>(a,fx-dx,fy-dy),other=sample<true>(b,fx+dx,fy+dy);
+                 float diff=p.value-other.value;
+                 if constexpr(measure)
+-                    excess+=cap(absf(diff))-.9f*cap(absf(float(a.row(i)[x]-b.row(i)[x])))-.125f;
++                    excess+=cap(absf(diff))-.9f*cap(absf(float(a.y[i][zr::edge+x]-b.y[i][zr::edge+x])))-.125f;
+                 float ux=(p.dx+other.dx)*.125f,uy=(p.dy+other.dy)*.125f,w=1/(1+scale*diff*diff);
+-                if(q.shape==Model::Depth)e.add(ux,uy,px,py,diff,w,true);
+-                else if(q.shape){
++                if(!general && q.shape==Model::Depth)e.add(ux,uy,px,py,diff,w,true);
++                else if(!general && q.shape){
+                     if(q.vertical()){
+@@ -451,2 +506,8 @@ struct View {
+         }
++        template<bool measure>
++        static void improve(void* ptr,int slot,int){
++            const auto& m=static_cast<Batch*>(ptr)->q;
++            if(m.shape==Model::General && !m.twist)sweep<measure,true>(ptr,slot);
++            else sweep<measure,false>(ptr,slot);
++        }
+         static void adjust(void* ptr,int slot,int thread){
+@@ -486,2 +547,3 @@ struct View {
              auto& b=j.s->g[(j.src+1)&1];
 +            const Rays rays(batch.q);
              int spacing=batch.tight?(step+1)/2:step;
-@@ -490,3 +533,3 @@ struct View {
+@@ -490,3 +552,3 @@ struct View {
                  float px=coord(x*4+2-W/2),py=coord(i*4+2-H/2);
 -                float u,v;symmetric(batch.q,px,py,u,v);
 +                float u,v;rays.at(px,py,u,v);
                  if(!inside(x,i,u*.125f,v*.125f))continue;
-@@ -520,5 +563,9 @@ struct View {
+@@ -520,5 +582,9 @@ struct View {
      struct Tap {float value,dx,dy;};
 +    template<bool Interior=false>
      static Tap sample(const Grid& g,float x,float y){
@@ -7422,7 +7617,27 @@ index 6bcdd188..8a5ce072 100644
 +        auto a=(Interior?g.y[v]+zr::edge:g.row(v))+u;
 +        auto b=(Interior?g.y[low(v+1,qh-1)]+zr::edge:g.row(v+1))+u;
          float fx=x-u,fy=y-v;
-@@ -1241,2 +1288,13 @@ struct View {
+@@ -805,4 +871,8 @@ struct View {
+         if(m.shape==Model::Equidistant)return;
++        chord<false>(m,x,y,u,v);
++    }
++    template<bool general>
++    static void chord(const Model& m,float x,float y,float& u,float& v){
+         float tx=m.p[4],ty=m.p[5],w=1.f/(W*W);
+-        if(m.shape==Model::Depth){tx+=x>0?m.p[6]:-m.p[6];ty+=y>0?m.p[7]:-m.p[7];}
++        if(!general && m.shape==Model::Depth){tx+=x>0?m.p[6]:-m.p[6];ty+=y>0?m.p[7]:-m.p[7];}
+         float h=(tx*u+ty*v)*w;
+@@ -811,3 +881,3 @@ struct View {
+         if(absf(h)>.025f)gain=1/(1+h*gain);
+-        if(m.oblique && m.shape==Model::General){
++        if(m.oblique && (general || m.shape==Model::General)){
+             // Along the turn the end positions have a quadratic
+@@ -826,3 +896,3 @@ struct View {
+         if(absf(tx)>60)v*=1.f-(tx*m.p[0])*w;
+-        if(m.shape==Model::Pitch)u*=1.f-(ty*m.p[1])*w;
++        if(!general && m.shape==Model::Pitch)u*=1.f-(ty*m.p[1])*w;
+     }
+@@ -1241,2 +1311,13 @@ struct View {
      }
 +    // Refinement clips large hints. Proposal has different limits on
 +    // both axes, so carry the original rounded displacement between them.
@@ -7436,7 +7651,7 @@ index 6bcdd188..8a5ce072 100644
 +        return {nearest(a),nearest(b),0};
 +    }
      Move motion(int x,int y)const{
-@@ -1245,6 +1303,5 @@ struct View {
+@@ -1245,6 +1326,5 @@ struct View {
          else symmetric(model,coord(x-W/2),coord(y-H/2),a,b);
 -        int u=nearest(a),v=nearest(b);
 -        return diff(u,0)>192||diff(v,0)>64?Move{}:Move{u,v,0};
