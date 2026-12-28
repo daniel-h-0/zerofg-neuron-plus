@@ -12,7 +12,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from native import ROOT, LAB_ROOT, once
+from native import ROOT, LAB_ROOT, STARTUP, app_config, once
 from prepare import BASES, COMMIT, CURRENT, FG_PATCH, FLOW_SHA, JAVA, SO, WAYLAND, digest, install_controls, patch_controls
 from prepare import PHONE_BADGE, PHONE_LABEL, verify_overlay, verify_pair, verify_probe
 
@@ -116,6 +116,9 @@ def verify_phone_inputs(release, lab, apk):
     verify_pair(native, phone)
     verify_probe(release, phone)
     require(phone.get("gpuDispatch") == lab.get("gpuDispatch"), "phone and Lab use different GPU dispatch")
+    for key in STARTUP:
+        require((key in phone) == (key in lab) and phone.get(key) is lab.get(key),
+                "phone and Lab use different SR startup options")
     for key in ("gpuFastDrop", "gpuPacedGroups"):
         require((key in phone) == (key in lab) and phone.get(key) == lab.get(key),
                 "phone and Lab use different GPU planners")
@@ -123,7 +126,7 @@ def verify_phone_inputs(release, lab, apk):
         require(lab[k] == phone[k], "phone and Lab use different " + k)
     def sources(metadata, root):
         files = dict(metadata["overlay"])
-        cfg = '#pragma once\n#define ZERO_ROOT "' + root + '"\n'
+        cfg = app_config(root, metadata)
         require(files.pop("zero_app_config.h") == hashlib.sha256(cfg.encode()).hexdigest(),
                 "unexpected compositor data directory")
         return files

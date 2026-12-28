@@ -117,6 +117,12 @@ processes with the same driver and shader builds.
 
 ### Separate shared caches for the two tested drivers
 
+For a private Android build, set `ZERO_SR_DRIVER_CACHE=1` for both
+Dev and Lab. This adds `JSR_POST_DRIVER_CACHE` to their generated
+`zero_app_config.h`. The equivalent switch for `suite/build_overlay.ps1`
+is `-SrDriverCache`. Check `srDriverCache` in each native receipt.
+The option does not enable caching in the user's settings.
+
 `JSR_POST_DRIVER_CACHE=1` changes only the opt-in `pipeline_cache=1`
 path. A build without this flag still uses the original file. The
 GPU-only `pipeline_cache=fg` policy keeps its existing folders. All
@@ -145,6 +151,16 @@ legacy migration, interrupted and overlapping writes, owner and
 identity mismatches, failed saves, and the separate GPU-only files.
 
 ### Optional deferred four-phase fallback
+
+Set `ZERO_SR_LAZY_FALLBACK=1` on both Android builds or pass
+`-SrLazyFallback` to each private overlay build. This adds
+`JSR_POST_LAZY_FALLBACK` to the same header. The native receipt
+records `srLazyFallback`. Lab checks both startup choices and the
+header hashes for its own and the standalone app's storage roots.
+The two options are independent. Leave either setting unset or use
+`0` to omit its definition and receipt key on a fresh build.
+Run `python3 tests/native/startup_test.py` to check all eight app
+and option combinations and rejection by the original archive builder.
 
 Build with `JSR_POST_LAZY_FALLBACK=1` to postpone the four-phase
 resolve, motion and camera programs when the GPU accumulator can

@@ -10,6 +10,8 @@ param(
     [ValidateSet('c83d4bc','8283f43','0525a46','2943af0','cc7a51d','5e3228a')][string]$BaseRevision='c83d4bc',
     [int]$Jobs=6,
     [switch]$FromExport,
+    [switch]$SrDriverCache=($env:ZERO_SR_DRIVER_CACHE -ceq '1'),
+    [switch]$SrLazyFallback=($env:ZERO_SR_LAZY_FALLBACK -ceq '1'),
     [switch]$GpuPacedGroups=($env:ZERO_GPU_PACED_GROUPS -ceq '1'),
     [switch]$GpuFastDrop=($env:ZERO_GPU_FAST_DROP -ceq '1'),
     [switch]$GpuContinuedTurns=($env:ZERO_GPU_CONTINUED_TURNS -ceq '1'),
@@ -20,6 +22,13 @@ param(
     [string]$Sdk=$env:ANDROID_HOME
 )
 $ErrorActionPreference='Stop'
+foreach ($key in 'ZERO_SR_DRIVER_CACHE','ZERO_SR_LAZY_FALLBACK') {
+    $setting = [Environment]::GetEnvironmentVariable($key)
+    if ($null -ne $setting -and $setting -cnotin @('0','1')) { throw "$key must be 0 or 1" }
+}
+if (($SrDriverCache -or $SrLazyFallback) -and !($ZeroLab -or $DroidDeckLab)) {
+    throw 'SR startup trials require the standalone or Lab app build'
+}
 if ($GpuContinuedTurns) {
     if ($GpuCameraTurn) { throw 'Select either GpuCameraTurn or GpuContinuedTurns' }
     if ($BaseRevision -notin @('5e3228a','cc7a51d')) {
@@ -135,6 +144,8 @@ if ($ZeroLab -or $DroidDeckLab) {
     if ($ZeroLab -and $DroidDeckLab) { throw 'Choose standalone or DroidDeck Lab, not both' }
     $options = @()
     if ($DroidDeckLab) { $options += '--lab' }
+    if ($SrDriverCache) { $options += '--sr-driver-cache' }
+    if ($SrLazyFallback) { $options += '--sr-lazy-fallback' }
     & $python -X utf8 "$PSScriptRoot/../app/native.py" $src @options
     if ($LASTEXITCODE) { throw 'private worker integration failed' }
     & "$llvm/clang++$($tools.Exe)" --target=aarch64-linux-android33 -std=c++20 -O3 -fPIE -pie -static-libstdc++ -DZERO_CHECK -DDD_ZERO_PRIVATE=1 "-I$src" "$PSScriptRoot/pair_probe.cpp" "$src/libzfn.a" -landroid -llog -ldl -o "$root/libzerocheck.so"
@@ -194,6 +205,8 @@ $nativeReceipt=[ordered]@{
     overlay=$inputs
 }
 if ($GpuDispatch) { $nativeReceipt.gpuDispatch=$fgSpec.gpuDispatch }
+if ($SrDriverCache) { $nativeReceipt.srDriverCache=$true }
+if ($SrLazyFallback) { $nativeReceipt.srLazyFallback=$true }
 if ($GpuFastDrop) {
     if ((Get-FileHash "$src/framegen_zerofg.cpp").Hash.ToLowerInvariant() -cne $plannerPin) {
         throw 'GPU planner changed while building'
