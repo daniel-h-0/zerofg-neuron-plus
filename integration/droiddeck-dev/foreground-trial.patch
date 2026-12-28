@@ -530,10 +530,10 @@ index 6633e17f..4b42f19c 100644
      far_overlay();
 diff --git a/bench/resident/adaptive/check_evidence.cpp b/bench/resident/adaptive/check_evidence.cpp
 new file mode 100644
-index 00000000..4842d9f8
+index 00000000..fae456c7
 --- /dev/null
 +++ b/bench/resident/adaptive/check_evidence.cpp
-@@ -0,0 +1,2283 @@
+@@ -0,0 +1,2340 @@
 +// Host and HVX probes for the independent displacement vote. Use only
 +// the upper rows and leave the full camera displacement inside them.
 +#include <cstdio>
@@ -2744,6 +2744,62 @@ index 00000000..4842d9f8
 +    }
 +    return true;
 +}
++// A cropped last row and a tile boundary between jobs must preserve
++// the full guard. Each output is checked against individual cells.
++bool open_tiles(){
++    static fixed::Overlay panel{};
++    std::memset(f.mask,0,sizeof(f.mask));
++    f.rejected=true;
++    View view{};
++    view.guide=view.continuity=view.valid=true;
++    view.ratio=.31f;view.relative=.40f;
++    auto p=view.model.p;
++    p[0]=p[4]=W/10;p[3]=W/48;
++    Project paint{view,&panel};
++    constexpr unsigned all=(1u<<group)-1;
++    if(paint.background(70,&f,0,0)!=all || paint.background(69,&f,0,0) ||
++       paint.background(70,nullptr,0,0))return false;
++    view.continuity=false;
++    if(paint.background(70,&f,0,0))return false;
++    view.continuity=true;
++    view.ratio=.40f;
++    if(paint.background(70,&f,0,0))return false;
++    view.ratio=.31f;
++    f.mask[0][4*group]=1;
++    if(paint.background(70,&f,0,0)!=(all^(3u<<(group-2))))return false;
++    f.mask[0][4*group]=0;
++    f.mask[eh-1][ew-1]=2;
++    if(paint.background(70,&f,nx-group,ny-1))return false;
++    if(Project::background(f,&panel,nx-group,ny-1)!=(all^(7u<<(group-3))))return false;
++    {
++        Plan local{};
++        View::Model zero{};
++        View::Rays rays(zero);
++        if(Project::alternative(rays,0,0,local))return false;
++        local.main.x=1;
++        if(!Project::alternative(rays,0,0,local))return false;
++    }
++    unsigned state=4371;
++    auto next=[&](){return state=1664525u*state+1013904223u;};
++    for(auto& r:f.mask)for(auto& v:r)v=next()>>23?0:3;
++    for(auto& r:panel.part)for(auto& g:r)for(auto& v:g.value)v=next()>>7&127?0:1;
++    for(int y=0;y<ny;y++)for(int i=0;i<nx;i+=group){
++        auto bits=paint.background(70,&f,i,y);
++        for(int x=i;x<i+group;x++){
++            bool free=(y+1)*32<=H;
++            for(int v=high(0,4*y-8);v<low(eh,4*y+12);v++)
++                for(int u=high(0,4*x-8);u<low(ew,4*x+12);u++)
++                    if(f.mask[v][u] || panel.region(8*u+4,8*v+4))free=false;
++            if(bool((bits>>(x-i))&1)!=free)return false;
++        }
++    }
++    f.rejected=false;
++    std::memset(f.mask,0,sizeof(f.mask));
++    std::memset(static_cast<void*>(&panel),0,sizeof(panel));
++    return paint.background(70,&f,0,0)==0;
++}
++
++
 +int check(){
 +    for(auto& row:f.fwd_x)for(int& x:row)x=64;
 +    for(auto& row:f.bwd_x)for(int& x:row)x=-64;
@@ -2801,8 +2857,9 @@ index 00000000..4842d9f8
 +    if(!display_bits())return 51;
 +    if(!bounded_scores())return 52;
 +    if(!straight_strips())return 53;
++    if(!open_tiles())return 54;
 +    if(!first_copy())return 46;
-+    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, packed cells, constrained turns, matching turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, clipped views, visible side, border taper, corner coverage, shared rows, strip limits, dense fit, turning fit, single donor, duplicate starts, display bits, bounded scores, narrow strips, blended bytes, first copy, local camera and corners, clipped and hidden bands at %d\n",H);
++    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, packed cells, constrained turns, matching turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, clipped views, visible side, border taper, corner coverage, shared rows, strip limits, dense fit, turning fit, single donor, duplicate starts, display bits, bounded scores, narrow strips, protected tiles, blended bytes, first copy, local camera and corners, clipped and hidden bands at %d\n",H);
 +    return 0;
 +}
 +}
@@ -5634,7 +5691,7 @@ index 7b71c895..3a925110 100644
 +                if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
                  if(overlay)overlay->paint(job,count,k);
 diff --git a/bench/resident/adaptive/project.h b/bench/resident/adaptive/project.h
-index 0cdf8a6e..6f6d6bcb 100644
+index 0cdf8a6e..cf3aee89 100644
 --- a/bench/resident/adaptive/project.h
 +++ b/bench/resident/adaptive/project.h
 @@ -163,2 +163,5 @@ struct Project {
@@ -6406,7 +6463,7 @@ index 0cdf8a6e..6f6d6bcb 100644
 -        return n>=6 && wins*2>=n && local+n<factor*total;
 +        return true;
      }
-@@ -1363,3 +1917,124 @@ struct Project {
+@@ -1363,3 +1917,169 @@ struct Project {
      }
 -    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr) const{
 +    // Reconstruct the existing edge first. Skip every other tile,
@@ -6530,12 +6587,60 @@ index 0cdf8a6e..6f6d6bcb 100644
 +        }
 +    }
 +
++    // A rejected foreground proposal can still warn against replacing
++    // local motion. Each set bit below reserves the proposal's own tile
++    // and its two surrounding rings. Include stationary display words.
++    // One ring allowed thin independently moving slats to lose their
++    // local motion even when the full image improved.
++    static unsigned background(const Foreground& f,const fixed::Overlay* display,int first,int row){
++        static_assert(group+4<32 && nx*4==ew && (ny-1)*4<eh && ny*4>=eh);
++        unsigned busy=0;
++        for(int y=high(0,row-2);y<low(ny,row+3);y++){
++            for(int x=high(0,first-2);x<low(nx,first+group+2);x++){
++                uint32_t marks=0;
++                for(int v=y*4;v<low(y*4+4,eh);v++){
++                    uint32_t cells;
++                    memcpy(&cells,f.mask[v]+x*4,sizeof(cells));
++                    marks|=cells;
++                }
++                if(display){
++                    constexpr int width=fixed::Overlay::width;
++                    const auto& p=display->part[y][x/width].value;
++                    int i=2*(x%width);
++                    marks|=p[i]|p[i+1];
++                }
++                busy|=unsigned(marks!=0)<<(x+2-first);
++            }
++        }
++        unsigned next=busy|(busy>>1);
++        return ((1u<<group)-1)&~(next|(next>>2)|(busy>>4));
++    }
++    unsigned background(int mode,const Foreground* rejected,int first,int row)const{
++        if(mode<70 || (row+1)*32>H || !rejected || !rejected->rejected || fg || !view.valid || !view.guide ||
++           !view.continuity || view.translation || view.partial || view.model.rim ||
++           view.model.shape!=View::Model::General)return 0;
++        const auto& p=view.model.p;
++        if(!(view.ratio<.40f && view.relative<.45f && absf(p[0])+absf(p[1])>=W/16 &&
++             absf(p[3])>=.005f*W && p[0]*p[4]+p[1]*p[5]>0))return 0;
++        return background(*rejected,overlay,first,row);
++    }
++    // The integer plan already describes a camera whose center
++    // displacement rounds to that vector. Keep the existing vote
++    // there and on short, bottom-edge tiles with incomplete support.
++    static bool alternative(const View::Rays& rays,int x,int y,const Plan& plan){
++        float u,v;
++        rays.at(coord(x+16-W/2),coord(y+16-H/2),u,v);
++        return nearest(u)!=plan.main.x || nearest(v)!=plan.main.y;
++    }
 +    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr,bool repaint=false) const{
          int row=k/(nx/group),i0=k%(nx/group)*group;
-@@ -1402,6 +2077,30 @@ struct Project {
+@@ -1402,6 +2122,33 @@ struct Project {
          }
 +        // The five tiles and each optional overlay check use the
 +        // same fitted model. Normalize the axes once per draw task.
++        // For a continuous, level bank use the camera in the clear
++        // background. Keep local and stationary evidence near objects.
++        unsigned backdrop=plans?background(window.mode,rejected,i0,row):0;
 +        const View::Rays rays(view.model);
          for(int i=i0;i<i0+group;i++){
              int x=i*32,y=row*32;
@@ -6548,7 +6653,7 @@ index 0cdf8a6e..6f6d6bcb 100644
 +                local_border(window,*plans,count,k,i);
 +                feather_border(window,source,count,x,y,angles,paint);
 +            };
-+            if(plans && !use(window,plans->p[row][i],x,y,rays)){
++            if(plans && !((backdrop&(1u<<(i-i0))) && alternative(rays,x,y,plans->p[row][i])) && !use(window,plans->p[row][i],x,y,rays)){
 +                if(!rejected)continue;
 +                bool visible;
 +                const auto& plan=plans->p[row][i];
@@ -6565,12 +6670,12 @@ index 0cdf8a6e..6f6d6bcb 100644
 +                }
 +            }
              done|=1u<<(i-i0);
-@@ -1419,3 +2118,3 @@ struct Project {
+@@ -1419,3 +2166,3 @@ struct Project {
                      float t[2];
 -                    if(secondary(window,x,y,t[0],t[1])){
 +                    if(secondary(source?*source:window,x,y,t[0],t[1],rays)){
                          pan(window,source,count,x,y,end,t);
-@@ -1448,4 +2147,16 @@ struct Project {
+@@ -1448,4 +2195,16 @@ struct Project {
              int height=fg_fine?8:rate>=1?8:16;
 -            for(int v=y;v<end;v+=height)
 -                strip_pair(window,source,count,x,v,low(v+height,end),low(height,end-v),fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);

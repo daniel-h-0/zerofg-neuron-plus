@@ -7,7 +7,7 @@
   "files": {
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
     "engine-since-zero-02.patch": "dc69b67d1ac69b0d6f156d55393ae778fec715dc3ff740dfdd40f9d179b1dd00",
-    "foreground-trial.patch": "0e9cdda0b4b7549a8e2c38d14d0acdcf06fb3123164d9e820bc7b1c4e5179a75",
+    "foreground-trial.patch": "c4e564d2d57be66940ac3f1dd7d319b43146748d2efe423597a84abeaf91a739",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
     "zerofg/bench/resident/README.md": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "f30d34956c900858137b0a8c53b5707741c20aea3250c253c4386bd969264123",
@@ -941,8 +941,8 @@
       "standalone": "5732dbaac2fa7ff924e1226c878b34fa504b867d048295ef6b2a284828feeff7"
     },
     "bench/resident/adaptive/check_evidence.cpp": {
-      "prepared": "9cb765b7275aa361cc8ad565d486b6a592ad480f80f5151ff1b888a60ab5deea",
-      "standalone": "9cb765b7275aa361cc8ad565d486b6a592ad480f80f5151ff1b888a60ab5deea"
+      "prepared": "abd3f7f650f11217285ba2d87d68b537b15dc35ae4eef07323dfc56ef64c1524",
+      "standalone": "abd3f7f650f11217285ba2d87d68b537b15dc35ae4eef07323dfc56ef64c1524"
     },
     "bench/resident/adaptive/check_foreground.cpp": {
       "prepared": "5b455cdaf50374834625a8dffe5202d015606b85ccde1917a28f33380a231259",
@@ -985,8 +985,8 @@
       "standalone": "e37c77aa31a65777e916c27af7f6fb6e496342b0d4c75260bfd11c4e59854576"
     },
     "bench/resident/adaptive/project.h": {
-      "prepared": "92d627f96d42bab433acc73a46bdf7cc869d912320e04bd7d74f13f8bd64d2f2",
-      "standalone": "92d627f96d42bab433acc73a46bdf7cc869d912320e04bd7d74f13f8bd64d2f2"
+      "prepared": "6c0dd53ab0c70375b6fd4e88197dbc1d5f48a15bfeb4089838459387c8aace8e",
+      "standalone": "6c0dd53ab0c70375b6fd4e88197dbc1d5f48a15bfeb4089838459387c8aace8e"
     },
     "bench/resident/adaptive/sheets.h": {
       "prepared": "411e32791b56350d587303ce906a4d071c91c7f5b993a6bf89aeb7d85369f701",
@@ -1026,12 +1026,12 @@
     ]
   },
   "foreground_source": {
-    "workspace_commit": "790fb74b1f0a551eeb326843a48c7ab174765f3c",
+    "workspace_commit": "a6a5f283bcaeb22453b596c837168e622aff9892",
     "files": {
       "bench/resident/adaptive/bands.h": "f4da70a7425abb79b91df75839a6ebd663a996bd9bdba79e6e45ce137983c0d9",
       "bench/resident/adaptive/bank.h": "cfad6ef08ef239d477c32d7c4ff37e27532e17b52ee075c76bdf2940ebba4de7",
       "bench/resident/adaptive/check_bands.cpp": "5732dbaac2fa7ff924e1226c878b34fa504b867d048295ef6b2a284828feeff7",
-      "bench/resident/adaptive/check_evidence.cpp": "cb897bfe0bfa5f444fc213aeb5a684e4a948dec1dbe0db53d32fb7f6bbba2c1a",
+      "bench/resident/adaptive/check_evidence.cpp": "936e8e0881d6da99d3d33933ee9b6146d6485f2844f9667736c61cad5fa86351",
       "bench/resident/adaptive/check_foreground.cpp": "635409bf8b3efa91105237613ebc62f9f56b3e523f39b00b8dfc69047c898274",
       "bench/resident/adaptive/check_lattice.cpp": "04481dee738650c900f29fa866f1db3a18800f2bbaea720386cc40a71a5aa2af",
       "bench/resident/adaptive/check_lattice.h": "3f0644c910aaa7cb40a3d11deaa424f5d4eb31a6b09bdbee4a9581352fe0fe76",
@@ -1042,7 +1042,7 @@
       "bench/resident/adaptive/foreground.h": "c3a6d793ab84a86f380cb4e4d7c66796540d6bb576ba5baf5cb8b23886c1baa9",
       "bench/resident/adaptive/midpoint.h": "67bb6b10f0ceec16e35c7ed1a1a0ab67723153e009e418b897033fb7b2606402",
       "bench/resident/adaptive/pipeline.h": "684c3e52a7b63542834022a7fa166a99bd2a990131abacdf9960cdbb8d22693d",
-      "bench/resident/adaptive/project.h": "62d62475d53572d4021b2305ce29f7ba3afff23ded5db408f114c28464617f12",
+      "bench/resident/adaptive/project.h": "bba5119f25d8bc9da8b6b74f52e6f4be53e2b2f98f38c20d16e291cd859b68e3",
       "bench/resident/adaptive/sheets.h": "411e32791b56350d587303ce906a4d071c91c7f5b993a6bf89aeb7d85369f701",
       "bench/resident/adaptive/stagger.h": "cea94ccd1d0b1c25737ce719576338cf939e0078e38386cd4458d3314c135e8a",
       "bench/resident/adaptive/view.h": "299e08cbdea5ee24eab4830e794d0e06c587548fa8a9ef0b8c169bd95eafc577",
