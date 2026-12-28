@@ -1715,6 +1715,76 @@ static void test_commit_phase(void) {
     assert(g_jsr_identity.recorded && !receipt_written());
     vkp_effects_input_begin(single,1);
     assert(g_jsr_identity.frame==1003 && !g_jsr_identity.recorded && !receipt_written());
+    /* The driver stalls after choosing a proven image. The next
+     * attachment trails publication by one. Exercise the extended
+     * image map, discard, retry and eventual return to a v1 ledger. */
+    requested = (struct jitter_shm_state){.pad1=8u<<24};
+    unsigned wide=0;
+    for (unsigned frame=1100;frame<=1124;++frame) {
+        publish_tag(frame,frame!=1100 && (frame<1112 || frame>1114));
+        unsigned shift=3*(frame%JITTER_SHM_RING);
+        wide &= ~(7u<<shift);
+        if (frame<=1114 && frame%3==2) {
+            requested.pad1 &= ~(7u<<shift);
+            wide |= 7u<<shift; /* image 13 */
+        }
+        if (wide) {
+            requested.version=JITTER_SHM_EXTENDED;
+            requested.flags |= wide<<8;
+        }
+        assert(jitter_ledger_format(&requested));
+        if (frame==1111) g_vk.CmdDraw=slow_record;
+        if (frame==1112) continue;
+        if (frame==1113) {
+            write_ledger(JSR_SHM_DEFAULT);
+            assert(g_jsr_identity.recorded && g_jsr_identity.image[14].hits==2);
+            const struct jitter_attachment late = {4,102,
+                requested.slots[1112%JITTER_SHM_RING].timestamp_ns,50+1112%3,1440,810};
+            jsr_attach_source(&late,83,0);
+            record(single,1440,810,1920,1080,75,1,VK_NULL_HANDLE,0);
+            assert(g_jsr_identity.frame==1112 && g_jsr_identity.resumed &&
+                   g_jsr_history.count==1 && !receipt_written());
+            other_command();
+            vkp_effects_input_begin(single,1);
+            assert(g_jsr_identity.frame==1111 && g_jsr_identity.recorded &&
+                   g_jsr_history.count==8 && !receipt_written());
+            draw_tag(1112,102,83,1,0);
+            assert(g_jsr_identity.frame==1112 && g_jsr_identity.resumed && g_jsr_history.count==1);
+            continue;
+        }
+        draw_tag(frame,frame-1010,83,1,frame!=1111);
+        if (frame==1114) assert(g_jsr_identity.frame==1114 && !g_jsr_identity.recorded);
+        if (frame>=1121) assert(g_jsr_history.count==8);
+    }
+    assert(requested.version==JITTER_SHM_VERSION && !wide);
+    /* Continuous lag, with no acknowledged training frames. Undo
+     * the second observation for one binding before submitting it.
+     * Only then can a callback following both publications use it. */
+    requested = (struct jitter_shm_state){.pad1=9u<<24};
+    publish_tag(1150,0);
+    draw_tag(1150,120,83,1,1);
+    publish_tag(1151,0);
+    for (unsigned f=1151; f<=1157; ++f) {
+        publish_tag(f+1,0);
+        const unsigned key=1+f%3;
+        const struct jitter_attachment input = {4,f-1030,
+            f==1157 ? test_time : requested.slots[f%8].timestamp_ns+1,50+f%3,1440,810};
+        jsr_attach_source(&input,83,0);
+        if (f==1154) {
+            record(single,1440,810,1920,1080,75,1,VK_NULL_HANDLE,0);
+            assert(g_jsr_identity.image[key].hits==2 && !receipt_written());
+            other_command();
+            vkp_effects_input_begin(single,1);
+            assert(g_jsr_identity.image[key].hits==1 && !receipt_written());
+            jsr_attach_source(&input,83,0);
+        }
+        draw(1440,810,1920,1080,75,1);
+        assert(!receipt_written() && g_jsr_identity.frame==f && !g_jsr_identity.uncertain);
+        assert(g_jsr_identity.image[key].hits==(f<1154?1u:2u));
+        assert(g_jsr_history.count==f-1149);
+    }
+    draw_tag(1158,128,83,1,1);
+    assert(g_jsr_identity.frame==1158 && g_jsr_history.count==8);
     requested = (struct jitter_shm_state){0};
     for (int i=0;i<10;++i) {
         publish_tag(1000+i,i!=0);

@@ -271,6 +271,116 @@ static void resume_test() {
     }
     assert(h.count==8 && proof.image[1].hits==2);
     s.pad1 &= ~JITTER_PREVIOUS_ACK;
+    {
+        // One new consumer attachment per publication but the producer
+        // stays ahead by one. Time alone can prove some of the pairs.
+        // Others straddle both publications. No producer receipt can
+        // bootstrap learning here.
+        const auto original = s;
+        auto lag = proof;
+        for (auto &b : lag.image) b = {};
+        auto cur = publish(13,325);
+        for (unsigned i=13;i<=26;++i) {
+            auto next = publish(i+1,25*(i+1));
+            auto incoming = cur;
+            const bool ambiguous = !(i&1);
+            if (ambiguous) incoming.commit_ns = next.commit_ns;
+            auto test = lag;
+            const auto image = jitter_image_key(&s,i);
+            const auto got = jsr_identify(&test,&incoming,&s,next.commit_ns,&pick);
+            if (ambiguous && i<22) {
+                assert(got==JSR_NO_MATCH && test.uncertain && test.frame==i);
+                assert(test.image[image].hits==lag.image[image].hits);
+            } else {
+                assert(got==(ambiguous ? JSR_BUFFER : JSR_TIMED) && pick==i);
+                assert(test.image[image].hits==(i<=17 ? 1u : 2u));
+                const auto repeat = test;
+                assert(jsr_identify(&test,&incoming,&s,next.commit_ns,&pick)==JSR_SAME);
+                assert(test.image[image].hits==repeat.image[image].hits);
+            }
+            if (i==13) {
+                // None of these untrusted or stale observations may teach
+                // a binding, even if a single timestamp remains eligible.
+                for (int k=0;k<10;++k) {
+                    auto suspect=lag;
+                    auto state=s;
+                    auto input=incoming;
+                    if (k==0) suspect.owner=0;
+                    if (k==1) state.magic=0;
+                    if (k==2) state.flags=0;
+                    if (k==3) state.version=99;
+                    if (k==4) state.seq_begin=state.seq_end=1;
+                    if (k==5) state.seq_begin=state.seq_end=0;
+                    if (k==6) state.slots[i%8].timestamp_ns=input.commit_ns;
+                    if (k==7) state.pad1 &= ~(7u<<(3*(12%8)));
+                    if (k==8) state.slots[i%8].applied_passes=0;
+                    if (k==9) state.slots[i%8].period=0;
+                    jsr_identify(&suspect,&input,&state,next.commit_ns,&pick);
+                    assert(!suspect.image[image].hits);
+                }
+            }
+            lag=test;
+            cur=next;
+        }
+        for (int i=1;i<=3;++i) assert(lag.image[i].hits==2);
+        s=original;
+    }
+    {
+        // A cold pipeline recorded frame 12 for over two seconds. The
+        // first new commit that can be timed is one behind publication.
+        // Both buffers were confirmed before the recording. An older
+        // match can rebuild history, never acknowledge the head.
+        const auto original = s;
+        auto marked = proof;
+        jsr_record_bound(&marked,12,2730*ms);
+        assert(marked.recorded==2730*ms);
+        publish(13,2630);
+        publish(14,2680);
+        publish(15,2700);
+        auto behind = publish(16,2745);
+        const auto ahead = publish(17,2770);
+        const uint64_t now = 2775*ms;
+        auto resumed = marked;
+        assert(jsr_identify(&resumed,&behind,&s,now,&pick)==JSR_TIMED && pick==16);
+        behind.commit_ns = now;
+        auto reject = [&](jsr_identity id, jitter_attachment att, jitter_shm_state state) {
+            uint64_t none = 71;
+            assert(jsr_identify(&id,&att,&state,now,&none)==JSR_NO_MATCH && none==71);
+            assert(id.frame==12 && id.serial==112);
+        };
+        reject(proof,behind,s);
+        for (int i=0;i<16;++i) {
+            auto id = marked;
+            auto att = behind;
+            auto state = s;
+            if (i==0) id.image[2].hits=1;
+            if (i==1) id.image[3].hits=1;
+            if (i==2) id.image[3].buffer=att.buffer;
+            if (i==3) att.buffer=ahead.buffer;
+            if (i==4) --att.serial;
+            if (i==5) id.recorded=2746*ms;
+            if (i==6) id.recorded=2675*ms;
+            if (i==7) --state.slots[0].frame_idx;
+            if (i==8) state.slots[0].timestamp_ns=now+1;
+            if (i==9) state.pad1 &= ~(7u<<21);
+            if (i==10) state.pad1=(state.pad1 & ~7u) | 3u;
+            if (i==11) id.uncertain=1;
+            if (i==12) att.commit_ns=2745*ms-1;
+            if (i==13) id.image[1].buffer=att.buffer;
+            if (i==14) --state.slots[4].timestamp_ns;
+            if (i==15) id.recorded=2745*ms;
+            reject(id,att,state);
+        }
+        resumed = marked;
+        assert(jsr_identify(&resumed,&behind,&s,now,&pick)==JSR_BUFFER && pick==16);
+        assert(resumed.resumed && !resumed.recorded && resumed.frame!=s.head_frame_idx);
+        for (auto b: resumed.image) assert(!b.hits);
+        auto rebuilt=h;
+        assert(jsr_source_sequence(&rebuilt,&s,pick,now,&resumed)==JSR_RESTART && rebuilt.count==1);
+        auto catchup=publish(18,2790);
+        assert(jsr_identify(&resumed,&catchup,&s,catchup.commit_ns,&pick)==JSR_LATEST && pick==18);
+        s=original;
+    }
     auto a = publish(13,400);
     auto refuse = [&](jsr_identity id, jitter_attachment att, jitter_shm_state state, uint64_t now) {
         uint64_t none = 77;

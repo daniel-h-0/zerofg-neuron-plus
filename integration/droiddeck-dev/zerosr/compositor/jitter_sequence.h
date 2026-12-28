@@ -7,7 +7,8 @@
 
 /* One compositor dispatch thread owns these bindings. A Vulkan swapchain
  * image and a Wayland buffer have different namespaces. Learn their
- * correspondence only on consecutive, acknowledged, unambiguous frames.
+ * correspondence from acknowledged frames or a strictly bracketed
+ * attachment. Never train from a buffer-based match or a repeat.
  * Neither a receipt nor a buffer by itself certifies temporal history. */
 struct jsr_binding {
     uint64_t buffer;
@@ -54,6 +55,8 @@ static inline void jsr_learn(struct jsr_identity *id, unsigned index, uint64_t b
     } else if (b->hits < 2) ++b->hits;
 }
 
+static inline int jsr_valid_phase(const struct jitter_shm_state *, uint64_t, uint64_t);
+
 /* The callback's stamp belongs to the original buffer-bearing commit,
  * even after merging pending states. Present publishes before entering
  * the driver. A later publication cannot describe an earlier commit.
@@ -83,9 +86,9 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
         /* A cap change can take longer than a fresh commit is allowed
          * to sit in the queue. A full unacknowledged ring cannot start
          * cold. Use the old binding only as a lower bound. Require a
-         * previously proven owner, one attachment per publication and
-         * no conflicting image evidence. The usual range, timestamp
-         * and slot checks below must still establish the unique head. */
+         * previously proven owner and no conflicting image evidence.
+         * The usual range, timestamp and slot checks below must still
+         * establish a unique selection. */
         unsigned index = jitter_image_key(s, head);
         const int recent_recording = id->recorded >= id->committed &&
             id->recorded - id->committed >= 100000000ull &&
@@ -96,8 +99,25 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
             (now - id->stamp >= 500000000ull && !recent_recording) ||
             !jitter_image_key(s, id->frame) ||
             a->serial <= id->serial || head <= id->frame ||
-            a->serial - id->serial != head - id->frame ||
-            (id->image[index].hits >= 2 && id->image[index].buffer != a->buffer))
+            head - id->frame >= JITTER_SHM_RING)
+            return JSR_NO_MATCH;
+        const uint64_t publications = head - id->frame, commits = a->serial - id->serial;
+        if (commits != publications) {
+            /* After a long recording the callback can be one publication
+             * behind. There are exactly two possible slots. Require two
+             * confirmations of both bindings, and the older one must
+             * be fresh, postdate the recording and match this attachment.
+             * A delayed match cannot acknowledge the head. */
+            const unsigned older = jitter_image_key(s, head - 1);
+            const uint64_t when = s->slots[(head - 1) % JITTER_SHM_RING].timestamp_ns;
+            if (!recent_recording || commits != publications - 1 ||
+                !older || older == index || when <= id->recorded || when > a->commit_ns ||
+                id->image[older].hits < 2 || id->image[older].buffer != a->buffer ||
+                id->image[index].hits < 2 || id->image[index].buffer == a->buffer)
+                return JSR_NO_MATCH;
+            index = older;
+        }
+        if (id->image[index].hits >= 2 && id->image[index].buffer != a->buffer)
             return JSR_NO_MATCH;
         for (unsigned i = 1; i <= JITTER_IMAGE_LIMIT; ++i)
             if (i != index && id->image[i].hits >= 2 && id->image[i].buffer == a->buffer)
@@ -180,6 +200,21 @@ static inline enum jsr_match jsr_identify(struct jsr_identity *id,
             }
         } else if (pick != head) {
             match = JSR_TIMED;
+            /* The producer may stay one image ahead indefinitely, leaving
+             * no opportunity for a head receipt. Serial distance is a
+             * lower bound even after an ambiguous commit. When exactly
+             * one new commit fits strictly between these publications,
+             * the earlier image is proven independently of any buffer
+             * association. Rebuild the map two confirmations at a time. */
+            if (id->owner && !guarded_gap && a->serial - id->serial == 1 &&
+                head - pick == 1 && jitter_image_key(s, id->frame) &&
+                s->magic == JITTER_SHM_MAGIC && s->seq_begin && !(s->seq_begin & 1u) &&
+                jitter_ledger_format(s) && jsr_valid_phase(s, pick, now)) {
+                const uint64_t start = s->slots[pick % JITTER_SHM_RING].timestamp_ns;
+                if (start < a->commit_ns && a->commit_ns < top->timestamp_ns &&
+                    now - start < 100000000ull)
+                    jsr_learn(id, jitter_image_key(s, pick), a->buffer);
+            }
         } else if (!id->uncertain && head == id->frame + 1 && (s->pad1 & JITTER_PREVIOUS_ACK)) {
             jsr_learn(id, jitter_image_key(s, head), a->buffer);
         }
@@ -250,10 +285,7 @@ static inline const int8_t *jsr_phase_step(uint32_t pattern, uint32_t phase) {
     return pattern == 5 ? grid[phase & 3u] : rgss[phase & 3u];
 }
 
-static inline int jsr_source_sequence(struct jsr_history *h, const struct jitter_shm_state *s,
-                                      uint64_t wanted, uint64_t now, const struct jsr_identity *id) {
-    const uint64_t surface = id ? id->surface : 0;
-    const uint32_t chain = id ? id->chain : 0;
+static inline int jsr_valid_phase(const struct jitter_shm_state *s, uint64_t wanted, uint64_t now) {
     const uint32_t phase = (uint32_t)(wanted & 3);
     const struct jitter_shm_slot *v = s ? &s->slots[wanted % JITTER_SHM_RING] : NULL;
     const int8_t *xy = jsr_phase_step(s ? s->pattern : 1, phase);
@@ -263,10 +295,19 @@ static inline int jsr_source_sequence(struct jsr_history *h, const struct jitter
         s->head_frame_idx - wanted >= JITTER_SHM_RING ||
         v->frame_idx != wanted || !v->applied_passes || !v->applied_draws ||
         v->period != 4 || v->pid != phase || v->jx_q16 != xy[0] || v->jy_q16 != xy[1] ||
-        !v->timestamp_ns || now < v->timestamp_ns || now - v->timestamp_ns >= 500000000ull) {
+        !v->timestamp_ns || now < v->timestamp_ns || now - v->timestamp_ns >= 500000000ull) return 0;
+    return 1;
+}
+
+static inline int jsr_source_sequence(struct jsr_history *h, const struct jitter_shm_state *s,
+                                      uint64_t wanted, uint64_t now, const struct jsr_identity *id) {
+    const uint64_t surface = id ? id->surface : 0;
+    const uint32_t chain = id ? id->chain : 0;
+    if (!jsr_valid_phase(s, wanted, now)) {
         h->count = 0;
         return JSR_INACTIVE;
     }
+    const struct jitter_shm_slot *v = &s->slots[wanted % JITTER_SHM_RING];
     int same = h->count && h->surface == surface && h->chain == chain &&
                h->game == s->game_pid && h->mode == s->mode &&
                h->pattern == s->pattern && h->flags == jitter_phase_flags(s) &&
