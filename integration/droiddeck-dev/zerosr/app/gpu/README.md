@@ -47,6 +47,33 @@ on Turnip. Of 820 warm comparisons, 17 were slower, all on Turnip at
 720p. The two studies used different inputs. These GPU figures do
 not measure gameplay delivery.
 
+On the same two driver versions, the camera search can reject shifts
+whose overlap covers less than half the input. It retains ties, writes
+zero scores for rejected shifts, and evaluates two adjacent horizontal
+shifts together to reuse the source sample. This preserved all 2,792
+generated frames in a repeat of the recording and RW1 comparison.
+Against the integer-center version, the median GPU savings per source
+pair were 32.47 and 25.42 µs on the system driver and 27.87 and
+15.96 µs on Turnip at 720p and 1080p respectively. Of 820 warm
+comparisons, 64 were slower or tied.
+
+The same Auto path skips crop pipeline creation on ordinary RGBA
+input, and skips the halo pipeline and its descriptors when that pass
+is disabled. Packed inputs and active halos still get their pipelines.
+On RGBA input with halo disabled, the initial pipeline count falls
+from 14 to 12. The first ×2 and ×4 calls still build two and one
+additional pipelines respectively.
+
+In a fresh-process replay of both changes together, all 36 paired
+starts improved. All 672 group checksums matched across 1,344
+generated images. Median savings for setup plus the first ×2 and ×4
+CPU recordings ranged from
+26.59 to 63.70 ms with caching off, 28.23 to 59.80 ms with an empty
+cache and 0.062 to 0.530 ms after restoring the new cache. The first
+launch using a file from the preceding integer-center build took
+16.58–17.33 ms on the system driver and 10.08–10.50 ms on Turnip
+while adding the new camera pipeline. These are engine timings.
+
 For the offline check, use a fresh directory for the export. The shader
 check needs Vulkan headers, a C++20 compiler, glslangValidator and
 SPIRV-Tools. Omit the final APK argument to check only the sources.

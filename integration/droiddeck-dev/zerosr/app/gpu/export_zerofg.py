@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 PATCH = HERE / "zerofg-1e4b887c-clean-sync.patch"
 DISPATCH_PIN = HERE / "dispatch.json"
 DISPATCH_PATCH = HERE / "zerofg-dispatch.patch"
-DISPATCH_SHA256 = "f0a3292c0a7987a4341e9d271dd3a2759c19bea34f3e67ea3c653eaa366eda2a"
+DISPATCH_SHA256 = "11759a917c2a5dafb13cecc31918a183a83a59b444a55f7807c78718b49cd1b8"
 REPAIR_PIN = HERE / "layer-repair.json"
 REPAIR_PATCH = HERE / "zerofg-layer-repair.patch"
 REPAIR_SHA256 = "9d206bd1f612eaad78c9dded4a3ca0477d9c092ec71dfcf04e47cfb20421df4c"
@@ -82,8 +82,8 @@ def verify_dispatch(root: Path, receipt: dict, linked=(), nm=None):
             if len(words) < 5 or int(words[0], 16) != 0x07230203:
                 raise ValueError(f"Missing SPIR-V module in {path}")
             modules.add(struct.pack(f"<{len(words)}I", *(int(v, 16) for v in words)))
-    if len(modules) != 12:
-        raise ValueError("Expected six ordinary and six optimized modules")
+    if len(modules) != 14:
+        raise ValueError("Expected 7 ordinary and 7 optimized modules")
     for binary in linked:
         data = binary.read_bytes()
         if nm and not data.startswith(b"!<arch>\n"):
@@ -181,7 +181,7 @@ if __name__ == "__main__":
                         help="verify an existing build receipt and exported source tree")
     parser.add_argument("--nm", type=Path, help="also check dynamic exports with the target llvm-nm")
     parser.add_argument("--linked", action="append", type=Path, default=[],
-                        help="require all twelve dispatch modules in this binary")
+                        help="require all 14 dispatch modules in this binary")
     choice.add_argument("--layer-repair", action="store_true",
                         help="opt in to experimental two-motion visibility repair with extra GPU cost")
     parser.add_argument("repo", type=Path)

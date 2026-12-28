@@ -97,6 +97,7 @@ def check(root, linked=(), apks=()):
         forms = [r for r in recipes() if r[1] == "df_final"]
         for ext in ("", "_rgba8"):
             forms.append(("df_clean_t" + ext, "df_clean_t", ["ZFG_DF_IMAGE_OUT"] + (["ZFG_DF_RGBA8"] if ext else [])))
+        forms.append(('df_cam', 'df_cam', ['ZFG_DF_CLIST_COUNT']))
         for name, stem, defines in forms:
             source = tmp / (stem + ".comp")
             output = tmp / (name + ".h")
@@ -109,7 +110,7 @@ def check(root, linked=(), apks=()):
                 module = tmp / "module.spv"
                 module.write_bytes(binary(path.read_bytes()))
                 validate(module)
-        print("Rebuilt six selected modules and validated both groups")
+        print("Rebuilt 7 selected modules and validated both groups")
         for apk in apks:
             with zipfile.ZipFile(apk) as source:
                 for name in ("libdroiddeckwayland.so", "libzerogpucheck.so"):

@@ -1,17 +1,19 @@
 {
   "base": "9c8493e87d562faf80dcd1a282896e6b892583ef5e4d5e22d95c0128c8d552e5",
   "before": "5a9bfdf55f3f0561e65081ef211ec20a201b9e23b49be84d76a6444819a4f97c",
-  "after": "4408f6e81a4675a358696322770e5511471ddcb699641af8bb9c2d6ba20ae6d0",
-  "patch": "c8cd842a4e5f4426b688eb92f1c10bf69971af4e4def77ea3e0a522401aa41a3",
+  "after": "f9b95413d54aee99a100940d841e8cd9d805f6c7ef08f515993d79b35be445af",
+  "patch": "ee117da5a5acb7c9b7a21c04d679dd550e16533dfe5c1db4aeaed8f6b25ccf39",
   "measured": "2652020494724cf0826166f3a47d9c972d6ff2803e48f723586db7624a31b5a4",
   "whole": "9458f0f253e5779a917259449ab85d997eb4e7751775f4c6305d8972007d0b1e",
   "files": {
-    "CMakeLists.txt": "fecc186a204bbfb41ddae9bdd2c20ad741378e2b7286dff2fef814a05e95cd33",
+    "CMakeLists.txt": "9161d1b7c8ab99f4bd63fb1b490ee567d32f19629cded00bf777f903ec58790e",
+    "src/df/dispatch/df_cam.comp": "cc37c309548de0b1e5db1c8186c2dad208136f6875a80a1ee55376611ef52111",
+    "src/df/dispatch/df_cam.h": "753126e1a1c5bd131241d6117cec950220c92edfe666a7cc295851d7e91d4854",
     "src/df/dispatch/df_clean_t.comp": "689f545e4807619fe932f49d2a64fd355e949b58e2def8a0d2580a9df1ad6dc3",
     "src/df/dispatch/df_clean_t.h": "a842f0d50bb7808e13d1835b976053f11aab759de10df019b726b3f66cfa37ad",
     "src/df/dispatch/df_clean_t_rgba8.h": "8852ef59f0817b0221a88dce4607807b2637dad8dd5873dbea18e456b081a9b2",
     "src/df/dispatch/df_common.glsl": "2105bceea0f6ed0f7d72d53bfadf6608c964f84c2419f8da67e5456b66161459",
-    "src/df/dispatch/df_context.cc": "1683997f91d767de67e77f85d46f3a438a4158a3dac8b1bca5821e74f8d98e51",
+    "src/df/dispatch/df_context.cc": "49844675e6e7be849e1a71d61a878759dcb0be81a21a60ad941171a92983cd46",
     "src/df/dispatch/df_final.comp": "3a88b3ca6f4bd08efdf76cd90ce33c8fbcbfd18bc151a545c116fce4e4d5d6e3",
     "src/df/dispatch/df_final.h": "524b2acb2252bda65b623dc92ddf9627c5e237f77cdefe0aaea0db06e0aa50a4",
     "src/df/dispatch/df_final_phase.h": "df6c6bfedc6bc150ce1f652f1a105a83f94262cdf8aa8a8a46ca41951c9b58c3",
@@ -19,5 +21,7 @@
     "src/df/dispatch/df_final_rgba8.h": "344047932ac994a360b2d7fca132e46dbaf804ceefe961463c8d63ed87ab100c",
     "src/df/dispatch/select.h": "682fb676cc9edc2c41716dc9cd535b8b037f84c4fd625bce0759607824815947",
     "src/zerofg.cc": "ca027568db398ddd73191536bbd912676f1aa5f4c34fd367bdd39437cec7943c"
-  }
+  },
+  "duo": "8aaaf7a27f7f4eaffc89ce30c2341a7ac88d43eafde8a530702eb3c44113d95b",
+  "lean": "20d9978552ffa9748d4881d24fad6bc734bbe857c0893565e4f2a8254f26629d"
 }
