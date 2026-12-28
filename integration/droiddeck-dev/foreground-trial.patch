@@ -71,10 +71,10 @@ index 4426c952..43e47dce 100644
                  u*=.125f;v*=.125f;dx*=.125f;dy*=.125f;
 diff --git a/bench/resident/adaptive/check_evidence.cpp b/bench/resident/adaptive/check_evidence.cpp
 new file mode 100644
-index 00000000..2478d92f
+index 00000000..52470164
 --- /dev/null
 +++ b/bench/resident/adaptive/check_evidence.cpp
-@@ -0,0 +1,1372 @@
+@@ -0,0 +1,1432 @@
 +// Host and HVX probes for the independent displacement vote. Use only
 +// the upper rows and leave the full camera displacement inside them.
 +#include <cstdio>
@@ -1013,6 +1013,65 @@ index 00000000..2478d92f
 +    return true;
 +}
 +
++bool direct_turn(){
++    View seed;
++    seed.valid=seed.continuity=true;
++    seed.ratio=.50f;seed.relative=.65f;
++    auto& p=seed.model.p;
++    p[0]=-W*.02f;p[3]=W*.002f;p[4]=-W*.02f;
++    if(!Work::centered(seed) || seed.model.shape!=View::Model::General ||
++       p[3]!=W*.002f)return false;
++    View alias=seed;
++    if(!Work::same_center(alias,p))return false;
++    alias.model.p[7]=.25f;
++    if(!Work::centered(alias) || Work::same_center(alias,p))return false;
++    alias=seed;
++    alias.model.oblique=true;
++    if(Work::same_center(alias,p))return false;
++    alias=seed;
++    alias.model.p[1]=-.25f;
++    alias.model.p[2]=1.f;
++    alias.model.p[7]=.75f;
++    if(!Work::centered(alias))return false;
++    alias.model.p[7]=1.f;
++    if(Work::centered(alias))return false;
++    alias=seed;
++    alias.model.p[4]=-p[4];
++    if(Work::centered(alias))return false;
++    alias=seed;
++    alias.model.p[6]=p[4];
++    if(Work::centered(alias))return false;
++    alias=seed;
++    alias.model.p[3]=W*.01f;
++    if(Work::centered(alias))return false;
++    for(int i=0;i<6;i++)for(int sign:{-1,1}){
++        View edge=seed;
++        float limit=i<2?float(W/12):i==2?W*.02f:i==3?W*.0125f:W*.08f;
++        edge.model.p[i]=(limit+1)*sign;
++        if(Work::centered(edge))return false;
++    }
++    for(int i=0;i<5;i++){
++        View v=seed;
++        if(i==0)v.translation=true;
++        if(i==1)v.paired=true;
++        if(i==2)v.partial=true;
++        if(i==3)v.model.twist=true;
++        if(i==4)v.continuity=false;
++        if(Work::centered(v))return false;
++    }
++    View trial=seed;
++    trial.model.twist=true;trial.ratio=.40f;trial.relative=.60f;
++    if(!Work::resolved_turn(seed,trial))return false;
++    trial.relative=.65f;
++    if(Work::resolved_turn(seed,trial))return false;
++    trial.ratio=.45f;trial.relative=.60f;
++    if(Work::resolved_turn(seed,trial))return false;
++    trial.ratio=.20f;trial.relative=.35f;
++    if(Work::resolved_turn(seed,trial))return false;
++    seed.ratio=.40f;seed.relative=.60f;
++    return Work::resolved_turn(seed,trial);
++}
++
 +// Vote with foreground and a local integer hypothesis. Use the
 +// original floating-point path as a reference through clipping,
 +// hidden probes, a rounded final scanline and all eighth offsets.
@@ -1432,7 +1491,8 @@ index 00000000..2478d92f
 +    if(!foreground_votes())return 31;
 +    if(!packed_shifts())return 32;
 +    if(!ordered_runs())return 34;
-+    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, local camera and corners, clipped and hidden bands at %d\n",H);
++    if(!direct_turn())return 35;
++    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, constrained turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, local camera and corners, clipped and hidden bands at %d\n",H);
 +    return 0;
 +}
 +}
@@ -3893,7 +3953,7 @@ index 2a20a72e..c7614783 100644
 +                trial[5]=View::bounded(camera.rounded(rays,x*32,y*32));
                  corner[y][x]=occluded?distinct_choice<6,true>(j,u,v,trial):
 diff --git a/bench/resident/adaptive/pipeline.h b/bench/resident/adaptive/pipeline.h
-index 7b71c895..4ebc8269 100644
+index 7b71c895..4241f646 100644
 --- a/bench/resident/adaptive/pipeline.h
 +++ b/bench/resident/adaptive/pipeline.h
 @@ -25,13 +25,10 @@ inline int camera_cost(Partial d){
@@ -3913,17 +3973,102 @@ index 7b71c895..4ebc8269 100644
 -        Move m{nearest(dx),nearest(dy),0};
 +        Move m=centers?centers[i]:rounded(rays,x+16,y+16);
          if(diff(m.x,0)>167||diff(m.y,0)>71||!distance(m,old))continue;
-@@ -124,3 +121,3 @@ struct Work {
+@@ -108,2 +105,38 @@ struct Work {
+     }
++    // A short, continuous fit already supplies a rotation center.
++    // Stay below the recenter and wide-lens polish thresholds. A
++    // fast roll or a large flick can need an independent second fit.
++    static bool centered(const View& v){
++        const auto& m=v.model;
++        const auto& p=m.p;
++        if(!(v.valid && v.continuity && !v.translation && !v.paired && !v.partial &&
++               !m.twist && !m.oblique && !m.rim && m.shape==View::Model::General && !Project{v}.strong() &&
++               View::absf(p[0])+View::absf(p[1])<W/12 &&
++               View::absf(p[2])<=W*.02f && View::absf(p[3])<W*.0125f &&
++               View::absf(p[4])+View::absf(p[5])<=W*.08f))return false;
++        // In the middle half of the center row the zoom term
++        // contributes up to half its coefficient. Vertical translation
++        // and the cross-axis term can add another |ty| + |by|/4.
++        // Even with a plausible yaw, leave a full pixel of this
++        // unexplained motion to the independent center measurement.
++        if(View::absf(p[1])+.5f*View::absf(p[2])+.25f*View::absf(p[7])>=1.f)return false;
++        // Only use an earlier solve when the existing classifier
++        // independently recognizes a perspective yaw. Classify a
++        // copy so the rotation still starts at the original fit.
++        View::Model axis=m;
++        return axis.classify() && axis.shape==View::Model::Perspective;
++    }
++    static bool same_center(const View& v,const float* original){
++        // With a weak, general seed the constrained fit depends only
++        // on its eight coefficients and the unmodified source planes.
++        return centered(v) && !memcmp(v.model.p,original,sizeof(v.model.p));
++    }
++    static bool resolved_turn(const View& seed,const View& trial){
++        // Preserve the final constrained-fit margins. A new projection
++        // without an already consistent camera still needs the overlap
++        // test and the full recovery sequence.
++        return trial.valid && Project{trial}.consistent() &&
++               trial.ratio<seed.ratio*.90f && trial.relative<seed.relative*.99f &&
++               (Project{seed}.consistent() || !Project{trial}.strong());
++    }
+     // Keep every HVX operation on a worker holding a vector context.
+@@ -124,3 +157,3 @@ struct Work {
          if(!rc && job.mode>=50 && !sheets.active && !line.valid)rc=camera.find(job,run);
 -        // This vote field is scratch until midpoint correction runs.
 +        // This vote field is scratch until local refinement starts.
          // All reads finish at the separation barrier.
-@@ -233,3 +230,3 @@ struct Work {
+@@ -131,5 +164,18 @@ struct Work {
+         Compass::Reserve spare;
++        bool retry_camera=!rc && job.mode>=54 && !sheets.active && !line.valid &&
++                          Turn::needed(job,camera);
++        bool direct=false;
++        bool measured=retry_camera && job.mode>=70 && centered(camera);
++        View trial;
++        float seed[8]{};
++        if(measured){
++            memcpy(seed,camera.model.p,sizeof(seed));
++            rc=Bank::constrain(job,camera,trial,levels,run,edges);
++            if(!rc && resolved_turn(camera,trial)){
++                camera=trial;
++                direct=true;
++            }
++        }
+         // A second center measurement can resolve a weak coupled fit.
+-        if(!rc && job.mode>=54 &&
+-           !sheets.active && !line.valid && Turn::needed(job,camera)){
++        if(!rc && retry_camera && !direct){
+             attempted=true;
+@@ -158,3 +204,3 @@ struct Work {
+         }
+-        if(!rc && job.mode>=62 && camera.valid)
++        if(!rc && !direct && job.mode>=62 && camera.valid)
+             rc=Bank::polish(job,camera,levels,run,edges);
+@@ -181,6 +227,10 @@ struct Work {
+         }
+-        if(!rc && !resolved && job.mode>=63)rc=Bank::settle(job,camera,levels,run,edges);
+-        if(!rc && job.mode>=65 && camera.valid && !camera.model.twist){
+-            View trial;
+-            rc=Bank::constrain(job,camera,trial,levels,run,edges);
++        if(!rc && !direct && !resolved && job.mode>=63)rc=Bank::settle(job,camera,levels,run,edges);
++        if(!rc && !direct && job.mode>=65 && camera.valid && !camera.model.twist){
++            // A rejected early proposal can reach this point after
++            // every recovery path missed. Do not fit it twice.
++            if(!measured || !same_center(camera,seed)){
++                if(measured)trial=View{};
++                rc=Bank::constrain(job,camera,trial,levels,run,edges);
++            }
+             if(!rc && trial.valid && trial.ratio<camera.ratio*.90f && trial.relative<camera.relative*.99f &&
+@@ -196,3 +246,3 @@ struct Work {
+             }
+-        }else if(!rc && job.mode>=64)rc=Project::relax(job,camera,run);
++        }else if(!rc && !direct && job.mode>=64)rc=Project::relax(job,camera,run);
+         if(!rc && job.mode>=67)rc=Bank::pivot(job,camera,levels,run,edges);
+@@ -233,3 +283,3 @@ struct Work {
             camera.valid && camera.guide && !camera.translation){
 -            rc=Foreground::prepare<Project>(plans->foreground,job,levels,camera,run);
 +            rc=Foreground::prepare<Project>(plans->foreground,job,levels,camera,run,overlay,projected);
              if(!rc && plans->foreground.active)fg=&plans->foreground;
-@@ -270,2 +267,9 @@ struct Work {
+@@ -270,2 +320,9 @@ struct Work {
      }
 +    // The separation barrier released this field. Each refinement
 +    // owns its slice until the next barrier. The midpoint pass reads
@@ -3933,7 +4078,7 @@ index 7b71c895..4ebc8269 100644
 +               plans->middle.adjusted[row]:nullptr;
 +    }
      void guided(Job& input,int row,int x0,int x1){
-@@ -273,5 +277,13 @@ struct Work {
+@@ -273,5 +330,13 @@ struct Work {
              refine_row<4,true,0,true,true>(input,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
 -        else if(camera.valid && camera.guide)
 -            refine_row<4,true,0,true>(input,row,x0,x1,[&](int x,int y){return camera.motion(x,y);});
@@ -3950,17 +4095,17 @@ index 7b71c895..4ebc8269 100644
 +            });
 +        }else refine_row<4,true>(input,row,x0,x1);
      }
-@@ -285,3 +297,3 @@ struct Work {
+@@ -285,3 +350,3 @@ struct Work {
          }
 -        camera.propose(job,j,0,nx);
 +        camera.propose(job,j,0,nx,centers(j));
          strokes(job,j,0,nx);
-@@ -289,3 +301,3 @@ struct Work {
+@@ -289,3 +354,3 @@ struct Work {
      bool needs_plans() const {return job.mode>=24 && !job.cut && moving();}
 -    void polish(int k){plans->middle.polish(job,k,camera);}
 +    void polish(int k){plans->middle.polish(job,k,camera,centers(k/split));}
      void connect(int k){plans->middle.connect(job,k,camera);}
-@@ -307,4 +319,9 @@ struct Work {
+@@ -307,4 +372,9 @@ struct Work {
          if(projected){
 -            Project{camera,overlay,acceleration.active?&acceleration:nullptr,projection_mask()}.render(job,source,count,k);
 -            if(fg)fg->paint<Project::Offset>(job,source,count,k);
@@ -3972,12 +4117,12 @@ index 7b71c895..4ebc8269 100644
 +            }
 +            if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
              if(overlay)overlay->paint(job,count,k,job.mode>=63);
-@@ -342,3 +359,3 @@ struct Work {
+@@ -342,3 +412,3 @@ struct Work {
                  if(job.mode>=52 && camera.valid && camera.guide)
 -                    changed=Project{camera,overlay,nullptr,projection_mask()}.draw(job,source,plans,count,k,rejected);
 +                    changed=Project{camera,overlay,nullptr,projection_mask()}.draw(job,source,plans,count,k,rejected,fg!=nullptr);
                  int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
-@@ -355,2 +372,3 @@ struct Work {
+@@ -355,2 +425,3 @@ struct Work {
                  if(fg)fg->paint<Project::Offset>(job,source,count,k);
 +                if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
                  if(overlay)overlay->paint(job,count,k);

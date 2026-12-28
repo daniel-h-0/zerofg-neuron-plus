@@ -60,6 +60,16 @@ heights and cache modes. At 1080p the number of paired-cache calls
 over 16.67 ms fell from 36 to 23 of 287, all with added foreground
 layers. The 720p paired median fell from 6.91 to 6.81 ms while the
 90th percentile rose from 8.52 to 8.64 ms.
+
+For short camera turns, mode 70 also checks whether a constrained
+fit can replace the second center search. A general fit, bounded
+vertical motion and an independent perspective classification are
+prerequisites. In a separate paired-cache run at 1080p, the slowest
+pair median fell from 19.66 to 16.91 ms. Calls over 16.67 ms fell
+from 24 to 10 of 287. The remaining ten were all layered inputs.
+At 720p the median rose from 6.80 to 6.87 ms and the 95th percentile
+fell from 9.09 to 8.92 ms. Both heights retained the phase checksums
+and cut decisions in all 2,296 calls across both cache modes.
 These are worker times. They exclude rendering and presentation.
 The `foreground_source` entry in `EXPORT.json` records the Thor
 revision and input hashes for this patch. Its exporter checks all
