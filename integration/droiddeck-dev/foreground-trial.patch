@@ -1,5 +1,5 @@
 diff --git a/bench/resident/adaptive/bands.h b/bench/resident/adaptive/bands.h
-index 10ae022c..af667018 100644
+index 10ae022c..790c1a99 100644
 --- a/bench/resident/adaptive/bands.h
 +++ b/bench/resident/adaptive/bands.h
 @@ -29,2 +29,31 @@ struct Bands {
@@ -38,16 +38,60 @@ index 10ae022c..af667018 100644
          const int y=(task%(rows/8))*8;
 +        if(H==1080 && primed && !first && (side || !source.src))return;
          if(y<retained || y>=H-first+(extended()?padding:before)*32)return;
-@@ -105,3 +135,3 @@ struct Bands {
+@@ -84,2 +114,29 @@ struct Bands {
+     }
++#if RESIDENT_HEIGHT==1080
++    // An advancing window discards delta rows from the top. A prefix
++    // copied down by delta and the corresponding incoming tail can
++    // share a task. Assign each group of eight rows by its residue
++    // modulo delta. Visit destinations in increasing order so the
++    // next source is read before it can be overwritten. No other
++    // task can access the same local rows.
++    static void advance(void* cookie,int task,int){
++        auto& b=*static_cast<Bands*>(cookie);
++        const int delta=rows-b.retained;
++        const int side=task&1;
++        auto base=b.local+side*plane;
++        int y=(task>>1)*8;
++        for(;y<b.retained;y+=delta){
++            auto dst=base+y*pitch;
++            auto src=dst+delta*pitch;
++#ifdef __hexagon__
++#pragma clang loop unroll_count(4)
++            for(int k=0;k<8*pitch;k+=128)
++                *reinterpret_cast<V*>(dst+k)=*reinterpret_cast<const V*>(src+k);
++#else
++            memcpy(dst,src,8*pitch);
++#endif
++        }
++        b.fill(side*(rows/8)+y/8);
++    }
++#endif
+     // A step can leave an uneven number of rows for four workers.
+@@ -105,3 +162,3 @@ struct Bands {
              b.w.guided(j,row,x,x+span);
 -            b.w.camera.propose(j,row,x,x+span);
 +            b.w.camera.propose(j,row,x,x+span,b.w.centers(row));
              b.w.strokes(j,row,x,x+span);
-@@ -127,2 +157,3 @@ struct Bands {
+@@ -127,2 +184,3 @@ struct Bands {
                          full.camera=b.w.camera;
 +                        full.sheets.stencil=b.w.sheets.stencil;
                          full.overlay=b.w.overlay;
-@@ -227,3 +258,6 @@ struct Bands {
+@@ -178,4 +236,11 @@ struct Bands {
+             int rc=0;
+-            if(retained && (rc=run(Shift,dispatch<Shift>,this,2*columns)))return rc;
+-            rc=run(Copy,dispatch<Copy>,this,2*rows/8);
++#if RESIDENT_HEIGHT==1080
++            if(mode>=70 && retained){
++                rc=run(Shift,advance,this,2*(rows-retained)/8);
++            }else
++#endif
++            {
++                if(retained && (rc=run(Shift,dispatch<Shift>,this,2*columns)))return rc;
++                rc=run(Copy,dispatch<Copy>,this,2*rows/8);
++            }
+             if(rc)return rc;
+@@ -227,3 +292,6 @@ struct Bands {
      int execute(Run run,bool prepared=false) {
 +        if(prepared)primed=false;
          int rc=process(run,prepared);
@@ -55,37 +99,127 @@ index 10ae022c..af667018 100644
 +        primed=false;
          if(rc)w.job=source;
 diff --git a/bench/resident/adaptive/bank.h b/bench/resident/adaptive/bank.h
-index 4426c952..43e47dce 100644
+index 4426c952..ff5caf59 100644
 --- a/bench/resident/adaptive/bank.h
 +++ b/bench/resident/adaptive/bank.h
-@@ -210,2 +210,4 @@ struct Bank {
+@@ -201,4 +201,36 @@ struct Bank {
+     }
+-    template<bool coarse,bool robust>
++    // A moderate turn still needs the exact roll denominator, unlike
++    // a shallow fit. At these sample sites |a|, |b| <= 1. With
++    // |tx|+|ty| <= .5 and |r| <= .125, |s| <= .501, z > .937 and
++    // |t| < .079 since x*tx and y*ty are nonnegative. Every ray uses
++    // two Newton steps, with no fold or zero derivative.
++    static View::Twist::Point turning(const View::Twist& m,float a,float b){
++        float s=a*m.tx+b*m.ty;
++        float w=m.r*(a*m.ty-b*m.tx);
++        float z=1+m.x*m.tx+m.y*m.ty+w,t=m.r*m.r-w;
++        float h=-s/(z+.90f*mag(s));
++        // Start with u=|h| <= .6, u <= 2|s| and s*h <= 0.
++        // The derivative exceeds .937 + 2u|s| - .237u² >= .851.
++        // The next numerator -s(1+u²)+2t*h³ keeps the opposite sign
++        // to s, and has magnitude at most |s|(1+1.316u²). Dividing
++        // by the derivative preserves u <= 2|s|. It also gives u < .6
++        // since .501(1+u²-1.2u) + .158u³ + .143u² < .562
++        // throughout [0,.6] by convexity.
++        for(int i=0;i<2;i++){
++            float h2=h*h;
++            float den=z-2*s*h+3*t*h2;
++            h-=((s+z*h)+h2*(t*h-s))/den;
++        }
++        return m.offsets(a,b,h);
++    }
++    static bool turning_fit(const Fit& t){
++        auto a=t.model.axes();
++        return t.j.mode>=70 && t.fixed && t.model.k>=0 && t.model.k<=145 &&
++               mag(a.tx)+mag(a.ty)<=.5f && mag(a.r)<=.125f && !a.small();
++    }
++
++    template<bool coarse,bool robust,bool close=false,bool turn=false>
+     static void update(void* ptr,int slot,int){
++        static_assert(!turn || (robust && !close));
++        static_assert(!close || (robust && !coarse));
+         auto& t=*static_cast<Fit*>(ptr);
+@@ -210,2 +242,4 @@ struct Bank {
          float k=t.model.k;
 +        const bool rim=t.j.mode>=67 && k>145;
-+        const bool ordinary=!rim && a.small();
++        const bool ordinary=close || (!turn && !rim && a.small());
          auto& p=planes[t.j.src&1];
-@@ -231,3 +233,4 @@ struct Bank {
-             if(it<7 && x*x+y*y>(0.28f+it*0.086f)*(0.28f+it*0.086f))continue;
+@@ -215,3 +249,3 @@ struct Bank {
+         int step=(coarse?7:13)*(H/360)/2;
+-        if(t.final)step=(step+1)/2;
++        if(close || t.final)step=(step+1)/2;
+         constexpr int block=coarse?8:4,sw=W/block,sh=H/block;
+@@ -220,3 +254,3 @@ struct Bank {
+         if(t.ring)scale=coarse?1.f/1600:it<early+4?1.f/900:it<early+9?1.f/225:1.f/25;
+-        if(t.final && it<22)scale=1.f/100;
++        if(close || (t.final && it<22))scale=1.f/100;
+         // One step flips the sample parity. All rows of a worker
+@@ -226,3 +260,3 @@ struct Bank {
+         int parity=(slot+(row>=step))&1;
+-        int half=it<2?0:block/2;
++        int half=!close && it<2?0:block/2;
+         for(int j=row+slot*step;j<sh-2;j+=step*jobs)for(int i=col,odd=col>=step;i<sw-2;i+=step,odd^=1){
+@@ -230,4 +264,5 @@ struct Bank {
+             float x=View::coord(block*i+block/2+ox-W/2),y=View::coord(block*j+block/2+oy-H/2);
+-            if(it<7 && x*x+y*y>(0.28f+it*0.086f)*(0.28f+it*0.086f))continue;
 -            auto d=a.at(x,y,t.j.mode>=67 && k>145);
++            if(!close && it<7 && x*x+y*y>(0.28f+it*0.086f)*(0.28f+it*0.086f))continue;
 +            // The lattice excludes one or more cells at every edge.
-+            auto d=ordinary?a.inner(x,y):a.at(x,y,rim);
++            auto d=turn?turning(a,x,y):ordinary?a.inner(x,y):a.at(x,y,rim);
              float dx=d.u*(W*unit),dy=d.v*(W*unit);
-@@ -235,2 +238,9 @@ struct Bank {
+@@ -235,2 +270,23 @@ struct Bank {
              if(!(mag(dx)<u && mag(dy)<v && mag(dx)<(sw-1)-u && mag(dy)<(sh-1)-v))continue;
 +            // Avoid sampling the two gradients and dividing by
 +            // a robust weight for a fixed screen edge.
-+            if constexpr(robust){
++            if constexpr(close || turn){
++                // Both coordinates lie inside the grid. The coarse
++                // sites reach only the interior of the quarter grid.
++                // The half-cell lattice is exact in binary32. Nearest
++                // can still round to the outermost cell.
++                auto fixed=[&](float x,float y){
++                    int i=int(x+.5f),j=int(y+.5f);
++                    return i>0 && j>0 && i<qw-1 && j<qh-1 &&
++                        ((t.fixed[(j>>3)*Stencil::line+i]>>(j&7))&1);
++                };
++                if constexpr(coarse){
++                    float ux=2*(u+.5f)-.5f,vy=2*(v+.5f)-.5f;
++                    if(fixed(ux-2*dx,vy-2*dy) || fixed(ux+2*dx,vy+2*dy))continue;
++                }else if(fixed(u-dx,v-dy) || fixed(u+dx,v+dy))continue;
++            }else if constexpr(robust){
 +                float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
 +                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy,t.fixed) ||
 +                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy,t.fixed))continue;
 +            }
              auto l=fetch(p,u-dx,v-dy),m=fetch(q,u+dx,v+dy);
-@@ -241,5 +251,2 @@ struct Bank {
+@@ -241,9 +297,6 @@ struct Bank {
                  w=1/(1+scale*z*z+gradient*(1.f/1024));
 -                float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
 -                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy,t.fixed) ||
 -                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy,t.fixed))continue;
              }else w=1/(1+scale*z*z);
-@@ -299,9 +306,9 @@ struct Bank {
+-            if(it>=(t.ring?2:4) && it<=6){
++            if(!close && it>=(t.ring?2:4) && it<=6){
+                 e.residual+=mag(z);e.reference+=diff(p.row(j)[i],q.row(j)[i]);++e.count;
+-            }else if constexpr(robust && !coarse){
++            }else if constexpr(!close && robust && !coarse){
+                 if(it>=7 && it<10 && t.j.mode>=64){
+@@ -263,3 +316,3 @@ struct Bank {
+             float xx=x+d.h*d.u,yy=y+d.h*d.v;
+-            if(k>2) e.add(fx/k-h*xx,fy/k-h*yy,fy*xx-fx*yy,4*(fx*a.tx+fy*a.ty),z,w);
++            if(!close && k>2) e.add(fx/k-h*xx,fy/k-h*yy,fy*xx-fx*yy,4*(fx*a.tx+fy*a.ty),z,w);
+             else e.add(fx-h*k*xx,fy-h*k*yy,fy*xx-fx*yy,-4*h*(a.x*xx+a.y*yy),z,w);
+@@ -267,2 +320,9 @@ struct Bank {
+     }
++    // Once the sampled center has a constrained turn, every remaining
++    // step in the shallow fit uses the same lattice spacing and weights.
++    // Recheck the actual camera after each solve.
++    static bool close_fit(const Fit& t){
++        return t.j.mode>=70 && t.final && !t.ring && t.fixed &&
++               t.iteration>=10 && t.iteration<22 && t.model.k<=2 && t.model.axes().small();
++    }
+     enum class Refine { Normal, Existing, Extreme };
+@@ -299,9 +359,9 @@ struct Bank {
          if(settle<start)place();
 +        // The edge map is independent of all camera proposals and
 +        // sample spacings. Build it once, when the first fit starts.
@@ -101,11 +235,18 @@ index 4426c952..43e47dce 100644
 -                t.fixed=edges->dst;
 -            }
              t.iteration=i;
-@@ -444,2 +451,3 @@ struct Bank {
+@@ -309,2 +369,6 @@ struct Bank {
+                                 (i<early?update<true,false>:update<false,false>);
++#ifdef __hexagon__
++            if(close_fit(t))fn=update<false,true,true>;
++            else if(turning_fit(t))fn=i<early?update<true,true,false,true>:update<false,true,false,true>;
++#endif
+             int rc=run(fn,&t,jobs);
+@@ -444,2 +508,3 @@ struct Bank {
              auto& sums=o.part[slot];
 +            const View::Rays before(o.prior),after(o.trial);
              auto common=[&](int x,int y,float u,float v){
-@@ -453,4 +461,4 @@ struct Bank {
+@@ -453,4 +518,4 @@ struct Bank {
                  float u,v,dx,dy;
 -                View::symmetric(o.prior,px,py,u,v);
 -                View::symmetric(o.trial,px,py,dx,dy);
@@ -113,7 +254,7 @@ index 4426c952..43e47dce 100644
 +                after.at(px,py,dx,dy);
                  u*=.125f;v*=.125f;dx*=.125f;dy*=.125f;
 diff --git a/bench/resident/adaptive/check_bands.cpp b/bench/resident/adaptive/check_bands.cpp
-index 6633e17f..5ce2e582 100644
+index 6633e17f..4b42f19c 100644
 --- a/bench/resident/adaptive/check_bands.cpp
 +++ b/bench/resident/adaptive/check_bands.cpp
 @@ -17,4 +17,8 @@ using Batch=std::array<Bytes,3>;
@@ -142,7 +283,7 @@ index 6633e17f..5ce2e582 100644
          });
 +        assert(!bands.primed);
          assert(rc==19 && dst.a==a.data() && dst.b==b.data() && !dst.first_row && !dst.history);
-@@ -234,3 +241,45 @@ void far_overlay(){
+@@ -234,3 +241,85 @@ void far_overlay(){
  }
 +// The first copy belongs to the current RPC. Invalidate it on a
 +// failed or resumed phase. Poison the entire destination at every
@@ -185,15 +326,55 @@ index 6633e17f..5ce2e582 100644
 +    }
 +}
 +
++#if RESIDENT_HEIGHT==1080
++// Exercise the advancing window independently of camera and plan
++// decisions. Preserve padding, the final scanline and both planes.
++static void check_advance(){
++    if(H!=1080)return;
++    Bytes left(bytes),right(bytes),old(Bands::storage+256),trial(old.size());
++    for(int i=0;i<bytes;i++){
++        left[i]=uint8_t(i*13+i/107);
++        right[i]=uint8_t(i*31+i/117+121);
++    }
++    for(bool wide:{false,true}){
++        Job j{nullptr,left.data(),right.data(),nullptr,1,70,2,false};
++        if(wide)assert(j.schedule.set(0xfe7f01ffu,3));
++        Work w{j,nullptr,wide?3:1};
++        Bands a{w,old.data()+128,j,true},b{w,trial.data()+128,j,true};
++        assert(a.extended()==wide && b.extended()==wide);
++        for(int step=160;step<=448;step+=32)for(int i=step;i<H;i+=step){
++            a.first=b.first=i;
++            a.retained=b.retained=Bands::rows-step;
++            memset(old.data(),0xa7,old.size());
++            for(int side=0;side<2;side++)for(int y=0;y<Bands::rows;y++){
++                auto src=(side?j.b:j.a)+low(H-1,i-step+y)*pitch;
++                memcpy(a.local+side*Bands::plane+y*pitch,src,pitch);
++            }
++            trial=old;b.local=trial.data()+128;
++            for(int k=0;k<2*Bands::columns;k++)a.move(k);
++            for(int k=0;k<2*Bands::rows/8;k++)a.fill(k);
++            const int n=2*step/8;
++            for(int k=0;k<n;k++){
++                int task=k&1?n-1-k/2:k/2;
++                Bands::advance(&b,task,0);
++            }
++            assert(old==trial);
++        }
++    }
++}
++#endif
  int main(){
 +    check_prefix();
++#if RESIDENT_HEIGHT==1080
++    check_advance();
++#endif
      far_overlay();
 diff --git a/bench/resident/adaptive/check_evidence.cpp b/bench/resident/adaptive/check_evidence.cpp
 new file mode 100644
-index 00000000..1b47db0f
+index 00000000..4b1e48ed
 --- /dev/null
 +++ b/bench/resident/adaptive/check_evidence.cpp
-@@ -0,0 +1,1988 @@
+@@ -0,0 +1,2137 @@
 +// Host and HVX probes for the independent displacement vote. Use only
 +// the upper rows and leave the full camera displacement inside them.
 +#include <cstdio>
@@ -2116,6 +2297,152 @@ index 00000000..1b47db0f
 +    return true;
 +}
 +
++// A dense, shallow camera fit can use its fixed lattice and edge
++// stencil. Compare every accumulated term before solving. A rounded
++// output could otherwise conceal a mismatch.
++bool dense_fit(){
++    alignas(128) static uint8_t stencil[Bank::Stencil::line*((qh+7)/8)];
++    Job job{&state,a,b,nullptr,0,70,2,false};
++    Bank model{-W*.018f,.1f,W*.0011f,.91f};
++    Bank::Fit t{job,model,nullptr};
++    t.iteration=10;t.final=true;t.fixed=stencil;
++    if(!Bank::close_fit(t))return false;
++    for(int n=0;n<8;n++){
++        Bank::Fit alt=t;
++        Bank saved=model;
++        if(n==0)alt.iteration=9;
++        if(n==1)alt.iteration=22;
++        if(n==2)alt.fixed=nullptr;
++        if(n==3)alt.final=false;
++        if(n==4)alt.ring=true;
++        if(n==5)model.k=2.125f;
++        if(n==6)model.r=W/512.f+1;
++        if(n==7)job.mode=69;
++        if(Bank::close_fit(alt))return false;
++        model=saved;job.mode=70;
++    }
++    for(int y=0;y<qh;y++)for(int x=0;x<stride;x++){
++        state.g[0].y[y][x]=uint8_t(13*x+69*y);
++        state.g[1].y[y][x]=uint8_t(13*(x+5)+69*y);
++    }
++    for(unsigned i=0;i<sizeof(stencil);i++)stencil[i]=uint8_t(i*85+i/17);
++    for(int slot:{0,1}){
++        job.src=slot;
++        if(slot)model={W/32.f,0,0,2};
++        for(int it:{10,15,21}){
++            t.iteration=it;
++            if(!Bank::close_fit(t))return false;
++            Bank::Fit base=t;
++            for(int k=0;k<Bank::jobs;k++){
++                Bank::update<false,true>(&base,k,0);
++                Bank::update<false,true,true>(&t,k,0);
++            }
++            if(std::memcmp(base.part,t.part,sizeof(t.part)))return false;
++        }
++    }
++    return true;
++}
++
++bool turning_fit(){
++    alignas(128) static uint8_t stencil[Bank::Stencil::line*((qh+7)/8)];
++    alignas(128) static Eighth levels[2];
++    Job job{&state,a,b,nullptr,0,70,2,false};
++    Bank model{W*.25f,0,W*.125f,2};
++    Bank::Fit t{job,model,levels};
++    t.fixed=stencil;
++    if(!Bank::turning_fit(t))return false;
++    for(int n=0;n<9;n++){
++        auto alt=t;
++        Bank saved=model;
++        if(n==0)model.k=-1;
++        if(n==1)model.k=2.0001f;
++        if(n==2)alt.fixed=nullptr;
++        if(n==3)model.r=W*.125f+1;
++        if(n==4)model.y=-.125f;
++        if(n==5)model={0,0,0,1};
++        if(n==6)model={1,0,0,146};
++        if(n==7)model.r=-W*.125f-1;
++        if(n==8)job.mode=69;
++        if(Bank::turning_fit(alt))return false;
++        model=saved;job.mode=70;
++    }
++    for(int y=0;y<qh;y++)for(int x=0;x<stride;x++){
++        state.g[0].y[y][x]=uint8_t(13*x+69*y);
++        state.g[1].y[y][x]=uint8_t(13*(x+5)+69*y);
++    }
++    for(int k=0;k<2;k++)for(int y=0;y<eh;y++)levels[k].reduce(state.g[k],y);
++    for(unsigned i=0;i<sizeof(stencil);i++)stencil[i]=uint8_t(i*85+i/17);
++    const Bank examples[]={{W*.25f,0,W*.125f,2},{0,-W*.25f,-W*.125f,2},
++                           {-.085f*W,.15f,.038f*W,3.43f},{.091f*W,-1,-.016f*W,.57f}};
++    for(auto sample:examples)for(int side:{0,1})for(int it:{0,4,6,9,10,17}){
++        model=sample;job.src=side;t.iteration=it;
++        t.final=it>=10;t.ring=side && it<10;
++        if(!Bank::turning_fit(t))return false;
++        Bank::Fit base=t;
++        for(int k=0;k<Bank::jobs;k++){
++            if(it<Bank::early){
++                Bank::update<true,true>(&base,k,0);
++                Bank::update<true,true,false,true>(&t,k,0);
++            }else{
++                Bank::update<false,true>(&base,k,0);
++                Bank::update<false,true,false,true>(&t,k,0);
++            }
++        }
++        if(std::memcmp(base.part,t.part,sizeof(t.part)))return false;
++    }
++    return true;
++}
++
++// The two halves keep independent offsets even when only one source
++// is visible. Compare the optimized strip with its previous mode and
++// the visible donor, including anchored and isolated equal pixels.
++bool one_donor(){
++    using Offset=Project::Offset;
++    View view{};
++    Project project{view};
++    alignas(128) static uint8_t out[pitch*80];
++    for(int y=0;y<96;y++)for(int x=0;x<192;x++)for(int c=0;c<4;c++){
++        int at=y*pitch+x*4+c;
++        a[at]=uint8_t(31*x+17*y+3*c);
++        b[at]=((x>=96 && x<104) || x==112)?a[at]:uint8_t(a[at]+43);
++    }
++    for(int first:{0,32,H-128})for(bool later:{false,true})for(int i=0;i<16;i++){
++        int y=first+32;
++        Job window{&state,a,b,out,0,70,2,false};
++        window.first_row=first;
++        window.later[0]=out;window.later[1]=out;
++        Offset left(19,i,16+i),right(127,15-i,-32+i);
++        Offset hidden(-32,i,0),other(W,15-i,0);
++        if(first==0 && (i&1))hidden=Offset(15,i,-40*16+i);
++        if(first==H-128 && (i&1))other=Offset(23,i,96*16+i);
++        auto run=[&](int mode){
++            window.mode=mode;
++            project.pair_lines(window,nullptr,96,y,y+8,i%3,1+i%5,true,
++                later?hidden:left,later?left:hidden,later?other:right,later?right:other);
++        };
++        const uint8_t* src=later?b:a;
++        auto point=[&](int row,int lane,int c){
++            if(lane<8)return int(a[row*pitch+4*(96+lane)+c]);
++            auto p=lane<16?left:right;
++            auto blend=[](int l,int r,int t){return ((16-t)*l+t*r+8)>>4;};
++            auto line=[&](int v){
++                auto w=src+(row+p.y+v)*pitch+4*(lane+p.x)+c;
++                return blend(*w,w[4],p.fx);
++            };
++            return blend(line(0),line(1),p.fy);
++        };
++        for(int mode:{69,70}){
++            for(int r=32;r<40;r++)std::memset(out+r*pitch+4*95,197,34*4);
++            run(mode);
++            for(int r=32;r<40;r++)for(int lane=-1;lane<=32;lane++)for(int c=0;c<4;c++){
++                int want=lane<0 || lane==32?197:point(r,lane,c);
++                if(out[r*pitch+4*(lane+96)+c]!=want)return false;
++            }
++        }
++    }
++    return true;
++}
++
 +int check(){
 +    for(auto& row:f.fwd_x)for(int& x:row)x=64;
 +    for(auto& row:f.bwd_x)for(int& x:row)x=-64;
@@ -2166,8 +2493,11 @@ index 00000000..1b47db0f
 +    if(!shared_rows())return 43;
 +    if(!plain_strips())return 44;
 +    if(!blended_bytes())return 45;
++    if(!dense_fit())return 47;
++    if(!turning_fit())return 48;
++    if(!one_donor())return 49;
 +    if(!first_copy())return 46;
-+    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, packed cells, constrained turns, matching turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, clipped views, visible side, border taper, corner coverage, shared rows, strip limits, blended bytes, first copy, local camera and corners, clipped and hidden bands at %d\n",H);
++    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, packed cells, constrained turns, matching turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, clipped views, visible side, border taper, corner coverage, shared rows, strip limits, dense fit, turning fit, single donor, blended bytes, first copy, local camera and corners, clipped and hidden bands at %d\n",H);
 +    return 0;
 +}
 +}
@@ -4981,7 +5311,7 @@ index 7b71c895..3a925110 100644
 +                if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
                  if(overlay)overlay->paint(job,count,k);
 diff --git a/bench/resident/adaptive/project.h b/bench/resident/adaptive/project.h
-index 0cdf8a6e..af344c86 100644
+index 0cdf8a6e..9c8c54b6 100644
 --- a/bench/resident/adaptive/project.h
 +++ b/bench/resident/adaptive/project.h
 @@ -360,5 +360,90 @@ struct Project {
@@ -5178,15 +5508,15 @@ index 0cdf8a6e..af344c86 100644
 -            cost+=View::cap(View::error(a,b,u,v,dx*.125f,dy*.125f));
 -            local+=View::cap(View::error(a,b,u,v,p.main.x*.125f,p.main.y*.125f));
 -            still+=View::cap(float(diff(a.row(v)[u],b.row(v)[u])));
--        }
--        if(fg_here){
--            if(tested<2)return Proposal?direct:fg->tile_fg[y/32][x/32]!=0;
--            return cost<=1.20f*local+2.5f*tested && cost<0.85f*still+2.0f*tested;
 +            cost+=View::cap(observed(a,b,u,v,dx*.125f,dy*.125f));
 +            int fixed=low(32,diff(a.row(v)[u],b.row(v)[u]));
 +            local+=move.inside(8*u,8*v)?move.error(a,b,8*u,8*v):64*fixed;
 +            still+=fixed;
          }
+-        if(fg_here){
+-            if(tested<2)return Proposal?direct:fg->tile_fg[y/32][x/32]!=0;
+-            return cost<=1.20f*local+2.5f*tested && cost<0.85f*still+2.0f*tested;
+-        }
 -        return tested>=3 && cost<.55f*local && cost<.45f*still;
 +        if(tested<2)return Proposal?direct:fg->tile_fg[y/32][x/32]!=0;
 +        return cost<=1.20f*(local*(1.f/64))+2.5f*tested && cost<0.85f*still+2.0f*tested;
@@ -5575,7 +5905,23 @@ index 0cdf8a6e..af344c86 100644
 -        if(has_mask()){
 +        if(has_mask() && !clear_pair(y,end,narrow,a,b,c,d)){
              risk=visible_pair(y,end,narrow?8:16,a,b,window.mode>=65);
-@@ -1269,2 +1712,70 @@ struct Project {
+@@ -927,2 +1370,15 @@ struct Project {
+         if(narrow && !risk && !other){
++            // When the same endpoint is invisible on both halves, the
++            // general fringe path would discard every one of its samples.
++            // Keep the visible halves' independent positions and weights.
++            // Each unaligned read still needs all 32 pixels in the image.
++            if(j.mode>=70){
++                const int row=y-j.first_row,stop=end-j.first_row;
++                if(a.outside(y,end,H-1) && c.outside(y,end,H-1) &&
++                   b.interior(y,end,H-1) && d.interior(y,end,H-1))
++                    return single(j,x,row,stop,slot,HalfRows(j.b,row,b,d));
++                if(b.outside(y,end,H-1) && d.outside(y,end,H-1) &&
++                   a.interior(y,end,H-1) && c.interior(y,end,H-1))
++                    return single(j,x,row,stop,slot,HalfRows(j.a,row,a,c));
++            }
+             const Offset l[2]={a,c},r[2]={b,d};
+@@ -1269,2 +1725,70 @@ struct Project {
      }
 +    // A local estimate and the camera can round to exactly the
 +    // same pair of RGB addresses despite different subpixel motion.
@@ -5646,25 +5992,25 @@ index 0cdf8a6e..af344c86 100644
 +        return wins<24 && local+48>=camera;
 +    }
      // A strongly supported object can move differently from the view.
-@@ -1273,2 +1784,5 @@ struct Project {
+@@ -1273,2 +1797,5 @@ struct Project {
      bool secondary(const Job& j,int x,int y,float& tx,float& ty)const{
 +        return secondary(j,x,y,tx,ty,View::Rays(view.model));
 +    }
 +    bool secondary(const Job& j,int x,int y,float& tx,float& ty,const View::Rays& rays)const{
          int r=y/32,i=x/32;
-@@ -1277,3 +1791,3 @@ struct Project {
+@@ -1277,3 +1804,3 @@ struct Project {
          float u,v;
 -        View::symmetric(view.model,coord(x+16-W/2),coord(y+16-H/2),u,v);
 +        rays.at(coord(x+16-W/2),coord(y+16-H/2),u,v);
          float gap=absf(m.x-u)+absf(m.y-v);
-@@ -1293,4 +1807,4 @@ struct Project {
+@@ -1293,4 +1820,4 @@ struct Project {
          for(int r=0;r<2;r++)for(int c=0;c<2;c++){
 -            View::symmetric(view.model,coord((left+6*c)*4+2-W/2),coord((top+6*r)*4+2-H/2),
 -                            corner[r][c][0],corner[r][c][1]);
 +            rays.at(coord((left+6*c)*4+2-W/2),coord((top+6*r)*4+2-H/2),
 +                    corner[r][c][0],corner[r][c][1]);
          }
-@@ -1349,4 +1863,9 @@ struct Project {
+@@ -1349,4 +1876,9 @@ struct Project {
          }
 +        if(!(n>=6 && wins*2>=n && local+n<factor*total))return false;
 +        // Preserve strong objects and large independent motion. Recheck
@@ -5675,7 +6021,7 @@ index 0cdf8a6e..af344c86 100644
 -        return n>=6 && wins*2>=n && local+n<factor*total;
 +        return true;
      }
-@@ -1363,3 +1882,124 @@ struct Project {
+@@ -1363,3 +1895,124 @@ struct Project {
      }
 -    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr) const{
 +    // Reconstruct the existing edge first. Skip every other tile,
@@ -5801,7 +6147,7 @@ index 0cdf8a6e..af344c86 100644
 +
 +    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr,bool repaint=false) const{
          int row=k/(nx/group),i0=k%(nx/group)*group;
-@@ -1402,6 +2042,30 @@ struct Project {
+@@ -1402,6 +2055,30 @@ struct Project {
          }
 +        // The five tiles and each optional overlay check use the
 +        // same fitted model. Normalize the axes once per draw task.
@@ -5834,12 +6180,12 @@ index 0cdf8a6e..af344c86 100644
 +                }
 +            }
              done|=1u<<(i-i0);
-@@ -1419,3 +2083,3 @@ struct Project {
+@@ -1419,3 +2096,3 @@ struct Project {
                      float t[2];
 -                    if(secondary(window,x,y,t[0],t[1])){
 +                    if(secondary(source?*source:window,x,y,t[0],t[1],rays)){
                          pan(window,source,count,x,y,end,t);
-@@ -1448,4 +2112,10 @@ struct Project {
+@@ -1448,4 +2125,10 @@ struct Project {
              int height=fg_fine?8:rate>=1?8:16;
 -            for(int v=y;v<end;v+=height)
 -                strip_pair(window,source,count,x,v,low(v+height,end),low(height,end-v),fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);

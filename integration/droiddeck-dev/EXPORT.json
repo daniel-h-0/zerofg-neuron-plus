@@ -7,7 +7,7 @@
   "files": {
     "droiddeck/compare_lib.py": "65dc68aa1af8d8c9f4583c41e0a66daafb0756ff3c13123a00d0ba3c3b47f007",
     "engine-since-zero-02.patch": "dc69b67d1ac69b0d6f156d55393ae778fec715dc3ff740dfdd40f9d179b1dd00",
-    "foreground-trial.patch": "31dad6b37f401bfec68b100d2fe92d338e894fcc9cf39b19745d906eff61404e",
+    "foreground-trial.patch": "7e88fc8dbcd5731fe4c2618acb067874975d5acfc21075da61e78dbbe4af41a2",
     "motion.patch": "ebcb222c88cf4806368e2296b11cc84e52ef13199f907cee22d8e16bc899ba39",
     "zerofg/bench/resident/README.md": "418fef890a623d024f239f260a254878ca614bbe99824cc681afce2dc780265e",
     "zerofg/bench/resident/adaptive/check_foreground.cpp": "f30d34956c900858137b0a8c53b5707741c20aea3250c253c4386bd969264123",
@@ -926,20 +926,20 @@
   },
   "foreground_trial": {
     "bench/resident/adaptive/bands.h": {
-      "prepared": "257f4726aa657fac67ac53db46f3cd0db6d6171e87caa5271d614791b68f1d0e",
-      "standalone": "257f4726aa657fac67ac53db46f3cd0db6d6171e87caa5271d614791b68f1d0e"
+      "prepared": "f4da70a7425abb79b91df75839a6ebd663a996bd9bdba79e6e45ce137983c0d9",
+      "standalone": "f4da70a7425abb79b91df75839a6ebd663a996bd9bdba79e6e45ce137983c0d9"
     },
     "bench/resident/adaptive/bank.h": {
-      "prepared": "b71827fe8a83d1a3d3f5fd2e393ca6e3a84a6f90964c7e694e2c4dd8f0f6ec91",
-      "standalone": "b71827fe8a83d1a3d3f5fd2e393ca6e3a84a6f90964c7e694e2c4dd8f0f6ec91"
+      "prepared": "e43bc4364f325b039c62d2259ebfb252e73c464158b1720975f7c56ce5a7f2e1",
+      "standalone": "e43bc4364f325b039c62d2259ebfb252e73c464158b1720975f7c56ce5a7f2e1"
     },
     "bench/resident/adaptive/check_bands.cpp": {
-      "prepared": "8a7cb9cb9c7c2d9e3a25f44bca610cdb8cbbce7ca65be63cdf64be5b9b61cca2",
-      "standalone": "8a7cb9cb9c7c2d9e3a25f44bca610cdb8cbbce7ca65be63cdf64be5b9b61cca2"
+      "prepared": "5732dbaac2fa7ff924e1226c878b34fa504b867d048295ef6b2a284828feeff7",
+      "standalone": "5732dbaac2fa7ff924e1226c878b34fa504b867d048295ef6b2a284828feeff7"
     },
     "bench/resident/adaptive/check_evidence.cpp": {
-      "prepared": "e8caf06dfe10029fa457957407541bd35ce99ce5f76a218ecaaa531757430e4d",
-      "standalone": "e8caf06dfe10029fa457957407541bd35ce99ce5f76a218ecaaa531757430e4d"
+      "prepared": "6dfd245fb8b97fdd15e40c1191f2599200b56ae241d805a09ab3449107b12aa4",
+      "standalone": "6dfd245fb8b97fdd15e40c1191f2599200b56ae241d805a09ab3449107b12aa4"
     },
     "bench/resident/adaptive/check_foreground.cpp": {
       "prepared": "5b455cdaf50374834625a8dffe5202d015606b85ccde1917a28f33380a231259",
@@ -978,8 +978,8 @@
       "standalone": "e37c77aa31a65777e916c27af7f6fb6e496342b0d4c75260bfd11c4e59854576"
     },
     "bench/resident/adaptive/project.h": {
-      "prepared": "6cade10c93f68ba080d4cbfc338758a4a7b11e1d344fffa74c75383382352aab",
-      "standalone": "6cade10c93f68ba080d4cbfc338758a4a7b11e1d344fffa74c75383382352aab"
+      "prepared": "f9f97db8f6b38794ca7ab793dc7ff72b691ce85fe4d49faafb6ecab9916ba5cc",
+      "standalone": "f9f97db8f6b38794ca7ab793dc7ff72b691ce85fe4d49faafb6ecab9916ba5cc"
     },
     "bench/resident/adaptive/sheets.h": {
       "prepared": "411e32791b56350d587303ce906a4d071c91c7f5b993a6bf89aeb7d85369f701",
@@ -1019,12 +1019,12 @@
     ]
   },
   "foreground_source": {
-    "workspace_commit": "32db5d658ebec55d17bb0f1c59ee206369a14f69",
+    "workspace_commit": "ed759498c96ad2a0f5b4145523543bebac489b6a",
     "files": {
-      "bench/resident/adaptive/bands.h": "257f4726aa657fac67ac53db46f3cd0db6d6171e87caa5271d614791b68f1d0e",
-      "bench/resident/adaptive/bank.h": "b71827fe8a83d1a3d3f5fd2e393ca6e3a84a6f90964c7e694e2c4dd8f0f6ec91",
-      "bench/resident/adaptive/check_bands.cpp": "8a7cb9cb9c7c2d9e3a25f44bca610cdb8cbbce7ca65be63cdf64be5b9b61cca2",
-      "bench/resident/adaptive/check_evidence.cpp": "b93734d58f017081a7777819105685e14060a5ba6a434dea478d6c4b2fb68405",
+      "bench/resident/adaptive/bands.h": "f4da70a7425abb79b91df75839a6ebd663a996bd9bdba79e6e45ce137983c0d9",
+      "bench/resident/adaptive/bank.h": "e43bc4364f325b039c62d2259ebfb252e73c464158b1720975f7c56ce5a7f2e1",
+      "bench/resident/adaptive/check_bands.cpp": "5732dbaac2fa7ff924e1226c878b34fa504b867d048295ef6b2a284828feeff7",
+      "bench/resident/adaptive/check_evidence.cpp": "d5061f36149091992e9161bd23eb3df467c3eb21088bd60cdb11c87fac914d51",
       "bench/resident/adaptive/check_foreground.cpp": "635409bf8b3efa91105237613ebc62f9f56b3e523f39b00b8dfc69047c898274",
       "bench/resident/adaptive/check_lattice.cpp": "04481dee738650c900f29fa866f1db3a18800f2bbaea720386cc40a71a5aa2af",
       "bench/resident/adaptive/check_lattice.h": "3f0644c910aaa7cb40a3d11deaa424f5d4eb31a6b09bdbee4a9581352fe0fe76",
@@ -1034,7 +1034,7 @@
       "bench/resident/adaptive/foreground.h": "c3a6d793ab84a86f380cb4e4d7c66796540d6bb576ba5baf5cb8b23886c1baa9",
       "bench/resident/adaptive/midpoint.h": "67bb6b10f0ceec16e35c7ed1a1a0ab67723153e009e418b897033fb7b2606402",
       "bench/resident/adaptive/pipeline.h": "684c3e52a7b63542834022a7fa166a99bd2a990131abacdf9960cdbb8d22693d",
-      "bench/resident/adaptive/project.h": "adeec20ac0477ec03e528eddada8103c7e622d0f5d4a61168b8d1ef60af8c38e",
+      "bench/resident/adaptive/project.h": "446583059468942376494d4d2d57fdaff6eaceff199fa99940c9123bf1f147de",
       "bench/resident/adaptive/sheets.h": "411e32791b56350d587303ce906a4d071c91c7f5b993a6bf89aeb7d85369f701",
       "bench/resident/adaptive/stagger.h": "cea94ccd1d0b1c25737ce719576338cf939e0078e38386cd4458d3314c135e8a",
       "bench/resident/adaptive/view.h": "299e08cbdea5ee24eab4830e794d0e06c587548fa8a9ef0b8c169bd95eafc577",
