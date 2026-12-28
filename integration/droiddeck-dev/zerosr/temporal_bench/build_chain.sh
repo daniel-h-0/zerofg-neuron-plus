@@ -14,15 +14,25 @@ if [ -n "$rev" ]; then
     at=integration/droiddeck-dev/zerosr
     git -C "$top" archive "$rev" "$at/compositor" | tar -x -C "$work"
     new="$work/$at/compositor"
-    wire="$at/npu_sr/zsr_npu_proto.h"
-    if git -C "$top" cat-file -e "$rev:$wire" 2>/dev/null; then
-        git -C "$top" archive "$rev" "$wire" | tar -x -C "$work"
-    fi
+    for wire in "$at/npu_sr/zsr_npu_proto.h" "$at/layer/jitter_shm.h"; do
+        if git -C "$top" cat-file -e "$rev:$wire" 2>/dev/null; then
+            git -C "$top" archive "$rev" "$wire" | tar -x -C "$work"
+        fi
+    done
 else new="$here/../compositor"; fi
 for h in "$new"/*.h; do n=$(basename "$h"); for d in "$work/src" "$work/generated" "$work/shaders"; do [ -e "$d/$n" ] && cp "$h" "$d/$n"; done; [ -e "$work/src/$n" ] || cp "$h" "$work/src/$n"; done
 # A staged DroidDeck tree may carry an older worker layout.
 wire="$new/../npu_sr/zsr_npu_proto.h"
 if [ -f "$wire" ]; then cp "$wire" "$work/src/"; fi
+# A staged compositor can also predate the extended image ledger.
+# Older snapshots without the layer keep their original staged header.
+ledger="$new/../layer/jitter_shm.h"
+if [ -f "$ledger" ]; then
+    cp "$ledger" "$work/src/"
+elif grep -q JITTER_IMAGE_LIMIT "$new/jitter_sequence.h" 2>/dev/null; then
+    echo "ZeroSR replay requires layer/jitter_shm.h from the selected revision" >&2
+    exit 2
+fi
 options=
 if [ "${LIVE_REPLAY:-0}" = 1 ]; then options=-DDD_ZERO_REPLAY; fi
 case "${ZERO_POST_MOTION:-0}" in

@@ -127,6 +127,9 @@ def build(cpp, legacy, tools, output):
         src = folder / "compositor"
         for part in ("compositor", "temporal_bench", "npu_sr"):
             shutil.copytree(ROOT / part, folder / part)
+        if (ROOT / "layer/jitter_shm.h").is_file():
+            (folder / "layer").mkdir()
+            shutil.copyfile(ROOT / "layer/jitter_shm.h", folder / "layer/jitter_shm.h")
         (src / "jsr_acc.h").write_text(header)
         for name, text in shaders.items():
             path = src / name
