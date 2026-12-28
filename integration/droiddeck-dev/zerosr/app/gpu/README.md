@@ -31,11 +31,21 @@ result, including both sets of prebuilt shaders. The compositor and the
 probe include matching `gpuDispatch` fields in their build receipts.
 Their `denseFlow` field continues to identify the ordinary fallback.
 
-The offscreen study tested 53 pairs at each height and driver. All 2,520
-generated frames matched their ordinary controls. Median paired GPU savings
-at 720p and 1080p were 0.205 and 0.416 ms on the system driver, 0.159
-and 0.387 ms on Turnip. The comparison measures GPU work on the same
-inputs. Test actual game delivery and startup separately.
+The initial offscreen study tested 53 pairs per height and driver.
+All 2,520 generated frames matched ordinary controls. Median paired
+GPU savings at 720p and 1080p were 0.205 and 0.416 ms on the system
+driver and 0.159 and 0.387 ms on Turnip.
+
+This build also reuses the bilinear sample at exact integer centers.
+Every fractional coordinate keeps the five-tap filter. The original
+2×2 color clamp runs in both cases. A separate replay of 20 recordings
+at 720p and three RW1 scenes plus sequence controls at 1080p matched
+all 2,792 generated frames against the previous implementation.
+Compared with that earlier optimization, the median paired savings
+were 0.161 and 0.249 ms on the system driver and 0.023 and 0.072 ms
+on Turnip. Of 820 warm comparisons, 17 were slower, all on Turnip at
+720p. The two studies used different inputs. These GPU figures do
+not measure gameplay delivery.
 
 For the offline check, use a fresh directory for the export. The shader
 check needs Vulkan headers, a C++20 compiler, glslangValidator and
@@ -187,12 +197,15 @@ An unusable file gives an empty cache. A normal renderer close can
 replace it atomically. Existing pipelines stay live until the renderer
 closes. Use a new process to compare settings.
 
-A first-renderer replay on the tested device used the original shared
-setting with only GPU ZeroFG active. Loading a file from an earlier
-process reduced median CPU time for setup and the first ×2 and ×4
-recordings from 370–374 ms to 5–6 ms on the system driver and from
-312–316 ms to 2–3 ms on Turnip. These ranges span 720p and 1080p with
-three independent starts per condition. Turnip can already be fast
+A GPU-only replay alternated drivers across 40 fresh processes at
+720p and 1080p using a single cache root per height. Each driver
+left the other driver's file intact. With the integer-center shaders
+selected, restoring the GPU-only cache reduced median CPU time for
+setup plus the first ×2 and ×4 recordings from 370–374 ms
+to 5–6 ms on the system driver and from 316–318 ms to 2–3 ms on
+Turnip. Each condition used three independent starts after seeding.
+All eight group checksums per process matched the earlier shared-cache
+and GPU-only measurements. Turnip can already be fast
 without an application cache on a second renderer in the same process.
 An empty application cache can force that renderer to recompile.
 These offscreen measurements exclude presentation and game pacing.

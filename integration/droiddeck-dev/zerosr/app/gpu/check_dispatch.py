@@ -93,7 +93,7 @@ def check(root, linked=(), apks=()):
                         harness, "-o", tmp / "select"], check=True)
         subprocess.run([tmp / "select"], check=True)
         print("Driver selection and fallback checks passed")
-        shutil.copyfile(root / "shaders/df/df_common.glsl", tmp / "df_common.glsl")
+        shutil.copyfile(candidate / "df_common.glsl", tmp / "df_common.glsl")
         forms = [r for r in recipes() if r[1] == "df_final"]
         for ext in ("", "_rgba8"):
             forms.append(("df_clean_t" + ext, "df_clean_t", ["ZFG_DF_IMAGE_OUT"] + (["ZFG_DF_RGBA8"] if ext else [])))
