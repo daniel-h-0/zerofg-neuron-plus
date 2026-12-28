@@ -52,10 +52,14 @@ Connected horizontal runs reuse the worker's label storage. Shared
 camera axes and exact integer midpoint votes reduce per-tile work.
 The displacement search packs adjacent quarter-grid samples. It stops
 either direction of the rigid translation vote when the remaining
-samples cannot change the decision. On the Thor, all 2,296 measured
-worker calls matched the reference phase checksums and cut decisions
-across both heights and cache modes. At 1080p, 34 of 287 paired-cache
-calls still exceeded 16.67 ms, all with added foreground layers.
+samples cannot change the decision. Keeping the runs in raster order
+also lets assignment count their area and preserves the sampling
+interval across gaps. On the Thor, all 2,296 calls in that comparison
+matched the reference phase checksums and cut decisions across both
+heights and cache modes. At 1080p the number of paired-cache calls
+over 16.67 ms fell from 36 to 23 of 287, all with added foreground
+layers. The 720p paired median fell from 6.91 to 6.81 ms while the
+90th percentile rose from 8.52 to 8.64 ms.
 These are worker times. They exclude rendering and presentation.
 The `foreground_source` entry in `EXPORT.json` records the Thor
 revision and input hashes for this patch. Its exporter checks all
