@@ -115,6 +115,35 @@ A driver accepting the bytes gives no assurance that a particular pipeline
 is warm. Check actual creation and frame-recording times across fresh
 processes with the same driver and shader builds.
 
+### Separate shared caches for the two tested drivers
+
+`JSR_POST_DRIVER_CACHE=1` changes only the opt-in `pipeline_cache=1`
+path. A build without this flag still uses the original file. The
+GPU-only `pipeline_cache=fg` policy keeps its existing folders. All
+effects in a process continue to share one Vulkan cache on one device.
+
+| Physical device name | Driver ID and version | Private file |
+|---|---|---|
+| Adreno (TM) 740 | 8 / 2150252597 | `zerosr-pipelines-system-v1.bin` |
+| Turnip Adreno (TM) 740 | 18 / 109457507 | `zerosr-pipelines-turnip-v1.bin` |
+
+The renderer also requires Vulkan 1.2, Qualcomm vendor ID, a nonzero
+device ID and a nonempty pipeline UUID. An unknown combination skips
+caching. The app never changes the selected driver. Each file holds
+at most 4 MiB of driver data plus the 24-byte application header.
+
+Only a missing driver file can use `zerosr-pipelines-v1.bin` as a
+starting point. Both paths check the same ownership, link count, mode,
+header, ABI, driver, vendor, device, UUID, size and payload integrity.
+An incompatible or corrupted driver file starts empty. The next
+successful checkpoint or clean save atomically updates that driver's
+file even if migration added no new bytes. The original file remains
+available to an older build.
+
+`python3 tests/native/driver_cache_test.py` exercises both drivers,
+legacy migration, interrupted and overlapping writes, owner and
+identity mismatches, failed saves, and the separate GPU-only files.
+
 ### Optional deferred four-phase fallback
 
 Build with `JSR_POST_LAZY_FALLBACK=1` to postpone the four-phase

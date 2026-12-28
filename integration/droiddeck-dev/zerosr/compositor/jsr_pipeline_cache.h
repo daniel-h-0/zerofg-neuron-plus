@@ -14,6 +14,12 @@
 
 enum { JSR_PIPELINE_MAX = 4 * 1024 * 1024 };
 #define JSR_PIPELINE_FILE "zerosr-pipelines-v1.bin"
+#if defined(JSR_POST_DRIVER_CACHE) && JSR_POST_DRIVER_CACHE == 1
+#define JSR_CACHE_SPLIT_SR
+enum jsr_cache_driver { JSR_CACHE_UNKNOWN, JSR_CACHE_SYSTEM, JSR_CACHE_TURNIP };
+#define JSR_PIPELINE_SYSTEM "zerosr-pipelines-system-v1.bin"
+#define JSR_PIPELINE_TURNIP "zerosr-pipelines-turnip-v1.bin"
+#endif
 struct jsr_pipeline_blob {
     uint32_t version, driver, abi, bytes;
     uint64_t fingerprint;
@@ -27,7 +33,20 @@ struct jsr_pipeline_store {
     uint32_t vendor, device, driver;
     int tried;
     uint64_t loaded;
+#ifdef JSR_CACHE_SPLIT_SR
+    enum jsr_cache_driver slot;
+    int from_legacy;
+#endif
 };
+#ifdef JSR_CACHE_SPLIT_SR
+static const char *jsr_pipeline_file(const struct jsr_pipeline_store *s) {
+    if (s->slot == JSR_CACHE_SYSTEM) return JSR_PIPELINE_SYSTEM;
+    if (s->slot == JSR_CACHE_TURNIP) return JSR_PIPELINE_TURNIP;
+    return JSR_PIPELINE_FILE;
+}
+#else
+#define jsr_pipeline_file(s) JSR_PIPELINE_FILE
+#endif
 /* Detect partial writes or accidental corruption in addition to comparing
  * the embedded Vulkan header. The cache directory must be trusted. */
 static uint64_t jsr_pipeline_fingerprint(const void *data, size_t size) {
@@ -67,7 +86,14 @@ static int jsr_pipeline_dir(const char *dir) {
 }
 static void *jsr_pipeline_load(struct jsr_pipeline_store *s, int dir, size_t *size) {
     *size = 0;
-    int fd = openat(dir, JSR_PIPELINE_FILE, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    const int flags = O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW;
+    int fd = openat(dir, jsr_pipeline_file(s), flags);
+#ifdef JSR_CACHE_SPLIT_SR
+    /* Seed only a missing slot. Never use the legacy file to mask a broken
+     * or incompatible driver-specific file. Both use identical validation. */
+    int legacy = fd < 0 && errno == ENOENT && s->slot != JSR_CACHE_UNKNOWN;
+    if (legacy) fd = openat(dir, JSR_PIPELINE_FILE, flags);
+#endif
     if (fd < 0) return NULL;
     struct stat st;
     struct jsr_pipeline_blob h;
@@ -81,6 +107,9 @@ static void *jsr_pipeline_load(struct jsr_pipeline_store *s, int dir, size_t *si
         if (data && jsr_pipeline_io(fd, data, h.bytes, 0) && jsr_pipeline_valid(s, data, h.bytes) &&
             h.fingerprint == jsr_pipeline_fingerprint(data, h.bytes)) {
             s->loaded = h.fingerprint;
+#ifdef JSR_CACHE_SPLIT_SR
+            s->from_legacy = legacy;
+#endif
             *size = h.bytes;
         } else {
             free(data);
@@ -93,14 +122,26 @@ static void *jsr_pipeline_load(struct jsr_pipeline_store *s, int dir, size_t *si
 static void jsr_pipeline_save(struct jsr_pipeline_store *s, int dir, void *data, size_t n) {
     if (!jsr_pipeline_valid(s, data, n)) return;
     struct jsr_pipeline_blob h = {1, s->driver, sizeof(void *), (uint32_t)n, jsr_pipeline_fingerprint(data, n)};
-    if (s->loaded == h.fingerprint) return;
     char tmp[96];
+#ifdef JSR_CACHE_SPLIT_SR
+    /* Copy a matching legacy payload even when no new shaders were added.
+     * Only a completed atomic replacement satisfies this obligation. */
+    if (!s->from_legacy && s->loaded == h.fingerprint) return;
+    snprintf(tmp, sizeof(tmp), "%s.%ld.tmp", jsr_pipeline_file(s), (long)getpid());
+#else
+    if (s->loaded == h.fingerprint) return;
     snprintf(tmp, sizeof(tmp), JSR_PIPELINE_FILE ".%ld.tmp", (long)getpid());
+#endif
     int fd = openat(dir, tmp, O_CLOEXEC | O_NOFOLLOW | O_CREAT | O_EXCL | O_WRONLY, 0600);
     if (fd < 0) return;
     int ok = jsr_pipeline_io(fd, &h, sizeof(h), 1) && jsr_pipeline_io(fd, data, n, 1);
-    if (close(fd) || !ok || renameat(dir, tmp, dir, JSR_PIPELINE_FILE)) unlinkat(dir, tmp, 0);
-    else s->loaded = h.fingerprint;
+    if (close(fd) || !ok || renameat(dir, tmp, dir, jsr_pipeline_file(s))) unlinkat(dir, tmp, 0);
+    else {
+        s->loaded = h.fingerprint;
+#ifdef JSR_CACHE_SPLIT_SR
+        s->from_legacy = 0;
+#endif
+    }
 }
 static VkPipelineCache jsr_pipeline_begin(struct jsr_pipeline_store *s, const char *root, VkDevice dev,
                                          PFN_vkGetDeviceProcAddr get, const VkPhysicalDeviceProperties *p) {

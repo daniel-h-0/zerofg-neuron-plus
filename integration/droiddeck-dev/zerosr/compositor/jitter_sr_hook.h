@@ -845,6 +845,25 @@ static void jsr_close_pipelines(void) {
     g_jsr_fg_checked = 0;
 }
 
+#ifdef JSR_CACHE_SPLIT_SR
+/* Bound the shared SR/FG cache to the two measured Android combinations.
+ * The separate FG-only folder selection is independent of this option. */
+static enum jsr_cache_driver jsr_qualified_cache_driver(const VkPhysicalDeviceProperties *p) {
+    static const uint8_t empty[VK_UUID_SIZE] = {0};
+    if (!g_vk.GetPhysicalDeviceProperties2 || p->apiVersion < VK_API_VERSION_1_2 ||
+        p->vendorID != 0x5143u || !p->deviceID ||
+        !memcmp(p->pipelineCacheUUID, empty, sizeof(empty))) return JSR_CACHE_UNKNOWN;
+    VkPhysicalDeviceDriverProperties driver = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &driver};
+    g_vk.GetPhysicalDeviceProperties2(g_pd, &p2);
+    if (driver.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && p->driverVersion == 2150252597u &&
+        !strcmp(p->deviceName, "Adreno (TM) 740")) return JSR_CACHE_SYSTEM;
+    if (driver.driverID == VK_DRIVER_ID_MESA_TURNIP && p->driverVersion == 109457507u &&
+        !strcmp(p->deviceName, "Turnip Adreno (TM) 740")) return JSR_CACHE_TURNIP;
+    return JSR_CACHE_UNKNOWN;
+}
+#endif
+
 static VkPipelineCache jsr_pipelines(void) {
     if (g_jsr_cfg.pipeline_cache != 1 || !g_vk.GetPhysicalDeviceProperties || !g_pd || !g_dev) return VK_NULL_HANDLE;
     if (g_jsr_pipelines.tried)
@@ -852,6 +871,13 @@ static VkPipelineCache jsr_pipelines(void) {
     jsr_pipeline_root();
     VkPhysicalDeviceProperties p;
     g_vk.GetPhysicalDeviceProperties(g_pd, &p);
+#ifdef JSR_CACHE_SPLIT_SR
+    g_jsr_pipelines.slot = jsr_qualified_cache_driver(&p);
+    if (g_jsr_pipelines.slot == JSR_CACHE_UNKNOWN) {
+        g_jsr_pipelines.tried = 1;
+        return VK_NULL_HANDLE;
+    }
+#endif
     return jsr_pipeline_begin(&g_jsr_pipelines, g_jsr_cache_root, g_dev, g_vk.GetDeviceProcAddr, &p);
 }
 /* Borrow for a single pipeline creation on the render thread. The FG
