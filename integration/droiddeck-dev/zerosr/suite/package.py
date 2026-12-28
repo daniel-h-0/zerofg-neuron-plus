@@ -187,6 +187,11 @@ def measurements(folder):
         raise ValueError("missing or invalid Turnip results")
     if "SKYRIM.md" in tree:
         reports["SKYRIM.md"] = read("SKYRIM.md")
+    # The two post studies link small pieces of diagnostic source. Do not
+    # include unrelated programs, captures or local files from the directory.
+    for name in ("evidence/turnip/strip1.frag", "evidence/turnip/post-start-probe.c"):
+        if name in tree:
+            reports[name] = read(name)
     for name in ("f1/1-1-70.txt", "f1/3-2-70.txt", "f1/binaries.sha256", "turnip/baseline.txt"):
         reports["evidence/" + name] = read("evidence/" + name)
     for case in results["runs"]:
@@ -202,6 +207,8 @@ def assemble(root, dest):
     receipt = json.loads(meta)
     if receipt.get("zeroLab") or receipt.get("droidDeckLab") or receipt.get("pairCheck"):
         raise ValueError("expected standalone compositor build")
+    if "gpuFastDrop" in receipt or "gpuPacedGroups" in receipt:
+        raise ValueError("the c83d4bc archive requires its original GPU planner")
     engine = engine_manifest(receipt)
     runtime = {name: file_data(root / name) for name in NATIVE}
     lib = "libdroiddeckwayland.so"
@@ -242,7 +249,7 @@ def assemble(root, dest):
               "layer-repair.json": manifest, overlay: checked(file_data(gpu / overlay), recipe["patch"], overlay),
               "ndk_host.ps1": file_data(gpu / "ndk_host.ps1"), "zerofg.json": engine,
               FG_PATCH: checked(file_data(gpu / FG_PATCH), receipt["zeroFgPatch"], FG_PATCH)}
-    for verifier in ("check_dispatch.py", "check_gpu_shaders.py"):
+    for verifier in ("check_dispatch.py", "check_gpu_shaders.py", "fast_drop.py"):
         export[verifier] = file_data(gpu / verifier)
     export["dispatch.json"] = checked(file_data(gpu / "dispatch.json"), layer["DISPATCH_SHA256"], "dispatch.json")
     export["zerofg-dispatch.patch"] = checked(file_data(gpu / "zerofg-dispatch.patch"),

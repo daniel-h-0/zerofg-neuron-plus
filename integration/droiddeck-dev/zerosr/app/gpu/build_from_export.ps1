@@ -56,6 +56,13 @@ foreach ($name in $headers) {
 }
 $fg = "$root/zfg"
 $dispatch = $spec.PSObject.Properties.Name -ccontains 'gpuDispatch'
+$fastDrop = $spec.PSObject.Properties.Name -ccontains 'gpuFastDrop'
+$pacedGroups = $spec.PSObject.Properties.Name -ccontains 'gpuPacedGroups'
+if ($fastDrop -or $pacedGroups) {
+    $python = (Get-Command python3 -CommandType Application).Source
+    & $python -X utf8 "$PSScriptRoot/fast_drop.py" --verify-native $root
+    if ($LASTEXITCODE) { throw 'Unexpected GPU planner export' }
+}
 if ($dispatch) {
     $python = (Get-Command python3 -CommandType Application).Source
     & $python -X utf8 "$PSScriptRoot/export_zerofg.py" --verify-dispatch "$root/build.json" $fg --linked "$root/libdroiddeckwayland.so"
@@ -153,5 +160,7 @@ $probeReceipt = [ordered]@{
     bytes = (Get-Item -LiteralPath $binary).Length
 }
 if ($dispatch) { $probeReceipt.gpuDispatch = $spec.gpuDispatch }
+if ($fastDrop) { $probeReceipt.gpuFastDrop = $spec.gpuFastDrop }
+if ($pacedGroups) { $probeReceipt.gpuPacedGroups = $spec.gpuPacedGroups }
 $probeReceipt | ConvertTo-Json | Set-Content -LiteralPath "$out/probe.json"
 Get-FileHash -LiteralPath $binary

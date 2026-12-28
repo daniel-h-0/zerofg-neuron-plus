@@ -10,6 +10,8 @@ param(
     [ValidateSet('c83d4bc','8283f43','0525a46','2943af0','cc7a51d','5e3228a')][string]$BaseRevision='c83d4bc',
     [int]$Jobs=6,
     [switch]$FromExport,
+    [switch]$GpuPacedGroups=($env:ZERO_GPU_PACED_GROUPS -ceq '1'),
+    [switch]$GpuFastDrop=($env:ZERO_GPU_FAST_DROP -ceq '1'),
     [switch]$GpuCameraTurn=($env:ZERO_GPU_CAMERA_TURN -ceq '1'),
     [switch]$GpuDispatch=($env:ZERO_GPU_DISPATCH -ceq '1'),
     [switch]$ZeroLab,
@@ -17,6 +19,13 @@ param(
     [string]$Sdk=$env:ANDROID_HOME
 )
 $ErrorActionPreference='Stop'
+if ($GpuPacedGroups) { $GpuFastDrop=$true }
+if ($GpuFastDrop) {
+    if ($GpuCameraTurn -or $BaseRevision -notin @('5e3228a','cc7a51d')) {
+        throw 'Fast drop requires the GPU dispatch trial on 5e3228a or cc7a51d without camera recovery'
+    }
+    $GpuDispatch=$true
+}
 # The private repository contains the integration, a verified inline client
 # and the ABI reader. It has no device config, host launcher or Thor scripts.
 if ($FromExport) {
@@ -97,6 +106,12 @@ if(![IO.File]::ReadAllText("$src/effects_chain.c").Contains('#include "jitter_sr
    ![IO.File]::ReadAllText("$src/vk_present.c").Contains('vkp_effects_input_complete(cmd)')){
     throw 'missing Zero compositor hooks after applying patch'
 }
+if ($GpuFastDrop) {
+    $plannerArgs=@($out)
+    if ($GpuPacedGroups) { $plannerArgs+=@('--paced') }
+    $plannerPin=& $python -X utf8 "$PSScriptRoot/../app/gpu/fast_drop.py" @plannerArgs
+    if ($LASTEXITCODE -or $plannerPin -cnotmatch '^[0-9a-f]{64}$') { throw 'GPU planner integration failed' }
+}
 $files=@(Get-ChildItem $c -Filter '*.h' -File) + @(Get-Item "$c/framegen_neuron.cpp",
     "$j/npu_sr/zsr_npu_proto.h","$j/layer/jitter_shm.h",$inline,
     "$out/neuron_fg/libzfn.a")
@@ -169,7 +184,20 @@ $nativeReceipt=[ordered]@{
     overlay=$inputs
 }
 if ($GpuDispatch) { $nativeReceipt.gpuDispatch=$fgSpec.gpuDispatch }
+if ($GpuFastDrop) {
+    if ((Get-FileHash "$src/framegen_zerofg.cpp").Hash.ToLowerInvariant() -cne $plannerPin) {
+        throw 'GPU planner changed while building'
+    }
+    $nativeReceipt.gpuFastDrop=$plannerPin
+    if ($GpuPacedGroups) {
+        $nativeReceipt.gpuPacedGroups=(Get-FileHash "$src/framegen_engine.cpp").Hash.ToLowerInvariant()
+    }
+}
 $nativeReceipt | ConvertTo-Json -Depth 4 | Set-Content "$root/build.json"
+if ($GpuFastDrop) {
+    & $python -X utf8 "$PSScriptRoot/../app/gpu/fast_drop.py" --verify-native $root
+    if ($LASTEXITCODE) { throw 'Unexpected GPU planner export' }
+}
 if ($GpuDispatch) {
     & $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" --verify-dispatch "$root/build.json" "$root/zfg" --linked $lib --nm "$llvm/llvm-nm$($tools.Exe)"
     if ($LASTEXITCODE) { throw 'Native build lost a ZeroFG dispatch path' }

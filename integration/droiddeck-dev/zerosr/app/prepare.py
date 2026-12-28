@@ -62,6 +62,9 @@ def verify_overlay(metadata, root=ROOT):
 
 
 def verify_pair(native, metadata):
+    if "gpuFastDrop" in metadata or "gpuPacedGroups" in metadata:
+        import runpy
+        runpy.run_path(str(HERE / "gpu/fast_drop.py"))["verify"](native, metadata)
     if metadata.get("pairCheck") != digest(native / "libzerocheck.so"):
         raise ValueError("paired test program does not match the compositor build")
     for name in ("pair_probe.cpp", "pair_check.hpp", "private_child.hpp"):
@@ -73,6 +76,9 @@ def verify_probe(release, metadata):
     """Require the same pinned engine and local compatibility patch in both binaries."""
     gpu = release / "gpu"
     probe = json.loads((gpu/"probe.json").read_text(encoding="utf-8-sig"))
+    if any((key in probe) != (key in metadata) or probe.get(key) != metadata.get(key)
+           for key in ("gpuFastDrop", "gpuPacedGroups")):
+        raise ValueError("probe and compositor GPU planners disagree")
     if "gpuDispatch" in probe or "gpuDispatch" in metadata:
         import runpy
         if probe.get("gpuDispatch") != metadata.get("gpuDispatch"):

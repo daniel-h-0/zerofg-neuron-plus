@@ -84,6 +84,50 @@ python3 -B check_dispatch.py "$WORK/dual" --apk "$APK"
 ```
 
 
+## Optional GPU capacity limit on a rate change
+
+For a matching private 5e3228a or cc7a51d build, set
+`ZERO_GPU_FAST_DROP=1` on both native builds or pass `-GpuFastDrop`
+to `suite/build_overlay.ps1`. This enables GPU dispatch with the tested
+adapter. Leave the camera recovery option unset. The capacity rule acts
+on the GPU adapter before shader selection, including its fallback
+engine. It never switches engines or modifies Neuron+.
+
+The newest source interval sets a ceiling on the GPU request. The usual
+median and multiplier still apply. At a 30 to 60 Hz jump on a 120 Hz
+grid, both Android drivers backed off immediately in the offscreen test.
+An isolated early frame can also reduce a request. The 60 to 30 Hz
+recovery still trails by three periods. The inline pacer can withhold
+further slots. The measurements do not establish scanout.
+
+The `gpuFastDrop` field pins the staged GPU adapter separately from
+`gpuDispatch`. Rebuild the compositor and GPU probe together. To remove
+the change unset the option on both builds. Keep `ZERO_GPU_DISPATCH=1`
+for the measured shader path, or unset both for the ordinary build.
+
+## Optional complete paced GPU groups
+
+For the same two bases, set `ZERO_GPU_PACED_GROUPS=1` on both native
+builds or pass `-GpuPacedGroups`. This includes GPU dispatch and fast
+drop. Leave camera recovery off. The `gpuPacedGroups` field pins the
+compositor's private clock. The GPU probe validates that build choice.
+The clock itself runs in the compositor.
+
+On the composed GPU route with pacing enabled, the compositor can
+delay the real frame by one refresh when that completes a group at
+nearly an integer refresh ratio. This smoothed 30 and 40 Hz scheduling
+on the 120 Hz offscreen clock. It can cost up to one refresh of
+additional planned latency. A late previous display, insufficient ring
+space or exceeding the existing latency limit blocks this adjustment.
+The shared timing header, unpaced GPU clock and Neuron+ stay unchanged.
+Across 288 paced jitter groups, 38 fell short with the usual plan, 29
+with fast drop alone and none with the combined trial. This still
+does not establish onscreen delivery.
+
+Clear `ZERO_GPU_PACED_GROUPS` on both builds to remove the adjustment.
+Keep `ZERO_GPU_FAST_DROP=1` for the capacity limit alone. With neither
+option nor GPU dispatch selected, the original controls apply.
+
 ## Experimental camera recovery
 
 A separate build can [fit camera turns](CAMERA_TURN.md) when ReallyZero
