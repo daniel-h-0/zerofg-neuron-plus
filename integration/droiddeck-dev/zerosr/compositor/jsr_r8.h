@@ -122,14 +122,14 @@ static int jsr_r8_init(VkDeviceSize bytes) {
     g_r8.pl = layout;
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (!vert) return 0;
-    g_r8.pipe[0] = post_pipeline_for_renderpass(vert, jitter_cell_spatial_code,
+    g_r8.pipe[0] = jsr_single_pipeline(vert, jitter_cell_spatial_code,
         sizeof(jitter_cell_spatial_code), g_rp, "zero_cell_spatial", layout);
     /* Temporal mode changes the number of history slots and retires these
      * resources. A live detail switch alone can reuse the existing slots. */
     if (g_jsr_cfg.temporal && g_r8.pipe[0]) {
-        g_r8.pipe[1] = post_pipeline_for_renderpass(vert, jitter_cell_code,
+        g_r8.pipe[1] = jsr_single_pipeline(vert, jitter_cell_code,
             sizeof(jitter_cell_code), g_rp, "zero_cell_temporal", layout);
-        g_r8.pipe[2] = post_pipeline_for_renderpass(vert, jitter_cell_detail_code,
+        g_r8.pipe[2] = jsr_single_pipeline(vert, jitter_cell_detail_code,
             sizeof(jitter_cell_detail_code), g_rp, "zero_cell_detail", layout);
     }
     g_vk.DestroyShaderModule(g_dev, vert, NULL);

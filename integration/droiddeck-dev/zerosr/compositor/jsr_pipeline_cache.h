@@ -1,5 +1,5 @@
 /* A private Vulkan pipeline cache, loaded once on first pipeline construction
- * and saved on normal teardown. There is no per-frame file access. Keep
+ * with checkpoints and a final save on normal teardown. Keep
  * the path local to this installation, never in a profile or game folder. */
 #ifndef JSR_PIPELINE_CACHE_H
 #define JSR_PIPELINE_CACHE_H
@@ -100,6 +100,7 @@ static void jsr_pipeline_save(struct jsr_pipeline_store *s, int dir, void *data,
     if (fd < 0) return;
     int ok = jsr_pipeline_io(fd, &h, sizeof(h), 1) && jsr_pipeline_io(fd, data, n, 1);
     if (close(fd) || !ok || renameat(dir, tmp, dir, JSR_PIPELINE_FILE)) unlinkat(dir, tmp, 0);
+    else s->loaded = h.fingerprint;
 }
 static VkPipelineCache jsr_pipeline_begin(struct jsr_pipeline_store *s, const char *root, VkDevice dev,
                                          PFN_vkGetDeviceProcAddr get, const VkPhysicalDeviceProperties *p) {
@@ -125,22 +126,35 @@ static VkPipelineCache jsr_pipeline_begin(struct jsr_pipeline_store *s, const ch
     free(data);
     return s->cache;
 }
+/* Fetch on the render thread. A short or failed driver read never replaces
+ * a working cache. The caller owns the complete byte array on success. */
+static void *jsr_pipeline_snapshot(struct jsr_pipeline_store *s, VkDevice dev, size_t *n) {
+    *n = 0;
+    if (s->fetch(dev, s->cache, n, NULL) != VK_SUCCESS ||
+        *n < sizeof(VkPipelineCacheHeaderVersionOne) || *n > JSR_PIPELINE_MAX) return NULL;
+    void *data = malloc(*n);
+    size_t written = *n;
+    if (data && s->fetch(dev, s->cache, &written, data) == VK_SUCCESS && written == *n)
+        return data;
+    free(data);
+    return NULL;
+}
+static void jsr_pipeline_write(struct jsr_pipeline_store *s, const char *root, void *data, size_t n) {
+    int dir = jsr_pipeline_dir(root);
+    if (dir < 0) return;
+    jsr_pipeline_save(s, dir, data, n);
+    close(dir);
+}
 static void jsr_pipeline_end(struct jsr_pipeline_store *s, const char *root, VkDevice dev, int save) {
     if (s->cache) {
         if (s->owner != dev) return;
-        size_t n = 0;
-        if (save && s->fetch(dev, s->cache, &n, NULL) == VK_SUCCESS &&
-            n >= sizeof(VkPipelineCacheHeaderVersionOne) && n <= JSR_PIPELINE_MAX) {
-            void *data = malloc(n);
-            size_t written = n;
-            if (data && s->fetch(dev, s->cache, &written, data) == VK_SUCCESS && written == n) {
-                int dir = jsr_pipeline_dir(root);
-                if (dir >= 0) {
-                    jsr_pipeline_save(s, dir, data, written);
-                    close(dir);
-                }
+        if (save) {
+            size_t n;
+            void *data = jsr_pipeline_snapshot(s, dev, &n);
+            if (data) {
+                jsr_pipeline_write(s, root, data, n);
+                free(data);
             }
-            free(data);
         }
         s->destroy(dev, s->cache, NULL);
     }

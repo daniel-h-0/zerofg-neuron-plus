@@ -54,6 +54,10 @@ static void zsr_destroy(void) {
 
 /* The NPU sends the finished knots. It needs only the output pipeline,
  * including while waiting for the first usable response. */
+/* A standalone spatial build has no jitter hook or shared cache. */
+#ifndef THOR_JITTER_SR_HOOK_H
+#define jsr_single_pipeline post_pipeline_for_renderpass
+#endif
 static int zsr_output_create(void) {
     if (g_zsr.out) return 0;
     VkAttachmentDescription at = {.format = VK_FORMAT_R8G8B8A8_UNORM, .samples = VK_SAMPLE_COUNT_1_BIT, .loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
@@ -88,7 +92,7 @@ static int zsr_output_create(void) {
     g_vk.UpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (!vert) goto fail;
-    g_zsr.out = post_pipeline_for_renderpass(vert, zsr_out_code, sizeof(zsr_out_code), g_rp, "zsr_out", g_zsr.pl);
+    g_zsr.out = jsr_single_pipeline(vert, zsr_out_code, sizeof(zsr_out_code), g_rp, "zsr_out", g_zsr.pl);
     g_vk.DestroyShaderModule(g_dev, vert, NULL);
     if (g_zsr.out) return 0;
 fail:
@@ -106,7 +110,7 @@ static inline int zsr_npu_output(int spatial) {
         g_zsr.tried_missed = 1;
         VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
         if (vert) {
-            g_zsr.missed = post_pipeline_for_renderpass(vert, zsr_missed_code, sizeof(zsr_missed_code),
+            g_zsr.missed = jsr_single_pipeline(vert, zsr_missed_code, sizeof(zsr_missed_code),
                                                        g_rp, "zsr_missed", g_zsr.pl);
             g_vk.DestroyShaderModule(g_dev, vert, NULL);
         }
@@ -121,13 +125,16 @@ static int zsr_create(void) {
     if (zsr_output_create() != 0) return -1;
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (!vert) return -1;
-    g_zsr.cells = post_pipeline_for_renderpass(vert, zsr_cells_code, sizeof(zsr_cells_code), g_zsr.rp, "zsr_cells", g_zsr.pl);
+    g_zsr.cells = jsr_single_pipeline(vert, zsr_cells_code, sizeof(zsr_cells_code), g_zsr.rp, "zsr_cells", g_zsr.pl);
     g_vk.DestroyShaderModule(g_dev, vert, NULL);
     if (g_zsr.cells) return 0;
     droiddeck_log("error", "effects: ZeroSR GPU pipeline unavailable");
     return -1;
 }
 
+#ifndef THOR_JITTER_SR_HOOK_H
+#undef jsr_single_pipeline
+#endif
 static void zsr_bind(VkDescriptorSet ds, uint32_t binding, VkSampler sampler, VkImageView view) {
     VkDescriptorImageInfo ii = {.sampler = sampler, .imageView = view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     VkWriteDescriptorSet wr = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = ds, .dstBinding = binding, .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii};

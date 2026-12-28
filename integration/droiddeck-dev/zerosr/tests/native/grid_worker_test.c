@@ -63,7 +63,7 @@ static VkPipeline g_spatial_pipe, g_detail_pipe;
 struct pc_jsr { int unused; };
 static const uint32_t upscale_vert_code[1];
 extern VkShaderModule shader(const uint32_t *, size_t);
-extern VkPipeline post_pipeline_for_renderpass(VkShaderModule, const uint32_t *, size_t,
+extern VkPipeline jsr_single_pipeline(VkShaderModule, const uint32_t *, size_t,
                                                VkRenderPass, const char *, VkPipelineLayout);
 #endif
 static PFN_vkCmdDispatch g_vk_cmd_dispatch;

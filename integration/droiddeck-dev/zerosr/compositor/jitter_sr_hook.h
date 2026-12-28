@@ -48,6 +48,8 @@
 #include "jitter_sequence.h"
 #include "jitter_verify.h"
 #include "grid_weights.h"
+static VkPipeline jsr_single_pipeline(VkShaderModule, const uint32_t *, size_t,
+                                      VkRenderPass, const char *, VkPipelineLayout);
 #include "zsr_spatial.h"
 #include "grid_first_frag.h"
 #include "grid_hidden_frag.h"
@@ -746,6 +748,9 @@ static void jsr_hist_destroy(void) {
 #if defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)
 #include "jsr_pipeline_cache.h"
 static struct jsr_pipeline_store g_jsr_pipelines;
+#include "jsr_pipeline_checkpoint.h"
+static struct jsr_pipeline_writer g_jsr_writer = JSR_PIPELINE_WRITER_INIT;
+static int g_jsr_pipeline_dirty;
 #ifdef DD_ZERO_PRIVATE
 static char g_jsr_cache_root[] = ZERO_ROOT;
 #else
@@ -801,7 +806,22 @@ static VkPipelineCache jsr_fg_cache(void) {
     return jsr_pipeline_begin(s, g_jsr_fg_root, g_dev, g_vk.GetDeviceProcAddr, &p);
 }
 
+/* The separate GPU ZeroFG cache keeps its existing policy and lifetime. */
+static void jsr_pipeline_built(void) {
+    if (g_jsr_cfg.pipeline_cache == 1 && g_jsr_pipelines.cache && g_jsr_pipelines.owner == g_dev)
+        g_jsr_pipeline_dirty = 1;
+}
+static void jsr_checkpoint_pipelines(void) {
+    if (!g_jsr_pipeline_dirty) return;
+    g_jsr_pipeline_dirty = 0;
+    if (g_jsr_cfg.pipeline_cache == 1)
+        jsr_pipeline_checkpoint(&g_jsr_writer, &g_jsr_pipelines, g_jsr_cache_root, g_dev);
+}
 static void jsr_close_pipelines(void) {
+    if (g_jsr_pipelines.owner == g_dev) {
+        g_jsr_pipeline_dirty = 0;
+        jsr_pipeline_finish(&g_jsr_writer);
+    }
     jsr_pipeline_end(&g_jsr_pipelines, g_jsr_cache_root, g_dev, g_jsr_cfg.pipeline_cache == 1);
     jsr_pipeline_end(&g_jsr_fg_pipelines, g_jsr_fg_root, g_dev,
                      g_jsr_cfg.pipeline_cache == JSR_CACHE_FG);
@@ -829,6 +849,8 @@ VkPipelineCache vkp_effects_pipeline_cache(VkDevice device) {
 }
 #else
 #define jsr_pipelines() VK_NULL_HANDLE
+#define jsr_pipeline_built() ((void)0)
+#define jsr_checkpoint_pipelines() ((void)0)
 #endif
 
 static void jsr_release_objects(void) {
@@ -913,6 +935,7 @@ static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_si
     VkResult r = g_vk_create_compute_pipelines(g_dev, jsr_pipelines(), 1, &ci, NULL, &p);
     g_vk.DestroyShaderModule(g_dev, comp, NULL);
     if (r != VK_SUCCESS) { droiddeck_log("error", "effects: %s: vkCreateComputePipelines %d", name, (int)r); return VK_NULL_HANDLE; }
+    jsr_pipeline_built();
     return p;
 }
 
@@ -951,7 +974,15 @@ static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag
     VkResult r = g_vk.CreateGraphicsPipelines(g_dev, jsr_pipelines(), 1, &pi, NULL, &p);
     g_vk.DestroyShaderModule(g_dev, frag, NULL);
     if (r != VK_SUCCESS) { droiddeck_log("error", "effects: %s: vkCreateGraphicsPipelines %d", name, (int)r); return VK_NULL_HANDLE; }
+    jsr_pipeline_built();
     return p;
+}
+
+/* DroidDeck's single-target helper always passes VK_NULL_HANDLE. Use the
+ * same graphics state with one target so these SR pipelines join the cache. */
+static VkPipeline jsr_single_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
+                                      VkRenderPass rp, const char *name, VkPipelineLayout pl) {
+    return jsr_targets_pipeline(vert, frag_code, frag_size, rp, pl, name, 1);
 }
 
 static VkPipeline jsr_mrt_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
@@ -1203,7 +1234,7 @@ static int jsr_objects_ensure(void) {
 
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (!vert) goto fail;
-    g_spatial_pipe = post_pipeline_for_renderpass(vert, jitter_spatial_code,
+    g_spatial_pipe = jsr_single_pipeline(vert, jitter_spatial_code,
             sizeof(jitter_spatial_code), g_rp, "thor_jitter_spatial", g_jsr_pl);
     g_vk.DestroyShaderModule(g_dev, vert, NULL);
     if (!g_spatial_pipe) goto fail;
@@ -1220,10 +1251,10 @@ static int jsr_temporal_ensure(void) {
     if (g_temporal_state) return g_temporal_state > 0;
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (vert) {
-        g_jsr_pipe = post_pipeline_for_renderpass(vert, jitter_sr_code,
+        g_jsr_pipe = jsr_single_pipeline(vert, jitter_sr_code,
                 sizeof(jitter_sr_code), g_rp, "thor_jitter_sr_grid", g_jsr_pl);
-        g_mot_pipe = post_pipeline_for_renderpass(vert, jitter_motion_code, sizeof(jitter_motion_code), g_rp, "thor_jitter_motion", g_mot_pl);
-        g_cam_pipe = post_pipeline_for_renderpass(vert, jitter_cam_code, sizeof(jitter_cam_code), g_rp, "thor_jitter_cam", g_cam_pl);
+        g_mot_pipe = jsr_single_pipeline(vert, jitter_motion_code, sizeof(jitter_motion_code), g_rp, "thor_jitter_motion", g_mot_pl);
+        g_cam_pipe = jsr_single_pipeline(vert, jitter_cam_code, sizeof(jitter_cam_code), g_rp, "thor_jitter_cam", g_cam_pl);
         g_vk.DestroyShaderModule(g_dev, vert, NULL);
     }
     g_temporal_state = g_jsr_pipe && g_mot_pipe && g_cam_pipe ? 1 : -1;
@@ -1248,7 +1279,7 @@ static int jsr_scene_ready(void) {
     if (g_vk.CreatePipelineLayout(g_dev, &ci, NULL, &layout) != VK_SUCCESS) return 0;
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (vert) {
-        g_scene_pipe = post_pipeline_for_renderpass(vert, jitter_scene_code,
+        g_scene_pipe = jsr_single_pipeline(vert, jitter_scene_code,
             sizeof(jitter_scene_code), g_rp, "zero_grid_scene", layout);
         g_vk.DestroyShaderModule(g_dev, vert, NULL);
     }
@@ -1270,7 +1301,7 @@ static VkPipeline jsr_resolve_pipeline(int locked) {
         g_detail_attempted = 1;
         VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
         if (vert) {
-            g_detail_pipe = post_pipeline_for_renderpass(vert, jitter_detail_code,
+            g_detail_pipe = jsr_single_pipeline(vert, jitter_detail_code,
                 sizeof(jitter_detail_code), g_rp, "zero_temporal_detail", g_jsr_pl);
             g_vk.DestroyShaderModule(g_dev, vert, NULL);
         }
@@ -2506,6 +2537,7 @@ resolved:
         g_jsr_cfg.grid_mode == JSR_GRID_LITE && !jsr_detail() &&
         scene_w == 1280 && scene_h == 720 && cw == 1920 && ch == 1080)
         g_jsr_submit.eligible = 1;
+    jsr_checkpoint_pipelines();
     if (locked) g_jsr_frames_locked++;
     if (g_jsr_frames_run == 1 || (g_jsr_frames_run % 300) == 0) {
         droiddeck_log("effects", "thor-jitter-sr: frames=%llu locked=%llu grid=%llu (%dx%d->%dx%d gside=%d) mode=%d fidx=%llu pid=%u j=(%.3f,%.3f) post_motion_sources=%llu",

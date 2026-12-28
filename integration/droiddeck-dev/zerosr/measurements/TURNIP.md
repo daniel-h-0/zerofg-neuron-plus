@@ -88,11 +88,34 @@ offscreen test neither presents those pictures nor measures scanout.
 `pipeline_cache=1` opts in for this process. For a private Turnip replay
 create `cache/` with mode 0700 in the isolated working directory, then use
 the same directory for the second process. The app uses its private Zero
-directory. Both save `zerosr-pipelines-v1.bin` on clean compositor teardown.
+directory. The cache is `zerosr-pipelines-v1.bin` in that directory.
 The Vulkan header, device, driver, ABI, size and payload fingerprint must
 match. An unreadable, truncated or incompatible file is a cache miss.
 Use only the compositor's own data. The fingerprint detects corruption
 and cannot authenticate a cache from another source.
+
+### Saving SR pipelines during play · 2026-12-28
+
+The default remains off. With `pipeline_cache=1`, the compositor checkpoints
+the shared cache after recording a frame that built SR pipelines. This includes
+single-target spatial, jitter and R8 passes along with compute and multi-target
+passes. The render thread asks Vulkan for one complete snapshot per batch.
+A file worker fingerprints and replaces the file atomically. Only the newest
+pending snapshot waits behind an active write. An ordinary steady frame
+performs no cache query or file operation. Clean teardown joins the worker
+and still saves the final cache. The separate `pipeline_cache=fg` policy is
+unchanged.
+
+Each mode has to run at least once to populate its shader family. When
+comparing ordinary and post motion, let each mode reacquire lock and draw
+before collecting steady timings. An interruption can leave only the last
+completed checkpoint. A fresh installation, an isolated directory or an
+incompatible driver starts cold. Cache data stays private to the installation.
+A driver accepting the bytes gives no assurance that a particular pipeline
+is warm. Check actual creation and frame-recording times across fresh
+processes with the same driver and shader builds.
+
+### Original teardown-only measurements
 
 Measured on Adreno 740, DD-Turnip 1.9.0. The fixed-overlay forest walk
 ran at 60→120 with 1280×720 RGSS4 input, 1920×1080 output and Neuron+
