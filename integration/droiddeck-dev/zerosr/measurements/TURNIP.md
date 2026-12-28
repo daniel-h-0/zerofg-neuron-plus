@@ -115,6 +115,28 @@ A driver accepting the bytes gives no assurance that a particular pipeline
 is warm. Check actual creation and frame-recording times across fresh
 processes with the same driver and shader builds.
 
+### Optional deferred four-phase fallback
+
+Build with `JSR_POST_LAZY_FALLBACK=1` to postpone the four-phase
+resolve, motion and camera programs when the GPU accumulator can
+use labelled `grid=any` input. This option is independent of the
+application cache, layout and preparation flags. It is off by default.
+It requires temporal accumulation, normal four-phase projection,
+`verify_jitter=1`, automatic Y correction and no lag. The same phase
+probe and approval checks still gate every temporal draw.
+
+The first approved draw still builds the requested accumulator in
+the foreground. If allocation or a busy target blocks that route, a
+complete history can use the older four-phase resolve. That draw
+may need to build all three programs. A failed build or incomplete
+fallback history keeps the draw spatial. Direct, resident and NPU
+routes retain their existing startup behavior. No worker starts as
+a result of this flag.
+
+Run `python3 tests/native/lazy_fallback_test.py` with a host C
+compiler to check admission, rejected pipelines, lost labels,
+busy targets and resumption with both layout settings.
+
 ### Optional layout compatibility trial
 
 The build flag `JSR_POST_SHARED_LAYOUT=1` is off by default. In an eligible

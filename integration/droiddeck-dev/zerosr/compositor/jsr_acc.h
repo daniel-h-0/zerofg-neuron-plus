@@ -190,10 +190,12 @@ static int jsr_acc_layout(const VkDescriptorSetLayout *sets, uint32_t n, VkPipel
 /* Explicit opt-in for matching the pipeline layouts of the two modes.
  * The third request still uses ordinary shaders, targets and history. */
 enum { ACC_ORDINARY, ACC_MOTION, ACC_SHARED_LAYOUT };
+static int jsr_acc_post_eligible(int continuous, uint32_t pattern) {
+    return continuous && g_jsr_cfg.mode == 1 && g_jsr_cfg.verify == 1 &&
+           !g_jsr_cfg.phase_lag && g_jsr_cfg.sign == 1.0f && g_jsr_cfg.auto_flip_y && pattern == 1;
+}
 static int jsr_acc_request(int continuous, uint32_t pattern) {
-    if (!(continuous && g_jsr_cfg.mode == 1 && g_jsr_cfg.verify == 1 &&
-          !g_jsr_cfg.phase_lag && g_jsr_cfg.sign == 1.0f && g_jsr_cfg.auto_flip_y && pattern == 1))
-        return ACC_ORDINARY;
+    if (!jsr_acc_post_eligible(continuous, pattern)) return ACC_ORDINARY;
     if (g_jsr_cfg.post_motion) return ACC_MOTION;
 #if defined(JSR_POST_SHARED_LAYOUT) && JSR_POST_SHARED_LAYOUT
     if (jsr_pipeline_active() && g_zsr.dsl && g_dsl) return ACC_SHARED_LAYOUT;

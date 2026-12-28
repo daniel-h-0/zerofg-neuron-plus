@@ -2125,7 +2125,16 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
 
     for (int i = 0; i < g_jsr_slots; i++) jsr_img_ready(cmd, &g_jsr_hist[i]);
 
-    const int labelled_input = shm_active && jsr_temporal_ensure();
+    /* The GPU accumulator has its own programs. The phase probe still
+     * runs on the real labels while the four-phase fallback is cold. */
+#if defined(JSR_POST_LAZY_FALLBACK) && JSR_POST_LAZY_FALLBACK == 1
+    const int defer_temporal = shm_active && !direct && !resident && !htp && !knots_route &&
+        g_jsr_cfg.enable && g_jsr_cfg.temporal && g_jsr_cfg.tsr && !g_temporal_state &&
+        g_acc_prog.state >= 0 && jsr_acc_post_eligible(want_any, shm.pattern);
+#else
+    const int defer_temporal = 0;
+#endif
+    const int labelled_input = shm_active && (defer_temporal || jsr_temporal_ensure());
     const int admitted = labelled_input && g_jsr_history.count == JITTER_SHM_RING;
     /* The probe reads only the newest labelled image. Start its five-frame
      * window as soon as the continuous route has a history buffer again.
@@ -2198,7 +2207,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
      * unbroken cycle. */
     const int want_acc = g_jsr_cfg.temporal && g_jsr_cfg.tsr && g_acc_prog.state >= 0;
     g_verify.need = want_acc ? 1u : 0u;
-    const int labelled = want_acc ? shm_active && jsr_temporal_ensure() : admitted;
+    const int labelled = want_acc ? shm_active && (defer_temporal || jsr_temporal_ensure()) : admitted;
     int locked = jsr_verify_lock(&g_verify, labelled && !g_jsr_reset_pending, g_jsr_cfg.verify, &hold);
     if (hold == JSR_HOLD_UNVERIFIED && (!probe_fits || g_probe_state < 0))
         hold = JSR_HOLD_NOPROBE;
@@ -2398,6 +2407,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     if (!use_acc) {
         jsr_acc_invalidate();
         if (g_jsr_history.count != JITTER_SHM_RING) locked = 0;
+        /* Allocation or a busy target can reject the accumulator. Build
+         * the fallback before binding any of its motion or camera passes. */
+        if (locked && defer_temporal && !jsr_temporal_ensure()) locked = 0;
     }
 
     /* The cells of this source, unless a repaint finds them there. The four-phase resolve (tsr=0) has no place for them. */
