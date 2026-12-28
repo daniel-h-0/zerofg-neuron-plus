@@ -1,0 +1,114 @@
+{
+  "textures": {
+    "720": {
+      "forest": "c85de1db458b046b9b8e82e1f43141e24ff010cde299b025bf0b81e8ff12965f",
+      "town": "8018e1be8c686bfd041b3bf83c2278e7d4479de3d31bfe900f81b94639a16189"
+    },
+    "1080": {
+      "forest": "579b20495ce0114579e9614e4746fc773a2135d82b8f7d95c4701a610ab18d52",
+      "town": "d3667b187d816ce2ed59b3dfbd6da9cc9ff04e5cddfa2fd2a12eb6397c4d3d0c"
+    }
+  },
+  "recordings": {
+    "b_pan_r1": {
+      "frames": 40,
+      "source": "f7f73429491bcf2f4cc07455e309f0232f4690f7f02dcaad57477430736eef32",
+      "ordinary": "78f49bba6a1b754d1666f840ed16136e2e9794dbac77e6d97b0501e92e51aa43"
+    },
+    "b_slow_r1": {
+      "frames": 40,
+      "source": "879ed3abd8614b3680a79221f2aeefe21b3ce10d0121a71613a415a6491acc99",
+      "ordinary": "e9caebabf45c2cb0a6bb0203cd537290fe1ced7af3d64d0e21e5fafad33b607c"
+    },
+    "b_walk_r1": {
+      "frames": 40,
+      "source": "b0d23ea781c94dc5ecef12be3e332a163ba96d57dff7030d1fc713851e2c197d",
+      "ordinary": "33a65df0e7fb0a25c52297f95f9cd36b55b389a8e48b788b64fcfe0ee1e6a857"
+    },
+    "c_slow_r1": {
+      "frames": 40,
+      "source": "f79318fcac151261315dc78ad1fdea812fd0ecf92ec287bdbfaf835ef8b903a2",
+      "ordinary": "bb49c89f8444e5965ff4ea36a08c39e4bc6287cdb29c5016c0fa60cd913ef2a2"
+    },
+    "c_walk_r1": {
+      "frames": 40,
+      "source": "502bf20723d593fed5da029121bfa2742ad4e3af0c24584b87687d835af53f4e",
+      "ordinary": "31d3082525adf389d9d177455a785413526cfb76c2f2bbf736f1183da73b9595"
+    },
+    "f_level_r1": {
+      "frames": 64,
+      "source": "4016a55e6dd7c5c608d8f6b9febbb1a474ae3a532be9b0ba3dda62714dd6912f",
+      "ordinary": "33a45a3c99a94cd37ef4577605bad73ed6fb5f20b68ed12498d013140ce42367"
+    },
+    "f_turn_r1": {
+      "frames": 64,
+      "source": "3821c72c83d7f3cce0cac53c4589eb41024875879c1533dd2832ff532efea7b3",
+      "ordinary": "edd886f6379a01b5d981ed4af8b419b280d084df310625556c1b1b4ba3b405f5"
+    },
+    "h1_r1": {
+      "frames": 64,
+      "source": "183810cb330aea7d65a7bdaa0b41ac1183e666218119913e7db41e3b906d5a5a",
+      "ordinary": "88b4469a2c115b563ba1aee1121d15dfd471d271b14e36347904cc7b58bf5b20"
+    },
+    "sky13pan": {
+      "frames": 40,
+      "source": "48b10d6328eafabe8bc50f99078d194bc21aeedbab51a33bc1e06f07ce0edbb4",
+      "ordinary": "f4f8724681e7bf39b61c91ce923f4c8e3a147fa35e14bfa8d6c76ae22df40c17"
+    },
+    "aceflight": {
+      "frames": 60,
+      "source": "56e7cc5066cc58d25ab91eee64e96e6bdbe9954ba3e5734120cbc1bba07e35a0",
+      "ordinary": "d257bdd0dc30727f5818d188820ac02a4c851907ee497e3224b55a39ffd2648e"
+    },
+    "sky13walk": {
+      "frames": 40,
+      "source": "f8d683e626bf7a2b0b90a8e1f8a9f50e9bd54b3057760e904d63553b35158a25",
+      "ordinary": "dcb905b00fdeee86a3fd4ee5e58be0dfbeb88cd8e6e7d5f361c62fd47973701b"
+    },
+    "acecloud": {
+      "frames": 60,
+      "source": "026291ee0f9b7265fff52e0bc6e116987d20f755d2a29335b8cf720af4985f7d",
+      "ordinary": "2a3552f315a2fcedd40109e4c6381ca2542f4d64b5897a760239a2db5db9cb19"
+    },
+    "sky13rest": {
+      "frames": 40,
+      "source": "5bd6b0ccfd443387606c40b4bf9007230d3525d4f6583bce3172b8f0d16b75b0",
+      "ordinary": "ddbc950258d9e216f55ad850573574e16d64700d668eff13115a7d76589c8af5"
+    },
+    "aceapproach": {
+      "frames": 60,
+      "source": "bcc1cc6d4ba0c3b8fdcd23626b489c8a72871af751891e9ca674a8f3bef7374f",
+      "ordinary": "a11c9f3961aa788bda678b742caebc1da0ed23500f0e357eed5fefb3d310e8ec"
+    },
+    "sky8slow": {
+      "frames": 40,
+      "source": "e29800b185d9cdea3b383c26929625da2f1066ec595a4cb6f7bffdd4c59088c4",
+      "ordinary": "40f4f969337b75826f4dddee546341ccf5cd6da41945e9da10fb036460bba217"
+    },
+    "aceturn": {
+      "frames": 48,
+      "source": "9e2e68ddfc91958cd67b000592c8cb9265b515f3a462a1968e326ea3793c7269",
+      "ordinary": "6d7cd39981663f4eff22aec9ec4260d1863bb9679184d4e1145f60dd9fdacf29"
+    },
+    "sky6pan": {
+      "frames": 40,
+      "source": "dbc857ef77683fa78d1a6a4f0321add5018a5013fae0a6ddf6a45b71ecfcbfcf",
+      "ordinary": "0c33673b6f44cd7c256f54dec76f850086470a5a51224db4707eb6a409c8c743"
+    },
+    "acecloud2": {
+      "frames": 64,
+      "source": "f74052cce42da3583b32e18e23cb980c5587d8126d02b2d80d9eb5010cfa7dea",
+      "ordinary": "5d6d5338625804859d2258175a629799cd39894dbc4376380faab564d864d6c1"
+    },
+    "sky7walk": {
+      "frames": 40,
+      "source": "225cdb1ec04441581b3601e4ce189f121ebfcd07efd368d837785c1c91406c72",
+      "ordinary": "fbba2895bc3868f5046e4722aa246d968b111d1d94f93481c345ced66dae1335"
+    },
+    "acewing": {
+      "frames": 60,
+      "source": "cc36b7d15113b06cf2560867c2b159b73464842390060bb3c59c637dfa91ed5d",
+      "ordinary": "81ed1f0ad680ed10f03e7e6722b297e0afe0597f35c078848637d078fa2fef4a"
+    }
+  }
+}

@@ -81,8 +81,9 @@ $probe=if($Turnip){'turnip_replay'}else{'pair_probe'}
 if($Turnip){
     New-Item -ItemType Directory -Path "$bundle/driver"|Out-Null
     Copy-Item -LiteralPath "$t/replay/libc++_shared.so" -Destination "$bundle/driver"
-    foreach($hook in 'libmain_hook.so','libhook_impl.so','libkgsl_priority_hook.so'){
-        Copy-Item -LiteralPath "$t/native/build/adrenotools/src/hook/$hook" -Destination "$bundle/driver"
+    . "$PSScriptRoot/turnip_hooks.ps1"
+    foreach($hook in Get-ZeroTurnipHooks "$t/native/build"){
+        Copy-Item -LiteralPath "$t/native/build/adrenotools/src/hook/lib$hook.so" -Destination "$bundle/driver"
     }
     foreach($case in $tasks){
         $grid=$case -replace '^sr','' -replace '(wait)?(60j?|queue)?(m69)?$',''

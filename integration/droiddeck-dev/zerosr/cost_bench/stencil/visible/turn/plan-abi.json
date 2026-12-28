@@ -1,0 +1,38 @@
+[
+  {
+    "base": "5e3228a",
+    "revision": "5e3228af77cc7fc44613ee531684f6df3db63348",
+    "archive": "30ceb325de414252d800bd976243a107717086fb20e44736a8c003d99c8feb5e",
+    "reference": "ea80980425d67ac0ca6d8f354a37d4d6475000d66158bfad4093e0f047879576",
+    "entries": 1472,
+    "sha256": "f5e7840d8d52852701f31feeccdecf387d6a42347fb40e2db2a04db31c3a9af8",
+    "planner": "2531eba033d79e4db5781078232dbf32c7d9db86cfec6825624b1484350e1ad3",
+    "linked": [
+      "ordinary",
+      "joined",
+      "whole",
+      "eco",
+      "camera",
+      "dispatch",
+      "fastDrop"
+    ]
+  },
+  {
+    "base": "cc7a51d",
+    "revision": "cc7a51d9788b640994cb42225d4af02f3749cba1",
+    "archive": "d77eaa8baaa0b227817c803812e19e368a76bf8d60d248eac6aa4421b76a747e",
+    "reference": "4d739ad83ec763d4bf2ab1e04ab7d42247bfbc69bb5d6c9aa36611e47fc17a29",
+    "entries": 1453,
+    "sha256": "8d0139c69917587995e64640a5b373868cbf8cb7e1bf8e1cfdc052ce0889e5fc",
+    "planner": "2531eba033d79e4db5781078232dbf32c7d9db86cfec6825624b1484350e1ad3",
+    "linked": [
+      "ordinary",
+      "joined",
+      "whole",
+      "eco",
+      "camera",
+      "dispatch",
+      "fastDrop"
+    ]
+  }
+]

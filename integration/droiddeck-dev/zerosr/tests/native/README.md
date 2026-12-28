@@ -228,6 +228,64 @@ The fixture replaces the DD submit callback, models the DSP response and
 uses local Vulkan images in place of shared Android buffers. It cannot
 verify foreign ownership transfers, Turnip synchronization or display timing.
 
+### Native Neuron+ blits
+
+The regular queued presenter at `5e3228a` can skip the intermediate
+output copy with `fg=neuron` and `neuron_blit=1`. Keep the default
+`0` as the control. The NPU still generates all phases. The GPU blits
+each accepted phase from its completed linear plane to the same display
+destination. The real frame keeps its own image.
+
+This requires a native RGBA8 canvas, linear-filter and blit support on
+the linear DRM modifier and no fit timing pool. Fitted canvases,
+possible per-phase effects, earlier presenters and direct-output passes
+retain the ring copies. A fallback changes the transfer path only.
+
+Two output banks cover the two pending jobs. A regular pass borrows
+its planes for one recording, acquires only the phases that have
+destinations and returns them to foreign ownership in that same
+command buffer. A discarded pass never takes a plane. The next writer
+of that bank waits on a later input fence on the same queue. Keep that
+ordering if the queue depth, display submission or bank count changes.
+
+At 1920×1080 and ×3 the omitted two RGBA8 copies account for 31.6 MiB
+of logical reads plus writes per pair. This is a byte count. Actual
+traffic and timings depend on the driver. The Vulkan queue test checks
+the tags after native blits, rejected offers and ordinary copies. The
+DroidDeck host tests exercise slot trimming, the real endpoint, effects,
+abort and failed submission against the patched presenter. Neither test
+emulates the hardware cost of foreign memory.
+
+### Native SR target exchange
+
+The `5e3228a` queued Neuron+ presenter can retain a native 720p or
+1080p RGBA8 ZeroSR result directly. Set `fg=neuron` and start the
+session with `neuron_exchange=ready` to allocate compatible real
+pictures while keeping the ordinary input copies. Switch to `1`
+to enable the trial on the next settings reload. Both `0` and
+`ready` keep the control copies. The default `0` at session open
+keeps the original allocation. A live change cannot add attachment
+support to existing images.
+
+On a successful submission the renderer takes a free tiled image and
+leaves the resolved image with the queue. The previous real picture
+remains readable until it is consumed or discarded. Both history banks
+keep a framebuffer for each of the three rotating display views so a
+target change does not require a device-wide wait. The separate DSP
+input copy always remains. A rejected submit leaves both owners unchanged.
+This is independent of `neuron_blit`, which addresses generated output.
+
+Other presenters, fitted canvases, non-SR inputs, additional effects and
+unavailable spare views all keep the input copy. Holding a native 1080p
+result avoids one logical copy of 8,294,400 bytes. Compression, cache
+traffic and real-frame latency need a device measurement.
+
+The Vulkan queue test in `suite/fit_host_checks.sh` keeps two requests
+outstanding, alternates control transfers with exchanges, rejects
+submissions, drops accepted jobs and verifies pixels in the real frame,
+640×360 and 160×90 blits, DSP input and
+generated outputs. It emulates the display owner and the DSP.
+
 ### Early HTP submission
 
 The paired 720p and 540p paths accept `early_fold=1` in `compositor.conf`.
@@ -342,7 +400,7 @@ printf '#pragma once\n#define ZERO_ROOT "/data/user/0/com.droiddeck.launcher.zer
 c++ -std=c++20 -O2 -pthread -I"$out/cfg" tests/native/child_test.cpp -ldl -o "$out/launch/child-test"
 (
   cd "$out/launch" || exit 1
-  for worker in owner1080 zsr_npud libzero720.so libzero1080.so libzerosr.so
+  for worker in owner720 owner1080 zsr_npud libzero720.so libzero1080.so libzerosr.so
   do
     cp child-test "$worker"
   done
@@ -355,6 +413,32 @@ waiter in the compositor. A failed waiter must leave no child running.
 The fixture forces that error and checks that the DSP program never
 started. It also verifies the isolated replay's inherited environment,
 the app's private environment, missing programs and process cleanup.
+
+### Worker dependencies on Android
+
+The app, probe and standalone launcher keep the worker directory first,
+then search `/system/lib64` before `/vendor/lib64`. Android's framework
+can depend on a different version of a library such as `libbase.so`
+from the copy shipped with a vendor driver. Some phones still need
+the vendor directory for `libcdsprpc.so`. This order applies only
+to the spawned process. The DSP skeleton path is unchanged.
+
+For a startup failure such as [issue 18](https://github.com/daniel-h-0/zerofg-neuron-plus/issues/18),
+first separate dynamic linking from a refused DSP start or an unsupported
+canvas. On a device with bionic `--list`, use a private shell directory
+containing the exact signed APK's extracted arm64 libraries and run
+`sh worker_links.sh DIRECTORY`. Verify the APK and extracted hashes first.
+The script asks the linker for the resolution graph of each executable
+and available QNN library separately under the three search orders.
+It makes no persistent changes. Retain the exit codes and compare
+`libbase.so`, `libandroidfw.so` and `libcdsprpc.so` locations. A missing
+control dependency is useful evidence. A failure on the system-first
+path sets a nonzero script status.
+
+The shell can see different linker namespaces from an app. A dependency
+list alone does not prove that all symbols resolve or that a worker can
+open a DSP session. Confirm actual startup separately under the app UID
+on the affected system. Do not change the device-wide search path.
 
 ## Residual unpacking
 

@@ -1,0 +1,35 @@
+--- a/shaders/df/df_clean_t.comp
++++ b/shaders/df/df_clean_t.comp
+@@ -17,3 +17,3 @@
+ shared uint tile[TB][TB];
+-shared float rows[TB][TL];
++shared uint rows[TB][TL / 4u];
+
+@@ -57,7 +57,14 @@
+   barrier();
+-  for (uint k = li; k < TB * TL; k += THREADS) {
+-    uint ty = k / TL, tx = k % TL;
+-    float s = 0.0;
+-    for (uint i = 0u; i < 9u; ++i) s += float((tile[ty][tx + i] >> 30) & 1u);
+-    rows[ty][tx] = s;
++  // Each byte holds one horizontal nine-vote count. The four
++  // overlapping windows span twelve distinct pixels. The vertical
++  // reduction adds at most 81 in any byte, so there is no carry.
++  for (uint k = li; k < TB * (TL / 4u); k += THREADS) {
++    uint ty = k / (TL / 4u), tx = k % (TL / 4u);
++    uint votes = 0u;
++    for (uint i = 0u; i < 12u; ++i)
++      votes |= (((tile[ty][tx * 4u + i] >> 30u) & 1u) << i);
++    rows[ty][tx] = uint(bitCount(votes & 511u)) |
++                   (uint(bitCount(votes & 1022u)) << 8u) |
++                   (uint(bitCount(votes & 2044u)) << 16u) |
++                   (uint(bitCount(votes & 4088u)) << 24u);
+   }
+@@ -69,4 +76,5 @@
+   if (pc.a.z != 0) {
+-    float d = 0.0;
+-    for (int j = 0; j < 9; ++j) d += rows[ly + j][lx];
++    uint total = 0u;
++    for (int j = 0; j < 9; ++j) total += rows[ly + j][lx >> 2];
++    float d = float((total >> (8u * (uint(lx) & 3u))) & 255u);
+     float r = smoothstep(pc.p.x, pc.p.y, d / 81.0);

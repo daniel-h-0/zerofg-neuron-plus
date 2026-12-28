@@ -4,12 +4,14 @@
 #pragma once
 #include "warp.h"
 #include "coats.h"
+#include "foreground.h"
 
 namespace zr::adaptive {
 struct Sheets {
     Move front{},back{};
     bool active=false,solid=false,palette=false;
     Coats detail{};
+    struct Aperture { int left,right; uint32_t color; } window{};
 
     // The two fits and their checks use different phases of a strided
     // sampling pattern. Every candidate has a full 32-pixel strip.
@@ -289,6 +291,10 @@ struct Sheets {
         };
         inspect(0,check);
         if(hits<128 || 6*hits<visible || 2*flat>hits)return;
+
+        // A partial mask has less spatial support. It may only claim a
+        // reliable background motion, never diagnose a cut behind it.
+        if(window.right && (cost>48*hits || 2*precise<hits))return;
         // Low overlap can make a background cut depend on a few strips.
         // Recheck on two more disjoint sets of strip indices only when
         // neither a reliable background nor a good motion fit is present.
@@ -336,11 +342,120 @@ struct Sheets {
         Job& job;
         int factor;
         Move partial[2*groups];
+        Coats::ColorCount prominent{};
+        // A frequent flat color can move through a fixed aperture. A
+        // whole-frame match ranks the backdrop first when the visible
+        // part is small. Establish the aperture from the two inputs.
+        struct Bounds {
+            int left=W,right=0,starts=0,ends=0;
+            void scan(const uint8_t* image,uint32_t color){
+                for(int i=0;i<16;i++){
+                    auto row=image+(2*i+1)*H/32*pitch;
+                    for(int x=0;x<W;x+=32){
+                        auto bits=Coats::mask(row+4*x,color);
+                        if(!bits)continue;
+                        int a=x+__builtin_ctz(bits);
+                        if(a<left){left=a;starts=0;}
+                        starts+=a==left;
+                        break;
+                    }
+                    for(int x=W-32;x>=0;x-=32){
+                        auto bits=Coats::mask(row+4*x,color);
+                        if(!bits)continue;
+                        int b=x+32-__builtin_clz(bits);
+                        if(b>right){right=b;ends=0;}
+                        ends+=b==right;
+                        break;
+                    }
+                }
+            }
+            bool stable()const{return starts>=3 && ends>=3;}
+            bool inner(int at)const{
+                int x=(at%pitch)/4;
+                return x>=left+radius && x+32<=right-radius;
+            }
+        };
+        Move windowed() const {
+            if(job.mode<70 || result.palette || prominent.n<64)return {};
+            Coats::ColorCount b[3]{};
+            Coats::popular(job.b,b);
+            if(b[0].n<64 || b[1].n>=32 || b[0].value!=prominent.value)return {};
+            const uint32_t color=prominent.value;
+            // Reject static bars and sparse lettering before scanning
+            // full rows for the bounds of the pattern.
+            uint32_t marks[Coats::checks]{};
+            int loc[Coats::checks]{},probes=0;
+            for(int k=0;k<Coats::checks;k++){
+                int at=Coats::index(k);
+                auto a=Coats::mask(job.a+at,color);
+                int hits=__builtin_popcount(a);
+                if(hits<4 || hits>28)continue;
+                auto gap=Coats::mask(job.b+at,color)^a;
+                if(!gap)continue;
+                loc[probes]=at;marks[probes++]=a;
+            }
+            if(probes<12)return {};
+            Bounds a0,b0;
+            a0.scan(job.a,color);b0.scan(job.b,color);
+            if(!a0.stable() || !b0.stable() || a0.left!=b0.left || a0.right!=b0.right)return {};
+            int n=0,change=0;
+            for(int k=0;k<probes && n<Coats::training;k++)if(a0.inner(loc[k])){
+                change+=__builtin_popcount(marks[k]^Coats::mask(job.b+loc[k],color));
+                loc[n]=loc[k];marks[n++]=marks[k];
+            }
+            if(n<12 || change<6*n)return {};
+            Move picks[8]{};
+            int found=0;
+            // Never rank aliases by how often a sparse test happened to
+            // cross a stationary boundary. Compare all translations only
+            // on complete strips inside the common window.
+            static_assert(radius<=Coats::radius && groups<64);
+            for(int y=-radius;y<=radius;y++){
+                uint64_t live=(uint64_t(1)<<groups)-1;
+                for(int k=0;k<n && live;k++){
+                    Coats::Span strip(job.b+loc[k]+y*pitch,color);
+                    for(auto q=live;q;q&=q-1){
+                        int x=__builtin_ctzll(q);
+                        if(marks[k]!=strip.shift(x+Coats::radius-radius))live&=~(uint64_t(1)<<x);
+                    }
+                }
+                for(;live;live&=live-1){
+                    int x=__builtin_ctzll(live)-radius;
+                    if(!x && !y)continue;
+                    if(found==8)return {};
+                    picks[found++]={x,y,0};
+                }
+            }
+            Move best{};
+            for(int k=0;k<found;k++){
+                auto m=picks[k];
+                int d=offset(m),on=0,off=0,mixed=0,delta=0;
+                bool valid=true;
+                for(int t=0;t<Coats::checks;t++){
+                    int at=Coats::index(t,true);
+                    if(!a0.inner(at))continue;
+                    auto x=Coats::mask(job.a+at,color),y=Coats::mask(job.b+at,color);
+                    if(x!=Coats::mask(job.b+at+d,color) || y!=Coats::mask(job.a+at-d,color)){
+                        valid=false;
+                        break;
+                    }
+                    int l=__builtin_popcount(x),r=__builtin_popcount(y);
+                    on+=l;off+=r;
+                    mixed+=(l>=4 && l<=28)+(r>=4 && r<=28);
+                    delta+=__builtin_popcount(x^y);
+                }
+                if(!valid || on<192 || off<192 || mixed<24 || delta<128)continue;
+                if(best.x || best.y)return {};
+                best=m;
+            }
+            if(best.x || best.y)result.window={a0.left,a0.right,color};
+            return best;
+        }
         static void gate(void* p,int,int){
             auto& f=*static_cast<Fit*>(p);
             f.partial[0].cost=base_error(f.job);
             if(f.job.mode>=48 || (f.job.mode==47 && f.partial[0].cost>60*32*check))
-                f.result.palette=f.result.detail.detect(f.job);
+                f.result.palette=f.result.detail.detect(f.job,&f.prominent);
         }
         static void main_rows(void* p,int i,int){
             auto& f=*static_cast<Fit*>(p);
@@ -349,7 +464,10 @@ struct Sheets {
         static void verify(void* p,int,int){
             auto& f=*static_cast<Fit*>(p);
             auto m=f.best(2*groups);
-            if(!supported(f.job,m))return;
+            if(!supported(f.job,m)){
+                f.result.front=f.windowed();
+                return;
+            }
             Move out=m;
             for(auto alt:f.partial){
                 if(!prefer(alt,out,m,f.factor))continue;
@@ -492,6 +610,67 @@ struct Sheets {
         else span<false,false,Fast>(j,x,start,stop,k,t,m,f,u);
     }
 #endif
+    // A lattice crossing a fixed aperture has no second observation
+    // near that edge. There the visible observation can continue the
+    // solid color. A background donor hidden by that color stays hidden
+    // even when it projects outside the aperture at the other endpoint.
+    void reveal(const Job& j,int x,int y0,int end,int k,Sample m,Sample u)const{
+        auto inside=[&](int p){
+            if(p>=window.right || p+32<=window.left)return 0u;
+            return (~0u<<high(0,window.left-p))&(~0u>>high(0,p+32-window.right));
+        };
+        if(!front.x)return;
+        int reach=diff(front.x,0)+diff(back.x,0);
+        auto close=[&](int edge){return x+32>edge-reach && x<edge+reach;};
+        if(!close(window.left) && !close(window.right))return;
+        uint32_t target=inside(x);
+        uint32_t here=target&~(inside(m.ax)&inside(m.bx));
+        uint32_t guard=here|(inside(u.ax)^inside(u.ax+front.x))|(inside(u.bx)^inside(u.bx-front.x));
+        if(!guard)return;
+#ifdef __hexagon__
+        auto valid=Foreground::mask_pred(target);
+        auto marked=Foreground::mask_pred(guard);
+        auto exposed=Foreground::mask_pred(here);
+        V ink=Q6_V_vsplat_R(int(window.color));
+#endif
+        for(int y=y0;y<end;y++){
+            int at=y*pitch+x*4;
+#ifdef __hexagon__
+            V a=strip(j.a,m.ax,y+m.ay),b=strip(j.b,m.bx,y+m.by);
+            V l=strip(j.a,u.ax,y+u.ay),r=strip(j.b,u.bx,y+u.by);
+            auto eq=[&](V x){return Q6_Q_vcmp_eq_VwVw(x,ink);};
+            auto show=Q6_Q_or_QQ(Q6_Q_and_QQ(eq(a),eq(b)),
+                Q6_Q_and_QQ(exposed,Q6_Q_or_QQ(eq(a),eq(b))));
+            auto moving=Q6_Q_and_QQ(valid,show);
+            V current=load(j.a+at);
+            auto fixed=Q6_Q_vcmp_eq_VwVw(current,load(j.b+at));
+            auto replace=Q6_Q_and_QQ(marked,Q6_Q_or_QQ(Q6_Q_not_Q(fixed),eq(current)));
+            auto blocked=Q6_Q_xor_QQ(eq(l),eq(r));
+            V color=Q6_V_vmux_QVV(eq(l),r,l);
+            V prior=load(j.output(k)+at);
+            auto mask=Q6_Q_and_QQ(replace,Q6_Q_or_QQ(moving,blocked));
+            *reinterpret_cast<V*>(j.output(k)+at)=Q6_V_vmux_QVV(mask,Q6_V_vmux_QVV(moving,ink,color),prior);
+#else
+            for(auto q=guard;q;q&=q-1){
+                int i=__builtin_ctz(q),pos=at+i*4;
+                auto read=[&](const uint8_t* p,int u,int v){
+                    return Coats::word(p+pitch*bound(y+v,H-1)+4*bound(u+i,W-1));
+                };
+                auto p=Coats::word(j.a+pos);
+                if(p!=window.color && p==Coats::word(j.b+pos))continue;
+                auto a=read(j.a,m.ax,m.ay),b=read(j.b,m.bx,m.by);
+                auto l=read(j.a,u.ax,u.ay),r=read(j.b,u.bx,u.by);
+                uint32_t color=window.color;
+                bool show=(a==color && b==color) || ((here>>i&1) && (a==color || b==color));
+                if(!(target>>i&1) || !show){
+                    if((l==color)==(r==color))continue;
+                    color=l==color?r:l;
+                }
+                memcpy(j.output(k)+pos,&color,4);
+            }
+#endif
+        }
+    }
     // A point matching along the first displacement belongs to the
     // foreground. Otherwise consult the second motion and use only
     // visible endpoints. Filter fractional taps only on clear footprints.
@@ -545,6 +724,7 @@ struct Sheets {
             }
         }
 #endif
+        if(window.right)reveal(j,x,y0,stop,k,m,u);
     }
     // The foreground can continue across a cut. Take every color from
     // one endpoint, including newly revealed pixels. Behind the moving

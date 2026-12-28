@@ -72,8 +72,30 @@ static void testFeatures(){
         raw.swap(last);
     }
 }
+static void testKnots(){
+    using K=Knots;
+    static_assert(K::samples==2304 && K::bytes==4187820 && K::runs==6);
+    Bytes input(K::w*K::h),raw(K::bytes,128);
+    K probe;
+    for(int frame=-1;frame<K::runs;frame++){
+        K::fill(input.data(),frame);
+        if(frame>=0){
+            K stale=probe;
+            assert(!stale.observe(raw.data(),frame));
+        }
+        for(int i=0;i<K::w*K::h;i++)for(int c=0;c<K::channels;c++)
+            raw[i*K::channels+c]=input[i]==128?128:uint8_t(input[i]+c);
+        if(frame==-1){
+            Bytes empty(K::bytes,0);
+            K blank;
+            assert(!blank.observe(empty.data(),frame));
+        }
+        assert(probe.observe(raw.data(),frame));
+    }
+}
 int main(){
     testFeatures();
+    testKnots();
     Residual sr;
     Bytes data(width*height,128);
     assert(!sr.observe(data.data(),true));

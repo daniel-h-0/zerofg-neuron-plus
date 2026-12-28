@@ -4,6 +4,12 @@ The reference for every key ZeroSR reads and every state file it writes. In the 
 **Zero Lab** sets the keys through its [profiles](app/README.md#development-profiles). For how the parts work
 together, start at the [overview](README.md).
 
+The regular DroidDeck display filter uses `zeroSrSharpness` in percent
+(default 0). Zero leaves the learned correction on. An existing saved
+value still takes precedence. Other filters retain `upscaleSharpness`.
+This preference and the [Zero profiles](app/README.md#upscaling-only)
+are independent.
+
 | File | Written by | Read by | Holds |
 |---|---|---|---|
 | `jitter-trial.conf` (`JITTER_TRIAL_CONFIG`) | the app | the game layer | [Layer settings](#layer-settings) |
@@ -21,16 +27,24 @@ set there counts. With ZeroSR off in the app, for example, it writes `enable=0` 
 The layer starts with environment defaults. It checks `JITTER_TRIAL_CONFIG`
 at frame boundaries every 500 ms for live overrides.
 
-- `mode=off|viewport|spirv|sampleloc` (`JITTER_TRIAL_MODE`). The standalone
+- `mode=off|viewport|spirv` (`JITTER_TRIAL_MODE`). The standalone
   default is `viewport`. Android uses `spirv` for scene jitter on Adreno 740.
 - `arm=0|1` (`JITTER_TRIAL_ARM`, default `0`). Starting with `mode=off`
   and `arm=1` prepares the device for later changes. With both off,
   changing the file alone cannot install hooks in the running game.
-- `pattern=off|rgss4|grid2x2|diag2|halton8|fixed` (`JITTER_TRIAL_PATTERN`,
-  default `rgss4`). Android exposes the first three. Offsets use sixteenths
+- `pattern=off|rgss4|grid2x2` (`JITTER_TRIAL_PATTERN`,
+  default `rgss4`). Offsets use sixteenths
   of a pixel. Each axis stays between −7/16 and +7/16.
-- `fixed_x` and `fixed_y` (`JITTER_TRIAL_FIXED_X`, `JITTER_TRIAL_FIXED_Y`) set the offset for `pattern=fixed`. The defaults
-  are 4 and −4. The layer clamps both integers to the same bounds.
+- `center_on_resize=1` applies only to SPIR-V, `rgss4` and `step_on=present`.
+  Zero sets it for the continuous GPU and NPU jitter profiles with frame
+  generation off. After the game's Vulkan swapchain changes size, draw the
+  first picture at the centre and publish an inactive ledger entry.
+  Repeated changes extend this to the longest recent stay, up to seven
+  presents. Eight presents at one size reset the next hold to one.
+  At low frame rates the compositor's 100 ms timer may expire sooner.
+  The layer can still centre those last few samples before jitter resumes.
+  The first swapchain and a replacement at the same size start normally.
+  Omit the key to keep jitter on through changes of size.
 - `reach=wide|classic|ortho` (`JITTER_TRIAL_REACH`, default `wide`): [which parts of a frame are jittered](#which-parts-of-a-frame-are-jittered)
   with `mode=spirv`. The other modes always use the classic rules. So does a file or an environment that sets `skip` or `match_res` and no `reach`.
 - `skip=swapchain,ldr,depthonly,fullscreen,small` (`JITTER_TRIAL_SKIP`, default `swapchain,ldr,fullscreen,small`), a classic rule
@@ -38,7 +52,9 @@ at frame boundaries every 500 ms for live overrides.
   `require_depth_state=1` (`JITTER_TRIAL_REQ_DSTATE`) requires depth testing
   or writing. `w_guard=1` (`JITTER_TRIAL_W_GUARD`) skips vertices with an
   exact `w == 1.0` in SPIR-V mode. Set any of these defaults to 0 to
-  disable the corresponding check.
+  disable the corresponding check. The wide rules rely on that vertex check,
+  so `w_guard=0` also selects the classic ones. `require_depth_state` works
+  only with `mode=viewport`.
 - `skip_alpha_test=0|1` (`JITTER_TRIAL_SKIP_ALPHA_TEST`, default `0`) leaves alpha-tested
   pipelines unjittered. `auto_skip_upscale` (default `1`) turns jitter off while the game
   uses DroidDeck's in-game upscaler. The layer reads that from the upscaler's live status
@@ -48,11 +64,20 @@ at frame boundaries every 500 ms for live overrides.
 - `match_res=auto|any|WxH` (`JITTER_TRIAL_RES`, default `auto`)
 - `flip_y=auto|0|1` (`JITTER_TRIAL_FLIP_Y`, default `auto`, latched once per frame boundary)
 - `step_on=present|submit` (`JITTER_TRIAL_STEP_ON`, default `present`). Use `submit` for headless offscreen tests.
-- `pace_fps=<30..120>` (optional game-side present rate cap; e.g. `40` for `paired-40`, `60` for `paired-60`)
-- `queue_us=<0..25000>` (optional bounded wait for the compositor's receipt, its notice that it has submitted the frame, after present; e.g. `25000` for `paired-adaptive` / `paired-60`)
+- `pace_fps=<30..120>` (optional game-side present rate cap, off by default, overrides the adaptive rate; e.g. `40` for `paired-40`, `60` for `paired-60`)
+- `queue_us=<0..25000>` (Linux/Android, off by default: optional bounded wait for the compositor's receipt, its notice that it has submitted the frame, after present; e.g. `25000` for `paired-adaptive` / `paired-60`)
 - `queue_feedback=1` enables Adaptive feedback only with `mode=spirv`, `pattern=rgss4`,
   `step_on=present`, `pace_fps=40`, `queue_us=25000` and no deferred receipt.
   The [Android profile](app/README.md#frame-pacing) has additional eligibility checks.
+- `image_tags=1` records the presented image index on an active single swapchain
+  with `step_on=present`. The native trial supports image indices 0 through 13.
+  Indices 7 through 13 use the high bits of the flags word. The 384-byte
+  ledger advertises version 2 while any such slot remains in its eight-entry
+  ring. Version 1 readers reject the entire snapshot, including a narrow
+  head after a wide slot. A larger index clears the tags and breaks the chain.
+  A matching receipt for the previous publication is recorded even when the
+  wait is deferred. Timeouts and chain replacement give no such evidence.
+  Pair it with `commit_phase=1` below for a strict test.
 - `queue_next=2` (optional, SPIR-V without the paired NPU route, with a positive `pace_fps` and `queue_us`; Linux/Android).
   The app sets it for Grid Lite with generated frames at a 60 fps cap:
   the previous present's receipt is awaited and the cap applied on entry to the next present instead of after the current one.
@@ -62,7 +87,7 @@ at frame boundaries every 500 ms for live overrides.
   after 120 stable periods, re-arms it. Only the literal value `2` is recognised. Any other value, or no key, keeps the
   post-present receipt and cap. The layer cannot detect a paired route, so leave this key out of paired configs.
 - `log_every=<sec>` (`JITTER_TRIAL_LOG_EVERY`, default `5`), `dump=<token>` (dumps one frame's passes/draws; `JITTER_TRIAL_DUMP=1` does it at the start),
-  `JITTER_TRIAL_LOG` (log file, else stderr), `JITTER_TRIAL_PHASE_LOG` (optional per-frame phase ledger),
+  `JITTER_TRIAL_LOG` (log file, else stderr),
   `JITTER_TRIAL_AUTOSKIP` (where `auto-skip.state` is; beside the ledger if not set).
 
 ### Which parts of a frame are jittered
@@ -114,15 +139,19 @@ DroidDeck Zero app. The app writes it anew when a game starts and whenever a set
 |---|---|
 | `enable=0\|1` (0) | Off leaves DroidDeck as it is |
 | `mode=0..3` (1) | 0 DroidDeck's own scaler, 1 ZeroSR, 2 split screen (left spatial only), 3 the sample count in colours |
-| `grid=lite\|full\|npu\|off` (lite) | The spatial network: on the GPU in two sizes, on the NPU, or none |
+| `grid=any\|lite\|full\|npu\|off` (lite) | ZeroSR GPU, Grid Lite or Full on GPU, the selected NPU model, or no neural correction |
+| `pipeline_cache=0\|1\|fg` (0) | Private builds only. `1` keeps one shared SR and FG cache on any chosen driver. `fg` caches GPU ZeroFG separately on the tested Adreno 740 system (ID 8, version 2150252597) and Turnip (ID 18, version 109457507) drivers. Other drivers and upscaling bypass the FG-only cache. Each file holds up to 4 MiB of driver data. Leave off for cold tests. |
+| `post_motion=0\|1` (0) | Motion detail trial in Image. Requires continuous ZeroSR GPU or NPU, normal Output view, RGSS 4 and default phase verification, delay and direction. It combines four inputs and estimates motion and stationary overlays from the pictures. Costs extra GPU time. Test for lost edges on filtered games. The app omits the key when inactive and retains the saved choice. |
+| `npu_knots=0\|1` (0) | With `grid=npu`, 1 requests ZeroSR NPU at every supported ratio. 0 keeps the existing fixed and Grid models. The app has separate choices for scaling alone and for buffered Neuron+ (`paired_knots` in a saved profile). Both write this native key. Current frame and Parallel keep Grid |
 | `grid_strength` (1.0) | How much of the network's correction is applied |
 | `npu_sync=0\|1` (0) | With `grid=npu` and without Neuron+: 1 waits up to 12 ms for the correction, 0 uses it only if it is there. With Neuron+ the [NPU frame timing](app/README.md#npu-scheduling) decides |
 | `temporal=0\|1` (1) | 0 shows the spatial picture only |
-| `tsr=0\|1` (1) | 1 the accumulator, 0 the older four-phase resolve |
-| `sharp=0..1` (0.20) | Sharpening of the picture shown. The history is never sharpened |
+| `commit_phase=0\|1` (0) | Native trial. Require a matching visible producer and image tag before using a temporal phase. Keep `phase_lag=0`. A missing or ambiguous match withholds temporal history. |
+| `tsr=0\|1` (1) | 1 selects the accumulator. With continuous GPU or NPU corrections it uses the [learned history filter](temporal_bench/TRAINING.md). 0 selects the older four-phase resolve |
+| `sharp=0..1` (0.20) | Display sharpening. The [spatial profiles](app/README.md#upscaling-only) start at 0 on both processors. They still apply the full correction. With the accumulator, sharpening applies after history |
 | `sign=1\|-1` (1), `phase_lag=0..3` (0) | Corrections to the labels, for diagnosis |
 | `shm`, `autoskip_file` | Where the phase ledger and the skip file are |
-| `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `cam_gate`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture. `temporal_detail` is on if the key is missing or 1, and off for anything else |
+| `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture. `temporal_detail` is on if the key is missing or 1, and off for anything else |
 | `dump_dir`, `dump_frames`, `dump_burst` | [Recording a game](temporal_bench/README.md#recording-a-game) |
 
 Frame generation reads the same file:
@@ -132,12 +161,25 @@ Frame generation reads the same file:
 | `fg=ui\|off\|gpu\|neuron` (ui) | Who makes the frames between: as set in DroidDeck, nobody, ReallyZero, Neuron+ |
 | `fg_force_mult=0\|2\|3\|4` (0) | A fixed multiplier. 0 leaves it to DroidDeck. Only with `fg=gpu` or `fg=neuron` |
 | `neuron_mode=52..70` (70), `neuron_corner=1..3` (1), `neuron_workers=1..4` (4) | [Mode](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/main/docs/algorithm.md#mode-guide), NPU power level and threads of Neuron+ |
+| `neuron_blit=0\|1` (0) | Trial [native Neuron+ blits](tests/native/README.md#native-neuron-blits) from the completed output planes. Queued presenter at `5e3228a` only |
+| `neuron_exchange=0\|ready\|1` (0) | Trial [native SR target exchange](tests/native/README.md#native-sr-target-exchange) at `5e3228a`. Start in `ready` or `1` to provision compatible images |
 | `neuron_fit`, `neuron_fit_canvas`, `neuron_fit_route`, `neuron_fit_check`, `neuron_fit_time` | [Sizes other than 720p and 1080p](tests/native/README.md#neuron-sizes) |
 
 The timing keys `early_fold`, `same_source` and `async_source` belong to the paired NPU path.
 [NPU scheduling](measurements/SCHEDULING.md) explains them, and the comment at the top of
-[`jitter_sr_hook.h`](compositor/jitter_sr_hook.h) lists the keys of ZeroSR. Those of the frame generators are read in
+[`jitter_sr_hook.h`](compositor/jitter_sr_hook.h) gives their limits and the values of the four-phase keys. Those of the frame generators are read in
 [`framegen_neuron.cpp`](compositor/framegen_neuron.cpp).
+
+Two native experiments affect only Current and Parallel. Leave both unset for the
+usual schedule. `fold_budget_us` selects 6200 (default), 8300, 10400, 12500 or
+14600 microseconds from the original sample through the fold and HTP response.
+`fold_priority=1` lets generation wait for a submitted fold to return the DSP or
+reach that deadline. At 2 it can also wait for the next fold when consecutive
+source timestamps agree with the requested cadence. This forecast starts at
+most 3.2 ms early and ends 0.65 ms after the expected arrival. The default (0)
+disables both waits. Neither setting interrupts an active DSP call. A higher
+correction count can cost presentation time, so measure both before selecting a
+schedule.
 
 ## Verifying the jitter
 
@@ -180,11 +222,26 @@ These `compositor.conf` settings control it. *Lock* means that the history may b
   `auto_skip_taa=0`. Windows below 50 draws (by their fewest) have their own verdict, PASS or DEAD,
   never AUTO-SKIP, so a menu cannot write the skip file for play nor end play's probe. At 50 draws or
   more a window counts towards AUTO-SKIP only with 600 responsive edges: HUD glyphs over a drifting cloud
-  have fewer, and had switched the jitter off for a whole session of Ace Combat 7. Verdicts hold
-  for the game process and the layer's mode, pattern and flags. After DEAD the probe copies one
+  have fewer, and had switched the jitter off for a whole session of Ace Combat 7. Verdicts belong
+  to the game process and the layer's mode, pattern and flags. Replacing the history images
+  clears the verdict. After DEAD the probe copies one
   5-frame window per 245 eligible frames, or at once when the draws more than double. Each reason
   for resolving spatially is logged once, for example `no jitter in this game's picture: temporal
   resolve off` (at 50 draws or more) or `no jitter in the picture on this screen (menu or 2D game)`.
+
+  After a continuous GPU or NPU resize, the probe can read each new labelled input as soon
+  as there is a history image. It checks the first five observations on input six. With
+  automatic phase detection, a positive first window and at least 50 draws on every input,
+  the default accumulator can start provisionally on input six or seven. A gap, conflicting
+  direction, lower draw count or an inconclusive window leaves the usual gate in place.
+  The strict setting and games without depth still need two passing windows at the new size.
+
+  At the default setting, that first check can also delay provisional use of history.
+  This happens if all five textured crops are identical despite changing labels, or if
+  TAA detection measures a weak response in the expected direction. A new window must
+  renew the delay. A gap or a large change from the same phase four inputs ago clears
+  it early. The decision uses a one-frame-delayed readback, so a sudden return of
+  jitter can still cost a frame. The usual DEAD and AUTO-SKIP thresholds still apply.
 - **Automatic phase alignment** (RGSS4 and GRID2X2) runs with verification enabled, at least 50
   credited draws per frame and the default `phase_lag=0`. The layer publishes before calling present.
   A coherent ledger head can run ahead of the image arriving through the compositor.
@@ -250,12 +307,10 @@ directly without parsing log text.
   | 2 | the application declared `bufferDeviceAddress` off and its feature list cannot be copied |
   | 3 | protected queue requested |
   | 4 | legacy buffer address extension enabled |
-  | 5 | sample locations: no 1x count, or no variable locations |
-  | 6 | the device lacks `VK_EXT_sample_locations` |
+  | 5, 6, 10 | not used since the sample location mode was removed |
   | 7 | `vkCreateDevice` rejected the injected features |
   | 8 | the feature list could not be allocated |
   | 9 | the uniform buffer could not be allocated |
-  | 10 | `vkCmdSetSampleLocationsEXT` missing |
   | 11 | the device was not prepared for the mode now asked for |
   | 12 | created with `mode=off` and unarmed: no hooks, so it cannot follow the settings |
   | 20 | settings: `mode=off` |

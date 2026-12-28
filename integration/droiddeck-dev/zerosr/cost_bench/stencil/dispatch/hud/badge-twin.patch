@@ -1,0 +1,11 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -14,2 +14,3 @@
+ #define DF_FLOW_SIZE(T) ivec2(pc.b.x, pc.b.y)
++#define CELL_SIDE 4
+ #include "df_common.glsl"
+@@ -133,2 +134,4 @@
+ void main() {
++  prefetch_hud(ivec2(gl_WorkGroupID.xy) * 8, pc.c.w);
++  barrier();
+ #if ZFG_DF_EDGE_CAND == 7

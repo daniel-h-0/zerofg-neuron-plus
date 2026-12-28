@@ -1,0 +1,26 @@
+{
+  "whole": {
+    "df_final": "0a246bf6389b76e7ff9de89a2162083b950161ca2e80c2b000c19370cd1e6adc",
+    "df_final_rgba8": "b4241c5f0c4a20e233276bf9ef07acefe8796d78a239d122ef2fc3166484ce74",
+    "df_final_phase": "14ad66b01eb669863da88945c34268923099ff6dfbec09525a4cab4c6b0fef81",
+    "df_final_phase_rgba8": "64f63c9157b5f6e0769b1dc05c4765f4221ccb90b960850afb4c0f1eaf76dd93"
+  },
+  "still": {
+    "df_final": "d07eab9bfd70eb01df19d3d6628458db5b06bcbf28fb43b82d343b1028bf3c85",
+    "df_final_rgba8": "7af2658b69bdd7c3ecfbc7d77e97c3763133562b5103b0cbcb89765353bbb505",
+    "df_final_phase": "04973c003c1e665fccb1597696562c64570c78edace5b0be1a85a4e347d592c1",
+    "df_final_phase_rgba8": "b3c0ff36043d001dd078c5db15915cb44d3bb23c0620d5cab07ae65b13415e75"
+  },
+  "texel": {
+    "df_final": "9b82421fde4599421fead64fd68f53cd0fdfc2463582af61e2d67bceb6a2cdcb",
+    "df_final_rgba8": "005ada97606eacd15e256d1cf5b04374d0ab6b61437057dfb04705798ac7c27a",
+    "df_final_phase": "4b6f4678fef85859dd1a8abf0d29c12acc8071ca6b20e11fcc7f273640a70413",
+    "df_final_phase_rgba8": "5856c6bcb521be0ecbb34d1763e9be72fa4e9979f46b3b632bb5ab6b77ac5d34"
+  },
+  "ahead": {
+    "df_final": "45c781dfc8c40a7e21e5c118b390a95ab0194f0aed531c8ce2ec181ea38fdb44",
+    "df_final_rgba8": "982383db6825755ee11446db571351e8b663d3051582f477fef66d949453a465",
+    "df_final_phase": "366a49ad23b018f6f3129e725ac00efedfb83bc7c4d8638960a87d9101d77424",
+    "df_final_phase_rgba8": "4919c34619a697e42d95fea7686a88829cec8c1ff22fdcf0b4fcb6a9e19980f8"
+  }
+}

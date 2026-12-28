@@ -1,0 +1,273 @@
+{
+  "schema": 1,
+  "driver": "DD-Turnip 1.9.0",
+  "driver_sha256": "99eb268ca5e0e0ff7a04ee547d53d2e48c19b9d51856512b1d5b8a4ac66f0812",
+  "input": "forest walk 1280x720 RGSS4 fixed HUD, 24 images repeated, 60 fps",
+  "input_manifest_sha256": "0706160ecb98324ba90b131420acb75df5b661378d2fe2c0b5bcf653e65d41ed",
+  "sources": {
+    "compositor/jsr_pipeline_cache.h": "ed4504a445b38b4b1a2043340fc783a2cd5165c63dc6c1a17bb3fe69d9848fa5",
+    "compositor/jitter_sr_hook.h": "eb7c0b14d7fcf8b7f22052640b8a98d24ffb14d7d320532cbcad80b4bf4b5950",
+    "suite/turnip_replay.c": "0188abe000c7a9086f05c75446f7502d628e327ced69c8782ddbadda0dce190e"
+  },
+  "runs": [
+    {
+      "label": "discard",
+      "gap_after_8_ms": 0,
+      "cache_bytes": 282413,
+      "stdout_sha256": "3daada1123098f22f0acff72ce2a4be7f6bbe45efaaa2580263e01174b246603",
+      "conf_sha256": "874d47cde27392a867abf91454805dc67ebd6d79aebe4ef9dfcb4f3446744846",
+      "final": {
+        "real.rgba": "2bc29d8095a3a0cf997b491c933724abceb3a856044c1cd4d9d1b66b8c0670ae",
+        "mid.rgba": "b26658750f52f2fdc9029b5f726a50d0361a80bd32670a42dd36be86efe40803"
+      },
+      "schedule": "early",
+      "generated": 120,
+      "corrected": 120,
+      "warmup_max_ms": 1266.94265,
+      "cold_ms": 236.8641,
+      "retained": 6,
+      "retained_grid": 1,
+      "image_age_median_ms": 37.4599
+    },
+    {
+      "label": "reuse",
+      "gap_after_8_ms": 0,
+      "cache_bytes": 282413,
+      "stdout_sha256": "ea5a4339c96a11dcd367fac4e807af64f3e57f18272068de1c22ee32400f799d",
+      "conf_sha256": "874d47cde27392a867abf91454805dc67ebd6d79aebe4ef9dfcb4f3446744846",
+      "final": {
+        "real.rgba": "899ff543516a004cdc2584ca9679380ba79607daf1590a985dfb7e9f131d7b01",
+        "mid.rgba": "4fd8a80b5ffd4ae6496039799e49e9d0c153409bf094cce3636dd1f9985c3453"
+      },
+      "schedule": "early",
+      "generated": 120,
+      "corrected": 120,
+      "warmup_max_ms": 77.02667,
+      "cold_ms": 238.1091,
+      "retained": 6,
+      "retained_grid": 1,
+      "image_age_median_ms": 37.39916
+    },
+    {
+      "label": "reuse2",
+      "gap_after_8_ms": 0,
+      "cache_bytes": 282413,
+      "stdout_sha256": "e95d7d7913ad783158518a5a1255dd66fa7c8de3186cba8d0fc6172f3a6ecf1e",
+      "conf_sha256": "874d47cde27392a867abf91454805dc67ebd6d79aebe4ef9dfcb4f3446744846",
+      "final": {
+        "real.rgba": "899ff543516a004cdc2584ca9679380ba79607daf1590a985dfb7e9f131d7b01",
+        "mid.rgba": "4fd8a80b5ffd4ae6496039799e49e9d0c153409bf094cce3636dd1f9985c3453"
+      },
+      "schedule": "early",
+      "generated": 120,
+      "corrected": 120,
+      "warmup_max_ms": 77.39667,
+      "cold_ms": 237.9788,
+      "retained": 6,
+      "retained_grid": 1,
+      "image_age_median_ms": 37.41609
+    },
+    {
+      "label": "bad",
+      "gap_after_8_ms": 0,
+      "cache_bytes": 363317,
+      "stdout_sha256": "5fda7c8a1283d3e145600bd3c97a500ad37c698612c27bcc6f66ba99d7bac801",
+      "conf_sha256": "7091403448cf2de0a73e3d325cb0a70b065e6e97aeab9ac9a46dfd856c0acaa3",
+      "final": {
+        "real.rgba": "aebbacd24189c17ca919d79c67137ed3fec86e248b2097157ab7d892b79fb661",
+        "mid.rgba": "d3a91887afafef46d22bf27893b1ebd55cf2628ac54aa7e2b8432bd54314f95e"
+      },
+      "schedule": "gpu",
+      "generated": 120,
+      "corrected": null,
+      "warmup_max_ms": 1367.07855,
+      "cold_ms": 241.0036,
+      "retained": 7,
+      "retained_grid": 1,
+      "image_age_median_ms": 22.62792
+    },
+    {
+      "label": "discard",
+      "gap_after_8_ms": 0,
+      "cache_bytes": 363317,
+      "stdout_sha256": "bac665f9495ec1da865d52d1fe5687957046b30746a5c9a8d33b0cc333f8a401",
+      "conf_sha256": "7091403448cf2de0a73e3d325cb0a70b065e6e97aeab9ac9a46dfd856c0acaa3",
+      "final": {
+        "real.rgba": "aebbacd24189c17ca919d79c67137ed3fec86e248b2097157ab7d892b79fb661",
+        "mid.rgba": "d3a91887afafef46d22bf27893b1ebd55cf2628ac54aa7e2b8432bd54314f95e"
+      },
+      "schedule": "gpu",
+      "generated": 120,
+      "corrected": null,
+      "warmup_max_ms": 1394.17573,
+      "cold_ms": 269.5973,
+      "retained": 7,
+      "retained_grid": 1,
+      "image_age_median_ms": 22.6501
+    },
+    {
+      "label": "off",
+      "gap_after_8_ms": 0,
+      "cache_bytes": 0,
+      "stdout_sha256": "d603f9579aa1900c6df342690d67e43496a1eea22885f563847930f31ac74270",
+      "conf_sha256": "f705d72ac92763a0b900d9f3a80e44b0d09762200d43c1ea13210cd34c975365",
+      "final": {
+        "real.rgba": "aebbacd24189c17ca919d79c67137ed3fec86e248b2097157ab7d892b79fb661",
+        "mid.rgba": "d3a91887afafef46d22bf27893b1ebd55cf2628ac54aa7e2b8432bd54314f95e"
+      },
+      "schedule": "gpu",
+      "generated": 120,
+      "corrected": null,
+      "warmup_max_ms": 1394.79599,
+      "cold_ms": 273.8037,
+      "retained": 7,
+      "retained_grid": 1,
+      "image_age_median_ms": 22.84916
+    },
+    {
+      "label": "reuse2",
+      "gap_after_8_ms": 0,
+      "cache_bytes": 363317,
+      "stdout_sha256": "0b77a0dca87c397d619fa9f499d3f48c735ad7ee9ea26ad30ff343667f4e335d",
+      "conf_sha256": "7091403448cf2de0a73e3d325cb0a70b065e6e97aeab9ac9a46dfd856c0acaa3",
+      "final": {
+        "real.rgba": "eba4c080e1e2cb19699756984a353dba97c92449ff842e21fa821880dc42093d",
+        "mid.rgba": "9367432b60791381b4e9a7f0faca680c7c18675c521c1c971a3c5a7b931c4f84"
+      },
+      "schedule": "gpu",
+      "generated": 120,
+      "corrected": null,
+      "warmup_max_ms": 292.66359,
+      "cold_ms": 255.8209,
+      "retained": 7,
+      "retained_grid": 1,
+      "image_age_median_ms": 22.60797
+    },
+    {
+      "label": "reuse",
+      "gap_after_8_ms": 0,
+      "cache_bytes": 363317,
+      "stdout_sha256": "d2602ec2e0c035df12318f1c8f9a08823f0d222aedf3868df7e04c065ea30a7d",
+      "conf_sha256": "7091403448cf2de0a73e3d325cb0a70b065e6e97aeab9ac9a46dfd856c0acaa3",
+      "final": {
+        "real.rgba": "eba4c080e1e2cb19699756984a353dba97c92449ff842e21fa821880dc42093d",
+        "mid.rgba": "9367432b60791381b4e9a7f0faca680c7c18675c521c1c971a3c5a7b931c4f84"
+      },
+      "schedule": "gpu",
+      "generated": 120,
+      "corrected": null,
+      "warmup_max_ms": 235.34906,
+      "cold_ms": 246.046,
+      "retained": 7,
+      "retained_grid": 1,
+      "image_age_median_ms": 22.73068
+    },
+    {
+      "label": "discard",
+      "gap_after_8_ms": 660,
+      "cache_bytes": 282413,
+      "stdout_sha256": "1445daa4955e01dc2ae781a68fad4029548cd8fa59ef40587bb299d064b34fd8",
+      "conf_sha256": "874d47cde27392a867abf91454805dc67ebd6d79aebe4ef9dfcb4f3446744846",
+      "final": {
+        "real.rgba": "404a83b2fd0b94db84851bb337cbe23bc26330577736ec6f476a0c99185586e2",
+        "mid.rgba": "7342d7a8072d983213d1d5d53fadbab304c42ff6bfd6cd1ab177739d551aed9b"
+      },
+      "schedule": "early",
+      "generated": 120,
+      "corrected": 120,
+      "warmup_max_ms": 1888.43437,
+      "cold_ms": 234.6358,
+      "retained": 6,
+      "retained_grid": 1,
+      "image_age_median_ms": 37.42896
+    },
+    {
+      "label": "reuse",
+      "gap_after_8_ms": 660,
+      "cache_bytes": 282413,
+      "stdout_sha256": "9b6ab8ec52a48d202d3dc0d36ac0a2fe5c592a3c5243e5ce4097ef4c671ffe97",
+      "conf_sha256": "874d47cde27392a867abf91454805dc67ebd6d79aebe4ef9dfcb4f3446744846",
+      "final": {
+        "real.rgba": "404a83b2fd0b94db84851bb337cbe23bc26330577736ec6f476a0c99185586e2",
+        "mid.rgba": "7342d7a8072d983213d1d5d53fadbab304c42ff6bfd6cd1ab177739d551aed9b"
+      },
+      "schedule": "early",
+      "generated": 120,
+      "corrected": 120,
+      "warmup_max_ms": 675.93349,
+      "cold_ms": 229.0083,
+      "retained": 6,
+      "retained_grid": 1,
+      "image_age_median_ms": 37.51755
+    },
+    {
+      "label": "discard",
+      "gap_after_8_ms": 660,
+      "cache_bytes": 363317,
+      "stdout_sha256": "25d91693aca357d56c2be4ceed5dc2f3b3626b2c8400dd519f2bb25061de2fbc",
+      "conf_sha256": "7091403448cf2de0a73e3d325cb0a70b065e6e97aeab9ac9a46dfd856c0acaa3",
+      "final": {
+        "real.rgba": "aebbacd24189c17ca919d79c67137ed3fec86e248b2097157ab7d892b79fb661",
+        "mid.rgba": "d3a91887afafef46d22bf27893b1ebd55cf2628ac54aa7e2b8432bd54314f95e"
+      },
+      "schedule": "gpu",
+      "generated": 120,
+      "corrected": null,
+      "warmup_max_ms": 2028.67641,
+      "cold_ms": 247.1782,
+      "retained": 7,
+      "retained_grid": 1,
+      "image_age_median_ms": 22.64286
+    },
+    {
+      "label": "off",
+      "gap_after_8_ms": 660,
+      "cache_bytes": 0,
+      "stdout_sha256": "e56dfcdbc2ce3b63a8d34f9e86286d372f69d2965bceacec1515eb1b8788aaa7",
+      "conf_sha256": "f705d72ac92763a0b900d9f3a80e44b0d09762200d43c1ea13210cd34c975365",
+      "final": {
+        "real.rgba": "aebbacd24189c17ca919d79c67137ed3fec86e248b2097157ab7d892b79fb661",
+        "mid.rgba": "d3a91887afafef46d22bf27893b1ebd55cf2628ac54aa7e2b8432bd54314f95e"
+      },
+      "schedule": "gpu",
+      "generated": 120,
+      "corrected": null,
+      "warmup_max_ms": 2026.08505,
+      "cold_ms": 245.6287,
+      "retained": 7,
+      "retained_grid": 1,
+      "image_age_median_ms": 22.63855
+    },
+    {
+      "label": "reuse",
+      "gap_after_8_ms": 660,
+      "cache_bytes": 363317,
+      "stdout_sha256": "e107da5ce21fa05959fe9219fc3408482a53cd816bf1ea944d61810b1f2a36fb",
+      "conf_sha256": "7091403448cf2de0a73e3d325cb0a70b065e6e97aeab9ac9a46dfd856c0acaa3",
+      "final": {
+        "real.rgba": "aebbacd24189c17ca919d79c67137ed3fec86e248b2097157ab7d892b79fb661",
+        "mid.rgba": "d3a91887afafef46d22bf27893b1ebd55cf2628ac54aa7e2b8432bd54314f95e"
+      },
+      "schedule": "gpu",
+      "generated": 120,
+      "corrected": null,
+      "warmup_max_ms": 684.13057,
+      "cold_ms": 245.5234,
+      "retained": 7,
+      "retained_grid": 1,
+      "image_age_median_ms": 22.71807
+    }
+  ],
+  "cache": {
+    "neuron_fg/1080/libresident_skel.so": "ea600dfee3e5972b50f880ef0ddf21fb3d3e6f662ca068a21239fed630c9d3a7",
+    "neuron_fg/owner1080": "56e9f97475ca23693c6ecf7913f6acbb74d21fa44cc148f913ea7b6056ccbc19",
+    "npu_sr/zsr_npud": "80af1e5c38a456683f09c79640a6d2922758c93d231b657d19ee37482512827a",
+    "pair": "6aa3193b9dd301747b4071b0dd5a3a4dde2b834d1dcecb284a6ba46412ceda35"
+  },
+  "cachegap": {
+    "neuron_fg/1080/libresident_skel.so": "ea600dfee3e5972b50f880ef0ddf21fb3d3e6f662ca068a21239fed630c9d3a7",
+    "neuron_fg/owner1080": "56e9f97475ca23693c6ecf7913f6acbb74d21fa44cc148f913ea7b6056ccbc19",
+    "npu_sr/zsr_npud": "80af1e5c38a456683f09c79640a6d2922758c93d231b657d19ee37482512827a",
+    "pairrepeat": "90a223e5a05e4a3b5fa2bdbce28b2fc588e800d2afd6fb6e2ab0a13cd888a6fc"
+  }
+}

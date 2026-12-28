@@ -1,5 +1,6 @@
 // Host checks for jitter_verify.h: the probe arithmetic against the hook's
 // former code, and the lock gate on synthetic pictures with known jitter.
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -269,7 +270,6 @@ struct Sim {
             jsr_verify_switch(v, cls);
             if (cls >= 0) {
                 jsr_probe_result r;
-                // As the hook: the vertical label is negated while the state says so.
                 const int e = jsr_verify_push(v, i, jx, jy, draws, rgba.data(), JSR_PROBE_RGBA8, 1.0,
                                               guard, detect, try_flip, &r);
                 pushes++;
@@ -350,6 +350,66 @@ static void test_oracle() {
     }
     // Every outcome of the former code was exercised.
     CHECK(votes[JSR_VOTE_NONE] > 0 && votes[JSR_VOTE_PASS] > 0 && votes[JSR_VOTE_LOW] > 0 && rejected > 0);
+}
+
+// Give every eligible gradient its exact labelled change. Quiet edges
+// still vote in the histogram. The final plane also exercises the
+// partially stationary branch and the rejection of weak texture.
+static void test_probe_support(int w, int h) {
+    const int n = w * h;
+    std::vector<float> frames(5 * n);
+    const float *y[5] = {};
+    float jx[5], jy[5];
+    for (int k = 0; k < 5; k++) {
+        y[k] = frames.data() + k * n;
+        jx[k] = RG[k % 4][0] / 16.0f;
+        jy[k] = RG[k % 4][1] / 16.0f;
+    }
+    for (int i = 0; i < n; i++) {
+        frames[i] = 48.0f + 12 * ((i % w) % 8) + 8 * ((i / w) % 8);
+        frames[4 * n + i] = frames[i] + (i % 7 == 0 ? 14.0f : 0.0f);
+    }
+    int edges = 0, samples = 0, minimum = n, followed = 0, cyclic = 0;
+    double sum = 0.0;
+    for (int k = 1; k < 4; k++) {
+        int contributing = 0;
+        for (int row = 1; row < h - 1; row++) {
+            for (int col = 1; col < w - 1; col++) {
+                const int i = row * w + col;
+                const float gx = (frames[i + 1] - frames[i - 1]) * 0.5f;
+                const float gy = (frames[i + w] - frames[i - w]) * 0.5f;
+                const bool quiet = i % 5 == 0;
+                float change[4] = {};
+                for (int m = 1; m < 4; m++)
+                    change[m] = gx * (jx[m] - jx[0]) + gy * (jy[m] - jy[0]);
+                frames[k * n + i] = frames[i] - (quiet ? 0.0f : change[k]);
+                if (i % 7 == 0) continue;
+                if (!quiet) {
+                    edges += k == 1;
+                    sum += std::fabs(change[k]);
+                }
+                if (std::fabs(change[k]) < 2.0f) continue;
+                contributing++;
+                followed += !quiet;
+                cyclic += !quiet && (std::fabs(change[1]) >= 8.0f || std::fabs(change[2]) >= 8.0f ||
+                                      std::fabs(change[3]) >= 8.0f);
+            }
+        }
+        samples += contributing;
+        minimum = std::min(minimum, contributing);
+    }
+    jsr_probe_result r;
+    CHECK(jsr_probe_window(y, jx, jy, 1.0, w, h, &r) == JSR_VOTE_PASS);
+    CHECK(r.solved && !r.dead && r.gain == 1.0 && r.mad_same > JSR_PROBE_MAD_SAME);
+    CHECK(r.edges == edges && r.texels == minimum && r.mad_cross == sum / (3 * edges));
+    CHECK(r.follow == (double)followed / samples && r.cyclic == (double)cyclic / samples);
+
+    for (int i = 0; i < n; i++) {
+        frames[i] = i == n / 2 ? 192.0f : 80.0f;
+        frames[4 * n + i] = frames[i] + (i % 7 == 0 ? 14.0f : 0.0f);
+    }
+    CHECK(jsr_probe_window(y, jx, jy, 1.0, w, h, &r) == JSR_VOTE_NONE);
+    CHECK(r.mad_same > JSR_PROBE_MAD_SAME && !r.solved && !r.dead && !r.texels && !r.edges);
 }
 
 // Guard off: the vote stream, counters and verdict follow the former hook exactly,
@@ -472,22 +532,20 @@ static void test_direction_inverted(int pattern) {
     // FLIP at the fourth window, then the check passes against the inverted labels and the
     // lock holds: at every guard level, with and without the skip, both patterns, and with
     // the weaker responses and coarser grain of a real picture.
-    {
-        for (int guard : {0, 1, 2}) {
-            for (int detect : {0, 1}) {
-                if (!guard && !detect) continue; // the hook runs no probe then
-                for (double gain : {1.0, 0.83}) {
-                    for (double grain : {0.6, 3.0}) {
-                        Sim sim(&state_a, guard, pattern, detect);
-                        run(sim, 7, 120, arranged(0, 0, 0, 1, gain, grain), 297);
-                        CHECK(sim.events[JSR_EVENT_FLIP] == 1 && sim.v->yflip == 1 && sim.v->flips == 1);
-                        // Admitted from the eighth frame; four windows of five frames.
-                        CHECK(sim.flip_frame == 7 + 7 + 4 * 5 - 1);
-                        CHECK(sim.events[JSR_EVENT_SKIP] == 0 && sim.events[JSR_EVENT_DEAD] == 0);
-                        CHECK(sim.v->verdict == JSR_VERIFY_PASS && sim.events[JSR_EVENT_PASS] == 1);
-                        CHECK(sim.frame(127, arranged(0, 0, 0, 1, gain, grain), 297) == 1);
-                        CHECK(!(sim.holds & (JSR_HOLD_DEAD | JSR_HOLD_SKIP)));
-                    }
+    for (int guard : {0, 1, 2}) {
+        for (int detect : {0, 1}) {
+            if (!guard && !detect) continue; // the hook runs no probe then
+            for (double gain : {1.0, 0.83}) {
+                for (double grain : {0.6, 3.0}) {
+                    Sim sim(&state_a, guard, pattern, detect);
+                    run(sim, 7, 120, arranged(0, 0, 0, 1, gain, grain), 297);
+                    CHECK(sim.events[JSR_EVENT_FLIP] == 1 && sim.v->yflip == 1 && sim.v->flips == 1);
+                    // Admitted from the eighth frame; four windows of five frames.
+                    CHECK(sim.flip_frame == 7 + 7 + 4 * 5 - 1);
+                    CHECK(sim.events[JSR_EVENT_SKIP] == 0 && sim.events[JSR_EVENT_DEAD] == 0);
+                    CHECK(sim.v->verdict == JSR_VERIFY_PASS && sim.events[JSR_EVENT_PASS] == 1);
+                    CHECK(sim.frame(127, arranged(0, 0, 0, 1, gain, grain), 297) == 1);
+                    CHECK(!(sim.holds & (JSR_HOLD_DEAD | JSR_HOLD_SKIP)));
                 }
             }
         }
@@ -497,38 +555,32 @@ static void test_direction_inverted(int pattern) {
 static void test_direction_off() {
     // (n2) The try switched off: with the skip on the same picture ends in AUTO-SKIP, as on
     // the Thor (slot t65); with the skip off it is never verified.
-    {
-        Sim skip(&state_a, 1, 1, 1, 0);
-        run(skip, 7, 400, arranged(0, 0, 0, 1, 1.0, 0.8), 297);
-        CHECK(skip.events[JSR_EVENT_FLIP] == 0 && skip.v->yflip == 0);
-        CHECK(skip.v->verdict == JSR_VERIFY_SKIP && skip.events[JSR_EVENT_SKIP] == 1);
-        Sim dead(&state_a, 1, 1, 0, 0);
-        run(dead, 7, 400, arranged(0, 0, 0, 1, 1.0, 0.8), 297);
-        CHECK(dead.events[JSR_EVENT_FLIP] == 0 && dead.v->yflip == 0);
-        // Never verified. (On the Thor the same state said DEAD; this texture's gradients do
-        // not spread the per-pixel gains evenly around 0, so DEAD does not fire here.)
-        CHECK(dead.events[JSR_EVENT_PASS] == 0 && dead.events[JSR_EVENT_SKIP] == 0);
-        CHECK(dead.v->verdict == JSR_VERIFY_NONE && dead.v->lo_verdict == JSR_VERIFY_NONE);
-    }
+    Sim skip(&state_a, 1, 1, 1, 0);
+    run(skip, 7, 400, arranged(0, 0, 0, 1, 1.0, 0.8), 297);
+    CHECK(skip.events[JSR_EVENT_FLIP] == 0 && skip.v->yflip == 0);
+    CHECK(skip.v->verdict == JSR_VERIFY_SKIP && skip.events[JSR_EVENT_SKIP] == 1);
+    Sim dead(&state_a, 1, 1, 0, 0);
+    run(dead, 7, 400, arranged(0, 0, 0, 1, 1.0, 0.8), 297);
+    CHECK(dead.events[JSR_EVENT_FLIP] == 0 && dead.v->yflip == 0);
+    // Never verified. (On the Thor the same state said DEAD; this texture's gradients do
+    // not spread the per-pixel gains evenly around 0, so DEAD does not fire here.)
+    CHECK(dead.events[JSR_EVENT_PASS] == 0 && dead.events[JSR_EVENT_SKIP] == 0);
+    CHECK(dead.v->verdict == JSR_VERIFY_NONE && dead.v->lo_verdict == JSR_VERIFY_NONE);
 }
 
 static std::atomic<int> streams, flips;
 static void test_direction_arranged(int lead, int exch) {
     // (n3) Must not flip, RGSS4: every other arrangement of lead, exchange and signs, at
     // four responses and three grains, 160 frames each. Right labels are in the list.
-    {
-        {
-            for (int hinv : {0, 1}) {
-                for (int vinv : {0, 1}) {
-                    if (!lead && !exch && !hinv && vinv) continue; // the one that must flip
-                    for (double gain : {1.0, 0.83, 0.55, 0.33}) {
-                        for (double grain : {0.6, 2.0, 3.0}) {
-                            Sim sim(&state_a, 1, 1, 1);
-                            run(sim, 7, 160, arranged(lead, exch, hinv, vinv, gain, grain), 297);
-                            streams++;
-                            flips += sim.events[JSR_EVENT_FLIP];
-                        }
-                    }
+    for (int hinv : {0, 1}) {
+        for (int vinv : {0, 1}) {
+            if (!lead && !exch && !hinv && vinv) continue; // the one that must flip
+            for (double gain : {1.0, 0.83, 0.55, 0.33}) {
+                for (double grain : {0.6, 2.0, 3.0}) {
+                    Sim sim(&state_a, 1, 1, 1);
+                    run(sim, 7, 160, arranged(lead, exch, hinv, vinv, gain, grain), 297);
+                    streams++;
+                    flips += sim.events[JSR_EVENT_FLIP];
                 }
             }
         }
@@ -539,23 +591,21 @@ static void test_direction_right(int guard) {
     // (n4) Must not flip: right labels from full response down to none, a picture that is
     // partly static art, a slow pan, a blink in step with the cycle, flat and near-flat
     // pictures, and one credited draw. None of the earlier verdicts changes either.
-    {
-        for (uint32_t draws : {1u, 300u}) {
-            for (const Scene &scene : {Scene{}, Scene{TEXTURED, 0.65, 0, 0.8, 0}, Scene{TEXTURED, 0.33, 0, 0.8, 0},
-                                       Scene{TEXTURED, 0.2, 0, 0.8, 0}, Scene{TEXTURED, 0.05, 0, 0.8, 0},
-                                       Scene{TEXTURED, 0.0, 0, 0.8, 0}, Scene{TEXTURED, 1.0, 0, 0.8, 0, 0.7},
-                                       Scene{TEXTURED, 1.0, 0.3, 0.8, 0}, Scene{TEXTURED, 0.0, 0, 0.8, 2400},
-                                       Scene{FLAT, 0.0, 0, 0.8, 0}, Scene{LOGO, 1.0, 0, 0.8, 0}}) {
-                Sim with(&state_a, guard, 1, 1, 1), without(&state_b, guard, 1, 1, 0);
-                const uint32_t seed = rng_state; // the same grain for both
-                run(with, 7, 240, scene, draws);
-                rng_state = seed;
-                run(without, 7, 240, scene, draws);
-                CHECK(with.events[JSR_EVENT_FLIP] == 0 && with.v->yflip == 0);
-                for (int e = 0; e < 4; e++) CHECK(with.events[e] == without.events[e]);
-                CHECK(with.v->verdict == without.v->verdict && with.v->lo_verdict == without.v->lo_verdict);
-                CHECK(with.locked_frames == without.locked_frames && with.holds == without.holds);
-            }
+    for (uint32_t draws : {1u, 300u}) {
+        for (const Scene &scene : {Scene{}, Scene{TEXTURED, 0.65, 0, 0.8, 0}, Scene{TEXTURED, 0.33, 0, 0.8, 0},
+                                   Scene{TEXTURED, 0.2, 0, 0.8, 0}, Scene{TEXTURED, 0.05, 0, 0.8, 0},
+                                   Scene{TEXTURED, 0.0, 0, 0.8, 0}, Scene{TEXTURED, 1.0, 0, 0.8, 0, 0.7},
+                                   Scene{TEXTURED, 1.0, 0.3, 0.8, 0}, Scene{TEXTURED, 0.0, 0, 0.8, 2400},
+                                   Scene{FLAT, 0.0, 0, 0.8, 0}, Scene{LOGO, 1.0, 0, 0.8, 0}}) {
+            Sim with(&state_a, guard, 1, 1, 1), without(&state_b, guard, 1, 1, 0);
+            const uint32_t seed = rng_state; // the same grain for both
+            run(with, 7, 240, scene, draws);
+            rng_state = seed;
+            run(without, 7, 240, scene, draws);
+            CHECK(with.events[JSR_EVENT_FLIP] == 0 && with.v->yflip == 0);
+            for (int e = 0; e < 4; e++) CHECK(with.events[e] == without.events[e]);
+            CHECK(with.v->verdict == without.v->verdict && with.v->lo_verdict == without.v->lo_verdict);
+            CHECK(with.locked_frames == without.locked_frames && with.holds == without.holds);
         }
     }
 }
@@ -707,9 +757,8 @@ static void test_phase() {
     run(drift, 85, 15, arranged(2, 0, 0, 0, 0.85, 0.8), 1802);
     CHECK(!drift.events[JSR_EVENT_PHASE]);
 
-    // Outdoor scene at camera rest with 20% non-periodic swaying foliage (mad_same ~ 12 -> 3..4
-    // when sway=0.18 with moderate amplitude, wait: with amplitude 80 on 18% of rows, mad_same ~ 5..7 <= 8):
-    // must still detect lead=3 (lag=1) and reach PASS!
+    // Outdoor scene at camera rest with non-periodic swaying foliage: must still detect lead=3
+    // (lag=1) and reach PASS.
     for (int guard : {1, 2}) {
         Sim foliage(&state_a, guard);
         foliage.phase = true;
@@ -761,6 +810,107 @@ static void test_gaps() {
         CHECK(!jsr_verify_lock(&v, 1, 1, &hold));
         v.verdict = JSR_VERIFY_PASS; v.pass_draws = 297;     // proven labels: the first frame is enough
         CHECK(jsr_verify_lock(&v, 1, 1, &hold) == (int)need);
+    }
+}
+
+// The crop from input i is available on input i+1. A size change
+// discards the old verdict, even when the next label has the same owner.
+static void test_preview_offset() {
+    struct jsr_verify v;
+    jsr_verify_reset(&v);
+    CHECK(jsr_verify_bind(&v, 17, 2, 1, JITTER_SHM_FLAG_ACTIVE));
+    v.need = 1;
+    v.auto_phase = 1;
+    const int wait = JSR_HOLD_UNVERIFIED;
+    CHECK(!jsr_preview_offset(&v, 1, wait));
+    for (unsigned i=0; i<JITTER_SHM_RING; ++i) {
+        jsr_verify_admit(&v, i ? JSR_ADVANCE : JSR_RESTART, 204);
+        const auto before = v;
+        CHECK(jsr_preview_offset(&v, 1, wait) == (i+1 < JITTER_SHM_RING));
+        CHECK(!jsr_preview_offset(&v, 2, wait));
+        CHECK(!jsr_preview_offset(&v, 0, wait));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_NONE));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_NOPROBE));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_DEAD));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_SCREEN));
+        CHECK(!jsr_preview_offset(&v, 1, JSR_HOLD_SKIP));
+        CHECK(v.run == before.run && v.seen == before.seen && v.verdict == before.verdict);
+        for (int reason = 0; reason < 12; ++reason) {
+            auto other = v;
+            switch (reason) {
+                case 0: other.first_hold = 1; break;
+                case 1: other.low = 1; break;
+                case 2: other.dead = 1; break;
+                case 3: other.flags |= JITTER_SHM_FLAG_FLAT; break;
+                case 4: other.flags = 0; break;
+                case 5: other.verdict = JSR_VERIFY_SKIP; break;
+                case 6: other.auto_phase = 0; break;
+                case 7: other.candidate = 1; break;
+                case 8: other.confirming = 1; break;
+                case 9: other.flip_votes = 1; break;
+                case 10: other.run_draws[other.run_pos] = 49; break;
+                case 11: other.need = 0; break;
+            }
+            CHECK(!jsr_preview_offset(&other, 1, wait));
+        }
+    }
+    jsr_verify_admit(&v, JSR_RESTART, 204);
+    CHECK(!jsr_preview_offset(&v, 1, wait)); // a gap is not a fresh probe
+    jsr_verify_admit(&v, JSR_INACTIVE, 0);
+    CHECK(!jsr_preview_offset(&v, 1, wait));
+    jsr_verify_admit(&v, JSR_RESTART, 1);
+    jsr_verify_admit(&v, JSR_ADVANCE, 204);
+    CHECK(!jsr_preview_offset(&v, 1, wait)); // low draw count earlier in this run
+}
+
+static void test_first_window() {
+    std::vector<uint8_t> rgba(4 * N);
+    jsr_verify &v = state_a;
+    enum { CLEAN, STOPPED, DAMPED, INVERTED, FLAT_INPUT, OTHER_RESOLVE, FIXED_PHASE, LOW_DRAW, LEAD };
+    for (int problem = CLEAN; problem <= LEAD; ++problem) {
+        jsr_verify_reset(&v);
+        CHECK(jsr_verify_bind(&v, 17, 2, 1, JITTER_SHM_FLAG_ACTIVE));
+        v.need = 1;
+        v.auto_phase = 1;
+        Scene scene;
+        if (problem == STOPPED) scene.gain = 0;
+        if (problem == DAMPED) scene.gain = .15;
+        if (problem == INVERTED) scene.vinv = 1;
+        if (problem == FLAT_INPUT) v.flags |= JITTER_SHM_FLAG_FLAT;
+        if (problem == OTHER_RESOLVE) v.need = 0;
+        if (problem == FIXED_PHASE) v.auto_phase = 0;
+        int hold;
+        for (int i = 0; i < 6; ++i) {
+            jsr_verify_admit(&v, i ? JSR_ADVANCE : JSR_RESTART, i == 5 && problem == LOW_DRAW ? 49 : 204);
+            if (i) {
+                const int p = (i - 1) % 4, q = (p + (problem == LEAD)) % 4;
+                const float x = RG[q][0] / 16.f, y = RG[q][1] / 16.f;
+                render(scene, i - 1, x, scene.vinv ? -y : y, rgba.data());
+                jsr_verify_push(&v, i - 1, RG[p][0] / 16.f, RG[p][1] / 16.f, 204,
+                                rgba.data(), JSR_PROBE_RGBA8, 1., 1, 1, 1, nullptr);
+            }
+            CHECK(v.verdict == JSR_VERIFY_NONE);
+            CHECK(!jsr_verify_lock(&v, 1, 2, &hold));
+            CHECK(jsr_verify_lock(&v, 1, 1, &hold) == (i == 5 && problem == CLEAN));
+            CHECK(!jsr_verify_lock(&v, 0, 1, &hold));
+        }
+        if (problem == CLEAN) {
+            jsr_verify_admit(&v, JSR_REPEAT, 204);
+            CHECK(v.run == 6 && jsr_verify_lock(&v, 1, 1, &hold));
+            v.candidate = 2;
+            CHECK(!jsr_verify_lock(&v, 1, 1, &hold));
+            v.candidate = 0;
+            jsr_verify_admit(&v, JSR_ADVANCE, 204);
+            CHECK(jsr_verify_lock(&v, 1, 1, &hold));
+            jsr_verify_admit(&v, JSR_RESTART, 204);
+            CHECK(!v.first_pass);
+            // A gap still counts towards eight recent labels. An inactive
+            // draw clears even those. Six new labels alone are not enough.
+            jsr_verify_admit(&v, JSR_INACTIVE, 0);
+            jsr_verify_admit(&v, JSR_RESTART, 204);
+            for (int i = 0; i < 5; ++i) jsr_verify_admit(&v, JSR_ADVANCE, 204);
+            CHECK(!v.first_pass && !jsr_verify_lock(&v, 1, 1, &hold));
+        }
     }
 }
 
@@ -835,12 +985,71 @@ static void test_wide_rules() {
     CHECK(scene.v->verdict == JSR_VERIFY_PASS && scene.first_lock == 7 + 7 + 9);
 }
 
+// The first window can also disprove the labels. Repeat the most recent
+// draw, renew once, then start responding to the labels again. A weak
+// response may delay provisional locking only with TAA detection on.
+static void test_first_hold() {
+    std::vector<uint8_t> rgba(4 * N);
+    jsr_verify &v = state_a;
+    enum { FIXED, DAMPED, IGNORED, MOTION, EXPIRE, GAP, BLANK };
+    for (int trial = FIXED; trial <= BLANK; ++trial) {
+        jsr_verify_reset(&v);
+        CHECK(jsr_verify_bind(&v, 17, 2, 1, JITTER_SHM_FLAG_ACTIVE));
+        v.need = 1;
+        v.auto_phase = 1;
+        int hold;
+        for (int i = 0; i <= 20; ++i) {
+            jsr_verify_admit(&v, i ? JSR_ADVANCE : JSR_RESTART, 204);
+            if (i && !(trial == EXPIRE && i > 5)) {
+                Scene s;
+                s.grain = 0;
+                if (i <= 10) {
+                    if (trial == MOTION) s.pan = 2.;
+                    else s.gain = trial == DAMPED || trial == IGNORED ? .15 : 0.;
+                }
+                const int p = (i - 1) % 4;
+                const float x = RG[p][0] / 16.f, y = RG[p][1] / 16.f;
+                render(s, i - 1, x, y, rgba.data());
+                if (trial == BLANK && i <= 10) std::fill(rgba.begin(), rgba.end(), 124);
+                jsr_verify_push(&v, i - 1, x, y, 204, rgba.data(), JSR_PROBE_RGBA8, 1.,
+                                1, trial != IGNORED, 1, nullptr);
+            }
+            if (i == 5 && (trial == FIXED || trial == DAMPED || trial == GAP)) {
+                CHECK(v.first_hold);
+                const int left = v.first_hold;
+                for (int k = 0; k < 20; ++k) jsr_verify_admit(&v, JSR_REPEAT, 204);
+                CHECK(v.first_hold == left);
+                if (trial == GAP) {
+                    jsr_verify_admit(&v, JSR_RESTART, 204);
+                    CHECK(!v.first_hold);
+                    break;
+                }
+            }
+            if (i < 7) continue;
+            const bool suspended = trial == EXPIRE ? i < 11 : (trial == FIXED || trial == DAMPED) && i < 11;
+            CHECK(jsr_verify_lock(&v, 1, 1, &hold) == !suspended);
+            if (suspended) CHECK(hold == JSR_HOLD_UNVERIFIED && v.verdict == JSR_VERIFY_NONE);
+            CHECK(jsr_verify_lock(&v, 1, 0, &hold));
+            CHECK(jsr_verify_lock(&v, 1, 2, &hold) == (i == 20 && trial != EXPIRE));
+        }
+    }
+}
+
 static void test_lock_rules() {
     test_glyphs_over_cloud();
     test_gaps();
+    test_preview_offset();
+    test_first_window();
+    test_first_hold();
     test_phase();
     test_luma();
     test_oracle();
+    test_probe_support(W, H);
+    test_probe_support(W + 19, H + 6);
+    // The interior spans 31, 32 and 33 bits. The tall crop also
+    // exercises fully occupied words beyond the fixed mask capacity.
+    for (int w : {33, 34, 35}) test_probe_support(w, 77);
+    test_probe_support(66, 600);
     test_guard_off_matches_former_probe();
     test_state_for_the_app();
     test_direction_window();

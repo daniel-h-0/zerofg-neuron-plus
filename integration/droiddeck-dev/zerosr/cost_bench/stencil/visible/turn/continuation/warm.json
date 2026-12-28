@@ -1,0 +1,116 @@
+{
+  "all": {
+    "pairs": 144,
+    "changed": 8,
+    "phases": 18,
+    "losses": [],
+    "before": {
+      "rgb": 1804196092,
+      "severe": 3558244,
+      "gradient": 1881942840,
+      "bad_gradient": 650606,
+      "temporal": 2971555168,
+      "bad_temporal": 6504377,
+      "mae": 23.305691
+    },
+    "after": {
+      "rgb": 578034263,
+      "severe": 90003,
+      "gradient": 1293360804,
+      "bad_gradient": 220710,
+      "temporal": 1002291400,
+      "bad_temporal": 204872,
+      "mae": 7.466754
+    },
+    "local": {
+      "tiles": 25520,
+      "better": 25038,
+      "worse": 482,
+      "fixed": 3501046,
+      "introduced": 32805,
+      "worst_rgb": 31982
+    }
+  },
+  "changed_warmups": 0,
+  "bottom_left": {
+    "pairs": 16,
+    "changed": 0,
+    "phases": 0,
+    "losses": []
+  },
+  "held": {
+    "pairs": 16,
+    "changed": 0,
+    "phases": 0,
+    "losses": []
+  },
+  "left_quarter": {
+    "pairs": 16,
+    "changed": 0,
+    "phases": 0,
+    "losses": []
+  },
+  "off_center": {
+    "pairs": 16,
+    "changed": 0,
+    "phases": 0,
+    "losses": []
+  },
+  "opaque": {
+    "pairs": 16,
+    "changed": 0,
+    "phases": 0,
+    "losses": []
+  },
+  "strobe": {
+    "pairs": 16,
+    "changed": 0,
+    "phases": 0,
+    "losses": []
+  },
+  "thin_corner": {
+    "pairs": 16,
+    "changed": 0,
+    "phases": 0,
+    "losses": []
+  },
+  "top_right": {
+    "pairs": 16,
+    "changed": 0,
+    "phases": 0,
+    "losses": []
+  },
+  "tracked": {
+    "pairs": 16,
+    "changed": 8,
+    "phases": 18,
+    "losses": [],
+    "before": {
+      "rgb": 1804196092,
+      "severe": 3558244,
+      "gradient": 1881942840,
+      "bad_gradient": 650606,
+      "temporal": 2971555168,
+      "bad_temporal": 6504377,
+      "mae": 23.305691
+    },
+    "after": {
+      "rgb": 578034263,
+      "severe": 90003,
+      "gradient": 1293360804,
+      "bad_gradient": 220710,
+      "temporal": 1002291400,
+      "bad_temporal": 204872,
+      "mae": 7.466754
+    },
+    "local": {
+      "tiles": 25520,
+      "better": 25038,
+      "worse": 482,
+      "fixed": 3501046,
+      "introduced": 32805,
+      "worst_rgb": 31982
+    }
+  },
+  "sha256": "819f808b9f86c08c6393603030004274e5b1a7623fa9ec126056ba20257ffc0b"
+}

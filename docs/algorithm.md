@@ -218,6 +218,8 @@ The [scroll layer](../bench/resident/adaptive/scroll_layer.h) looks for a small 
 
 A separate horizontal search handles a slower layer on a pan of 6–16 pixels. It checks both correspondences at an odd displacement and leaves matching stationary pixels and matching background samples alone. On the local path, [the subpixel filter](../bench/resident/adaptive/substep.h) compares a proposed shift to the central estimate. A competing copy of a repeating texture can agree at the endpoints while moving the midpoint to the wrong stripe. In that case the filter can retain the layered result.
 
+If either the sprite or the background would read from a confirmed fixed panel, the tile keeps the mode 70 result. This guards the area *beside* a panel, where an offset read can copy the panel onto the scrolling background. [The regression test](../bench/resident/adaptive/check_scroll_layer.cpp) checks both pan directions at 720p and 1080p and still requires an improvement on the moving sprite.
+
 These checks change the generated pixels without changing real-frame motion records. Weak evidence, transparency and repeated frames can still defeat them. See the [measured regressions](progress/scroll/README.md).
 
 ### Mode 70 midpoint sampling

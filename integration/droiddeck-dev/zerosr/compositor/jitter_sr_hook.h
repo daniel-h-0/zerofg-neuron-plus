@@ -10,48 +10,27 @@
  *
  * Control file (hot-reloaded every 250 ms via stat mtime):
  *   ZERO_ROOT "compositor.conf" (zero_transport.h); in regular DroidDeck with Zero Lab that is
- *   /data/user/0/com.droiddeck.launcher/files/jitter-trial/compositor.conf
+ *   /data/user/0/com.droiddeck.launcher/files/zero-lab-02/compositor.conf, in the DroidDeck Zero app
+ *   and in developer builds files/jitter-trial/compositor.conf
  *
- * Keys:
- *   enable=0|1           (0 = 100% stock DroidDeck behavior, default 0)
- *   mode=0|1|2|3         (0 = stock upscaler + optional dump, 1 = ZeroSR, default,
- *                         2 = split screen: left = spatial only, right = with the temporal stage,
- *                         3 = diagnostic colours; accumulator: green = many samples, red = few)
- *   grid=lite|full|npu|off (the spatial network: GPU Grid continuous/15/20 or Hexagon HTP ZeroSR15/20, default lite)
- *   npu_sync=0|1         (grid=npu mode: 0 = async, 1 = wait up to 12 ms for HTP after GPU completion)
+ * Keys: zerosr/SETTINGS.md in the workspace has them, with their defaults. What is not said there:
+ *   commit_phase=0|1    (require a tagged, drawn source, see TEMPORAL.md)
+ *   pipeline_cache=0|1|fg      (off, all effects, qualified GPU ZeroFG only)
+ *   post_motion=0|1     (registered motion trial for continuous RGSS4, default 0)
  *   same_source=0|1      (paired Early only, hold up to 6.2 ms for this source)
+ *   fold_priority=0|1|2  (trial, same_source only, yield FG to a submitted or imminent fold)
+ *   fold_budget_us=6200|8300|10400|12500|14600 (trial, same_source only)
  *   async_source=0|1     (same_source only, let a timeline release the queued tail)
  *   early_fold=0|1       (paired only, let HTP start after the luma fold, default 0)
- *   grid_strength=1.0    (residual blend scale, default 1.0)
- *   temporal=0|1         (0 = the spatial picture only, default 1)
- *   tsr=0|1              (1 = the recursive accumulator, jsr_acc.h, default; 0 = the older four-phase
- *                         resolve, whose own keys below do not change the accumulator's picture:
- *                         temporal_detail, sigma_inv, static_thresh, motion_lo, motion_hi,
- *                         cam_lo, cam_hi, cam_gate)
- *   temporal_detail=0|1 (thin-edge filter of the four-phase resolve when locked, default 1. Where that
+ *   temporal_detail=0|1  (thin-edge filter of the four-phase resolve when locked, default 1. Where that
  *                         resolve is in use it also turns off the frame matching of Adaptive Lite pacing)
- *   auto_skip_taa=0|1    (closed-loop RGSS4 shift-gain probe -> auto-skip.state, default 1)
- *   verify_jitter=0|1|2  (temporal lock gate, jitter_verify.h: 0 = labels alone, 1 = provisional at
- *                         >= 50 jittered draws until the probe refutes it, 2 = only after a probe PASS; default 1,
- *                         which is what has run on the Thor; suite/host_chain.c runs 0, 1 and 2)
- *   auto_flip_y=0|1      (direction try, jitter_verify.h: when the picture moves as labelled in x and
- *                         opposite in y, negate the vertical label for that game instead of voting LOW or
- *                         DEAD; default 1. It runs inside the probe, so not with auto_skip_taa=0 and
- *                         verify_jitter=0 together)
  *   phase_lag=0..3       (label every picture with the jitter of N frames earlier, default 0; anything else
  *                         turns off the probe's own search for that lag)
- *   sign=1|-1            (jitter offset sign, default 1)
- *   sharp=0.20           (bounded local contrast polish, 0..1)
  *   sigma_inv=7.0        (radial kernel sharpness in src px^-2)
  *   static_thresh=0.008  (State 1 static/HUD cross-phase threshold)
  *   motion_lo=0.012      (State 2->3 same-phase motion start threshold)
  *   motion_hi=0.032      (State 2->3 full single-frame motion threshold)
- *   cam_lo=0.22 cam_hi=0.38 (whole-screen camera motion: gate start and full; cam_gate=0 turns it off)
- *   taa_epoch=N          (written by the app: a new number starts the probe afresh)
- *   shm=/path/to/jitter-state.bin
- *   autoskip_file=/path/to/auto-skip.state
- *   dump_dir=/path/to/dumps
- *   dump_frames=N
+ *   cam_lo=0.22 cam_hi=0.38 (whole-screen camera motion: gate start and full; cam_lo=1.5 or more turns it off)
  *   dump_burst=0|1       (1 = keep up to 64 consecutive inputs in memory and write them after the last,
  *                         with their labels, no outputs: a plain dump stalls the queue at every frame,
  *                         and the game then runs ahead of its labels in a way it does not in play)
@@ -69,6 +48,9 @@
 #include "jitter_sequence.h"
 #include "jitter_verify.h"
 #include "grid_weights.h"
+static VkPipeline jsr_single_pipeline(VkShaderModule, const uint32_t *, size_t,
+                                      VkRenderPass, const char *, VkPipelineLayout);
+#include "zsr_spatial.h"
 #include "grid_first_frag.h"
 #include "grid_hidden_frag.h"
 #include "grid_head15_comp.h"
@@ -86,7 +68,8 @@
 #define JSR_HIST_N ((int)JITTER_SHM_RING + 1)
 #include "zero_transport.h"
 
-enum { JSR_GRID_OFF = 0, JSR_GRID_LITE = 1, JSR_GRID_FULL = 2, JSR_GRID_NPU = 3 };
+enum { JSR_GRID_OFF = 0, JSR_GRID_LITE = 1, JSR_GRID_FULL = 2, JSR_GRID_NPU = 3, JSR_GRID_ANY = 4 };
+enum { JSR_ANY_SIDE = 6, JSR_ANY_MODEL = 1000 };   /* grid=any beside the Grid models; as the network last run, plus where its weights were */
 
 struct pc_grid_pass {
     float ndc[4];
@@ -127,15 +110,26 @@ struct jsr_img {
     int initialized;
 };
 
+enum { JSR_CACHE_FG = 2 };
+static int jsr_pipeline_policy(const char *v) {
+    return !strcmp(v, "fg") ? JSR_CACHE_FG : !strcmp(v, "1");
+}
+
 struct jsr_conf {
     int enable;
     int temporal;     /* consume the phase ledger and allocate motion history */
     int temporal_detail; /* the four-phase resolve's filter, only while a full phase cycle is available */
     int tsr;          /* 1 (default): the recursive accumulator (jsr_acc.h); 0: the four-phase resolve */
     int mode;         /* 0=stock+dump, 1=Hybrid, 2=split, 3=statemap */
-    int grid_mode;    /* 0=off, 1=lite, 2=full, 3=npu */
+    int grid_mode;    /* 0=off, 1=lite, 2=full, 3=npu, 4=any */
+    int npu_knots;   /* request a side-7 reply, including at 1.5x and 2x */
     int npu_sync;     /* 0=async zero-stall, 1=wait up to 12ms */
+    int commit_phase; /* strict producer and drawn surface, native opt-in */
+    int recenter;     /* optional current-picture placement during the first probe */
+    int post_motion;  /* optional registered samples and screen detection on continuous RGSS4 */
+    int pipeline_cache;
     int same_source;  /* Experimental, requires a queued paired HTP input */
+    int fold_priority, fold_budget_us;
     int async_source; /* Experimental, negotiates a Vulkan 1.2 host signal */
     int early_fold;   /* Optional earlier HTP fence for queued Neuron+ only */
     float grid_str;   /* default 1.0 */
@@ -158,26 +152,25 @@ struct jsr_conf {
     char dump_dir[256];
 };
 
-static struct jsr_conf g_jsr_cfg = {
-    .temporal = 1, .tsr = 1, .temporal_detail = 1,
-    .enable = 0, .mode = 1, .grid_mode = JSR_GRID_LITE, .npu_sync = 0, .grid_str = 1.0f,
-    .auto_skip_taa = 1, .verify = 1, .auto_flip_y = 1, .phase_lag = 0, .sign = 1.0f,
-    .sharp = 0.20f, .sigma_inv = 7.0f,
-    .static_thr = 0.008f, .motion_lo = 0.012f, .motion_hi = 0.032f,
-    .cam_lo = 0.22f, .cam_hi = 0.38f,
-    .dump_frames = 0,
-    .shm_path = JSR_SHM_DEFAULT,
-    .autoskip_path = JSR_AUTOSKIP_DEFAULT,
-    .dump_dir = JSR_DUMP_DEFAULT,
-};
+#define JSR_CONF_DEFAULTS { \
+    .temporal = 1, .tsr = 1, .temporal_detail = 1, \
+    .enable = 0, .mode = 1, .grid_mode = JSR_GRID_LITE, .npu_sync = 0, .grid_str = 1.0f, \
+    .auto_skip_taa = 1, .verify = 1, .auto_flip_y = 1, .phase_lag = 0, .sign = 1.0f, \
+    .sharp = 0.20f, .sigma_inv = 7.0f, \
+    .static_thr = 0.008f, .motion_lo = 0.012f, .motion_hi = 0.032f, \
+    .cam_lo = 0.22f, .cam_hi = 0.38f, \
+    .dump_frames = 0, \
+    .shm_path = JSR_SHM_DEFAULT, \
+    .autoskip_path = JSR_AUTOSKIP_DEFAULT, \
+    .dump_dir = JSR_DUMP_DEFAULT, \
+}
+static struct jsr_conf g_jsr_cfg = JSR_CONF_DEFAULTS;
 static uint64_t g_jsr_last_poll_ns = 0;
 static time_t g_jsr_conf_mtime = 0;
 static long g_jsr_conf_nsec = 0;
 static off_t g_jsr_conf_size = -1;
 static int g_jsr_conf_present = 0;
 static int g_early_fold_logged;
-static int g_jsr_shm_fd = -1;
-static char g_jsr_shm_opened[256];
 
 /* Compute Vulkan entrypoints loaded dynamically via g_vk.GetDeviceProcAddr (no vk_loader.h ABI change) */
 static PFN_vkCreateComputePipelines g_vk_create_compute_pipelines = NULL;
@@ -241,18 +234,23 @@ static VkFramebuffer g_cam_fb = VK_NULL_HANDLE;
 
 static struct jsr_img g_jsr_hist[JSR_HIST_N];
 static struct jsr_img g_grid_feat[2][2];                         /* [bank][0=ch0..3, 1=ch4..7] */
-static struct jsr_img g_q8_img; /* two RGBA8 texels per HTP source pixel */
+static struct jsr_img g_q8_img; /* one knot texel or two Grid texels per HTP input pixel */
 static VkPipeline g_hd_q8_pipe;
 static struct jsr_img g_res_img;                                 /* ow x oh R8_UNORM unified ZSR1/ZSR2 residual */
-static struct jsr_img g_mot_img;                                 /* (w+1)/2 x (h+1)/2 RGBA8 */
-static struct jsr_img g_cam_img;                                 /* 1x1 RGBA8 (R=g_cam) */
+static struct jsr_img g_mot_img;                                 /* (w+1)/2 x (h+1)/2, g_fx_fmt */
+static struct jsr_img g_cam_img;                                 /* 1x1, g_fx_fmt (R=g_cam) */
 static int g_jsr_hist_w = 0, g_jsr_hist_h = 0;
 static int g_jsr_out_w = 0, g_jsr_out_h = 0;
 static int g_jsr_head = 0;
 static int g_jsr_slots;
 static struct jsr_identity g_jsr_identity;
 static struct jitter_attachment g_jsr_source;
-__attribute__((visibility("hidden"))) void jsr_attach_source(const struct jitter_attachment *source) {
+static uint32_t g_jsr_foreground_pid;
+static int g_jsr_gamescope;
+__attribute__((visibility("hidden"))) void jsr_attach_source(const struct jitter_attachment *source,
+                                                             uint32_t foreground_pid, int gamescope) {
+    g_jsr_gamescope = source && gamescope;
+    g_jsr_foreground_pid = source ? foreground_pid : 0;
     if (source) g_jsr_source = *source;
     else memset(&g_jsr_source, 0, sizeof(g_jsr_source));
 }
@@ -265,6 +263,7 @@ static float g_jsr_jx[JSR_HIST_N], g_jsr_jy[JSR_HIST_N];
 static uint64_t g_jsr_frames_run = 0;
 static uint64_t g_jsr_frames_locked = 0;
 static uint64_t g_jsr_frames_grid = 0;
+static uint64_t g_jsr_post_sources;
 
 /* Double-buffered 240x135 closed-loop jitter / TAA probe readback (zero extra GPU stalls).
  * The window, votes and lock gate live in jitter_verify.h. */
@@ -276,6 +275,7 @@ static uint64_t g_probe_arm_fidx[2] = { 0, 0 };
 static float g_probe_arm_jx[2] = { 0, 0 }, g_probe_arm_jy[2] = { 0, 0 };
 static uint32_t g_probe_arm_draws[2] = { 0, 0 };
 static int g_probe_wr = 0;
+static int g_probe_after_resize;
 static struct jsr_verify g_verify;
 
 /* Delayed-readback raw frame dumper */
@@ -314,6 +314,75 @@ static void jsr_trim(char *s) {
 
 static void jsr_acc_invalidate(void);
 
+/* Gamescope owns its Wayland connection. DroidDeck publishes the focused
+ * process, output size and Steam status alongside the live game frame ring.
+ * A client name alone cannot establish ownership of the phase ledger. */
+#if defined(DD_ZERO_PRIVATE) || defined(JSR_FOCUS_PATH)
+#include "hudframes.h"
+#ifndef JSR_FOCUS_PATH
+#define JSR_FOCUS_PATH ZERO_ROOT "../linuxfs/run/droiddeck-hud/frames"
+#endif
+static struct hud_frames *g_focus_feed;
+static uint64_t g_focus_tick, g_focus_retry;
+static uint32_t g_focus_owner;
+
+static void jsr_focus_close(void) {
+    if (g_focus_feed) hud_frames_close(g_focus_feed);
+    g_focus_feed = NULL;
+    g_focus_tick = g_focus_retry = g_focus_owner = 0;
+}
+
+static int jsr_proxy_focus(uint32_t game, uint64_t now) {
+    if (g_focus_owner != g_jsr_foreground_pid) {
+        jsr_focus_close();
+        g_focus_owner = g_jsr_foreground_pid;
+    }
+    const int opening = !g_focus_feed;
+    if (opening) {
+        if (now < g_focus_retry) return 0;
+        g_focus_retry = now + 250000000ull;
+        g_focus_feed = hud_frames_open(JSR_FOCUS_PATH);
+        if (!g_focus_feed) return 0;
+    }
+    int64_t duration, stamp;
+    const int n = hud_frames_poll(g_focus_feed, &duration, &stamp, 1);
+    /* An old file cannot vouch for the first draw. After suspension the
+     * guest clock can differ. Subsequent pulses use local arrival time. */
+    if (n > 0 && (!opening || (stamp > 0 && (uint64_t)stamp <= now && now - (uint64_t)stamp < 100000000ull)))
+        g_focus_tick = now;
+    if (n < 0 || !g_focus_tick || now < g_focus_tick || now - g_focus_tick >= 100000000ull) {
+        /* A new session can replace the mapped file under the same path. */
+        if (now >= g_focus_retry) jsr_focus_close();
+        return 0;
+    }
+    int32_t info[5];
+    char unused[1];
+    if (!hud_frames_info(g_focus_feed, info, unused, sizeof(unused))) return 0;
+    return info[0] > 0 && (uint32_t)info[0] == game && !info[4] &&
+           info[1] > 0 && (uint32_t)info[1] == g_jsr_source.width &&
+           info[2] > 0 && (uint32_t)info[2] == g_jsr_source.height;
+}
+#else
+static void jsr_focus_close(void) {}
+static int jsr_proxy_focus(uint32_t game, uint64_t now) { (void)game; (void)now; return 0; }
+#endif
+
+static enum jsr_match jsr_guarded_commit(const struct jitter_shm_state *s, uint64_t now,
+                                          uint64_t *frame) {
+    const uint32_t owner = g_jsr_foreground_pid;
+    if (!owner || !s->game_pid ||
+        (g_jsr_gamescope ? !jsr_proxy_focus(s->game_pid, now) : owner != s->game_pid))
+        return JSR_NO_MATCH;
+    struct jsr_identity *id = &g_jsr_identity;
+    /* Do not let a different surface take over a live producer chain. */
+    if (id->serial && id->owner && id->game == s->game_pid && id->chain == (s->pad1 & JITTER_CHAIN_MASK) &&
+        (id->owner != owner || id->surface != g_jsr_source.surface))
+        return JSR_NO_MATCH;
+    enum jsr_match match = jsr_identify(id, &g_jsr_source, s, now, frame);
+    if (match != JSR_NO_MATCH) id->owner = owner;
+    return match;
+}
+
 static void jsr_poll_conf(void) {
     uint64_t now = jsr_now_ns();
     if (g_jsr_last_poll_ns && (now - g_jsr_last_poll_ns) < 250000000ull) return;
@@ -322,8 +391,10 @@ static void jsr_poll_conf(void) {
     struct stat st;
     if (stat(JSR_CONF_PATH, &st) != 0) {
         if (g_jsr_conf_present) {
+            jsr_focus_close();
             g_jsr_conf_present = 0;
             g_jsr_cfg.enable = 0;
+            g_jsr_cfg.pipeline_cache = 0;
             g_early_fold_logged = 0;
             g_jsr_conf_mtime = 0;
             g_jsr_conf_size = -1;
@@ -334,78 +405,81 @@ static void jsr_poll_conf(void) {
     if (g_jsr_conf_present && st.st_mtime == g_jsr_conf_mtime &&
         st.st_mtim.tv_nsec == g_jsr_conf_nsec && st.st_size == g_jsr_conf_size) return;
 
-    struct jsr_conf c = {
-        .temporal = 1, .tsr = 1, .temporal_detail = 1,
-        .enable = 0, .mode = 1, .grid_mode = JSR_GRID_LITE, .npu_sync = 0, .grid_str = 1.0f,
-        .auto_skip_taa = 1, .verify = 1, .auto_flip_y = 1, .phase_lag = 0, .sign = 1.0f,
-        .sharp = 0.20f, .sigma_inv = 7.0f,
-        .static_thr = 0.008f, .motion_lo = 0.012f, .motion_hi = 0.032f,
-        .cam_lo = 0.22f, .cam_hi = 0.38f,
-        .dump_frames = 0,
-        .shm_path = JSR_SHM_DEFAULT,
-        .autoskip_path = JSR_AUTOSKIP_DEFAULT,
-        .dump_dir = JSR_DUMP_DEFAULT,
-    };
+    struct jsr_conf c = JSR_CONF_DEFAULTS;
     FILE *f = fopen(JSR_CONF_PATH, "r");
     if (!f) return;
-    if (f) {
-        char line[320];
-        while (fgets(line, sizeof(line), f)) {
-            jsr_trim(line);
-            if (!line[0] || line[0] == '#') continue;
-            char *eq = strchr(line, '=');
-            if (!eq) continue;
-            *eq = '\0';
-            char *k = line, *v = eq + 1;
-            if (!strcmp(k, "enable")) c.enable = atoi(v) != 0;
-            else if (!strcmp(k, "temporal")) c.temporal = atoi(v) != 0;
-            else if (!strcmp(k, "temporal_detail")) c.temporal_detail = !strcmp(v, "1");
-            else if (!strcmp(k, "tsr")) c.tsr = atoi(v) != 0;
-            else if (!strcmp(k, "mode")) c.mode = atoi(v);
-            else if (!strcmp(k, "grid")) {
-                if (!strcmp(v, "full") || !strcmp(v, "2")) c.grid_mode = JSR_GRID_FULL;
-                else if (!strcmp(v, "npu") || !strcmp(v, "3")) c.grid_mode = JSR_GRID_NPU;
-                else if (!strcmp(v, "off") || !strcmp(v, "0")) c.grid_mode = JSR_GRID_OFF;
-                else c.grid_mode = JSR_GRID_LITE;
-            }
-            else if (!strcmp(k, "npu_sync")) c.npu_sync = atoi(v) != 0;
-            else if (!strcmp(k, "same_source")) c.same_source = !strcmp(v, "1");
-            else if (!strcmp(k, "async_source")) c.async_source = !strcmp(v, "1");
-            else if (!strcmp(k, "early_fold")) c.early_fold = !strcmp(v, "1");
-            else if (!strcmp(k, "grid_strength")) c.grid_str = (float)atof(v);
-            else if (!strcmp(k, "auto_skip_taa")) c.auto_skip_taa = atoi(v) != 0;
-            else if (!strcmp(k, "taa_epoch")) c.taa_epoch = atoi(v);
-            else if (!strcmp(k, "verify_jitter")) c.verify = atoi(v) <= 0 ? 0 : atoi(v) >= 2 ? 2 : 1;
-            else if (!strcmp(k, "auto_flip_y")) c.auto_flip_y = atoi(v) != 0;
-            else if (!strcmp(k, "phase_lag")) c.phase_lag = atoi(v) & 3;
-            else if (!strcmp(k, "sign")) c.sign = (atof(v) < 0.0) ? -1.0f : 1.0f;
-            else if (!strcmp(k, "sharp")) c.sharp = (float)atof(v);
-            else if (!strcmp(k, "sigma_inv")) c.sigma_inv = (float)atof(v);
-            else if (!strcmp(k, "static_thresh")) c.static_thr = (float)atof(v);
-            else if (!strcmp(k, "motion_lo")) c.motion_lo = (float)atof(v);
-            else if (!strcmp(k, "motion_hi")) c.motion_hi = (float)atof(v);
-            else if (!strcmp(k, "cam_lo")) c.cam_lo = (float)atof(v);
-            else if (!strcmp(k, "cam_hi")) c.cam_hi = (float)atof(v);
-            else if (!strcmp(k, "cam_gate")) { if (atoi(v) == 0) { c.cam_lo = 2.0f; c.cam_hi = 2.1f; } }
-            else if (!strcmp(k, "dump_frames")) c.dump_frames = atoi(v);
-            else if (!strcmp(k, "dump_burst")) c.dump_burst = atoi(v);
-            else if (!strcmp(k, "shm") && v[0]) snprintf(c.shm_path, sizeof(c.shm_path), "%s", v);
-            else if (!strcmp(k, "autoskip_file") && v[0]) snprintf(c.autoskip_path, sizeof(c.autoskip_path), "%s", v);
-            else if (!strcmp(k, "dump_dir") && v[0]) snprintf(c.dump_dir, sizeof(c.dump_dir), "%s", v);
+    char line[320];
+    while (fgets(line, sizeof(line), f)) {
+        jsr_trim(line);
+        if (!line[0] || line[0] == '#') continue;
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        char *k = line, *v = eq + 1;
+        if (!strcmp(k, "enable")) c.enable = atoi(v) != 0;
+        else if (!strcmp(k, "temporal")) c.temporal = atoi(v) != 0;
+        else if (!strcmp(k, "temporal_detail")) c.temporal_detail = !strcmp(v, "1");
+        else if (!strcmp(k, "tsr")) c.tsr = atoi(v) != 0;
+        else if (!strcmp(k, "mode")) c.mode = atoi(v);
+        else if (!strcmp(k, "grid")) {
+            if (!strcmp(v, "full")) c.grid_mode = JSR_GRID_FULL;
+            else if (!strcmp(v, "npu")) c.grid_mode = JSR_GRID_NPU;
+            else if (!strcmp(v, "any")) c.grid_mode = JSR_GRID_ANY;
+            else if (!strcmp(v, "off")) c.grid_mode = JSR_GRID_OFF;
+            else c.grid_mode = JSR_GRID_LITE;
         }
-        fclose(f);
+        else if (!strcmp(k, "npu_knots")) c.npu_knots = !strcmp(v, "1");
+        else if (!strcmp(k, "npu_sync")) c.npu_sync = atoi(v) != 0;
+        else if (!strcmp(k, "commit_phase")) c.commit_phase = !strcmp(v, "1");
+        else if (!strcmp(k, "recenter")) c.recenter = !strcmp(v, "1");
+        else if (!strcmp(k, "post_motion")) c.post_motion = !strcmp(v, "1");
+        else if (!strcmp(k, "pipeline_cache")) c.pipeline_cache = jsr_pipeline_policy(v);
+        else if (!strcmp(k, "same_source")) c.same_source = !strcmp(v, "1");
+        else if (!strcmp(k, "fold_priority")) c.fold_priority = !strcmp(v, "2") ? 2 : !strcmp(v, "1");
+        else if (!strcmp(k, "fold_budget_us")) {
+            c.fold_budget_us = !strcmp(v, "8300") ? 8300 : !strcmp(v, "10400") ? 10400 :
+                               !strcmp(v, "12500") ? 12500 : !strcmp(v, "14600") ? 14600 : 6200;
+        }
+        else if (!strcmp(k, "async_source")) c.async_source = !strcmp(v, "1");
+        else if (!strcmp(k, "early_fold")) c.early_fold = !strcmp(v, "1");
+        else if (!strcmp(k, "grid_strength")) c.grid_str = (float)atof(v);
+        else if (!strcmp(k, "auto_skip_taa")) c.auto_skip_taa = atoi(v) != 0;
+        else if (!strcmp(k, "taa_epoch")) c.taa_epoch = atoi(v);
+        else if (!strcmp(k, "verify_jitter")) c.verify = atoi(v) <= 0 ? 0 : atoi(v) >= 2 ? 2 : 1;
+        else if (!strcmp(k, "auto_flip_y")) c.auto_flip_y = atoi(v) != 0;
+        else if (!strcmp(k, "phase_lag")) c.phase_lag = atoi(v) & 3;
+        else if (!strcmp(k, "sign")) c.sign = (atof(v) < 0.0) ? -1.0f : 1.0f;
+        else if (!strcmp(k, "sharp")) c.sharp = (float)atof(v);
+        else if (!strcmp(k, "sigma_inv")) c.sigma_inv = (float)atof(v);
+        else if (!strcmp(k, "static_thresh")) c.static_thr = (float)atof(v);
+        else if (!strcmp(k, "motion_lo")) c.motion_lo = (float)atof(v);
+        else if (!strcmp(k, "motion_hi")) c.motion_hi = (float)atof(v);
+        else if (!strcmp(k, "cam_lo")) c.cam_lo = (float)atof(v);
+        else if (!strcmp(k, "cam_hi")) c.cam_hi = (float)atof(v);
+        else if (!strcmp(k, "dump_frames")) c.dump_frames = atoi(v);
+        else if (!strcmp(k, "dump_burst")) c.dump_burst = atoi(v);
+        else if (!strcmp(k, "shm") && v[0]) snprintf(c.shm_path, sizeof(c.shm_path), "%s", v);
+        else if (!strcmp(k, "autoskip_file") && v[0]) snprintf(c.autoskip_path, sizeof(c.autoskip_path), "%s", v);
+        else if (!strcmp(k, "dump_dir") && v[0]) snprintf(c.dump_dir, sizeof(c.dump_dir), "%s", v);
     }
+    fclose(f);
     g_jsr_conf_present = 1;
     g_jsr_conf_mtime = st.st_mtime;
     g_jsr_conf_nsec = st.st_mtim.tv_nsec;
     g_jsr_conf_size = st.st_size;
     if (g_jsr_cfg.enable != c.enable || g_jsr_cfg.mode != c.mode || g_jsr_cfg.temporal != c.temporal ||
-        g_jsr_cfg.grid_mode != c.grid_mode || g_jsr_cfg.phase_lag != c.phase_lag ||
+        g_jsr_cfg.grid_mode != c.grid_mode || g_jsr_cfg.npu_knots != c.npu_knots ||
+        g_jsr_cfg.phase_lag != c.phase_lag || g_jsr_cfg.post_motion != c.post_motion ||
         g_jsr_cfg.sign != c.sign || g_jsr_cfg.auto_skip_taa != c.auto_skip_taa ||
         g_jsr_cfg.taa_epoch != c.taa_epoch || g_jsr_cfg.verify != c.verify || g_jsr_cfg.auto_flip_y != c.auto_flip_y ||
         strcmp(g_jsr_cfg.shm_path, c.shm_path) || strcmp(g_jsr_cfg.autoskip_path, c.autoskip_path)) {
         g_jsr_reset_pending = 1;
         jsr_verify_reset(&g_verify);
+    }
+    if (!c.enable || !c.commit_phase) jsr_focus_close();
+    if (g_jsr_cfg.commit_phase != c.commit_phase) {
+        g_jsr_identity = (struct jsr_identity){0};
+        g_jsr_reset_pending = 1;
     }
     if (g_jsr_cfg.tsr != c.tsr) jsr_acc_invalidate();
     if (!c.enable || !c.early_fold || c.grid_mode != JSR_GRID_NPU) g_early_fold_logged = 0;
@@ -417,34 +491,35 @@ static void jsr_poll_conf(void) {
     }
     droiddeck_log("effects", "thor-jitter-sr: enable=%d mode=%d grid=%s npu_sync=%d early_fold=%d str=%.2f taa_probe=%d verify=%d lag=%d sign=%.0f sharp=%.2f sig=%.2f mo=%.3f..%.3f cam=%.2f..%.2f dump=%d flip_y=%d",
                   c.enable, c.mode,
-                  c.grid_mode == JSR_GRID_FULL ? "full" : c.grid_mode == JSR_GRID_NPU ? "npu" : c.grid_mode == JSR_GRID_LITE ? "lite" : "off",
+                  c.grid_mode == JSR_GRID_FULL ? "full" : c.grid_mode == JSR_GRID_NPU ? (c.npu_knots ? "npu-knots" : "npu") : c.grid_mode == JSR_GRID_ANY ? "any" : c.grid_mode == JSR_GRID_LITE ? "lite" : "off",
                   c.npu_sync, c.early_fold, c.grid_str, c.auto_skip_taa, c.verify, c.phase_lag, c.sign, c.sharp, c.sigma_inv,
                   c.motion_lo, c.motion_hi, c.cam_lo, c.cam_hi, c.dump_frames, c.auto_flip_y);
 }
 
 static int jsr_read_shm(struct jitter_shm_state *out) {
     if (!g_jsr_cfg.shm_path[0]) return 0;
-    if (g_jsr_shm_fd < 0 || strcmp(g_jsr_shm_opened, g_jsr_cfg.shm_path) != 0) {
-        if (g_jsr_shm_fd >= 0) close(g_jsr_shm_fd);
-        g_jsr_shm_fd = open(g_jsr_cfg.shm_path, O_RDONLY);
-        if (g_jsr_shm_fd < 0) return 0;
-        snprintf(g_jsr_shm_opened, sizeof(g_jsr_shm_opened), "%s", g_jsr_cfg.shm_path);
-    }
+    /* The producer can replace the file without changing its name. Never
+     * keep reading a confirmed but unlinked head after replacement. */
+    int fd = open(g_jsr_cfg.shm_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return 0;
+    int confirmed = 0;
     for (int tries = 0; tries < 3; tries++) {
         struct jitter_shm_state tmp;
-        ssize_t n = pread(g_jsr_shm_fd, &tmp, sizeof(tmp), 0);
-        if (n != (ssize_t)sizeof(tmp)) {
-            close(g_jsr_shm_fd);
-            g_jsr_shm_fd = -1;
-            return 0;
-        }
-        if (tmp.magic == JITTER_SHM_MAGIC && tmp.version == JITTER_SHM_VERSION &&
+        if (pread(fd, &tmp, sizeof(tmp), 0) != (ssize_t)sizeof(tmp)) break;
+        if (tmp.magic == JITTER_SHM_MAGIC && jitter_ledger_format(&tmp) &&
             tmp.seq_begin != 0 && (tmp.seq_begin & 1u) == 0 && tmp.seq_begin == tmp.seq_end) {
             *out = tmp;
-            return 1;
+            confirmed = 1;
+            break;
+        }
+        if (tmp.magic == JITTER_SHM_MAGIC && jitter_ledger_format(&tmp) &&
+            jitter_present_pending(&tmp)) {
+            *out = tmp;
+            break;
         }
     }
-    return 0;
+    close(fd);
+    return confirmed;
 }
 
 /* what: skip_pid ends the jitter of that process, classic_pid sends its layer
@@ -497,6 +572,14 @@ static int jsr_img_create(struct jsr_img *im, int w, int h, VkFormat fmt, VkImag
     if (!im->view) { jsr_img_destroy(im); return -1; }
     im->w = w; im->h = h; im->initialized = 0;
     return 0;
+}
+
+/* An image that nothing was drawn into yet still needs a valid layout to be bound. */
+static void jsr_img_ready(VkCommandBuffer cmd, struct jsr_img *im) {
+    if (im->initialized) return;
+    barrier(cmd, im->img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+    im->initialized = 1;
 }
 
 static void jsr_dump_buffers_destroy(void) {
@@ -567,6 +650,10 @@ static void jsr_submit_record(VkCommandBuffer cmd, const struct jitter_shm_state
 
 static void jsr_write_ack(struct jitter_queue_ack a, int active, int feedback);
 
+#ifdef VKP_KNOT_TIMELINE
+static void jsr_knot_submitted(VkCommandBuffer cmd);
+#endif
+
 /* Only a successful submission can acknowledge a direct input. */
 void vkp_effects_input_submitted(VkCommandBuffer cmd) {
     /* A declined pair can submit the tail directly. Like an unbound
@@ -576,6 +663,9 @@ void vkp_effects_input_submitted(VkCommandBuffer cmd) {
         return;
     }
     if (!cmd || cmd != g_jsr_submit.command) return;
+#ifdef VKP_KNOT_TIMELINE
+    jsr_knot_submitted(cmd);
+#endif
     struct jitter_queue_ack a = g_jsr_submit.receipt;
     const int feedback = g_jsr_submit.armed;
     if (!feedback) g_jsr_feedback_pid = 0;
@@ -610,8 +700,20 @@ static int g_jsr_receipt_active;
 static struct jitter_queue_ack g_jsr_receipt;
 #include "jitter_npu_grid.h"
 
+/* Both options default to off. Only a compositor that owns the cache
+ * can prepare an alternate post mode. The foreground path stays available. */
+#if defined(JSR_POST_PREPARE) && JSR_POST_PREPARE && defined(JSR_POST_SHARED_LAYOUT) && JSR_POST_SHARED_LAYOUT && \
+    (defined(DD_ZERO_REPLAY) || defined(DD_ZERO_PRIVATE))
+#define JSR_PREPARE_ALTERNATE 1
+static void jsr_prepare_poll(void);
+static void jsr_prepare_finish(void);
+#endif
+
 static int jsr_is_enabled(void) {
     jsr_poll_conf();
+#ifdef JSR_PREPARE_ALTERNATE
+    if (!g_jsr_cfg.enable || g_jsr_cfg.mode != 1 || g_jsr_cfg.pipeline_cache != 1) jsr_prepare_poll();
+#endif
     /* A disabled chain may never enter jsr_run again. Release the worker
      * here, keeping submitted Vulkan resources alive until normal retirement. */
     if (g_npu_thr_alive && (!g_jsr_cfg.enable || !g_jsr_cfg.mode || g_jsr_cfg.grid_mode != JSR_GRID_NPU))
@@ -643,6 +745,8 @@ static void jsr_hist_destroy(void) {
         jsr_img_destroy(&g_grid_feat[b][1]);
     }
     for (int i = 0; i < JSR_HIST_N; i++) jsr_img_destroy(&g_jsr_hist[i]);
+    zsr_sources_gone();
+    g_jsr_grid_cached = -1;
     g_jsr_hist_w = 0; g_jsr_hist_h = 0;
     g_jsr_out_w = 0; g_jsr_out_h = 0;
     g_jsr_head = 0;
@@ -650,69 +754,190 @@ static void jsr_hist_destroy(void) {
     g_jsr_reset_pending = 1;
     g_probe_armed[0] = g_probe_armed[1] = 0;
     jsr_verify_reset(&g_verify);
+    g_probe_after_resize = 0;
 }
 
-static void jsr_destroy(void) {
+#if defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)
+#include "jsr_pipeline_cache.h"
+static struct jsr_pipeline_store g_jsr_pipelines;
+#include "jsr_pipeline_checkpoint.h"
+static struct jsr_pipeline_writer g_jsr_writer = JSR_PIPELINE_WRITER_INIT;
+static int g_jsr_pipeline_dirty;
+#ifdef DD_ZERO_PRIVATE
+static char g_jsr_cache_root[] = ZERO_ROOT;
+#else
+static char g_jsr_cache_root[] = "cache";
+#endif
+/* Keep GPU ZeroFG separate from SR and preserve each tested driver's
+ * pipelines across renderer restarts and driver switches. One device
+ * owns the renderer. There is at most one live FG cache handle. */
+static struct jsr_pipeline_store g_jsr_fg_pipelines;
+static int g_jsr_fg_checked;
+#define JSR_SYSTEM_FOLDER "zerofg-system-v1"
+#define JSR_TURNIP_FOLDER "zerofg-turnip-v1"
+static char g_jsr_fg_root[sizeof(g_jsr_cache_root) +
+                          (sizeof(JSR_SYSTEM_FOLDER) > sizeof(JSR_TURNIP_FOLDER) ?
+                           sizeof(JSR_SYSTEM_FOLDER) : sizeof(JSR_TURNIP_FOLDER))];
+
+static void jsr_pipeline_root(void) {
+    /* Strip the trailing slash so O_NOFOLLOW checks the directory itself. */
+    size_t n = strlen(g_jsr_cache_root);
+    if (n && g_jsr_cache_root[n-1] == '/') g_jsr_cache_root[n-1] = 0;
+}
+
+static VkPipelineCache jsr_fg_cache(void) {
+    struct jsr_pipeline_store *s = &g_jsr_fg_pipelines;
+    if (g_jsr_fg_checked) return s->owner == g_dev ? s->cache : VK_NULL_HANDLE;
+    if (!g_dev || !g_pd || !g_vk.GetPhysicalDeviceProperties || !g_vk.GetPhysicalDeviceProperties2 ||
+        !g_vk.GetDeviceProcAddr) return VK_NULL_HANDLE;
+    g_jsr_fg_checked = 1;
+    VkPhysicalDeviceProperties p;
+    g_vk.GetPhysicalDeviceProperties(g_pd, &p);
+    if (p.apiVersion < VK_API_VERSION_1_2 || !strstr(p.deviceName, "Adreno")) return VK_NULL_HANDLE;
+    const char *model = strstr(p.deviceName, "740");
+    if (!model || (model != p.deviceName && model[-1] >= '0' && model[-1] <= '9') ||
+        (model[3] >= '0' && model[3] <= '9')) return VK_NULL_HANDLE;
+    VkPhysicalDeviceDriverProperties driver = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &driver};
+    g_vk.GetPhysicalDeviceProperties2(g_pd, &p2);
+    const char *folder;
+    if (driver.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && p.driverVersion == 2150252597u)
+        folder = JSR_SYSTEM_FOLDER;
+    else if (driver.driverID == VK_DRIVER_ID_MESA_TURNIP && p.driverVersion == 109457507u)
+        folder = JSR_TURNIP_FOLDER;
+    else return VK_NULL_HANDLE;
+
+    jsr_pipeline_root();
+    int dir = jsr_pipeline_dir(g_jsr_cache_root);
+    if (dir < 0) return VK_NULL_HANDLE;
+    int ready = !mkdirat(dir, folder, 0700) || errno == EEXIST;
+    close(dir);
+    if (!ready) return VK_NULL_HANDLE;
+    int n = snprintf(g_jsr_fg_root, sizeof(g_jsr_fg_root), "%s/%s", g_jsr_cache_root, folder);
+    if (n < 0 || (size_t)n >= sizeof(g_jsr_fg_root)) return VK_NULL_HANDLE;
+    return jsr_pipeline_begin(s, g_jsr_fg_root, g_dev, g_vk.GetDeviceProcAddr, &p);
+}
+
+/* The separate GPU ZeroFG cache keeps its existing policy and lifetime. */
+static int jsr_pipeline_active(void) {
+    return g_jsr_cfg.pipeline_cache == 1 && g_jsr_pipelines.cache && g_jsr_pipelines.owner == g_dev;
+}
+static void jsr_pipeline_built(void) {
+    if (jsr_pipeline_active()) g_jsr_pipeline_dirty = 1;
+}
+static void jsr_checkpoint_pipelines(void) {
+    if (!g_jsr_pipeline_dirty) return;
+    g_jsr_pipeline_dirty = 0;
+    if (g_jsr_cfg.pipeline_cache == 1)
+        jsr_pipeline_checkpoint(&g_jsr_writer, &g_jsr_pipelines, g_jsr_cache_root, g_dev);
+}
+static void jsr_close_pipelines(void) {
+#ifdef JSR_PREPARE_ALTERNATE
+    jsr_prepare_finish();
+#endif
+    if (g_jsr_pipelines.owner == g_dev) {
+        g_jsr_pipeline_dirty = 0;
+        jsr_pipeline_finish(&g_jsr_writer);
+    }
+    jsr_pipeline_end(&g_jsr_pipelines, g_jsr_cache_root, g_dev, g_jsr_cfg.pipeline_cache == 1);
+    jsr_pipeline_end(&g_jsr_fg_pipelines, g_jsr_fg_root, g_dev,
+                     g_jsr_cfg.pipeline_cache == JSR_CACHE_FG);
+    g_jsr_fg_checked = 0;
+}
+
+#ifdef JSR_CACHE_SPLIT_SR
+/* Bound the shared SR/FG cache to the two measured Android combinations.
+ * The separate FG-only folder selection is independent of this option. */
+static enum jsr_cache_driver jsr_qualified_cache_driver(const VkPhysicalDeviceProperties *p) {
+    static const uint8_t empty[VK_UUID_SIZE] = {0};
+    if (!g_vk.GetPhysicalDeviceProperties2 || p->apiVersion < VK_API_VERSION_1_2 ||
+        p->vendorID != 0x5143u || !p->deviceID ||
+        !memcmp(p->pipelineCacheUUID, empty, sizeof(empty))) return JSR_CACHE_UNKNOWN;
+    VkPhysicalDeviceDriverProperties driver = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &driver};
+    g_vk.GetPhysicalDeviceProperties2(g_pd, &p2);
+    if (driver.driverID == VK_DRIVER_ID_QUALCOMM_PROPRIETARY && p->driverVersion == 2150252597u &&
+        !strcmp(p->deviceName, "Adreno (TM) 740")) return JSR_CACHE_SYSTEM;
+    if (driver.driverID == VK_DRIVER_ID_MESA_TURNIP && p->driverVersion == 109457507u &&
+        !strcmp(p->deviceName, "Turnip Adreno (TM) 740")) return JSR_CACHE_TURNIP;
+    return JSR_CACHE_UNKNOWN;
+}
+#endif
+
+static VkPipelineCache jsr_pipelines(void) {
+    if (g_jsr_cfg.pipeline_cache != 1 || !g_vk.GetPhysicalDeviceProperties || !g_pd || !g_dev) return VK_NULL_HANDLE;
+    if (g_jsr_pipelines.tried)
+        return g_jsr_pipelines.owner == g_dev ? g_jsr_pipelines.cache : VK_NULL_HANDLE;
+    jsr_pipeline_root();
+    VkPhysicalDeviceProperties p;
+    g_vk.GetPhysicalDeviceProperties(g_pd, &p);
+#ifdef JSR_CACHE_SPLIT_SR
+    g_jsr_pipelines.slot = jsr_qualified_cache_driver(&p);
+    if (g_jsr_pipelines.slot == JSR_CACHE_UNKNOWN) {
+        g_jsr_pipelines.tried = 1;
+        return VK_NULL_HANDLE;
+    }
+#endif
+    return jsr_pipeline_begin(&g_jsr_pipelines, g_jsr_cache_root, g_dev, g_vk.GetDeviceProcAddr, &p);
+}
+/* Borrow for a single pipeline creation on the render thread. The FG
+ * engine can be prepared before the first effects pass. Never retain
+ * the handle in the engine or export it from the compositor library. */
+__attribute__((visibility("hidden")))
+VkPipelineCache vkp_effects_pipeline_cache(VkDevice device) {
+    if (!device || device != g_dev || !g_pd) return VK_NULL_HANDLE;
+    if (!g_jsr_last_poll_ns) jsr_poll_conf();
+    if (g_jsr_cfg.pipeline_cache == JSR_CACHE_FG) return jsr_fg_cache();
+    return jsr_pipelines();
+}
+#else
+#define jsr_pipelines() VK_NULL_HANDLE
+#define jsr_pipeline_active() 0
+#define jsr_pipeline_built() ((void)0)
+#define jsr_checkpoint_pipelines() ((void)0)
+#endif
+
+static void jsr_release_objects(void) {
+    g_knot_extent.last = 0;
     if (!g_dev) return;
+#if defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)
+    jsr_close_pipelines();
+#endif
     jsr_dump_buffers_destroy();
     jsr_probe_destroy();
     jsr_hist_destroy();
     jsr_acc_destroy();
     jsr_motion_destroy();
-    if (g_spatial_pipe) g_vk.DestroyPipeline(g_dev, g_spatial_pipe, NULL);
-    if (g_scene_pipe) g_vk.DestroyPipeline(g_dev, g_scene_pipe, NULL);
-    if (g_scene_pl) g_vk.DestroyPipelineLayout(g_dev, g_scene_pl, NULL);
-    g_scene_pipe = VK_NULL_HANDLE;
-    g_scene_pl = VK_NULL_HANDLE;
-    g_scene_attempted = 0;
-    if (g_jsr_pipe) g_vk.DestroyPipeline(g_dev, g_jsr_pipe, NULL);
-    if (g_detail_pipe) g_vk.DestroyPipeline(g_dev, g_detail_pipe, NULL);
-    if (g_mot_pipe) g_vk.DestroyPipeline(g_dev, g_mot_pipe, NULL);
-    if (g_cam_pipe) g_vk.DestroyPipeline(g_dev, g_cam_pipe, NULL);
-    if (g_grid_first_pipe) g_vk.DestroyPipeline(g_dev, g_grid_first_pipe, NULL);
-    if (g_grid_hidden_pipe) g_vk.DestroyPipeline(g_dev, g_grid_hidden_pipe, NULL);
-    if (g_hd15_pipe) g_vk.DestroyPipeline(g_dev, g_hd15_pipe, NULL);
-    if (g_hd15_tail) g_vk.DestroyPipeline(g_dev, g_hd15_tail, NULL);
-    if (g_hd20_pipe) g_vk.DestroyPipeline(g_dev, g_hd20_pipe, NULL);
-    if (g_hd_q8_pipe) g_vk.DestroyPipeline(g_dev, g_hd_q8_pipe, NULL);
-    g_hd_q8_pipe = VK_NULL_HANDLE;
-    if (g_hd_cont_pipe) g_vk.DestroyPipeline(g_dev, g_hd_cont_pipe, NULL);
-    if (g_fold_pipe) g_vk.DestroyPipeline(g_dev, g_fold_pipe, NULL);
+    VkPipeline *pipes[] = {&g_spatial_pipe, &g_scene_pipe, &g_jsr_pipe, &g_detail_pipe, &g_mot_pipe, &g_cam_pipe,
+        &g_grid_first_pipe, &g_grid_hidden_pipe, &g_hd15_pipe, &g_hd15_tail, &g_hd20_pipe, &g_hd_q8_pipe,
+        &g_hd_cont_pipe, &g_fold_pipe};
+    for (size_t i = 0; i < sizeof(pipes) / sizeof(*pipes); i++) {
+        if (*pipes[i]) g_vk.DestroyPipeline(g_dev, *pipes[i], NULL);
+        *pipes[i] = VK_NULL_HANDLE;
+    }
+    g_scene_attempted = g_detail_attempted = 0;
     if (g_jsr_pool) g_vk.DestroyDescriptorPool(g_dev, g_jsr_pool, NULL);
     if (g_grid_continuous) g_vk.UnmapMemory(g_dev, g_grid_ubo_mem);
     g_grid_continuous = NULL;
     if (g_grid_ubo_buf) g_vk.DestroyBuffer(g_dev, g_grid_ubo_buf, NULL);
     if (g_grid_ubo_mem) g_vk.FreeMemory(g_dev, g_grid_ubo_mem, NULL);
-    if (g_jsr_pl) g_vk.DestroyPipelineLayout(g_dev, g_jsr_pl, NULL);
-    if (g_mot_pl) g_vk.DestroyPipelineLayout(g_dev, g_mot_pl, NULL);
-    if (g_cam_pl) g_vk.DestroyPipelineLayout(g_dev, g_cam_pl, NULL);
-    if (g_grid_first_pl) g_vk.DestroyPipelineLayout(g_dev, g_grid_first_pl, NULL);
-    if (g_grid_hidden_pl) g_vk.DestroyPipelineLayout(g_dev, g_grid_hidden_pl, NULL);
-    if (g_hd_pl) g_vk.DestroyPipelineLayout(g_dev, g_hd_pl, NULL);
-    if (g_fold_pl) g_vk.DestroyPipelineLayout(g_dev, g_fold_pl, NULL);
-    if (g_mot_dsl) g_vk.DestroyDescriptorSetLayout(g_dev, g_mot_dsl, NULL);
-    if (g_jsr_dsl) g_vk.DestroyDescriptorSetLayout(g_dev, g_jsr_dsl, NULL);
-    if (g_hd_dsl) g_vk.DestroyDescriptorSetLayout(g_dev, g_hd_dsl, NULL);
-    if (g_fold_dsl) g_vk.DestroyDescriptorSetLayout(g_dev, g_fold_dsl, NULL);
-    if (g_grid_ubo_dsl) g_vk.DestroyDescriptorSetLayout(g_dev, g_grid_ubo_dsl, NULL);
-    if (g_grid_src_dsl) g_vk.DestroyDescriptorSetLayout(g_dev, g_grid_src_dsl, NULL);
-    if (g_grid_pair_dsl) g_vk.DestroyDescriptorSetLayout(g_dev, g_grid_pair_dsl, NULL);
+    VkPipelineLayout *layouts[] = {&g_scene_pl, &g_jsr_pl, &g_mot_pl, &g_cam_pl, &g_grid_first_pl, &g_grid_hidden_pl,
+        &g_hd_pl, &g_fold_pl};
+    for (size_t i = 0; i < sizeof(layouts) / sizeof(*layouts); i++) {
+        if (*layouts[i]) g_vk.DestroyPipelineLayout(g_dev, *layouts[i], NULL);
+        *layouts[i] = VK_NULL_HANDLE;
+    }
+    VkDescriptorSetLayout *sets[] = {&g_mot_dsl, &g_jsr_dsl, &g_hd_dsl, &g_fold_dsl, &g_grid_ubo_dsl, &g_grid_src_dsl,
+        &g_grid_pair_dsl};
+    for (size_t i = 0; i < sizeof(sets) / sizeof(*sets); i++) {
+        if (*sets[i]) g_vk.DestroyDescriptorSetLayout(g_dev, *sets[i], NULL);
+        *sets[i] = VK_NULL_HANDLE;
+    }
     if (g_grid_rp) g_vk.DestroyRenderPass(g_dev, g_grid_rp, NULL);
     g_grid_state = g_fold_state = 0;
     g_temporal_state = g_probe_state = 0;
-    g_spatial_pipe = VK_NULL_HANDLE;
-    g_detail_pipe = VK_NULL_HANDLE; g_detail_attempted = 0;
     g_grid_attempted = 0;
-    g_jsr_pipe = VK_NULL_HANDLE; g_mot_pipe = VK_NULL_HANDLE; g_cam_pipe = VK_NULL_HANDLE;
-    g_grid_first_pipe = VK_NULL_HANDLE; g_grid_hidden_pipe = VK_NULL_HANDLE;
-    g_hd15_tail = VK_NULL_HANDLE;
-    g_hd_cont_pipe = VK_NULL_HANDLE;
-    g_hd15_pipe = VK_NULL_HANDLE; g_hd20_pipe = VK_NULL_HANDLE; g_fold_pipe = VK_NULL_HANDLE;
     g_jsr_pool = VK_NULL_HANDLE; g_grid_ubo_buf = VK_NULL_HANDLE; g_grid_ubo_mem = VK_NULL_HANDLE;
-    g_jsr_pl = VK_NULL_HANDLE; g_mot_pl = VK_NULL_HANDLE; g_cam_pl = VK_NULL_HANDLE;
-    g_grid_first_pl = VK_NULL_HANDLE; g_grid_hidden_pl = VK_NULL_HANDLE; g_hd_pl = VK_NULL_HANDLE; g_fold_pl = VK_NULL_HANDLE;
-    g_mot_dsl = VK_NULL_HANDLE; g_jsr_dsl = VK_NULL_HANDLE; g_hd_dsl = VK_NULL_HANDLE; g_fold_dsl = VK_NULL_HANDLE;
-    g_grid_ubo_dsl = VK_NULL_HANDLE; g_grid_src_dsl = VK_NULL_HANDLE; g_grid_pair_dsl = VK_NULL_HANDLE;
     g_grid_rp = VK_NULL_HANDLE;
     g_grid_ubo_first_ds = VK_NULL_HANDLE; g_grid_ubo_hidden_ds = VK_NULL_HANDLE; g_grid_ubo_head_ds = VK_NULL_HANDLE;
     g_cam_ds = VK_NULL_HANDLE;
@@ -724,15 +949,18 @@ static void jsr_destroy(void) {
     memset(g_grid_pair_ds, 0, sizeof(g_grid_pair_ds));
     memset(g_hd_ds, 0, sizeof(g_hd_ds));
     memset(g_fold_ds, 0, sizeof(g_fold_ds));
-    if (g_jsr_shm_fd >= 0) { close(g_jsr_shm_fd); g_jsr_shm_fd = -1; }
 }
 
-static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_size,
-                                       VkPipelineLayout pl, const char *name,
-                                       const VkSpecializationInfo *spec) {
-    if (!g_vk_create_compute_pipelines) return VK_NULL_HANDLE;
-    VkShaderModule comp = shader(comp_code, comp_size);
-    if (!comp) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
+static void jsr_destroy(void) {
+    jsr_focus_close();
+    if (!g_dev) return;
+    jsr_release_objects();
+    zsr_destroy();
+}
+
+static VkResult jsr_compile_compute(VkDevice device, PFN_vkCreateComputePipelines compile, VkPipelineCache cache,
+                                    VkShaderModule comp, VkPipelineLayout pl, const VkSpecializationInfo *spec,
+                                    VkPipeline *pipeline) {
     VkComputePipelineCreateInfo ci = {
         .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
         .stage = {
@@ -744,18 +972,29 @@ static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_si
         },
         .layout = pl
     };
+    return compile(device, cache, 1, &ci, NULL, pipeline);
+}
+
+static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_size,
+                                       VkPipelineLayout pl, const char *name,
+                                       const VkSpecializationInfo *spec) {
+    if (!g_vk_create_compute_pipelines) return VK_NULL_HANDLE;
+    VkShaderModule comp = shader(comp_code, comp_size);
+    if (!comp) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
     VkPipeline p = VK_NULL_HANDLE;
-    VkResult r = g_vk_create_compute_pipelines(g_dev, VK_NULL_HANDLE, 1, &ci, NULL, &p);
+    VkResult r = jsr_compile_compute(g_dev, g_vk_create_compute_pipelines, jsr_pipelines(), comp, pl, spec, &p);
     g_vk.DestroyShaderModule(g_dev, comp, NULL);
     if (r != VK_SUCCESS) { droiddeck_log("error", "effects: %s: vkCreateComputePipelines %d", name, (int)r); return VK_NULL_HANDLE; }
+    jsr_pipeline_built();
     return p;
 }
 
 enum { JSR_TARGETS = 5 };      /* the most pictures one pass draws */
-static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
-                                       VkRenderPass rp, VkPipelineLayout pl, const char *name, uint32_t targets) {
-    VkShaderModule frag = shader(frag_code, frag_size);
-    if (!frag) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
+/* Keep cache preparation and on-demand compilation on identical graphics state.
+ * The caller supplies both the device dispatch and the cache it owns. */
+static VkResult jsr_compile_targets(VkDevice device, PFN_vkCreateGraphicsPipelines compile, VkPipelineCache cache,
+                                    VkShaderModule vert, VkShaderModule frag, VkRenderPass rp, VkPipelineLayout pl,
+                                    uint32_t targets, VkPipeline *pipeline) {
     VkPipelineShaderStageCreateInfo st[2] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vert, .pName = "main"},
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = frag, .pName = "main"}
@@ -782,11 +1021,27 @@ static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag
                                        .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
                                        .pColorBlendState = &cb, .pDynamicState = &ds, .layout = pl,
                                        .renderPass = rp, .subpass = 0};
+    return compile(device, cache, 1, &pi, NULL, pipeline);
+}
+
+static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
+                                       VkRenderPass rp, VkPipelineLayout pl, const char *name, uint32_t targets) {
+    VkShaderModule frag = shader(frag_code, frag_size);
+    if (!frag) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
     VkPipeline p = VK_NULL_HANDLE;
-    VkResult r = g_vk.CreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &pi, NULL, &p);
+    VkResult r = jsr_compile_targets(g_dev, g_vk.CreateGraphicsPipelines, jsr_pipelines(),
+                                     vert, frag, rp, pl, targets, &p);
     g_vk.DestroyShaderModule(g_dev, frag, NULL);
     if (r != VK_SUCCESS) { droiddeck_log("error", "effects: %s: vkCreateGraphicsPipelines %d", name, (int)r); return VK_NULL_HANDLE; }
+    jsr_pipeline_built();
     return p;
+}
+
+/* DroidDeck's single-target helper always passes VK_NULL_HANDLE. Use the
+ * same graphics state with one target so these SR pipelines join the cache. */
+static VkPipeline jsr_single_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
+                                      VkRenderPass rp, const char *name, VkPipelineLayout pl) {
+    return jsr_targets_pipeline(vert, frag_code, frag_size, rp, pl, name, 1);
 }
 
 static VkPipeline jsr_mrt_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
@@ -837,25 +1092,35 @@ static int jsr_color_passes(const VkFormat *format, int n, VkPipelineStageFlags 
     *out = pass;
     return 1;
 }
-static int jsr_color_pass(VkFormat format, int n, VkRenderPass *out) {
-    const VkFormat f[2] = {format, format};
-    return jsr_color_passes(f, n, 0, out);
+static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) {
+    return jsr_color_passes((VkFormat[]){format, format}, 2, 0, out);
 }
-static int jsr_mrt_pass(VkFormat format, VkRenderPass *out) { return jsr_color_pass(format, 2, out); }
+
+/* n sets of one layout. */
+static int jsr_sets(VkDescriptorSetLayout layout, uint32_t n, VkDescriptorSet *out) {
+    VkDescriptorSetLayout layouts[JSR_HIST_N * 2];
+    for (uint32_t i = 0; i < n; i++) layouts[i] = layout;
+    const VkDescriptorSetAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+        .descriptorPool = g_jsr_pool, .descriptorSetCount = n, .pSetLayouts = layouts};
+    return g_vk.AllocateDescriptorSets(g_dev, &ai, out) == VK_SUCCESS;
+}
 
 #include "jsr_motion.h"
+
+/* The accumulator's cursors (jsr_acc.h). warm means the tiles hold the
+ * last frame's motion. depth counts distinct resolves up to one cycle. */
+struct jsr_acc_cursor { int head, bank, valid, warm, ready, voted, turn, depth, post_ready; uint32_t tick; };
+/* What each source slot was labelled, for the accumulator's own check of it. */
+static struct jsr_acc_label g_acc_label[JSR_HIST_N];
 
 /* The presenter can abandon a recording after SR, for example when all
  * display buffers are busy. Save the cursors and layout flags that one
  * recording can change. Images and probe pixels stay in place. */
-/* The accumulator's cursors (jsr_acc.h). warm: the tiles hold last frame's motion. */
-struct jsr_acc_cursor { int head, bank, valid, warm, ready, voted, turn; uint32_t tick; };
-/* What each source slot was labelled, for the accumulator's own check of it. */
-static struct jsr_acc_label { uint32_t pattern, pid; int yflip, rotation; } g_acc_label[JSR_HIST_N];
-
 static struct jsr_checkpoint {
     struct jsr_history history;
     struct jsr_identity identity;
+    uint64_t commit_display;
+    uint64_t post_sources;
     VkImage scene;
     int head, grid, probe, yflip;
     float jx, jy;
@@ -865,6 +1130,7 @@ static struct jsr_checkpoint {
     int motion_head, motion_valid, motion_bank;
     float cam_lo, cam_hi;
     struct jsr_acc_cursor acc;
+    struct jsr_acc_label label;
 } g_jsr_previous;
 
 static struct jsr_acc_cursor *jsr_acc_cursors(void);
@@ -873,9 +1139,10 @@ static void jsr_track_recording(VkCommandBuffer cmd) {
     if (!cmd || g_jsr_submit.provisional || (!g_jsr_submit.unbound && cmd != g_jsr_submit.command)) return;
     const int next = (g_jsr_head + 1) % g_jsr_slots;
     g_jsr_previous = (struct jsr_checkpoint){
-        .history=g_jsr_history, .identity=g_jsr_identity, .scene=g_jsr_last_scene,
+        .history=g_jsr_history, .identity=g_jsr_identity, .commit_display=g_commit_display, .scene=g_jsr_last_scene,
+        .post_sources=g_jsr_post_sources,
         .head=g_jsr_head, .grid=g_jsr_grid_cached, .probe=g_probe_wr, .yflip=g_verify.yflip,
-        .jx=g_jsr_jx[next], .jy=g_jsr_jy[next],
+        .jx=g_jsr_jx[next], .jy=g_jsr_jy[next], .label=g_acc_label[next],
         .color=g_jsr_hist[0].initialized, .residual=g_res_img.initialized, .packed=g_q8_img.initialized,
         .motion=g_mot_img.initialized, .camera=g_cam_img.initialized,
         .rolling=g_motion_history.pair[0].initialized,
@@ -892,12 +1159,19 @@ static void jsr_track_recording(VkCommandBuffer cmd) {
 static void jsr_discard_recording(void) {
     g_jsr_history = g_jsr_previous.history;
     g_jsr_identity = g_jsr_previous.identity;
+    g_commit_display = g_jsr_previous.commit_display;
+    g_jsr_post_sources = g_jsr_previous.post_sources;
+    g_commit_command = VK_NULL_HANDLE;
     g_jsr_last_scene = g_jsr_previous.scene;
     g_jsr_head = g_jsr_previous.head;
     g_jsr_grid_cached = g_jsr_previous.grid;
     const int next = (g_jsr_head + 1) % g_jsr_slots;
     g_jsr_jx[next] = g_jsr_previous.jx;
     g_jsr_jy[next] = g_jsr_previous.yflip == g_verify.yflip ? g_jsr_previous.jy : -g_jsr_previous.jy;
+    /* That slot still contains the submitted picture. A new Y convention,
+     * if detected while recording, applies to every slot including this one. */
+    g_acc_label[next] = g_jsr_previous.label;
+    if (g_jsr_previous.yflip != g_verify.yflip) g_acc_label[next].yflip = g_verify.yflip;
     /* A crop consumed from a prior submission remains valid. Never read
      * back the crop recorded for the discarded command. */
     if (g_probe_wr != g_jsr_previous.probe) {
@@ -958,6 +1232,9 @@ static int jsr_compute_available(void) {
 }
 
 #include "jsr_acc.h"
+#ifdef JSR_PREPARE_ALTERNATE
+#include "jsr_post_prepare.h"
+#endif
 
 /* The accumulator has no use for the detail filter. Asked for all the same, it changes nothing. */
 static int jsr_detail(void) { return g_jsr_cfg.temporal_detail && !(g_jsr_cfg.tsr && g_acc_prog.state >= 0); }
@@ -1014,31 +1291,19 @@ static int jsr_objects_ensure(void) {
     if (g_vk.CreateDescriptorPool(g_dev, &dpi, NULL, &g_jsr_pool) != VK_SUCCESS) goto fail;
 
     /* Allocate image descriptor sets (updated in jsr_hist_ensure once images exist) */
-    VkDescriptorSetLayout l8j[JSR_HIST_N];
-    for (int i = 0; i < JSR_HIST_N; i++) l8j[i] = g_jsr_dsl;
-    VkDescriptorSetAllocateInfo ai8j = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                        .descriptorPool = g_jsr_pool, .descriptorSetCount = JSR_HIST_N, .pSetLayouts = l8j};
-    if (g_vk.AllocateDescriptorSets(g_dev, &ai8j, g_jsr_ds) != VK_SUCCESS) goto fail;
-
-    VkDescriptorSetLayout lm8[JSR_HIST_N];
-    for (int i = 0; i < JSR_HIST_N; i++) lm8[i] = g_mot_dsl;
-    VkDescriptorSetAllocateInfo aim8 = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                        .descriptorPool = g_jsr_pool, .descriptorSetCount = JSR_HIST_N, .pSetLayouts = lm8};
-    if (g_vk.AllocateDescriptorSets(g_dev, &aim8, g_mot_ds) != VK_SUCCESS) goto fail;
-
-    VkDescriptorSetAllocateInfo aic = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                       .descriptorPool = g_jsr_pool, .descriptorSetCount = 1, .pSetLayouts = &g_grid_src_dsl};
-    if (g_vk.AllocateDescriptorSets(g_dev, &aic, &g_cam_ds) != VK_SUCCESS) goto fail;
+    if (!jsr_sets(g_jsr_dsl, JSR_HIST_N, g_jsr_ds) || !jsr_sets(g_mot_dsl, JSR_HIST_N, g_mot_ds) ||
+        !jsr_sets(g_grid_src_dsl, 1, &g_cam_ds)) goto fail;
 
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (!vert) goto fail;
-    g_spatial_pipe = post_pipeline_for_renderpass(vert, jitter_spatial_code,
+    g_spatial_pipe = jsr_single_pipeline(vert, jitter_spatial_code,
             sizeof(jitter_spatial_code), g_rp, "thor_jitter_spatial", g_jsr_pl);
     g_vk.DestroyShaderModule(g_dev, vert, NULL);
     if (!g_spatial_pipe) goto fail;
     return 0;
 fail:
-    jsr_destroy();
+    /* The independent display filter may still own live targets. */
+    jsr_release_objects();
     return -1;
 }
 
@@ -1048,10 +1313,10 @@ static int jsr_temporal_ensure(void) {
     if (g_temporal_state) return g_temporal_state > 0;
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (vert) {
-        g_jsr_pipe = post_pipeline_for_renderpass(vert, jitter_sr_code,
+        g_jsr_pipe = jsr_single_pipeline(vert, jitter_sr_code,
                 sizeof(jitter_sr_code), g_rp, "thor_jitter_sr_grid", g_jsr_pl);
-        g_mot_pipe = post_pipeline_for_renderpass(vert, jitter_motion_code, sizeof(jitter_motion_code), g_rp, "thor_jitter_motion", g_mot_pl);
-        g_cam_pipe = post_pipeline_for_renderpass(vert, jitter_cam_code, sizeof(jitter_cam_code), g_rp, "thor_jitter_cam", g_cam_pl);
+        g_mot_pipe = jsr_single_pipeline(vert, jitter_motion_code, sizeof(jitter_motion_code), g_rp, "thor_jitter_motion", g_mot_pl);
+        g_cam_pipe = jsr_single_pipeline(vert, jitter_cam_code, sizeof(jitter_cam_code), g_rp, "thor_jitter_cam", g_cam_pl);
         g_vk.DestroyShaderModule(g_dev, vert, NULL);
     }
     g_temporal_state = g_jsr_pipe && g_mot_pipe && g_cam_pipe ? 1 : -1;
@@ -1076,7 +1341,7 @@ static int jsr_scene_ready(void) {
     if (g_vk.CreatePipelineLayout(g_dev, &ci, NULL, &layout) != VK_SUCCESS) return 0;
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (vert) {
-        g_scene_pipe = post_pipeline_for_renderpass(vert, jitter_scene_code,
+        g_scene_pipe = jsr_single_pipeline(vert, jitter_scene_code,
             sizeof(jitter_scene_code), g_rp, "zero_grid_scene", layout);
         g_vk.DestroyShaderModule(g_dev, vert, NULL);
     }
@@ -1098,7 +1363,7 @@ static VkPipeline jsr_resolve_pipeline(int locked) {
         g_detail_attempted = 1;
         VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
         if (vert) {
-            g_detail_pipe = post_pipeline_for_renderpass(vert, jitter_detail_code,
+            g_detail_pipe = jsr_single_pipeline(vert, jitter_detail_code,
                 sizeof(jitter_detail_code), g_rp, "zero_temporal_detail", g_jsr_pl);
             g_vk.DestroyShaderModule(g_dev, vert, NULL);
         }
@@ -1142,11 +1407,7 @@ static int jsr_fold_ensure(void) {
                                            .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr_fold};
     if (g_vk.CreatePipelineLayout(g_dev, &pli_fold, NULL, &g_fold_pl) != VK_SUCCESS) goto fail;
 
-    VkDescriptorSetLayout lf16[JSR_HIST_N * 2];
-    for (int i = 0; i < JSR_HIST_N * 2; i++) lf16[i] = g_fold_dsl;
-    VkDescriptorSetAllocateInfo aif16 = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                         .descriptorPool = g_jsr_pool, .descriptorSetCount = JSR_HIST_N * 2, .pSetLayouts = lf16};
-    if (g_vk.AllocateDescriptorSets(g_dev, &aif16, &g_fold_ds[0][0]) != VK_SUCCESS) goto fail;
+    if (!jsr_sets(g_fold_dsl, JSR_HIST_N * 2, &g_fold_ds[0][0])) goto fail;
 
     g_fold_pipe = jsr_compute_pipeline(luma_fold_code, sizeof(luma_fold_code), g_fold_pl, "thor_npu_luma_fold", NULL);
     if (!g_fold_pipe) goto fail;
@@ -1221,11 +1482,8 @@ static int jsr_grid_build(void) {
     g_grid_continuous = (char *)up + GRID_UBO_TOTAL_BYTES;
 
     /* Allocate 3 dynamic UBO descriptor sets */
-    VkDescriptorSetLayout ul[3] = {g_grid_ubo_dsl, g_grid_ubo_dsl, g_grid_ubo_dsl};
     VkDescriptorSet uds[3];
-    VkDescriptorSetAllocateInfo uai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                       .descriptorPool = g_jsr_pool, .descriptorSetCount = 3, .pSetLayouts = ul};
-    if (g_vk.AllocateDescriptorSets(g_dev, &uai, uds) != VK_SUCCESS) goto fail;
+    if (!jsr_sets(g_grid_ubo_dsl, 3, uds)) goto fail;
     g_grid_ubo_first_ds = uds[0]; g_grid_ubo_hidden_ds = uds[1]; g_grid_ubo_head_ds = uds[2];
     const VkDeviceSize uranges[3] = {GRID_UBO_FIRST_BYTES, GRID_UBO_HIDDEN_BYTES, GRID_UBO_HEAD_BYTES};
     for (int i = 0; i < 3; i++) {
@@ -1235,21 +1493,8 @@ static int jsr_grid_build(void) {
         g_vk.UpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
     }
 
-    VkDescriptorSetLayout ls8[JSR_HIST_N];
-    for (int i = 0; i < JSR_HIST_N; i++) ls8[i] = g_grid_src_dsl;
-    VkDescriptorSetAllocateInfo ais8 = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                        .descriptorPool = g_jsr_pool, .descriptorSetCount = JSR_HIST_N, .pSetLayouts = ls8};
-    if (g_vk.AllocateDescriptorSets(g_dev, &ais8, g_grid_src_ds) != VK_SUCCESS) goto fail;
-
-    VkDescriptorSetLayout l2[2] = {g_grid_pair_dsl, g_grid_pair_dsl};
-    VkDescriptorSetAllocateInfo ai2 = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                       .descriptorPool = g_jsr_pool, .descriptorSetCount = 2, .pSetLayouts = l2};
-    if (g_vk.AllocateDescriptorSets(g_dev, &ai2, g_grid_pair_ds) != VK_SUCCESS) goto fail;
-
-    VkDescriptorSetLayout lhd[2] = {g_hd_dsl, g_hd_dsl};
-    VkDescriptorSetAllocateInfo aihd = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
-                                        .descriptorPool = g_jsr_pool, .descriptorSetCount = 2, .pSetLayouts = lhd};
-    if (g_vk.AllocateDescriptorSets(g_dev, &aihd, g_hd_ds) != VK_SUCCESS) goto fail;
+    if (!jsr_sets(g_grid_src_dsl, JSR_HIST_N, g_grid_src_ds) || !jsr_sets(g_grid_pair_dsl, 2, g_grid_pair_ds) ||
+        !jsr_sets(g_hd_dsl, 2, g_hd_ds)) goto fail;
 
     VkShaderModule vert = shader(upscale_vert_code, sizeof(upscale_vert_code));
     if (!vert) goto fail;
@@ -1367,13 +1612,16 @@ static int jsr_hist_ensure(int w, int h, int ow, int oh, int gpu_grid, int htp) 
     if (w < 64 || h < 64 || ow < 64 || oh < 64) return -1;
     /* Four full input-size RGBA16F features are needed only by GPU Grid.
      * Include that requirement in the cache key, even for same-size switches. */
-    const int features = htp && jsr_npu_want_side(w,h,ow,oh) == ZSR_FEATURES;
-    const int rw = (gpu_grid || htp) ? ow : 1;
-    const int rh = (gpu_grid || htp) ? oh : 1;
+    const int side = htp ? jsr_npu_want_side(w,h,ow,oh) : 0;
+    const int features = side == ZSR_FEATURES;
+    const int packed_width = features ? 2*w : side == ZSR_KNOTS ? w : 0;
+    const int residual = gpu_grid || (htp && side != ZSR_KNOTS);
+    const int rw = residual ? ow : 1, rh = residual ? oh : 1;
     const int slots = jsr_history_slots(g_jsr_cfg.temporal, htp);
     if (g_jsr_hist_w == w && g_jsr_hist_h == h && g_jsr_out_w == ow && g_jsr_out_h == oh &&
         g_jsr_hist[0].img && g_res_img.img && g_res_img.w == rw && g_res_img.h == rh &&
-        !!g_grid_fb[0] == gpu_grid && !!g_q8_img.img == features && g_jsr_slots == slots) return 0;
+        !!g_grid_fb[0] == gpu_grid && g_jsr_slots == slots &&
+        (g_q8_img.img ? g_q8_img.w : 0) == packed_width) return 0;
     if (g_jsr_hist[0].img || g_res_img.img) {
         if (vkp_completion_unknown() || !vkp_framegen_wait_idle()) return -1;
         jsr_hist_destroy();
@@ -1392,7 +1640,7 @@ static int jsr_hist_ensure(int w, int h, int ow, int oh, int gpu_grid, int htp) 
         ((gpu_grid || features) ? VK_IMAGE_USAGE_STORAGE_BIT : htp ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0);
     if (jsr_img_create(&g_res_img, rw, rh, VK_FORMAT_R8_UNORM, ru) != 0) goto fail;
 
-    if (features && jsr_img_create(&g_q8_img, 2*w, h, VK_FORMAT_R8G8B8A8_UNORM,
+    if (packed_width && jsr_img_create(&g_q8_img, packed_width, h, VK_FORMAT_R8G8B8A8_UNORM,
             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) != 0) goto fail;
     const VkImageUsageFlags fu = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     int mw = g_jsr_cfg.temporal ? (w + 1) / 2 : 1, mh = g_jsr_cfg.temporal ? (h + 1) / 2 : 1;
@@ -1421,72 +1669,30 @@ static int jsr_hist_ensure(int w, int h, int ow, int oh, int gpu_grid, int htp) 
         if (g_vk.CreateFramebuffer(g_dev, &fi, NULL, &g_grid_fb[b]) != VK_SUCCESS) goto fail;
     }
 
-    /* Pre-bake grid_src_ds[head] */
-    for (int i = 0; gpu_grid && i < slots; i++) {
-        VkDescriptorImageInfo ii = {.sampler = g_sampler, .imageView = g_jsr_hist[i].view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkWriteDescriptorSet wr = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_grid_src_ds[i], .dstBinding = 0,
-                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii};
-        g_vk.UpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
-    }
-    /* Pre-bake g_cam_ds (binding 0 = g_mot_img) */
-    {
-        VkDescriptorImageInfo ii = {.sampler = g_sampler, .imageView = g_mot_img.view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkWriteDescriptorSet wr = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_cam_ds, .dstBinding = 0,
-                                   .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii};
-        g_vk.UpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
-    }
-    /* Pre-bake g_mot_ds[head] (bindings 0..7 = h0..h7) */
-    for (int head = 0; head < slots; head++) {
-        VkDescriptorImageInfo ii[8];
-        VkWriteDescriptorSet wr[8];
-        for (int k = 0; k < 8; k++) {
-            int slot = jsr_history_slot(slots, head, k);
-            ii[k] = (VkDescriptorImageInfo){.sampler = g_sampler, .imageView = g_jsr_hist[slot].view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            wr[k] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_mot_ds[head], .dstBinding = (uint32_t)k,
-                                           .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[k]};
-        }
-        g_vk.UpdateDescriptorSets(g_dev, 8, wr, 0, NULL);
-    }
-    /* Pre-bake grid_pair_ds[bank] and compute head g_hd_ds[bank] */
+    /* Pre-bake the image descriptors */
+    for (int i = 0; gpu_grid && i < slots; i++) zsr_bind(g_grid_src_ds[i], 0, g_sampler, g_jsr_hist[i].view);
+    zsr_bind(g_cam_ds, 0, g_sampler, g_mot_img.view);
     for (int b = 0; b < (features ? 1 : gpu_grid ? 2 : 0); b++) {
-        VkDescriptorImageInfo ii[3] = {
-            {.sampler = g_sampler, .imageView = features ? g_q8_img.view : g_grid_feat[b][0].view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-            {.sampler = g_sampler, .imageView = features ? g_q8_img.view : g_grid_feat[b][1].view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-            {.sampler = VK_NULL_HANDLE, .imageView = g_res_img.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL}
-        };
-        VkWriteDescriptorSet wrp[2];
-        for (int k = 0; k < 2; k++) {
-            wrp[k] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_grid_pair_ds[b], .dstBinding = (uint32_t)k,
-                                            .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[k]};
+        for (uint32_t k = 0; k < 2; k++) {
+            const VkImageView feature = features ? g_q8_img.view : g_grid_feat[b][k].view;
+            zsr_bind(g_grid_pair_ds[b], k, g_sampler, feature);
+            zsr_bind(g_hd_ds[b], k, g_sampler, feature);
         }
-        g_vk.UpdateDescriptorSets(g_dev, 2, wrp, 0, NULL);
-
-        VkWriteDescriptorSet wrh[3] = {
-            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_hd_ds[b], .dstBinding = 0,
-             .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[0]},
-            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_hd_ds[b], .dstBinding = 1,
-             .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[1]},
-            {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_hd_ds[b], .dstBinding = 2,
-             .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .pImageInfo = &ii[2]}
-        };
-        g_vk.UpdateDescriptorSets(g_dev, 3, wrh, 0, NULL);
+        const VkDescriptorImageInfo ii = {.imageView = g_res_img.view, .imageLayout = VK_IMAGE_LAYOUT_GENERAL};
+        const VkWriteDescriptorSet wr = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_hd_ds[b], .dstBinding = 2,
+                                         .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, .pImageInfo = &ii};
+        g_vk.UpdateDescriptorSets(g_dev, 1, &wr, 0, NULL);
     }
-    /* Pre-bake g_jsr_ds[head] (0..3 = h0..h3, 4 = u_res R8_UNORM, 5 = u_motion, 6 = u_cam) */
+    /* g_mot_ds[head]: 0..7 = h0..h7. g_jsr_ds[head]: 0..3 = h0..h3, 4 = residual, 5 = motion, 6 = camera */
     for (int head = 0; head < slots; head++) {
-        VkDescriptorImageInfo ii[7];
-        VkWriteDescriptorSet wr[7];
-        for (int k = 0; k < 4; k++) {
-            int slot = jsr_history_slot(slots, head, k);
-            ii[k] = (VkDescriptorImageInfo){.sampler = g_sampler, .imageView = g_jsr_hist[slot].view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        for (int k = 0; k < 8; k++) {
+            const VkImageView tap = g_jsr_hist[jsr_history_slot(slots, head, k)].view;
+            zsr_bind(g_mot_ds[head], (uint32_t)k, g_sampler, tap);
+            if (k < 4) zsr_bind(g_jsr_ds[head], (uint32_t)k, g_sampler, tap);
         }
-        ii[4] = (VkDescriptorImageInfo){.sampler = g_sampler, .imageView = g_res_img.view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        ii[5] = (VkDescriptorImageInfo){.sampler = g_sampler, .imageView = g_mot_img.view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        ii[6] = (VkDescriptorImageInfo){.sampler = g_sampler, .imageView = g_cam_img.view, .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        for (int k = 0; k < 7; k++) {
-            wr[k] = (VkWriteDescriptorSet){.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g_jsr_ds[head], .dstBinding = (uint32_t)k,
-                                           .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[k]};
-        }
-        g_vk.UpdateDescriptorSets(g_dev, 7, wr, 0, NULL);
+        zsr_bind(g_jsr_ds[head], 4, g_sampler, g_res_img.view);
+        zsr_bind(g_jsr_ds[head], 5, g_sampler, g_mot_img.view);
+        zsr_bind(g_jsr_ds[head], 6, g_sampler, g_cam_img.view);
     }
     g_jsr_hist_w = w; g_jsr_hist_h = h;
     g_jsr_out_w = ow; g_jsr_out_h = oh;
@@ -1682,7 +1888,7 @@ static void jsr_record_dump(VkCommandBuffer cmd, VkImage scene, int scene_is_src
 }
 
 static int jsr_select_grid_model(int iw, int ih, int ow, int oh) {
-    if (g_jsr_cfg.grid_mode == JSR_GRID_OFF || g_jsr_cfg.grid_mode == JSR_GRID_NPU) return -1;
+    if (g_jsr_cfg.grid_mode == JSR_GRID_OFF || g_jsr_cfg.grid_mode == JSR_GRID_NPU || g_jsr_cfg.grid_mode == JSR_GRID_ANY) return -1;
     if (iw < 1 || ih < 1 || ow < iw || oh < ih || (ow == iw && oh == ih)) return -1;
     if (ow * 2 == iw * 3 && oh * 2 == ih * 3 && (iw & 1) == 0 && (ih & 1) == 0) {
         return (g_jsr_cfg.grid_mode == JSR_GRID_FULL) ? GRID_MODEL_15_FULL : GRID_MODEL_15_LITE;
@@ -1701,6 +1907,11 @@ static struct grid_model_desc jsr_grid_model(int id) {
     m.side = JSR_CONT_SIDE;
     m.off_head = GRID_UBO_TOTAL_BYTES + (id - JSR_CONT_LITE) * GRID_UBO_HEAD_BYTES;
     return m;
+}
+
+/* grid=any runs wherever the picture grows, by any ratio. */
+static int jsr_any_wanted(int iw, int ih, int ow, int oh) {
+    return g_jsr_cfg.grid_mode == JSR_GRID_ANY && iw > 0 && ih > 0 && ow >= iw && oh >= ih && (ow > iw || oh > ih);
 }
 
 static uint64_t g_motion_submitted;
@@ -1752,25 +1963,55 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
                    int cw, int ch, VkImageLayout input_layout, struct fx_target *dst,
                    struct fx_source_state *source_state,
                    int *locked_out, int *gside_out, uint64_t *fidx_out, uint32_t *pid_out, float *jx_out, float *jy_out) {
+#ifdef JSR_PREPARE_ALTERNATE
+    jsr_prepare_poll();
+#endif
     g_async_draw = VK_NULL_HANDLE;
     g_jsr_out_fidx = UINT64_MAX;
     g_jsr_out_yflip = 0;
     jsr_source_collect();
     VkCommandBuffer cmd = *recording;
-    if (jsr_objects_ensure() != 0) return -1;
+    /* Spatial draws and transitions without usable history can read
+     * DD's descriptor. A fresh write to the same image is still a new
+     * source. Keep the copy for format conversion and delayed draws. */
+    const int want_any = jsr_any_wanted(scene_w, scene_h, cw, ch);
+    const int can_sample = !g_jsr_dump_rem &&
+        !g_scene_is_pq && g_scene_fmt == FX_FORMAT && g_fx_fmt == FX_FORMAT &&
+        g_scene.ds && g_scene.img == scene && g_scene.w == scene_w && g_scene.h == scene_h;
+    const int current = can_sample && !g_jsr_cfg.temporal;
+    const int can_resize = can_sample && (!g_jsr_cfg.temporal || g_jsr_cfg.tsr) &&
+        !g_npu_direct_fg && fge_neuron_conf_mode() == FGE_FG_OFF;
+    const int knots_route = g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_jsr_cfg.npu_knots &&
+        jsr_npu_want_side(scene_w, scene_h, cw, ch) == ZSR_KNOTS;
+    const int moving = jsr_knot_resizing(can_resize && (knots_route || (want_any && g_jsr_cfg.temporal)),
+                                         g_jsr_cfg.temporal, scene_w, scene_h, cw, ch);
+    const int resize_base = moving && knots_route && zsr_npu_output(!g_jsr_cfg.temporal) == 0;
+    const int direct = resize_base || ((current || moving) && want_any && zsr_ensure(scene_w, scene_h) == 0);
+    if (!direct && jsr_objects_ensure() != 0) return -1;
     int model_id = jsr_select_grid_model(scene_w, scene_h, cw, ch);
     struct grid_model_desc model = {0};
     if (model_id >= 0) {
         model = jsr_grid_model(model_id);
         if (!jsr_grid_ensure(model.side)) model_id = -1;
     }
-    const int htp = g_jsr_cfg.grid_mode == JSR_GRID_NPU &&
+    const int htp = !resize_base && g_jsr_cfg.grid_mode == JSR_GRID_NPU &&
         jsr_npu_want_side(scene_w, scene_h, cw, ch) && jsr_fold_ensure() &&
         (jsr_npu_want_side(scene_w, scene_h, cw, ch) != ZSR_FEATURES || jsr_q8_ensure());
-    if (jsr_hist_ensure(scene_w, scene_h, cw, ch, model_id >= 0, htp) != 0) return -1;
+    const int resident = direct || (current && model_id >= 0 && jsr_scene_ready());
+    if (direct) {
+        /* Retire any previous route once. DD owns the scene and the
+         * per-context cell target. Resizing needs no history images
+         * or extra wait for all contexts to drain. */
+        if (g_jsr_slots) {
+            if (vkp_completion_unknown() || !vkp_framegen_wait_idle()) return -1;
+            jsr_hist_destroy();
+            g_probe_after_resize = moving && g_jsr_cfg.temporal;
+        }
+    } else if (jsr_hist_ensure(scene_w, scene_h, cw, ch, model_id >= 0, htp) != 0) return -1;
 
-    struct jitter_shm_state shm;
-    int have_shm = g_jsr_cfg.temporal && jsr_read_shm(&shm);
+    struct jitter_shm_state shm = {0};
+    /* There are no history slots to bind incoming labels on a direct draw. */
+    int have_shm = !direct && g_jsr_cfg.temporal && jsr_read_shm(&shm);
     int step = JSR_INACTIVE;
     if (g_jsr_reset_pending) {
         g_jsr_history.count = 0;
@@ -1783,7 +2024,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
      * still uses paired receipts, even before it can accept a fold. */
     const int neuron = g_jsr_cfg.grid_mode == JSR_GRID_NPU && fge_neuron_conf_mode() == FGE_FG_NEURON;
     const int real_only = neuron && cmd && cmd == g_npu_direct && !fge_neuron_accepts_size(cw, ch);
-    jsr_track_recording(cmd);
+    if (!direct) jsr_track_recording(cmd);  /* Only history needs rollback. */
     uint64_t fidx = 0;
     uint32_t pid = 0, game_pid = 0, applied_draws = 0;
     float jx = 0.0f, jy = 0.0f;
@@ -1791,20 +2032,28 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
 #ifdef ZERO_LIVE_METRICS
     uint32_t unmatched_game = 0;
 #endif
-    const int tagged = have_shm && (shm.pad1 & JITTER_IMAGES_PRESENT) &&
+    /* There is no latest-frame fallback on a guarded, unlabeled or
+     * unbound draw. A present through an older layer stays spatial. */
+    const int guarded = !direct && g_jsr_cfg.temporal && g_jsr_cfg.commit_phase;
+    const int images = have_shm && (shm.pad1 & JITTER_IMAGES_PRESENT);
+    const int tagged = guarded || (images &&
         (shm.flags & JITTER_SHM_FLAG_FEEDBACK) && (shm.flags & JITTER_SHM_FLAG_ACTIVE) &&
         !g_jsr_cfg.phase_lag && g_jsr_cfg.grid_mode == JSR_GRID_LITE &&
-        !jsr_detail() && scene_w == 1280 && scene_h == 720 && cw == 1920 && ch == 1080;
-    if (!tagged) g_jsr_identity.serial = 0;
+        !jsr_detail() && scene_w == 1280 && scene_h == 720 && cw == 1920 && ch == 1080);
+    int permit_receipt = !guarded;
+    if ((!tagged || !have_shm) && !jsr_keep_anchor(&g_jsr_identity, &g_jsr_source, &shm))
+        g_jsr_identity.serial = 0;
     if (have_shm && (shm.flags & JITTER_SHM_FLAG_ACTIVE) &&
+        (!guarded || (images && !g_jsr_cfg.phase_lag && shm.swap_w == (uint32_t)scene_w &&
+                      shm.swap_h == (uint32_t)scene_h)) &&
         shm.target_w > 0 && shm.target_h > 0 &&
         abs((int)shm.target_w - scene_w) <= 4 && abs((int)shm.target_h - scene_h) <= 4) {
         uint64_t head_f = shm.head_frame_idx;
         uint64_t use_f = (head_f >= (uint64_t)g_jsr_cfg.phase_lag) ? (head_f - (uint64_t)g_jsr_cfg.phase_lag) : head_f;
         uint64_t now = jsr_now_ns();
-        enum jsr_match match = tagged
-            ? jsr_identify(&g_jsr_identity, &g_jsr_source, &shm, now, &use_f)
-            : JSR_LATEST;
+        enum jsr_match match = JSR_LATEST;
+        if (guarded) match = jsr_guarded_commit(&shm, now, &use_f);
+        else if (tagged) match = jsr_identify(&g_jsr_identity, &g_jsr_source, &shm, now, &use_f);
         const struct jitter_shm_slot *sl = &shm.slots[use_f % JITTER_SHM_RING];
 #ifdef ZERO_LIVE_METRICS
         /* A refused tag has no verified game or phase. Report the waiting
@@ -1813,6 +2062,8 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
 #endif
         if (match != JSR_NO_MATCH)
             step = jsr_source_sequence(&g_jsr_history, &shm, use_f, now, tagged ? &g_jsr_identity : NULL);
+        if (guarded) permit_receipt = match == JSR_LATEST && use_f == head_f &&
+            (step == JSR_RESTART || step == JSR_ADVANCE);
         if (step == JSR_REPEAT && scene != g_jsr_last_scene) step = JSR_INACTIVE;
         if (step != JSR_INACTIVE) {
             fidx = sl->frame_idx;
@@ -1824,7 +2075,13 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         }
     }
 
-    if (g_jsr_cfg.grid_mode != JSR_GRID_NPU || real_only)
+    if (guarded && fge_neuron_conf_mode() == FGE_FG_NEURON &&
+        (g_jsr_cfg.grid_mode != JSR_GRID_NPU || real_only)) {
+        if (step == JSR_ADVANCE) ++g_commit_display;
+        else if (step != JSR_REPEAT) g_commit_display += 2;
+        if (cmd && cmd == g_npu_direct && g_npu_direct_fg) g_commit_command = cmd;
+    }
+    if (permit_receipt && (g_jsr_cfg.grid_mode != JSR_GRID_NPU || real_only))
         jsr_submit_record(cmd, have_shm ? &shm : NULL, step, fidx);
     int shm_active = step != JSR_INACTIVE;
     if (step == JSR_RESTART || !shm_active) {
@@ -1833,11 +2090,11 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         g_verify.starts = 0;
         g_verify.recheck = 0;
         g_probe_armed[0] = g_probe_armed[1] = 0;
-        if (step == JSR_RESTART || was_active) jsr_npu_discontinuity();
+        if (step == JSR_RESTART || was_active || (guarded && neuron)) jsr_npu_discontinuity();
         if (!shm_active) g_jsr_history.count = 0;
     }
     /* A new game process or way of jittering starts unverified. */
-    if (shm_active && game_pid && jsr_verify_bind(&g_verify, game_pid, shm.mode, shm.pattern, shm.flags))
+    if (shm_active && game_pid && jsr_verify_bind(&g_verify, game_pid, shm.mode, shm.pattern, jitter_phase_flags(&shm)))
         g_probe_armed[0] = g_probe_armed[1] = 0;
     if (g_jsr_submit.provisional) {
         /* Bind can reset the detector. Only undo this input's admission. */
@@ -1854,13 +2111,6 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         jsr_phase_label(&g_verify, &pid, &jx, &jy);
     }
 
-    /* Spatial Grid can read the scene through its existing descriptor.
-     * A descriptor identifies an image, not its contents. Rerun Grid on
-     * every non-jittered draw, even if DD reuses that image. */
-    const int resident = model_id >= 0 && !g_jsr_cfg.temporal && !g_jsr_dump_rem &&
-        !g_scene_is_pq && g_scene_fmt == FX_FORMAT && g_fx_fmt == FX_FORMAT &&
-        g_scene.ds && g_scene.img == scene && g_scene.w == scene_w && g_scene.h == scene_h &&
-        jsr_scene_ready();
     const struct fx_source_state input = resident
         ? (struct fx_source_state){VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT}
@@ -1894,21 +2144,30 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
                 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
         hi->initialized = 1;
         g_jsr_jx[g_jsr_head] = jx;
-        g_acc_label[g_jsr_head] = (struct jsr_acc_label){shm.pattern, pid, g_verify.yflip, g_verify.rotation};
+        g_acc_label[g_jsr_head] = (struct jsr_acc_label){shm_active ? shm.pattern : 0, pid, g_verify.yflip, g_verify.rotation};
         g_jsr_jy[g_jsr_head] = jy;
     }
 
 
-    for (int i = 0; i < g_jsr_slots; i++) {
-        if (!g_jsr_hist[i].initialized) {
-            barrier(cmd, g_jsr_hist[i].img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-            g_jsr_hist[i].initialized = 1;
-        }
-    }
+    for (int i = 0; i < g_jsr_slots; i++) jsr_img_ready(cmd, &g_jsr_hist[i]);
 
-    const int admitted = shm_active && jsr_temporal_ensure() && g_jsr_history.count == JITTER_SHM_RING;
+    /* The GPU accumulator has its own programs. The phase probe still
+     * runs on the real labels while the four-phase fallback is cold. */
+#if defined(JSR_POST_LAZY_FALLBACK) && JSR_POST_LAZY_FALLBACK == 1
+    const int defer_temporal = shm_active && !direct && !resident && !htp && !knots_route &&
+        g_jsr_cfg.enable && g_jsr_cfg.temporal && g_jsr_cfg.tsr && !g_temporal_state &&
+        g_acc_prog.state >= 0 && jsr_acc_post_eligible(want_any, shm.pattern);
+#else
+    const int defer_temporal = 0;
+#endif
+    const int labelled_input = shm_active && (defer_temporal || jsr_temporal_ensure());
+    const int admitted = labelled_input && g_jsr_history.count == JITTER_SHM_RING;
+    /* The probe reads only the newest labelled image. Start its five-frame
+     * window as soon as the continuous route has a history buffer again.
+     * Carry neither pixels nor a verdict across the change of extent. */
+    if (admitted || !g_jsr_cfg.tsr || !g_jsr_cfg.temporal || !(want_any || knots_route) ||
+        (was_active && (step == JSR_RESTART || !shm_active)))
+        g_probe_after_resize = 0;
 
     /* Closed-loop probe on known 4-Bpp formats: each eligible frame copies the
      * 240x135 centre of the newest history image (129,600 bytes) to a host
@@ -1920,7 +2179,8 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         : g_fx_fmt == VK_FORMAT_B8G8R8A8_UNORM ? JSR_PROBE_BGRA8
         : g_fx_fmt == VK_FORMAT_R8G8B8A8_UNORM ? JSR_PROBE_RGBA8 : -1;
     const int probe_fits = probe_layout >= 0 && scene_w >= JSR_PROBE_W + 16 && scene_h >= JSR_PROBE_H + 16;
-    if ((g_jsr_cfg.auto_skip_taa || g_jsr_cfg.verify) && admitted && is_new && g_jsr_dump_rem == 0 && probe_fits) {
+    if ((g_jsr_cfg.auto_skip_taa || g_jsr_cfg.verify) && labelled_input &&
+        (admitted || g_probe_after_resize) && is_new && g_jsr_dump_rem == 0 && probe_fits) {
         /* Frames with >= 50 jittered draws vote as before. Below that the guard
          * looks for a PASS or for a picture that does not move. */
         const int cls = jsr_verify_class(&g_verify, applied_draws, g_jsr_cfg.verify);
@@ -1937,7 +2197,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
                 if (event == JSR_EVENT_FLIP) jy = -jy;
                 if (event == JSR_EVENT_PHASE) readable = 0;
             }
-            if (readable && jsr_verify_open(&g_verify, cls) && g_probe_buf[g_probe_wr]) {
+            if (readable && jsr_verify_open(&g_verify, cls)) {
                 struct jsr_img *hi = &g_jsr_hist[g_jsr_head];
                 barrier(cmd, hi->img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT,
@@ -1971,9 +2231,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     /* The accumulator takes any labelled frame, so a dropped one does not cost
      * eight unresolved ones. The four-phase resolve reads its taps from an
      * unbroken cycle. */
-    const int want_acc = g_jsr_cfg.temporal && g_jsr_cfg.tsr && g_acc_prog.state >= 0 && scene_w >= 64 && scene_h >= 64;
+    const int want_acc = g_jsr_cfg.temporal && g_jsr_cfg.tsr && g_acc_prog.state >= 0;
     g_verify.need = want_acc ? 1u : 0u;
-    const int labelled = want_acc ? shm_active && jsr_temporal_ensure() : admitted;
+    const int labelled = want_acc ? shm_active && (defer_temporal || jsr_temporal_ensure()) : admitted;
     int locked = jsr_verify_lock(&g_verify, labelled && !g_jsr_reset_pending, g_jsr_cfg.verify, &hold);
     if (hold == JSR_HOLD_UNVERIFIED && (!probe_fits || g_probe_state < 0))
         hold = JSR_HOLD_NOPROBE;
@@ -1998,9 +2258,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
 
     g_motion_submitted = 0;
     struct jsr_sample draw = {.frame=fidx, .phase=pid, .head=g_jsr_head, .locked=locked};
-    if (g_jsr_cfg.grid_mode == JSR_GRID_NPU) {
+    if (!resize_base && g_jsr_cfg.grid_mode == JSR_GRID_NPU) {
         g_jsr_receipt = (struct jitter_queue_ack){0};
-        if (is_new && !real_only && fge_neuron_conf_mode() == FGE_FG_NEURON &&
+        if (permit_receipt && is_new && !real_only && fge_neuron_conf_mode() == FGE_FG_NEURON &&
             have_shm && shm.pad0 == JITTER_QUEUE_REQUEST &&
             !strcmp(g_jsr_cfg.shm_path, JSR_SHM_DEFAULT) &&
             jitter_queue_request(&shm, shm_active, fidx, jsr_now_ns())) {
@@ -2012,20 +2272,54 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
              * No inactive phase is admitted to the history. */
             draw.frame = head;
         }
-        gside = jsr_npu_step(recording, g_jsr_head, scene_w, scene_h, cw, ch, is_new, g_jsr_cfg.npu_sync, real_only, &draw);
+        /* A temporal draw can already be collecting history at a
+         * changed size. Keep showing the current source and defer
+         * both folding and buffering until a graph could use it. */
+        if (!knots_route || !jsr_knot_waiting()) {
+            gside = jsr_npu_step(recording, g_jsr_head, scene_w, scene_h, cw, ch, is_new, g_jsr_cfg.npu_sync, real_only, &draw);
+#ifdef VKP_KNOT_TIMELINE
+            jsr_knot_record(recording);
+#endif
+        }
         if (cmd == g_jsr_submit.provisional) g_jsr_submit.provisional = *recording;
         cmd = *recording;
-        if (gside > 0 && !g_async_draw) g_jsr_frames_grid++;
+        if (guarded && neuron && !real_only && (!g_npu_command || !g_npu_delay.display.source)) {
+            /* Two anonymous display IDs would bypass the Neuron+ adjacency
+             * test. Break the pair until a submitted display exists. */
+            g_commit_display += 2;
+            g_commit_command = cmd;
+        }
+        if (gside > 0 && gside != ZSR_KNOTS && !g_async_draw) g_jsr_frames_grid++;
         /* Keep set 0 valid on a direct resolve even when HTP never uploads
          * into the image. Legacy replies can use the same descriptor. */
-        if ((!gside || JSR_DIRECT_R8) && !g_res_img.initialized) {
-            barrier(cmd, g_res_img.img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-            g_res_img.initialized = 1;
-        }
+        if (!gside || gside == ZSR_KNOTS || JSR_DIRECT_R8) jsr_img_ready(cmd, &g_res_img);
     } else {
         if (g_npu_thr_alive) jsr_npu_stop();
+    }
+
+    /* Whether the four-phase detail filter drew this frame. */
+    int detail = 0;
+    (void)detail; /* read only by builds with live metrics */
+    if (resize_base) {
+        /* The previous worker has been joined. Let temporal history
+         * recover independently, but buffer only after eight draws
+         * and 100 ms at this size. */
+        g_knot_active_ns = 0;
+        g_knot_stable_ns = g_knot_extent.until;
+        const uint32_t weights = zsr_weights(scene_w, scene_h, cw, ch, 0, 0.f);
+        zsr_show_missed(cmd, dst, g_scene.ds, scene_w, scene_h, weights,
+                        g_jsr_cfg.temporal ? 0.f : g_jsr_cfg.grid_str);
+        g_jsr_grid_cached = -1;
+        goto resolved;
+    }
+    if (direct) {
+        const int slider = jsr_spatial_sharpness();
+        const uint32_t weights = zsr_cells(cmd, g_scene.ds, scene_w, scene_h, cw, ch, slider, g_jsr_cfg.grid_str);
+        zsr_show(cmd, dst, g_scene.ds, scene_w, scene_h, weights);
+        g_jsr_grid_cached = -1;
+        g_jsr_frames_grid++;
+        gside = JSR_ANY_SIDE;
+        goto resolved;
     }
 
     /* Fold/probe the incoming frame, then resolve the selected real frame
@@ -2036,7 +2330,7 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     int i3 = jsr_history_slot(g_jsr_slots, i0, 3);
     locked = draw.locked; fidx = draw.frame; pid = draw.phase;
     jx = g_jsr_jx[i0]; jy = g_jsr_jy[i0];
-    if (is_new || model_id < 0) g_jsr_grid_cached = -1;
+    if (is_new || (model_id < 0 && g_jsr_cfg.grid_mode != JSR_GRID_ANY)) g_jsr_grid_cached = -1;
     if (model_id >= 0 && model_id == g_jsr_grid_cached && g_res_img.initialized) {
         gside = model.side;
     } else if (model_id >= 0) {
@@ -2130,18 +2424,47 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         g_jsr_frames_grid++;
     } else if (g_jsr_cfg.grid_mode != JSR_GRID_NPU) {
         /* Make sure g_res_img is valid SHADER_READ_ONLY_OPTIMAL even if Grid is skipped */
-        if (!g_res_img.initialized) {
-            barrier(cmd, g_res_img.img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-            g_res_img.initialized = 1;
-        }
+        jsr_img_ready(cmd, &g_res_img);
     }
 
-    const int use_acc = locked && want_acc && !resident && jsr_acc_ensure(scene_w, scene_h, cw, ch) && jsr_acc_draws_into(dst->view);
+    const int use_acc = locked && want_acc && !resident &&
+        jsr_acc_ensure(scene_w, scene_h, cw, ch, jsr_acc_request(want_any || knots_route, g_acc_label[i0].pattern)) &&
+        jsr_acc_draws_into(dst->view);
     if (!use_acc) {
         jsr_acc_invalidate();
         if (g_jsr_history.count != JITTER_SHM_RING) locked = 0;
+        /* Allocation or a busy target can reject the accumulator. Build
+         * the fallback before binding any of its motion or camera passes. */
+        if (locked && defer_temporal && !jsr_temporal_ensure()) locked = 0;
+    }
+
+    /* The cells of this source, unless a repaint finds them there. The four-phase resolve (tsr=0) has no place for them. */
+    uint32_t any_weights = 0;
+    const int htp_knots = htp && g_jsr_cfg.npu_knots;
+    const int any = (want_any || htp_knots) && (use_acc || !locked) &&
+        (htp_knots ? zsr_npu_output(!g_jsr_cfg.temporal) : zsr_ensure(scene_w, scene_h)) == 0 && (!use_acc || jsr_acc_any_ensure());
+    VkDescriptorSet knots = VK_NULL_HANDLE;
+    const VkDescriptorSet any_source = any ? zsr_source(i0, g_jsr_hist[i0].view) : VK_NULL_HANDLE;
+    if (any && htp_knots) {
+        /* Never run the GPU network or reuse a late answer. The
+         * temporal pass and the plain base both need zero decode
+         * strength and a valid binding when the packet is missing. */
+        const int ready = gside == ZSR_KNOTS;
+        any_weights = zsr_weights(scene_w, scene_h, cw, ch, 0, ready ? g_jsr_cfg.grid_str : 0.f);
+        knots = ready ? zsr_source(ZSR_SOURCES-1, g_q8_img.view) : any_source;
+        if (ready) g_jsr_frames_grid++;
+    } else if (any) {
+        knots = g_zsr.feat[g_context].ds;
+        const int slider = jsr_spatial_sharpness();
+        any_weights = zsr_weights(scene_w, scene_h, cw, ch, slider, g_jsr_cfg.grid_str);
+        if (g_jsr_grid_cached != JSR_ANY_MODEL + (int)any_weights) {
+            zsr_cells(cmd, any_source, scene_w, scene_h, cw, ch, slider, g_jsr_cfg.grid_str);
+            g_jsr_grid_cached = JSR_ANY_MODEL + (int)any_weights;
+            g_jsr_frames_grid++;
+        }
+        gside = JSR_ANY_SIDE;
+    } else if (gside == ZSR_KNOTS) {
+        gside = 0;  /* an old four-phase resolve has no knot input */
     }
 
     /* Zero-latency 8-frame 4-pair motion map (src/2) + 1x1 global camera-motion gate */
@@ -2150,18 +2473,8 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         if (!draw.source || draw.source != g_motion_submitted || !jsr_motion_matches(i0, fidx))
             jsr_motion_camera(cmd, i0, fidx, scene_w, scene_h);
     } else {
-        if (!g_mot_img.initialized) {
-            barrier(cmd, g_mot_img.img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-            g_mot_img.initialized = 1;
-        }
-        if (!g_cam_img.initialized) {
-            barrier(cmd, g_cam_img.img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0,
-                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-            g_cam_img.initialized = 1;
-        }
+        jsr_img_ready(cmd, &g_mot_img);
+        jsr_img_ready(cmd, &g_cam_img);
     }
 
     VkViewport out_vp = {0, 0, (float)cw, (float)ch, 0, 1};
@@ -2189,9 +2502,6 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
     pc.grid_cfg[0] = (float)gside;
     pc.grid_cfg[1] = g_jsr_cfg.grid_str;
 
-    /* Whether the four-phase detail filter drew this frame. */
-    int detail = 0;
-    (void)detail; /* read for the app only */
     if (use_acc) {
         VkDescriptorSet cells = VK_NULL_HANDLE;
         int side = gside;
@@ -2201,10 +2511,30 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
             else side = 0;
         }
 #endif
-        jsr_acc_run(cmd, i0, side, cells);
+        jsr_acc_run(cmd, i0, side, cells, any ? &any_weights : NULL, knots);
+#ifdef JSR_PREPARE_ALTERNATE
+        if (any) jsr_prepare_begin();
+#endif
         goto resolved;
     }
-    /* Only here: the accumulator draws with its own pipelines, and this one may compile. */
+    if (any) {
+        if (htp_knots && !g_jsr_cfg.temporal && gside != ZSR_KNOTS)
+            zsr_show_missed(cmd, dst, any_source, scene_w, scene_h, any_weights, g_jsr_cfg.grid_str);
+        else {
+            /* Never use the incoming frame's vote to move a delayed source.
+             * Translate the filter and its correction together. A preview
+             * does not commit history or change the reported lock. */
+            const int preview = g_jsr_cfg.recenter && g_jsr_cfg.mode == 1 &&
+                i0 == g_jsr_head && !direct && !g_jsr_reset_pending && labelled &&
+                jsr_preview_offset(&g_verify, g_jsr_cfg.verify, hold);
+            const float shift = preview ? g_jsr_cfg.sign : 0.f;
+            zsr_show_from(cmd, dst, any_source, knots, scene_w, scene_h, any_weights,
+                          shift * jx, shift * jy);
+        }
+        goto resolved;
+    }
+    /* Only here: the routes above draw with their own pipelines, and this
+     * one may compile. */
     const VkPipeline resolve = resident ? g_scene_pipe : jsr_resolve_pipeline(locked);
     detail = locked && resolve == g_detail_pipe;
     const VkClearValue clear = {0};
@@ -2240,27 +2570,35 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
 
 resolved:
     g_jsr_frames_run++;
+    /* Only the freshly matched head can witness a recording stall.
+     * fidx may already refer to an older display on the paired NPU path.
+     * This writes no receipt and rolls back with the provisional identity. */
+    if (guarded && permit_receipt && cmd && cmd == g_jsr_submit.provisional)
+        jsr_record_bound(&g_jsr_identity, shm.head_frame_idx, jsr_now_ns());
 #ifdef ZERO_LIVE_METRICS
     if (is_new) {
         const int supported = g_jsr_cfg.grid_mode == JSR_GRID_NPU
-            ? htp
-            : jsr_select_grid_model(scene_w, scene_h, cw, ch) >= 0;
+            ? htp || resize_base
+            : jsr_any_wanted(scene_w, scene_h, cw, ch) || jsr_select_grid_model(scene_w, scene_h, cw, ch) >= 0;
         const unsigned flags = (supported ? 1u : 0u) | (g_jsr_cfg.temporal ? 2u : 0u) |
             (g_jsr_cfg.grid_str > 0.0f ? 4u : 0u) |
             (g_jsr_cfg.auto_skip_taa && g_verify.verdict == JSR_VERIFY_SKIP ? 8u : 0u) |
             (jsr_detail() || detail ? 16u : 0u) |
             (g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_npu_direct && cmd != g_npu_direct && g_npu_paired ? 32u : 0u) |
             (g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_npu_same && draw.source ? 64u : 0u);
+        /* Keep unlike models out of the same correction window. */
+        const unsigned route = g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_jsr_cfg.npu_knots
+            ? 5u : (unsigned)g_jsr_cfg.grid_mode;
         if (g_async_draw) {
             g_async_pending.iw = scene_w; g_async_pending.ih = scene_h;
             g_async_pending.ow = cw; g_async_pending.oh = ch;
-            g_async_pending.route = g_jsr_cfg.grid_mode;
+            g_async_pending.route = route;
             g_async_pending.flags = flags | ((flags & 96u) == 96u ? 128u : 0u);
             g_async_pending.locked = locked;
             g_async_pending.detail = detail;
             g_async_pending.publish = 1;
         } else {
-            zero_live_sr(scene_w, scene_h, cw, ch, g_jsr_cfg.grid_mode, flags,
+            zero_live_sr(scene_w, scene_h, cw, ch, route, flags,
                          gside > 0, locked, detail);
         }
         /* Why this frame was held, for the one line the app shows when the
@@ -2278,13 +2616,14 @@ resolved:
         g_jsr_cfg.grid_mode == JSR_GRID_LITE && !jsr_detail() &&
         scene_w == 1280 && scene_h == 720 && cw == 1920 && ch == 1080)
         g_jsr_submit.eligible = 1;
+    jsr_checkpoint_pipelines();
     if (locked) g_jsr_frames_locked++;
     if (g_jsr_frames_run == 1 || (g_jsr_frames_run % 300) == 0) {
-        droiddeck_log("effects", "thor-jitter-sr: frames=%llu locked=%llu grid=%llu (%dx%d->%dx%d gside=%d) mode=%d fidx=%llu pid=%u j=(%.3f,%.3f)",
+        droiddeck_log("effects", "thor-jitter-sr: frames=%llu locked=%llu grid=%llu (%dx%d->%dx%d gside=%d) mode=%d fidx=%llu pid=%u j=(%.3f,%.3f) post_motion_sources=%llu",
                       (unsigned long long)g_jsr_frames_run, (unsigned long long)g_jsr_frames_locked,
                       (unsigned long long)g_jsr_frames_grid,
                       scene_w, scene_h, cw, ch, gside, g_jsr_cfg.mode,
-                      (unsigned long long)fidx, pid, (double)jx, (double)jy);
+                      (unsigned long long)fidx, pid, (double)jx, (double)jy, (unsigned long long)g_jsr_post_sources);
     }
 
     if (locked_out) *locked_out = locked;

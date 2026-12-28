@@ -1,5 +1,108 @@
 #include <cassert>
+#include <initializer_list>
 #include "../compositor/jitter_sequence.h"
+
+static void pending_test() {
+    jitter_shm_state s{};
+    s.magic = JITTER_SHM_MAGIC;
+    s.version = JITTER_SHM_VERSION;
+    s.flags = JITTER_SHM_FLAG_ACTIVE | JITTER_SHM_FLAG_FEEDBACK;
+    s.mode = 2; s.pattern = 1; s.game_pid = 42;
+    s.swap_w = s.target_w = 1280;
+    s.swap_h = s.target_h = 720;
+    s.seq_begin = s.seq_end = 2;
+    s.pad0 = JITTER_QUEUE_REQUEST;
+    s.pad1 = JITTER_IMAGES_PRESENT | (1u << 24) | 1;
+    s.slots[0] = {0, 1000000, 0, 4, -2, -6, 1, 1};
+    jitter_attachment a{1, 1, 2000000, 9, 1280, 720};
+    jitter_attachment early{1, 2, 27000000, 10, 1280, 720};
+    jsr_identity id{};
+    uint64_t frame = 99;
+    // Leaving the previous singleton visible until Present returns would
+    // attribute this new, early attachment to the old frame on a cold read.
+    assert(jsr_identify(&id, &early, &s, early.commit_ns, &frame) == JSR_LATEST && frame == 0);
+    id = {};
+    assert(jsr_identify(&id, &a, &s, a.commit_ns, &frame) == JSR_LATEST);
+    jsr_history h{};
+    assert(jsr_source_sequence(&h, &s, frame, a.commit_ns, &id) == JSR_RESTART);
+    jitter_queue_ack old{}, current{};
+    assert(jsr_submit_offer(&s, JSR_RESTART, frame, a.commit_ns, &old));
+    s.head_frame_idx = 1;
+    s.seq_end = 4;
+    s.seq_begin = 4 ^ JITTER_PRESENT_PENDING;
+    s.pad1 |= 2u << 3;
+    s.slots[1] = {1, 26000000, 1, 4, 6, -2, 1, 1};
+    assert(jsr_keep_anchor(&id, &early, &s));
+    auto other = s;
+    ++other.game_pid; assert(!jsr_keep_anchor(&id, &early, &other));
+    other = s; other.pad1 += 1u << 24; assert(!jsr_keep_anchor(&id, &early, &other));
+    other = s; ++other.slots[0].timestamp_ns; assert(!jsr_keep_anchor(&id, &early, &other));
+    assert(jsr_identify(&id, &early, &s, early.commit_ns, &frame) == JSR_NO_MATCH && id.serial == 1);
+    assert(jsr_source_sequence(&h, &s, 1, early.commit_ns, &id) == JSR_INACTIVE && h.count == 0);
+    assert(!jsr_ack_current(&s, old, early.commit_ns, 1));
+    assert(!jsr_submit_offer(&s, JSR_RESTART, 1, early.commit_ns, &current));
+    s.seq_begin = s.seq_end;
+    const auto later = early.commit_ns + 1000000;
+    assert(jsr_identify(&id, &early, &s, later, &frame) == JSR_LATEST && frame == 1);
+    assert(jsr_source_sequence(&h, &s, frame, later, &id) == JSR_RESTART && h.count == 1);
+    assert(!jsr_ack_current(&s, old, later, 1));
+    assert(jsr_submit_offer(&s, JSR_RESTART, frame, later, &current));
+    assert(jsr_ack_current(&s, current, later, 1));
+}
+
+static void extended_identity_test() {
+    jitter_shm_state s{};
+    s.game_pid = 42; s.mode = 2; s.pattern = 1;
+    s.swap_w = s.target_w = 1280;
+    s.swap_h = s.target_h = 720;
+    s.pad1 = JITTER_IMAGES_PRESENT | (1u << 24);
+    s.flags = JITTER_SHM_FLAG_ACTIVE;
+    jsr_identity id{};
+    jsr_history h{};
+    for (uint64_t i = 0; i < 70; ++i) {
+        uint64_t stamp = 10000000 + i * 25000000;
+        const unsigned slot = i % JITTER_SHM_RING;
+        const unsigned code = 1 + i % 14;
+        const unsigned shift = 3 * slot;
+        auto p = jsr_phase_step(s.pattern, i % 4);
+        s.seq_begin = s.seq_end = 2 * (i + 1);
+        s.head_frame_idx = i;
+        s.slots[slot] = {i, stamp, unsigned(i % 4), 4, p[0], p[1], 1, 1};
+        s.pad1 &= ~(7u << shift);
+        s.flags &= ~(7u << (shift + 8));
+        if (code <= 7) s.pad1 |= code << shift;
+        else s.flags |= (code - 7u) << (shift + 8);
+        s.version = s.flags >> 8 ? JITTER_SHM_EXTENDED : JITTER_SHM_VERSION;
+        assert(jitter_ledger_format(&s));
+        if (i >= 7) {
+            auto old = s;
+            old.version = JITTER_SHM_VERSION;
+            assert(!jitter_ledger_format(&old));
+        }
+        if (i) s.pad1 |= JITTER_PREVIOUS_ACK;
+        assert(jitter_image_key(&s, i) == code);
+        jitter_attachment a{123, i+1, stamp+1, 90+code, 1280, 720};
+        uint64_t selected = 0;
+        if (code > 7) {
+            auto legacy = s;
+            legacy.flags &= JITTER_PHASE_MASK;
+            assert(!jitter_ledger_format(&legacy));
+            auto trial = id;
+            assert(jsr_identify(&trial, &a, &legacy, stamp+2, &selected) == JSR_NO_MATCH);
+            auto malformed = s;
+            malformed.pad1 |= 1u << shift;
+            assert(!jitter_ledger_format(&malformed));
+            assert(!jitter_image_key(&malformed, i));
+            assert(jsr_identify(&trial, &a, &malformed, stamp+2, &selected) == JSR_NO_MATCH);
+        }
+        assert(jsr_identify(&id, &a, &s, stamp+2, &selected) == JSR_LATEST);
+        assert(selected == i);
+        assert(jsr_source_sequence(&h, &s, i, stamp+2, &id) == (i ? JSR_ADVANCE : JSR_RESTART));
+        assert(h.count == (i < 8 ? i + 1 : 8));
+    }
+    for (unsigned k = 1; k <= 14; ++k)
+        assert(id.image[k].hits == 2 && id.image[k].buffer == 90+k);
+}
 
 static void identity_test() {
     jsr_identity id{};
@@ -136,8 +239,295 @@ static void identity_test() {
     assert(identify(commit(20)) == JSR_NO_MATCH);
 }
 
+// Switching caps can leave a fresh commit more than 100 ms after the
+// last accepted one. The full ring can no longer bootstrap from scratch.
+static void resume_test() {
+    constexpr uint64_t ms = 1000000;
+    jitter_shm_state s{};
+    s.seq_begin = s.seq_end = 40;
+    s.magic = JITTER_SHM_MAGIC; s.version = JITTER_SHM_VERSION;
+    s.game_pid = 42; s.flags = JITTER_SHM_FLAG_ACTIVE; s.mode = 2; s.pattern = 1;
+    s.target_w = s.swap_w = 1280;
+    s.target_h = s.swap_h = 720;
+    s.pad1 = JITTER_IMAGES_PRESENT | (2u << 24) | JITTER_PREVIOUS_ACK;
+    auto publish = [&](uint64_t f, uint64_t t) {
+        auto p = (uint32_t)(f % 4);
+        auto off = jsr_phase_step(1,p);
+        auto pos = f % JITTER_SHM_RING;
+        s.slots[pos] = {f, t*ms, p, 4, off[0], off[1], 1, 1};
+        s.pad1 = (s.pad1 & ~(7u << (3*pos))) | ((1u+(uint32_t)(f%3)) << (3*pos));
+        s.head_frame_idx = f;
+        s.seq_begin = s.seq_end += 2;
+        return jitter_attachment{9, 100+f, t*ms+1, 17+f%3, 1280, 720};
+    };
+    jsr_identity proof{};
+    jsr_history h{};
+    uint64_t pick = 0;
+    for (unsigned i=1; i<=12; ++i) {
+        auto a = publish(i,i*25);
+        assert(jsr_identify(&proof,&a,&s,a.commit_ns,&pick)==JSR_LATEST && pick==i);
+        proof.owner = 42;
+        assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&proof)==(i==1?JSR_RESTART:JSR_ADVANCE));
+    }
+    assert(h.count==8 && proof.image[1].hits==2);
+    s.pad1 &= ~JITTER_PREVIOUS_ACK;
+    {
+        // One new consumer attachment per publication but the producer
+        // stays ahead by one. Time alone can prove some of the pairs.
+        // Others straddle both publications. No producer receipt can
+        // bootstrap learning here.
+        const auto original = s;
+        auto lag = proof;
+        for (auto &b : lag.image) b = {};
+        auto cur = publish(13,325);
+        for (unsigned i=13;i<=26;++i) {
+            auto next = publish(i+1,25*(i+1));
+            auto incoming = cur;
+            const bool ambiguous = !(i&1);
+            if (ambiguous) incoming.commit_ns = next.commit_ns;
+            auto test = lag;
+            const auto image = jitter_image_key(&s,i);
+            const auto got = jsr_identify(&test,&incoming,&s,next.commit_ns,&pick);
+            if (ambiguous && i<22) {
+                assert(got==JSR_NO_MATCH && test.uncertain && test.frame==i);
+                assert(test.image[image].hits==lag.image[image].hits);
+            } else {
+                assert(got==(ambiguous ? JSR_BUFFER : JSR_TIMED) && pick==i);
+                assert(test.image[image].hits==(i<=17 ? 1u : 2u));
+                const auto repeat = test;
+                assert(jsr_identify(&test,&incoming,&s,next.commit_ns,&pick)==JSR_SAME);
+                assert(test.image[image].hits==repeat.image[image].hits);
+            }
+            if (i==13) {
+                // None of these untrusted or stale observations may teach
+                // a binding, even if a single timestamp remains eligible.
+                for (int k=0;k<10;++k) {
+                    auto suspect=lag;
+                    auto state=s;
+                    auto input=incoming;
+                    if (k==0) suspect.owner=0;
+                    if (k==1) state.magic=0;
+                    if (k==2) state.flags=0;
+                    if (k==3) state.version=99;
+                    if (k==4) state.seq_begin=state.seq_end=1;
+                    if (k==5) state.seq_begin=state.seq_end=0;
+                    if (k==6) state.slots[i%8].timestamp_ns=input.commit_ns;
+                    if (k==7) state.pad1 &= ~(7u<<(3*(12%8)));
+                    if (k==8) state.slots[i%8].applied_passes=0;
+                    if (k==9) state.slots[i%8].period=0;
+                    jsr_identify(&suspect,&input,&state,next.commit_ns,&pick);
+                    assert(!suspect.image[image].hits);
+                }
+            }
+            lag=test;
+            cur=next;
+        }
+        for (int i=1;i<=3;++i) assert(lag.image[i].hits==2);
+        s=original;
+    }
+    {
+        // A cold pipeline recorded frame 12 for over two seconds. The
+        // first new commit that can be timed is one behind publication.
+        // Both buffers were confirmed before the recording. An older
+        // match can rebuild history, never acknowledge the head.
+        const auto original = s;
+        auto marked = proof;
+        jsr_record_bound(&marked,12,2730*ms);
+        assert(marked.recorded==2730*ms);
+        publish(13,2630);
+        publish(14,2680);
+        publish(15,2700);
+        auto behind = publish(16,2745);
+        const auto ahead = publish(17,2770);
+        const uint64_t now = 2775*ms;
+        auto resumed = marked;
+        assert(jsr_identify(&resumed,&behind,&s,now,&pick)==JSR_TIMED && pick==16);
+        behind.commit_ns = now;
+        auto reject = [&](jsr_identity id, jitter_attachment att, jitter_shm_state state) {
+            uint64_t none = 71;
+            assert(jsr_identify(&id,&att,&state,now,&none)==JSR_NO_MATCH && none==71);
+            assert(id.frame==12 && id.serial==112);
+        };
+        reject(proof,behind,s);
+        for (int i=0;i<16;++i) {
+            auto id = marked;
+            auto att = behind;
+            auto state = s;
+            if (i==0) id.image[2].hits=1;
+            if (i==1) id.image[3].hits=1;
+            if (i==2) id.image[3].buffer=att.buffer;
+            if (i==3) att.buffer=ahead.buffer;
+            if (i==4) --att.serial;
+            if (i==5) id.recorded=2746*ms;
+            if (i==6) id.recorded=2675*ms;
+            if (i==7) --state.slots[0].frame_idx;
+            if (i==8) state.slots[0].timestamp_ns=now+1;
+            if (i==9) state.pad1 &= ~(7u<<21);
+            if (i==10) state.pad1=(state.pad1 & ~7u) | 3u;
+            if (i==11) id.uncertain=1;
+            if (i==12) att.commit_ns=2745*ms-1;
+            if (i==13) id.image[1].buffer=att.buffer;
+            if (i==14) --state.slots[4].timestamp_ns;
+            if (i==15) id.recorded=2745*ms;
+            reject(id,att,state);
+        }
+        resumed = marked;
+        assert(jsr_identify(&resumed,&behind,&s,now,&pick)==JSR_BUFFER && pick==16);
+        assert(resumed.resumed && !resumed.recorded && resumed.frame!=s.head_frame_idx);
+        for (auto b: resumed.image) assert(!b.hits);
+        auto rebuilt=h;
+        assert(jsr_source_sequence(&rebuilt,&s,pick,now,&resumed)==JSR_RESTART && rebuilt.count==1);
+        auto catchup=publish(18,2790);
+        assert(jsr_identify(&resumed,&catchup,&s,catchup.commit_ns,&pick)==JSR_LATEST && pick==18);
+        s=original;
+    }
+    auto a = publish(13,400);
+    auto refuse = [&](jsr_identity id, jitter_attachment att, jitter_shm_state state, uint64_t now) {
+        uint64_t none = 77;
+        assert(jsr_identify(&id,&att,&state,now,&none)==JSR_NO_MATCH && none==77);
+    };
+    refuse({},a,s,a.commit_ns);
+    auto id = proof;
+    id.uncertain = 1;
+    refuse(id,a,s,a.commit_ns);
+    id = proof; id.owner = 0;
+    refuse(id,a,s,a.commit_ns);
+    // The independent adaptive route still starts cold on a genuine
+    // singleton. It cannot borrow the guarded route's anchor.
+    auto single = s;
+    single.pad1 &= ~JITTER_IMAGES_MASK | (7u<<15);
+    assert(jsr_identify(&id,&a,&single,a.commit_ns,&pick)==JSR_LATEST && pick==13);
+    for (int i=0; i<18; ++i) {
+        auto bad = a;
+        auto state = s;
+        if (i==0) ++bad.surface;
+        if (i==1) ++bad.serial;
+        if (i==2) --bad.serial;
+        if (i==3) --bad.width;
+        if (i==4) bad.commit_ns -= 2;
+        if (i==5) ++bad.buffer;
+        if (i==6) ++state.game_pid;
+        if (i==7) state.pad1 ^= 1u<<24;
+        if (i==8) ++state.slots[4].timestamp_ns;
+        if (i==9) ++state.seq_end;
+        if (i==10) state.pad1 &= ~(7u<<12);
+        if (i==11) ++state.slots[4].frame_idx;
+        if (i==12) state.seq_begin = state.seq_end = 0;
+        if (i==13) state.seq_begin = state.seq_end = 1;
+        if (i==14) state.flags &= ~JITTER_SHM_FLAG_ACTIVE;
+        if (i==15) state.magic = 0;
+        if (i==16) ++state.version;
+        if (i==17) bad.buffer = 17;
+        refuse(proof,bad,state,a.commit_ns);
+        if (i==10) refuse({},bad,state,a.commit_ns);
+    }
+    refuse(proof,a,s,a.commit_ns+100*ms);
+    id = proof;
+    assert(jsr_identify(&id,&a,&s,a.commit_ns,&pick)==JSR_LATEST && pick==13);
+    for (auto b : id.image) assert(!b.hits);
+    assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&id)==JSR_RESTART && h.count==1);
+    assert(jsr_identify(&id,&a,&s,a.commit_ns,&pick)==JSR_SAME);
+    assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&id)==JSR_REPEAT);
+    for (unsigned i=14; i<=20; ++i) {
+        a = publish(i,400+25*(i-13));
+        auto delayed = proof;
+        auto result = jsr_identify(&delayed,&a,&s,a.commit_ns,&pick);
+        if (i==20) assert(result==JSR_NO_MATCH); // proof overwritten
+        else {
+            assert(result==JSR_LATEST && pick==i);
+            auto fewer = a; --fewer.serial;
+            refuse(proof,fewer,s,a.commit_ns);
+            auto hole = s; hole.slots[5].timestamp_ns = 0;
+            refuse(proof,a,hole,a.commit_ns);
+        }
+        assert(jsr_identify(&id,&a,&s,a.commit_ns,&pick)==JSR_LATEST && pick==i);
+        assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&id)==JSR_ADVANCE);
+    }
+    assert(h.count==8);
+    // The last bound is no longer usable after half a second even
+    // when the two clocks advanced identically through a long stall.
+    a = publish(21,1075);
+    refuse(id,a,s,a.commit_ns);
+    // The first switch into a new resolve can spend two seconds
+    // recording an already identified source. The next fresh commit
+    // can span several publications, all still visible in the ring.
+    auto late = id;
+    jsr_record_bound(&late,19,2595*ms);
+    jsr_record_bound(&late,20,600*ms);
+    assert(!late.recorded);
+    publish(21,2570);
+    publish(22,2580);
+    a = publish(23,2598);
+    refuse(late,a,s,a.commit_ns);
+    jsr_record_bound(&late,20,2595*ms);
+    assert(late.recorded==2595*ms);
+    auto bad = late;
+    bad.recorded = a.commit_ns+1;
+    refuse(bad,a,s,a.commit_ns);
+    bad = late;
+    bad.recorded = a.commit_ns-100*ms;
+    refuse(bad,a,s,a.commit_ns);
+    auto hole = s;
+    hole.slots[6].timestamp_ns = 0;
+    refuse(late,a,hole,a.commit_ns);
+    auto mismatch = a;
+    --mismatch.serial;
+    refuse(late,mismatch,s,a.commit_ns);
+    mismatch = a;
+    ++mismatch.buffer;
+    // After the earlier gap no consecutive acknowledged pair has
+    // relearned a binding. Supply a known one for the conflict test.
+    bad = late;
+    bad.image[1+23%3] = {a.buffer,2};
+    refuse(bad,mismatch,s,a.commit_ns);
+    assert(jsr_identify(&late,&a,&s,a.commit_ns,&pick)==JSR_LATEST && pick==23);
+    assert(!late.recorded && late.resumed);
+    assert(jsr_source_sequence(&h,&s,pick,a.commit_ns,&late)==JSR_RESTART && h.count==1);
+    a = publish(24,3300);
+    refuse(late,a,s,a.commit_ns);
+}
+
+static void cycle_test() {
+    jsr_acc_label labels[9]{};
+    for (int delay=0; delay<=1; ++delay) {
+        const int slots=8+delay;
+        for (int head=0; head<slots; ++head) for (unsigned start=0; start<4; ++start) {
+            int newest=(head+delay)%slots;
+            auto ready=[&](int count, int depth) {
+                return jsr_source_cycle(labels, slots, newest, head, count, depth);
+            };
+            for (unsigned pattern : {1u, 5u}) {
+                for (int i=0; i<5; ++i)
+                    labels[jsr_history_slot(slots, head, i)]={pattern, (start+4-i)&3, 1, 3};
+                assert(ready(4+delay, 4));
+                assert(!ready(3+delay, 4));   // discontinuous source
+                assert(!ready(8, 3));         // not enough distinct resolves
+                assert(!jsr_has_sources(slots, newest, head, 4+delay, 5));
+                assert(jsr_has_sources(slots, newest, head, 5+delay, 5));
+                assert(jsr_same_projection(&labels[head], &labels[jsr_history_slot(slots,head,4)], 4));
+                for (int i=1; i<4; ++i) {
+                    auto &v=labels[jsr_history_slot(slots, head, i)];
+                    const auto saved=v;
+                    v.yflip=0; assert(!ready(8, 4)); v=saved;
+                    v.rotation=2; assert(!ready(8, 4)); v=saved;
+                    v.pattern=6-pattern; assert(!ready(8, 4)); v=saved;
+                    v.pid^=1; assert(!ready(8, 4)); v=saved;
+                }
+                labels[head].pattern=0;
+                assert(!ready(8, 4));
+            }
+        }
+    }
+    assert(!jsr_has_sources(3, 2, 2, 4, 4));
+    assert(!jsr_has_sources(4, 0, 3, 5, 4));   // input overwrote the oldest tap
+}
+
 int main() {
+    extended_identity_test();
+    pending_test();
     identity_test();
+    resume_test();
+    cycle_test();
     const uint64_t start = 100000000;
     auto period = [=](uint64_t delay, uint64_t age) {
         return jsr_feedback_period(jsr_feedback_pack(start, start+delay), start, start+delay+age);
@@ -337,7 +727,7 @@ int main() {
         assert(same(b, untouched));
     }
     a = {t, 40, 52, 82, 16667, 82};
-    assert(jsr_submit_current(&r, a, t + 20000000));
+    assert(jsr_ack_current(&r, a, t + 20000000, 1));
     assert(!jsr_ack_current(&r, a, t + 20000000, 0));
     jitter_shm_state inactive = r;
     inactive.flags = 0;
@@ -366,6 +756,6 @@ int main() {
         if (i == 9) c.seq = 0;
         if (i == 10) { v.seq_begin = v.seq_end = 83; c.seq = c.seq_end = 83; }
         if (i == 11) c.seq_end = 84;
-        assert(!jsr_submit_current(&v, c, now));
+        assert(!jsr_ack_current(&v, c, now, 1));
     }
 }

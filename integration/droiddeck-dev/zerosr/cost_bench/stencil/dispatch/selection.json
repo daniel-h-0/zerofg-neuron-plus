@@ -1,0 +1,98 @@
+{
+  "search": {
+    "sha256": "ad491ba17d5cda819db92469d2fad75ff4eedf4bac8c9215812c9295105c72ea",
+    "pick": null,
+    "scores": {
+      "ring": {
+        "worst": 0.053464,
+        "mean": 0.021341,
+        "splits": {
+          "ordinary_first": 0.026185,
+          "trial_first": 0.01513025,
+          "first": 0.020729,
+          "retry": 0.02114575,
+          "2": 0.02180975,
+          "3": 0.02150375,
+          "4": 0.020345
+        },
+        "eligible": false
+      },
+      "first": {
+        "worst": 0.048516,
+        "mean": 0.012513,
+        "splits": {
+          "ordinary_first": 0.0185675,
+          "trial_first": 0.00645825,
+          "first": 0.013151,
+          "retry": 0.01250025,
+          "2": 0.01311825,
+          "3": 0.013294,
+          "4": 0.01016275
+        },
+        "eligible": false
+      },
+      "both": {
+        "worst": 0.06651,
+        "mean": 0.020332125,
+        "splits": {
+          "ordinary_first": 0.02571625,
+          "trial_first": 0.01488275,
+          "first": 0.02130225,
+          "retry": 0.02266925,
+          "2": 0.02196625,
+          "3": 0.02386725,
+          "4": 0.01880875
+        },
+        "eligible": false
+      }
+    }
+  },
+  "blend": {
+    "sha256": "48b8de50477e88fcf88a4af588af54170951aacb50d9e232e5b68f36eaf12b96",
+    "pick": null,
+    "scores": {
+      "late": {
+        "worst": 0.159115,
+        "mean": 0.081787,
+        "splits": {
+          "ordinary_first": 0.0816665,
+          "trial_first": 0.08208975,
+          "first": 0.07575525,
+          "retry": 0.0765755,
+          "2": 0.037324,
+          "3": 0.1047785,
+          "4": 0.132949
+        },
+        "eligible": false
+      },
+      "tile": {
+        "worst": 0.736732,
+        "mean": 0.533144625,
+        "splits": {
+          "ordinary_first": 0.5254815,
+          "trial_first": 0.5340625,
+          "first": 0.52846375,
+          "retry": 0.53235675,
+          "2": 0.29473975,
+          "3": 0.539779,
+          "4": 0.8376175
+        },
+        "eligible": false
+      },
+      "pair": {
+        "worst": 0.96875,
+        "mean": 0.660135,
+        "splits": {
+          "ordinary_first": 0.6459115,
+          "trial_first": 0.66317725,
+          "first": 0.65359375,
+          "retry": 0.64865875,
+          "2": 0.343984,
+          "3": 0.66704425,
+          "4": 1.0069205
+        },
+        "eligible": false
+      }
+    }
+  }
+}

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>ZeroSR · Surface checks</title>
+<style>
+:root{color-scheme:dark;--ink:#eff3fa;--muted:#a3b2c5;--line:#303c4a;--bg:#10151b;--a:#96c5ff;--b:#7fe0c0;font:15px/1.45 system-ui,sans-serif;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1660px;margin:0 auto;padding:clamp(12px,2.6vw,40px)}
+header,nav,.line,.presets,.numbers,.transport,.head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.numbers,.head{justify-content:space-between}
+h1{font-size:clamp(22px,2.8vw,34px);margin:0;letter-spacing:-.035em;font-weight:620}
+h1 small{font-size:inherit;color:var(--muted);font-weight:370}
+p{margin:0;color:var(--muted)}
+a{color:var(--b);text-underline-offset:4px}
+button,select{background:#1b242e;color:var(--ink);border:1px solid var(--line);border-radius:7px;font:inherit;padding:8px 13px;cursor:pointer;min-height:38px}
+button:hover,select:hover{background:#25313e}
+button[aria-pressed=true]{background:#223934;border-color:#477f6e;color:#abf5dc}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--a);outline-offset:3px}
+nav{margin:22px 0 11px;gap:6px}
+nav button{background:none;color:var(--muted);border-color:transparent;font-weight:590}
+#info{margin-left:auto;font-size:13px}
+#cue{font-size:clamp(15px,1.24vw,18px);color:#dbe4ef;line-height:1.45;min-height:1.6em}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:clamp(8px,1vw,20px);margin-top:14px}
+article{min-width:0;--side:var(--a)}
+article+article{--side:var(--b)}
+select{min-width:0;flex:1;color:var(--side);font-weight:600}
+.side{color:var(--side);font-weight:690;font-size:14px;padding-right:4px}
+.screen{position:relative;margin:9px 0 7px;overflow:hidden;background:#080c11;border-radius:6px}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+.mark{position:absolute;outline:1px solid white;box-shadow:0 0 0 2px #151f2d;pointer-events:none}
+.numbers{font-size:14px;color:var(--muted);gap:4px}
+.numbers strong{font-size:clamp(17px,1.4vw,22px);color:var(--side);font-weight:620}
+.numbers b{color:var(--ink);font-weight:520}
+.transport{gap:7px;margin:16px 0 12px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+#play{min-width:76px}
+#prev,#next{font-size:19px;line-height:1}
+#frame{flex:1;min-width:70px;accent-color:var(--b);cursor:pointer}
+#position{font-size:14px;min-width:66px;text-align:center;font-weight:580}
+.presets button{font-size:14px;padding:7px 11px}
+#explain{font-size:14px;margin-top:14px;max-width:108ch}
+details{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:14px}
+summary{cursor:pointer;color:var(--a)}
+details p{margin:8px 0;max-width:106ch}
+#issue{color:#ffd29a}
+@media(max-width:840px){
+ main{padding:14px}
+ #info{display:block;flex:1 1 100%;margin:2px 0 0}
+ .numbers{font-size:13px}
+ .numbers strong{font-size:16px}
+ nav{margin-top:12px}
+ button,select,.presets button{font-size:14px;padding:7px 10px}
+}
+@media(max-width:670px){
+ main{padding:10px}
+ body{font-size:14px}
+ h1{font-size:20px}
+ nav{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:10px 0 6px}
+ nav button{padding:6px 1px;font-size:12px;line-height:1.1}
+ #info{grid-column:1/-1;font-size:12px}
+ #cue{font-size:14px}
+ .pair{grid-template-columns:1fr;gap:12px;margin-top:10px}
+ .screen{margin:5px 0 2px}
+ .transport{gap:5px;padding-bottom:10px;margin:12px 0}
+ .transport button{padding:6px 10px}
+ #play{min-width:58px}
+ #position{min-width:47px}
+ .presets{gap:5px}
+ .presets button{font-size:13px}
+ #explain{font-size:13px}
+}
+</style>
+<main>
+<header>
+ <h1>ZeroSR <small> / Surface checks</small></h1>
+ <a id="open" target="_blank" rel="noopener noreferrer" hidden>Full frame ↗</a>
+</header>
+<p>Ace Combat 7 · Lossless crops · Laptop replay</p>
+<nav aria-label="Location"><p id="info"></p></nav>
+<p id="cue"></p>
+<p id="issue" role="alert" hidden>Couldn’t open both embedded pictures. Choose a different comparison or reload.</p>
+<div class="pair">
+ <article>
+  <label class="head"><span class="side">A</span><select id="a" aria-label="Left or upper replay"></select></label>
+  <div class="screen"><canvas></canvas><div class="mark" hidden></div></div>
+  <div class="numbers"><span></span><span></span></div>
+ </article>
+ <article>
+  <label class="head"><span class="side">B</span><select id="b" aria-label="Right or lower replay"></select></label>
+  <div class="screen"><canvas></canvas><div class="mark" hidden></div></div>
+  <div class="numbers"><span></span><span></span></div>
+ </article>
+</div>
+<div class="transport">
+ <button id="play" aria-pressed="false">Play</button>
+ <button id="prev" aria-label="Previous frame">‹</button>
+ <input type="range" min="1" max="8" value="5" id="frame" aria-label="Frame">
+ <button id="next" aria-label="Next frame">›</button>
+ <output id="position" for="frame">5 / 8</output>
+ <button id="outline" aria-pressed="false">Mark patch</button>
+ <button id="swap">Swap sides</button>
+</div>
+<div class="presets">
+ <button id="reported">As reported</button>
+ <button id="early">First vs R6</button>
+ <button id="lab">Lab 13 vs R6</button>
+ <button id="previous">R3 vs R6</button>
+ <button id="fade">R5 vs R6</button>
+ <button id="single">Lab 13 vs R3 single</button>
+ <button id="device">Use GPU</button>
+</div>
+<p id="explain"></p>
+<details>
+ <summary>What the numbers mean</summary>
+ <p>All eight source pictures already contain camera jitter. Single processes one frame at a time. Jitter combines four camera positions with a known phase order. R5 and R6 change history only, so R3 is the current single-frame output. The NPU route uses integer reference inference with every reply available.</p>
+ <p>“First” is the build labelled “New” in the original comparison. “As reported” recalls the two pairs in the screenshots. For Canopy, that puts a single frame beside a four-phase reconstruction. Choose Lab 13 vs R6 to match the modes.</p>
+ <p>The numbers describe the marked patch in brightness levels from 0 to 255. Each pooled reading is a root mean square over eight frames, or seven adjacent changes for Highlight. The jump back to frame one is excluded. Play runs at five frames a second. Use the arrow keys to step.</p>
+ <p>Less variation may mean less grain or less real texture. There is no native 1080p reference for these captures. The pictures and measurements are embedded here. <span id="note" hidden>Full frame opens the private gallery on Tailscale.</span></p>
+</details>
+</main>
+<script>
+'use strict'
+const data=/*replays*/null
+const $=id=>document.getElementById(id)
+const panels=[...document.querySelectorAll('article')]
+const names=['canopy','sky','glint','texture']
+const notes=[
+ ['Look for the repeating grid on the bright curve of the canopy.',
+  'Grid measures the part of the local brightness residual that repeats every three output pixels.'],
+ ['Compare the grain above the blue edge of the cloud.',
+  'Fine variation measures how far each interior pixel differs from the average of its four neighbours.'],
+ ['Press Play and watch the reflection inside the box.',
+  'Change compares each pixel with the previous frame. Real motion through the patch raises the score too.'],
+ ['Compare R5 with R6 and step from frame six to seven as the small bright point fades.',
+  'Fine variation includes texture as well as noise. Use Mark patch to locate the 12 × 12 interior and its one-pixel border.']
+]
+const fields={grid:'Grid',fine:'Fine variation',change:'Change'}
+const images=new Map()
+let scene=0,index=4,device='npu',timer=null,mark=false,ticket=0,shown=null
+function route(side){return $(side).value}
+function frameSource(key){
+ const id=scene+'/'+key
+ if(!images.has(id)){
+  const image=new Image()
+  image.src='data:image/webp;base64,'+data.views[scene].profiles[key].webp
+  const promise=image.decode().then(()=>image).catch(e=>{images.delete(id);throw e})
+  images.set(id,promise)
+ }
+ return images.get(id)
+}
+function link(){
+ const view=data.views[scene], [x,y,w,h]=view.rect
+ const query=new URLSearchParams({scene:view.clip,size:view.size,a:route('a'),b:route('b'),
+   zoom:w===120?16:8,field:0,filter:0,speed:200,frame:index+15,
+   x:((x+w/2)/1920).toFixed(7),y:((y+h/2)/1080).toFixed(7)})
+ if(mark){
+  if(scene===3)query.set('area',view.mark.map((p,i)=>p+(i%2?y:x)).join(','))
+  else query.set('patch','1')
+ }
+ if(data.origin)$('open').href=data.origin+'/original.html#view?'+query
+}
+function draw(){
+ if(!shown)return
+ const view=data.views[scene],[x,y,w,h]=view.rect,[l,t,r,b]=view.mark
+ const step=view.field==='change'
+ panels.forEach((el,i)=>{
+    const key=route(i?'b':'a'),v=view.profiles[key].rms
+    const canvas=el.querySelector('canvas'),image=shown[i]
+    if(canvas.width!==w)canvas.width=w
+    if(canvas.height!==h)canvas.height=h
+    canvas.getContext('2d').drawImage(image,0,index*h,w,h,0,0,w,h)
+    canvas.setAttribute('aria-label',data.labels[key]+', '+view.title+', frame '+(index+1))
+    const rect=el.querySelector('.mark')
+    rect.style.cssText='left:'+100*l/w+'%;top:'+100*t/h+'%;width:'+100*(r-l)/w+'%;height:'+100*(b-t)/h+'%'
+    rect.hidden=!mark
+    const [first,second]=el.querySelectorAll('.numbers span')
+    first.innerHTML=fields[view.field]+' · '+(step?'7 steps':'8 frames')+' <strong>'+v[0].toFixed(3)+'</strong>'
+    second.innerHTML=(step?'Since previous':'This frame')+' <b>'+(v[index+1]===null?'—':v[index+1].toFixed(3))+'</b>'
+ })
+ $('frame').value=String(index+1)
+ $('position').textContent=(index+1)+' / 8'
+ link()
+}
+function step(by){index=(index+by+8)%8;draw()}
+function stop(){
+ clearInterval(timer);timer=null
+ $('play').textContent='Play'
+ $('play').setAttribute('aria-pressed','false')
+}
+function play(){
+ if(timer!==null){stop();return}
+ if(!shown)return
+ $('play').textContent='Pause'
+ $('play').setAttribute('aria-pressed','true')
+ timer=setInterval(()=>step(1),200)
+}
+function updateMark(){
+ $('outline').textContent=mark?'Hide patch':'Mark patch'
+ $('outline').setAttribute('aria-pressed',String(mark))
+}
+async function view(a,b){
+ stop()
+ const id=++ticket
+ shown=null
+ $('issue').hidden=true
+ $('play').disabled=true
+ $('a').value=a;$('b').value=b
+ panels.forEach(el=>el.querySelector('.screen').style.visibility='hidden')
+ try{
+   const images=await Promise.all([frameSource(a),frameSource(b)])
+   if(id!==ticket)return
+   const [x,y,w,h]=data.views[scene].rect
+   if(images.some(im=>im.naturalWidth!==w||im.naturalHeight!==8*h))throw Error('incomplete strip')
+   shown=images
+   draw()
+   $('play').disabled=false
+   panels.forEach(el=>el.querySelector('.screen').style.visibility='')
+ }catch{
+   if(id===ticket){shown=null;$('issue').hidden=false}
+ }
+}
+function preset(name){
+ const recent='jitter-r6-'+device
+ if(name==='reported'){
+  device='npu';index=4;mark=false;updateMark();caption()
+  return view(scene===0?'single-full':'jitter-full','jitter-npu')
+ }
+ if(name==='single')return view('single-full','single-r3-'+device)
+ if(name==='fade')return view('jitter-r5-'+device,recent)
+ return view(name==='lab'?'jitter-full':name==='previous'?'jitter-r3-'+device:'jitter-'+device,recent)
+}
+function caption(){
+ $('device').textContent=device==='npu'?'Use GPU':'Use NPU'
+}
+function locationAt(i){
+ scene=i;index=4
+ const p=data.views[i]
+ $('info').textContent=p.clip.slice(-4).replace('_',' ').toUpperCase()+' · '+p.size.replace('x',' × ')+' → 1080p'
+ $('cue').textContent=notes[i][0];$('explain').textContent=notes[i][1]
+ $('reported').hidden=i>1
+ document.querySelectorAll('nav button').forEach((b,n)=>b.setAttribute('aria-pressed',String(n===i)))
+ mark=i>=2;updateMark()
+ preset(['early','early','previous','lab'][i])
+}
+data.views.forEach((v,i)=>{
+ const button=document.createElement('button')
+ button.textContent=v.title
+ button.onclick=()=>locationAt(i)
+ $('info').before(button)
+})
+for(const side of ['a','b']){
+ const sel=$(side)
+ for(const [k,label] of Object.entries(data.labels))sel.add(new Option(label,k))
+ sel.onchange=()=>{
+   const choice=sel.value.split('-').pop()
+   if(choice==='gpu'||choice==='npu'){device=choice;caption()}
+   view(route('a'),route('b'))
+ }
+}
+for(const id of ['early','reported','lab','single','previous','fade'])$(id).onclick=()=>preset(id)
+$('device').onclick=()=>{
+ device=device==='npu'?'gpu':'npu'
+ caption()
+ const change=key=>key.replace(/-(gpu|npu)$/,'-'+device)
+ view(change(route('a')),change(route('b')))
+}
+$('open').hidden=$('note').hidden=!data.origin
+$('swap').onclick=()=>view(route('b'),route('a'))
+$('outline').onclick=()=>{mark=!mark;updateMark();draw()}
+$('frame').oninput=()=>{stop();index=Number($('frame').value)-1;draw()}
+$('prev').onclick=()=>{stop();step(-1)}
+$('next').onclick=()=>{stop();step(1)}
+$('play').onclick=play
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.target.matches('input,select'))return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();stop();step(e.key==='ArrowLeft'?-1:1)}
+ if(e.key===' '&&!e.target.matches('button,summary')){e.preventDefault();play()}
+})
+locationAt(Math.max(0,names.indexOf(location.hash.slice(1))))
+</script>
+</html>

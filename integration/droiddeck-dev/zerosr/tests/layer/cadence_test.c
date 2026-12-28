@@ -10,6 +10,7 @@
 #define clock_gettime mock_clock
 #define nanosleep mock_sleep
 #define pwrite mock_write
+#define flock mock_flock
 #define pread mock_read
 #define open mock_open
 #define close mock_close
@@ -19,11 +20,19 @@
 #define unlink mock_unlink
 #include "../../layer/jitter_trial_layer.c"
 
+#include "../../compositor/jitter_sequence.h"
+
 static struct dev device;
 static char dispatch;
 static dkey handle = &dispatch;
 static uint64_t clock_ns = 2000000000ull;
 static struct jitter_queue_ack published, receipt;
+static struct jitter_shm_state wire;
+static int lock_fd, mutation;
+static size_t max_seal = 4;
+static int status_test;
+static VkResult per_image;
+static unsigned provisional;
 static int reply_us, interval_us, unavailable;
 static VkResult driver_result;
 static int jump_clock, drop_read;
@@ -93,11 +102,26 @@ int mock_open(const char *path, int flags, ...) {
         state_draft_len = 0;
         return 45;
     }
-    assert(!strcmp(path, "ledger") && flags == (JT_O_RDONLY | JT_O_CLOEXEC));
+    assert(!strcmp(path, "ledger"));
+    if (flags == (JT_O_RDWR | JT_O_CLOEXEC | JT_O_NOFOLLOW)) return 46;
+    if (flags == (JT_O_WRONLY | JT_O_CREAT | JT_O_CLOEXEC | JT_O_NOFOLLOW)) return 42;
+    assert(flags == (JT_O_RDONLY | JT_O_CLOEXEC));
     return unavailable ? -1 : 43;
 }
 
+int mock_flock(int fd, int op) {
+    assert(fd == 42 || fd == 46);
+    if (op == JT_LOCK_UN) { assert(lock_fd == 42 && fd == 42); lock_fd = 0; }
+    else {
+        assert(!lock_fd && op == (JT_LOCK_EX | JT_LOCK_NB));
+        lock_fd = fd;
+    }
+    return 0;
+}
+
 int mock_close(int fd) {
+    if (fd == 46) { assert(lock_fd == fd); lock_fd = 0; return 0; }
+    if (fd == 42) return 0;
     if (fd == 44 && open_text) {
         open_text = NULL;
         return 0;
@@ -150,8 +174,14 @@ long mock_log(int fd, const void *data, size_t size) {
 }
 
 long mock_write(int fd, const void *data, size_t size, long offset) {
-    const struct jitter_shm_state *s = data;
-    assert(fd == 42 && offset == 0 && size == sizeof(*s));
+    assert(fd == lock_fd && offset == 0);
+    if (fd == 46) {
+        assert(size == 4 && jitter_present_pending(&wire));
+        if (size > max_seal) size = max_seal;
+    } else assert(fd == 42 && size == sizeof(wire));
+    memcpy(&wire, data, size);
+    if (wire.seq_begin != wire.seq_end) return (long)size;
+    const struct jitter_shm_state *s = &wire;
     const struct jitter_shm_slot *slot = &s->slots[s->head_frame_idx % JITTER_SHM_RING];
     published = (struct jitter_queue_ack){slot->timestamp_ns, slot->frame_idx, s->game_pid,
                                           s->seq_begin, interval_us, s->seq_end};
@@ -159,6 +189,11 @@ long mock_write(int fd, const void *data, size_t size, long offset) {
 }
 
 long mock_read(int fd, void *data, size_t size, long offset) {
+    if (fd == 46) {
+        assert(lock_fd == fd && offset == 0 && size == sizeof(wire));
+        memcpy(data, &wire, size);
+        return (long)size;
+    }
     assert(fd == 43 && offset == sizeof(struct jitter_shm_state) && size == sizeof(receipt));
     if (drop_read) return 0;
     if (reply_us >= 0 && clock_ns >= published.timestamp_ns + reply_us * 1000ull)
@@ -168,7 +203,28 @@ long mock_read(int fd, void *data, size_t size, long offset) {
 }
 
 static VkResult VKAPI_CALL present(VkQueue queue, const VkPresentInfoKHR *info) {
-    assert(queue == (VkQueue)&handle && info->swapchainCount == 1);
+    assert(queue == (VkQueue)&handle && info->swapchainCount >= 1);
+    assert(!lock_fd);
+    if (status_test && info->pResults && jitter_present_pending(&wire)) info->pResults[0] = per_image;
+    if (jitter_present_pending(&wire)) {
+        ++provisional;
+        struct jitter_attachment a = {2, 3, clock_ns + 1, 4, 1280, 720};
+        struct jsr_identity id = {0};
+        struct jsr_history h = {0};
+        struct jitter_queue_ack offer = {0};
+        uint64_t f = wire.head_frame_idx;
+        assert(jsr_identify(&id, &a, &wire, a.commit_ns, &f) == JSR_NO_MATCH && !id.serial);
+        assert(jsr_source_sequence(&h, &wire, f, a.commit_ns, &id) == JSR_INACTIVE);
+        assert(!jsr_submit_offer(&wire, JSR_RESTART, f, a.commit_ns, &offer));
+        assert(!jsr_ack_current(&wire, published, a.commit_ns, 1));
+        if (mutation == 1) ++wire.game_pid;
+        if (mutation == 2) ++wire.seq_end;
+        if (mutation == 3) ++wire.slots[f % 8].timestamp_ns;
+        if (mutation == 4) ++cfg.shm_seq;
+        if (mutation == 5) device.pending_sc = VK_NULL_HANDLE;
+        if (mutation == 6) wire.pad1 ^= 1u << 24;
+        if (mutation == 7) ++boundary_serial;
+    }
     clock_ns += 300000; /* The driver's 300 µs count against the receipt deadline. */
     return driver_result;
 }
@@ -176,7 +232,10 @@ static VkResult VKAPI_CALL present(VkQueue queue, const VkPresentInfoKHR *info) 
 /* Return the full interval in microseconds, including 4 ms of game work. */
 static int frame(int after_us) {
     const uint64_t before = clock_ns;
-    const VkPresentInfoKHR info = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1};
+    VkSwapchainKHR test_sc = (VkSwapchainKHR)(uintptr_t)37;
+    uint32_t test_image = 0;
+    const VkPresentInfoKHR info = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1,
+        .pSwapchains = &test_sc, .pImageIndices = &test_image};
     clock_ns += 4000000;
     reply_us = after_us; /* Negative leaves the preceding receipt in place. */
     assert(jt_QueuePresentKHR((VkQueue)&handle, &info) == driver_result);
@@ -241,6 +300,78 @@ static void live_start(const char *line) {
     configure(line, "");
 }
 
+static VkResult VKAPI_CALL create_swap(VkDevice d, const VkSwapchainCreateInfoKHR *ci,
+                                       const VkAllocationCallbacks *a, VkSwapchainKHR *out) {
+    assert(d == (VkDevice)&handle && ci && !a);
+    *out = chain_sc;
+    return VK_SUCCESS;
+}
+
+static void change_size(uint32_t w, uint32_t h) {
+    const VkSwapchainCreateInfoKHR ci = {.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+                                         .imageExtent = {w, h}};
+    VkSwapchainKHR swap;
+    assert(jt_CreateSwapchainKHR((VkDevice)&handle, &ci, NULL, &swap) == VK_SUCCESS);
+    assert(swap == chain_sc);
+}
+
+static void resize_draw(int centered) {
+    const uint32_t w = (uint32_t)at_get(&device.swap_w), h = (uint32_t)at_get(&device.swap_h);
+    const long frame = at_get(&device.frame_seq);
+    const struct phase p = phase_at(&device, frame, w, h);
+    assert((!p.ix && !p.iy) == centered);
+    /* Recording another pass cannot consume a second frame. */
+    const struct phase other = phase_at(&device, frame, w, h);
+    assert(same_offset(&p, &other));
+    device.submitted = (struct rendered){.phase = p, .passes = 3, .draws = 60,
+        .passes_jit = centered ? 0 : 2, .draws_jit = centered ? 0 : 55};
+    assert(jt_QueuePresentKHR((VkQueue)&handle, &chain) == VK_SUCCESS);
+    const struct jitter_shm_state *s = &cfg.shm_buf;
+    const struct jitter_shm_slot *slot = &s->slots[frame % JITTER_SHM_RING];
+    assert(s->head_frame_idx == (uint64_t)frame && slot->frame_idx == (uint64_t)frame);
+    assert(!!(s->flags & JITTER_SHM_FLAG_ACTIVE) == !centered);
+    assert(slot->applied_draws == (centered ? 0u : 55u));
+    assert(slot->pid == ((unsigned)frame & 3u));
+    assert(slot->jx_q16 == p.ix && slot->jy_q16 == p.iy);
+}
+
+static void resize_test(void) {
+    live_start("center_on_resize=1");
+    device.create_sc = create_swap;
+    change_size(1280, 720);
+    resize_draw(0);
+    change_size(1280, 720);
+    resize_draw(0);
+    change_size(1279, 720);
+    resize_draw(1);
+    resize_draw(0);
+    change_size(1279, 721);
+    for (int i = 0; i < 4; ++i) resize_draw(i < 2);
+    change_size(960, 540);
+    for (int i = 0; i < 8; ++i) resize_draw(i < 4);
+    change_size(1365, 767);
+    resize_draw(1);
+    resize_draw(0);
+    for (int i = 2; i < 7; ++i) resize_draw(0);
+    change_size(960, 540);
+    for (int i = 0; i < 5; ++i) resize_draw(1);
+    change_size(1152, 648);
+    for (int i = 0; i < 8; ++i) resize_draw(i < 7);
+    change_size(1280, 720);
+    resize_draw(1);
+    resize_draw(0);
+    configure("", "");
+    change_size(1279, 720);
+    resize_draw(0);
+    configure("center_on_resize=1", "pattern=grid2x2");
+    assert(!at_get(&cfg.center_on_resize));
+    configure("center_on_resize=1", "mode=off");
+    assert(!at_get(&cfg.center_on_resize));
+    configure("center_on_resize=1", "step_on=submit");
+    assert(!at_get(&cfg.center_on_resize));
+    puts("Resize centres one to four real frames, publishes inactive and resumes at the current phase");
+}
+
 static void taa_epoch_test(void) {
     live_start("");
     char legacy[64], tagged[64];
@@ -265,6 +396,17 @@ static void taa_epoch_test(void) {
     configure("", ""); /* Legacy config ignores a tagged file. */
     assert(!at_get(&cfg.pid_autoskipped));
     skip_text = NULL;
+    /* A step chosen by hand can be taken back. The compositor's own choice stays. */
+    configure("reach=ortho", "");
+    assert(at_get(&cfg.ortho));
+    configure("reach=wide", "");
+    assert(!at_get(&cfg.ortho));
+    snprintf(tagged, sizeof(tagged), "ortho_pid=%d\n", (int)getpid());
+    skip_text = tagged;
+    configure("reach=ortho", "");
+    configure("reach=wide", "");
+    assert(at_get(&cfg.ortho));
+    skip_text = NULL;
 }
 
 /* Present an active frame on the live chain after game work. */
@@ -288,7 +430,7 @@ static void trace_frame(int work_us, int after_us) {
     slept = 0;
     live_frame(work_us, after_us);
     assert(traced < sizeof(trace) / sizeof(trace[0]));
-    trace[traced++] = (struct step){published.timestamp_ns - begin, clock_ns - begin, slept, sleeps};
+    trace[traced++] = (struct step){wire.slots[wire.head_frame_idx % 8].timestamp_ns - begin, clock_ns - begin, slept, sleeps};
 }
 
 /* One scripted session inside the deferred mode's envelope, except for
@@ -345,8 +487,9 @@ static uint64_t deferred_frame(VkPresentInfoKHR *pi, int delay_us, int after_us)
     device.submitted = (struct rendered){.passes = 8, .draws = 100, .passes_jit = 4, .draws_jit = 30};
     device.submitted.phase = phase_at(&device, at_get(&device.frame_seq), 1280, 720);
     assert(jt_QueuePresentKHR((VkQueue)&handle, pi) == driver_result);
-    assert(published.timestamp_ns + 300000 == clock_ns); /* No post-present sleep. */
-    return published.timestamp_ns - start;
+    const uint64_t stamp = wire.slots[wire.head_frame_idx % 8].timestamp_ns;
+    assert(stamp + 300000 == clock_ns); /* No post-present sleep. */
+    return stamp - start;
 }
 
 static void deferred_test(void) {
@@ -543,7 +686,7 @@ static void drain_test(void) {
     assert(drained(3, 4000) == 3 && drained(10, 4000) == 0);
     reenter("");
     assert(drained(1, 4000) == 1);
-    configure("queue_next=2", "pattern=halton8");
+    configure("queue_next=2", "pattern=grid2x2");
     assert(drained(4, 4000) == 4 && drained(10, 4000) == 0);
 
     /* Destroying the chain mid-drain drops its receipt. The next present
@@ -648,8 +791,18 @@ static const struct step head_trace[] = {
 };
 static const long head_hits = 59, head_late = 3;
 
-/* Without the literal value 2 the present hook behaves as before the key
- * existed: the same publications, returns and sleeps, frame by frame. */
+/* Keep the recorded non-deferred trace as a control. Since the acceptance
+ * check, per-image surface loss (13) behaves like global failure (11).
+ * It cannot earn a hit or advance the following release reference. */
+static void check_accepted_trace(unsigned frames) {
+    assert(traced == frames && cfg.queue_hits == head_hits-1 && cfg.queue_late == head_late);
+    for (unsigned k = 0; k < frames; ++k) {
+        const struct step expected = head_trace[k == 13 || k == 14 ? k-2 : k];
+        assert(trace[k].publish == expected.publish && trace[k].release == expected.release &&
+               trace[k].slept == expected.slept && trace[k].sleeps == expected.sleeps);
+    }
+}
+
 static void unchanged_test(void) {
     const unsigned frames = sizeof(head_trace) / sizeof(head_trace[0]);
     const char *lines[] = {"", "queue_next=0", "queue_next=1", "queue_next=3", "queue_next=garbage",
@@ -659,10 +812,7 @@ static void unchanged_test(void) {
         unchanged_scenario(lines[i]);
         assert(!at_get(&cfg.queue_next) && !device.next_ack.seq);
         assert(!device.prime_last && !device.prime_remaining && !device.prime_sc);
-        assert(traced == frames && cfg.queue_hits == head_hits && cfg.queue_late == head_late);
-        for (unsigned k = 0; k < frames; ++k)
-            assert(trace[k].publish == head_trace[k].publish && trace[k].release == head_trace[k].release &&
-                   trace[k].slept == head_trace[k].slept && trace[k].sleeps == head_trace[k].sleeps);
+        check_accepted_trace(frames);
     }
     /* Control: the same script with the recognised value is deferred. */
     unchanged_scenario("queue_next=2");
@@ -678,10 +828,7 @@ static void unchanged_test(void) {
         state_file[0] = 0;
         state_reads = state_writes = state_unlinks = 0;
         unchanged_scenario("");
-        assert(traced == frames && cfg.queue_hits == head_hits && cfg.queue_late == head_late);
-        for (unsigned k = 0; k < frames; ++k)
-            assert(trace[k].publish == head_trace[k].publish && trace[k].release == head_trace[k].release &&
-                   trace[k].slept == head_trace[k].slept && trace[k].sleeps == head_trace[k].sleeps);
+        check_accepted_trace(frames);
         assert(!state_draft_open && state_writes == (state_fail == STATE_OK));
         /* The first tick writes the file, reading it once for the other
          * processes' lines. A later tick only reads it. */
@@ -690,7 +837,7 @@ static void unchanged_test(void) {
     }
     state_on = state_fail = 0;
     set_device_slot(0, NULL);
-    puts("Without queue_next=2 the present hook keeps the original sleep and publication sequence");
+    puts("Without queue_next=2 the present hook keeps the accepted-frame timing sequence");
 }
 
 /* The next present with the half-second settings tick due, and the stamp a state written in it gets. */
@@ -762,7 +909,7 @@ static void state_test(void) {
     at = next_stamp();
     tick();
     state_is(JT_WHY_APP_FEATURES, at);
-    device.why_mode = MODE_SAMPLELOC;
+    device.why_mode = MODE_VIEWPORT;
     at = next_stamp();
     tick();
     state_is(JT_WHY_UNPREPARED, at);
@@ -866,6 +1013,7 @@ static void present_images_test(void) {
         chain_image = i % 7;
         live_frame(4000, i == 13 ? -1 : 400);
         assert(s->pad1 & JITTER_IMAGES_PRESENT);
+        assert(s->version == JITTER_SHM_VERSION && jitter_ledger_format(s));
         if (!i) epoch = s->pad1 & JITTER_CHAIN_MASK;
         assert(epoch && (s->pad1 & JITTER_CHAIN_MASK) == epoch);
         assert(!!(s->pad1 & JITTER_PREVIOUS_ACK) == (i && i != 14));
@@ -879,13 +1027,92 @@ static void present_images_test(void) {
     assert(!jitter_image_slot(s->pad1, s->head_frame_idx - 1));
     chain_image = 7;
     live_frame(4000, 400);
-    assert(!s->pad1);
+    assert(s->pad1 & JITTER_IMAGES_PRESENT);
+    assert(!jitter_image_slot(s->pad1, s->head_frame_idx));
+    assert(jitter_image_key(s, s->head_frame_idx) == 8);
+    assert(s->version == JITTER_SHM_EXTENDED && jitter_ledger_format(s));
+    epoch = s->pad1 & JITTER_CHAIN_MASK;
+    const uint32_t flags = jitter_phase_flags(s);
+    for (unsigned i = 0; i < 42; ++i) {
+        chain_image = i % 14;
+        live_frame(4000, 400);
+        assert((s->pad1 & JITTER_CHAIN_MASK) == epoch);
+        assert(s->pad1 & JITTER_PREVIOUS_ACK);
+        assert(jitter_phase_flags(s) == flags);
+        assert(s->version == JITTER_SHM_EXTENDED && jitter_ledger_format(s));
+        for (unsigned j = 0; j <= i && j < JITTER_SHM_RING; ++j) {
+            uint64_t frame = s->head_frame_idx - j;
+            unsigned image = (i - j) % 14;
+            assert(jitter_image_slot(s->pad1, frame) == (image < 7 ? image + 1 : 0));
+            assert(jitter_image_key(s, frame) == image + 1);
+            assert(s->slots[frame % JITTER_SHM_RING].applied_draws);
+        }
+    }
+    // A narrow head does not make the preceding wide slot safe for
+    // old readers. Return to v1 exactly when it has left the ring.
+    for (unsigned k = 1; k <= JITTER_SHM_RING; ++k) {
+        chain_image = k % 7;
+        live_frame(4000, 400);
+        assert(jitter_ledger_format(s));
+        assert(s->version == (k == JITTER_SHM_RING ? JITTER_SHM_VERSION : JITTER_SHM_EXTENDED));
+        assert((s->pad1 & JITTER_CHAIN_MASK) == epoch && (s->pad1 & JITTER_PREVIOUS_ACK));
+    }
+    chain_image = 13;
+    live_frame(4000, 400);
+    // Neither a replaced swapchain nor an unrepresentable image can
+    // carry a previous high tag into the next chain.
+    jt_DestroySwapchainKHR((VkDevice)&handle, chain_sc, NULL);
+    chain_image = 0;
+    live_frame(4000, 400);
+    assert(s->flags == flags && !(s->pad1 & JITTER_PREVIOUS_ACK));
+    assert(s->version == JITTER_SHM_VERSION && jitter_ledger_format(s));
+    for (unsigned j = 1; j < JITTER_SHM_RING; ++j)
+        assert(!jitter_image_key(s, s->head_frame_idx - j));
+    chain_image = 13;
+    live_frame(4000, 400);
+    assert(jitter_image_key(s, s->head_frame_idx) == 14);
+    chain_image = 14;
+    live_frame(4000, 400);
+    assert(!s->pad1 && s->flags == flags);
     chain_image = 1;
     live_frame(4000, 400);
     assert(s->pad1 && !(s->pad1 & JITTER_PREVIOUS_ACK));
     configure("pace_fps=40", "");
     live_frame(4000, 400);
     assert(!s->pad1);
+    set_device_slot(0, NULL);
+}
+
+static void deferred_tag_test(void) {
+    live_start("queue_next=2\nimage_tags=1");
+    chain_image = 1;
+    deferred_frame(&chain, 4000, -1);
+    const uint32_t epoch = wire.pad1 & JITTER_CHAIN_MASK;
+    assert(epoch && !(wire.pad1 & JITTER_PREVIOUS_ACK));
+    chain_image = 2;
+    deferred_frame(&chain, 4000, 400);
+    assert(wire.pad1 & JITTER_PREVIOUS_ACK);
+    assert((wire.pad1 & JITTER_CHAIN_MASK) == epoch);
+    assert(jitter_image_slot(wire.pad1, wire.head_frame_idx - 1) == 2);
+    assert(jitter_image_slot(wire.pad1, wire.head_frame_idx) == 3);
+    deferred_frame(&chain, 4000, -1);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    drop_read = 1;
+    deferred_frame(&chain, 4000, 400);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    drop_read = 0;
+    deferred_frame(&chain, 4000, 400);
+    assert(wire.pad1 & JITTER_PREVIOUS_ACK);
+    driver_result = VK_ERROR_OUT_OF_DATE_KHR;
+    deferred_frame(&chain, 4000, 400);
+    assert(!device.next_ack.seq);
+    driver_result = VK_SUCCESS;
+    deferred_frame(&chain, 4000, 400);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    jt_DestroySwapchainKHR((VkDevice)&handle, chain_sc, NULL);
+    deferred_frame(&chain, 4000, 400);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    chain_image = 1;
     set_device_slot(0, NULL);
 }
 
@@ -907,9 +1134,131 @@ static void alternating_owner_test(void) {
     assert(!(tag & JITTER_PREVIOUS_ACK));
 }
 
+static void confirmation_test(void) {
+    live_start("queue_feedback=1\npace_fps=40");
+    at_set(&device.swap_w, 1280);
+    at_set(&device.swap_h, 720);
+    interval_us = 25000;
+    status_test = 1;
+    VkResult result = VK_SUCCESS;
+    chain.pResults = &result;
+    unsigned base = provisional;
+    /* Both status sources must accept this exact call. */
+    const VkResult statuses[] = {VK_SUCCESS, VK_SUBOPTIMAL_KHR, VK_ERROR_OUT_OF_DATE_KHR, VK_ERROR_DEVICE_LOST};
+    for (unsigned a = 0; a < 4; ++a) for (unsigned b = 0; b < 4; ++b) {
+        driver_result = statuses[a];
+        per_image = statuses[b];
+        long hits = at_get(&cfg.queue_hits);
+        uint64_t before = clock_ns;
+        live_frame(4000, 400);
+        assert(++base == provisional && !lock_fd && result == per_image);
+        assert(wire.slots[wire.head_frame_idx % 8].timestamp_ns == before + 4000000);
+        int accepted = a < 2 && b < 2;
+        assert(jitter_present_pending(&wire) == !accepted && jitter_present_pending(&cfg.shm_buf) == !accepted);
+        assert(at_get(&cfg.queue_hits) == hits + accepted);
+        if (accepted) {
+            assert(!memcmp(&wire, &cfg.shm_buf, sizeof(wire)));
+            struct jsr_identity id = {0};
+            struct jitter_attachment early = {2, 3, before + 4000001, 4, 1280, 720};
+            uint64_t selected = 0;
+            assert(jsr_identify(&id, &early, &wire, clock_ns, &selected) == JSR_LATEST);
+            assert(selected == wire.head_frame_idx);
+        } else assert(clock_ns == before + 4300000);
+    }
+    status_test = 0;
+    chain.pResults = NULL;
+    driver_result = VK_SUCCESS;
+    for (mutation = 1; mutation <= 7; ++mutation) {
+        live_frame(4000, 400);
+        assert(jitter_present_pending(&cfg.shm_buf) && !lock_fd && wire.seq_begin != wire.seq_end);
+        if (mutation == 4) --cfg.shm_seq;
+    }
+    mutation = 0;
+    for (max_seal = 0; max_seal < 4; ++max_seal) {
+        live_frame(4000, 400);
+        /* A short seal can clear the low bit, but must never be readable. */
+        assert(jitter_present_pending(&cfg.shm_buf) && !lock_fd && wire.seq_begin != wire.seq_end);
+        struct jsr_history h = {0};
+        assert(jsr_source_sequence(&h, &wire, wire.head_frame_idx, clock_ns, NULL) == JSR_INACTIVE);
+    }
+    unsigned epoch = wire.pad1 & JITTER_CHAIN_MASK;
+    live_frame(4000, 400);
+    assert(!jitter_present_pending(&cfg.shm_buf) && (wire.pad1 & JITTER_CHAIN_MASK) != epoch);
+    assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    assert(!jitter_image_slot(wire.pad1, wire.head_frame_idx-1));
+    assert(!wire.slots[(wire.head_frame_idx-1) % 8].applied_draws);
+    set_device_slot(0, NULL);
+    puts("Tagged Adaptive in-call, seal, status, replacement and recovery checks passed");
+}
+
+static void rejection_test(const char *policy) {
+    live_start(policy);
+    interval_us = 25000;
+    at_set(&device.swap_w, 1280);
+    at_set(&device.swap_h, 720);
+    for (int i=0; i<4; ++i) live_frame(4000,400);
+    assert(!jitter_present_pending(&wire));
+    struct jsr_history h = {0};
+    uint64_t first = wire.head_frame_idx;
+    assert(jsr_sequence(&h,&wire,first,clock_ns) == JSR_RESTART);
+    VkResult result = VK_SUCCESS;
+    chain.pResults = &result;
+    for (int i=0; i<3; ++i) {
+        result = i==2 ? VK_ERROR_SURFACE_LOST_KHR : VK_SUCCESS;
+        driver_result = i==0 ? VK_ERROR_OUT_OF_DATE_KHR : i==1 ? VK_ERROR_SURFACE_LOST_KHR : VK_SUCCESS;
+        live_frame(4000,400);
+        assert(jitter_present_pending(&wire) && !device.next_ack.seq);
+        assert(jsr_sequence(&h,&wire,wire.head_frame_idx,clock_ns) == JSR_INACTIVE);
+    }
+    driver_result = VK_SUCCESS;
+    chain.pResults = NULL;
+    VkSwapchainKHR swaps[] = {chain_sc,(VkSwapchainKHR)(uintptr_t)42};
+    uint32_t images[] = {1,2};
+    VkResult results[] = {VK_SUCCESS, VK_ERROR_OUT_OF_DATE_KHR};
+    VkPresentInfoKHR multi = {.sType=VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount=2,
+        .pSwapchains=swaps,.pImageIndices=images,.pResults=results};
+    assert(jt_QueuePresentKHR((VkQueue)&handle,&multi)==VK_SUCCESS);
+    assert(jitter_present_pending(&wire) && !device.next_ack.seq);
+    assert(results[0]==VK_SUCCESS && results[1]==VK_ERROR_OUT_OF_DATE_KHR);
+    live_frame(4000,400);
+    assert(wire.head_frame_idx==first+5 && wire.seq_begin==wire.seq_end);
+    assert(jsr_sequence(&h,&wire,first+1,clock_ns)==JSR_INACTIVE);
+    for(unsigned i=1; i<=4; ++i) assert(!wire.slots[(first+i)%8].applied_draws);
+    assert(jsr_sequence(&h,&wire,first+5,clock_ns)==JSR_RESTART);
+    live_frame(4000,400);
+    assert(jsr_sequence(&h,&wire,first+6,clock_ns)==JSR_ADVANCE);
+    set_device_slot(0,NULL);
+}
+
+static void independent_tags(void) {
+    live_start("queue_us=0\npace_fps=0\nimage_tags=1");
+    at_set(&device.swap_w, 1280);
+    at_set(&device.swap_h, 720);
+    for (int i = 0; i < 5; ++i) {
+        uint64_t now = clock_ns;
+        live_frame(4000, 0);
+        assert(clock_ns == now + 4300000 && !wire.pad0);
+        assert(!(wire.flags & JITTER_SHM_FLAG_FEEDBACK));
+        assert(jitter_image_slot(wire.pad1, wire.head_frame_idx) == 1 + chain.pImageIndices[0]);
+        assert(!(wire.pad1 & JITTER_PREVIOUS_ACK));
+    }
+    configure("image_tags=2", "");
+    live_frame(4000, 0);
+    assert(!wire.pad1);
+    set_device_slot(0, NULL);
+}
+
 int main(void) {
+    independent_tags();
+    confirmation_test();
+    rejection_test("queue_us=0\npace_fps=0");
+    rejection_test("pace_fps=40");
+    rejection_test("queue_next=2");
+    rejection_test("queue_feedback=1\npace_fps=40");
+    resize_test();
     alternating_owner_test();
     present_images_test();
+    deferred_tag_test();
     pressure_test();
     unchanged_test();
     state_test();

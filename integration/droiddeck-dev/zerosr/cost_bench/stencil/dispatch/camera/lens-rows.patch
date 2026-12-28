@@ -1,0 +1,15 @@
+--- a/shaders/df/df_cam.comp
++++ b/shaders/df/df_cam.comp
+@@ -28,5 +28,10 @@
+   vec2 s = vec2(0.0);
+-  for (int p = int(t); p < w * h; p += 64) {
++  // Skip complete nonoverlapping rows, preserving the original
++  // lane for each pixel and the order of floating point additions.
++  int begin = max(-dy, 0) * w;
++  int stop = (h - max(dy, 0)) * w;
++  for (int p = (begin & ~63) + int(t); p < stop; p += 64) {
++    if (p < begin) continue;
+     int x = p % w, y = p / w, x2 = x + dx, y2 = y + dy;
+-    if (x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) continue;
++    if (x2 < 0 || x2 >= w) continue;
+     // The HUD rule (ZFG_DF_HUD_RULE): a pixel the rule will hold does not vote; pc.a.z/w as in df_patch_q.comp (0: every pixel votes).

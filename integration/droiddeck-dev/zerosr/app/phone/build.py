@@ -138,7 +138,7 @@ def main():
     workers = {n.removeprefix("assets/zero/"): h for n,h in expected.items()
                if n.startswith("assets/zero/") and n.endswith((".so",".ctx",".json"))}
     install_controls(dd, workers, revision=revision, programs=expected)
-    subprocess.run(["./gradlew","--offline","--no-configuration-cache","--max-workers=5","-PskipRust=true",
+    subprocess.run(["./gradlew","--offline","--no-configuration-cache","--max-workers="+os.environ.get("THOR_JOBS","5"),"-PskipRust=true",
                     "-PsgdbApiKey=",":app:assembleRelease","-x","stageShortcuts","-x","lintVitalRelease",
                     "-x","buildVkBridgeServer","-x","verifyRuntimeInputs",
                     "-x","stageSessionScripts","-x","stageRuntimeAssets"],

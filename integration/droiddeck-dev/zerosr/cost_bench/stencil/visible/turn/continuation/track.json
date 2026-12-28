@@ -1,0 +1,27 @@
+{
+  "all": {
+    "pairs": 156,
+    "changed": 19,
+    "phases": 50,
+    "losses": [],
+    "before": {
+      "rgb": 4302242388,
+      "severe": 7832533,
+      "gradient": 4959057105,
+      "bad_gradient": 2392811,
+      "temporal": 6923271840,
+      "bad_temporal": 14916843,
+      "mae": 21.463135
+    },
+    "after": {
+      "rgb": 1329361768,
+      "severe": 286292,
+      "gradient": 3183050911,
+      "bad_gradient": 921793,
+      "temporal": 2224835820,
+      "bad_temporal": 631256,
+      "mae": 6.631953
+    }
+  },
+  "sha256": "457c15a334f2c7f323a149b4618a5e033eb928a1cfcacec48fc9b90a27df41df"
+}

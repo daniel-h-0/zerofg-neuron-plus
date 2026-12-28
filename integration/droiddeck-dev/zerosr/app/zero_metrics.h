@@ -57,22 +57,49 @@ static inline void zero_live_sr(unsigned iw, unsigned ih, unsigned ow, unsigned 
     static unsigned config[6];
     // Per-frame observations. Never reset the half-second window because a
     // split was unavailable or the timeline path yielded to a host wait.
-    static unsigned split, current, timeline;
+    static unsigned split, current, timeline, resizes;
+    static unsigned previous, switches, gap, longest;
     const unsigned schedule = flags >> 5;
     flags &= 31u;
     const unsigned next[6] = {iw, ih, ow, oh, route, flags};
     const int changed = memcmp(config, next, sizeof(next)) != 0;
+    /* A changing spatial input can otherwise prevent publication indefinitely.
+     * Keep the same target, model and flags. Exclude unsupported sizes, temporal
+     * history and older routes whose model can change with the ratio. */
+    const int resized = changed && (route == 4u || route == 5u) && (flags & 3u) == 1u &&
+        memcmp(config + 2, next + 2, 4 * sizeof(unsigned)) == 0;
     if (changed) memcpy(config, next, sizeof(next));
-    const int ready = zero_live_sample(&w, zero_live_ms(), changed, grid != 0, locked != 0, detail != 0);
-    if (w.total == 1) split = current = timeline = 0;
+    const int ready = zero_live_sample(&w, zero_live_ms(), changed && !resized, grid != 0, locked != 0, detail != 0);
+    /* Never join observations across windows. The reader can miss a
+     * publication and has no evidence about the intervening draws. */
+    const int ordered = route == 5u && (flags & 5u) == 5u;
+    if (w.total == 1) {
+        split = current = timeline = resizes = switches = gap = longest = 0;
+    } else {
+        resizes += resized;
+        if (ordered) switches += previous != (unsigned)(grid != 0);
+    }
+    if (ordered) {
+        previous = grid != 0;
+        gap = grid ? 0 : gap + 1;
+        if (longest < gap) longest = gap;
+    }
     split += schedule & 1u;
     current += (schedule >> 1) & 1u;
     timeline += (schedule >> 2) & 1u;
     if (!ready) return;
     char msg[192];
-    snprintf(msg, sizeof(msg), "S3 %llu %u %u %u %u %u %u %u %u %u %u %u %u %u",
-             (unsigned long long)w.last, iw, ih, ow, oh, route, flags, w.total, w.a, w.b, w.c,
-             split, current, timeline);
+    /* A mixed-size S4 takes precedence over S5. Only steady ZeroSR
+     * NPU windows report correction transitions and the longest miss run. */
+    int n = snprintf(msg, sizeof(msg), "%s %llu %u %u %u %u %u %u %u %u %u %u %u %u %u",
+                     resizes ? "S4" : ordered ? "S5" : "S3", (unsigned long long)w.last, iw, ih, ow, oh, route,
+                     flags, w.total, w.a, w.b, w.c, split, current, timeline);
+    if (n < 0 || (size_t)n >= sizeof(msg)) return;
+    if (resizes || ordered) {
+        int extra = resizes ? snprintf(msg + n, sizeof(msg) - (size_t)n, " %u", resizes)
+                            : snprintf(msg + n, sizeof(msg) - (size_t)n, " %u %u", switches, longest);
+        if (extra < 0 || (size_t)extra >= sizeof(msg) - (size_t)n) return;
+    }
     zero_live_publish(ZERO_ROOT "sr.live", ZERO_ROOT "sr.live.tmp", msg);
     zero_live_next(&w);
 }

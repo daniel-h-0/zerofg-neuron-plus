@@ -12,6 +12,114 @@ struct Scroll {
     int dx=0,dy=0;
     bool active=false,hold_edge[2]{};
 
+    // A fixed panel can repeat exactly after one scroll. Its interior
+    // then has two perfect matches. Look for an unchanged run with
+    // *both* outer edges contradicting that shift, in opposite directions.
+    // A genuinely scrolling periodic patch agrees through both edges.
+    struct Panel { int left, top, right, bottom; };
+    static constexpr int max_panels=4;
+    Panel panels[max_panels]{};
+    int npanels=0;
+    static constexpr int strips=4;
+    void locate_panels(const Job& j,int part){
+        const bool row=diff(dx,0)>=diff(dy,0);
+        const int shift=row?dx:dy,reach=diff(shift,0);
+        const int cross=(row?dy:dx)*(shift<0?-1:1);
+        const int width=row?W:H,height=row?H:W;
+        const int step=row?4:pitch,stride=row?pitch:4;
+        const auto *a=shift<0?j.b:j.a,*b=shift<0?j.a:j.b;
+        const int delta=reach*step+cross*stride;
+        if(reach<2)return;
+        auto fixed=[&](int u,int v){
+            int p=v*stride+u*step;
+            return Coats::word(a+p)==Coats::word(b+p);
+        };
+        // Check the two adjacent 4x4 footprints before touching the
+        // full-resolution endpoints. A fixed rectangle at least 16 rows
+        // tall has one of these entirely inside it, even at an edge.
+        auto stable=[&](int u,int v){
+            int x=row?u/4:v/4,y=row?v/4:u/4;
+            return j.s->g[0].row(y)[x]==j.s->g[1].row(y)[x];
+        };
+        const int lines=(height+15)/32;
+        const int first=lines*part/strips,end=lines*(part+1)/strips;
+        for(int v=16+32*first;v<16+32*end;v+=32){
+            if(v<diff(cross,0) || v>=height-diff(cross,0))continue;
+#ifdef __hexagon__
+            // On a horizontal scroll both tests come from contiguous
+            // 4x4 luma rows. Stage their minima in worker-local storage.
+            alignas(128) V minima[(qw+127)/128];
+            if(row){
+                auto changes=[&](int y,int x){
+                    return Q6_Vub_vabsdiff_VubVub(load(j.s->g[0].row(y)+x),
+                                                 load(j.s->g[1].row(y)+x));
+                };
+                for(int x=0;x<qw;x+=128)
+                    minima[x/128]=Q6_Vub_vmin_VubVub(changes(v/4,x),changes(v/4-1,x));
+            }
+#endif
+            for(int u=32;u+16<width;u+=64){
+#ifdef __hexagon__
+                if(row){
+                    if(reinterpret_cast<const uint8_t*>(minima)[u/4])continue;
+                }else
+#endif
+                if(!stable(u,v) && !stable(u,v-4))continue;
+                if(!fixed(u,v) || !fixed(u-16,v) || !fixed(u+16,v))continue;
+                int l=u-16,r=u+17;
+                while(l>=16 && fixed(l-16,v))l-=16;
+                while(r+15<width && fixed(r+15,v))r+=16;
+                while(l && fixed(l-1,v))l--;
+                while(r<width && fixed(r,v))r++;
+                u=r-1;
+                if(r-l<=2*reach)continue;
+                if(l<reach || r>width-reach)continue;
+                // A later row through the same confirmed rectangle
+                // needs no second scan of both vertical boundaries.
+                bool seen=false;
+                for(int i=0;i<npanels;i++){
+                    const auto& p=panels[i];
+                    seen|=row?(l==p.left && r==p.right && v<p.bottom):
+                              (l==p.top && r==p.bottom && v<p.right);
+                }
+                if(seen)continue;
+                int n=low(4,reach),lo=0,hi=0;
+                for(int i=0;i<n;i++){
+                    int p=v*stride+(l+i)*step,q=v*stride+(r-i-1)*step;
+                    lo+=Coats::word(b+p)!=Coats::word(a+p-delta);
+                    hi+=Coats::word(a+q)!=Coats::word(b+q+delta);
+                }
+                if(3*lo<2*n || 3*hi<2*n)continue;
+                // Confirm a two-dimensional patch. Do not bridge gaps
+                // or merge nearby controls based on one shared color.
+                auto span=[&](int y){
+                    return fixed(l,y) && fixed(r-1,y) && fixed((l+r)/2,y) &&
+                           !fixed(l-1,y) && !fixed(r,y);
+                };
+                int top=v,bot=v+1;
+                while(top && span(top-1))top--;
+                while(bot<height && span(bot))bot++;
+                if(bot-top<16)continue;
+                Panel block=row?Panel{l,top,r,bot}:Panel{top,l,bot,r};
+                for(int i=0;i<npanels;i++)
+                    seen|=panels[i].left==block.left && panels[i].top==block.top;
+                if(!seen){
+                    panels[npanels++]=block;
+                    if(npanels==max_panels)return;
+                }
+            }
+        }
+    }
+    uint32_t pinned(int x,int y)const{
+        uint32_t bits=0;
+        for(int i=0;i<npanels;i++){
+            const auto& p=panels[i];
+            if(y<p.top || y>=p.bottom || x>=p.right || x+32<=p.left)continue;
+            bits|=(~0u<<high(0,p.left-x))&(~0u>>high(0,x+32-p.right));
+        }
+        return bits;
+    }
+
     // Refine up to two coarse clusters. In mode 61 first try every
     // integer displacement, even if the coarse field is ambiguous.
     struct Search {
@@ -289,12 +397,57 @@ struct Scroll {
         if(rc)return rc;
         dx=scan.best.x;dy=scan.best.y;active=dx||dy;
         for(int i=0;i<2;i++)hold_edge[i]=scan.edge[i];
+        if(!active || j.mode<70 || high(diff(dx,0),diff(dy,0))<2)return 0;
+        // Independent row ranges can see the same panel. Merge in
+        // raster order at the barrier, regardless of completion order.
+        Scroll local[strips]{};
+        struct Batch { Scroll* out; const Job& job; int dx,dy; };
+        Batch batch{local,j,dx,dy};
+        rc=run([](void* context,int part,int){
+            auto& b=*static_cast<Batch*>(context);
+            auto& target=b.out[part];
+            target.dx=b.dx;target.dy=b.dy;
+            target.locate_panels(b.job,part);
+        },&batch,strips);
+        if(rc)return rc;
+        for(auto& shard:local)for(int i=0;i<shard.npanels;i++){
+            const auto& p=shard.panels[i];
+            bool seen=false;
+            for(int k=0;k<npanels;k++)
+                seen|=p.left==panels[k].left && p.top==panels[k].top;
+            if(!seen)panels[npanels++]=p;
+            if(npanels==max_panels)return 0;
+        }
         return 0;
     }
+    // A repeating fixed panel can also satisfy the independent sprite
+    // shift. Preserve the panel-aware scroll result when any tap or
+    // correspondence check on this tile could intersect the panel.
+    bool layer_hits_panel(int x,int first,int end)const{
+        int rx=diff(dx,0)+diff(layer.fx,0),ry=diff(dy,0)+diff(layer.fy,0);
+        for(int i=0;i<npanels;i++){
+            const auto& p=panels[i];
+            if(x-rx<p.right && x+32+rx>p.left && first-ry<p.bottom && end+ry>p.top)
+                return true;
+        }
+        return false;
+    }
     void draw(const Job& window,const Job* source,int count,int k)const{
-        using Tap=Project::Offset;
         int first=32*(k/(nx/group)),end=low(H,first+32);
         int x0=32*group*(k%(nx/group));
+        // Keep the unmasked loop on tiles outside a confirmed panel
+        // and all its possible donors, including custom phases.
+        for(int i=0;i<npanels;i++){
+            const auto& p=panels[i];
+            if(x0-diff(dx,0)<p.right && x0+32*group+diff(dx,0)>p.left &&
+               first-diff(dy,0)<p.bottom && end+diff(dy,0)>p.top)
+                return draw_range<true>(window,source,count,x0,first,end);
+        }
+        draw_range<false>(window,source,count,x0,first,end);
+    }
+    template<bool Masked>
+    void draw_range(const Job& window,const Job* source,int count,int x0,int first,int end)const{
+        using Tap=Project::Offset;
         // A witness can look farther than an interpolated tap. Fall back
         // to the mapped originals for all taps of an incomplete band.
         int reach=diff(dy,0);
@@ -313,6 +466,26 @@ struct Scroll {
             Tap back{x,-dx*16,-dy*16},ahead{x,dx*16,dy*16};
             for(int y=first-j.first_row;y<end-j.first_row;y++){
                 int loc=y*pitch+x*4;
+                uint32_t pin=Masked?pinned(x,y+j.first_row):0;
+                if constexpr(Masked){
+                    // Even deep inside the panel keep an animated
+                    // glyph on the normal path.
+                    if(pin==~0u){
+#ifdef __hexagon__
+                        V a=load(j.a+loc);
+                        if(Coats::pack(Q6_Q_vcmp_eq_VwVw(a,load(j.b+loc)))==~0u){
+                            for(int slot=0;slot<count;slot++)
+                                *reinterpret_cast<V*>(j.output(slot)+loc)=a;
+                            continue;
+                        }
+#else
+                        if(!memcmp(j.a+loc,j.b+loc,128)){
+                            for(int slot=0;slot<count;slot++)memcpy(j.output(slot)+loc,j.a+loc,128);
+                            continue;
+                        }
+#endif
+                    }
+                }
                 bool anchored=hold_edge[(y+j.first_row)>=H/2];
 #ifdef __hexagon__
                 V a=load(j.a+loc),b=load(j.b+loc),z=sad(a,b),zero=Q6_V_vzero();
@@ -334,6 +507,7 @@ struct Scroll {
                     unsupported=Q6_Q_vcmp_gt_VwVw(Q6_Vw_vmax_VwVw(l,r),zero);
                     if(anchored)unsupported=Q6_Q_or_QQ(unsupported,absent);
                 }
+                if(pin)unsupported=Q6_Q_or_QQ(unsupported,Foreground::mask_pred(pin));
                 auto fixed=Q6_Q_vcmp_eq_VwVw(a,b);
                 auto close=Q6_Q_and_QQ(Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(21),z),
                      Q6_Q_vcmp_gt_VwVw(gap,add(add(z,Q6_Vw_vasl_VwR(z,2)),Q6_V_vsplat_R(24))));
@@ -345,10 +519,25 @@ struct Scroll {
                     Tap left{x,-tx[slot]*16,-ty[slot]*16};
                     Tap right{x,(dx-tx[slot])*16,(dy-ty[slot])*16};
                     auto out=j.output(slot)+loc;
+                    // An exposed strip can have one donor behind the
+                    // panel. Use only the endpoint that still sees it.
+                    uint32_t hiddenA=0,hiddenB=0;
+                    if constexpr(Masked){
+                        hiddenA=pinned(left.x,y+j.first_row+left.y);
+                        hiddenB=pinned(right.x,y+j.first_row+right.y);
+                    }
 #ifdef __hexagon__
                     V p=left.read(j.a,y,last),q=right.read(j.b,y,last);
                     auto noA=Q6_Q_vcmp_eq_VwVw(left.visible(y,last),zero);
                     auto noB=Q6_Q_vcmp_eq_VwVw(right.visible(y,last),zero);
+                    if(hiddenA){
+                        auto same=Q6_Q_vcmp_eq_VwVw(p,left.read(j.b,y,last));
+                        noA=Q6_Q_or_QQ(noA,Q6_Q_and_QQ(same,Foreground::mask_pred(hiddenA)));
+                    }
+                    if(hiddenB){
+                        auto same=Q6_Q_vcmp_eq_VwVw(q,right.read(j.a,y,last));
+                        noB=Q6_Q_or_QQ(noB,Q6_Q_and_QQ(same,Foreground::mask_pred(hiddenB)));
+                    }
                     V l=Q6_V_vmux_QVV(noA,q,p),r=Q6_V_vmux_QVV(noB,p,q);
                     auto conflict=Q6_Q_not_Q(Q6_Q_vcmp_eq_VwVw(l,r));
                     auto hold=Q6_Q_and_QQ(fixed,Q6_Q_or_QQ(conflict,unsupported));
@@ -365,9 +554,12 @@ struct Scroll {
                         bool off=gap!=0;
                         if(j.mode>=61)
                             off=(d1!=2048 && d1) || (d2!=2048 && d2) || (absent && anchored);
+                        off|=(pin>>i)&1;
                         int z=Sheets::error(a,b);
                         int d=4*tx[slot]+pitch*ty[slot];
                         bool p=left.visible(y,last,i),q=right.visible(y,last,i);
+                        if(p && ((hiddenA>>i)&1) && !Sheets::error(a-d,b-d))p=false;
+                        if(q && ((hiddenB>>i)&1) && !Sheets::error(b+(e-d),a+(e-d)))q=false;
                         auto l=p?a-d:a,r=q?b+(e-d):b;
                         bool hold=(!p&&!q) || (!z && (off || (p&&q&&Sheets::error(l,r)))) ||
                                   (z<=20 && gap>5*z+24);
@@ -377,7 +569,7 @@ struct Scroll {
 #endif
                 }
             }
-            if(layer.active && (layer.mask[first/32]>>(x/32)&1)){
+            if(layer.active && (layer.mask[first/32]>>(x/32)&1) && !layer_hits_panel(x,first,end)){
                 auto dst=j.output(0)+(first-j.first_row)*pitch+x*4;
                 if(layer.parallax)layer.paint_pan(j,dx,x,first,end,dst);
                 else layer.patch(source?*source:j,dx,dy,x,first,end,dst);

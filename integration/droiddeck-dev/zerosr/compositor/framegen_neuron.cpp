@@ -1,8 +1,12 @@
 /*
  * framegen_neuron.cpp — Async queued ZeroFG Neuron+ (Hexagon v73 HVX) frame-generation
- * backend for DroidDeck (commit c83d4bc).
+ * backend for DroidDeck.
  */
 #include "framegen_neuron.h"
+#if defined(DD_ZERO_REPLAY) && defined(ZERO_TRACE_PAIR)
+extern "C" void zero_replay_neuron(uint64_t ticket, uint64_t a, uint64_t b, unsigned planned,
+                                    unsigned generated, double elapsed_ms);
+#endif
 
 #include <android/hardware_buffer.h>
 #include <dlfcn.h>
@@ -95,6 +99,8 @@ std::atomic<int> g_conf_neuron_mode{70};
 std::atomic<int> g_conf_neuron_corner{1};
 std::atomic<int> g_conf_neuron_workers{4};
 std::atomic<int> g_conf_pair{0};
+std::atomic<int> g_conf_exchange{0};  // native SR target exchange, 2 reserves a copy control
+std::atomic<int> g_conf_blit{0};  // neuron_blit=1: native planes at queued display
 /* Fit stage (neuron_fit.h). Off by default: other sizes pass real frames through, as before. */
 std::atomic<int> g_conf_fit{nfit::kOff};         // neuron_fit=off|pad|scale|auto
 std::atomic<int> g_conf_fit_canvas{0};           // neuron_fit_canvas=auto|720|1080
@@ -152,7 +158,6 @@ struct NeuronVk {
     PFN_vkGetQueryPoolResults                     GetQueryPoolResults = nullptr;
 };
 
-VkInstance       g_inst   = VK_NULL_HANDLE;
 VkPhysicalDevice g_pd     = VK_NULL_HANDLE;
 VkDevice         g_dev    = VK_NULL_HANDLE;
 VkQueue          g_queue  = VK_NULL_HANDLE;
@@ -209,6 +214,10 @@ LinearSlot    g_linear[ZFN_SLOTS]{};
 // Reuse on the same queue is ordered by the input barrier. Only jobs still
 // in the FIFO need distinct real images. DD keeps all its flight fences.
 TiledSlot     g_real[kMaxPending]{};
+#ifdef VKP_NEURON_REAL_SLOTS
+static_assert(kMaxPending == VKP_NEURON_REAL_SLOTS);
+bool          g_real_renderable = false;  // fixed at session opening
+#endif
 
 /* Fit stage. g_sess_w/h is the worker's canvas (what the linear planes hold); g_game_w/h is the
  * game frame's size (source, g_real and DD's ring). They differ only when g_fit.fitted. */
@@ -724,6 +733,8 @@ void *worker_loop(void *) {
             if (fit_sample_due(sample)) fit_cpu_check(job.in_slot, sample);
         }
         if (fence_ok && job.do_gen && g_sess && !g_session_faulted.load(std::memory_order_acquire)) {
+            if (!job.sr_ticket && g_conf_pair.load(std::memory_order_relaxed))
+                jsr_before_generation(job.period_ns);
             const double t0 = now_ms();
             int rc = ZFN_INVALID;
             bool allowed;
@@ -816,6 +827,9 @@ void destroy_vulkan_resources(bool can_destroy) {
     }
     for (auto &slot : g_linear) slot = {};
     for (auto &slot : g_real) slot = {};
+#ifdef VKP_NEURON_REAL_SLOTS
+    g_real_renderable = false;
+#endif
     for (auto &slot : g_fit_in) slot = {};
     for (auto &slot : g_fit_out) slot = {};
     g_fit_qp = VK_NULL_HANDLE;
@@ -861,6 +875,20 @@ bool close_session(bool settle_gpu) {
     return true;
 }
 
+VkImageMemoryBarrier linear_owner_barrier(VkImage img, bool take, VkAccessFlags access) {
+    VkImageMemoryBarrier b{};
+    b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    b.image = img;
+    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+    b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    b.srcQueueFamilyIndex = take ? VK_QUEUE_FAMILY_FOREIGN_EXT : g_qfam;
+    b.dstQueueFamilyIndex = take ? g_qfam : VK_QUEUE_FAMILY_FOREIGN_EXT;
+    if (take) b.dstAccessMask = access;
+    else      b.srcAccessMask = access;
+    return b;
+}
+
 bool init_linear_slot_ownership() {
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandPoolCreateInfo pci{};
@@ -896,23 +924,9 @@ bool init_linear_slot_ownership() {
         VkImageMemoryBarrier acq[ZFN_SLOTS]{};
         VkImageMemoryBarrier rel[ZFN_SLOTS]{};
         for (int i = 0; i < ZFN_SLOTS; ++i) {
-            acq[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            acq[i].image = g_linear[i].img;
-            acq[i].subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            acq[i] = linear_owner_barrier(g_linear[i].img, true, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
             acq[i].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            acq[i].newLayout = VK_IMAGE_LAYOUT_GENERAL;
-            acq[i].srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
-            acq[i].dstQueueFamilyIndex = g_qfam;
-            acq[i].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
-
-            rel[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            rel[i].image = g_linear[i].img;
-            rel[i].subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            rel[i].oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-            rel[i].newLayout = VK_IMAGE_LAYOUT_GENERAL;
-            rel[i].srcQueueFamilyIndex = g_qfam;
-            rel[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
-            rel[i].srcAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+            rel[i] = linear_owner_barrier(g_linear[i].img, false, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
         }
         g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                                  0, 0, nullptr, 0, nullptr, ZFN_SLOTS, acq);
@@ -939,7 +953,9 @@ bool init_linear_slot_ownership() {
     return ok;
 }
 
-bool create_real_ring(uint32_t w, uint32_t h) {
+/* Optimal-tiling images the backend owns: the real frames, which DroidDeck also samples (extra), and the
+ * canvases of the staged fit route. */
+bool create_canvases(TiledSlot *slots, int n, uint32_t w, uint32_t h, VkImageUsageFlags extra) {
     VkImageCreateInfo ici{};
     ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     ici.imageType = VK_IMAGE_TYPE_2D;
@@ -949,47 +965,7 @@ bool create_real_ring(uint32_t w, uint32_t h) {
     ici.arrayLayers = 1;
     ici.samples = VK_SAMPLE_COUNT_1_BIT;
     ici.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ici.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
-    ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-    for (int i = 0; i < kMaxPending; ++i) {
-        if (g_nvk.CreateImage(g_dev, &ici, nullptr, &g_real[i].img) != VK_SUCCESS) {
-            g_real[i].img = VK_NULL_HANDLE;
-            return false;
-        }
-        VkMemoryRequirements mr{};
-        g_nvk.GetImageMemoryRequirements(g_dev, g_real[i].img, &mr);
-        uint32_t idx = find_mem_type(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        if (idx == UINT32_MAX) idx = find_mem_type(mr.memoryTypeBits, 0);
-        if (idx == UINT32_MAX) return false;
-        VkMemoryAllocateInfo mai{};
-        mai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-        mai.allocationSize = mr.size;
-        mai.memoryTypeIndex = idx;
-        if (g_nvk.AllocateMemory(g_dev, &mai, nullptr, &g_real[i].mem) != VK_SUCCESS) {
-            g_real[i].mem = VK_NULL_HANDLE;
-            return false;
-        }
-        if (g_nvk.BindImageMemory(g_dev, g_real[i].img, g_real[i].mem, 0) != VK_SUCCESS) return false;
-        g_real[i].defined = false;
-    }
-    return true;
-}
-
-/* Staged fit route: optimal-tiling canvases the backend owns. Transfer use only. */
-bool create_fit_canvases(TiledSlot *slots, int n, uint32_t w, uint32_t h) {
-    VkImageCreateInfo ici{};
-    ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    ici.imageType = VK_IMAGE_TYPE_2D;
-    ici.format = VK_FORMAT_R8G8B8A8_UNORM;
-    ici.extent = {w, h, 1};
-    ici.mipLevels = 1;
-    ici.arrayLayers = 1;
-    ici.samples = VK_SAMPLE_COUNT_1_BIT;
-    ici.tiling = VK_IMAGE_TILING_OPTIMAL;
-    ici.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    ici.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | extra;
     ici.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     ici.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     for (int i = 0; i < n; ++i) {
@@ -1335,10 +1311,18 @@ bool open_session(uint32_t w, uint32_t h) {
     }
 
     if (ok) ok = init_linear_slot_ownership();
-    if (ok) ok = create_real_ring(w, h);
+    VkImageUsageFlags real_usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+#ifdef VKP_NEURON_REAL_SLOTS
+    /* Match FX_TARGET_USAGE on request. Existing sessions cannot gain
+     * colour attachment support on a settings reload. */
+    g_real_renderable = nfit::native(w, h) && w == width && h == height && !g_fit.fitted && !g_fit_route &&
+                        g_conf_exchange.load(std::memory_order_relaxed);
+    if (g_real_renderable) real_usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+#endif
+    if (ok) ok = create_canvases(g_real, kMaxPending, w, h, real_usage);
     if (ok && g_fit.fitted && g_fit_route == 1)
-        ok = create_fit_canvases(g_fit_in, kMaxPending, width, height) &&
-             create_fit_canvases(g_fit_out, ZFN_OUTPUTS, width, height);
+        ok = create_canvases(g_fit_in, kMaxPending, width, height, 0) &&
+             create_canvases(g_fit_out, ZFN_OUTPUTS, width, height, 0);
     if (ok && spec.fit_time) create_fit_queries();
 
     if (!ok) {
@@ -1365,20 +1349,6 @@ bool open_session(uint32_t w, uint32_t h) {
     return true;
 }
 
-VkImageMemoryBarrier linear_owner_barrier(VkImage img, bool take, VkAccessFlags access) {
-    VkImageMemoryBarrier b{};
-    b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    b.image = img;
-    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-    b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-    b.srcQueueFamilyIndex = take ? VK_QUEUE_FAMILY_FOREIGN_EXT : g_qfam;
-    b.dstQueueFamilyIndex = take ? g_qfam : VK_QUEUE_FAMILY_FOREIGN_EXT;
-    if (take) b.dstAccessMask = access;
-    else      b.srcAccessMask = access;
-    return b;
-}
-
 }  // namespace
 
 extern "C" {
@@ -1389,41 +1359,25 @@ void fge_neuron_poll_conf(void) {
     g_conf_last_poll_ns = now;
 
     struct stat st{};
-    if (stat(kConfPath, &st) != 0) {
-        if (g_conf_present) {
-            g_conf_present = 0;
-            g_conf_mtime = 0;
-            g_conf_size = -1;
-            g_conf_mode.store(FGE_FG_UI, std::memory_order_relaxed);
-            g_conf_force_mult.store(0, std::memory_order_relaxed);
-            g_conf_neuron_mode.store(70, std::memory_order_relaxed);
-            g_conf_neuron_corner.store(1, std::memory_order_relaxed);
-            g_conf_neuron_workers.store(4, std::memory_order_relaxed);
-            g_conf_pair.store(0, std::memory_order_relaxed);
-            g_conf_fit.store(nfit::kOff, std::memory_order_relaxed);
-            g_conf_fit_canvas.store(0, std::memory_order_relaxed);
-            g_conf_fit_route.store(1, std::memory_order_relaxed);
-            g_conf_fit_time.store(0, std::memory_order_relaxed);
-            g_conf_fit_check.store(0, std::memory_order_relaxed);
-        }
-        return;
-    }
-    if (g_conf_present && st.st_mtime == g_conf_mtime &&
+    const bool present = stat(kConfPath, &st) == 0;
+    if (!present && !g_conf_present) return;
+    if (present && g_conf_present && st.st_mtime == g_conf_mtime &&
         st.st_mtim.tv_nsec == g_conf_nsec && st.st_size == g_conf_size) return;
 
-    FILE *f = fopen(kConfPath, "r");
-    if (!f) return;
+    // A removed file puts every setting back to its default.
+    FILE *f = present ? fopen(kConfPath, "r") : nullptr;
+    if (present && !f) return;
 
     int mode = FGE_FG_UI;
     int force_mult = 0;
     int n_mode = 70;
     int n_corner = 1;
     int n_workers = 4;
-    int htp = 0;
+    int htp = 0, blit = 0, exchange = 0;
     int fit = nfit::kOff, fit_canvas = 0, fit_route = 1, fit_time = 0, fit_check = 0;
 
     char line[384];
-    while (fgets(line, sizeof(line), f)) {
+    while (f && fgets(line, sizeof(line), f)) {
         trim_line(line);
         if (line[0] == '\0' || line[0] == '#') continue;
         char *eq = strchr(line, '=');
@@ -1432,9 +1386,9 @@ void fge_neuron_poll_conf(void) {
         const char *k = line;
         const char *v = eq + 1;
         if (strcmp(k, "grid") == 0) {
-            htp = strcmp(v, "npu") == 0 || strcmp(v, "3") == 0;
+            htp = strcmp(v, "npu") == 0;
         } else if (strcmp(k, "fg") == 0) {
-            if (strcmp(v, "neuron") == 0 || strcmp(v, "npu") == 0) mode = FGE_FG_NEURON;
+            if (strcmp(v, "neuron") == 0) mode = FGE_FG_NEURON;
             else if (strcmp(v, "gpu") == 0) mode = FGE_FG_GPU;
             else if (strcmp(v, "off") == 0) mode = FGE_FG_OFF;
             else mode = FGE_FG_UI;
@@ -1451,6 +1405,10 @@ void fge_neuron_poll_conf(void) {
         } else if (strcmp(k, "neuron_workers") == 0) {
             int nw = atoi(v);
             if (nw >= 1 && nw <= 4) n_workers = nw;
+        } else if (strcmp(k, "neuron_exchange") == 0) {
+            exchange = !strcmp(v, "1") ? 1 : !strcmp(v, "ready") ? 2 : 0;
+        } else if (strcmp(k, "neuron_blit") == 0) {
+            blit = strcmp(v, "1") == 0;
         } else if (strcmp(k, "neuron_fit") == 0) {
             fit = nfit::parse_mode(v);
         } else if (strcmp(k, "neuron_fit_canvas") == 0) {
@@ -1463,7 +1421,7 @@ void fge_neuron_poll_conf(void) {
             fit_check = strcmp(v, "1") == 0 ? 1 : 0;
         }
     }
-    fclose(f);
+    if (f) fclose(f);
 
     const int prev_fit = g_conf_fit.exchange(fit, std::memory_order_relaxed);
     const int prev_fit_canvas = g_conf_fit_canvas.exchange(fit_canvas, std::memory_order_relaxed);
@@ -1477,13 +1435,15 @@ void fge_neuron_poll_conf(void) {
              fit_check);
 
     g_conf_pair.store(htp && mode == FGE_FG_NEURON, std::memory_order_relaxed);
+    g_conf_blit.store(blit && mode == FGE_FG_NEURON, std::memory_order_relaxed);
+    g_conf_exchange.store(mode == FGE_FG_NEURON ? exchange : 0, std::memory_order_relaxed);
     const int prev_mode = g_conf_mode.exchange(mode, std::memory_order_relaxed);
     const int prev_mult = g_conf_force_mult.exchange(force_mult, std::memory_order_relaxed);
     g_conf_neuron_mode.store(n_mode, std::memory_order_relaxed);
     g_conf_neuron_corner.store(n_corner, std::memory_order_relaxed);
     g_conf_neuron_workers.store(n_workers, std::memory_order_relaxed);
 
-    g_conf_present = 1;
+    g_conf_present = present;
     g_conf_mtime = st.st_mtime;
     g_conf_nsec = st.st_mtim.tv_nsec;
     g_conf_size = st.st_size;
@@ -1527,7 +1487,6 @@ int fge_neuron_force_mult(void) {
 void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
                              VkPhysicalDevice pd, VkDevice dev, VkQueue queue, uint32_t qfam) {
     if (g_wait_failed || vkp_completion_unknown()) return;
-    g_inst = inst;
     g_pd = pd;
     g_dev = dev;
     g_queue = queue;
@@ -1615,7 +1574,6 @@ void fge_neuron_device_lost(void) {
     g_dev = VK_NULL_HANDLE;
     g_queue = VK_NULL_HANDLE;
     g_pd = VK_NULL_HANDLE;
-    g_inst = VK_NULL_HANDLE;
     g_nvk = {};
     snprintf(g_caps_reason, sizeof(g_caps_reason), "device lost");
 }
@@ -1735,68 +1693,67 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
     const int32_t  b_slot = static_cast<int32_t>(g_in_seq);
     const double   now    = now_ms();
 
-    // Both copies read the same source and write disjoint images. Acquire
-    // them together and publish both writes before the input fence signals.
+    /* The normal path copies to two disjoint destinations. On a native
+     * exchange, the complete SR target stays in GENERAL for queued
+     * display. The separate input for the DSP is still mandatory. */
+    auto &real = g_real[flight_idx];
+    bool exchange = false;
+#ifdef VKP_NEURON_REAL_SLOTS
+    const int exchange_mode = g_conf_exchange.load(std::memory_order_relaxed);
+    exchange = g_real_renderable && exchange_mode == 1 &&
+               vkp_effects_real_prepare(flight_idx, source, real.img, real.mem, g_game_w, g_game_h);
+#endif
     VkMemoryBarrier order{};
     order.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
     order.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
     order.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
 
-    const auto &real = g_real[flight_idx];
+    /* Returning the spare to the renderer can put an attachment write
+     * after an older queued read. Order those uses on the same queue. */
+    VkPipelineStageFlags dst = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    if (exchange) {
+        order.srcAccessMask |= VK_ACCESS_MEMORY_READ_BIT;
+        order.dstAccessMask |= VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        dst |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    }
     const VkImage linear = g_linear[b_slot].img;
-    VkImageMemoryBarrier images[2]{};
-    auto &tiled = images[0];
-    tiled.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    tiled.image = real.img;
-    tiled.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    tiled.oldLayout = real.defined ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED;
-    tiled.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-    tiled.srcAccessMask = real.defined ? VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT : 0;
-    tiled.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    tiled.srcQueueFamilyIndex = tiled.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    images[1] = linear_owner_barrier(linear, true, VK_ACCESS_TRANSFER_WRITE_BIT);
-    g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             0, 1, &order, 0, nullptr, 2, images);
+    VkImageMemoryBarrier images[2] = {
+        staging_barrier(real.img, !real.defined, VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT),
+        linear_owner_barrier(linear, true, VK_ACCESS_TRANSFER_WRITE_BIT)};
+    const uint32_t first = exchange ? 1 : 0;
+    g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, dst,
+                             0, 1, &order, 0, nullptr, 2 - first, images + first);
 
     const uint32_t qslot = static_cast<uint32_t>(seq % kFlights);
     fit_stamp(cmd, 4 * qslot, true);
-    if (!g_fit.fitted) {
-    VkImageCopy region{};
-    region.srcSubresource = region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.extent = {g_sess_w, g_sess_h, 1};
-    g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, real.img, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
-    g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, linear, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
-    } else {
-        /* Fit stage: the real frame keeps the game's size; the worker's plane gets the canvas. */
+    if (!exchange) {
         VkImageCopy whole{};
         whole.srcSubresource = whole.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         whole.extent = {g_game_w, g_game_h, 1};
         g_nvk.CmdCopyImage(cmd, source, VK_IMAGE_LAYOUT_GENERAL, real.img, VK_IMAGE_LAYOUT_GENERAL, 1, &whole);
-        if (g_fit_route == 0) {
-            record_fit_picture(cmd, source, linear);
-        } else {
-            const VkImage stage = g_fit_in[flight_idx].img;
-            VkImageMemoryBarrier b = staging_barrier(stage, true, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
-            g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                     0, 0, nullptr, 0, nullptr, 1, &b);
-            record_fit_picture(cmd, source, stage);
-            b = staging_barrier(stage, false, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
-            g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                     0, 0, nullptr, 0, nullptr, 1, &b);
-            VkImageCopy canvas{};
-            canvas.srcSubresource = canvas.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            canvas.extent = {g_sess_w, g_sess_h, 1};
-            g_nvk.CmdCopyImage(cmd, stage, VK_IMAGE_LAYOUT_GENERAL, linear, VK_IMAGE_LAYOUT_GENERAL, 1, &canvas);
-        }
+    }
+    if (g_fit_route == 0) {
+        record_fit_picture(cmd, source, linear);
+    } else {
+        const VkImage stage = g_fit_in[flight_idx].img;
+        VkImageMemoryBarrier b = staging_barrier(stage, true, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
+        g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, nullptr, 0, nullptr, 1, &b);
+        record_fit_picture(cmd, source, stage);
+        b = staging_barrier(stage, false, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+        g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, nullptr, 0, nullptr, 1, &b);
+        VkImageCopy canvas{};
+        canvas.srcSubresource = canvas.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        canvas.extent = {g_sess_w, g_sess_h, 1};
+        g_nvk.CmdCopyImage(cmd, stage, VK_IMAGE_LAYOUT_GENERAL, linear, VK_IMAGE_LAYOUT_GENERAL, 1, &canvas);
     }
     fit_stamp(cmd, 4 * qslot, false);
 
-    tiled.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-    tiled.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    tiled.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+    images[0] = staging_barrier(real.img, false, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT);
     images[1] = linear_owner_barrier(linear, false, VK_ACCESS_TRANSFER_WRITE_BIT);
     g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                             0, 0, nullptr, 0, nullptr, 2, images);
+                             0, 0, nullptr, 0, nullptr, 2 - first, images + first);
 
     /* Submit without waiting and hand the input fence to the Neuron+ worker. */
     VkFence fold = VK_NULL_HANDLE;
@@ -1809,6 +1766,9 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
     const bool adjacent = (!display && !g_prev_display) ||
                           (display && g_prev_display && display == g_prev_display + 1);
     g_real[flight_idx].defined = true;
+#ifdef VKP_NEURON_REAL_SLOTS
+    if (exchange) vkp_effects_real_commit(flight_idx, &real.img, &real.mem);
+#endif
     g_in_seq = (g_in_seq + 1) % ZFN_INPUTS;
     const uint64_t b_id = ++g_id_seq;
     const bool consecutive = adjacent && had_previous && (serial == g_last_serial + 1) && ((now - g_last_frame_ms) <= kStaleMs);
@@ -1865,10 +1825,23 @@ int fge_neuron_queue_ready(int make_room) {
     return 0;
 }
 
-int fge_neuron_queue_peek(int, uint32_t *, uint32_t *, uint32_t *) {
-    /* Use standard queued g_ring path (also supports post_upscale and avoids UBWC direct-write edge cases). */
-    return 0;
+#ifdef VKP_NEURON_BLIT
+// Only native RGBA8 generation can bypass the intermediate output copy.
+// A fitted canvas must be cropped or rescaled by the existing fit pass.
+// The presenter's display mapping may call for linear filtering.
+static bool offer_linear_blits(VkCommandBuffer cmd, const VkImage *images,
+                               const Job &job, uint32_t gn) {
+    constexpr VkFormatFeatureFlags required =
+            VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if (!g_conf_blit.load(std::memory_order_relaxed) || g_fit.fitted || g_fit_route ||
+        !g_game_w || !g_game_h || g_game_w != g_sess_w || g_game_h != g_sess_h ||
+        g_want_fmt != VK_FORMAT_R8G8B8A8_UNORM || g_fit_qp || !g_nvk.CmdBlitImage ||
+        !g_fit_features_known || (g_fit_linear_features & required) != required) return false;
+    VkImage planes[ZFN_OUTPUTS]{};
+    for (uint32_t i = 0; i < gn; ++i) planes[i] = g_linear[job.pair.output[i]].img;
+    return vkp_pass_neuron_blit(cmd, images, planes, gn, g_game_w, g_game_h);
 }
+#endif
 
 uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const VkImageView *,
                               uint32_t capacity, VkImage *real, uint32_t *w, uint32_t *h) {
@@ -1893,6 +1866,9 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
     uint32_t gn = job.out_ngen;
     if (!images || gn > capacity || gn > ZFN_OUTPUTS || !g_sess ||
         g_session_faulted.load(std::memory_order_acquire)) gn = 0;
+#if defined(DD_ZERO_REPLAY) && defined(ZERO_TRACE_PAIR)
+    zero_replay_neuron(job.sr_ticket, job.pair.a_id, job.pair.b_id, job.pair.count, gn, job.dsp_ms);
+#endif
 
     /* neuron_fit_time=1: this job's input stamps completed with its fence; the output pair of
      * this slot is read before its reset is recorded again below. */
@@ -1905,6 +1881,8 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
             g_fit_t_in_max = std::max(g_fit_t_in_max, in_ms);
         }
         if (out_ms >= 0.0) {
+            // A job that generates nothing records no new pair. Count this one once.
+            g_fit_q_reset &= ~(1u << (2 * job.qslot + 1));
             g_fit_t_out_n++;
             g_fit_t_out_sum += out_ms;
             g_fit_t_out_max = std::max(g_fit_t_out_max, out_ms);
@@ -1920,21 +1898,22 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
         }
     }
 
-    if (gn > 0 && g_fit.fitted) {
+#ifdef VKP_NEURON_BLIT
+    const bool borrowed = gn && offer_linear_blits(cmd, images, job, gn);
+#else
+    constexpr bool borrowed = false;
+#endif
+    if (gn && !borrowed) {
         fit_stamp(cmd, 4 * job.qslot + 2, true);
         const bool staged = g_fit_route == 1;
+        // The DSP bank and DD's output ring each provide one distinct image
+        // per generation. All copies share the same dependency boundaries.
         VkImageMemoryBarrier barriers[3 * ZFN_OUTPUTS]{};
         uint32_t nb = 0;
         for (uint32_t g = 0; g < gn; ++g) {
             barriers[nb++] = linear_owner_barrier(g_linear[job.pair.output[g]].img, true, VK_ACCESS_TRANSFER_READ_BIT);
-            auto &dst = barriers[nb++];
-            dst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            dst.image = images[g];
-            dst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            dst.oldLayout = dst.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-            dst.srcAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
-            dst.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            dst.srcQueueFamilyIndex = dst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barriers[nb++] = staging_barrier(images[g], false, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+                                             VK_ACCESS_TRANSFER_WRITE_BIT);
             if (staged) barriers[nb++] = staging_barrier(g_fit_out[g].img, true, 0, VK_ACCESS_TRANSFER_WRITE_BIT);
         }
         g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -1961,55 +1940,11 @@ uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images, const 
             const VkImage src = g_linear[job.pair.output[g]].img;
             record_fit_back(cmd, staged ? g_fit_out[g].img : src, images[g]);
             if (!staged) barriers[nb++] = linear_owner_barrier(src, false, VK_ACCESS_TRANSFER_READ_BIT);
-            auto &dst = barriers[nb++];
-            dst = {};
-            dst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            dst.image = images[g];
-            dst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            dst.oldLayout = dst.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-            dst.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            dst.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
-            dst.srcQueueFamilyIndex = dst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barriers[nb++] = staging_barrier(images[g], false, VK_ACCESS_TRANSFER_WRITE_BIT,
+                                             VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT);
         }
         g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
                                  0, 0, nullptr, 0, nullptr, nb, barriers);
-        fit_stamp(cmd, 4 * job.qslot + 2, false);
-    }
-
-    if (gn > 0 && !g_fit.fitted) {
-        fit_stamp(cmd, 4 * job.qslot + 2, true);
-        VkImageCopy region{};
-        region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.extent = {g_sess_w, g_sess_h, 1};
-
-        // The DSP bank and DD's output ring each provide one distinct image
-        // per generation. All copies share the same dependency boundaries.
-        VkImageMemoryBarrier barriers[2 * ZFN_OUTPUTS]{};
-        for (uint32_t g = 0; g < gn; ++g) {
-            const VkImage src = g_linear[job.pair.output[g]].img;
-            barriers[2 * g] = linear_owner_barrier(src, true, VK_ACCESS_TRANSFER_READ_BIT);
-            auto &dst = barriers[2 * g + 1];
-            dst.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-            dst.image = images[g];
-            dst.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            dst.oldLayout = dst.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-            dst.srcAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
-            dst.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            dst.srcQueueFamilyIndex = dst.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        }
-        g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                                 0, 0, nullptr, 0, nullptr, 2 * gn, barriers);
-        for (uint32_t g = 0; g < gn; ++g) {
-            const VkImage src = barriers[2 * g].image;
-            g_nvk.CmdCopyImage(cmd, src, VK_IMAGE_LAYOUT_GENERAL, images[g], VK_IMAGE_LAYOUT_GENERAL, 1, &region);
-            barriers[2 * g] = linear_owner_barrier(src, false, VK_ACCESS_TRANSFER_READ_BIT);
-            auto &dst = barriers[2 * g + 1];
-            dst.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-            dst.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
-        }
-        g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                                 0, 0, nullptr, 0, nullptr, 2 * gn, barriers);
         fit_stamp(cmd, 4 * job.qslot + 2, false);
     }
 

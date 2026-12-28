@@ -1,0 +1,11 @@
+--- a/src/df/df_context.cc
++++ b/src/df/df_context.cc
+@@ -1093,5 +1093,7 @@
+     p.a[0] = int32_t(PictureW()); p.a[1] = int32_t(PictureH());
+     p.a[2] = int32_t(TileFlagBytes() / 4); p.a[3] = i;
+     p.b[0] = p.a[2] + kCameraShifts;
+-    Dispatch(cmd, Stage::kFlat, 0, &p, sizeof(p), i == 1 ? (41u * 41u + 7u) / 8u : 1u, 1);
++    // Require an established, identified A <- previous B link.
++    p.b[1] = (pyramid_reuse_ && starts_ && have_last_) ? 1 : 0;
++    Dispatch(cmd, Stage::kFlat, 0, &p, sizeof(p), i == 1 ? (33u * 17u) / 3u : 1u, 1);
+   }

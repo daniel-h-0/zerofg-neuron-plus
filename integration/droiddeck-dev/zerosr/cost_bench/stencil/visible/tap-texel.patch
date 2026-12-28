@@ -1,0 +1,13 @@
+--- a/shaders/df/df_common.glsl
++++ b/shaders/df/df_common.glsl
+@@ -275,3 +275,9 @@
+   vec3 s = bilinear;
+-  if (f != vec2(0.0)) {
++  if (f == vec2(0.0)) {
++    // The clamped integer texel participates in the 2x2 gather.
++    // Require component equality, including normalized conversions.
++    ivec2 q = clamp(ivec2(t1), ivec2(0), ivec2(size) - 1);
++    vec3 center = frame != 0 ? texelFetch(realB, q, 0).rgb : texelFetch(realA, q, 0).rgb;
++    if (center == bilinear) return bilinear;
++  } else {
+     if (frame != 0)

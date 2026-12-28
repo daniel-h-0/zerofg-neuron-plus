@@ -1,12 +1,12 @@
 /*
- * QNN HTP worker for continuous Grid Lite and the fixed ZeroSR15 and
+ * QNN HTP worker for shared knots, continuous Grid Lite and fixed ZeroSR15 and
  * ZeroSR20 models. The app passes an already connected socket. The independent
  * benchmark and service use the same rpcmem DMA-BUF tensor layout. The
  * platform controls DSP availability throughout the session.
  */
+#include "knot_cache.h"
 #include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <limits.h>
 #include <math.h>
 #include <poll.h>
@@ -19,12 +19,8 @@
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
-#ifdef __ARM_NEON
-#include <arm_neon.h>
-#endif
 
 #include <algorithm>
 #include <string>
@@ -254,9 +250,7 @@ void net_free(Qnn& q, ZsrNet& n) {
     n = ZsrNet{};
 }
 
-bool load_cached(Qnn& q, ZsrNet& n, const std::string& path) {
-    startup("context_file");
-    if (!q.has_sys || !read_file(path, n.ctxbin)) return false;
+bool restore_context(Qnn& q, ZsrNet& n, const char *expected) {
     const QnnSystemContext_BinaryInfo_t* bi = nullptr; Qnn_ContextBinarySize_t isz = 0;
     startup("metadata");
     bool ok = q.sys.systemContextCreate(&n.sysctx) == QNN_SUCCESS &&
@@ -285,7 +279,9 @@ bool load_cached(Qnn& q, ZsrNet& n, const std::string& path) {
                 name = gi.graphInfoV3.graphName; in = gi.graphInfoV3.graphInputs; nin = gi.graphInfoV3.numGraphInputs;
                 out = gi.graphInfoV3.graphOutputs; nout = gi.graphInfoV3.numGraphOutputs;
             }
-            if (name && !strcmp(name, kGraph) && nin == 1 && nout == 1 && in && out &&
+            if (name && !strcmp(name, expected) && nin == 1 && nout == 1 && in && out &&
+                (n.side != ZSR_KNOTS || (cell_tensor(*in, n.in_h, n.in_w, 1) &&
+                                         cell_tensor(*out, n.in_h, n.in_w, 4))) &&
                 q.api.graphRetrieve(n.ctx, name, &n.graph) == QNN_SUCCESS) {
                 n.in.assign(in, in + nin); n.out.assign(out, out + nout);
                 found = true;
@@ -300,31 +296,68 @@ bool load_cached(Qnn& q, ZsrNet& n, const std::string& path) {
     return found;
 }
 
+bool load_cached(Qnn& q, ZsrNet& n, const std::string& path) {
+    startup("context_file");
+    return q.has_sys && read_file(path, n.ctxbin) && restore_context(q, n, kGraph);
+}
+
+void save_knots(Qnn& q, ZsrNet& n, const KnotCache& cache) {
+    Qnn_ContextBinarySize_t size = 0, used = 0;
+    if (!cache.enabled() || !q.api.contextGetBinarySize || !q.api.contextGetBinary ||
+        q.api.contextGetBinarySize(n.ctx, &size) != QNN_SUCCESS || !size ||
+        size > KnotCache::limit) return;
+    std::vector<uint8_t> data(size);
+    if (q.api.contextGetBinary(n.ctx, data.data(), size, &used) != QNN_SUCCESS ||
+        !used || used > size) return;
+    data.resize(used);
+    if (cache.write_binary(data)) say("cached shared_knots (%zu bytes)", data.size());
+}
+
 void net_layout(ZsrNet& n, bool cells_only) {
     auto align4k = [](size_t v) { return (v + 4095u) & ~(size_t)4095u; };
-    const size_t output = align4k(zsr_raw_bytes(n.in_w, n.in_h, n.out_w, n.out_h));
+    const size_t output = align4k(zsr_result_bytes(n.in_w, n.in_h, n.out_w, n.out_h, n.side == ZSR_KNOTS));
     n.in_off = 0;
     n.raw_out_off = align4k((size_t)n.in_w * n.in_h);
     n.lin_out_off = cells_only ? 0 : n.raw_out_off + output;
     n.mem_size = n.raw_out_off + (cells_only ? output : 2 * output);
 }
 
+bool write_file(const std::string& path, const uint8_t* data, size_t size) {
+    FILE* f = fopen(path.c_str(), "wb");
+    if (!f) return false;
+    const bool ok = fwrite(data, 1, size, f) == size;
+    return fclose(f) == 0 && ok;
+}
+
 bool net_build(Qnn& q, ZsrNet& n, const std::string& dir, uint32_t in_w, uint32_t in_h, uint32_t out_w,
-               uint32_t out_h, int opt, bool no_cache, bool cells_only = false) {
+               uint32_t out_h, int opt, bool no_cache, bool cells_only = false, int knot_pct = -1,
+               bool private_session = false) {
     double t0 = now_s();
-    const uint32_t side = zsr_side(in_w, in_h, out_w, out_h);
-    if (!side || (side == ZSR_FEATURES && !cells_only)) {
+    const uint32_t side = zsr_model(in_w, in_h, out_w, out_h, knot_pct >= 0);
+    if (!side || knot_pct < -1 || knot_pct > 100 || (zsr_linear_input(side) && !cells_only)) {
         say("unsupported geometry %ux%u -> %ux%u", in_w, in_h, out_w, out_h);
         return false;
     }
-    const std::string sub = side == 3 ? "zerosr15" : side == 4 ? "zerosr20" : "continuous_grid_lite";
+    const std::string sub = side == 3 ? "zerosr15" : side == 4 ? "zerosr20" :
+                            side == ZSR_KNOTS ? "shared_knots" : "continuous_grid_lite";
 
     n.in_w = in_w; n.in_h = in_h; n.out_w = out_w; n.out_h = out_h; n.side = side;
     std::string ctx_path = dir + "/ctx/" + sub + "_opt" + std::to_string(opt) + ".ctx";
 
-    if (side == ZSR_FEATURES) {
+    // Only private sessions may persist compiled knots. Probes and
+    // shared services still compile them from scratch. Keep side 5 and
+    // the packaged fixed-ratio contexts independent of this cache.
+    KnotCache cache;
+    if (private_session && !no_cache && side == ZSR_KNOTS && q.has_sys && q.api.backendGetBuildId) {
+        const char *backend = nullptr;
+        if (q.api.backendGetBuildId(&backend) == QNN_SUCCESS)
+            cache.select(dir, backend, in_w, in_h, out_w, out_h, knot_pct);
+    }
+    if (cache.read_binary(n.ctxbin) && restore_context(q, n, "zerosr_knots")) {
+        n.from_cache = true;
+    } else if (zsr_linear_input(side)) {
         if (q.api.contextCreate(q.backend, q.device, nullptr, &n.ctx) != QNN_SUCCESS ||
-            !n.continuous.build(q, n.ctx, in_w, in_h, n.in, n.out)) return false;
+            !n.continuous.build(q, n.ctx, in_w, in_h, n.in, n.out, knot_pct, out_w, out_h)) return false;
         n.graph = n.continuous.graph;
     } else if (!no_cache && load_cached(q, n, ctx_path)) {
         n.from_cache = true;
@@ -377,13 +410,12 @@ bool net_build(Qnn& q, ZsrNet& n, const std::string& dir, uint32_t in_w, uint32_
                 std::vector<uint8_t> buf(bs);
                 if (q.api.contextGetBinary(n.ctx, buf.data(), bs, &wr) == QNN_SUCCESS) {
                     mkdir((dir + "/ctx").c_str(), 0755);
-                    FILE* f = fopen((ctx_path + ".tmp").c_str(), "wb");
-                    if (f) {
-                        bool ok = fwrite(buf.data(), 1, wr, f) == wr;
-                        ok = (fclose(f) == 0) && ok;
-                        if (ok) rename((ctx_path + ".tmp").c_str(), ctx_path.c_str());
-                        else unlink((ctx_path + ".tmp").c_str());
+                    const std::string tmp = ctx_path + ".tmp";
+                    if (write_file(tmp, buf.data(), wr) && rename(tmp.c_str(), ctx_path.c_str()) == 0) {
                         say("cached context %s (%llu bytes)", ctx_path.c_str(), (unsigned long long)wr);
+                    } else {
+                        say("could not cache context %s: %s", ctx_path.c_str(), strerror(errno));
+                        unlink(tmp.c_str());
                     }
                 }
             }
@@ -392,13 +424,14 @@ bool net_build(Qnn& q, ZsrNet& n, const std::string& dir, uint32_t in_w, uint32_
 
     startup("tensor");
     if (n.in.size() != 1 || n.out.size() != 1 ||
-        (side == ZSR_FEATURES ?
-          (!cell_tensor(n.in[0], in_h, in_w, 1) || !cell_tensor(n.out[0], in_h, in_w, 8)) :
+        (zsr_linear_input(side) ?
+          (!cell_tensor(n.in[0], in_h, in_w, 1) || !cell_tensor(n.out[0], in_h, in_w, side == ZSR_KNOTS ? 4 : 8)) :
           (!cell_tensor(n.in[0], in_h/2, in_w/2, 4) || !cell_tensor(n.out[0], in_h/2, in_w/2, side*side)))) {
         say("unexpected tensor layout for %s", sub.c_str());
         return false;
     }
 
+    if (!n.from_cache) save_knots(q, n, cache);
     net_layout(n, cells_only);
     startup("allocate");
     n.mem = (uint8_t*)q.rpc_alloc(25, 1, (int)n.mem_size);
@@ -492,7 +525,7 @@ bool receive_msg(int fd, zsr_npu_msg& m, uint32_t type, int timeout_ms) {
 // closed socket still releases it immediately. Keep shared service slots
 // and the original fixed-size workers on their previous timeout.
 int run_idle_ms(bool dedicated, uint32_t side) {
-    return dedicated && side == ZSR_FEATURES ? 90000 : 20000;
+    return dedicated && zsr_linear_input(side) ? 90000 : 20000;
 }
 
 // A side-5 request must be explicit and compact. A stale side-5 HELLO at
@@ -501,12 +534,14 @@ int run_idle_ms(bool dedicated, uint32_t side) {
 uint32_t hello_error(const zsr_npu_msg& m) {
     const unsigned side = zsr_side(m.in_w, m.in_h, m.out_w, m.out_h);
     if (!side) return ZSR_ERR_SIZE;
+    if (m.side == ZSR_KNOTS)
+        return (m.pad == ZSR_CELLS && m.seq <= 100) ? 0 : ZSR_ERR_PROTO;
     if ((m.pad && m.pad != ZSR_CELLS) || (m.side && m.side != side) ||
         (side == ZSR_FEATURES && (m.side != side || m.pad != ZSR_CELLS))) return ZSR_ERR_PROTO;
     return 0;
 }
 
-int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache, bool dedicated) {
+int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache) {
     zsr_npu_msg m{};
     startup("hello");
     const uint32_t error = receive_msg(cfd, m, ZSR_MSG_HELLO, 5000) ? hello_error(m) : (uint32_t)ZSR_ERR_PROTO;
@@ -517,7 +552,8 @@ int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache
     }
     ZsrNet net;
     const bool cells_only = m.pad == ZSR_CELLS;
-    if (!net_build(q, net, dir, m.in_w, m.in_h, m.out_w, m.out_h, opt, no_cache, cells_only)) {
+    if (!net_build(q, net, dir, m.in_w, m.in_h, m.out_w, m.out_h, opt, no_cache, cells_only,
+                   m.side == ZSR_KNOTS ? int(m.seq) : -1, !report_startup)) {
         zsr_npu_msg f{}; f.magic = ZSR_NPU_MAGIC; f.version = ZSR_NPU_VERSION; f.type = ZSR_MSG_FAIL; f.status = ZSR_ERR_PREPARE;
         send_msg(cfd, f, -1);
         net_free(q, net);
@@ -527,6 +563,7 @@ int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache
     r.magic = ZSR_NPU_MAGIC; r.version = ZSR_NPU_VERSION; r.type = ZSR_MSG_READY;
     r.in_w = net.in_w; r.in_h = net.in_h; r.out_w = net.out_w; r.out_h = net.out_h;
     r.side = net.side;
+    if (net.side == ZSR_KNOTS) r.seq = m.seq;
     r.in_off = (uint32_t)net.in_off;
     r.raw_out_off = (uint32_t)net.raw_out_off;
     r.lin_out_off = (uint32_t)net.lin_out_off;
@@ -536,7 +573,7 @@ int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache
     if (!send_msg(cfd, r, net.fd)) { net_free(q, net); return 1; }
 
     uint64_t frames = 0; double sum_exec = 0, sum_unf = 0;
-    while (receive_msg(cfd, m, ZSR_MSG_RUN, run_idle_ms(dedicated, net.side))) {
+    while (receive_msg(cfd, m, ZSR_MSG_RUN, run_idle_ms(true, net.side))) {
         zsr_npu_msg d{}; d.magic = ZSR_NPU_MAGIC; d.version = ZSR_NPU_VERSION; d.type = ZSR_MSG_DONE; d.seq = m.seq;
         if ((cells_only || m.pad) && m.pad != ZSR_CELLS) {
             d.type = ZSR_MSG_FAIL; d.status = ZSR_ERR_PROTO;
@@ -555,30 +592,6 @@ int serve_client(Qnn& q, const std::string& dir, int cfd, int opt, bool no_cache
     if (frames) say("client done: %llu frames, HTP mean=%.2f ms, unfold mean=%.2f ms",
                     (unsigned long long)frames, sum_exec / frames, sum_unf / frames);
     net_free(q, net);
-    return 0;
-}
-
-int run_serve(Qnn& q, const std::string& dir, int opt, bool no_cache) {
-    int lfd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
-    if (lfd < 0) { say("socket: %s", strerror(errno)); return 1; }
-    sockaddr_un a{}; a.sun_family = AF_UNIX;
-    memcpy(a.sun_path + 1, ZSR_NPU_SOCKET, sizeof(ZSR_NPU_SOCKET) - 1);
-    socklen_t alen = (socklen_t)(offsetof(sockaddr_un, sun_path) + sizeof(ZSR_NPU_SOCKET));
-    if (bind(lfd, (sockaddr*)&a, alen) != 0 || listen(lfd, 2) != 0) {
-        say("bind/listen %s: %s", ZSR_NPU_SOCKET, strerror(errno));
-        close(lfd);
-        return 1;
-    }
-    say("listening on @%s (opt=%d)", ZSR_NPU_SOCKET, opt);
-    while (!g_stop) {
-        pollfd p = {lfd, POLLIN, 0};
-        if (poll(&p, 1, 500) <= 0) continue;
-        int cfd = accept(lfd, nullptr, nullptr);
-        if (cfd < 0) continue;
-        serve_client(q, dir, cfd, opt, no_cache, false);
-        close(cfd);
-    }
-    close(lfd);
     return 0;
 }
 
@@ -641,9 +654,10 @@ int run_bench(Qnn& q, const std::string& dir, int which, const std::string& in_r
     printf("ZEROSR%d_HTP (%ux%u->1920x1080, opt=%d, runs=%d): HTP_med=%.3f ms (mean=%.3f p95=%.3f) | unfold_med=%.3f ms | fold=%.3f ms | res_u8=[%d..%d] mean=%.2f\n",
            which, iw, ih, opt, runs, med_e, mean_e, p95_e, med_u, fold_ms, rmin, rmax, rmean);
 
-    if (!out_r8.empty()) {
-        FILE* f = fopen(out_r8.c_str(), "wb");
-        if (f) { fwrite(res, 1, 1920ull * 1080, f); fclose(f); }
+    if (!out_r8.empty() && !write_file(out_r8, res, 1920ull * 1080)) {
+        say("failed writing %s: %s", out_r8.c_str(), strerror(errno));
+        net_free(q, net);
+        return 2;
     }
     net_free(q, net);
     return 0;
@@ -657,12 +671,11 @@ int main(int argc, char** argv) {
 
     std::string dir, in_rgba, out_r8;
     int bench_which = 0, runs = 40, opt = 3, client_fd = -1;
-    bool serve = false, no_cache = false;
+    bool no_cache = false;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         const char* v = (i + 1 < argc) ? argv[i + 1] : nullptr;
-        if (a == "--serve") serve = true;
-        else if (a == "--client-fd" && v) {
+        if (a == "--client-fd" && v) {
             char* end = nullptr;
             long fd = strtol(argv[++i], &end, 10);
             if (!end || *end || fd < 3 || fd > 65535) return 2;
@@ -681,16 +694,16 @@ int main(int argc, char** argv) {
         ssize_t k = readlink("/proc/self/exe", self, sizeof(self) - 1);
         if (k > 0) { dir = std::string(self, (size_t)k); dir.resize(dir.rfind('/')); }
     }
-    if (client_fd >= 0 && (serve || bench_which)) return 2;
-    if (client_fd < 0 && !serve && bench_which != 15 && bench_which != 20) {
-        fprintf(stderr, "usage: zsr_npud (--serve | --bench 15|20) [--dir <path>] [--in-rgba <file>] [--out-r8 <file>] [--runs N] [--opt 0..3] [--no-cache]\n");
+    if (client_fd >= 0 && bench_which) return 2;
+    if (client_fd < 0 && bench_which != 15 && bench_which != 20) {
+        fprintf(stderr, "usage: zsr_npud --bench 15|20 [--dir <path>] [--in-rgba <file>] [--out-r8 <file>] [--runs N] [--opt 0..3] [--no-cache]\n");
         return 2;
     }
     Qnn q;
     report_startup = client_fd >= 0 && getenv("ZERO_SR_REPORT") != nullptr;
     if (!qnn_open(q)) { qnn_close(q); return 1; }
-    int rc = client_fd >= 0 ? serve_client(q, dir, client_fd, opt, no_cache, true) :
-             serve ? run_serve(q, dir, opt, no_cache) : run_bench(q, dir, bench_which, in_rgba, out_r8, runs, opt, no_cache);
+    int rc = client_fd >= 0 ? serve_client(q, dir, client_fd, opt, no_cache) :
+             run_bench(q, dir, bench_which, in_rgba, out_r8, runs, opt, no_cache);
     if (client_fd >= 0) close(client_fd);
     alarm(8);
     qnn_close(q);

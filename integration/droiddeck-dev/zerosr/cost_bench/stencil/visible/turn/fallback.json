@@ -1,0 +1,94 @@
+[
+  {
+    "height": 720,
+    "packet": "d5c9f74056d0a5af16ea0132ba001572caa350b308f584590a644ce4411f3037",
+    "fallback": [
+      [
+        "shader",
+        "df_arc_gate"
+      ],
+      [
+        "pipeline",
+        "df_arc_gate"
+      ],
+      [
+        "shader",
+        "df_arc_fit"
+      ],
+      [
+        "pipeline",
+        "df_arc_fit"
+      ],
+      [
+        "shader",
+        "df_arc_check"
+      ],
+      [
+        "pipeline",
+        "df_arc_check"
+      ],
+      [
+        "shader",
+        "df_arc_store"
+      ],
+      [
+        "pipeline",
+        "df_arc_store"
+      ],
+      [
+        "shader",
+        "df_arc_rgba"
+      ],
+      [
+        "pipeline",
+        "df_arc_rgba"
+      ]
+    ]
+  },
+  {
+    "height": 1080,
+    "packet": "71929942d16e710d7852c88841a91c2fa2e42bf14e81141eb36d819c99373105",
+    "fallback": [
+      [
+        "shader",
+        "df_arc_gate"
+      ],
+      [
+        "pipeline",
+        "df_arc_gate"
+      ],
+      [
+        "shader",
+        "df_arc_fit"
+      ],
+      [
+        "pipeline",
+        "df_arc_fit"
+      ],
+      [
+        "shader",
+        "df_arc_check"
+      ],
+      [
+        "pipeline",
+        "df_arc_check"
+      ],
+      [
+        "shader",
+        "df_arc_store"
+      ],
+      [
+        "pipeline",
+        "df_arc_store"
+      ],
+      [
+        "shader",
+        "df_arc_rgba"
+      ],
+      [
+        "pipeline",
+        "df_arc_rgba"
+      ]
+    ]
+  }
+]

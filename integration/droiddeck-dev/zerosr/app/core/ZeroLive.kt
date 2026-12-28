@@ -19,10 +19,25 @@ internal data class ZeroLive(
         fun sameSource(other: Layer) = producer == other.producer && w == other.w && h == other.h
         override fun toString() = "Layer(${w}x$h)"
     }
+    /** Adjacent SR draws inside a single receipt. A gap is measured in missed corrections. */
+    data class CorrectionOrder(val switches: Int, val longestGap: Int) {
+        fun possible(total: Int, grid: Int): Boolean {
+            val missed = total - grid
+            if (switches == 0) return (grid == 0 || missed == 0) && longestGap == missed
+            if (switches !in 1 until total || longestGap !in 1..missed) return false
+            // Runs alternate. Their lengths must account for every hit
+            // and miss, with at least one miss run of exactly longestGap.
+            val runs = switches + 1
+            return (runs / 2..(runs + 1) / 2).any { gaps ->
+                runs - gaps <= grid && longestGap + gaps - 1 <= missed && missed <= longestGap * gaps
+            }
+        }
+    }
     data class Upscale(
         val w: Int, val h: Int, val ow: Int, val oh: Int, val route: Int, val flags: Int,
         val total: Int, val grid: Int, val locked: Int, val detail: Int, val endMs: Long,
         val split: Int = 0, val current: Int = 0, val timeline: Int = 0,
+        val resizes: Int = 0, val order: CorrectionOrder? = null,
     ) {
         val supported get() = flags and 1 != 0
         val temporal get() = flags and 2 != 0
@@ -101,19 +116,32 @@ internal data class ZeroLive(
         }
 
         fun upscale(raw: String?, now: Long, since: Long = 0L): Upscale? {
-            val recent = raw?.startsWith("S3 ") == true
-            val f = (if (recent) fields(raw, "S3", 13, now, since) else fields(raw, "S2", 10, now, since))
-                ?: return null
+            val changing = raw?.startsWith("S4 ") == true
+            val ordered = raw?.startsWith("S5 ") == true
+            val recent = ordered || changing || raw?.startsWith("S3 ") == true
+            val f = when {
+                ordered -> fields(raw, "S5", 15, now, since)
+                changing -> fields(raw, "S4", 14, now, since)
+                recent -> fields(raw, "S3", 13, now, since)
+                else -> fields(raw, "S2", 10, now, since)
+            } ?: return null
             val sr = Upscale(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f.at,
-                if (recent) f[10] else 0, if (recent) f[11] else 0, if (recent) f[12] else 0)
+                if (recent) f[10] else 0, if (recent) f[11] else 0, if (recent) f[12] else 0,
+                if (changing) f[13] else 0, if (ordered) CorrectionOrder(f[13], f[14]) else null)
             return sr.takeIf {
-                dimensions(it.w, it.h, it.ow, it.oh) && it.route in 0..3 && it.flags in 0..31 &&
+                dimensions(it.w, it.h, it.ow, it.oh) && (it.route in 0..4 || recent && it.route == 5) && it.flags in 0..31 &&
                     it.total in 1..4096 && it.grid <= it.total && it.locked <= it.total && it.detail <= it.locked &&
                     (it.grid == 0 || it.route != 0 && it.supported) && (it.locked == 0 || it.temporal) &&
                     (it.detail == 0 || it.wantsDetail) &&
                     it.current <= it.total && it.split <= it.total &&
                     it.timeline <= minOf(it.current, it.split) &&
-                    (it.current + it.split == 0 || it.route == 3 && it.supported)
+                    (it.current + it.split == 0 || it.supported &&
+                        (it.route == 3 || it.route == 5 && it.current == 0)) &&
+                    (it.order == null || it.route == 5 && it.supported && it.strength &&
+                        it.order.possible(it.total, it.grid)) &&
+                    (!changing || it.route in 4..5 && it.supported && !it.temporal &&
+                        it.w <= it.ow && it.h <= it.oh && (it.w < it.ow || it.h < it.oh) &&
+                        it.resizes in 1 until it.total)
             }
         }
 
@@ -211,49 +239,62 @@ internal data class ZeroLive(
             return last?.let { State(it.code, it.at) }
         }
 
-        /**
-         * The process whose frames the ledger carries now, or 0. Unlike [layer] this accepts a
-         * device the layer could not jitter on: it has no swapchain size and no jitter, but the
-         * layer still stamps each of its presents. Only the identity leaves this function.
-         */
-        fun producer(bytes: ByteArray, nowNs: Long): Int {
-            if (bytes.size < 384) return 0
+        /** The ledger's newest frame. [at] is where its slot starts. */
+        private class Slot(val buf: ByteBuffer, val process: Int, val frame: Long, val at: Int, val stamp: Long)
+
+        /** Same 384-byte layout for both versions. Match jitter_ledger_format. */
+        private fun ledgerFormat(buf: ByteBuffer): Boolean {
+            val flags = buf.getInt(12)
+            val wide = flags ushr 8
+            val version = buf.getInt(8)
+            if (version == 1) return wide == 0
+            val tags = buf.getInt(380)
+            if (version != 2 || wide == 0 || flags and 1 == 0 ||
+                tags and Int.MIN_VALUE == 0 || tags and 0x3f000000 == 0) return false
+            for (shift in 0..21 step 3) {
+                if (wide ushr shift and 7 != 0 && tags ushr shift and 7 != 0) return false
+            }
+            return true
+        }
+
+        private fun slot(bytes: ByteArray, nowNs: Long): Slot? {
+            if (bytes.size < 384) return null
             val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
             val seq = buf.getInt(0)
             val frame = buf.getLong(48)
             val process = buf.getInt(40)
             if (seq == 0 || seq and 1 != 0 || seq != buf.getInt(376) ||
-                buf.getInt(4) != 0x544a4954 || buf.getInt(8) != 1 || frame < 0 || process <= 0) return 0
+                buf.getInt(4) != 0x544a4954 || !ledgerFormat(buf) || frame < 0 || process <= 0) return null
             val at = 56 + (frame and 7L).toInt() * 40
             val stamp = buf.getLong(at + 8)
             if (buf.getLong(at) != frame || stamp <= 0 || stamp > nowNs ||
-                nowNs - stamp > MAX_MS * 1_000_000) return 0
-            return process
+                nowNs - stamp > MAX_MS * 1_000_000) return null
+            return Slot(buf, process, frame, at, stamp)
         }
+
+        /**
+         * The process whose frames the ledger carries now, or 0. Unlike [layer] this accepts a
+         * device the layer could not jitter on: it has no swapchain size and no jitter, but the
+         * layer still stamps each of its presents. Only the identity leaves this function.
+         */
+        fun producer(bytes: ByteArray, nowNs: Long): Int = slot(bytes, nowNs)?.process ?: 0
 
         /** The shared ledger uses CLOCK_MONOTONIC. The records above use CLOCK_BOOTTIME. */
         fun layer(bytes: ByteArray, nowNs: Long, sinceNs: Long = 0L): Layer? {
-            if (bytes.size < 384) return null
-            val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-            val seq = buf.getInt(0)
-            val frame = buf.getLong(48)
+            val slot = slot(bytes, nowNs) ?: return null
+            val buf = slot.buf
+            val at = slot.at
             val flags = buf.getInt(12)
             val w = buf.getInt(32)
             val h = buf.getInt(36)
-            if (seq == 0 || seq and 1 != 0 || seq != buf.getInt(376) ||
-                buf.getInt(4) != 0x544a4954 || buf.getInt(8) != 1 ||
-                !dimensions(w, h) || frame < 0 || buf.getInt(40) <= 0) return null
-            val at = 56 + (frame and 7L).toInt() * 40
-            val stamp = buf.getLong(at + 8)
-            if (buf.getLong(at) != frame || stamp <= 0 || stamp < sinceNs || stamp > nowNs ||
-                nowNs - stamp > MAX_MS * 1_000_000) return null
+            if (!dimensions(w, h) || slot.stamp < sinceNs) return null
             val active = flags and 1 != 0
             val pattern = buf.getInt(20)
             val draws = buf.getInt(at + 36)
             if (draws < 0 || pattern !in 0..5) return null
             if (active && (draws == 0 || pattern !in listOf(1, 5) ||
                     buf.getInt(at + 20) != 4 || buf.getInt(at + 16) !in 0..3)) return null
-            return Layer(w, h, active, draws, pattern, frame, stamp, buf.getInt(40))
+            return Layer(w, h, active, draws, pattern, slot.frame, slot.stamp, slot.process)
         }
     }
 }

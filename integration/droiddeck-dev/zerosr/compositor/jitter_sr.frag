@@ -157,6 +157,20 @@ vec3 sample_catmull5_grid(sampler2D tex, highp vec2 p_src, highp vec2 inv_in, fl
     vec3 sum = (c0 * s0 + c1 * s1 + c2 * s2 + c3 * s3 + c4 * s4) / max(s0 + s1 + s2 + s3 + s4, 1e-4);
     vec3 mn = min(c2, min(min(c0, c1), min(c3, c4)));
     vec3 mx = max(c2, max(max(c0, c1), max(c3, c4)));
+#if defined(JSR_SPATIAL_ONLY) && !defined(JSR_HTP_CELLS)
+    // The twig gate can amplify rounding of a bilinear sample between
+    // axes. Only refine the centre for continuous Grid where the maximum
+    // slope of the gated correction exceeds one. Leave the base and clamp
+    // above intact. The gather footprint is centred between the four taps.
+    if (pc.grid_cfg.x == 5.0 && abs(delta) > 0.06 / (1.5 * 0.95)) {
+        highp vec2 uv = (tc1 + 0.5) * inv_in;
+        highp vec2 w = vec2(1.0 - off12.x, off12.x);
+        highp vec4 weights = vec4(w * off12.y, w.yx * (1.0 - off12.y));
+        c2 = vec3(dot(textureGather(tex, uv, 0), weights),
+                  dot(textureGather(tex, uv, 1), weights),
+                  dot(textureGather(tex, uv, 2), weights));
+    }
+#endif
     float iso = min(max3(abs(c2 - 0.5 * (c1 + c3))), max3(abs(c2 - 0.5 * (c0 + c4))));
     float d = delta * (1.0 - 0.95 * smoothstep(0.025, 0.085, iso));
 #if defined(JSR_HTP_CELLS) && defined(JSR_TEMPORAL_DETAIL)

@@ -1,0 +1,30 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -133,3 +133,14 @@
++// The test runs only at a disputed stationary placement. Clamping at
++// the border includes the matching center, deferring to the original rule.
++bool neighbors_changed(ivec2 q, ivec2 size) {
++  for (int k = 0; k < 4; k++) {
++    ivec2 p = clamp(q + 1 * ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0), ivec2(0), size - 1);
++    vec3 d = abs(texelFetch(realA, p, 0).rgb - texelFetch(realB, p, 0).rgb);
++    if (max(d.r, max(d.g, d.b)) < 8.5 / 255.0) return false;
++  }
++  return true;
++}
++
+ void main() {
+ #if ZFG_DF_EDGE_CAND == 7
+   elect_group_alt();
+@@ -524,7 +535,11 @@
+             held = next >= DF_HUD_PAIRS;
+           }
+         }
+-        if (held || (dis > pc.p.y && most * 1000.0 < float(pc.c.y))) {
++        // A lone near-match during coherent motion can be a coincidental
++        // crossing. Preserve an exact center or any nearby stationary stroke.
++        if (held || (dis > pc.p.y && most * 1000.0 < float(pc.c.y) &&
++                     !(dot(pb - pa, pb - pa) > 36.0 && max(ea, eb) < 1.0 &&
++                       most > 0.5 / 255.0 && neighbors_changed(ivec2(x, y), ivec2(W, H))))) {
+           ca = here_a;
+           cb = here_b;
+           ea = 0.0;

@@ -1,0 +1,7 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -600,3 +600,3 @@
+         cb = real_sharp5(1, pb.x, pb.y, cb, wy);
+-        if(useVisible && min(wx,wy)>.016 && max(wx,wy)>.05) {
++        if(useVisible && (needB?wy:wx)>.08) {
+             vec3 diff=abs(ca-cb);

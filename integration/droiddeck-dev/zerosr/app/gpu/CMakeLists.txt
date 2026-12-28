@@ -54,8 +54,18 @@ else()
     target_link_options(${target} PRIVATE -Wl,--gc-sections)
   endfunction()
   add_host_probe(probe_direct host/direct.c)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    # Only the adapter sees the private route. The C harness supplies
+    # a same-device provider in place of the private renderer.
+    target_compile_definitions(probe_direct PRIVATE ZERO_PROBE_CACHE=1
+      $<$<COMPILE_LANGUAGE:CXX>:DD_ZERO_REPLAY=1>)
+  endif()
   option(ZERO_TEST_GRID15 "Check Grid15 pipeline creation, driver selection and output" OFF)
   if(ZERO_TEST_GRID15)
     add_host_probe(probe_grid15 host/grid15.c)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+      # A standalone replay also has to link without the provider.
+      target_compile_definitions(probe_grid15 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:DD_ZERO_REPLAY=1>)
+    endif()
   endif()
 endif()

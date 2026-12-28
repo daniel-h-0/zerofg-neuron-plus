@@ -24,7 +24,7 @@ index d10729c88..9bc7dd370 100644
      message(STATUS "droiddeckwayland: frame-generation engines NOT built in (standalone build): stub")
      target_sources(droiddeckwayland PRIVATE src/framegen_engine_stub.c)
 diff --git a/app/src/main/cpp/waylandcomp/src/compositor.c b/app/src/main/cpp/waylandcomp/src/compositor.c
-index 3de746b93..7272cc941 100644
+index 3de746b93..4c43c9a87 100644
 --- a/app/src/main/cpp/waylandcomp/src/compositor.c
 +++ b/app/src/main/cpp/waylandcomp/src/compositor.c
 @@ -25,6 +25,10 @@
@@ -33,7 +33,7 @@ index 3de746b93..7272cc941 100644
  #include "frame_acquire.h"
 +#include "jitter_shm.h"
 +
-+__attribute__((visibility("hidden"))) void jsr_attach_source(const struct jitter_attachment *source);
++__attribute__((visibility("hidden"))) void jsr_attach_source(const struct jitter_attachment *source, uint32_t foreground_pid, int gamescope);
 +static uint64_t jitter_surface_count, jitter_buffer_count;
  #ifdef DROIDDECK_FRAME_ACQUIRE_PROBE
  #include "droiddeck-frame-acquire-v1-server-protocol.h"
@@ -111,7 +111,24 @@ index 3de746b93..7272cc941 100644
          newer->frame_acquire = older->frame_acquire;
          older->frame_acquire.fd_plus_one = 0;
          wl_list_remove(&older->buffer_destroy.link);
-@@ -3295,14 +3330,22 @@ static int64_t scene_next_due(int64_t now, int64_t due, int limit) {
+@@ -2625,7 +2660,7 @@ static void bind_output(struct wl_client *c, void *data, uint32_t ver, uint32_t
+ }
+
+
+-struct draw_list { struct vkp_draw *d; int n, cap; };
++struct draw_list { struct vkp_draw *d; int n, cap; struct surface *top; };
+
+ #define ZERO_COPY_FALLBACK_SIGNATURES 32u
+ enum zero_copy_fallback_reason {
+@@ -2745,6 +2780,7 @@ static void add_surface(struct draw_list *dl, struct surface *s, int ox, int oy)
+     }
+     dl->d[dl->n++] = (struct vkp_draw){img, sx, sy, sw, sh, ox, oy, dw, dh,
+                                       surface_translucent(s, dw, dh)};
++    dl->top = s;
+     s->drawn = 1;
+ }
+
+@@ -3295,14 +3331,22 @@ static int64_t scene_next_due(int64_t now, int64_t due, int limit) {
  }
  
  static struct wl_event_source *g_answer_source, *g_pictures_source;
@@ -135,15 +152,32 @@ index 3de746b93..7272cc941 100644
      if (!g_pictures_source && pictures >= 0)
          g_pictures_source = wl_event_loop_add_fd(loop, pictures, WL_EVENT_READABLE, on_pictures_finished, NULL);
  }
-@@ -3371,6 +3414,8 @@ static void render_scene(int64_t scene_clock_ns) {
-         if (g_hide_shell && !strcmp(client_name(wl_resource_get_client(s->resource)), "explorer.exe")) continue;
-         add_tree(&dl, s, s->placed ? s->x : 0, s->placed ? s->y : 0, 0);
-     }
-+    jsr_attach_source(g_hud_surface && g_hud_surface->drawn && g_hud_surface->dmabuf_buf &&
-+                      !atomic_load(&g_stream_on) ? &g_hud_surface->jitter_source : NULL);
-     int vr_shown = 0;
-     wl_list_for_each(s, &g_toplevels, toplevel_link) vr_shown |= s->keep_on_top && s->drawn;
-     vkp_cardboard_set_vr_shown(vr_shown);
+@@ -3400,6 +3444,25 @@ static void render_scene(int64_t scene_clock_ns) {
+     /* The compositor pass BFI needs is route 2; a fullscreen HDR scene on route 0 would lose its HDR there too. */
+     if (bfi && (hdr_route == 1 || (hdr_route == 0 && hs.n_hdr > 0))) hdr_route = 2;
+     const int cursor_on = hdr_route == 3 || layer_only ? 0 : add_cursor(&dl, w);
++    /* HUD selection persists across scene changes. Only a topmost,
++     * opaque, uncropped game draw can vouch for this entire picture.
++     * Keep the attachment for the ordinary 720p matcher. */
++    const struct jitter_attachment *source =
++        g_hud_surface && g_hud_surface->drawn && g_hud_surface->dmabuf_buf &&
++        !atomic_load(&g_stream_on) ? &g_hud_surface->jitter_source : NULL;
++    const struct vkp_draw *top = dl.n ? &dl.d[dl.n - 1] : NULL;
++    uint32_t foreground_pid = 0;
++    int gamescope = 0;
++    if (!cursor_on && source && g_hud_surface->resource && dl.top == g_hud_surface && top && !top->blend &&
++        !top->dx && !top->dy && top->dw == w && top->dh == h &&
++        top->sx == 0 && top->sy == 0 && top->sw == (float)source->width && top->sh == (float)source->height) {
++        const struct client_info *owner = client_info_of(wl_resource_get_client(g_hud_surface->resource));
++        if (owner && owner->pid > 0) {
++            foreground_pid = (uint32_t)owner->pid;
++            gamescope = !strcmp(owner->name, "gamescope");
++        }
++    }
++    jsr_attach_source(source, foreground_pid, gamescope);
+     static int cursor_layer_said;
+     if (layer_only && atomic_load(&g_cursor_composite) && !cursor_layer_said) {
+         cursor_layer_said = 1;
 diff --git a/app/src/main/cpp/waylandcomp/src/compositor_internal.h b/app/src/main/cpp/waylandcomp/src/compositor_internal.h
 index b17329c12..f2604d00d 100644
 --- a/app/src/main/cpp/waylandcomp/src/compositor_internal.h
@@ -157,9 +191,30 @@ index b17329c12..f2604d00d 100644
  
  struct client_info {
 diff --git a/app/src/main/cpp/waylandcomp/src/effects_chain.c b/app/src/main/cpp/waylandcomp/src/effects_chain.c
-index e93cbb64b..f97778b55 100644
+index e93cbb64b..ab7b06338 100644
 --- a/app/src/main/cpp/waylandcomp/src/effects_chain.c
 +++ b/app/src/main/cpp/waylandcomp/src/effects_chain.c
+@@ -93,7 +93,7 @@ static void set_end(void) {
+ }
+ 
+ void vkp_effects_set_scaling(int mode) {
+-    if (mode < 0 || mode > 8) mode = 0;
++    if (mode < 0 || mode > 9) mode = 0;
+     set_begin(); g_set.scaling = mode; set_end();
+ }
+ void vkp_effects_set_upscale_sharpness(int pct) {
+@@ -142,9 +142,9 @@ void vkp_effects_set_look(const char *name) {
+ 
+ static const char *scaling_name(int m) {
+     static const char *n[] = {"None", "Linear", "Nearest", "SGSR", "FSR", "FSR Fit", "Sharpen", "NIS", "SGSR HQ"};
+-    return (m >= 0 && m <= 8) ? n[m] : "?";
++    return m == 9 ? "ZeroSR" : (m >= 0 && m <= 8) ? n[m] : "?";
+ }
+-static int spatial_mode(int m) { return m >= 3 && m <= 8; }
++static int spatial_mode(int m) { return m >= 3 && m <= 9; }
+ static int cas_active(const struct fx_settings *s) { return s->cas_on && s->cas_pct > 0; }
+ static int deband_active(const struct fx_settings *s) { return s->deband_on && s->deband_pct > 0; }
+ static int effect_count(const struct fx_settings *s) {
 @@ -190,9 +190,15 @@ static void log_settings(const struct fx_settings *s) {
  }
  
@@ -220,7 +275,21 @@ index e93cbb64b..f97778b55 100644
      if (vkp_completion_unknown()) return;
      for (int i = 0; i < P_COUNT; i++) { if (g_pipe[i]) g_vk.DestroyPipeline(g_dev, g_pipe[i], NULL); g_pipe[i] = VK_NULL_HANDLE; }
      if (g_dpool) g_vk.DestroyDescriptorPool(g_dev, g_dpool, NULL);
-@@ -999,6 +1009,8 @@ struct fx_source_state {
+@@ -797,9 +807,11 @@ static int objects_ensure(void) {
+     VkPipelineLayoutCreateInfo pli = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 3, .pSetLayouts = set_layouts,
+                                       .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr};
+     if (g_vk.CreatePipelineLayout(g_dev, &pli, NULL, &g_pl) != VK_SUCCESS) goto fail;
+-    VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, FX_CONTEXTS * 5 + 6 + VKP_QUEUE_FRAMES};
++    /* Each context can retain two outputs, a scene, EASU, NIS and ZeroSR. */
++    const uint32_t sampled_sets = FX_CONTEXTS * 6 + 6 + VKP_QUEUE_FRAMES;
++    VkDescriptorPoolSize ps = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, sampled_sets};
+     VkDescriptorPoolCreateInfo dpi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
+-                                      .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, .maxSets = FX_CONTEXTS * 5 + 6 + VKP_QUEUE_FRAMES,
++                                      .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT, .maxSets = sampled_sets,
+                                       .poolSizeCount = 1, .pPoolSizes = &ps};
+     if (g_vk.CreateDescriptorPool(g_dev, &dpi, NULL, &g_dpool) != VK_SUCCESS) goto fail;
+ 
+@@ -999,6 +1011,8 @@ struct fx_source_state {
      VkAccessFlags access;
  };
  
@@ -229,12 +298,25 @@ index e93cbb64b..f97778b55 100644
  /* NIS here is the SDR implementation and is documented for <=2x upscales: other outputs run FSR instead. */
  static int nis_falls_back(int scene_w, int scene_h, int cw, int ch) {
      return g_scene_is_pq || cw < scene_w || ch < scene_h || (double)cw > (double)scene_w * 2.0 ||
-@@ -1042,17 +1054,19 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+@@ -1031,6 +1045,7 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+     const int upscaling = cw > scene_w || ch > scene_h;
+     int spatial = 0;
+     if (spatial_mode(s->scaling) && (s->scaling == 6 || upscaling)) spatial = s->scaling;
++    if (spatial == 9 && (cw < scene_w || ch < scene_h)) spatial = 0;
+     const int nis_fallback = spatial == 7 && nis_falls_back(scene_w, scene_h, cw, ch);
+     static int last_nis_fallback = 0;
+     const int was_nis_fallback =
+@@ -1042,17 +1057,24 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
      } else if (was_nis_fallback && s->scaling == 7) {
          droiddeck_log("effects", "NIS supported again; NIS active");
      }
 +    const int use_jsr = (g_context == 0) && jsr_is_enabled();
 +    if (use_jsr) jsr_flush_pending_dump();
++#ifdef ZSR_KNOTS
++    if (use_jsr && g_jsr_cfg.mode >= 1 &&
++        (spatial == 9 || g_jsr_cfg.grid_mode == JSR_GRID_ANY ||
++         (g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_jsr_cfg.npu_knots))) spatial = 0;
++#endif
      const int nfx = effect_count(s);
      const int resize = cw != scene_w || ch != scene_h;
      const int fuse_toon_color = s->toon && s->color_on && g_fx_fmt == FX_FORMAT;
@@ -251,7 +333,7 @@ index e93cbb64b..f97778b55 100644
          target_ensure(&g_t[0], cw, ch, FX_TARGET_USAGE, "chain") == 0 && (chain_passes < 2 || target_ensure(&g_t[1], cw, ch, FX_TARGET_USAGE, "chain") == 0) &&
          (!(spatial == 4 || spatial == 5) || s->sharp_pct == 0 ||
           target_ensure(&g_mid, cw, ch, FX_SCRATCH_USAGE, "EASU") == 0)) {
-@@ -1096,7 +1110,21 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+@@ -1096,7 +1118,21 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
          g_vk.CmdSetViewport(cmd, 0, 1, &chain_vp);
          g_vk.CmdSetScissor(cmd, 0, 1, &chain_sc);
  
@@ -270,11 +352,20 @@ index e93cbb64b..f97778b55 100644
 +        }
 +        if (jsr_did_run) {
 +            /* Jitter-SR already scaled scene -> cur (cw x ch). */
-+        } else if (spatial) {
++        } else if (spatial && (spatial != 9 || zsr_ensure(scene_w, scene_h) == 0)) {
              if (source_state) *source_state = (struct fx_source_state){VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT};
              barrier(cmd, scene, input_layout, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-@@ -1290,12 +1318,29 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+@@ -1135,6 +1171,8 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
+                     src = g_nissrc.ds;
+                 }
+                 pass(cmd, g_pipe[spatial == 3 ? P_SGSR : spatial == 8 ? P_SGSR_HQ : nis_pipe], dst, src, &pc, sizeof(pc));
++            } else if (spatial == 9) {
++                zsr_show(cmd, dst, g_scene.ds, scene_w, scene_h, zsr_cells(cmd, g_scene.ds, scene_w, scene_h, cw, ch, s->sharp_pct, 1.f));
+             } else if (spatial == 6) {
+                 struct pc_rcas pc = {0};
+                 SET_NDC(pc);
+@@ -1290,12 +1328,29 @@ static VkImage effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int
              barrier(cmd, cur->img, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
@@ -304,7 +395,7 @@ index e93cbb64b..f97778b55 100644
          return scene;
      }
  
-@@ -1316,6 +1361,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
+@@ -1316,6 +1371,7 @@ VkImage vkp_effects_run(VkCommandBuffer cmd, VkImage scene, int scene_w, int sce
  
  int vkp_effects_light_upscaler(void) {
      vkp_effects_sync();
@@ -312,7 +403,7 @@ index e93cbb64b..f97778b55 100644
      return g_cur.scaling == 3 || g_cur.scaling == 8;
  }
  
-@@ -1327,6 +1373,7 @@ int vkp_effects_framegen_order(void) {
+@@ -1327,6 +1383,7 @@ int vkp_effects_framegen_order(void) {
  int vkp_effects_prepare_generated(int in_w, int in_h, int out_w, int out_h) {
      if (vkp_completion_unknown()) return 0;
      vkp_effects_sync();
@@ -320,17 +411,36 @@ index e93cbb64b..f97778b55 100644
      pthread_mutex_lock(&g_lock);
      g_generated_settings = g_cur;
      pthread_mutex_unlock(&g_lock);
+@@ -1339,8 +1396,10 @@ int vkp_effects_prepare_generated(int in_w, int in_h, int out_w, int out_h) {
+     int cw = out_w > FX_MAX_DIM ? FX_MAX_DIM : out_w < 1 ? 1 : out_w;
+     int ch = out_h > FX_MAX_DIM ? FX_MAX_DIM : out_h < 1 ? 1 : out_h;
+     if (cw <= in_w && ch <= in_h) return 1;  /* clamped, it no longer upscales: effects_run builds no filter */
++    if (spatial == 9 && (cw < in_w || ch < in_h)) return 1;
+     if (spatial == 7 && nis_falls_back(in_w, in_h, cw, ch)) spatial = 4;
+-    if (objects_ensure() != 0 || pipelines_ensure(spatial, &g_generated_settings) != 0) return 0;
++    if (objects_ensure() != 0 || pipelines_ensure(spatial, &g_generated_settings) != 0 ||
++        (spatial == 9 && zsr_create() != 0)) return 0;
+     return 1;
+ }
+ 
 diff --git a/app/src/main/cpp/waylandcomp/src/effects_chain.h b/app/src/main/cpp/waylandcomp/src/effects_chain.h
-index 739bae2f9..c4621a2e0 100644
+index 739bae2f9..35248a7dc 100644
 --- a/app/src/main/cpp/waylandcomp/src/effects_chain.h
 +++ b/app/src/main/cpp/waylandcomp/src/effects_chain.h
-@@ -8,6 +8,14 @@ void vkp_effects_bind_device(VkDevice dev, VkPhysicalDevice pd,
+@@ -8,6 +8,21 @@ void vkp_effects_bind_device(VkDevice dev, VkPhysicalDevice pd,
  
  int vkp_effects_sync(void);
  
 +__attribute__((visibility("hidden"))) void vkp_effects_device_features(const void *enabled);
 +
-+/* Read a direct pass only after its own fence. Re-recording abandons any unfinished readback. */
++#define VKP_KNOT_IMPORT 1
++#define VKP_KNOT_TIMELINE 1
++struct zsr_knot_queue;
++__attribute__((visibility("hidden"))) void vkp_effects_knot_queue(struct zsr_knot_queue *queue);
++__attribute__((visibility("hidden"))) void vkp_effects_knot_buffer(
++    uint32_t family, PFN_vkGetPhysicalDeviceExternalBufferProperties query);
++
++/* A successful direct submit may lend the worker the luma signal before the full fence. */
 +__attribute__((visibility("hidden"))) void vkp_effects_input_begin(VkCommandBuffer cmd, int generating);
 +__attribute__((visibility("hidden"))) void vkp_effects_input_complete(VkCommandBuffer cmd);
 +/* The recording was queued. Write any submission receipt it carries. */
@@ -340,7 +450,7 @@ index 739bae2f9..c4621a2e0 100644
  
  int vkp_effects_upscaling(void);
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_bridge.c b/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
-index 2db521969..6785c4bde 100644
+index 2db521969..e62f793b5 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_bridge.c
 @@ -1,5 +1,6 @@
@@ -359,6 +469,15 @@ index 2db521969..6785c4bde 100644
  static int g_engine_cache_gen = -1;
  static _Atomic int g_engine_flow_gen = -1;
  static int g_engine_ok;
+@@ -79,7 +82,7 @@ static _Atomic int g_failed_kind = -1;
+ static _Atomic int g_failed_cache_gen = -1;
+ static _Atomic int g_failed_flow_gen = -1;
+
+-struct ring_image { VkImage img; VkDeviceMemory mem; VkImageView view; int fresh; };
++struct ring_image { VkImage img; VkDeviceMemory mem; VkImageView view; int fresh, transition_pending; };
+ static struct ring_image g_ring[VKP_FG_MAX_GENERATIONS];
+ static uint32_t g_ring_n, g_ring_w, g_ring_h;
+ static VkFormat g_ring_fmt;
 @@ -147,9 +150,36 @@ void vkp_framegen_set_pacer(int on) {
      }
  }
@@ -396,7 +515,29 @@ index 2db521969..6785c4bde 100644
      return g_engine_kind == VKP_FG_ENGINE_ZEROFG && pacer_wanted();
  }
  
-@@ -274,7 +304,7 @@ unsigned vkp_framegen_applied_lsfg_game(void) { return g_applied_lsfg_game; }
+@@ -181,9 +211,19 @@ static void restore_history_refill(void) {
+     g_run_refilled = 0;
+ }
+
+-void vkp_framegen_timing_submitted(void) { fge_timing_submitted(); }
++/* A recorded transition to GENERAL changes the ring only on submission.
++ * A late failure to display a submitted frame must not undo its layout. */
++static void finish_ring_transitions(int submitted) {
++    for (uint32_t g = 0; g < g_ring_n; ++g) {
++        struct ring_image *r = &g_ring[g];
++        if (submitted && r->transition_pending) r->fresh = 0;
++        r->transition_pending = 0;
++    }
++}
++
++void vkp_framegen_timing_submitted(void) { finish_ring_transitions(1); fge_timing_submitted(); }
+ void vkp_framegen_timing_completed(void) { g_run_pending = g_run_refilled = 0; fge_timing_completed(); }
+-void vkp_framegen_timing_aborted(void) { restore_history_refill(); g_run_pending = 0; fge_timing_aborted(); }
++void vkp_framegen_timing_aborted(void) { finish_ring_transitions(0); restore_history_refill(); g_run_pending = 0; fge_timing_aborted(); }
+
+ void vkp_framegen_real_shown(int64_t planned_ns, int64_t shown_ns) { fge_pacer_shown(planned_ns, shown_ns); }
+
+@@ -274,7 +314,7 @@ unsigned vkp_framegen_applied_lsfg_game(void) { return g_applied_lsfg_game; }
  
  int vkp_framegen_lsfg_npu(void) {
      /* LSFG 4 has no NPU path; the engine keeps the request for 3.1. */
@@ -405,7 +546,7 @@ index 2db521969..6785c4bde 100644
  }
  
  void vkp_framegen_set_tuning(float flow_scale, float refresh_hz) {
-@@ -302,8 +332,11 @@ void vkp_framegen_set_lsfg_model(int model) {
+@@ -302,8 +342,11 @@ void vkp_framegen_set_lsfg_model(int model) {
      atomic_store(&g_cfg_dirty, 1);
  }
  
@@ -418,7 +559,7 @@ index 2db521969..6785c4bde 100644
          && atomic_load(&g_failed_cache_gen) == atomic_load(&g_cache_gen)
          && atomic_load(&g_failed_flow_gen) == atomic_load(&g_flow_gen);
  }
-@@ -311,23 +344,24 @@ static int start_failed_for(int kind) {
+@@ -311,23 +354,24 @@ static int start_failed_for(int kind) {
  static void mark_failed(int kind, int cache_gen, int flow_gen) {
      atomic_store(&g_failed_cache_gen, cache_gen);
      atomic_store(&g_failed_flow_gen, flow_gen);
@@ -448,7 +589,7 @@ index 2db521969..6785c4bde 100644
  
  void vkp_framegen_stats(float out[6]) {
      float accepted = 0.0f, src = 0.0f, thermal = -1.0f;
-@@ -383,7 +417,7 @@ static int framegen_count_loss(void) {
+@@ -383,7 +427,7 @@ static int framegen_count_loss(void) {
  
  void vkp_framegen_device_lost(void) {
      if (framegen_count_loss()) {
@@ -457,7 +598,7 @@ index 2db521969..6785c4bde 100644
          int cache_gen = g_engine_ok ? g_engine_cache_gen : atomic_load(&g_cache_gen);
          int flow_gen = atomic_load(&g_engine_flow_gen);
          if (flow_gen < 0) flow_gen = atomic_load(&g_flow_gen);
-@@ -405,6 +439,8 @@ void vkp_framegen_device_lost(void) {
+@@ -405,6 +449,8 @@ void vkp_framegen_device_lost(void) {
      g_ring_fmt = VK_FORMAT_UNDEFINED;
      g_engine_ok = 0;
      g_engine_kind = -1;
@@ -466,7 +607,7 @@ index 2db521969..6785c4bde 100644
      g_engine_cache_gen = -1;
      atomic_store(&g_engine_flow_gen, -1);
      g_built_w = g_built_h = 0;
-@@ -423,6 +459,7 @@ void vkp_framegen_device_lost(void) {
+@@ -423,6 +469,7 @@ void vkp_framegen_device_lost(void) {
  
  static int destroy_ring(void) {
      if (vkp_completion_unknown()) return 0;
@@ -474,7 +615,7 @@ index 2db521969..6785c4bde 100644
      if (!g_ring_n) return 1;
      if (!vkp_framegen_wait_idle()) return 0;
      for (uint32_t i = 0; i < g_ring_n; i++) {
-@@ -481,10 +518,11 @@ static int ensure_ring(uint32_t w, uint32_t h, VkFormat fmt, uint32_t n) {
+@@ -481,10 +528,11 @@ static int ensure_ring(uint32_t w, uint32_t h, VkFormat fmt, uint32_t n) {
  
  
  static int engine_usable(void) {
@@ -488,7 +629,7 @@ index 2db521969..6785c4bde 100644
                    kind == VKP_FG_ENGINE_DDFG ? atomic_load(&g_caps_ddfg_ok) :
                    atomic_load(&g_caps_lsfg_ok);
      return ready && !lost && caps_ok && !start_failed_for(kind);
-@@ -492,7 +530,8 @@ static int engine_usable(void) {
+@@ -492,7 +540,8 @@ static int engine_usable(void) {
  
  int vkp_framegen_format_ok(VkFormat fmt) {
      if (!g_dev_ready || g_dev_lost || format_refused(fmt)) return 0;
@@ -498,7 +639,7 @@ index 2db521969..6785c4bde 100644
      if (kind == VKP_FG_ENGINE_ZEROFG) return fge_format_ok(VKP_FG_ENGINE_ZEROFG, fmt);
      if (fmt == VK_FORMAT_R8G8B8A8_UNORM) return 1;
      return fge_format_ok(kind, fmt);
-@@ -504,13 +543,14 @@ static void refuse_format(VkFormat fmt, int kind, int w, int h, const char *what
+@@ -504,13 +553,14 @@ static void refuse_format(VkFormat fmt, int kind, int w, int h, const char *what
            "it in 8 bits from the next frame", fge_engine_name(kind), what, (int)fmt, w, h);
      if (!destroy_ring()) return;
      fge_stop();
@@ -515,7 +656,7 @@ index 2db521969..6785c4bde 100644
  }
  
  int vkp_framegen_active(void) {
-@@ -520,18 +560,20 @@ int vkp_framegen_active(void) {
+@@ -520,18 +570,20 @@ int vkp_framegen_active(void) {
  /* Armed, not active: the swapchain stays as it is while generation is held. */
  int vkp_framegen_extra_images(void) {
      if (!vkp_framegen_armed()) return 0;
@@ -539,7 +680,7 @@ index 2db521969..6785c4bde 100644
      }
      char *path = NULL;
      int cache_gen, flow_gen;
-@@ -553,7 +595,8 @@ static int ensure_engine(int kind) {
+@@ -553,7 +605,8 @@ static int ensure_engine(int kind) {
          mark_failed(kind, cache_gen, flow_gen);
          return 0;
      }
@@ -549,7 +690,7 @@ index 2db521969..6785c4bde 100644
      atomic_store(&g_engine_flow_gen, flow_gen);
      atomic_store(&g_cfg_dirty, 1);
      g_built_w = g_built_h = 0;
-@@ -598,8 +641,8 @@ static void log_generating(int w, int h, VkFormat fmt) {
+@@ -598,8 +651,8 @@ static void log_generating(int w, int h, VkFormat fmt) {
      char mode[96];
      if (g_generating_logged) return;
      g_generating_logged = 1;
@@ -560,7 +701,7 @@ index 2db521969..6785c4bde 100644
            fmt == VK_FORMAT_R16G16B16A16_SFLOAT ? ", FP16: the HDR picture" : "");
  }
  
-@@ -614,15 +657,18 @@ static int sync_engine_config(int mult) {
+@@ -614,15 +667,18 @@ static int sync_engine_config(int mult) {
      dsp_dir = g_npu_dsp_dir ? strdup(g_npu_dsp_dir) : NULL;
      params_dir = g_npu_params_dir ? strdup(g_npu_params_dir) : NULL;
      pthread_mutex_unlock(&g_lock);
@@ -582,7 +723,14 @@ index 2db521969..6785c4bde 100644
              g_applied_lsfg_game = game;
          else
              atomic_store(&g_cfg_dirty, 1);
-@@ -640,9 +686,10 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -634,15 +690,17 @@ static int sync_engine_config(int mult) {
+
+ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view, int w, int h,
+                      VkFormat fmt, VkImage gens[VKP_FG_MAX_GENERATIONS]) {
++    finish_ring_transitions(0);
+     if (g_run_pending) {
+         restore_history_refill();
+         fge_timing_aborted();
          g_run_pending = 0;
      }
      ++g_run_serial;
@@ -596,7 +744,7 @@ index 2db521969..6785c4bde 100644
      g_planned = 0;
      const int64_t issue = now_ns();
      g_out_gens = 0;
-@@ -660,7 +707,13 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -660,7 +718,14 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
      }
      log_arm_transition(1, kind, mult);
  
@@ -605,13 +753,14 @@ index 2db521969..6785c4bde 100644
 +                  (kind == VKP_FG_ENGINE_ZEROFG && mult != g_last_sync_mult))) {
 +        if (!sync_engine_config(mult)) {
 +            atomic_store(&g_cfg_dirty, 1);
-+            return 0;
++            /* Only prepare can rebuild DD-FG after a failed live change. */
++            if (kind != VKP_FG_ENGINE_DDFG) return 0;
 +        }
 +    }
      const int size_changed = g_built_w != (uint32_t)w || g_built_h != (uint32_t)h || g_built_fmt != fmt;
      const int flow_changed = g_built_flow_gen != atomic_load(&g_engine_flow_gen);
      if ((!lent || size_changed || flow_changed) && !fge_prepare((uint32_t)w, (uint32_t)h, fmt)) {
-@@ -700,7 +753,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -700,7 +765,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
      uint32_t n_gen = fge_plan(g_ring_n, planning_sequence, g_presented_rate);
      if (n_gen > g_ring_n) n_gen = g_ring_n;
      n_gen = take_history_refill(n_gen);
@@ -620,7 +769,7 @@ index 2db521969..6785c4bde 100644
          scene_view = vkp_effects_framegen_image_view(scene, w, h, fmt);
          if (!scene_view) {
              if (vkp_completion_unknown()) return 0;
-@@ -710,7 +763,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -710,7 +775,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
          }
      }
      fge_set_phases(NULL, 0);
@@ -629,7 +778,7 @@ index 2db521969..6785c4bde 100644
          int64_t vsync = 0, period = 0;
          sc_layer_timeline(&vsync, &period);
          int64_t planned[VKP_FG_MAX_GENERATIONS + 1];
-@@ -741,7 +794,14 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -741,7 +806,14 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
      g_planned = n_gen;
      /* On the compute DSP path the frames shown now were asked for a game frame ago: their number is the
       * engine's to say. */
@@ -645,7 +794,16 @@ index 2db521969..6785c4bde 100644
      const uint32_t n_ring = npu ? g_ring_n : n_gen;
  
      VkImageMemoryBarrier bars[1 + VKP_FG_MAX_GENERATIONS];
-@@ -775,7 +835,9 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -763,7 +835,7 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+             .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+             .image = r->img, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+-        r->fresh = 0;
++        r->transition_pending = r->fresh;
+     }
+     vk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                           VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+@@ -775,7 +847,9 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
          VkImage imgs[VKP_FG_MAX_GENERATIONS];
          VkImageView views[VKP_FG_MAX_GENERATIONS];
          for (uint32_t g = 0; g < g_ring_n; g++) { imgs[g] = g_ring[g].img; views[g] = g_ring[g].view; }
@@ -656,7 +814,7 @@ index 2db521969..6785c4bde 100644
          if (n_gen > g_ring_n) n_gen = g_ring_n;
          g_planned = shown = n_gen;
          for (uint32_t g = 0; g < n_gen; g++) gens[g] = g_ring[g].img;
-@@ -804,6 +866,15 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -804,6 +878,15 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
                  .image = g_ring[g].img, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
          vk.CmdPipelineBarrier(cmd, generated_stage, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                0, 0, NULL, 0, NULL, nb, bars);
@@ -672,7 +830,7 @@ index 2db521969..6785c4bde 100644
          log_generating(w, h, fmt);
      }
      if (shown < n_gen) {
-@@ -821,11 +892,16 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
+@@ -821,11 +904,16 @@ int vkp_framegen_run(VkCommandBuffer cmd, VkImage scene, VkImageView scene_view,
  }
  
  int vkp_framegen_queues(void) {
@@ -691,15 +849,15 @@ index 2db521969..6785c4bde 100644
  }
  
  VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
-@@ -846,6 +922,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
+@@ -846,6 +934,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
  
  int vkp_framegen_queue_peek(int make_room, int *w, int *h, int *ngen) {
      if (!g_engine_ok || g_ring_n == 0) return 0;
-+    if (g_engine_neuron) return 0;
++    if (g_engine_neuron) return 0;   /* always through g_ring: that also serves post_upscale and writes no UBWC buffer directly */
      uint32_t pw = 0, ph = 0, pn = 0;
      if (!fge_lsfg_npu_queue_peek(make_room, &pw, &ph, &pn)) return 0;
      if (w) *w = (int)pw;
-@@ -858,7 +935,9 @@ int vkp_framegen_queue_out(VkCommandBuffer cmd, VkImage gens[VKP_FG_MAX_GENERATI
+@@ -858,7 +947,9 @@ int vkp_framegen_queue_out(VkCommandBuffer cmd, VkImage gens[VKP_FG_MAX_GENERATI
      VkImageView views[VKP_FG_MAX_GENERATIONS];
      uint32_t rw = 0, rh = 0;
      for (uint32_t g = 0; g < g_ring_n; g++) { gens[g] = g_ring[g].img; views[g] = g_ring[g].view; }
@@ -710,7 +868,7 @@ index 2db521969..6785c4bde 100644
      *w = (int)rw; *h = (int)rh;
      if (g_planned) log_generating(*w, *h, g_ring_fmt);
      return (int)g_planned;
-@@ -886,7 +965,9 @@ int vkp_framegen_queue_out_direct(VkCommandBuffer cmd, const VkImage *dst_images
+@@ -886,7 +977,9 @@ int vkp_framegen_queue_out_direct(VkCommandBuffer cmd, const VkImage *dst_images
              break;
          }
      }
@@ -721,7 +879,7 @@ index 2db521969..6785c4bde 100644
      *w = (int)rw; *h = (int)rh;
      if (g_planned) log_generating(*w, *h, g_ring_fmt != VK_FORMAT_UNDEFINED ? g_ring_fmt : VK_FORMAT_R8G8B8A8_UNORM);
      return (int)g_planned;
-@@ -905,8 +986,8 @@ void vkp_framegen_t2_set_rot(int rot) {
+@@ -905,8 +998,8 @@ void vkp_framegen_t2_set_rot(int rot) {
  int vkp_framegen_t2_supported(int w, int h) {
      g_direct_lent_img = VK_NULL_HANDLE;
      if (!vkp_queue_supported()) return 0;
@@ -732,7 +890,7 @@ index 2db521969..6785c4bde 100644
      if (!armed || !engine_usable() || kind != VKP_FG_ENGINE_LSFG ||
          !vkp_framegen_lsfg_npu() || w <= 0 || h <= 0)
          return 0;
-@@ -919,8 +1000,10 @@ int vkp_framegen_t2_supported(int w, int h) {
+@@ -919,8 +1012,10 @@ int vkp_framegen_t2_supported(int w, int h) {
      }
      if (!atomic_exchange(&g_t2_said, 1)) FGLOG("LSFG Native: Tier 2 on (debug.droiddeck.lsfg.tier2=0 turns it off)");
      if (!ensure_engine(kind)) return 0;
@@ -744,7 +902,7 @@ index 2db521969..6785c4bde 100644
      if (g_built_w != (uint32_t)w || g_built_h != (uint32_t)h || g_built_fmt != VK_FORMAT_R8G8B8A8_UNORM ||
          g_built_flow_gen != atomic_load(&g_engine_flow_gen)) {
          if (!fge_prepare((uint32_t)w, (uint32_t)h, VK_FORMAT_R8G8B8A8_UNORM)) {
-@@ -943,7 +1026,7 @@ int vkp_framegen_t2_supported(int w, int h) {
+@@ -943,7 +1038,7 @@ int vkp_framegen_t2_supported(int w, int h) {
  
  int vkp_framegen_t2_submit(const fge_t2_buf *in, VkFence gpu_fence, int w, int h) {
      if (!in || !g_engine_ok || w <= 0 || h <= 0) return 0;
@@ -753,7 +911,14 @@ index 2db521969..6785c4bde 100644
      const int mult = atomic_load(&g_mult);
      log_arm_transition(1, kind, mult);
      ++g_source_frames;
-@@ -979,35 +1062,59 @@ void vkp_framegen_t2_forget_fd(int fd) {
+@@ -976,38 +1071,66 @@ void vkp_framegen_t2_forget_fd(int fd) {
+     fge_lsfg_npu_t2_forget_fd(fd);
+ }
+ 
++void vkp_framegen_forget_views(void) {
++    if (g_engine_ok && g_engine_kind == VKP_FG_ENGINE_LSFG) fge_forget_targets();
++}
++
  void vkp_framegen_queue_drop(void) {
      g_t2_active = 0;
      g_direct_lent_img = VK_NULL_HANDLE;
@@ -819,7 +984,7 @@ index 2db521969..6785c4bde 100644
      if (event == FG_HOLD_PROBE_FAILED)
          FGLOG("frame generation stays on: the game delivered %.1f fps in a probe; next probe in %d s or later",
                g_hold.rate_mhz / 1000.0, (int)((g_hold.probe_due_ns - now_ns()) / 1000000000LL));
-@@ -1029,6 +1136,20 @@ void vkp_framegen_presented(int generated) {
+@@ -1029,6 +1152,20 @@ void vkp_framegen_presented(int generated) {
      vkp_framegen_queue_shown(generated);
  }
  
@@ -841,7 +1006,7 @@ index 2db521969..6785c4bde 100644
      if (generated < 0) generated = 0;
      int64_t now = now_ns();
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_bridge.h b/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
-index b2199f87b..3df46f429 100644
+index b2199f87b..c581cf019 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_bridge.h
 @@ -72,6 +72,11 @@ int vkp_framegen_queues(void);
@@ -856,8 +1021,17 @@ index b2199f87b..3df46f429 100644
  void vkp_framegen_queue_drop(void);
  int vkp_framegen_answer_fd(void);
  
+@@ -121,6 +126,8 @@ int  vkp_framegen_t2_supported(int w, int h);
+ int  vkp_framegen_t2_submit(const fge_t2_buf *in, VkFence gpu_fence, int w, int h);
+ int  vkp_framegen_t2_take(int make_room, fge_t2_done *out);
+ void vkp_framegen_t2_forget_fd(int fd);
++/* Call with the GPU idle, before a view that vkp_framegen_queue_out_direct drew into is destroyed. */
++__attribute__((visibility("hidden"))) void vkp_framegen_forget_views(void);
+ 
+ /* vk_present.c, for an engine while vkp_framegen_run records a frame. A frame for the display layer can leave on its own:
+  * all that is recorded of it goes to the GPU, nothing of it is shown yet and nothing waits for it. The fence returned is
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp b/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp
-index e441a66bc..73082cf5f 100644
+index e441a66bc..2207ac408 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_engine.cpp
 @@ -15,6 +15,7 @@
@@ -1014,11 +1188,13 @@ index e441a66bc..73082cf5f 100644
          zfg_process(cmd, source, source_view, w, h, fmt, sequence, gens);
          return;
      }
-@@ -398,7 +432,10 @@ void fge_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+@@ -397,8 +431,11 @@ void fge_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+ 
  int fge_generate(VkCommandBuffer cmd, uint32_t g, uint32_t count, VkImage img, VkImageView view,
                   uint32_t w, uint32_t h) {
-     // ZeroFG copies the real frame into the target itself when it cannot interpolate.
+-    // ZeroFG copies the real frame into the target itself when it cannot interpolate.
 -    if (g_kind == 2) { zfg_generate(cmd, g, count, img, view, w, h); return 1; }
++    // ZeroFG writes nothing when it cannot interpolate; zfg_group_complete then withholds the group.
 +    if (g_kind == 2) {
 +        if (!g_zero_neuron) zfg_generate(cmd, g, count, img, view, w, h);
 +        return 1;
@@ -1056,23 +1232,24 @@ index 31e45f32b..5f2a12c4d 100644
  
  #ifdef __cplusplus
  extern "C" {
-diff --git a/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c b/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
-index e651d4934..a95d5eb29 100644
---- a/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
-+++ b/app/src/main/cpp/waylandcomp/src/framegen_engine_stub.c
-@@ -13,6 +13,7 @@ void fge_device_lost(void) {}
- void fge_timing_submitted(void) {}
- void fge_timing_completed(void) {}
- void fge_timing_aborted(void) {}
-+int zfg_group_complete(uint32_t expected) { (void)expected; return 0; }
- void zfg_discard_history_update(void) {}
- void zfg_commit_history_update(void) {}
- int fge_caps_ok(int kind) { (void)kind; return 0; }
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
-index e4d67cc68..cbf5db00a 100644
+index e4d67cc68..2c26caf69 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
-@@ -51,7 +51,7 @@ bool g_history_layout_defined = false, g_history_valid = false;
+@@ -11,6 +11,12 @@
+ #include <android/log.h>
+ #include <zerofg/zerofg.h>
+
++#if (defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)) && defined(__GNUC__)
++// A standalone replay can omit the renderer and its private cache.
++extern "C" __attribute__((weak, visibility("hidden")))
++VkPipelineCache vkp_effects_pipeline_cache(VkDevice);
++#endif
++
+ #define ZFG_LOG(...) __android_log_print(ANDROID_LOG_INFO, "DroidDeckWayland", "ZeroFG: " __VA_ARGS__)
+ #define ZFG_ERR(...) __android_log_print(ANDROID_LOG_ERROR, "DroidDeckWayland", "ZeroFG: " __VA_ARGS__)
+
+@@ -51,20 +57,14 @@ bool g_history_layout_defined = false, g_history_valid = false;
  uint64_t g_history_sequence = 0;
  bool g_history_recorded_pending = false;
  uint64_t g_history_recorded_sequence = 0;
@@ -1081,7 +1258,115 @@ index e4d67cc68..cbf5db00a 100644
  VkImage g_current = VK_NULL_HANDLE;
  VkImageView g_current_view = VK_NULL_HANDLE;
  uint64_t g_current_sequence = 0;
-@@ -341,39 +341,6 @@ void copy_current_to_history(VkCommandBuffer cmd, VkImage source,
+ bool g_pair_pending = false;
+-// The interpolator keeps per-pair work and the prepared Real by sequence. A pass dropped after recording
+-// Interpolate never ran on the GPU, so the next pair's A gets a fresh identity no record has seen: nothing the
+-// dropped pass would have prepared is reused, nor its flow start. The identity is stable for the whole pair, so
+-// its phases still share their work (and ReallyZero sees one pair, not a first picture per phase).
++// All phases belong to one GPU submission. No attempted phase can
++// advance flow or HUD history until that command buffer is submitted.
+ bool g_interpolate_uncommitted = false;
+-bool g_record_stale = false;
+-uint64_t g_pair_anonymous = 0;  // the recovery pair's A identity, 0 for an ordinary pair
+-uint64_t g_anonymous_count = 0;
+-constexpr uint64_t kAnonymousSequence = 1ull << 63;  // above any frame sequence the compositor hands out
+
+ // Pacing. The compositor presents a pair's generated frames and its real frame back to back in FIFO,
+ // so they reach the panel on consecutive refreshes right after the tick that drew them.
+@@ -76,12 +76,12 @@ uint32_t g_multiplier = 2;
+ float g_refresh_hz = 0.0f;
+ bool g_layer_timing = false;
+ // The phases the pacer chose for this pair (count 0: none, the timing above decides).
+-std::array<float, 4> g_external_phases{};
++std::array<float, 3> g_external_phases{}, g_pending_phases{};
+ uint32_t g_external_count = 0;
+ uint64_t g_last_sequence = 0;
+ uint64_t g_last_issue_ns = 0;
+ uint64_t g_pair_interval_ns = 0;
+-uint32_t g_prev_count = 0, g_pair_count = 0;
++uint32_t g_pair_count = 0, g_pending_count = 0;
+ std::array<uint64_t, kIntervalWindow> g_intervals{};
+ size_t g_interval_count = 0, g_interval_next = 0;
+
+@@ -93,7 +93,7 @@ uint64_t now_ns() {
+ void reset_pacing() {
+     g_last_issue_ns = 0;
+     g_pair_interval_ns = 0;
+-    g_prev_count = g_pair_count = 0;
++    g_pair_count = g_pending_count = 0;
+     g_interval_count = g_interval_next = 0;
+ }
+
+@@ -113,9 +113,7 @@ void note_sequence(uint64_t sequence) {
+     const uint64_t now = now_ns();
+     if (sequence < g_last_sequence) {
+         // The frame counter changed source (game frames vs compositor scenes): no pair across it.
+-        g_history_valid = false;
+-        g_history_sequence = 0;
+-        reset_pacing();
++        zfg_forget_targets();
+     } else if (g_last_issue_ns && now > g_last_issue_ns) {
+         const uint64_t interval = now - g_last_issue_ns;
+         if (interval > kBreakNs) {
+@@ -164,19 +162,34 @@ float layer_phase(uint32_t index, uint32_t count, uint64_t period) {
+
+ // FIFO presents the generated group and B back-to-back; phase uses the measured real-frame span.
+ float pair_phase(uint32_t index, uint32_t count) {
+-    if (g_external_count == count && index < count) return std::clamp(g_external_phases[index], 0.01f, 0.99f);
++    if (index >= count || count > g_external_phases.size()) return 0.0f;
++    if (g_external_count) return g_external_count == count ? g_external_phases[index] : 0.0f;
+     const float even = static_cast<float>(index + 1) / static_cast<float>(count + 1);
+     const uint64_t period = period_ns();
+     if (!period) return even;
+     if (g_layer_timing) return layer_phase(index, count, period);
+     if (!g_pair_interval_ns) return even;
+     const double span = static_cast<double>(g_pair_interval_ns) +
+-        (static_cast<double>(count) - static_cast<double>(g_prev_count)) * static_cast<double>(period);
++        (static_cast<double>(count) - static_cast<double>(g_pair_count)) * static_cast<double>(period);
+     if (span <= static_cast<double>(period) * (count + 1)) return even;
+     const double phase = 1.0 - static_cast<double>(count - index) * static_cast<double>(period) / span;
+     return static_cast<float>(std::clamp(phase, 0.05, 0.95));
+ }
+
++// Freeze the schedule before the first descriptor write. A bad slot withholds
++// the whole generated group, including any otherwise valid prefix.
++bool prepare_phases(uint32_t count) {
++    if (count > g_pending_phases.size()) return false;
++    float previous = 0.0f;
++    for (uint32_t i = 0; i < count; ++i) {
++        const float phase = pair_phase(i, count);
++        if (!(phase > previous && phase < 1.0f)) return false;
++        g_pending_phases[i] = phase;
++        previous = phase;
++    }
++    return true;
++}
++
+ void load_device_functions() {
+     if (g_gipa && g_instance) {
+         g_GetPhysicalDeviceMemoryProperties =
+@@ -203,9 +216,10 @@ void load_device_functions() {
+ }
+
+ void clear_history_state() {
++    zfg_discard_history_update();
+     g_history_valid = false;
+     g_history_sequence = 0;
+-    g_pair_pending = false;
++    g_pair_count = 0;
+     g_current = VK_NULL_HANDLE;
+     g_current_view = VK_NULL_HANDLE;
+     g_current_sequence = 0;
+@@ -294,8 +308,6 @@ bool make_history(uint32_t width, uint32_t height, VkFormat format) {
+     g_height = height;
+     g_format = format;
+     g_history_layout_defined = false;
+-    g_history_recorded_pending = false;
+-    g_history_recorded_sequence = 0;
+     clear_history_state();
+     return true;
+ }
+@@ -341,39 +353,6 @@ void copy_current_to_history(VkCommandBuffer cmd, VkImage source,
      g_pair_pending = false;
  }
  
@@ -1121,26 +1406,116 @@ index e4d67cc68..cbf5db00a 100644
  }  // namespace
  
  extern "C" {
-@@ -589,7 +556,7 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+@@ -405,6 +384,8 @@ void zfg_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance instance,
+ void zfg_device_lost(void) {
+     g_interpolator.reset();
+     destroy_history();
++    reset_pacing();
++    g_last_sequence = 0;
+     g_gipa = nullptr; g_gdpa = nullptr;
+     g_instance = VK_NULL_HANDLE; g_physical = VK_NULL_HANDLE; g_device = VK_NULL_HANDLE;
+     g_ready = g_supported = g_failed = false;
+@@ -432,9 +413,12 @@ int zfg_start(void) {
+     info.vulkan.physical_device = g_physical;
+     info.vulkan.device = g_device;
+     info.vulkan.get_instance_proc_addr = g_gipa;
++#if (defined(DD_ZERO_PRIVATE) || defined(DD_ZERO_REPLAY)) && defined(__GNUC__)
++    info.vulkan.pipeline_cache = vkp_effects_pipeline_cache;
++#endif
+     info.mode = zerofg::Mode::kReallyZero;
+     info.backend = zerofg::Backend::kAuto;
+-    info.frame_context_count = 4;
++    info.frame_context_count = 5;  // ZeroFG requires N + 1 independent descriptor slots at xN.
+     info.capabilities.effective_api_version = g_api_version;
+     info.capabilities.synchronization2_enabled = g_synchronization2;
+     info.capabilities.shader_storage_image_extended_formats_enabled = g_extended_formats;
+@@ -530,7 +514,9 @@ int zfg_prepare(uint32_t width, uint32_t height, VkFormat format) {
+     // ReallyZero's Resize accepts 64..16384 per side: refuse this frame only, before touching the
+     // engine's state, so a supported size later still generates.
+     if (width < 64 || height < 64 || width > 16384 || height > 16384) return 0;
+-    if (g_DeviceWaitIdle) g_DeviceWaitIdle(g_device);
++    // A failed wait does not retire the previous batch. Keep history
++    // and the engine intact until the renderer can prove completion.
++    if (!g_DeviceWaitIdle || g_DeviceWaitIdle(g_device) != VK_SUCCESS) return 0;
+     destroy_history();
+     zerofg::Status resized = g_interpolator->Resize(width, height, format, format);
+     if (resized != zerofg::Status::kSuccess && g_create_info.backend == zerofg::Backend::kAuto) {
+@@ -566,8 +552,18 @@ void zfg_configure(uint32_t multiplier, float refresh_hz) {
+ void zfg_set_layer_timing(int layer) { g_layer_timing = layer != 0; }
+
+ void zfg_set_phases(const float *phases, uint32_t count) {
+-    g_external_count = phases ? std::min<uint32_t>(count, static_cast<uint32_t>(g_external_phases.size())) : 0;
+-    for (uint32_t i = 0; i < g_external_count; i++) g_external_phases[i] = phases[i];
++    // Zero requests implicit timing. An invalid explicit request must never
++    // fall through to it, get truncated or turn into a different timestamp.
++    g_external_count = count ? UINT32_MAX : 0;
++    if (!phases || count > g_external_phases.size()) return;
++    float previous = 0.0f;
++    for (uint32_t i = 0; i < count; ++i) {
++        const float phase = phases[i];
++        if (!(phase > previous && phase < 1.0f)) return;
++        g_external_phases[i] = phase;
++        previous = phase;
++    }
++    g_external_count = count;
+ }
+
+ float zfg_phase(uint32_t index, uint32_t count) { return pair_phase(index, count); }
+@@ -588,15 +584,12 @@ void zfg_telemetry(float *generated, float *source_rate) {
+ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
                   uint32_t width, uint32_t height, VkFormat format,
                   uint64_t sequence, uint32_t generations) {
-     g_pair_pending = false;
+-    g_pair_pending = false;
 -    g_fallback_outputs.fill(false);
-+    g_phases_recorded = 0;
++    // An abandoned recording may have ended before the normal abort path.
++    zfg_discard_history_update();
      if (!g_interpolator || g_failed || !source || !g_history ||
          format != g_format || width != g_width || height != g_height) return;
-     if (sequence > g_history_sequence) {
-@@ -611,7 +578,8 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+-    if (sequence > g_history_sequence) {
+-        g_prev_count = g_pair_count;
+-        g_pair_count = generations;
+-    }
+-    if (generations == 0 || !g_history_valid || sequence <= g_history_sequence) {
++    if (generations == 0 || !g_history_valid || sequence <= g_history_sequence || !prepare_phases(generations)) {
++        if (sequence == g_history_sequence) g_pending_count = g_pair_count;
+         copy_current_to_history(cmd, source, width, height, sequence);
+         return;
+     }
+@@ -605,14 +598,19 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+     g_current_view = source_view;
+     g_current_sequence = sequence;
+     g_pair_pending = true;
+-    g_pair_anonymous = g_record_stale ? (kAnonymousSequence | ++g_anonymous_count) : 0;
+-    g_record_stale = false;
++    g_pending_count = generations;
+ }
  
  void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
                    VkImage output, VkImageView output_view, uint32_t width, uint32_t height) {
 -    if (!g_pair_pending || !g_interpolator || !g_history_valid || index >= count || !output || !output_view) return;
-+    if (!g_pair_pending || !g_interpolator || !g_history_valid || index != g_phases_recorded ||
-+        index >= count || !output || !output_view) return;
-     const float phase = pair_phase(index, count);
+-    const float phase = pair_phase(index, count);
++    if (!g_pair_pending || !g_interpolator || !g_history_valid) return;
++    if (index != g_phases_recorded || count != g_pending_count || index >= count || !output || !output_view) {
++        // Do not let a later callback resume a malformed group.
++        g_pending_count = 0;
++        copy_current_to_history(cmd, g_current, g_width, g_height, g_current_sequence);
++        return;
++    }
++    const float phase = g_pending_phases[index];
      zerofg::Image previous{};
      previous.image = g_history; previous.view = g_history_view;
-@@ -637,14 +605,21 @@ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
+     previous.layout = VK_IMAGE_LAYOUT_GENERAL; previous.format = g_format;
+@@ -631,47 +629,60 @@ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
+     result.width = width; result.height = height;
+     result.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                    VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+-    if (g_pair_anonymous) previous.sequence = g_pair_anonymous;
+-    g_interpolate_uncommitted = true;
++    if (!g_interpolate_uncommitted) {
++        g_interpolator->BeginReallyZeroBatch();
++        g_interpolate_uncommitted = true;
++    }
+
      const zerofg::Status status =
          g_interpolator->Interpolate(cmd, index, previous, current, phase, result);
      if (status != zerofg::Status::kSuccess) {
@@ -1152,8 +1527,7 @@ index e4d67cc68..cbf5db00a 100644
 -        copy_current_to_history(cmd, g_current, width, height, g_current_sequence);
 -        g_pair_pending = false;
 +        ZFG_ERR("interpolation status %d at phase %u/%u; showing real frame only", (int)status, index + 1, count);
-+        g_pair_count = 0;
-+        g_record_stale = true;
++        g_pending_count = 0;
 +    } else {
 +        ++g_phases_recorded;
 +        if (index + 1 < count) return;
@@ -1165,15 +1539,66 @@ index e4d67cc68..cbf5db00a 100644
 +}
 +
 +int zfg_group_complete(uint32_t expected) {
-+    return expected && g_phases_recorded == expected && g_history_recorded_pending;
++    return expected && expected == g_pending_count && g_phases_recorded == expected && g_history_recorded_pending;
  }
  
  void zfg_commit_history_update(void) {
++    if (g_interpolate_uncommitted && g_interpolator) {
++        g_interpolator->EndReallyZeroBatch(true);
++        // Even incomplete work ran on the GPU. Its descriptors are live,
++        // but the mixed scratch contents cannot seed the next solve.
++        if (!zfg_group_complete(g_pending_count)) g_interpolator->ResetReallyZeroHistory();
++    }
+     g_interpolate_uncommitted = false;
++    g_pair_pending = false;
+     if (!g_history_recorded_pending) return;
+     g_history_layout_defined = true;
+     g_history_valid = true;
+     g_history_sequence = g_history_recorded_sequence;
++    g_pair_count = g_pending_count;
+     g_history_recorded_pending = false;
+ }
+
+ void zfg_discard_history_update(void) {
++    if (g_interpolate_uncommitted && g_interpolator) g_interpolator->EndReallyZeroBatch(false);
+     g_history_recorded_pending = false;
+     g_history_recorded_sequence = 0;
+-    if (g_interpolate_uncommitted) g_record_stale = true;
++    g_pending_count = g_phases_recorded = 0;
+     g_interpolate_uncommitted = false;
+     g_pair_pending = false;
+ }
+
+ void zfg_forget_targets(void) {
+-    g_pair_pending = false;
+-    if (g_interpolate_uncommitted) g_record_stale = true;
+-    g_interpolate_uncommitted = false;
+-    g_history_recorded_pending = false;
+-    g_history_recorded_sequence = 0;
+-    g_history_valid = false;
+-    g_history_sequence = 0;
++    clear_history_state();
++    if (g_interpolator) g_interpolator->ResetReallyZeroHistory();
+     reset_pacing();
++    g_last_sequence = 0;
+ }
+ }  // extern "C"
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
-index f7fd10699..7b6c1b174 100644
+index f7fd10699..27733c6a3 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
-@@ -31,6 +31,7 @@ void zfg_process(VkCommandBuffer command_buffer, VkImage source, VkImageView sou
+@@ -21,6 +21,10 @@ int zfg_format_ok(VkFormat format);
+ int zfg_prepare(uint32_t width, uint32_t height, VkFormat format);
+ void zfg_configure(uint32_t multiplier, float refresh_hz);
+ void zfg_set_layer_timing(int layer);
++/* Zero count clears external timing. Supply exactly the generated slots,
++ * in order, strictly inside (0,1). A subset keeps its original times.
++ * A malformed group shows the real frame only. zfg_phase returns zero
++ * for an invalid external schedule, count or index. */
+ void zfg_set_phases(const float *phases, uint32_t count);
+ float zfg_phase(uint32_t index, uint32_t count);
+ uint32_t zfg_plan(uint32_t capacity, uint64_t sequence);
+@@ -31,6 +35,7 @@ void zfg_process(VkCommandBuffer command_buffer, VkImage source, VkImageView sou
  void zfg_generate(VkCommandBuffer command_buffer, uint32_t index, uint32_t count,
                    VkImage output, VkImageView output_view,
                    uint32_t width, uint32_t height);
@@ -1291,28 +1716,30 @@ index 52af1b187..870891cc4 100644
          return 1;
      }
 diff --git a/app/src/main/cpp/waylandcomp/src/vk_present.c b/app/src/main/cpp/waylandcomp/src/vk_present.c
-index c9498a72a..4aaf258be 100644
+index c9498a72a..2931dcb0a 100644
 --- a/app/src/main/cpp/waylandcomp/src/vk_present.c
 +++ b/app/src/main/cpp/waylandcomp/src/vk_present.c
-@@ -8,6 +8,8 @@
+@@ -8,6 +8,9 @@
  #include "effects_chain.h"
  #include "cardboard.h"
  #include "framegen_bridge.h"
 +#include "framegen_neuron.h"
 +#include "zero_fold.h"
++#include "zsr_knot_submit.h"
  #include "framegen_zerofg.h"
  #include "hdr_compose.h"
  #include "blend_pass.h"
-@@ -233,6 +235,8 @@ static struct {
+@@ -233,6 +236,9 @@ static struct {
      VkFence in_done, out_done;
      VkSemaphore wait, finished;
  } g_flight[FLIGHTS];
 +static struct zero_fold_slot g_folds[FLIGHTS];
 +static struct zero_fold_pass g_pending_fold;
++static struct zsr_knot_queue g_knot_queue;
  static int g_flights_state;
  static int g_unsettled;
  static uint64_t g_flights_in, g_flights_out;
-@@ -262,17 +266,26 @@ static void quarantine_pending_work(VkResult result, const char *where) {
+@@ -262,17 +268,26 @@ static void quarantine_pending_work(VkResult result, const char *where) {
           "restart DroidDeck", (int)result, where);
  }
  
@@ -1341,7 +1768,7 @@ index c9498a72a..4aaf258be 100644
          } while (r == VK_TIMEOUT);
          if (r == VK_SUCCESS)
              droiddeck_log("gpu", "GPU fence completed: continuing presentation");
-@@ -411,7 +424,7 @@ static int create_present_semaphores(void) {
+@@ -411,7 +426,7 @@ static int create_present_semaphores(void) {
  static void destroy_swapchain(void) {
      g_base_black = 0;
      if (g_dev_state != 1) return;
@@ -1350,7 +1777,17 @@ index c9498a72a..4aaf258be 100644
      if (idle != VK_SUCCESS) {
          if (idle == VK_ERROR_DEVICE_LOST) device_lost("swapchain idle");
          else quarantine_pending_work(idle, "swapchain idle");
-@@ -1037,7 +1050,18 @@ static int dev_init_once(void) {
+@@ -1028,6 +1043,9 @@ static int dev_init_once(void) {
+                              : NULL;
+     if (priority_ext) dev_exts[n_dev_exts++] = priority_ext;
+     int high_priority = priority_ext != NULL;
++    const int knot_import = has_ext(exts, ne, import_exts[0]) && has_ext(exts, ne, import_exts[1]) &&
++                            has_ext(exts, ne, VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
++    if (knot_import && !g_ahb_import) dev_exts[n_dev_exts++] = VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME;
+     free(exts);
+ 
+     float prio = 1.0f;
+@@ -1037,7 +1055,18 @@ static int dev_init_once(void) {
      VkDeviceCreateInfo dci = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = fg_features,
                                .queueCreateInfoCount = 1, .pQueueCreateInfos = &qci,
                                .enabledExtensionCount = n_dev_exts, .ppEnabledExtensionNames = dev_exts};
@@ -1369,15 +1806,28 @@ index c9498a72a..4aaf258be 100644
      if (dr != VK_SUCCESS && fg_features) {
          droiddeck_log("framegen", "the driver refused the LSFG feature set (%s); device created without it",
                     vk_result_name(dr));
-@@ -1088,6 +1112,7 @@ static int dev_init_once(void) {
+@@ -1088,6 +1117,11 @@ static int dev_init_once(void) {
      g_vk.CreateFence(g_dev, &fci, NULL, &g_fence);
  
      vkp_effects_bind_device(g_dev, g_pd, &g_memprops);
++    g_knot_queue.pool = g_pool;
++    vkp_effects_knot_queue(&g_knot_queue);
 +    vkp_effects_device_features(dci.pNext);
++    vkp_effects_knot_buffer(g_qfam, knot_import ? (PFN_vkGetPhysicalDeviceExternalBufferProperties)
++        vk_loader_gipa()(g_inst, "vkGetPhysicalDeviceExternalBufferProperties") : NULL);
      vkp_cardboard_bind_device(g_dev, &g_memprops);
      hdrc_bind_device(g_dev, &g_memprops);
      blendp_bind_device(g_dev);
-@@ -1213,12 +1238,14 @@ static void release_lost_device(void) {
+@@ -1179,6 +1213,8 @@ static void release_lost_device(void) {
+     vkp_pass_abort();
+     blendp_destroy();
+     vkp_effects_destroy();
++    vkp_effects_knot_queue(NULL);
++    zsr_knot_queue_destroy(g_dev, &g_knot_queue);
+     hdrc_destroy();
+     vkp_cardboard_destroy();
+     vkp_framegen_device_lost();
+@@ -1213,12 +1249,14 @@ static void release_lost_device(void) {
      if (g_wait_sem) g_vk.DestroySemaphore(g_dev, g_wait_sem, NULL);
      g_wait_sem = VK_NULL_HANDLE;
      for (int i = 0; i < FLIGHTS; i++) {
@@ -1392,7 +1842,7 @@ index c9498a72a..4aaf258be 100644
      g_flights_state = g_unsettled = 0;
      if (g_fence) g_vk.DestroyFence(g_dev, g_fence, NULL);
      g_fence = VK_NULL_HANDLE;
-@@ -2088,7 +2115,10 @@ struct vkp_image *vkp_image_import_dmabuf(int fd, uint32_t drm_format, uint64_t
+@@ -2088,7 +2126,10 @@ struct vkp_image *vkp_image_import_dmabuf(int fd, uint32_t drm_format, uint64_t
  }
  
  void vkp_wait_idle(void) {
@@ -1404,7 +1854,62 @@ index c9498a72a..4aaf258be 100644
  }
  
  struct vkp_image *vkp_image_from_ahb(AHardwareBuffer *ahb) {
-@@ -2782,7 +2812,7 @@ static void device_lost(const char *where) {
+@@ -2337,26 +2378,25 @@ void vkp_image_upload_shm(struct vkp_image *img, const void *data, int stride) {
+                (const uint8_t *)data + (size_t)y * stride, rowbytes);
+ }
+ 
++static void drop_storage_view(int i) {
++    if (g_storage_views[i].view && g_dev && g_vk.DestroyImageView) {
++        /* The driver may give the next view this handle: a binding the engine kept for it would draw into the freed image. */
++        vkp_framegen_forget_views();
++        g_vk.DestroyImageView(g_dev, g_storage_views[i].view, NULL);
++    }
++    g_storage_views[i].owner = NULL;
++    g_storage_views[i].image = VK_NULL_HANDLE;
++    g_storage_views[i].view = VK_NULL_HANDLE;
++}
++
+ static void forget_storage_view(struct vkp_image *img) {
+     if (!img || g_dev_state == -3) return;
+-    for (int i = 0; i < VKP_STORAGE_VIEWS_MAX; i++) {
+-        if (g_storage_views[i].owner != img) continue;
+-        if (g_storage_views[i].view && g_dev && g_vk.DestroyImageView)
+-            g_vk.DestroyImageView(g_dev, g_storage_views[i].view, NULL);
+-        g_storage_views[i].owner = NULL;
+-        g_storage_views[i].image = VK_NULL_HANDLE;
+-        g_storage_views[i].view = VK_NULL_HANDLE;
+-    }
++    for (int i = 0; i < VKP_STORAGE_VIEWS_MAX; i++)
++        if (g_storage_views[i].owner == img) drop_storage_view(i);
+ }
+ 
+ static void clear_storage_views(void) {
+-    for (int i = 0; i < VKP_STORAGE_VIEWS_MAX; i++) {
+-        if (g_storage_views[i].view && g_dev && g_vk.DestroyImageView)
+-            g_vk.DestroyImageView(g_dev, g_storage_views[i].view, NULL);
+-        g_storage_views[i].owner = NULL;
+-        g_storage_views[i].image = VK_NULL_HANDLE;
+-        g_storage_views[i].view = VK_NULL_HANDLE;
+-    }
++    for (int i = 0; i < VKP_STORAGE_VIEWS_MAX; i++) drop_storage_view(i);
+ }
+ 
+ void vkp_image_forget_storage_view(struct vkp_image *img) {
+@@ -2374,11 +2414,8 @@ VkImageView vkp_image_storage_view(struct vkp_image *img) {
+         if (g_storage_views[i].owner == img) {
+             if (g_storage_views[i].image == img->image && g_storage_views[i].view)
+                 return g_storage_views[i].view;
+-            if (g_storage_views[i].view && g_vk.DestroyImageView)
+-                g_vk.DestroyImageView(g_dev, g_storage_views[i].view, NULL);
+-            g_storage_views[i].owner = NULL;
+-            g_storage_views[i].image = VK_NULL_HANDLE;
+-            g_storage_views[i].view = VK_NULL_HANDLE;
++            vkp_queue_settle();
++            drop_storage_view(i);
+         }
+         if (empty < 0 && !g_storage_views[i].owner) empty = i;
+     }
+@@ -2782,7 +2819,7 @@ static void device_lost(const char *where) {
      if (g_dev_state == -2 || g_dev_state == -3) return;
  
      if (g_dev_state == 1) {
@@ -1413,7 +1918,7 @@ index c9498a72a..4aaf258be 100644
          if (idle != VK_SUCCESS && idle != VK_ERROR_DEVICE_LOST) {
              quarantine_pending_work(idle, "device-loss idle");
              return;
-@@ -3158,6 +3188,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+@@ -3158,6 +3195,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
      VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                     .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
      g_vk.BeginCommandBuffer(cmd, &bi);
@@ -1421,8 +1926,20 @@ index c9498a72a..4aaf258be 100644
      blendp_begin_frame();
      stage_linear_dmabufs(cmd, draws, n);
      VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-@@ -3303,6 +3334,9 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
-     g_vk.EndCommandBuffer(cmd);
+@@ -3263,6 +3301,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+             result = post_upscale
+                          ? vkp_effects_run_before_generated(cmd, scene_img, input_w, input_h, &rw, &rh)
+                          : vkp_effects_run(cmd, scene_img, input_w, input_h, mapped_w, mapped_h, &rw, &rh);
++            cmd = zsr_knot_tail(&g_knot_queue, cmd);
+             if (!result) return -1;
+             effects_overlay_draws(cmd, result, rw, rh, scene_w, scene_h,
+                                   draws ? draws + overlay_start : NULL, n - overlay_start);
+@@ -3300,12 +3339,15 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+         }
+         record_screen_blit(cmd, screen, screen_w, screen_h, scene_w, scene_h, img, blit_filter, cb);
+     }
+-    g_vk.EndCommandBuffer(cmd);
++    VkResult recorded = g_vk.EndCommandBuffer(cmd);
  
      const int presents = 1 + ngen;
 +#ifdef DD_ZERO_PRIVATE
@@ -1430,8 +1947,27 @@ index c9498a72a..4aaf258be 100644
 +#endif
      int fence_submitted = 0, presented_gen = 0;
      VkResult pr = VK_SUCCESS;
-     g_vk.ResetFences(g_dev, 1, &g_fence);
-@@ -3379,6 +3413,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+-    g_vk.ResetFences(g_dev, 1, &g_fence);
++    if (recorded == VK_SUCCESS) recorded = g_vk.ResetFences(g_dev, 1, &g_fence);
+     for (int k = 0; k < presents; k++) {
+         if (k > 0) {
+             VkResult ark;
+@@ -3356,8 +3398,12 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+         }
+         VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .waitSemaphoreCount = 1,
+                            .pWaitSemaphores = &g_acqs[k], .pWaitDstStageMask = &wait, .commandBufferCount = 1,
+-                           .pCommandBuffers = &g_cmds[k], .signalSemaphoreCount = 1, .pSignalSemaphores = &g_rnds[img]};
+-        VkResult qr = g_vk.QueueSubmit(g_queue, 1, &si, last ? g_fence : VK_NULL_HANDLE);
++                           .pCommandBuffers = k ? &g_cmds[k] : &cmd, .signalSemaphoreCount = 1, .pSignalSemaphores = &g_rnds[img]};
++        const VkFence retire = last ? g_fence : VK_NULL_HANDLE;
++        VkResult qr = recorded;
++        if (qr == VK_SUCCESS)
++            qr = k ? g_vk.QueueSubmit(g_queue, 1, &si, retire)
++                   : zsr_knot_submit(g_queue, &g_knot_queue, &si, retire);
+         if (qr != VK_SUCCESS) {
+             if (history_staged || timing_submitted) vkp_framegen_timing_aborted();
+             if (history_staged) zfg_discard_history_update();
+@@ -3379,6 +3425,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
              }
          }
          fence_submitted = last;
@@ -1439,7 +1975,7 @@ index c9498a72a..4aaf258be 100644
          if (k == 0 && history_staged) {
              vkp_framegen_timing_submitted();
              timing_submitted = 1;
-@@ -3392,6 +3427,12 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+@@ -3392,6 +3439,12 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
          pr = g_vk.QueuePresentKHR(g_queue, &pi);
          perf_add(&g_perf.present_ns, &g_perf.present_max_ns, &g_perf.presents, perf_now() - t_pres);
          if (k < ngen) presented_gen++;
@@ -1452,7 +1988,7 @@ index c9498a72a..4aaf258be 100644
          if (pr == VK_ERROR_DEVICE_LOST) {
              if (history_staged || timing_submitted) vkp_framegen_timing_aborted();
              if (history_staged) zfg_discard_history_update();
-@@ -3431,6 +3472,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
+@@ -3431,6 +3484,7 @@ static int render_impl(int scene_w, int scene_h, const struct vkp_draw *draws, i
          if (history_staged) zfg_discard_history_update();
          return -1;
      }
@@ -1460,7 +1996,7 @@ index c9498a72a..4aaf258be 100644
      vkp_effects_release_generated_sources();
      if (fg) vkp_framegen_presented(presented_gen);
      if (fifo_copy && pr != VK_SUCCESS && pr != VK_SUBOPTIMAL_KHR) {
-@@ -3892,11 +3934,26 @@ int vkp_pass_begin(int scene_w, int scene_h, const struct vkp_draw *draws, int n
+@@ -3892,11 +3946,26 @@ int vkp_pass_begin(int scene_w, int scene_h, const struct vkp_draw *draws, int n
  
  int vkp_pass_begin_generate(int scene_w, int scene_h, const struct vkp_draw *draws, int n,
                              const struct vkp_hdr_frame *hf, int *rw, int *rh) {
@@ -1488,7 +2024,7 @@ index c9498a72a..4aaf258be 100644
      if (g_pass.queued) { g_pass.active = 0; return VKP_PASS_QUEUED; }
      return g_pass.ngen;
  }
-@@ -3912,13 +3969,13 @@ void vkp_queue_settle(void) {
+@@ -3912,13 +3981,13 @@ void vkp_queue_settle(void) {
      g_unsettled = 0;
      if (g_dev_state != 1) return;
      /* A lost device is reported by the next submission: an engine may be among the callers, and recovery destroys it. */
@@ -1504,7 +2040,7 @@ index c9498a72a..4aaf258be 100644
      if (idle == VK_SUCCESS) {
          g_unsettled = 0;
          return 1;
-@@ -3973,18 +4030,61 @@ static void barrier_all(VkCommandBuffer cmd) {
+@@ -3973,18 +4042,61 @@ static void barrier_all(VkCommandBuffer cmd) {
                              0, 1, &all, 0, NULL, 0, NULL);
  }
  
@@ -1573,7 +2109,7 @@ index c9498a72a..4aaf258be 100644
      g_cmds[0] = g_flight[k].in;
      g_flight[k].in = cmd;
      g_flights_in++;
-@@ -3992,6 +4092,8 @@ VkFence vkp_pass_queue(void) {
+@@ -3992,6 +4104,8 @@ VkFence vkp_pass_queue(void) {
      return g_flight[k].in_done;
  }
  
@@ -1582,7 +2118,7 @@ index c9498a72a..4aaf258be 100644
  int vkp_queue_passed(uint64_t mark) {
      if (!mark || !g_unsettled || g_dev_state != 1 || g_flights_in - mark >= FLIGHTS) return 1;
      const VkResult r = g_vk.WaitForFences(g_dev, 1, &g_flight[(mark - 1) % FLIGHTS].in_done, VK_TRUE, 0);
-@@ -4173,6 +4275,7 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
+@@ -4173,6 +4287,7 @@ int vkp_pass_begin_generate_t2(int scene_w, int scene_h, const struct vkp_draw *
      const VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                           .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
      g_vk.BeginCommandBuffer(cmd, &bi);
@@ -1590,7 +2126,7 @@ index c9498a72a..4aaf258be 100644
      blendp_begin_frame();
      stage_linear_dmabufs(cmd, draws, n);
      const VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-@@ -4385,6 +4488,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
+@@ -4385,6 +4500,7 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
      VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
                                     .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
      g_vk.BeginCommandBuffer(cmd, &bi);
@@ -1598,16 +2134,17 @@ index c9498a72a..4aaf258be 100644
      blendp_begin_frame();
      stage_linear_dmabufs(cmd, draws, n);
      VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-@@ -4478,6 +4582,8 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
+@@ -4478,6 +4594,9 @@ static int pass_begin_impl(int scene_w, int scene_h, const struct vkp_draw *draw
      } else {
          g_pass.result = vkp_effects_run(cmd, scene_img, input_w, input_h, mapped_w, mapped_h,
                                          &g_pass.rw, &g_pass.rh);
 +        if (g_pending_fold.sent < 0) return -1;
 +        if (g_pending_fold.tail) cmd = g_pending_fold.tail;
++        else cmd = zsr_knot_tail(&g_knot_queue, cmd);
          g_pass.ow = g_pass.rw;
          g_pass.oh = g_pass.rh;
      }
-@@ -4532,11 +4638,15 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+@@ -4532,11 +4651,15 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
                         int wait_fd) {
      if (!g_pass.active) { vkp_framegen_timing_aborted(); zfg_discard_history_update(); if (wait_fd >= 0) close(wait_fd); return -1; }
      g_pass.active = 0;
@@ -1620,11 +2157,11 @@ index c9498a72a..4aaf258be 100644
      const int direct_gens = g_pass.direct_gens;
      if (g_dev_state != 1) { g_pass.direct_gens = 0; vkp_framegen_timing_aborted(); zfg_discard_history_update(); if (wait_fd >= 0) close(wait_fd); return -1; }
 -    VkCommandBuffer cmd = g_cmds[0];
-+    VkCommandBuffer cmd = split.tail ? split.tail : g_cmds[0];
++    VkCommandBuffer cmd = split.tail ? split.tail : from_queue ? g_cmds[0] : zsr_knot_tail(&g_knot_queue, g_cmds[0]);
      for (int i = 0; i < n; i++) {
          if (dsts[i] && dsts[i]->blit_dst) continue;
          if (wait_fd >= 0) close(wait_fd);
-@@ -4570,14 +4680,17 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+@@ -4570,14 +4693,17 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
          return r;
      }
      g_pass.direct_gens = 0;
@@ -1642,11 +2179,11 @@ index c9498a72a..4aaf258be 100644
 -    g_vk.ResetFences(g_dev, 1, &g_fence);
 -    VkResult qr = g_vk.QueueSubmit(g_queue, 1, &si, g_fence);
 +    if (qr == VK_SUCCESS) qr = g_vk.ResetFences(g_dev, 1, &g_fence);
-+    if (qr == VK_SUCCESS) qr = g_vk.QueueSubmit(g_queue, 1, &si, g_fence);
++    if (qr == VK_SUCCESS) qr = zsr_knot_submit(g_queue, &g_knot_queue, &si, g_fence);
      if (qr != VK_SUCCESS) {
          vkp_framegen_timing_aborted();
          zfg_discard_history_update();
-@@ -4585,12 +4698,14 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
+@@ -4585,12 +4711,14 @@ static int pass_finish(const VkImage *srcs, VkImageLayout src_layout, struct vkp
          else LOGE("layer: effects pass submit failed (%d)", (int)qr);
          return -1;
      }
@@ -1661,7 +2198,7 @@ index c9498a72a..4aaf258be 100644
      if (post_upscale) vkp_effects_release_generated_sources();
      vkp_framegen_completed();
      return 0;
-@@ -4610,6 +4725,7 @@ int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_ima
+@@ -4610,6 +4738,7 @@ int vkp_pass_copy_generated(struct vkp_image *const *dsts, int n, struct vkp_ima
  }
  
  void vkp_pass_abort(void) {

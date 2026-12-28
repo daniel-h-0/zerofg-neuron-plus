@@ -1,0 +1,34 @@
+[
+  {
+    "height": 720,
+    "groups": 8,
+    "phases": 21,
+    "modes": [
+      "control",
+      "retry",
+      "abandon"
+    ],
+    "sha256": "3aa34e4ed3344945065841254034af69766f02ca741c754e9e6d3f7514117061",
+    "initial": [
+      "822cc993f84e6db529fe547c81741571db883af87b8648d3be8400a0895f1ff7",
+      "dfde086142eea8eb71caa4a74af98fd700043a0ebfc8c13b29108edf24664e99",
+      "3d12ed212b525c4811fc751f14365aed3b7aed76274e18b83356f2cb0be3c882"
+    ]
+  },
+  {
+    "height": 1080,
+    "groups": 8,
+    "phases": 21,
+    "modes": [
+      "control",
+      "retry",
+      "abandon"
+    ],
+    "sha256": "2e1cdc40a8e713c4b2472f0ce9d0973138dbd8bad7fc9382a84401c77581325a",
+    "initial": [
+      "55854f3e66fff6d06428298f7f402945feac620e4375a3449054ddb14e21e4f8",
+      "91a3a198079e94e874fd525106ba7cbf5a3bddab68de459f434b3521c495ffc3",
+      "e8d8ca07e55f223f736f46ffc78754a518fe1ea6c99bf89006059e9fd8c72177"
+    ]
+  }
+]

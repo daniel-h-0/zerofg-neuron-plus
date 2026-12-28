@@ -1,0 +1,58 @@
+[
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "real",
+    "rounds": 1,
+    "pairs": 160,
+    "phases": 280,
+    "digest_without_timings": "9410231299074a1a513d4d842658dc3599a8a1398ef0073983f919725b33372e",
+    "votes": {
+      "winners": 160,
+      "fresh": 60,
+      "votes": 37500,
+      "digest": "3bae35fab60678e3b4d3305dcb9a74184203d45d5142eb70673d15d0101e3355"
+    }
+  },
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "real",
+    "rounds": 1,
+    "pairs": 160,
+    "phases": 280,
+    "digest_without_timings": "638b0db0c9c0190f422ce9d184c110e2b4e97dfce4cf8c8c512e1fa8c5f19cab",
+    "profile": {
+      "spans": 320,
+      "schedule": "31a97ecfdab4bfda85e484a7fed8fb20d178e343592f3ef4194129d1242f60b0"
+    }
+  },
+  {
+    "driver": "host",
+    "height": 1080,
+    "kind": "rw1",
+    "rounds": 1,
+    "pairs": 45,
+    "phases": 69,
+    "digest_without_timings": "15b7c0b93d22dea2cf6d5593cc9d8950fd21d11992ff7d08c94cf6759c7caa63",
+    "votes": {
+      "winners": 45,
+      "fresh": 16,
+      "votes": 10000,
+      "digest": "3e99fc0c44e49414179cd6a742468153563e1affdb26efbe831c9248255722ba"
+    }
+  },
+  {
+    "driver": "host",
+    "height": 1080,
+    "kind": "rw1",
+    "rounds": 1,
+    "pairs": 45,
+    "phases": 69,
+    "digest_without_timings": "24f1946397eaf73cf430fc209937229bc670d88c7d0d1aa5da29ee9d0b71aa8c",
+    "profile": {
+      "spans": 90,
+      "schedule": "4950648fb2a4df762c48c36b4115ee91c644a0ca7e4eb0dca23b25bde8e269db"
+    }
+  }
+]

@@ -62,13 +62,16 @@ struct Replay {
     // A textured opaque sprite with thin cutouts. The background and
     // sprite normally move in different directions. The inputs themselves
     // say nothing about the sprite extent or its movement.
-    void sprite(int bx,int by,int fx,int fy,int left,int top){
+    void sprite(int bx,int by,int fx,int fy,int left,int top,bool panel=false){
+        const int sx=W/5+3,sy=H/4+3;
         for(int step:{-1,0,1}){
             auto& dst=step<0?a:step>0?b:truth;
             for(int y=0;y<H;y++)for(int x=0;x<W;x++){
                 int u=x-left-step*fx,v=y-top-step*fy;
                 bool ink=unsigned(u)<133 && unsigned(v)<79 && (u+3*v)%13<7;
                 auto c=ink?texture(1123+u,v):texture(x-step*bx,y-step*by);
+                if(panel && unsigned(x-sx)<208 && unsigned(y-sy)<128)
+                    c=(x+y)&1?0xfff4ede0u:0xff2b140bu;
                 set(dst,x,y,c);
             }
         }
@@ -82,6 +85,16 @@ struct Replay {
         assert(!std::memcmp(before,j.s->fine,sizeof(before)));
         auto& l=w.scroll.layer;
         assert(l.active && !l.parallax && l.fx==fx*2 && l.fy==fy*2);
+        if(panel){
+            // A remote sprite must not drag the edges of stationary ink
+            // or its exposed background into the new motion.
+            assert(w.scroll.npanels);
+            for(int y=sy;y<sy+128;y++){
+                int at=y*pitch+(sx-12)*4;
+                assert(!std::memcmp(old.data()+at,truth.data()+at,232*4));
+                assert(!std::memcmp(now.data()+at,truth.data()+at,232*4));
+            }
+        }
         auto e0=error(old,truth),e1=error(now,truth);
         std::printf("%dx%d scroll (%d,%d) sprite (%d,%d) error %lld to %lld\n",
                     W,H,2*bx,2*by,2*fx,2*fy,e0,e1);
@@ -175,5 +188,7 @@ int main(){
     r.schedule(2,0);r.schedule(3,0);r.schedule(1,0x0205);r.schedule(2,0x030206);
     r.sprite(3,2,-2,3,71,H/2-40);
     r.sprite(-5,0,0,0,4,10);
+    r.sprite(6,0,-3,1,W/2-3,H/2+1,true);
+    r.sprite(-6,0,3,-1,W/2-3,H/2+1,true);
     for(int sign:{-1,1})for(int speed:{5,8})r.parallax(sign,speed);
 }

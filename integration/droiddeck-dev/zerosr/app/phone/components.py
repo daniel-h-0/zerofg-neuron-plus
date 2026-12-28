@@ -8,11 +8,17 @@ import tempfile
 
 TRIAL = Path(__file__).resolve().parents[2]
 LAYER = Path("layer/out/jitter-trial-android-bionic-aarch64")
+GLIBC = Path("layer/out/jitter-trial-linux-aarch64")
 LIB = "libVkLayer_thor_jitter_trial.so"
 MANIFEST = "VkLayer_thor_jitter_trial.json"
 WORKER = Path("npu_sr/zsr_npud")
 RECEIPT = "zero-components.json"
 EXPORTS = {"vkGetInstanceProcAddr", "vkGetDeviceProcAddr", "vkNegotiateLoaderLayerInterfaceVersion"}
+IMPORTS = {
+    "malloc", "calloc", "realloc", "free", "getenv", "memcpy", "memset", "strlen", "strcmp",
+    "strncmp", "vsnprintf", "open", "read", "write", "pwrite", "pread", "flock", "nanosleep",
+    "close", "clock_gettime", "getpid", "rename", "unlink",
+}
 
 
 def sha(path):
@@ -20,21 +26,59 @@ def sha(path):
 
 
 def inputs(source):
-    files = [source / "layer/jitter_trial_layer.c", source / "npu_sr/zsr_npud.cpp",
+    files = [source / "layer/jitter_trial_layer.c", source / "layer/stub_libc.c", source / "npu_sr/zsr_npud.cpp",
              source / "compositor/zsr_unfold.h", source / "app/phone/components.py",
              *(source / "layer").glob("*.h"), *(source / "npu_sr").glob("*.h")]
     return {p.relative_to(source).as_posix(): sha(p) for p in files}
 
 
 def receipt(source, build, ndk):
-    return dict(schema=1, ndk=ndk, inputs=inputs(source), outputs={
-        str(path): sha(build / path) for path in (LAYER / LIB, LAYER / MANIFEST, WORKER)})
+    return dict(schema=2, ndk=ndk, inputs=inputs(source), outputs={
+        str(path): sha(build / path) for path in
+        (LAYER / LIB, LAYER / MANIFEST, GLIBC / LIB, GLIBC / MANIFEST, WORKER)})
 
 
 def verify(build, ndk_version, source=TRIAL):
     expected = json.loads((build / RECEIPT).read_text())
     if expected != receipt(source, build, ndk_version):
         raise ValueError("Stale game layer or SR worker. Rebuild phone/components.py.")
+
+
+def check_layer(binary, library, libc):
+    dynamic = subprocess.check_output([binary/"llvm-readelf", "-d", library], text=True)
+    defined = subprocess.check_output([binary/"llvm-nm", "-D", "--defined-only", library], text=True)
+    if (re.findall(r"NEEDED\)\s+Shared library: \[([^]]+)\]", dynamic) != [libc] or
+            {s.split()[-1] for s in defined.splitlines() if s.split()} != EXPORTS):
+        raise ValueError(f"Unexpected Vulkan layer dependencies or exports for {libc}")
+    if libc == "libc.so.6":
+        undefined = subprocess.check_output([binary/"llvm-nm", "-D", "--undefined-only", library], text=True)
+        if {s.split()[-1] for s in undefined.splitlines() if s.split()} != {n + "@GLIBC_2.17" for n in IMPORTS}:
+            raise ValueError("Unexpected glibc imports in game layer")
+
+
+def build_glibc(binary, root, version_map):
+    # The guest loader cannot load a Bionic library. The link-only libc stub
+    # supplies symbol versions without importing a guest sysroot into the NDK.
+    # Ship only the layer and its manifest.
+    dest = root / GLIBC
+    dest.mkdir(parents=True)
+    stub_map = root / "stub.map"
+    stub_map.write_text("GLIBC_2.17 { global: " + "; ".join(sorted(IMPORTS)) + "; local: *; };\n")
+    stub = root / "libc.so.6"
+    clang = [binary/"clang", "--target=aarch64-linux-gnu", "-ffreestanding", "-nostdlibinc",
+             "-fPIC", "-nostdlib", "-fuse-ld=lld", "-shared"]
+    subprocess.run([*clang, "-fno-builtin", "-Wl,-soname,libc.so.6", "-Wl,--version-script=" + str(stub_map),
+                    TRIAL/"layer/stub_libc.c", "-o", stub], check=True)
+    headers = binary.parent/"sysroot/usr/include"
+    subprocess.run([*clang, "-std=c11", "-O2", "-mno-outline-atomics", "-mbranch-protection=standard",
+                    "-fno-stack-protector", "-fvisibility=hidden", "-Wall", "-Wextra", "-Werror",
+                    "-Wno-unused-parameter", "-Wno-missing-field-initializers",
+                    "-idirafter", headers, "-Wl,-soname," + LIB, "-Wl,--version-script=" + str(version_map),
+                    "-Wl,--no-undefined,--as-needed,-z,relro,-z,now,-z,noexecstack,-Bsymbolic,--build-id=sha1",
+                    "-Wl,--hash-style=both", TRIAL/"layer/jitter_trial_layer.c", stub, "-o", dest/LIB], check=True)
+    subprocess.run([binary/"llvm-strip", "--strip-unneeded", dest/LIB], check=True)
+    check_layer(binary, dest/LIB, "libc.so.6")
+    (dest/MANIFEST).write_bytes((root/LAYER/MANIFEST).read_bytes())
 
 
 def build(out, ndk, sdk):
@@ -51,7 +95,7 @@ def build(out, ndk, sdk):
         (root / WORKER).parent.mkdir()
         version_map = root / "exports.map"
         version_map.write_text("{ global: " + "; ".join(sorted(EXPORTS)) + "; local: *; };\n")
-        # Same explicit Bionic layer as build.ps1. Neither glibc nor implicit injection is needed.
+        # Keep Bionic for Android Wine. Select the second layer only in a Linux launch.
         subprocess.run([binary/"aarch64-linux-android26-clang", "-std=c11", "-O2", "-fPIC",
                         "-fno-stack-protector", "-fvisibility=hidden", "-Wall", "-Wextra", "-Werror",
                         "-Wno-unused-parameter", "-Wno-missing-field-initializers", "-shared", "-fuse-ld=lld",
@@ -59,16 +103,13 @@ def build(out, ndk, sdk):
                         "-Wl,--no-undefined,--as-needed,-z,relro,-z,now,-z,noexecstack,-Bsymbolic,--build-id=sha1",
                         TRIAL/"layer/jitter_trial_layer.c", "-lc", "-o", layer/LIB], check=True)
         subprocess.run([binary/"llvm-strip", "--strip-unneeded", layer/LIB], check=True)
-        dynamic = subprocess.check_output([binary/"llvm-readelf", "-d", layer/LIB], text=True)
-        defined = subprocess.check_output([binary/"llvm-nm", "-D", "--defined-only", layer/LIB], text=True)
-        if (re.findall(r"NEEDED\)\s+Shared library: \[([^]]+)\]", dynamic) != ["libc.so"] or
-                {s.split()[-1] for s in defined.splitlines() if s.split()} != EXPORTS):
-            raise ValueError("Unexpected Vulkan layer dependencies or exports")
+        check_layer(binary, layer/LIB, "libc.so")
         manifest = dict(file_format_version="1.2.0", layer=dict(
             name="VK_LAYER_THOR_jitter_trial", type="GLOBAL", library_path="./" + LIB,
             api_version="1.4.335", implementation_version="1",
             description="Sub-pixel jitter injection trial (viewport, SPIR-V BDA, 1x sample_locations)"))
         (layer/MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+        build_glibc(binary, root, version_map)
         subprocess.run([binary/"aarch64-linux-android33-clang++", "-std=c++17", "-O3", "-fPIE", "-pie",
                         "-fexceptions", "-frtti", "-static-libstdc++", "-Wall", "-Wno-unused-function",
                         "-Wno-c99-designator", "-Wno-reorder-init-list", "-Wno-missing-field-initializers",
@@ -84,7 +125,7 @@ def build(out, ndk, sdk):
             json.dump(record, f, indent=2, sort_keys=True)
             f.write("\n")
     verify(out, ndk.name)
-    print("Verified Android Vulkan layer and SR worker", out / RECEIPT)
+    print("Verified Bionic and glibc Vulkan layers and SR worker", out / RECEIPT)
 
 
 if __name__ == "__main__":

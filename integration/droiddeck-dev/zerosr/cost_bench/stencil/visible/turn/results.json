@@ -1,0 +1,960 @@
+{
+  "original": {
+    "all": {
+      "pairs": 60,
+      "phases": 116,
+      "gpu_cuts": 55,
+      "neuron_cuts": 16,
+      "changed": 13,
+      "pixels": 173721600,
+      "control": {
+        "rgb": 25091192332,
+        "severe": 88268333,
+        "gradient": 17644020521,
+        "bad_gradient": 28504416,
+        "temporal": 37727045024,
+        "bad_temporal": 133170406,
+        "amplitude": 11976965653,
+        "reference": 12184857036,
+        "mae": 48.144449,
+        "contrast": 0.982939
+      },
+      "neuron": {
+        "rgb": 14619786690,
+        "severe": 44309551,
+        "gradient": 14603934891,
+        "bad_gradient": 19328138,
+        "temporal": 24975008880,
+        "bad_temporal": 76223647,
+        "amplitude": 9540609941,
+        "reference": 12184857036,
+        "mae": 28.052138,
+        "contrast": 0.782989
+      },
+      "trial": {
+        "rgb": 20373858512,
+        "severe": 69542556,
+        "gradient": 15908064448,
+        "bad_gradient": 24661971,
+        "temporal": 30775112382,
+        "bad_temporal": 105074519,
+        "amplitude": 11260537646,
+        "reference": 12184857036,
+        "mae": 39.092929,
+        "contrast": 0.924142
+      },
+      "bypass": {
+        "rgb": 19032035418,
+        "severe": 66448771,
+        "gradient": 13438662219,
+        "bad_gradient": 16684848,
+        "temporal": 32395134858,
+        "bad_temporal": 115401419,
+        "amplitude": 4125216187,
+        "reference": 12184857036,
+        "mae": 36.518267,
+        "contrast": 0.338553
+      },
+      "hold": {
+        "rgb": 25514095647,
+        "severe": 89960725,
+        "gradient": 17881124536,
+        "bad_gradient": 28963905,
+        "temporal": 38481683420,
+        "bad_temporal": 136402888,
+        "amplitude": 12471481976,
+        "reference": 12184857036,
+        "mae": 48.955907,
+        "contrast": 1.023523
+      },
+      "nearest": {
+        "rgb": 24892846865,
+        "severe": 88647584,
+        "gradient": 17808301204,
+        "bad_gradient": 28974141,
+        "temporal": 41464644748,
+        "bad_temporal": 147124199,
+        "amplitude": 12411590652,
+        "reference": 12184857036,
+        "mae": 47.763868,
+        "contrast": 1.018608
+      },
+      "blend": {
+        "rgb": 22102302456,
+        "severe": 80243916,
+        "gradient": 16738542278,
+        "bad_gradient": 23606614,
+        "temporal": 35400042046,
+        "bad_temporal": 129128624,
+        "amplitude": 10725377982,
+        "reference": 12184857036,
+        "mae": 42.409431,
+        "contrast": 0.880222
+      }
+    },
+    "changed": {
+      "pairs": 13,
+      "phases": 25,
+      "gpu_cuts": 13,
+      "neuron_cuts": 0,
+      "changed": 13,
+      "pixels": 40320000,
+      "control": {
+        "rgb": 5649076310,
+        "severe": 19257593,
+        "gradient": 4171733144,
+        "bad_gradient": 5591244,
+        "temporal": 8600352348,
+        "bad_temporal": 29213326,
+        "amplitude": 2764875942,
+        "reference": 2777529258,
+        "mae": 46.70202,
+        "contrast": 0.995444
+      },
+      "neuron": {
+        "rgb": 1775843451,
+        "severe": 3082786,
+        "gradient": 3107630497,
+        "bad_gradient": 2991747,
+        "temporal": 3196461056,
+        "bad_temporal": 6075384,
+        "amplitude": 1862371303,
+        "reference": 2777529258,
+        "mae": 14.681245,
+        "contrast": 0.670514
+      },
+      "trial": {
+        "rgb": 931742490,
+        "severe": 531816,
+        "gradient": 2435777071,
+        "bad_gradient": 1748799,
+        "temporal": 1648419706,
+        "bad_temporal": 1117439,
+        "amplitude": 2048447935,
+        "reference": 2777529258,
+        "mae": 7.702898,
+        "contrast": 0.737507
+      },
+      "bypass": {
+        "rgb": 4086724794,
+        "severe": 13663547,
+        "gradient": 3095559296,
+        "bad_gradient": 2858829,
+        "temporal": 7092659118,
+        "bad_temporal": 24736431,
+        "amplitude": 707390976,
+        "reference": 2777529258,
+        "mae": 33.785754,
+        "contrast": 0.254684
+      },
+      "hold": {
+        "rgb": 5622540144,
+        "severe": 19099747,
+        "gradient": 4198526693,
+        "bad_gradient": 5589730,
+        "temporal": 8569824112,
+        "bad_temporal": 29023844,
+        "amplitude": 2814131269,
+        "reference": 2777529258,
+        "mae": 46.48264,
+        "contrast": 1.013178
+      },
+      "nearest": {
+        "rgb": 5496707118,
+        "severe": 18825317,
+        "gradient": 4174377589,
+        "bad_gradient": 5592991,
+        "temporal": 9192945166,
+        "bad_temporal": 31664861,
+        "amplitude": 2788922311,
+        "reference": 2777529258,
+        "mae": 45.442354,
+        "contrast": 1.004102
+      },
+      "blend": {
+        "rgb": 4890845989,
+        "severe": 17081804,
+        "gradient": 3933897425,
+        "bad_gradient": 4529366,
+        "temporal": 7864576276,
+        "bad_temporal": 27757076,
+        "amplitude": 2305487355,
+        "reference": 2777529258,
+        "mae": 40.433581,
+        "contrast": 0.83005
+      }
+    },
+    "groups": {
+      "camera": {
+        "pairs": 16,
+        "phases": 30,
+        "gpu_cuts": 14,
+        "neuron_cuts": 0,
+        "changed": 11,
+        "control_mae": 45.235223,
+        "neuron_mae": 13.577686,
+        "trial_mae": 13.619232
+      },
+      "crown": {
+        "pairs": 12,
+        "phases": 24,
+        "gpu_cuts": 11,
+        "neuron_cuts": 0,
+        "changed": 0,
+        "control_mae": 53.581044,
+        "neuron_mae": 22.337553,
+        "trial_mae": 53.581044
+      },
+      "slats": {
+        "pairs": 16,
+        "phases": 30,
+        "gpu_cuts": 15,
+        "neuron_cuts": 9,
+        "changed": 0,
+        "control_mae": 46.14132,
+        "neuron_mae": 37.38717,
+        "trial_mae": 46.14132
+      },
+      "wide": {
+        "pairs": 16,
+        "phases": 32,
+        "gpu_cuts": 15,
+        "neuron_cuts": 7,
+        "changed": 2,
+        "control_mae": 48.672337,
+        "neuron_mae": 37.156281,
+        "trial_mae": 45.500567
+      }
+    },
+    "local": {
+      "tiles": 39800,
+      "better": 39800,
+      "worse": 0,
+      "fixed": 18902040,
+      "introduced": 176263,
+      "worst_rgb": 0
+    },
+    "losses": [],
+    "sha256": "227689ef95cbfb73469bb0577d0f60fa4e0da6b9af734a37d89c38e871f44266",
+    "cuts": {
+      "pairs": 55,
+      "phases": 110,
+      "gpu_cuts": 55,
+      "neuron_cuts": 16,
+      "changed": 13,
+      "pixels": 165888000,
+      "control": {
+        "rgb": 24295972752,
+        "severe": 85647003,
+        "gradient": 17056409780,
+        "bad_gradient": 27935974,
+        "temporal": 36162590122,
+        "bad_temporal": 127962059,
+        "amplitude": 11808106370,
+        "reference": 11657469696,
+        "mae": 48.820033,
+        "contrast": 1.012922
+      },
+      "neuron": {
+        "rgb": 13892589521,
+        "severe": 42087121,
+        "gradient": 13992644564,
+        "bad_gradient": 18794299,
+        "temporal": 23533550958,
+        "bad_temporal": 71780595,
+        "amplitude": 9177849112,
+        "reference": 11657469696,
+        "mae": 27.915601,
+        "contrast": 0.787293
+      },
+      "trial": {
+        "rgb": 19578638932,
+        "severe": 66921226,
+        "gradient": 15320453707,
+        "bad_gradient": 24093529,
+        "temporal": 29210657480,
+        "bad_temporal": 99866172,
+        "amplitude": 11091678363,
+        "reference": 11657469696,
+        "mae": 39.341079,
+        "contrast": 0.951465
+      },
+      "bypass": {
+        "rgb": 18236815838,
+        "severe": 63827441,
+        "gradient": 12851051478,
+        "bad_gradient": 16116406,
+        "temporal": 30830679956,
+        "bad_temporal": 110193072,
+        "amplitude": 3956356904,
+        "reference": 11657469696,
+        "mae": 36.644836,
+        "contrast": 0.339384
+      },
+      "hold": {
+        "rgb": 24269949985,
+        "severe": 85435308,
+        "gradient": 17124643713,
+        "bad_gradient": 27969475,
+        "temporal": 36135476846,
+        "bad_temporal": 127746150,
+        "amplitude": 11923871965,
+        "reference": 11657469696,
+        "mae": 48.767743,
+        "contrast": 1.022852
+      },
+      "nearest": {
+        "rgb": 23688335128,
+        "severe": 84210168,
+        "gradient": 17055698779,
+        "bad_gradient": 27980125,
+        "temporal": 39096934410,
+        "bad_temporal": 138270811,
+        "amplitude": 11866397707,
+        "reference": 11657469696,
+        "mae": 47.599053,
+        "contrast": 1.017922
+      },
+      "blend": {
+        "rgb": 21016804120,
+        "severe": 76117308,
+        "gradient": 16035735634,
+        "bad_gradient": 22822014,
+        "temporal": 33318323258,
+        "bad_temporal": 121161352,
+        "amplitude": 10289693154,
+        "reference": 11657469696,
+        "mae": 42.230911,
+        "contrast": 0.88267
+      }
+    }
+  },
+  "axes": {
+    "all": {
+      "pairs": 72,
+      "phases": 144,
+      "gpu_cuts": 44,
+      "neuron_cuts": 22,
+      "changed": 21,
+      "pixels": 215654400,
+      "control": {
+        "rgb": 11725324459,
+        "severe": 37776685,
+        "gradient": 10043186812,
+        "bad_gradient": 14346961,
+        "temporal": 16914118520,
+        "bad_temporal": 54236244,
+        "amplitude": 13126132507,
+        "reference": 14344426891,
+        "mae": 18.123634,
+        "contrast": 0.915068
+      },
+      "neuron": {
+        "rgb": 10888973651,
+        "severe": 29367630,
+        "gradient": 12361062749,
+        "bad_gradient": 14538008,
+        "temporal": 17024825648,
+        "bad_temporal": 45060591,
+        "amplitude": 12272462224,
+        "reference": 14344426891,
+        "mae": 16.830901,
+        "contrast": 0.855556
+      },
+      "trial": {
+        "rgb": 2885944480,
+        "severe": 2973183,
+        "gradient": 6641232563,
+        "bad_gradient": 5904311,
+        "temporal": 4969083656,
+        "bad_temporal": 5094297,
+        "amplitude": 12052229020,
+        "reference": 14344426891,
+        "mae": 4.460755,
+        "contrast": 0.840203
+      }
+    },
+    "changed": {
+      "pairs": 21,
+      "phases": 46,
+      "gpu_cuts": 21,
+      "neuron_cuts": 0,
+      "changed": 21,
+      "pixels": 70041600,
+      "control": {
+        "rgb": 10292167589,
+        "severe": 35793153,
+        "gradient": 7194626809,
+        "bad_gradient": 11408812,
+        "temporal": 14563079832,
+        "bad_temporal": 51181772,
+        "amplitude": 4645104174,
+        "reference": 4518403227,
+        "mae": 48.981213,
+        "contrast": 1.028041
+      },
+      "neuron": {
+        "rgb": 2534583768,
+        "severe": 3642134,
+        "gradient": 4931165532,
+        "bad_gradient": 5494193,
+        "temporal": 4474413438,
+        "bad_temporal": 7471859,
+        "amplitude": 3428740659,
+        "reference": 4518403227,
+        "mae": 12.062278,
+        "contrast": 0.758839
+      },
+      "trial": {
+        "rgb": 1452787610,
+        "severe": 989651,
+        "gradient": 3792672560,
+        "bad_gradient": 2966162,
+        "temporal": 2618044968,
+        "bad_temporal": 2039825,
+        "amplitude": 3571200687,
+        "reference": 4518403227,
+        "mae": 6.913927,
+        "contrast": 0.790368
+      }
+    },
+    "groups": {
+      "combined": {
+        "pairs": 12,
+        "phases": 24,
+        "gpu_cuts": 10,
+        "neuron_cuts": 0,
+        "changed": 10,
+        "control_mae": 46.029069,
+        "neuron_mae": 16.472303,
+        "trial_mae": 7.574303
+      },
+      "edit": {
+        "pairs": 12,
+        "phases": 24,
+        "gpu_cuts": 12,
+        "neuron_cuts": 12,
+        "changed": 0,
+        "control_mae": 0.0,
+        "neuron_mae": 37.946296,
+        "trial_mae": 0.0
+      },
+      "mirror_edit": {
+        "pairs": 12,
+        "phases": 24,
+        "gpu_cuts": 10,
+        "neuron_cuts": 10,
+        "changed": 0,
+        "control_mae": 2.476079,
+        "neuron_mae": 32.278955,
+        "trial_mae": 2.476079
+      },
+      "roll": {
+        "pairs": 12,
+        "phases": 24,
+        "gpu_cuts": 2,
+        "neuron_cuts": 0,
+        "changed": 1,
+        "control_mae": 14.20175,
+        "neuron_mae": 6.364505,
+        "trial_mae": 9.451088
+      },
+      "still": {
+        "pairs": 12,
+        "phases": 24,
+        "gpu_cuts": 0,
+        "neuron_cuts": 0,
+        "changed": 0,
+        "control_mae": 0.0,
+        "neuron_mae": 0.0,
+        "trial_mae": 0.0
+      },
+      "yaw": {
+        "pairs": 12,
+        "phases": 24,
+        "gpu_cuts": 10,
+        "neuron_cuts": 0,
+        "changed": 10,
+        "control_mae": 46.034908,
+        "neuron_mae": 7.923348,
+        "trial_mae": 7.263062
+      }
+    },
+    "local": {
+      "tiles": 69200,
+      "better": 69197,
+      "worse": 3,
+      "fixed": 35086656,
+      "introduced": 283154,
+      "worst_rgb": 13462
+    },
+    "losses": [],
+    "sha256": "4de3f91d6e17f213fdeb5fa7c97dc9d83472a66122c8d6fa299bc10d0a801ba5"
+  },
+  "warm": {
+    "all": {
+      "pairs": 180,
+      "phases": 360,
+      "gpu_cuts": 48,
+      "neuron_cuts": 54,
+      "changed": 0,
+      "pixels": 331776000,
+      "control": {
+        "rgb": 3777163956,
+        "severe": 5812668,
+        "gradient": 3925914795,
+        "bad_gradient": 1155719,
+        "temporal": 5253297128,
+        "bad_temporal": 6591842,
+        "amplitude": 9824451099,
+        "reference": 11397424116,
+        "mae": 3.794894,
+        "contrast": 0.861989
+      },
+      "neuron": {
+        "rgb": 16137164503,
+        "severe": 42944923,
+        "gradient": 7288515938,
+        "bad_gradient": 2898790,
+        "temporal": 24139310128,
+        "bad_temporal": 63889128,
+        "amplitude": 10509016448,
+        "reference": 11397424116,
+        "mae": 16.212911,
+        "contrast": 0.922052
+      },
+      "trial": {
+        "rgb": 3777163956,
+        "severe": 5812668,
+        "gradient": 3925914795,
+        "bad_gradient": 1155719,
+        "temporal": 5253297128,
+        "bad_temporal": 6591842,
+        "amplitude": 9824451099,
+        "reference": 11397424116,
+        "mae": 3.794894,
+        "contrast": 0.861989
+      }
+    },
+    "changed": {
+      "pairs": 0,
+      "phases": 0,
+      "gpu_cuts": 0,
+      "neuron_cuts": 0,
+      "changed": 0,
+      "pixels": 0
+    },
+    "groups": {
+      "hard_edit": {
+        "pairs": 60,
+        "phases": 120,
+        "gpu_cuts": 48,
+        "neuron_cuts": 54,
+        "changed": 0,
+        "control_mae": 7.840768,
+        "neuron_mae": 44.965151,
+        "trial_mae": 7.840768
+      },
+      "held": {
+        "pairs": 60,
+        "phases": 120,
+        "gpu_cuts": 0,
+        "neuron_cuts": 0,
+        "changed": 0,
+        "control_mae": 0.0,
+        "neuron_mae": 0.0,
+        "trial_mae": 0.0
+      },
+      "warm": {
+        "pairs": 60,
+        "phases": 120,
+        "gpu_cuts": 0,
+        "neuron_cuts": 0,
+        "changed": 0,
+        "control_mae": 3.543913,
+        "neuron_mae": 3.673583,
+        "trial_mae": 3.543913
+      }
+    },
+    "local": {
+      "tiles": 0,
+      "better": 0,
+      "worse": 0,
+      "fixed": 0,
+      "introduced": 0,
+      "worst_rgb": 0
+    },
+    "losses": [],
+    "sha256": "133c4d911204a230d33d3677573598e6c8df81f91a6db405abbc8423356d19e8"
+  },
+  "textured": {
+    "all": {
+      "pairs": 32,
+      "phases": 70,
+      "gpu_cuts": 7,
+      "neuron_cuts": 0,
+      "changed": 2,
+      "pixels": 104832000,
+      "control": {
+        "rgb": 3994236466,
+        "severe": 8527816,
+        "gradient": 2700295807,
+        "bad_gradient": 1488292,
+        "temporal": 5901372000,
+        "bad_temporal": 12055207,
+        "amplitude": 2483835217,
+        "reference": 3102474558,
+        "mae": 12.700436,
+        "contrast": 0.800598
+      },
+      "neuron": {
+        "rgb": 1825651560,
+        "severe": 3594220,
+        "gradient": 1699743596,
+        "bad_gradient": 1070236,
+        "temporal": 2930226498,
+        "bad_temporal": 5683667,
+        "amplitude": 2840794390,
+        "reference": 3102474558,
+        "mae": 5.805007,
+        "contrast": 0.915654
+      },
+      "trial": {
+        "rgb": 3685628210,
+        "severe": 7536720,
+        "gradient": 2588801639,
+        "bad_gradient": 1442433,
+        "temporal": 5461274522,
+        "bad_temporal": 10637652,
+        "amplitude": 2483107967,
+        "reference": 3102474558,
+        "mae": 11.719158,
+        "contrast": 0.800364
+      }
+    },
+    "changed": {
+      "pairs": 2,
+      "phases": 4,
+      "gpu_cuts": 2,
+      "neuron_cuts": 0,
+      "changed": 2,
+      "pixels": 3686400,
+      "control": {
+        "rgb": 319635488,
+        "severe": 991123,
+        "gradient": 137882809,
+        "bad_gradient": 46078,
+        "temporal": 460738646,
+        "bad_temporal": 1417607,
+        "amplitude": 77821139,
+        "reference": 86357334,
+        "mae": 28.902225,
+        "contrast": 0.901153
+      },
+      "neuron": {
+        "rgb": 23889855,
+        "severe": 6979,
+        "gradient": 46894026,
+        "bad_gradient": 11855,
+        "temporal": 44160880,
+        "bad_temporal": 13465,
+        "amplitude": 75068738,
+        "reference": 86357334,
+        "mae": 2.160179,
+        "contrast": 0.86928
+      },
+      "trial": {
+        "rgb": 11027232,
+        "severe": 27,
+        "gradient": 26388641,
+        "bad_gradient": 219,
+        "temporal": 20641168,
+        "bad_temporal": 52,
+        "amplitude": 77093889,
+        "reference": 86357334,
+        "mae": 0.997109,
+        "contrast": 0.892731
+      }
+    },
+    "groups": {
+      "textured": {
+        "pairs": 8,
+        "phases": 16,
+        "gpu_cuts": 2,
+        "neuron_cuts": 0,
+        "changed": 2,
+        "control_mae": 8.901582,
+        "neuron_mae": 1.481201,
+        "trial_mae": 4.608488
+      },
+      "textured_layer": {
+        "pairs": 24,
+        "phases": 54,
+        "gpu_cuts": 5,
+        "neuron_cuts": 0,
+        "changed": 0,
+        "control_mae": 13.826023,
+        "neuron_mae": 7.086135,
+        "trial_mae": 13.826023
+      }
+    },
+    "local": {
+      "tiles": 3680,
+      "better": 3676,
+      "worse": 4,
+      "fixed": 991103,
+      "introduced": 7,
+      "worst_rgb": 45
+    },
+    "losses": [],
+    "sha256": "e7d886edaf409f727bc32dbc089033b5c0bdfbb99f1946037083ae5bbdeb6851"
+  },
+  "held": {
+    "all": {
+      "pairs": 96,
+      "phases": 180,
+      "gpu_cuts": 60,
+      "neuron_cuts": 32,
+      "changed": 25,
+      "pixels": 269568000,
+      "control": {
+        "rgb": 15172022503,
+        "severe": 51210435,
+        "gradient": 11314892132,
+        "bad_gradient": 14100447,
+        "temporal": 22624948306,
+        "bad_temporal": 74237073,
+        "amplitude": 15946893619,
+        "reference": 17032437511,
+        "mae": 18.760909,
+        "contrast": 0.936266
+      },
+      "neuron": {
+        "rgb": 14242085545,
+        "severe": 40185422,
+        "gradient": 14528646345,
+        "bad_gradient": 14869453,
+        "temporal": 23318722518,
+        "bad_temporal": 64800023,
+        "amplitude": 14870436912,
+        "reference": 17032437511,
+        "mae": 17.610999,
+        "contrast": 0.873066
+      },
+      "trial": {
+        "rgb": 5199495076,
+        "severe": 10446019,
+        "gradient": 8012076561,
+        "bad_gradient": 6465724,
+        "temporal": 8738461342,
+        "bad_temporal": 16750410,
+        "amplitude": 14974966242,
+        "reference": 17032437511,
+        "mae": 6.429417,
+        "contrast": 0.879203
+      }
+    },
+    "changed": {
+      "pairs": 25,
+      "phases": 50,
+      "gpu_cuts": 25,
+      "neuron_cuts": 2,
+      "changed": 25,
+      "pixels": 74880000,
+      "control": {
+        "rgb": 11525253597,
+        "severe": 41569651,
+        "gradient": 7098057025,
+        "bad_gradient": 9746404,
+        "temporal": 16680089948,
+        "bad_temporal": 59187271,
+        "amplitude": 4691077559,
+        "reference": 4538884384,
+        "mae": 51.305438,
+        "contrast": 1.033531
+      },
+      "neuron": {
+        "rgb": 3398472013,
+        "severe": 6668254,
+        "gradient": 5144751130,
+        "bad_gradient": 5027823,
+        "temporal": 5965082224,
+        "bad_temporal": 12682973,
+        "amplitude": 3752735806,
+        "reference": 4538884384,
+        "mae": 15.128526,
+        "contrast": 0.826797
+      },
+      "trial": {
+        "rgb": 1552726170,
+        "severe": 805235,
+        "gradient": 3795241454,
+        "bad_gradient": 2111681,
+        "temporal": 2793602984,
+        "bad_temporal": 1700608,
+        "amplitude": 3719150182,
+        "reference": 4538884384,
+        "mae": 6.912065,
+        "contrast": 0.819397
+      }
+    },
+    "groups": {
+      "combined": {
+        "pairs": 16,
+        "phases": 30,
+        "gpu_cuts": 14,
+        "neuron_cuts": 1,
+        "changed": 12,
+        "control_mae": 49.138004,
+        "neuron_mae": 15.939557,
+        "trial_mae": 10.731044
+      },
+      "edit": {
+        "pairs": 16,
+        "phases": 30,
+        "gpu_cuts": 16,
+        "neuron_cuts": 16,
+        "changed": 0,
+        "control_mae": 0.0,
+        "neuron_mae": 36.444988,
+        "trial_mae": 0.0
+      },
+      "mirror_edit": {
+        "pairs": 16,
+        "phases": 30,
+        "gpu_cuts": 14,
+        "neuron_cuts": 13,
+        "changed": 0,
+        "control_mae": 0.990397,
+        "neuron_mae": 32.97508,
+        "trial_mae": 0.990397
+      },
+      "roll": {
+        "pairs": 16,
+        "phases": 30,
+        "gpu_cuts": 2,
+        "neuron_cuts": 0,
+        "changed": 1,
+        "control_mae": 13.280419,
+        "neuron_mae": 6.242461,
+        "trial_mae": 11.562815
+      },
+      "still": {
+        "pairs": 16,
+        "phases": 30,
+        "gpu_cuts": 0,
+        "neuron_cuts": 0,
+        "changed": 0,
+        "control_mae": 0.0,
+        "neuron_mae": 0.0,
+        "trial_mae": 0.0
+      },
+      "yaw": {
+        "pairs": 16,
+        "phases": 30,
+        "gpu_cuts": 14,
+        "neuron_cuts": 2,
+        "changed": 12,
+        "control_mae": 49.156637,
+        "neuron_mae": 14.063909,
+        "trial_mae": 15.292245
+      }
+    },
+    "local": {
+      "tiles": 74000,
+      "better": 73993,
+      "worse": 5,
+      "fixed": 40995849,
+      "introduced": 231433,
+      "worst_rgb": 10789
+    },
+    "losses": [],
+    "sha256": "224de47c07164791ca8dc880df70368f953399440aca5c92576669062ece54fb"
+  },
+  "fresh-texture": {
+    "all": {
+      "pairs": 32,
+      "phases": 60,
+      "gpu_cuts": 3,
+      "neuron_cuts": 0,
+      "changed": 0,
+      "pixels": 89856000,
+      "control": {
+        "rgb": 2681004689,
+        "severe": 4527470,
+        "gradient": 2077502281,
+        "bad_gradient": 1060928,
+        "temporal": 4380193920,
+        "bad_temporal": 7272581,
+        "amplitude": 1925123573,
+        "reference": 2508558364,
+        "mae": 9.94556,
+        "contrast": 0.767422
+      },
+      "neuron": {
+        "rgb": 1430083077,
+        "severe": 2525072,
+        "gradient": 1327165366,
+        "bad_gradient": 681217,
+        "temporal": 2388901232,
+        "bad_temporal": 4268409,
+        "amplitude": 2295669342,
+        "reference": 2508558364,
+        "mae": 5.305092,
+        "contrast": 0.915135
+      },
+      "trial": {
+        "rgb": 2681004689,
+        "severe": 4527470,
+        "gradient": 2077502281,
+        "bad_gradient": 1060928,
+        "temporal": 4380193920,
+        "bad_temporal": 7272581,
+        "amplitude": 1925123573,
+        "reference": 2508558364,
+        "mae": 9.94556,
+        "contrast": 0.767422
+      }
+    },
+    "changed": {
+      "pairs": 0,
+      "phases": 0,
+      "gpu_cuts": 0,
+      "neuron_cuts": 0,
+      "changed": 0,
+      "pixels": 0
+    },
+    "groups": {
+      "textured": {
+        "pairs": 6,
+        "phases": 16,
+        "gpu_cuts": 0,
+        "neuron_cuts": 0,
+        "changed": 0,
+        "control_mae": 3.786801,
+        "neuron_mae": 1.337658,
+        "trial_mae": 3.786801
+      },
+      "textured_layer": {
+        "pairs": 26,
+        "phases": 44,
+        "gpu_cuts": 3,
+        "neuron_cuts": 0,
+        "changed": 0,
+        "control_mae": 12.185109,
+        "neuron_mae": 6.747795,
+        "trial_mae": 12.185109
+      }
+    },
+    "local": {
+      "tiles": 0,
+      "better": 0,
+      "worse": 0,
+      "fixed": 0,
+      "introduced": 0,
+      "worst_rgb": 0
+    },
+    "losses": [],
+    "sha256": "10e98b604087b9f22343b4233f93a73094a1c55a7adfb008e4866989a4b2a771"
+  }
+}

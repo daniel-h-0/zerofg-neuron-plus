@@ -1,10 +1,266 @@
 # Turnip replay on AYN Thor
 
+## Paired accumulator replay
+
+The private harness now measures 60→120, 40→120 and 30→120 at 1280×720
+or 1920×1080. It records all requested substeps. Neuron+ stays on the
+NPU throughout. Select GPU continuous SR with `gpu` or NPU SR with
+`normal`, `early`, `current` or `parallel`. The latter use the app's
+fixed or continuous Grid contract by default. For a separate experiment,
+add `--knots` with Normal or Early. This stages side 7 and prints the
+`npuknots` or `npuknotsj` profile. The worker supplies an RGBA texel
+per input pixel, including at the fixed ratios. The harness checks the
+allocated dimensions, the absence of a same-source timeline, use of
+the continuous resolve for jitter and a matching completion count.
+It checks the source of every correction separately. Treat a missing
+reply as a miss even when the picture arrived at the expected time.
+Use the same SR worker as the app and keep the client and frame
+generator in their original processes.
+The new command is separate from the old 60j timing fixture below.
+
+Use the existing [private launch precautions](PAIR.md). Build with
+`suite/build_turnip.ps1` and stage the reviewed Turnip library and hooks
+in `driver/`, the matching owner in `neuron_fg/owner720` or
+`neuron_fg/owner1080` and its skel in the matching height directory.
+Keep the SR worker, libraries and contexts in `npu_sr/`. For each run,
+prepare 16–128 rendered sources at 120 divided by the multiplier in
+frames per second. Render a fresh centered control with pattern=off.
+With jitter, use pattern=rgss and whole cycles starting at phase zero.
+The labels must describe the supplied pixels. The checker catches
+inconsistent labels but cannot infer the projection from raw bytes.
+
+```sh
+# On the host, using a fresh destination
+python3 suite/pair_input.py "$clip" "$input" --size 1280x720 --height 1080 \
+  --multiplier 3 --schedule parallel --jitter
+# In the isolated working directory with the prepared input and workers
+sha256sum -c INPUT.sha256 && : >ledger.bin && : >skip.state &&
+  timeout 45 ./turnip_replay 24 240 npuj 1280x720 pair=1080x3 >out 2>log
+# On the host after retrieval
+python3 suite/pair_delivery.py out
+python3 suite/test_pair_delivery.py
+```
+
+Use the command printed by the preparer for the actual input count.
+The example assumes 24 frames. Save stdout, stderr, both manifests,
+settings and the images for B on the final measured pair and each
+preceding interpolated phase. Use a fresh output directory and check
+the retained source, phase count and correction status before comparing.
+Each repeated input cycle can introduce a real
+edit. Input wraps and source-ID gaps are distinct events.
+
+For a sustained run, replace the second count (240) with the number
+of measured source pairs. At most 18,000 output slots fit in the trace,
+or 150 seconds at nominal cadence, plus 32 warmup pairs. For 121 seconds
+use 7,260 at ×2, 4,840 at ×3 or 3,630 at ×4. Increase the shell timeout
+to 201 seconds and the host timeout past that. Rebuild both launchers
+with the updated `private_child.hpp`. The old 50 second child alarm
+survives exec and kills both healthy workers with SIGALRM even when
+the shell timeout is longer. The paired launcher now adds the measured
+duration to that allowance. For example,
+
+```sh
+timeout 201 ./turnip_replay 24 4840 npuj 1280x720 pair=1080x3 >out 2>log
+```
+
+Check the device and its thermal sensors during the run. Keep the
+warmup and the input wrap positions in the raw trace. Separate first
+use from steady operation and report misses on wrap frames explicitly.
+Repeated short clips provide a load test and expose cuts. They do not
+measure sustained gameplay or display timing.
+
+The validator cross-checks three counters. Worker pair IDs number
+submissions, SR tickets can advance at invalidation, and the real
+image may lag the incoming source by one. Correction counts come from
+the applied residual and a worker receipt for that exact source.
+Eligibility covers every measured SR display on the NPU route. GPU SR
+has no HTP eligibility. The 32 warm-up sources stay in the trace and
+have their own maximum latency. GPU timestamps span execution on the
+device, including any split-submit gap. Output timing includes readback
+of the real image and all generated pictures. The HVX call includes
+transport. HTP execution time excludes transfers. Image age is the time
+from the scheduled input of the displayed real source to readback.
+The two-period count is a diagnostic for the two-input queue. This
+offscreen test neither presents those pictures nor measures scanout.
+
+## Pipeline cache trial · 2026-12-27
+
+`pipeline_cache=1` opts in for this process. For a private Turnip replay
+create `cache/` with mode 0700 in the isolated working directory, then use
+the same directory for the second process. The app uses its private Zero
+directory. The cache is `zerosr-pipelines-v1.bin` in that directory.
+The Vulkan header, device, driver, ABI, size and payload fingerprint must
+match. An unreadable, truncated or incompatible file is a cache miss.
+Use only the compositor's own data. The fingerprint detects corruption
+and cannot authenticate a cache from another source.
+
+### Saving SR pipelines during play · 2026-12-28
+
+The default remains off. With `pipeline_cache=1`, the compositor checkpoints
+the shared cache after recording a frame that built SR pipelines. This includes
+single-target spatial, jitter and R8 passes along with compute and multi-target
+passes. The render thread asks Vulkan for one complete snapshot per batch.
+A file worker fingerprints and replaces the file atomically. Only the newest
+pending snapshot waits behind an active write. An ordinary steady frame
+performs no cache query or file operation. Clean teardown joins the worker
+and still saves the final cache. The separate `pipeline_cache=fg` policy is
+unchanged.
+
+In a default build each mode must run to populate its shader family. When
+comparing ordinary and post motion, let each mode reacquire lock and draw
+before collecting steady timings. An interruption can leave only the last
+completed checkpoint. A fresh installation, an isolated directory or an
+incompatible driver starts cold. Cache data stays private to the installation.
+A driver accepting the bytes gives no assurance that a particular pipeline
+is warm. Check actual creation and frame-recording times across fresh
+processes with the same driver and shader builds.
+
+### Separate shared caches for the two tested drivers
+
+For a private Android build, set `ZERO_SR_DRIVER_CACHE=1` for both
+Dev and Lab. This adds `JSR_POST_DRIVER_CACHE` to their generated
+`zero_app_config.h`. The equivalent switch for `suite/build_overlay.ps1`
+is `-SrDriverCache`. Check `srDriverCache` in each native receipt.
+The option does not enable caching in the user's settings.
+
+`JSR_POST_DRIVER_CACHE=1` changes only the opt-in `pipeline_cache=1`
+path. A build without this flag still uses the original file. The
+GPU-only `pipeline_cache=fg` policy keeps its existing folders. All
+effects in a process continue to share one Vulkan cache on one device.
+
+| Physical device name | Driver ID and version | Private file |
+|---|---|---|
+| Adreno (TM) 740 | 8 / 2150252597 | `zerosr-pipelines-system-v1.bin` |
+| Turnip Adreno (TM) 740 | 18 / 109457507 | `zerosr-pipelines-turnip-v1.bin` |
+
+The renderer also requires Vulkan 1.2, Qualcomm vendor ID, a nonzero
+device ID and a nonempty pipeline UUID. An unknown combination skips
+caching. The app never changes the selected driver. Each file holds
+at most 4 MiB of driver data plus the 24-byte application header.
+
+Only a missing driver file can use `zerosr-pipelines-v1.bin` as a
+starting point. Both paths check the same ownership, link count, mode,
+header, ABI, driver, vendor, device, UUID, size and payload integrity.
+An incompatible or corrupted driver file starts empty. The next
+successful checkpoint or clean save atomically updates that driver's
+file even if migration added no new bytes. The original file remains
+available to an older build.
+
+`python3 tests/native/driver_cache_test.py` exercises both drivers,
+legacy migration, interrupted and overlapping writes, owner and
+identity mismatches, failed saves, and the separate GPU-only files.
+
+### Optional deferred four-phase fallback
+
+Set `ZERO_SR_LAZY_FALLBACK=1` on both Android builds or pass
+`-SrLazyFallback` to each private overlay build. This adds
+`JSR_POST_LAZY_FALLBACK` to the same header. The native receipt
+records `srLazyFallback`. Lab checks both startup choices and the
+header hashes for its own and the standalone app's storage roots.
+The two options are independent. Leave either setting unset or use
+`0` to omit its definition and receipt key on a fresh build.
+Run `python3 tests/native/startup_test.py` to check all eight app
+and option combinations and rejection by the original archive builder.
+
+Build with `JSR_POST_LAZY_FALLBACK=1` to postpone the four-phase
+resolve, motion and camera programs when the GPU accumulator can
+use labelled `grid=any` input. This option is independent of the
+application cache, layout and preparation flags. It is off by default.
+It requires temporal accumulation, normal four-phase projection,
+`verify_jitter=1`, automatic Y correction and no lag. The same phase
+probe and approval checks still gate every temporal draw.
+
+The first approved draw still builds the requested accumulator in
+the foreground. If allocation or a busy target blocks that route, a
+complete history can use the older four-phase resolve. That draw
+may need to build all three programs. A failed build or incomplete
+fallback history keeps the draw spatial. Direct, resident and NPU
+routes retain their existing startup behavior. No worker starts as
+a result of this flag.
+
+Run `python3 tests/native/lazy_fallback_test.py` with a host C
+compiler to check admission, rejected pipelines, lost labels,
+busy targets and resumption with both layout settings.
+
+### Optional layout compatibility trial
+
+The build flag `JSR_POST_SHARED_LAYOUT=1` is off by default. In an eligible
+continuous temporal pass with `pipeline_cache=1` and a live shared cache,
+it gives ordinary accumulation the same 13-binding descriptor layout as
+post motion. The first ten inputs keep their positions. The last three
+repeat the first valid image. Ordinary draws still use the original shader,
+targets and history. This lets a driver reuse common pipelines when switching
+modes. The motion-specific shaders may still need compilation.
+
+The trial requires both additional descriptor sets to be available.
+It does not apply to direct-cell SR, a resident resolve, an unverified
+projection, the FG-only cache or a disabled cache. A rejected expanded
+layout or a failed allocation falls back to ten bindings without restarting a
+worker. A resize retains that fallback. A mode change waits for the current
+frame-generation work to settle before replacing the program.
+
+Run `python3 tests/native/acc_layout_test.py` with host Vulkan headers
+to check the two build settings, descriptor writes, fallback and occupied
+display targets without a GPU.
+
+### Optional preparation of the other mode
+
+For builds with a compositor-owned application cache, set both
+`JSR_POST_SHARED_LAYOUT=1` and `JSR_POST_PREPARE=1` at compilation and
+use `pipeline_cache=1` at runtime. Both build flags default to off.
+The first eligible continuous draw starts one low-priority CPU worker.
+It gets a private copy of the cache and duplicate Vulkan objects. It
+prepares registration, pin, half, decide and post resolve for a switch
+to motion, or just half when starting in motion. It has no frame inputs
+and submits no GPU work.
+
+The renderer polls for completion and merges a full result into the same
+live cache before using the existing checkpoint writer. An early switch
+cancels remaining work and follows normal foreground creation. A failed
+attempt stays off for that cache lifetime, including resizes. The ordinary
+ten-binding fallback, disabled cache and FG-only cache start no worker.
+
+Allow lead time and CPU headroom. This does not shorten the first cold
+draw. An in-progress driver call cannot be interrupted. Renderer teardown
+can wait for it, including when a target format change rebuilds the chain.
+Rebuild with `JSR_POST_PREPARE` unset to keep the shared layout alone.
+The existing cache remains usable.
+
+Run `python3 tests/native/post_prepare_test.py` with a C compiler and
+Vulkan headers to check allocation and dispatch failures, cancellation
+during every preparation stage, cache ownership changes and shutdown.
+
+### Original teardown-only measurements
+
+Measured on Adreno 740, DD-Turnip 1.9.0. The fixed-overlay forest walk
+ran at 60→120 with 1280×720 RGSS4 input, 1920×1080 output and Neuron+
+mode 70. Each process measured 120 pairs after 32 warm-up inputs.
+The times below are the slowest **warm-up** input to finish readback,
+excluding process and device opening.
+
+| SR route | Empty cache | Next two processes | Saved bytes |
+| --- | ---: | ---: | ---: |
+| GPU continuous | 1,394 ms | 235 and 293 ms | 363,317 |
+| NPU Early | 1,267 ms | 77 and 77 ms | 282,413 |
+
+The GPU route without caching took 1,395 ms. Replacing the file with four
+invalid bytes took 1,367 ms and replaced it after the run. These three
+cold starts produced identical retained pictures. Warm starts matched
+each other. The cold and warm groups differed because the long stall
+breaks the label sequence. The retained real pictures differed by 0.045
+RGB levels on average, up to 65 in one channel. A control inserted
+`if (i == 8) usleep(660000);` immediately before the replay loop's
+`const double now=tick();` so both groups crossed the same reset.
+Both the final source and the generated image then matched byte for byte
+on each route. All 13 runs generated 120/120 midpoints. Early corrected
+120/120 on each run. See the [binary and image hashes](evidence/turnip/pipeline-cache.json).
+
+## Legacy fixtures
+
 **17–18 December 2026 UTC · 540p and 720p → 1080p · one midpoint per pair**
 
 These replays predate the [accumulator](../temporal_bench/README.md), the default since
-2026-12-21. The Thor now runs `DD-Turnip_v1.8.0-thor`; the driver versions below
-are earlier ones.
+2026-12-21. These older driver versions describe the archived runs only.
 
 Use **Neuron Light** for the most headroom or **Neuron** for Grid Lite detail.
 Both generate frames on Hexagon. Choose **Paired** for experiments that move
@@ -205,8 +461,9 @@ The runner copies a pinned driver from the device for each test. The
 review archive contains the replay source. The workspace supplies the
 toolchain, matching hooks, runtime dependencies and private footage.
 
-`build_turnip.ps1` still calls Windows NDK tools, so it does not build on
-Linux as written. `run_isolated.ps1` offers only `1.2.0-thor`, `1.6.0`
+`build_turnip.ps1` supports Linux and Windows x86-64 with the matching
+NDK and a configured native build. Set `ANDROID_HOME` or supply `-Sdk`.
+The workspace runner `run_isolated.ps1` offers only `1.2.0-thor`, `1.6.0`
 and `1.7.0`, not the driver in use. The workspace's `THOR_NPU.md`,
 "A full GPU", records a GPU-hang register value in every DD-Turnip since 0.6.0
 as released. Before a replay that fills the GPU, read that section and

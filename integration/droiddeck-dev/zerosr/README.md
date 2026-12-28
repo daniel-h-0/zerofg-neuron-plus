@@ -7,6 +7,8 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 ![Diagram. The game, the GPU and the NPU are three lanes. The jitter layer in the game shifts each frame. On the GPU the compositor upscales it with a network from the NPU, accumulates frames and sharpens the result. Neuron+ on the NPU makes the frames between two results.](figures/overview.svg)
 
+[Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
+
 ## The four stages
 
 | Stage | What it does | Runs on | Code | Read |
@@ -37,6 +39,7 @@ Each part can fail without stopping the next:
 | [`app/`](app/README.md) | The Zero Lab controls, and the two packages: [separate app](app/phone/README.md) (no root) and [overlay](app/lab/README.md) (root) |
 | [`suite/`](suite/README.md) | Programs that build, package and check the parts together, and the older standalone setup for a rooted device |
 | [`tests/`](tests/README.md) | Checks of single parts: layer, workers, shaders |
+| [`spatial/`](spatial/README.md) | Continuous GPU and NPU models, training, export and comparison with earlier networks |
 | [`temporal_bench/`](temporal_bench/README.md) | Rendered scenes with a known true picture, to judge the accumulator |
 | [`cost_bench/`](cost_bench/README.md) | What each stage costs on the Thor, without a game |
 | [`measurements/`](measurements/README.md) | Dated results from the Thor and what they decided |
@@ -57,6 +60,15 @@ Each part can fail without stopping the next:
 | Find missed frames | [NPU scheduling](measurements/SCHEDULING.md), [pacing](measurements/PACING.md), [queue depth](measurements/QUEUE.md) |
 
 ## Sizes
+
+In a development build, start with **ZeroSR GPU** (`grid=any`) for dynamic
+resolution or **ZeroSR NPU** (`grid=npu` with `npu_knots=1`) for a steady
+render size. GPU uses the current frame. NPU buffers one source frame.
+Both profiles start with full correction strength, 0% sharpening, jitter off
+and frame generation off. See [how the profiles scale](spatial/README.md)
+and [how they compare with Lab 13](measurements/RATIOS.md).
+
+### Earlier Grid and specialist modes
 
 ZeroSR takes the real input and output sizes. 75 % can mean 1440 × 810 to 1920 × 1080 or 1536 × 864 to 2048 × 1152; nothing is resized
 through a fixed 540p or 720p picture. Which network runs depends on where and for what size:

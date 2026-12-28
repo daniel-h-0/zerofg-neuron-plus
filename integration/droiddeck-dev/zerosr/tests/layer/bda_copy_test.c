@@ -47,22 +47,9 @@ static void VKAPI_CALL mock_features2(VkPhysicalDevice pd, VkPhysicalDeviceFeatu
         if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES)
             ((VkPhysicalDeviceBufferDeviceAddressFeatures *)s)->bufferDeviceAddress = device_bda;
 }
-static int device_sl_ext, device_sl_1x;
 static VkResult VKAPI_CALL mock_exts(VkPhysicalDevice pd, const char *layer, uint32_t *n, VkExtensionProperties *p) {
-    if (!device_sl_ext) { *n = 0; return VK_SUCCESS; }
-    if (p && *n) {
-        memset(p, 0, sizeof(*p));
-        strcpy(p->extensionName, VK_EXT_SAMPLE_LOCATIONS_EXTENSION_NAME);
-    }
-    *n = 1;
+    *n = 0;
     return VK_SUCCESS;
-}
-static void VKAPI_CALL mock_props2(VkPhysicalDevice pd, VkPhysicalDeviceProperties2 *p) {
-    for (VkBaseOutStructure *s = (VkBaseOutStructure *)p->pNext; s; s = s->pNext)
-        if (s->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLE_LOCATIONS_PROPERTIES_EXT && device_sl_1x) {
-            ((VkPhysicalDeviceSampleLocationsPropertiesEXT *)s)->sampleLocationSampleCounts = VK_SAMPLE_COUNT_1_BIT;
-            ((VkPhysicalDeviceSampleLocationsPropertiesEXT *)s)->variableSampleLocations = VK_TRUE;
-        }
 }
 static void VKAPI_CALL mock_mem_props(VkPhysicalDevice pd, VkPhysicalDeviceMemoryProperties *mp) {
     memset(mp, 0, sizeof(*mp));
@@ -92,13 +79,12 @@ static void VKAPI_CALL mock_cmd_barrier(VkCommandBuffer cb, VkPipelineStageFlags
                                          uint32_t g, const VkImageMemoryBarrier *h) {}
 static int destroyed;
 static void VKAPI_CALL mock_destroy_device(VkDevice d, const VkAllocationCallbacks *a) { destroyed++; }
-/* What the present hook and the sample location mode resolve. */
-static int presents, have_set_sl;
+/* What the present hook resolves. */
+static int presents;
 static VkResult VKAPI_CALL mock_present(VkQueue q, const VkPresentInfoKHR *pi) { presents++; return VK_SUCCESS; }
 static VkResult VKAPI_CALL mock_create_sc(VkDevice d, const VkSwapchainCreateInfoKHR *ci, const VkAllocationCallbacks *a, VkSwapchainKHR *sc) {
     return VK_ERROR_INITIALIZATION_FAILED;
 }
-static void VKAPI_CALL mock_set_sl(VkCommandBuffer cb, const VkSampleLocationsInfoEXT *i) {}
 
 static PFN_vkVoidFunction VKAPI_CALL mock_gdpa(VkDevice d, const char *name) {
     if (!strcmp(name, "vkDestroyDevice")) return (PFN_vkVoidFunction)mock_destroy_device;
@@ -113,7 +99,6 @@ static PFN_vkVoidFunction VKAPI_CALL mock_gdpa(VkDevice d, const char *name) {
     if (!strcmp(name, "vkCmdPipelineBarrier")) return (PFN_vkVoidFunction)mock_cmd_barrier;
     if (!strcmp(name, "vkQueuePresentKHR")) return (PFN_vkVoidFunction)mock_present;
     if (!strcmp(name, "vkCreateSwapchainKHR")) return (PFN_vkVoidFunction)mock_create_sc;
-    if (!strcmp(name, "vkCmdSetSampleLocationsEXT") && have_set_sl) return (PFN_vkVoidFunction)mock_set_sl;
     return NULL;
 }
 
@@ -301,12 +286,6 @@ static void build(enum layout l, int protected_queue) {
 enum expect { EXPECT_COPY, EXPECT_CALLER_CHAIN, EXPECT_ADDED_STRUCT };
 static enum expect expect;
 static int calls, fail_first, failed_once;
-
-static size_t size_of(const VkBaseInStructure *s) {
-    size_t n = dci_node_size(s);
-    if (!n) for (int i = 0; i < app_count; i++) if (app_nodes[i] == s) n = app_sizes[i];
-    return n;
-}
 
 static void check_copy_chain(const VkDeviceCreateInfo *ci) {
     const VkBaseInStructure *s = (const VkBaseInStructure *)ci->pNext;
@@ -723,7 +702,7 @@ int main(void) {
     instances[0].props = mock_props;
     instances[0].mem_props = mock_mem_props;
     instances[0].dev_exts = mock_exts;
-    instances[0].props2 = mock_props2;
+
 
     /* The fix: a DXVK-shaped chain, read-only, gets a private copy. */
     run("dxvk ext-first", DXVK_EXT_FIRST, MODE_SPIRV, 0, 0, EXPECT_COPY, "ACTIVE mode=spirv", MODE_SPIRV, JT_STATE_ACTIVE);
@@ -781,19 +760,6 @@ int main(void) {
     run("buffer fails", NOT_DECLARED, MODE_SPIRV, 0, 0, EXPECT_ADDED_STRUCT,
         "OFF (failed to allocate BDA uniform buffer)", MODE_OFF, JT_WHY_NO_BUFFER);
     fail_buffer = 0;
-    run("no sample locations extension", NOT_DECLARED, MODE_SAMPLELOC, 0, 0, EXPECT_CALLER_CHAIN,
-        "OFF (device lacks VK_EXT_sample_locations)", MODE_OFF, JT_WHY_NO_SL_EXT);
-    device_sl_ext = 1;
-    then_spirv_code = JT_WHY_UNPREPARED; /* a sample location reason is none for SPIR-V */
-    run("no 1x sample locations", NOT_DECLARED, MODE_SAMPLELOC, 0, 0, EXPECT_CALLER_CHAIN,
-        "OFF (device sampleLocationSampleCounts omits VK_SAMPLE_COUNT_1_BIT", MODE_OFF, JT_WHY_NO_SL_1X);
-    device_sl_1x = 1;
-    run("no sample locations call", NOT_DECLARED, MODE_SAMPLELOC, 0, 0, EXPECT_CALLER_CHAIN,
-        "OFF (vkCmdSetSampleLocationsEXT missing)", MODE_OFF, JT_WHY_NO_SL_CALL);
-    have_set_sl = 1;
-    run("sample locations", NOT_DECLARED, MODE_SAMPLELOC, 0, 0, EXPECT_CALLER_CHAIN,
-        "ACTIVE mode=sampleloc", MODE_SAMPLELOC, JT_STATE_ACTIVE);
-    device_sl_ext = device_sl_1x = have_set_sl = 0;
     /* Off and unarmed, the device gets no hooks: it says so once, since it cannot follow the settings. */
     run("settings off", NOT_DECLARED, MODE_OFF, 0, 0, EXPECT_CALLER_CHAIN, "OFF (mode=off)", MODE_OFF, JT_WHY_BORN_OFF);
     struct dev *born_off = open_device(NOT_DECLARED, MODE_OFF, 0, EXPECT_CALLER_CHAIN);

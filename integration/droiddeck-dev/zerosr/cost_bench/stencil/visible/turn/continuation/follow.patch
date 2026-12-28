@@ -1,0 +1,187 @@
+--- a/arc_methods.inc
++++ b/arc_methods.inc
+@@ -53,6 +53,7 @@
+     task.b[0] = int32_t(PictureW());
+     task.b[1] = int32_t(PictureH());
+     task.p[0] = phase_;
++    task.p[1] = arc_prior_ && !cut_fresh_ ? 1.0f : 0.0f;
+     ArcBarrier(cmd);
+     if (first) {
+       Dispatch(cmd, Stage::kCut, PyramidSet(4), &task, sizeof(task), 1, 1, 1, arc_fit_);
+--- a/df_arc.comp
++++ b/df_arc.comp
+@@ -138,16 +138,33 @@
+   int lane = int(gl_LocalInvocationIndex);
+   if (pc.a.z==0) {
+     if (lane<proposals)c_words[pc.a.w+lane]=0u;
+-    if (lane==0)args(uvec3(c_cut==1 ? 1305u : 0u,1,1));
++    if (lane==0) {
++      bool eligible=c_cut==1;
++      if (pc.p.y>0.5) {
++        uint corr=c_words[2*pc.a.w];
++        bool follow=c_words[2*pc.a.w+1]==uint((pc.b.x+7)/8);
++        eligible=eligible || (follow && corr>=1u && corr<1301u);
++      }
++      args(uvec3(eligible?1305u:0u,1,1));
++    }
+     return;
+   }
+-  if (c_cut!=1)return;
++
+   if (pc.a.z==1)coarse(lane);
+   else refine(lane,int(gl_WorkGroupID.x));
+ }
+ #endif
+
+ #if ARC_STAGE == 1
++shared uint mismatch[32];
++shared uint outside[32];
++shared uint observed[32];
++shared uint bins[512];
++uint colorBin(vec3 rgb) {
++  uvec3 c=uvec3(clamp(rgb,vec3(0),vec3(1))*(255.0/32.0));
++  return (c.x*8u+c.y)*8u+c.z;
++}
++shared uint blocked;
+ shared vec4 stats0[64];
+ shared vec4 stats1[64];
+ float difference(vec3 a, vec3 b) {
+@@ -166,8 +183,12 @@
+ #endif
+
+ void main() {
+-  if (c_cut!=1)return;
++
+   int lane=int(gl_LocalInvocationIndex);
++  if(lane<32){mismatch[lane]=0u;outside[lane]=0u;}
++  if(lane<32)observed[lane]=0u;
++  if(lane==0)blocked=0u;
++  barrier();
+   int best=0;
+   for (int i=1;i<proposals;++i)
+     if (c_words[state_base(i)+4]<c_words[state_base(best)+4]) best=i;
+@@ -180,6 +201,14 @@
+     for (int i=lane;i<512;i+=64) {
+       ivec2 xy=ivec2((vec2(i%32,i/32)+jitter(uint(i+937))) * vec2(pc.a.xy) / vec2(32,16));
+       vec3 a=texelFetch(realA,xy,0).rgb, b=texelFetch(realB,xy,0).rgb;
++      // A new pane can be wholly outside the old view. Test the same
++      // samples against the colors visible anywhere in the other view.
++      if(side==0) {
++        uint u=colorBin(a), v=colorBin(b);
++        atomicOr(observed[u>>5u],1u<<(u&31u));
++        atomicOr(observed[16u+(v>>5u)],1u<<(v&31u));
++        bins[i]=u|(v<<9u);
++      }
+       float orig=difference(a,b);
+ #ifdef ARC_PATCH
+       bool settled=orig<0.5 && pinned(xy);
+@@ -194,6 +223,7 @@
+       float offset=uv.x<0.5*float(pc.a.x)?7.0:-7.0;
+       float alt=difference(current,real_bil(1-side,uv.x+offset,uv.y));
+       e+=vec4(1.0,min(48.0,error),min(48.0,orig),min(48.0,alt));
++      if(error>=56.0)atomicOr(mismatch[side*16+i/32],1u<<uint(i%32));
+       if(error<=12.0)g.x++;
+       if(orig-error>8.0)g.y++;
+ #ifdef ARC_PATCH
+@@ -205,6 +235,30 @@
+   }
+   stats0[lane]=e;stats1[lane]=g;
+   barrier();
++  for(int i=lane;i<512;i+=64) {
++    uint u=bins[i]&511u,v=bins[i]>>9u;
++    if((observed[16u+(u>>5u)]&(1u<<(u&31u)))==0u)atomicOr(outside[i/32],1u<<uint(i%32));
++    if((observed[v>>5u]&(1u<<(v&31u)))==0u)atomicOr(outside[16+i/32],1u<<uint(i%32));
++  }
++  barrier();
++  // Five severe misses in one overlapping 4x4 block make a pane
++  // replacement plausible even if the global fit remains convincing.
++  for(int window=lane;window<210;window+=64) {
++    int base=16*(window/105)+2*((window%105)/15);
++    uint mask=15u<<uint(2*(window%15));
++    int hits=0;
++    for(int row=0;row<4;++row)hits+=bitCount(mask&mismatch[base+row]);
++    uint bits=0u;
++    for(int row=0;row<4;++row)
++      bits|=((outside[base+row]&mask)>>uint(2*(window%15)))<<uint(row*4);
++    // Four rare colors scattered over sixteen probes occur on a real
++    // turn too. Require half the samples in a two-row or two-column band.
++    int absent=bitCount(bits);
++    bool narrow=absent==4 && ((bits&0xffu)==bits || (bits&0xff0u)==bits || (bits&0xff00u)==bits ||
++                              (bits&0x3333u)==bits || (bits&0x6666u)==bits || (bits&0xccccu)==bits);
++    if(hits>=5)atomicOr(blocked,1u);
++    if(absent>=5 || narrow)atomicOr(blocked,2u);
++  }
+   for (int d=32;d>0;d>>=1) {
+     if(lane<d) { stats0[lane]+=stats0[lane+d];stats1[lane]+=stats1[lane+d]; }
+     barrier();
+@@ -217,7 +271,8 @@
+ #else
+   bool still=g.w<=5.0 || (g.w<=102.0 && e.y<=3.0*n && g.x>=.95*n && g.z<=.003*n);
+ #endif
+-  bool take=max(abs(p.x),abs(p.z))>=.035 && p.w>=.25 && p.w<=16.0 &&
++  bool supported=(blocked & (c_cut==1 ? 1u : 3u))==0u;
++  bool take=supported && max(abs(p.x),abs(p.z))>=.035 && p.w>=.25 && p.w<=16.0 &&
+             n>=.52*1024.0 && e.y<=10.0*n && e.z>=15.0*n && e.w>=e.y+4.0*n &&
+             g.x>=.75*n && g.y>=.50*n && g.z<=.005*n && still && 2.0*e.y<e.z;
+   if(take)for(int i=0;i<4;++i)c_corr[i]=floatBitsToUint(p[i]);
+@@ -235,7 +290,7 @@
+ }
+ void main() {
+   ivec2 xy=ivec2(gl_GlobalInvocationID.xy);
+-  if(any(greaterThanEqual(xy,pc.a.xy)) || c_cut!=1)return;
++  if(any(greaterThanEqual(xy,pc.a.xy)))return;
+   vec4 p=uintBitsToFloat(uvec4(c_corr[0],c_corr[1],c_corr[2],c_corr[3]));
+   float t=pc.p.x;
+   vec2 a,b;
+--- a/df_arc_gate.comp
++++ b/df_arc_gate.comp
+@@ -8,7 +8,7 @@
+ void main() {
+   uint key=0u;
+   for(int i=0;i<6;++i)key=max(key,c_words[pc.a.w+i]);
+-  bool valid=c_cut==1 && ((~key)>>11u)<=14u*8192u;
++  bool valid=((~key)>>11u)<=14u*8192u;
+   // Leave the saved correlation alone. The first command also becomes
+   // the store command if a successful refinement passes the RGB check.
+   int refine=2*pc.a.w+1;
+--- a/modules.json
++++ b/modules.json
+@@ -1,10 +1,10 @@
+ {
+   "candidate": {
+-    "df_arc_fit": "fc8b3db11cf8ae59080b690e4f7e10050bcf5276f348aad6a7fe9f56db182f22",
+-    "df_arc_check": "73f62384d44ade918696b90c3da4b8f419f24c6e5d8d7747841cfeed785a87b0",
+-    "df_arc_store": "8ffe454c38ca291d685ff62c426c5cceecd64f0088f065163b11f53bbcd3e950",
+-    "df_arc_rgba": "0157b277c482d08126adb03efbd003413e8f01d868d4a2957dc8d27b418451a9",
+-    "df_arc_gate": "c7b4c673f9764fa2676b86db17d0f6c239960d2886307fcd17ba91a8dc6e984d"
++    "df_arc_gate": "b1f00540928d5e13923044f258be27457b2644fcdf8f53b531cd2ab2817dee8e",
++    "df_arc_fit": "3faaac7e05425730798c68af317ba2a7fea9bddfbf230222791355f5defaf944",
++    "df_arc_check": "005fdbe90bd1f6055c18156eb8eaefdc76c91dfda6aa7be71b066da2cab91f72",
++    "df_arc_store": "7e4a3f0f87b588f6a4e1b1891f0d45c12ae3367f88e8ab410b633c9c148e9d68",
++    "df_arc_rgba": "aaaea6fb2871d393e6584a474610929dc1ffdf40b03e2e8286171104172f3406"
+   },
+   "reference": [
+     "998769b160350ae8c7b2ea705d70e59b3365e3dac0b0180a9b61fb7961dd5d70",
+--- a/probe.py
++++ b/probe.py
+@@ -56,9 +56,9 @@
+         nonlocal body
+         body = change(body, tag, tag + extra)
+
+-    after('struct BatchState {', '\n  bool arc_ready_ = false;')
++    after('struct BatchState {', '\n  bool arc_ready_ = false, arc_prior_ = false;')
+     after('  void RecordFrame(VkCommandBuffer cmd, const Image* output_or_null, bool write_direct, bool flow) {',
+-          '\n    if (flow) arc_ready_ = false;')
++          '\n    if (flow) { arc_prior_ = arc_ready_; arc_ready_ = false; }')
+     after('#include "df_cut.h"', '''
+ namespace {
+ #include "df_arc_gate.h"
+@@ -72,7 +72,7 @@
+     after('  void DestroyWorking() {', '\n    DestroyArc();')
+     tag = '  // The picture at the record'
+     body = change(body, tag, (HERE / 'arc_methods.inc').read_text() + '\n\n' + tag)
+-    tag = '    Push tiles;'
++    tag = '    if (write_direct) {\n      ImageBarrier(cmd, output.image, VK_IMAGE_LAYOUT_GENERAL, output.layout,'
+     body = change(body, tag, '    Arc(cmd, first, write_direct);\n' + tag)
+     context.write_text(body)
+     shutil.copyfile(HERE / 'df_arc_gate.comp', tree / 'shaders/df/df_arc_gate.comp')

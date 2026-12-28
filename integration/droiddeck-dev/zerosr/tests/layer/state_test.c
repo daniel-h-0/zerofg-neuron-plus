@@ -124,7 +124,7 @@ static void feature_test(void) {
     assert(f.bda_declared && f.bda_enabled && f.tessellation && f.protected_queue);
     struct dev d = {0};
     d.active_mode = MODE_VIEWPORT;
-    assert(!supports_mode(&d, MODE_SPIRV) && !supports_mode(&d, MODE_SAMPLELOC));
+    assert(!supports_mode(&d, MODE_SPIRV));
     assert(supports_mode(&d, MODE_VIEWPORT));
     int n = 0;
     assert(parse_int("-7", 2, &n) && n == -7);
@@ -399,7 +399,9 @@ static void submission_test(void) {
     d.queue_submit2 = d.queue_submit2_khr = mock_submit2;
     d.present = mock_present;
     d.draw = mock_draw;
-    strcpy(cfg.shm_path, "/dev/null");
+    strcpy(cfg.shm_path, "state-ledger.XXXXXX");
+    int ledger = mkstemp(cfg.shm_path);
+    assert(ledger >= 0 && !close(ledger));
     cfg.shm_fd = -1;
     cfg.last_reload = now_ms();
     at_set(&cfg.step_on, STEP_PRESENT);
@@ -418,7 +420,10 @@ static void submission_test(void) {
     assert(child->inherited_draws == 1 && !child->recorded.draws_jit);
 
     VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = cbs};
-    VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1};
+    VkSwapchainKHR test_sc = (VkSwapchainKHR)(uintptr_t)37;
+    uint32_t test_image = 0;
+    VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .swapchainCount = 1,
+        .pSwapchains = &test_sc, .pImageIndices = &test_image};
     record_primary(&d, cbs[0], &cbs[3], 1280, 720, 1);
     at_set(&d.inferred_flip_y, 2);
     driver_status = VK_SUCCESS;
@@ -471,6 +476,7 @@ static void submission_test(void) {
     at_set(&cfg.queue_us, 0);
     assert(cfg.shm_fd >= 0 && close(cfg.shm_fd) == 0);
     cfg.shm_fd = -1;
+    assert(!unlink(cfg.shm_path));
     cfg.shm_path[0] = 0;
     jt_DestroyCommandPool(DEVICE, alloc.commandPool, NULL);
     map_free_ptrs(&d.cbs);
@@ -894,6 +900,19 @@ static void alpha_test_skip_test(void) {
     assert(d.unpatched_libs.live == 1 && pipeline(&d, lib_pre).patched);
     uint64_t ulib = 0;
     assert(map_get(&d.unpatched_libs, H(lib_pre), &ulib) && ulib != H(lib_pre));
+#ifdef VK_KHR_maintenance5
+    /* The library bit may also come in the flags2 structure, which replaces the plain flags. */
+    VkPipelineCreateFlags2CreateInfoKHR flags2 = {
+        VK_STRUCTURE_TYPE_PIPELINE_CREATE_FLAGS_2_CREATE_INFO_KHR, &pre_part, VK_PIPELINE_CREATE_LIBRARY_BIT_KHR };
+    VkGraphicsPipelineCreateInfo gp_pre2 = gp_pre;
+    VkPipeline lib_pre2 = 0;
+    gp_pre2.pNext = &flags2; gp_pre2.flags = 0;
+    assert(jt_CreateGraphicsPipelines(DEVICE, VK_NULL_HANDLE, 1, &gp_pre2, NULL, &lib_pre2) == VK_SUCCESS);
+    assert(d.unpatched_libs.live == 2 && pipeline(&d, lib_pre2).patched);
+    jt_DestroyPipeline(DEVICE, lib_pre2, NULL);
+    assert(d.unpatched_libs.live == 1);
+    at_gp_destroys = 0;
+#endif
 
     VkGraphicsPipelineLibraryCreateInfoEXT frag_part = {
         VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_LIBRARY_CREATE_INFO_EXT, NULL,

@@ -1,0 +1,23 @@
+{
+  "train": 486185,
+  "validation": 74920,
+  "samples": "eaed392f59ceee58a7b99fa614f38cf7b1cf1396cd9d261beed79ea10dad787a",
+  "captures": "6f957d2eb624cbdf5de431f69c1c00352024fac0c1d561084ce79ebc0f3d8dd1",
+  "programs": {
+    "chain": "1e6c97b11fc528e2197e86163d0c3ae823ff6014557387b426e3e57bc0521ac9",
+    "grid": "ffc2b19675634dd925813dfda13b8e4115d07d001906e5734a41abe99df08988",
+    "render": "54d248cf5b6dad0b564f87399018b9de7c3bb4fc8b7a85dfa07244823f5a45c3",
+    "sampling": "6f6244857f37dee32573413ab56d69ce9c93a9506846e4a0ff394a8ab7a8b837"
+  },
+  "plan": "f107a6781f0ac82fb610b8f690d6fd26e44186aaf50acbf43fd9fd1bb2f803bc",
+  "fit": "b3409bd2d28992dbc980ef47381e211fe428431d0abba8a269508c7acf0a0f60",
+  "params": "942c6b4c13453bfddbf6c54910e44afa72829b31fdfd9a1df2b07dc679aa6a9c",
+  "glsl": "21ceb06f190c244565285bf422d3e8eb25d0646845812e6de6a2b06ee7cdde60",
+  "mean_capped_input_error": [
+    0.5385261178016663,
+    0.5202301740646362,
+    0.5156388282775879
+  ],
+  "torch": "2.16.0+cpu",
+  "numpy": "2.5.5"
+}

@@ -147,8 +147,10 @@ static void *jsr_source_observer(void *unused) {
 
         pthread_mutex_lock(&g_npu_mu);
         g_async.open = 0;
-        if (!(g_npu_req_pending && g_npu_req_source == job.source))
+        if (!(g_npu_req_pending && g_npu_req_source == job.source)) {
+            jsr_priority_return_locked(job.source);
             jsr_npu_release_slot_locked(job.source, job.input);
+        }
         /* A mapped CPU unpack may already have begun. This wait covers
          * only that copy. RPC and VTCM ownership were returned before it. */
         while (g_async.writing) pthread_cond_wait(&g_async_done, &g_npu_mu);

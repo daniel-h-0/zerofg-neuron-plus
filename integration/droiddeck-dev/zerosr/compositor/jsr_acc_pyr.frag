@@ -8,8 +8,8 @@ layout(push_constant) uniform PC {
     vec4 ndc;   // full-screen quad for upscale.vert
     vec4 size;  // source w h, output w h
     vec4 jit;   // this frame's jitter in source pixels: content sits at +jit
-    vec4 st;    // x: the history is usable, y: grid side, z: grid strength, w: per pass
-    vec4 cfg;   // x: mode (2 split, 3 state map), y: sharpness
+    vec4 st;    // x: the history is usable, w: the level, 0 for the picture itself
+    vec4 cfg;   // x: mode (2 split, 3 state map)
 } pc;
 layout(set = 0, binding = 0) uniform sampler2D u_a;
 layout(set = 0, binding = 1) uniform sampler2D u_b;

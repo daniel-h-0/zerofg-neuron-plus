@@ -1,0 +1,142 @@
+{
+  "720": {
+    "pre": {
+      "rows": 45,
+      "control": "2a4c890e588412bf7a88deee1b6e8a45eea6733204f29e41bca4be074fd83f5f",
+      "clips": {
+        "town_slats_0_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "b9d8f1f0409f5a990ba3f20bc48fe30e85281bfd29a1cabef021cc0ce7aaeab9",
+          "retained": "dd5372342d42f2f538d5128e4b92e7bcc718b5b799af2709c53cca0992755891",
+          "source": "b3487096c3906f9b472cf5eaae1b62e636580816db8f066a56d321001212dd2a"
+        },
+        "forest_slats_1_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "2add5df7085908cefcd2e20c70771edaad5389d093134162007b27d26357abf1",
+          "retained": "9b4e27c57d5a63f954b2215e5c6377f26d083dfcbb89f2afdbf41956ec8a23ee",
+          "source": "561bb0e44fe906def7f3d651e396208b7f441d9a20bef32e8e2de4cf20f86753"
+        },
+        "town_blind_1_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "5a2b005e4937e19cc19c33a545db9a7f85ca3ca19c7df7d97d46fcc7f6c461e3",
+          "retained": "c2c428818d3680442f74da5bc13cdc2171374b8f3dca95d27db8347da5d10f87",
+          "source": "b3487096c3906f9b472cf5eaae1b62e636580816db8f066a56d321001212dd2a"
+        },
+        "town_clean_0_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "b4495402476aaa9fcda4fe4d34dc3421676998a70843e324894b1d14fb0710f6",
+          "retained": "518d579ff0f426f4ae18dec4a37f03e9e83e04791b9e6e3daf415e51321e8ad6",
+          "source": "b3487096c3906f9b472cf5eaae1b62e636580816db8f066a56d321001212dd2a"
+        },
+        "forest_clean_0_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "24e2478632a180ab16135e57873bab511a47735200c64e5033c2ab36d78e96b2",
+          "retained": "3be4dc038983365ae75c2608b232a5ae0dc1c9aacbfc87b9fa079d8397835cd2",
+          "source": "561bb0e44fe906def7f3d651e396208b7f441d9a20bef32e8e2de4cf20f86753"
+        }
+      },
+      "replay": "ad4618615ff6a8b24d77ed60d2f30a648d32af06f67bc0fa06d473d6076204ca"
+    },
+    "post": {
+      "rows": 41,
+      "control": "da1dc25093620fa8c26d235c1fb8115b1688f776420ea16a99510dee125c711d",
+      "source": "c4f61c3199b76bc6041a65389d0f2208cf86dbd4fc7b837569eeec08fc666127",
+      "replay": "75277f926681054c2fde632f2d5862f45a8f0f972eb18e68784ef745fd635815"
+    }
+  },
+  "1080": {
+    "pre": {
+      "rows": 45,
+      "control": "7232d3732d025b5f97ef99d719f8abc80f4bc6b6d426c5504a75d0d7fc9b03c0",
+      "clips": {
+        "town_slats_0_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "f789f0b12b0daa4be4dcb2d1fde4164b8abafe7a8903a3323dc3dc9690ed67b4",
+          "retained": "74379b6019095a2d4bd58183b00db607195acbc646b522f14886e3ab34080080",
+          "source": "850f61e0cf06bbc60fa299541a725a6796d2dd3375f97a780c79012195c89bd5"
+        },
+        "forest_slats_1_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "fb079554d7b9b18e30e32d57ff0f1136f7bfcd945ec71de59dbf2f613e7b085e",
+          "retained": "0ae6533df0e46c58d87d6203d18c3522eeb6fe4a4d0d5e4d04c5a6cdaf77394b",
+          "source": "8d6d53e2755610b2b9ae94abc5721cae157608425d06b7fcd2197c65ea4ce0a6"
+        },
+        "town_blind_1_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "4983569ab2229ebeeb17343246c6bdaf4253e74f820857e2217151d087bbd60e",
+          "retained": "08e38a89d68ce2337fc0e2f8e0cf699cad49895f90123ebbfe4dce132ef8d8dd",
+          "source": "850f61e0cf06bbc60fa299541a725a6796d2dd3375f97a780c79012195c89bd5"
+        },
+        "town_clean_0_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "2507c170abea28baa708a13f32f06d9cd5f3bea02b9a90a489b6f8058ee51882",
+          "retained": "d9d9240fd9d9f75b60c1847cb4b8c3b8dff315e652cd3e174353a43ad3f1a5e7",
+          "source": "850f61e0cf06bbc60fa299541a725a6796d2dd3375f97a780c79012195c89bd5"
+        },
+        "forest_clean_0_rw1": {
+          "chain": "b4e55be013dd308f3f7660fc39f1bebfb18d91857b20b5a8399a08e5bfe54351",
+          "coverage": {
+            "locks": 17,
+            "corrections": 24,
+            "frames": 24
+          },
+          "input": "d8703d9eb798c3e25d49dd06fcfcd71a9a2a2ddc6446662e7113b5b2f0e474cc",
+          "retained": "00f0b4a92396d27c66b5338f25d3189c5bc8e019e027e6e52b683fdaa535bb96",
+          "source": "8d6d53e2755610b2b9ae94abc5721cae157608425d06b7fcd2197c65ea4ce0a6"
+        }
+      },
+      "replay": "3f9ed179c7cb08df01d9875f99edb9d3b8ea9ed5cad1c18acd1763ac6c595750"
+    },
+    "post": {
+      "rows": 41,
+      "control": "9580ac6d16860acdd4d23cae3cdb958b7959186037ee68d9366b49fb86675550",
+      "source": "a766ebc7fad46a6fe69a905a470dd7386bb00c4d808835be0c61dc92c7278e52",
+      "replay": "b1c9168315f0c0347a832881b8a17b6befb0c138ea284467f155f9a3deeecee8"
+    }
+  }
+}

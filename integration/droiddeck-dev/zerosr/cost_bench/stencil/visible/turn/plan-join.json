@@ -1,0 +1,1938 @@
+{
+  "manifest": "ea403d78b9adc1271f85b29f061d7c2ca5c7b8dd3f4e5edebd3763ba665cabcd",
+  "data": {
+    "system": {
+      "implicit": {
+        "transition": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333311111113333333",
+              "333333333311111113333333"
+            ],
+            "submitted": [
+              "333333333311111113333333",
+              "333333333311111113333333"
+            ],
+            "inserts": 116,
+            "held": 0,
+            "over": 8,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 13.9698,
+            "gpu_ms": 12.9096,
+            "worst_ready_ms": 21.8792,
+            "over_period": 8,
+            "next_available": 46,
+            "past_next": 8
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 11.0755,
+            "gpu_ms": 10.1202,
+            "worst_ready_ms": 21.7219,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 2
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 11.0814,
+            "gpu_ms": 10.1087,
+            "worst_ready_ms": 21.2835,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter30x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 15.1685,
+            "gpu_ms": 14.035,
+            "worst_ready_ms": 21.5895,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 15.8852,
+            "gpu_ms": 14.5518,
+            "worst_ready_ms": 21.5674,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 15.7967,
+            "gpu_ms": 14.5478,
+            "worst_ready_ms": 22.2541,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter40x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333222222222222222222222",
+              "333222222222222222222222"
+            ],
+            "submitted": [
+              "333222222222222222222222",
+              "333222222222222222222222"
+            ],
+            "inserts": 102,
+            "held": 0,
+            "over": 6,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 11.5024,
+            "gpu_ms": 10.3958,
+            "worst_ready_ms": 15.7301,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.3731,
+            "gpu_ms": 10.2243,
+            "worst_ready_ms": 15.1424,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.2966,
+            "gpu_ms": 10.2244,
+            "worst_ready_ms": 15.3121,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter40x3": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.371,
+            "gpu_ms": 10.2339,
+            "worst_ready_ms": 15.8702,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.2916,
+            "gpu_ms": 10.229,
+            "worst_ready_ms": 15.0882,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.2768,
+            "gpu_ms": 10.2292,
+            "worst_ready_ms": 15.5107,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "fast": {
+          "current": {
+            "groups": 16,
+            "capacity": [
+              "33331111",
+              "33331111"
+            ],
+            "submitted": [
+              "33331111",
+              "33331111"
+            ],
+            "inserts": 32,
+            "held": 0,
+            "over": 8,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 12.7461,
+            "gpu_ms": 9.2528,
+            "worst_ready_ms": 21.8792,
+            "over_period": 8,
+            "next_available": 16,
+            "past_next": 8
+          },
+          "drop": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.7433,
+            "gpu_ms": 5.7764,
+            "worst_ready_ms": 8.7344,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.6804,
+            "gpu_ms": 5.7734,
+            "worst_ready_ms": 8.4928,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          }
+        },
+        "recovery": {
+          "current": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 13.5677,
+            "gpu_ms": 12.6047,
+            "worst_ready_ms": 19.0258,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 15.2572,
+            "gpu_ms": 14.1586,
+            "worst_ready_ms": 21.7219,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 15.323,
+            "gpu_ms": 14.1608,
+            "worst_ready_ms": 21.2835,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          }
+        }
+      },
+      "paced": {
+        "transition": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333311111113333333",
+              "333333333311111113333333"
+            ],
+            "submitted": [
+              "333333211111111113333333",
+              "333333211111111113333333"
+            ],
+            "inserts": 102,
+            "held": 16,
+            "over": 8,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 6,
+            "ready_ms": 13.9785,
+            "gpu_ms": 12.7446,
+            "worst_ready_ms": 21.3958,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 1,
+            "past_first": 0,
+            "first_ms": 32.7176,
+            "target_ms": 56.4148,
+            "worst_target_ms": 57.7272
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 16,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 11.2127,
+            "gpu_ms": 10.0877,
+            "worst_ready_ms": 22.3128,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 2,
+            "past_first": 0,
+            "first_ms": 31.7088,
+            "target_ms": 55.1098,
+            "worst_target_ms": 56.7323
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 16,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 11.1408,
+            "gpu_ms": 10.0944,
+            "worst_ready_ms": 22.0676,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 1,
+            "past_first": 0,
+            "first_ms": 32.5809,
+            "target_ms": 55.5458,
+            "worst_target_ms": 57.6052
+          }
+        },
+        "jitter30x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333332133232333333333",
+              "333333332233333333333333"
+            ],
+            "inserts": 137,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 6,
+            "capacity_changes": 0,
+            "group_changes": 9,
+            "ready_ms": 15.7471,
+            "gpu_ms": 14.3898,
+            "worst_ready_ms": 21.706,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 1,
+            "first_ms": 33.3288,
+            "target_ms": 58.3055,
+            "worst_target_ms": 61.3956
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "332323231233333333333333",
+              "333333332233333333333333"
+            ],
+            "inserts": 136,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 7,
+            "capacity_changes": 0,
+            "group_changes": 11,
+            "ready_ms": 15.436,
+            "gpu_ms": 14.3074,
+            "worst_ready_ms": 21.5711,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 32.8959,
+            "target_ms": 57.4025,
+            "worst_target_ms": 59.94
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 7,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 15.7079,
+            "gpu_ms": 14.5236,
+            "worst_ready_ms": 21.3854,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 32.1221,
+            "target_ms": 57.1221,
+            "worst_target_ms": 60.7317
+          }
+        },
+        "jitter40x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333222222222222222222222",
+              "333222222222222222222222"
+            ],
+            "submitted": [
+              "222222221122222222222222",
+              "232222222222221212121212"
+            ],
+            "inserts": 90,
+            "held": 0,
+            "over": 6,
+            "under": 0,
+            "missing": 7,
+            "capacity_changes": 2,
+            "group_changes": 14,
+            "ready_ms": 11.2137,
+            "gpu_ms": 10.1882,
+            "worst_ready_ms": 14.9994,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 27.4412,
+            "target_ms": 44.1195,
+            "worst_target_ms": 51.3675
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222221212121212"
+            ],
+            "inserts": 91,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 5,
+            "capacity_changes": 0,
+            "group_changes": 10,
+            "ready_ms": 11.2271,
+            "gpu_ms": 10.1914,
+            "worst_ready_ms": 15.0605,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 26.9485,
+            "target_ms": 43.6287,
+            "worst_target_ms": 50.6433
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 6,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.3816,
+            "gpu_ms": 10.2464,
+            "worst_ready_ms": 15.2126,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 29.4266,
+            "target_ms": 46.0966,
+            "worst_target_ms": 51.2734
+          }
+        },
+        "jitter40x3": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222221212121212"
+            ],
+            "inserts": 91,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 5,
+            "capacity_changes": 0,
+            "group_changes": 10,
+            "ready_ms": 11.1954,
+            "gpu_ms": 10.1883,
+            "worst_ready_ms": 15.2458,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 25.1167,
+            "target_ms": 41.8588,
+            "worst_target_ms": 49.111
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222221212121212",
+              "222222222122121222222222"
+            ],
+            "inserts": 88,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 8,
+            "capacity_changes": 0,
+            "group_changes": 16,
+            "ready_ms": 10.9941,
+            "gpu_ms": 9.9353,
+            "worst_ready_ms": 15.0538,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 24.5826,
+            "target_ms": 41.2499,
+            "worst_target_ms": 48.4988
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 7,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.4507,
+            "gpu_ms": 10.2568,
+            "worst_ready_ms": 15.0304,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 28.4786,
+            "target_ms": 45.1545,
+            "worst_target_ms": 49.7631
+          }
+        },
+        "fast": {
+          "current": {
+            "groups": 16,
+            "capacity": [
+              "33331111",
+              "33331111"
+            ],
+            "submitted": [
+              "21111111",
+              "21111111"
+            ],
+            "inserts": 18,
+            "held": 16,
+            "over": 8,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 6.8986,
+            "gpu_ms": 5.7591,
+            "worst_ready_ms": 15.7611,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 48.1178,
+            "target_ms": 57.0565,
+            "worst_target_ms": 57.726
+          },
+          "drop": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 16,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.7655,
+            "gpu_ms": 5.7686,
+            "worst_ready_ms": 8.7751,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 47.5763,
+            "target_ms": 55.9096,
+            "worst_target_ms": 56.729
+          },
+          "join": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 16,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.6188,
+            "gpu_ms": 5.7591,
+            "worst_ready_ms": 8.7074,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 48.2353,
+            "target_ms": 56.5686,
+            "worst_target_ms": 57.6052
+          }
+        },
+        "recovery": {
+          "current": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 15.3089,
+            "gpu_ms": 14.1366,
+            "worst_ready_ms": 21.3958,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 32.7083,
+            "target_ms": 56.4071,
+            "worst_target_ms": 57.7272
+          },
+          "drop": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 15.3952,
+            "gpu_ms": 14.1671,
+            "worst_ready_ms": 22.3128,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 31.7012,
+            "target_ms": 55.1177,
+            "worst_target_ms": 56.7323
+          },
+          "join": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 15.3221,
+            "gpu_ms": 14.1349,
+            "worst_ready_ms": 22.0676,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 32.5648,
+            "target_ms": 55.5506,
+            "worst_target_ms": 57.5958
+          }
+        }
+      }
+    },
+    "turnip": {
+      "implicit": {
+        "transition": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333311111113333333",
+              "333333333311111113333333"
+            ],
+            "submitted": [
+              "333333333311111113333333",
+              "333333333311111113333333"
+            ],
+            "inserts": 116,
+            "held": 0,
+            "over": 8,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 11.9828,
+            "gpu_ms": 10.9669,
+            "worst_ready_ms": 16.2362,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 8.7258,
+            "gpu_ms": 7.8878,
+            "worst_ready_ms": 15.9753,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 8.5858,
+            "gpu_ms": 7.8891,
+            "worst_ready_ms": 15.9561,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter30x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.0667,
+            "gpu_ms": 11.2357,
+            "worst_ready_ms": 16.1125,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.1102,
+            "gpu_ms": 11.2571,
+            "worst_ready_ms": 15.9766,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.2707,
+            "gpu_ms": 11.2477,
+            "worst_ready_ms": 16.1707,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter40x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333222222222222222222222",
+              "333222222222222222222222"
+            ],
+            "submitted": [
+              "333222222222222222222222",
+              "333222222222222222222222"
+            ],
+            "inserts": 102,
+            "held": 0,
+            "over": 6,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 8.9124,
+            "gpu_ms": 8.0342,
+            "worst_ready_ms": 12.2533,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.8351,
+            "gpu_ms": 7.9081,
+            "worst_ready_ms": 11.403,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.7136,
+            "gpu_ms": 7.9081,
+            "worst_ready_ms": 11.2247,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter40x3": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.7126,
+            "gpu_ms": 7.8966,
+            "worst_ready_ms": 11.3642,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.7243,
+            "gpu_ms": 7.916,
+            "worst_ready_ms": 11.2952,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.7451,
+            "gpu_ms": 7.9103,
+            "worst_ready_ms": 11.3235,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "fast": {
+          "current": {
+            "groups": 16,
+            "capacity": [
+              "33331111",
+              "33331111"
+            ],
+            "submitted": [
+              "33331111",
+              "33331111"
+            ],
+            "inserts": 32,
+            "held": 0,
+            "over": 8,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 8.831,
+            "gpu_ms": 7.887,
+            "worst_ready_ms": 15.9316,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.224,
+            "gpu_ms": 4.5268,
+            "worst_ready_ms": 6.7658,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.229,
+            "gpu_ms": 4.5164,
+            "worst_ready_ms": 6.5098,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          }
+        },
+        "recovery": {
+          "current": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 12.0469,
+            "gpu_ms": 11.0129,
+            "worst_ready_ms": 16.2362,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          },
+          "drop": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 11.8959,
+            "gpu_ms": 11.0229,
+            "worst_ready_ms": 15.9753,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          },
+          "join": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 11.8602,
+            "gpu_ms": 11.0147,
+            "worst_ready_ms": 15.9561,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          }
+        }
+      },
+      "paced": {
+        "transition": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333311111113333333",
+              "333333333311111113333333"
+            ],
+            "submitted": [
+              "333333211111111113333333",
+              "333333211111111113333333"
+            ],
+            "inserts": 102,
+            "held": 16,
+            "over": 8,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 6,
+            "ready_ms": 10.9323,
+            "gpu_ms": 10.1099,
+            "worst_ready_ms": 15.9657,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 28.3068,
+            "target_ms": 49.8029,
+            "worst_target_ms": 58.1388
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 16,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 8.5574,
+            "gpu_ms": 7.8557,
+            "worst_ready_ms": 15.9627,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 30.129,
+            "target_ms": 54.2582,
+            "worst_target_ms": 55.1609
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 16,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 8.5501,
+            "gpu_ms": 7.8592,
+            "worst_ready_ms": 15.905,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 30.7382,
+            "target_ms": 49.068,
+            "worst_target_ms": 57.4072
+          }
+        },
+        "jitter30x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "332323232333333333333333",
+              "333333332233333333333333"
+            ],
+            "inserts": 138,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 6,
+            "capacity_changes": 0,
+            "group_changes": 10,
+            "ready_ms": 12.079,
+            "gpu_ms": 11.1389,
+            "worst_ready_ms": 16.0274,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 26.6488,
+            "target_ms": 50.5613,
+            "worst_target_ms": 53.8079
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "332323232333333333333333",
+              "333333333333332333333333"
+            ],
+            "inserts": 139,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 5,
+            "capacity_changes": 0,
+            "group_changes": 10,
+            "ready_ms": 12.0605,
+            "gpu_ms": 11.1335,
+            "worst_ready_ms": 16.1324,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 25.4942,
+            "target_ms": 50.4853,
+            "worst_target_ms": 58.005
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 8,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.1484,
+            "gpu_ms": 11.2312,
+            "worst_ready_ms": 16.669,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 26.0566,
+            "target_ms": 54.0098,
+            "worst_target_ms": 59.3877
+          }
+        },
+        "jitter40x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333222222222222222222222",
+              "333222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222221212121212",
+              "222222222222121222222222"
+            ],
+            "inserts": 89,
+            "held": 0,
+            "over": 6,
+            "under": 0,
+            "missing": 7,
+            "capacity_changes": 2,
+            "group_changes": 14,
+            "ready_ms": 8.5493,
+            "gpu_ms": 7.807,
+            "worst_ready_ms": 11.8664,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 23.0582,
+            "target_ms": 40.8101,
+            "worst_target_ms": 48.0562
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "221212121222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 92,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 4,
+            "capacity_changes": 0,
+            "group_changes": 8,
+            "ready_ms": 8.7029,
+            "gpu_ms": 7.8593,
+            "worst_ready_ms": 12.1885,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 25.9498,
+            "target_ms": 42.6245,
+            "worst_target_ms": 45.5797
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 5,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.7215,
+            "gpu_ms": 7.9212,
+            "worst_ready_ms": 11.8105,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 23.7985,
+            "target_ms": 40.4839,
+            "worst_target_ms": 48.8098
+          }
+        },
+        "jitter40x3": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222221212121212",
+              "222222222122221222222222"
+            ],
+            "inserts": 89,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 7,
+            "capacity_changes": 0,
+            "group_changes": 14,
+            "ready_ms": 8.5908,
+            "gpu_ms": 7.8014,
+            "worst_ready_ms": 11.6739,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 21.6858,
+            "target_ms": 38.364,
+            "worst_target_ms": 45.6062
+          },
+          "drop": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.8074,
+            "gpu_ms": 7.9274,
+            "worst_ready_ms": 12.1371,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 23.2734,
+            "target_ms": 39.9401,
+            "worst_target_ms": 40.9156
+          },
+          "join": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.813,
+            "gpu_ms": 7.9246,
+            "worst_ready_ms": 11.3356,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 24.5589,
+            "target_ms": 41.2255,
+            "worst_target_ms": 42.3289
+          }
+        },
+        "fast": {
+          "current": {
+            "groups": 16,
+            "capacity": [
+              "33331111",
+              "33331111"
+            ],
+            "submitted": [
+              "21111111",
+              "21111111"
+            ],
+            "inserts": 18,
+            "held": 16,
+            "over": 8,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 5.2865,
+            "gpu_ms": 4.5234,
+            "worst_ready_ms": 11.2521,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 44.9928,
+            "target_ms": 55.699,
+            "worst_target_ms": 58.1388
+          },
+          "drop": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 16,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.3148,
+            "gpu_ms": 4.5187,
+            "worst_ready_ms": 6.443,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 46.2963,
+            "target_ms": 54.6296,
+            "worst_target_ms": 55.1609
+          },
+          "join": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 16,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.3155,
+            "gpu_ms": 4.5202,
+            "worst_ready_ms": 6.4826,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 48.2269,
+            "target_ms": 56.5603,
+            "worst_target_ms": 57.4072
+          }
+        },
+        "recovery": {
+          "current": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 11.8738,
+            "gpu_ms": 11.0157,
+            "worst_ready_ms": 15.9657,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 28.3011,
+            "target_ms": 49.7992,
+            "worst_target_ms": 53.3219
+          },
+          "drop": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 11.9057,
+            "gpu_ms": 11.0348,
+            "worst_ready_ms": 15.9627,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 30.0982,
+            "target_ms": 54.2609,
+            "worst_target_ms": 55.1516
+          },
+          "join": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 11.8858,
+            "gpu_ms": 11.013,
+            "worst_ready_ms": 15.905,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 30.7279,
+            "target_ms": 49.0633,
+            "worst_target_ms": 55.7443
+          }
+        }
+      }
+    }
+  },
+  "sha256": "b0c07859341a57f8adfcbc17e519dcb78b8b16479a35b1300edf42413695e6be"
+}

@@ -13,16 +13,20 @@ struct Child {
         return fd;
     }
 #endif
-    int start(const std::string& dir,const std::string& bin,bool sr) {
+    int start(const std::string& dir,const std::string& bin,bool sr,int height=1080,
+              unsigned paced_slots=0) {
         check(pid<=0,"worker already running");
+        check(height==720 || height==1080,"worker height");
+        check(paced_slots<=18000,"worker duration");
 #ifdef ZERO_CHECK
         (void)dir; (void)bin;
-        return start_private(sr ? 0 : 1080);
+        return start_private(sr ? 0 : height);
 #else
         int fds[2];
         const std::string path=dir+"/"+bin;
-        const std::string ld="LD_LIBRARY_PATH="+dir+":/vendor/lib64:/system/lib64";
-        const std::string dsp="ADSP_LIBRARY_PATH="+dir+(sr?"":"/1080")+
+        // Match zero_spawn's process-local framework and FastRPC order.
+        const std::string ld="LD_LIBRARY_PATH="+dir+":/system/lib64:/vendor/lib64";
+        const std::string dsp="ADSP_LIBRARY_PATH="+dir+(sr?"":"/"+std::to_string(height))+
             ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp";
         // Do all allocation and environment work before fork. setenv in a
         // child of a threaded process can deadlock on an inherited lock.
@@ -47,7 +51,9 @@ struct Child {
         if(!pid) {
             close(fds[0]);
             if(fcntl(fds[1],F_SETFD,0)<0) _exit(125);
-            alarm(50);
+            // The timer survives exec. Leave room for the measured
+            // 120 Hz run as well as loading, warmup and shutdown.
+            alarm(50+(paced_slots+119)/120);
             execve(program,argv,envp);
             _exit(127);
         }

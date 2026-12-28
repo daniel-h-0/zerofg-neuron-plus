@@ -2,8 +2,13 @@
 # Rebuild the side-by-side Android app. No device, network fetch, install or publication.
 set -euo pipefail
 umask 077
+engine_args=()
+if [[ ${1:-} == --foreground-trial ]]; then
+    engine_args+=(--foreground-trial)
+    shift
+fi
 if [[ $# != 2 || ($1 != --native && $1 != --signed) ]];then
-    echo "usage: bash build_candidate.sh --native|--signed NEW_OUTPUT_DIRECTORY" >&2
+    echo "usage: bash build_candidate.sh [--foreground-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 : "${DROIDDECK:?local DroidDeck checkout}" "${ZEROFG:?local ZeroFG checkout}" "${STOCK_APK:?publisher APK}"
@@ -29,10 +34,8 @@ done
 pin=$(cd "$app" && python3 - "$STOCK_APK" <<'PY'
 import sys
 from pathlib import Path
-from prepare import BASES, CURRENT, digest
-if BASES.get(digest(Path(sys.argv[1]))) != CURRENT:
-    raise SystemExit("Expected the publisher APK of the current DroidDeck base")
-print(CURRENT)
+from prepare import build_revision
+print(build_revision(Path(sys.argv[1])))
 PY
 )
 mkdir -- "$2"
@@ -46,7 +49,7 @@ cp "$STOCK_APK" "$OLD/official.apk"
 git --no-lazy-fetch --no-replace-objects -c core.autocrlf=false -C "$DROIDDECK" archive -o "$OLD/pinned.tar" "$pin"
 tar xf "$OLD/pinned.tar" -C "$V/dd"
 python3 "$abi" --from-apk "$OLD/official.apk" --out "$B/stock"
-python3 "$here/prepare_engine.py" "$out/engine"
+python3 "$here/prepare_engine.py" "${engine_args[@]}" "$out/engine"
 bash "$out/engine/bench/resident/present/link/build_inline_checks.sh" "$B/neuron_fg"
 # The Android owners retain the NDK used by the existing worker package.
 # Use the same generated interface for v73 and v81.
@@ -95,7 +98,7 @@ PY
 if [[ $1 == --signed ]];then
     python3 "$app/phone/build.py"
     name=$(cd "$app" && python3 -c 'from prepare import PHONE_APK; print(PHONE_APK)')
-    python3 "$app/export_frontend.py" --output "$out/frontend" --apk "$B/$name" --dd-source "$DROIDDECK"
+    python3 "$app/export_frontend.py" --output "$out/frontend" --apk "$B/$name" --base-apk "$OLD/official.apk" --dd-source "$DROIDDECK"
     (cd "$B" && sha256sum "$name" > "$name.sha256")
 fi
 echo "Candidate output in $out"

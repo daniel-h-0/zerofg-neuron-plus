@@ -6,7 +6,7 @@ internal enum class ZeroKey(
     val initial: String,
     vararg choices: String,
 ) {
-    SR("sr", "off", "off", "hybrid", "lite", "full", "npu"),
+    SR("sr", "off", "off", "hybrid", "any", "lite", "full", "npu"),
     FG("fg", "ui", "ui", "off", "gpu", "neuron"),
     MULTIPLIER("mult", "2", "2", "3", "4"),
     PATTERN("pattern", "off", "off", "rgss4", "grid2x2"),
@@ -14,7 +14,7 @@ internal enum class ZeroKey(
     CAP("pace_fps", "0", "0", "30", "40", "45", "48", "50", "55", "60", "72", "90", "120"),
     WAIT("queue_us", "0", "0", "2000", "4000", "8000", "12000", "16000", "25000"),
     VIEW("mode", "1", "1", "2", "3"),
-    SHARP("sharp", "0.20", "0", "0.20", "0.30", "0.40", "0.50", "0.60", "0.80", "1.0"),
+    SHARP("sharp", "0.20", "0", "0.10", "0.20", "0.30", "0.40", "0.50", "0.60", "0.80", "1.0"),
     STRENGTH("grid_strength", "1.0", "0", "0.25", "0.5", "0.75", "1.0", "1.25"),
     RANGE("sigma_inv", "7.0", "4.0", "5.5", "7.0", "8.5", "10.0"),
     STATIC("static_thresh", "0.008", "0.004", "0.008", "0.012"),
@@ -41,6 +41,11 @@ internal enum class ZeroKey(
     NEURON_FIT("neuron_fit", "off", "off", "auto"),
     // Opt in separately. WAIT may contain an old paired-path value.
     LITE_PACING("lite_pacing", "0", "0", "1", "adaptive"),
+    // A saved SR-only choice must not change what an existing Neuron+ preset runs.
+    NPU_KNOTS("npu_knots", "0"),
+    PAIRED_KNOTS("paired_knots", "0"),
+    POST_MOTION("post_motion", "0"),
+    PIPELINE_CACHE("pipeline_cache", "0", "0", "1", "fg"),
     // Diagnostic. Neither native reader knows this name. See ZeroSettings.layerLog.
     LAYER_LOG("layer_log", "0");
 
@@ -82,12 +87,21 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
      */
     fun same(other: ZeroSettings): Boolean = chosen() == other.chosen()
 
-    private fun chosen(): ZeroSettings = with(ZeroKey.LAYER_LOG, "0").let {
-        if (sr == "off") it.with(ZeroKey.SHARP, ZeroKey.SHARP.initial).with(ZeroKey.DETAIL, ZeroKey.DETAIL.initial) else it
-    }
+    private fun chosen(): ZeroSettings = with(ZeroKey.LAYER_LOG, "0")
+        .with(ZeroKey.POST_MOTION, if (usePostMotion) "1" else "0")
+        .with(ZeroKey.PIPELINE_CACHE, pipelinePolicy)
+        .with(ZeroKey.NPU_KNOTS, if (useNpuKnots && !paired) "1" else "0")
+        .with(ZeroKey.PAIRED_KNOTS, if (useNpuKnots && paired) "1" else "0").let {
+            if (sr == "off") it.with(ZeroKey.SHARP, ZeroKey.SHARP.initial).with(ZeroKey.DETAIL, ZeroKey.DETAIL.initial) else it
+        }
 
     val sr get() = get(ZeroKey.SR)
     val fg get() = get(ZeroKey.FG)
+    // The continuous worker has no current-source path. Keep this in sync
+    // with jsr_source_mode so a Current or Parallel selection is honored.
+    val canPairKnots get() = paired && get(ZeroKey.SCHEDULE) in setOf("normal", "early")
+    val useNpuKnots get() = (sr == "npu" && fg == "off" && get(ZeroKey.NPU_KNOTS) == "1") ||
+        (canPairKnots && get(ZeroKey.PAIRED_KNOTS) == "1")
     val usesNpu get() = sr == "npu" || fg == "neuron"
     val requestsJitter get() = sr != "off" && get(ZeroKey.PATTERN) != "off"
     val wantsLayer get() = when (get(ZeroKey.LAYER)) {
@@ -108,6 +122,18 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     val detectTaa get() = effectivePattern == "rgss4" && get(ZeroKey.DETECT_TAA) == "1"
     val forcedGeneration get() = fg == "neuron" || fg == "gpu"
     val paired get() = sr == "npu" && fg == "neuron"
+    val canPostMotion get() = (sr == "any" || useNpuKnots) && effectivePattern == "rgss4" &&
+        get(ZeroKey.VIEW) == "1" && get(ZeroKey.LAG) == "0" &&
+        get(ZeroKey.SIGN) == "1" && get(ZeroKey.FLIP) == "auto"
+    val usePostMotion get() = canPostMotion && get(ZeroKey.POST_MOTION) == "1"
+    val canCache get() = sr != "off" || forcedGeneration
+    // Keep the user's stored choice while another engine is selected.
+    val pipelinePolicy get() = when {
+        fg == "gpu" && get(ZeroKey.PIPELINE_CACHE) == "fg" -> "fg"
+        canCache && get(ZeroKey.PIPELINE_CACHE) == "1" -> "1"
+        else -> "0"
+    }
+    val usePipelineCache get() = pipelinePolicy != "0"
 
     /**
      * The layer can wait for the previous receipt and apply the cap on entry to the next
@@ -141,6 +167,9 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
         val comp = buildString {
             appendLine("enable=" + if (sr == "off") "0" else "1")
             appendLine("grid=$grid")
+            if (useNpuKnots) appendLine("npu_knots=1")
+            if (usePostMotion) appendLine("post_motion=1")
+            if (usePipelineCache) appendLine("pipeline_cache=$pipelinePolicy")
             appendLine("temporal=" + if (temporal) "1" else "0")
             appendLine("temporal_detail=" + if (temporal) get(ZeroKey.DETAIL) else "0")
             appendLine("auto_skip_taa=" + if (detectTaa) "1" else "0")
@@ -161,6 +190,8 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             appendLine("arm=" + if (wantsLayer) "1" else "0")
             appendLine("mode=" + if (temporal) "spirv" else "off")
             appendLine("pattern=$pattern")
+            if (fg == "off" && pattern == "rgss4" && (sr == "any" || useNpuKnots))
+                appendLine("center_on_resize=1")
             if (taaEpoch != null) appendLine("taa_epoch=$taaEpoch")
             appendLine("pace_fps=" + if (wantsLayer) get(ZeroKey.CAP) else "0")
             appendLine("queue_us=$queueWaitUs")
@@ -174,7 +205,8 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
     }
 
     companion object {
-        private val optionalKeys = setOf(ZeroKey.LAYER_LOG.id, ZeroKey.LITE_PACING.id, ZeroKey.NEURON_FIT.id)
+        private val optionalKeys = setOf(ZeroKey.LAYER_LOG.id, ZeroKey.LITE_PACING.id, ZeroKey.NEURON_FIT.id,
+            ZeroKey.NPU_KNOTS.id, ZeroKey.PAIRED_KNOTS.id, ZeroKey.POST_MOTION.id, ZeroKey.PIPELINE_CACHE.id)
         val defaults = ZeroSettings(ZeroKey.entries.associateWith { it.initial })
         val disabled = defaults.with(ZeroKey.FG, "off")
         private val compositorKeys = listOf(ZeroKey.FG, ZeroKey.MODE, ZeroKey.WORKERS, ZeroKey.POWER, ZeroKey.VIEW, ZeroKey.SHARP,
@@ -196,6 +228,8 @@ internal class ZeroSettings private constructor(private val values: Map<ZeroKey,
             val fields = ZeroKey.entries.associateWith { key ->
                 val stored = raw[key.id]
                 val value = when {
+                    // The short-lived system-only trial did not opt in to Turnip.
+                    key == ZeroKey.PIPELINE_CACHE && stored == "system" -> key.initial
                     legacy && key == ZeroKey.SCHEDULE -> key.initial
                     key == ZeroKey.SCHEDULE && raw["early_fold"] == "1" -> "early"
                     legacy && key == ZeroKey.LAYER -> when (oldInject) {

@@ -7,8 +7,14 @@
 // without multisampling, so a needle is either a whole pixel or absent.
 //
 //   render TEXDIR OUTDIR SCENE SEQUENCE FRAMES [key=value ...]
-//   SCENE forest | town    SEQUENCE rest pan turn walk strafe stopgo cut
-//   keys: in=1280x720 out=1920x1080 pattern=rgss|grid|halton8|off spp=64 fps=30 wind=1 bias=0 truth=1
+//   SCENE forest | town | mix | scrub    SEQUENCE rest pan turn walk strafe stopgo cut tour
+//   keys: in=1280x720 out=1920x1080 pattern=rgss|grid|halton8|halton|off spp=64 fps=30 wind=1 bias=0 truth=1 seed=7 snapshot=0
+//   hud=fixed|hidden|blink|shifted, witness=1 for surface IDs and overlay coverage.
+//   inputs=1 adds engine-side inputs and uses linear-light averaging at reference bias zero.
+//   layers=1 saves the premultiplied native HUD and a separate world reference for training.
+//   tail=N continues for N frames without moving a cut or stop in the original sequence.
+// snapshot=1 holds the scene at frame zero and moves the reference by
+// the same projection offset as the input. Screen overlays stay put.
 //
 // in.rgba, truth.rgba (rows top down), flow.bin (float16 x2, output pixels,
 // previous position minus current), id.bin (uint8), labels.txt (frame pid jx jy)
@@ -16,7 +22,11 @@
 #include <EGL/eglext.h>
 #define GL_GLEXT_PROTOTYPES
 #include <GL/glcorearb.h>
+#include <algorithm>
 #include <cmath>
+#include <climits>
+#include <cstddef>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -37,14 +47,19 @@ static M mul(const M &a, const M &b) {
 }
 
 // pos, uv, normal, wind weight, phase, class, texture layer
-struct Vert { float p[3], t[2], n[3], wind, phase; float cls, tex; };
+struct Vert { float p[3], t[2], n[3], wind, phase; float cls, tex, surface; };
 enum { SKY, OPAQUE, FOLIAGE, WIRE, ACTOR, HELD, HUD, LIVE };
 enum { T_NEEDLE, T_TWIG, T_FERN, T_GRASS, T_STONE, T_GROUND, T_BRICK, T_CLOTH, T_GLYPH, T_N };
-struct Mesh { std::vector<Vert> v; };
-static void tri(Mesh &m, Vert a, Vert b, Vert c) { m.v.push_back(a); m.v.push_back(b); m.v.push_back(c); }
+// One ID per continuous patch. Do not split a bending card into eight triangles,
+// or conflate two such cards because they happen to have the same material.
+struct Mesh { std::vector<Vert> v; unsigned surface = 1; };
+static void tri(Mesh &m, Vert a, Vert b, Vert c) {
+    a.surface = b.surface = c.surface = (float)m.surface;
+    m.v.push_back(a); m.v.push_back(b); m.v.push_back(c);
+}
 static void quad(Mesh &m, Vert a, Vert b, Vert c, Vert d) { tri(m, a, b, c); tri(m, a, c, d); }
 static Vert vert(V p, float u, float v, V n, int cls, int tex, float wind = 0, float phase = 0) {
-    return {{p.x, p.y, p.z}, {u, v}, {n.x, n.y, n.z}, wind, phase, (float)cls, (float)tex};
+    return {{p.x, p.y, p.z}, {u, v}, {n.x, n.y, n.z}, wind, phase, (float)cls, (float)tex, 0};
 }
 static float ground_y(float x, float z) {
     return .35f * sinf(x * .35f + 1.f) * cosf(z * .27f) + .12f * sinf(x * 1.3f + z * .9f);
@@ -52,6 +67,7 @@ static float ground_y(float x, float z) {
 static void box(Mesh &m, V c, V h, int cls, int tex, float rep) {
     const float s[6][3] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
     for (auto &n : s) {
+        ++m.surface;
         V N{n[0], n[1], n[2]}, U = n[1] ? V{1,0,0} : V{0,1,0};
         V W{N.y*U.z - N.z*U.y, N.z*U.x - N.x*U.z, N.x*U.y - N.y*U.x};
         auto at = [&](float a, float b) { return V{c.x + h.x*(N.x + U.x*a + W.x*b), c.y + h.y*(N.y + U.y*a + W.y*b), c.z + h.z*(N.z + U.z*a + W.z*b)}; };
@@ -62,6 +78,7 @@ static void box(Mesh &m, V c, V h, int cls, int tex, float rep) {
 }
 // A leaf card from root r, along axis a, half width w, bending with the wind.
 static void card(Mesh &m, V r, V a, V w, int tex, float phase, float sway) {
+    ++m.surface;
     const int S = 4;
     for (int i = 0; i < S; i++) {
         float t0 = (float)i / S, t1 = (float)(i + 1) / S;
@@ -74,6 +91,7 @@ static void card(Mesh &m, V r, V a, V w, int tex, float phase, float sway) {
     }
 }
 static void wire(Mesh &m, V a, V b, float r, int cls) {
+    ++m.surface;
     V d{b.x-a.x, b.y-a.y, b.z-a.z};
     V u = fabsf(d.y) > .5f * (fabsf(d.x) + fabsf(d.z)) ? V{r,0,0} : V{0,r,0}, w = V{0,0,r};
     if (fabsf(d.z) > fabsf(d.x)) w = V{r,0,0};
@@ -82,6 +100,7 @@ static void wire(Mesh &m, V a, V b, float r, int cls) {
 }
 static void text(Mesh &m, const char *s, V o, V right, V down, int cls) {
     for (int i = 0; s[i]; i++) {
+        ++m.surface;
         int c = s[i] - 32; float u = (c % 16) / 16.f, v = (c / 16) / 8.f, e = 1/16.f, f = 1/8.f;
         V p = o + right * (float)i * .62f;
         quad(m, vert(p, u, v, {0,0,1}, cls, T_GLYPH), vert(p + right, u+e, v, {0,0,1}, cls, T_GLYPH),
@@ -89,6 +108,7 @@ static void text(Mesh &m, const char *s, V o, V right, V down, int cls) {
     }
 }
 static void rock(Mesh &m, V c, float r, std::mt19937 &g) {
+    ++m.surface;
     std::uniform_real_distribution<float> U(0, 6.28f); float a = U(g), b = U(g);
     const int N = 28;
     auto at = [&](int i, int j) {
@@ -103,6 +123,8 @@ static void rock(Mesh &m, V c, float r, std::mt19937 &g) {
 static const char *VS = R"(#version 460
 layout(location=0) in vec3 p; layout(location=1) in vec2 t; layout(location=2) in vec3 n;
 layout(location=3) in vec2 w; layout(location=4) in vec2 ct;
+layout(location=5) in float patch_id;
+flat out float instance;
 layout(std430, binding=0) readonly buffer S { mat4 vp[2]; vec4 time; vec4 offs; vec4 actor[2]; vec4 eye; mat4 hand[2]; };
 out vec2 uv; out vec3 nn; out vec3 wp; flat out ivec2 id; out vec4 now, was;
 vec4 place(int k) {
@@ -124,6 +146,7 @@ vec4 place(int k) {
 }
 void main() {
     now = place(0); was = place(1); uv = t; nn = n; wp = p; id = ivec2(ct);
+    instance = patch_id;
     gl_Position = now;
     if (id.x != 6) gl_Position.xy += offs.xy * now.w;
     else gl_Position.xy += offs.zw;
@@ -132,6 +155,7 @@ void main() {
 static const char *FS = R"(#version 460
 layout(location=0) out vec4 col; layout(location=1) out vec4 aux;
 in vec2 uv; in vec3 nn; in vec3 wp; flat in ivec2 id; in vec4 now, was;
+flat in float instance;
 layout(std430, binding=0) readonly buffer S { mat4 vp[2]; vec4 time; vec4 offs; vec4 actor[2]; vec4 eye; mat4 hand[2]; };
 layout(binding=0) uniform sampler2D tex[9];
 layout(location=0) uniform vec2 out_size; layout(location=1) uniform float bias;
@@ -152,7 +176,7 @@ void main() {
         if (id.x == 3) c = vec3(0.07, 0.07, 0.08);
         if (id.x == 7) c = 0.5 + 0.5 * vec3(texture(tex[4], uv * 2.0 + vec2(time.x * 0.11, time.x * 0.05)).r);
         vec3 L = normalize(vec3(0.45, 0.8, 0.35));
-        float d = id.x == 2 ? 0.8 : max(dot(normalize(gl_FrontFacing ? nn : nn), L), 0.0);
+        float d = id.x == 2 ? 0.8 : max(dot(normalize(nn), L), 0.0);
         // Dappled canopy shadow, drifting slowly over whatever it falls on.
         float s = texture(tex[5], wp.xz * 0.045 + vec2(0.006 * sin(time.x * 1.3), 0.005 * time.x)).r;
         s = id.x >= 4 && id.x <= 5 ? 1.0 : 0.38 + 0.62 * smoothstep(0.32, 0.42, s);
@@ -160,9 +184,11 @@ void main() {
         float z = id.x == 5 ? 0.0 : distance(wp, eye.xyz);
         c = mix(c, vec3(0.70, 0.60, 0.53), 1.0 - exp(-z * eye.w));
     }
-    col = vec4(clamp(c, 0.0, 1.0), id.x == 6 ? t.a : 1.0);
+    // Empty glyph texels must preserve the surface, motion and depth below.
+    if (id.x == 6 && t.a <= 0.0) discard;
+    col = vec4(clamp(c, 0.0, 1.0), id.x == 6 ? t.a : 0.0);
     vec2 a = now.xy / now.w, b = was.xy / was.w;
-    aux = vec4((b - a) * 0.5 * out_size, float(id.x), 1.0);
+    aux = vec4((b - a) * 0.5 * out_size, float(id.x), instance);
 }
 )";
 static GLuint shader(GLenum k, const char *s) {
@@ -179,10 +205,23 @@ layout(location=0) uniform vec2 size; layout(location=2) uniform mat4 inv; layou
 void main() {
     vec2 q = gl_FragCoord.xy / size * 2.0 - 1.0 - offs.xy;
     vec4 d = inv * vec4(q, 0.0, 1.0); vec3 r = normalize(d.xyz / d.w - eye.xyz);
-    col = vec4(mix(vec3(0.76, 0.62, 0.55), vec3(0.46, 0.50, 0.60), clamp(r.y * 1.6 + 0.1, 0.0, 1.0)), 1.0);
-    vec4 w = vp[1] * vec4(eye.xyz + r * 5000.0, 1.0);
-    vec2 now = gl_FragCoord.xy / size * 2.0 - 1.0;
-    aux = vec4((w.xy / w.w - now) * 0.5 * out_size, 0.0, 1.0);
+    col = vec4(mix(vec3(0.76, 0.62, 0.55), vec3(0.46, 0.50, 0.60), clamp(r.y * 1.6 + 0.1, 0.0, 1.0)), 0.0);
+    vec4 w = vp[1] * vec4(r, 0.0); // direction at infinity, independent of translation
+    aux = vec4((w.xy / w.w - q) * 0.5 * out_size, 0.0, 0.0);
+})";
+static const char *ACCUMULATE = R"(#version 460
+layout(binding=12) uniform sampler2D t;
+layout(location=0) out vec4 c;
+layout(location=0) uniform float k;
+layout(location=1) uniform int transfer;
+void main() {
+    vec4 v = texelFetch(t, ivec2(gl_FragCoord.xy), 0);
+    vec3 x = clamp(v.rgb, 0., 1.);
+    if (transfer == 1)
+        v.rgb = mix(x / 12.92, pow((x + .055) / 1.055, vec3(2.4)), greaterThan(x, vec3(.04045)));
+    if (transfer == 2)
+        v.rgb = mix(x * 12.92, 1.055 * pow(x, vec3(1./2.4)) - .055, greaterThan(x, vec3(.0031308)));
+    c = v * k;
 })";
 struct Target { GLuint fb, c, a, z; int w, h; };
 static Target target(int w, int h, GLenum cf) {
@@ -215,29 +254,55 @@ static bool invert(const float *m, float *o) {
     for (int i=0;i<4;i++) for (int j=0;j<4;j++) o[j*4+i]=(float)a[i][j+4]; return true;
 }
 struct Pose { V e; float yaw, pitch; };
-static Pose pose(const std::string &q, float t, int f, int n) {
+static Pose pose(const std::string &q, float t, int f, int n, float fps, unsigned seed) {
+    if (q == "tour") { std::mt19937 g(seed * 1000 + f); std::uniform_real_distribution<float> U(0, 1); // another place in every frame
+        Pose p{{-12 + 24*U(g), .5f + 2.5f*U(g), -26 + 30*U(g)}, 6.28f*U(g), -.5f + .7f*U(g)}; p.e.y += ground_y(p.e.x, p.e.z); return p; }
     Pose p{{0, 1.7f, 0}, 0, -.06f};
     auto walk = [&](float s) { p.e.z -= 3.0f * s; p.e.y += .035f * sinf(s * 11.f); p.e.x += .02f * sinf(s * 5.5f); };
     if (q == "pan") { p.yaw = .21f * t; p.pitch -= .03f * t; }
     else if (q == "turn") p.yaw = 2.1f * t - .4f;
     else if (q == "walk") walk(t);
     else if (q == "strafe") p.e.x = -1.0f + 1.6f * t;
-    else if (q == "stopgo") { float a = n / 3 / 30.f; p.yaw = .30f * std::min(t, a); if (t > 2*a) walk(t - 2*a); }
+    else if (q == "stopgo") { float a = n / 3 / fps; p.yaw = .30f * std::min(t, a); if (t > 2*a) walk(t - 2*a); }
     else if (q == "cut" && f >= n / 2) { p.e = {-1.5f, 1.4f, -9.f}; p.yaw = 2.2f; }
     p.e.y += ground_y(p.e.x, p.e.z);
     return p;
 }
 int main(int c, char **v) {
-    if (c < 6) DIE("usage: render TEXDIR OUTDIR forest|town SEQUENCE FRAMES [key=value ...]");
+    if (c < 6) DIE("usage: render TEXDIR OUTDIR forest|town|mix|scrub SEQUENCE FRAMES [key=value ...]");
     std::string texdir = v[1], out = v[2], scene = v[3], seq = v[4], pattern = "rgss"; int frames = atoi(v[5]);
-    int iw = 1280, ih = 720, ow = 1920, oh = 1080, spp = 64; float fps = 30, wind = 1, bias = 0; bool truth = true;
+    int iw = 1280, ih = 720, ow = 1920, oh = 1080, spp = 64; float fps = 30, wind = 1, bias = 0; bool truth = true; unsigned seed = 7;
+    bool snapshot = false, inputs = false, witness = true, layers = false;
+    std::string hud = "fixed";
+    int tail = 0;
     for (int i = 6; i < c; i++) {
         std::string s = v[i]; size_t e = s.find('='); if (e == s.npos) DIE("bad option %s", v[i]);
         std::string k = s.substr(0, e), x = s.substr(e + 1);
         if (k == "in") sscanf(x.c_str(), "%dx%d", &iw, &ih); else if (k == "out") sscanf(x.c_str(), "%dx%d", &ow, &oh);
+        else if (k == "snapshot") snapshot = x != "0";
+        else if (k == "inputs") inputs = x != "0";
+        else if (k == "layers") layers = x == "1";
+        else if (k == "tail") {
+            char *end = nullptr;
+            const long n = strtol(x.c_str(), &end, 10);
+            if (x.empty() || *end || n < 0 || n > 64) DIE("bad tail length");
+            tail = int(n);
+        }
+        else if (k == "witness") witness = x != "0";
+        else if (k == "hud") hud = x;
         else if (k == "pattern") pattern = x; else if (k == "spp") spp = atoi(x.c_str()); else if (k == "fps") fps = atof(x.c_str());
-        else if (k == "wind") wind = atof(x.c_str()); else if (k == "truth") truth = x != "0"; else if (k == "bias") bias = atof(x.c_str()); else DIE("unknown key %s", k.c_str());
+        else if (k == "wind") wind = atof(x.c_str()); else if (k == "truth") truth = x != "0"; else if (k == "bias") bias = atof(x.c_str()); else if (k == "seed") seed = atoi(x.c_str()); else DIE("unknown key %s", k.c_str());
     }
+    if (frames > INT_MAX - tail) DIE("too many frames");
+    if (hud != "fixed" && hud != "hidden" && hud != "shifted" && hud != "blink") DIE("bad HUD mode");
+    if (layers && (inputs || !truth)) DIE("layers=1 needs a standard reference");
+    if (pattern != "rgss" && pattern != "grid" && pattern != "halton" && pattern != "halton8" &&
+        pattern != "rgss2" && pattern != "off") DIE("bad jitter pattern");
+    if (iw < 1 || ih < 1 || ow < 1 || oh < 1 || iw > 16384 || ih > 16384 || ow > 16384 || oh > 16384 ||
+        !std::isfinite(fps) || fps <= 0 || frames < 1 || spp < 1 || spp > 4096) DIE("bad resolution, frame rate or sample count");
+    const int side = (int)lroundf(sqrtf(spp));
+    if (side * side != spp) DIE("spp must be a square");
+    const int cycle = (int)ceil(8. * ow * ow / ((double)iw * iw));
     mkdir(out.c_str(), 0755);
     auto devs = (PFNEGLQUERYDEVICESEXTPROC)eglGetProcAddress("eglQueryDevicesEXT");
     auto plat = (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
@@ -259,10 +324,10 @@ int main(int c, char **v) {
         if (i < 4 || i == T_GLYPH) { glTextureParameteri(tex[i], GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTextureParameteri(tex[i], GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE); }
         glBindTextureUnit(i, tex[i]);
     }
-    std::mt19937 g(7); std::uniform_real_distribution<float> U(0, 1); Mesh m, hud0;
+    std::mt19937 g(seed); std::uniform_real_distribution<float> U(0, 1); Mesh m, hud0;
     auto R = [&](float a, float b) { return a + (b - a) * U(g); };
     for (int z = 0; z < 110; z++) for (int x = 0; x < 80; x++) {
-        auto at = [&](int i, int j) { float X = (i - 40) * .8f, Z = 8 - j * .8f; return vert({X, ground_y(X, Z), Z}, X * .35f, Z * .35f, {0,1,0}, OPAQUE, scene == "town" ? T_BRICK : T_GROUND); };
+        auto at = [&](int i, int j) { float X = (i - 40) * .8f, Z = 8 - j * .8f; return vert({X, ground_y(X, Z), Z}, X * .35f, Z * .35f, {0,1,0}, OPAQUE, scene == "town" ? T_BRICK : scene == "mix" ? T_GRASS + 1 + (int)(seed % 4) : T_GROUND); };
         quad(m, at(x,z), at(x,z+1), at(x+1,z+1), at(x+1,z));
     }
     if (scene == "forest") {
@@ -281,6 +346,32 @@ int main(int c, char **v) {
         }
         for (int i = 0; i < 2600; i++) { float x = R(-11, 11), z = R(-26, 3); if (fabsf(x) < .9f) continue; float a = R(0, 3.14f), s = R(.18f, .42f);
             card(m, {x, ground_y(x,z) - .02f, z}, {0, s, 0}, {cosf(a)*s*.6f, 0, sinf(a)*s*.6f}, T_GRASS, R(0, 6.28f), .06f*s); }
+    } else if (scene == "scrub") { // Training only. Dense cover with a new camera on each frame.
+        for (int i = 0; i < 18; ++i) {
+            const float x = R(-11, 11), z = R(-23, 8);
+            rock(m, {x, ground_y(x,z), z}, R(.2f, 2.1f), g);
+        }
+        for (int i = 0; i < 140; ++i) {
+            const float x = R(-11, 11), z = R(-24, 6), h = R(.65f, 5.9f), y = ground_y(x,z);
+            for (int k = 0; k < 18; ++k) {
+                const float a = R(0, 6.28f), s = R(.05f,.40f)*h+.13f;
+                card(m, {x, y+R(.15f,1.f)*h, z}, {s*cosf(a), R(-.2f,.6f)*s, s*sinf(a)},
+                     {-.33f*s*sinf(a), 0, .33f*s*cosf(a)}, i%3 ? T_NEEDLE : T_TWIG, R(0, 6.28f), .07f*s);
+            }
+        }
+        for (int i = 0; i < 1600; ++i) {
+            const float x = R(-10,10), z = R(-25,8), a = R(0,6.28f), h = R(.1f,.9f);
+            card(m, {x, ground_y(x,z), z}, {R(-.1f,.1f), h, R(-.1f,.1f)},
+                 {cosf(a)*h, 0, sinf(a)*h}, i%5 ? T_GRASS : T_FERN, R(0,6.28f), .06f*h);
+        }
+    } else if (scene == "mix") { // training pictures: anything anywhere, never a scene that the tables measure
+        auto X = [&] { return R(-14, 14); }; auto Z = [&] { return R(-30, 6); }; auto any = [&] { return T_STONE + (int)(U(g) * 3.99f); };
+        for (int i = 0; i < 34; i++) { float x = X(), z = Z(); box(m, {x, ground_y(x,z) + R(0, 1.6f), z}, {R(.05f,1.4f), R(.1f,2.4f), R(.05f,1.4f)}, OPAQUE, any(), R(.3f, 3)); }
+        for (int i = 0; i < 12; i++) { float x = X(), z = Z(); rock(m, {x, ground_y(x,z), z}, R(.2f, 1.4f), g); }
+        for (int i = 0; i < 40; i++) { float x = X(), z = Z(), y = R(0, 4); wire(m, {x, y, z}, {x + R(-6,6), y + R(-2,2), z + R(-6,6)}, R(.004f, .03f), WIRE); }
+        for (int i = 0; i < 8; i++) { float x = X(), z = Z(), dx = R(.1f, .5f); for (int k = 0; k < 24; k++) wire(m, {x + k*dx, 0, z}, {x + k*dx, R(1, 1.2f), z}, .008f, WIRE); }
+        for (int i = 0; i < 900; i++) { float x = X(), z = Z(), a = R(0, 6.28f), s = R(.2f, 1.6f); card(m, {x, ground_y(x,z) + R(0, 3) * (i % 3 == 0), z}, {R(-.4f,.4f)*s, s, R(-.4f,.4f)*s}, {cosf(a)*.5f*s, 0, sinf(a)*.5f*s}, i % 4, R(0, 6.28f), .05f*s); }
+        for (int i = 0; i < 26; i++) { char w[20]; for (int k = 0; k < 19; k++) w[k] = 33 + (int)(U(g) * 90); w[19] = 0; float s = R(.05f, .4f); text(m, w, {X(), R(.4f, 3), Z()}, {s, 0, 0}, {0, -1.5f*s, 0}, OPAQUE); }
     } else {
         for (int i = 0; i < 9; i++) for (int s = -1; s <= 1; s += 2) { float z = -2.f - i * 5.2f, x = s * R(5.2f, 6.4f), h = R(3, 6);
             box(m, {x, h - .5f, z}, {1.8f, h, 2.2f}, OPAQUE, T_BRICK, .5f);
@@ -293,13 +384,13 @@ int main(int c, char **v) {
     }
     { float z = -4.2f, x = -1.35f, y = ground_y(x, z); box(m, {x, y + 1.35f, z}, {.62f, .34f, .03f}, OPAQUE, T_CLOTH, 1); box(m, {x, y + .5f, z}, {.04f, .6f, .03f}, OPAQUE, T_CLOTH, 1);
       text(m, "RIVERWOOD 3", {x - .56f, y + 1.62f, z + .035f}, {.16f, 0, 0}, {0, -.24f, 0}, OPAQUE); text(m, "Whiterun 12 miles", {x - .55f, y + 1.33f, z + .035f}, {.10f, 0, 0}, {0, -.15f, 0}, OPAQUE); }
-    { size_t a = m.v.size(); // an actor: torso, head and four limbs, in its own space
-      box(m, {0, 1.15f, 0}, {.21f, .32f, .13f}, ACTOR, T_CLOTH, 3); box(m, {0, 1.62f, 0}, {.10f, .13f, .11f}, ACTOR, T_STONE, 4); size_t b = m.v.size();
+    { // an actor: torso, head and four limbs, in its own space
+      box(m, {0, 1.15f, 0}, {.21f, .32f, .13f}, ACTOR, T_CLOTH, 3); box(m, {0, 1.62f, 0}, {.10f, .13f, .11f}, ACTOR, T_STONE, 4);
       for (int s = -1; s <= 1; s += 2) { size_t q = m.v.size(); box(m, {s*.28f, 1.12f, 0}, {.06f, .30f, .07f}, ACTOR, T_GROUND, 4); for (size_t i = q; i < m.v.size(); i++) m.v[i].phase = s * 1.4f;
-        q = m.v.size(); box(m, {s*.11f, .42f, 0}, {.08f, .42f, .09f}, ACTOR, T_CLOTH, 4); for (size_t i = q; i < m.v.size(); i++) m.v[i].phase = -s * .84f; }
-      (void)a; (void)b; }
+        q = m.v.size(); box(m, {s*.11f, .42f, 0}, {.08f, .42f, .09f}, ACTOR, T_CLOTH, 4); for (size_t i = q; i < m.v.size(); i++) m.v[i].phase = -s * .84f; } }
     { box(m, {.26f, -.22f, -.62f}, {.018f, .30f, .02f}, HELD, T_CLOTH, 5); box(m, {.26f, -.20f, -.60f}, {.03f, .05f, .03f}, HELD, T_GROUND, 5);
       box(m, {.42f, -.32f, -.75f}, {.05f, .05f, .22f}, HELD, T_STONE, 4); wire(m, {.20f, .05f, -.60f}, {.215f, -.5f, -.60f}, .0009f, HELD); }
+    ++m.surface;
     for (int i = 0; i < 18; i++) for (int j = 0; j < 18; j++) { auto at = [&](int a, int b) { float X = -9.f + a*.3f, Z = -30.f - b*.9f; return vert({X + 12.f, .7f, Z}, X*.2f, Z*.2f, {0,1,0}, LIVE, T_STONE); };
         quad(m, at(i,j), at(i,j+1), at(i+1,j+1), at(i+1,j)); }
     size_t world = m.v.size();
@@ -307,61 +398,193 @@ int main(int c, char **v) {
     glCreateVertexArrays(1, &vao); glVertexArrayVertexBuffer(vao, 0, vbo, 0, sizeof(Vert));
     int off[] = {0, 12, 20, 32, 40}, cnt[] = {3, 2, 3, 2, 2};
     for (int i = 0; i < 5; i++) { glEnableVertexArrayAttrib(vao, i); glVertexArrayAttribFormat(vao, i, cnt[i], GL_FLOAT, 0, off[i]); glVertexArrayAttribBinding(vao, i, 0); }
+    glEnableVertexArrayAttrib(vao, 5);
+    glVertexArrayAttribFormat(vao, 5, 1, GL_FLOAT, 0, offsetof(Vert, surface));
+    glVertexArrayAttribBinding(vao, 5, 0);
     glBindVertexArray(vao); glCreateBuffers(1, &sb); glNamedBufferStorage(sb, sizeof(Scene), 0, GL_DYNAMIC_STORAGE_BIT); glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, sb);
     auto program = [&](const char *a, const char *b) { GLuint p = glCreateProgram(); glAttachShader(p, shader(GL_VERTEX_SHADER, a)); glAttachShader(p, shader(GL_FRAGMENT_SHADER, b)); glLinkProgram(p);
         GLint ok; glGetProgramiv(p, GL_LINK_STATUS, &ok); if (!ok) { char l[2048]; glGetProgramInfoLog(p, 2048, 0, l); DIE("%s", l); } return p; };
     GLuint geo = program(VS, FS), sky = program(QVS, SKYFS);
-    GLuint add = program(QVS, "#version 460\nlayout(binding=12) uniform sampler2D t; layout(location=0) out vec4 c; layout(location=0) uniform float k; void main(){c=texelFetch(t,ivec2(gl_FragCoord.xy),0)*k;}");
+    GLuint add = program(QVS, ACCUMULATE);
     for (int i = 0; i < T_N; i++) glProgramUniform1i(geo, glGetUniformLocation(geo, ("tex[" + std::to_string(i) + "]").c_str()), i);
-    Target ti = target(iw, ih, GL_RGBA8), to = target(ow, oh, GL_RGBA8), sum = target(ow, oh, GL_RGBA32F), final = target(ow, oh, GL_RGBA8);
+    Target ti = target(iw, ih, GL_RGBA8), to = target(ow, oh, inputs ? GL_RGBA32F : GL_RGBA8);
+    Target sum = target(ow, oh, GL_RGBA32F), final = target(ow, oh, GL_RGBA8);
+    Target under = layers ? target(ow, oh, GL_RGBA32F) : Target{};
     GLenum two[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
     for (GLuint f : {ti.fb, to.fb}) glNamedFramebufferDrawBuffers(f, 2, two);
     FILE *fi = fopen((out + "/in.rgba").c_str(), "wb"), *ft = fopen((out + "/truth.rgba").c_str(), "wb"), *ff = fopen((out + "/flow.bin").c_str(), "wb"), *fd = fopen((out + "/id.bin").c_str(), "wb"), *fl = fopen((out + "/labels.txt").c_str(), "w");
     if (!fi || !ft || !ff || !fd || !fl) DIE("cannot write %s", out.c_str());
+    auto extra = [&](const char *name, bool enabled) -> FILE * {
+        const std::string path = out + "/" + name;
+        if (!enabled) {
+            // Never consume old provenance with freshly rendered data.
+            if (!remove(path.c_str()) || errno == ENOENT) return nullptr;
+            DIE("cannot remove stale %s", path.c_str());
+        }
+        FILE *file = fopen(path.c_str(), "wb");
+        if (!file) DIE("cannot write %s", path.c_str());
+        return file;
+    };
+    FILE *surfaces = extra("instance.u32", witness && truth);
+    FILE *coverage = extra("coverage.r8", witness && truth);
+    FILE *screen = extra("screen.rgba", layers), *background = extra("world.rgba", layers);
+    FILE *depth = extra("depth.r32f", inputs), *motion = extra("motion.rg16f", inputs);
+    FILE *reactive = extra("reactive.r8", inputs), *linear = extra("truth.rgb16f", inputs && truth);
     const int RG[4][2] = {{-2,-6},{6,-2},{-6,2},{2,6}}, GR[4][2] = {{-4,-4},{4,-4},{-4,4},{4,4}}; // as the layer labels them
-    std::vector<uint8_t> px((size_t)std::max(ow * oh, iw * ih) * 4); std::vector<float> ax(ow * oh * 4); std::vector<uint16_t> hf(ow * oh * 2); std::vector<uint8_t> ids(ow * oh);
+    const size_t ni = (size_t)iw * ih, no = (size_t)ow * oh, capacity = std::max(ni, no);
+    std::vector<uint8_t> px(capacity * 4), ids(no), mask(capacity);
+    std::vector<float> ax(capacity * 4), z(inputs ? ni : 0);
+    std::vector<uint16_t> hf(no * 2), rgb(inputs ? no * 3 : 0);
+    std::vector<uint32_t> instances(no);
     auto half = [](float f) { uint32_t b; memcpy(&b, &f, 4); int e = (int)((b >> 23) & 255) - 112; uint32_t s = (b >> 16) & 0x8000; if (e <= 0) return (uint16_t)s; if (e >= 31) return (uint16_t)(s | 0x7bff); return (uint16_t)(s | (e << 10) | ((b >> 13) & 1023)); };
+    auto paint = [&](const Target &t, size_t h) {
+        glBindFramebuffer(GL_FRAMEBUFFER, t.fb);
+        glUseProgram(geo);
+        glDisable(GL_DEPTH_TEST); glEnablei(GL_BLEND, 0);
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+        glUniform1f(1, 0); glDrawArrays(GL_TRIANGLES, world, h); glDisable(GL_BLEND);
+    };
+    auto accumulate = [&](const Target &dst) {
+        glBindFramebuffer(GL_FRAMEBUFFER, dst.fb);
+        glUseProgram(add);
+        glUniform1f(0, 1.f / (side * side));
+        glBindTextureUnit(12, to.c);
+        glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glDisable(GL_BLEND);
+    };
     auto draw = [&](const Target &t, const Scene &s, size_t n, size_t h) {
+        const bool integrated = inputs && t.fb == ti.fb;
+        const float mw = integrated ? iw : ow, mh = integrated ? ih : oh;
         glNamedBufferSubData(sb, 0, sizeof s, &s); glBindFramebuffer(GL_FRAMEBUFFER, t.fb); glViewport(0, 0, t.w, t.h);
         float one = 1; glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDepthMask(1); glClearNamedFramebufferfv(t.fb, GL_DEPTH, 0, &one);
-        float inv[16]; invert(s.vp[0], inv); glUseProgram(sky); glUniform2f(0, t.w, t.h); glUniformMatrix4fv(2, 1, 0, inv); glUniform2f(3, ow, oh); glDrawArrays(GL_TRIANGLES, 0, 3);
-        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glUseProgram(geo); glUniform2f(0, ow, oh); glUniform1f(1, bias); glDrawArrays(GL_TRIANGLES, 0, n);
-        glDisable(GL_DEPTH_TEST); glEnablei(GL_BLEND, 0); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glUniform1f(1, 0); glDrawArrays(GL_TRIANGLES, world, h); glDisable(GL_BLEND);
+        float inv[16]; invert(s.vp[0], inv); glUseProgram(sky); glUniform2f(0, t.w, t.h); glUniformMatrix4fv(2, 1, 0, inv); glUniform2f(3, mw, mh); glDrawArrays(GL_TRIANGLES, 0, 3);
+        glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glUseProgram(geo); glUniform2f(0, mw, mh);
+        glUniform1f(1, inputs && !integrated ? 0.f : bias);
+        glDrawArrays(GL_TRIANGLES, 0, n);
+        paint(t, h);
     };
-    int side = (int)lroundf(sqrtf(spp));
-    for (int f = 0; f < frames; f++) {
+    for (int f = 0; f < frames + tail; f++) {
+        const int tick = snapshot ? 0 : f;
         Mesh h; auto bar = [&](float x0, float y0, float x1, float y1) { quad(h, vert({x0,y0,0}, -1, 0, {0,0,1}, HUD, T_GLYPH), vert({x1,y0,0}, -1, 0, {0,0,1}, HUD, T_GLYPH), vert({x1,y1,0}, -1, 0, {0,0,1}, HUD, T_GLYPH), vert({x0,y1,0}, -1, 0, {0,0,1}, HUD, T_GLYPH)); };
+        h.surface = m.surface + 1;
         bar(-.32f, -.93f, .32f, -.87f); text(h, "N    |    NE    |    E", {-.24f, -.945f, 0}, {.032f,0,0}, {0,.075f,0}, HUD);
-        char num[32]; snprintf(num, sizeof num, "HP %d/100", 87 - f / 8); text(h, num, {-.93f, .80f, 0}, {.04f,0,0}, {0,.09f,0}, HUD); text(h, "Press [E] to talk", {.45f, .55f, 0}, {.026f,0,0}, {0,.06f,0}, HUD); text(h, "+", {-.016f, -.036f, 0}, {.032f,0,0}, {0,.072f,0}, HUD);
-        glNamedBufferSubData(vbo, world * sizeof(Vert), h.v.size() * sizeof(Vert), h.v.data());
-        Scene s{}; const float T = 3 + f / fps, L = T - 1 / fps;
+        char num[32]; snprintf(num, sizeof num, "HP %d/100", 87 - tick / 8); text(h, num, {-.93f, .80f, 0}, {.04f,0,0}, {0,.09f,0}, HUD); text(h, "Press [E] to talk", {.45f, .55f, 0}, {.026f,0,0}, {0,.06f,0}, HUD); text(h, "+", {-.016f, -.036f, 0}, {.032f,0,0}, {0,.072f,0}, HUD);
+        if (hud == "hidden" || (hud == "blink" && (tick / 3) % 2 == 0)) h.v.clear();
+        if (!h.v.empty()) glNamedBufferSubData(vbo, world * sizeof(Vert), h.v.size() * sizeof(Vert), h.v.data());
+        Scene s{}; const float T = 3 + tick / fps, L = snapshot ? T : T - 1 / fps;
         for (int k = 0; k < 2; k++) {
-            int ff2 = k ? (f ? f - 1 : 0) : f; Pose p = pose(seq, ff2 / fps, ff2, frames); M a = view(p.e, p.yaw, p.pitch, ow, oh, false), b = view(p.e, 0, 0, ow, oh, true);
+            int ff2 = k && tick ? tick - 1 : tick; Pose p = pose(seq, ff2 / fps, ff2, frames, fps, seed); M a = view(p.e, p.yaw, p.pitch, ow, oh, false), b = view(p.e, 0, 0, ow, oh, true);
             memcpy(s.vp[k], a.m, 64); memcpy(s.hand[k], b.m, 64); if (!k) { s.eye[0] = p.e.x; s.eye[1] = p.e.y; s.eye[2] = p.e.z; s.eye[3] = .018f; }
             float t = k ? L : T, X = .9f - .45f * (t - 3), Z = -5.2f; s.actor[k][0] = X; s.actor[k][1] = ground_y(X, Z); s.actor[k][2] = Z; s.actor[k][3] = 1;
         }
         s.time[0] = T; s.time[1] = f ? L : T; s.time[2] = wind;
         int pid = f & 3; float jx = 0, jy = 0;
         if (pattern == "rgss") { jx = RG[pid][0] / 16.f; jy = RG[pid][1] / 16.f; } else if (pattern == "grid") { jx = GR[pid][0] / 16.f; jy = GR[pid][1] / 16.f; }
-        else if (pattern == "halton8") { pid = f & 7; float a = 0, b = 0, q = .5f; for (int i = pid + 1; i; i >>= 1, q *= .5f) a += q * (i & 1); q = 1/3.f; for (int i = pid + 1; i; i /= 3, q /= 3) b += q * (i % 3); jx = a - .5f; jy = b - .5f; }
+        else if (pattern == "halton8" || pattern == "halton") {
+            pid = f % (pattern == "halton8" ? 8 : cycle);
+            float a = 0, b = 0, q = .5f;
+            for (int i = pid + 1; i; i >>= 1, q *= .5f) a += q * (i & 1);
+            q = 1/3.f;
+            for (int i = pid + 1; i; i /= 3, q /= 3) b += q * (i % 3);
+            jx = a - .5f; jy = b - .5f;
+        }
+        // The training pass for 2x2 coverage halves the offsets along with the dimensions.
+        else if (pattern == "rgss2") { jx = RG[pid][0] / 8.f; jy = RG[pid][1] / 8.f; }
         // Clip y points down with the rows, and a label moves the picture towards +x, +y.
-        s.offs[0] = 2 * jx / iw; s.offs[1] = 2 * jy / ih; draw(ti, s, world, h.v.size());
+        s.offs[0] = 2 * jx / iw; s.offs[1] = 2 * jy / ih;
+        if (hud == "shifted") { s.offs[2] = s.offs[0]; s.offs[3] = s.offs[1]; }
+        draw(ti, s, world, h.v.size());
         glNamedFramebufferReadBuffer(ti.fb, GL_COLOR_ATTACHMENT0); glBindFramebuffer(GL_READ_FRAMEBUFFER, ti.fb); glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, iw, ih, GL_RGBA, GL_UNSIGNED_BYTE, px.data()); for (int i = 3; i < iw*ih*4; i += 4) px[i] = 255; fwrite(px.data(), 1, iw*ih*4, fi);
+        glReadPixels(0, 0, iw, ih, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+        if (inputs) {
+            glReadBuffer(GL_COLOR_ATTACHMENT1);
+            glReadPixels(0, 0, iw, ih, GL_RGBA, GL_FLOAT, ax.data());
+            glReadPixels(0, 0, iw, ih, GL_DEPTH_COMPONENT, GL_FLOAT, z.data());
+            const bool reset = !tick || seq == "tour" || (seq == "cut" && tick == frames / 2);
+            // Input-space unjittered backward motion. For the already
+            // composited display HUD, use the near plane and its true alpha.
+            for (size_t i = 0; i < ni; ++i) {
+                const int cls = (int)ax[4*i+2];
+                z[i] = cls == HUD ? 1.f : 1.f - z[i];
+                mask[i] = cls == LIVE ? 255 : px[4*i+3];
+                for (int k = 0; k < 2; ++k) {
+                    const float mv = ax[4*i+k];
+                    ax[2*i+k] = reset || !std::isfinite(mv) ? 0.f : std::clamp(mv, -65504.f, 65504.f);
+                }
+            }
+            // Reuse the raw RGBA staging buffer after saving the color below.
+            fwrite(z.data(), 4, ni, depth);
+            fwrite(mask.data(), 1, ni, reactive);
+        }
+        for (size_t i = 3; i < ni*4; i += 4) px[i] = 255;
+        fwrite(px.data(), 1, ni*4, fi);
+        if (inputs) {
+            for (size_t i = 0; i < ni*2; ++i) {
+                const uint16_t mv = half(ax[i]);
+                memcpy(px.data() + 2*i, &mv, 2);
+            }
+            fwrite(px.data(), 4, ni, motion);
+        }
+        if (GLenum e = glGetError()) DIE("GL error %x at input %d", e, f);
         fprintf(fl, "%d %d %g %g\n", f, pid, jx, jy); if (!truth) continue;
         float zero[4]{}; glClearNamedFramebufferfv(sum.fb, GL_COLOR, 0, zero);
-        for (int i = 0; i < side * side; i++) {
-            s.offs[0] = s.offs[2] = 2 * ((i % side + .5f) / side - .5f) / ow; s.offs[1] = s.offs[3] = 2 * ((i / side + .5f) / side - .5f) / oh; draw(to, s, world, h.v.size());
-            glBindFramebuffer(GL_FRAMEBUFFER, sum.fb); glUseProgram(add); glUniform1f(0, 1.f / (side * side)); glBindTextureUnit(12, to.c); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glDrawArrays(GL_TRIANGLES, 0, 3); glDisable(GL_BLEND);
+        if (layers) {
+            // The input HUD has its actual rasterization, filtering, alpha
+            // and projection. Never infer its colour from a covered world.
+            glClearNamedFramebufferfv(ti.fb, GL_COLOR, 0, zero);
+            paint(ti, h.v.size());
+            glReadPixels(0, 0, iw, ih, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+            fwrite(px.data(), 1, ni * 4, screen);
+            glClearNamedFramebufferfv(under.fb, GL_COLOR, 0, zero);
         }
-        glBindFramebuffer(GL_FRAMEBUFFER, final.fb); glUseProgram(add); glUniform1f(0, 1); glBindTextureUnit(12, sum.c); glDrawArrays(GL_TRIANGLES, 0, 3);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, final.fb); glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, px.data()); for (int i = 3; i < ow*oh*4; i += 4) px[i] = 255; fwrite(px.data(), 1, ow*oh*4, ft);
-        memset(s.offs, 0, sizeof s.offs); draw(to, s, world, h.v.size());
+        glProgramUniform1i(add, 1, inputs ? 1 : 0);
+        for (int i = 0; i < side * side; i++) {
+            s.offs[0] = s.offs[2] = 2 * ((i % side + .5f) / side - .5f) / ow;
+            s.offs[1] = s.offs[3] = 2 * ((i / side + .5f) / side - .5f) / oh;
+            if (snapshot) { s.offs[0] += 2 * jx / iw; s.offs[1] += 2 * jy / ih; }
+            draw(to, s, world, layers ? 0 : h.v.size());
+            if (layers) {
+                accumulate(under);
+                paint(to, h.v.size());
+            }
+            accumulate(sum);
+        }
+        if (layers) {
+            // Use the same RGBA8 conversion as truth.rgba. Reading the
+            // float target straight to bytes rounds half values differently.
+            glBindFramebuffer(GL_FRAMEBUFFER, final.fb);
+            glUseProgram(add);
+            glUniform1f(0, 1);
+            glBindTextureUnit(12, under.c);
+            glDrawArrays(GL_TRIANGLES, 0, 3);
+            glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+            for (size_t i = 3; i < no*4; i += 4) px[i] = 255;
+            fwrite(px.data(), 1, no*4, background);
+        }
+        if (linear) {
+            glReadPixels(0, 0, ow, oh, GL_RGB, GL_HALF_FLOAT, rgb.data());
+            fwrite(rgb.data(), 2, rgb.size(), linear);
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, final.fb); glUseProgram(add); glUniform1f(0, 1);
+        glUniform1i(1, inputs ? 2 : 0); glBindTextureUnit(12, sum.c); glDrawArrays(GL_TRIANGLES, 0, 3);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, final.fb); glReadPixels(0, 0, ow, oh, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+        for (size_t i = 0; i < no; i++) { mask[i] = px[4*i+3]; px[4*i+3] = 255; }
+        if (coverage) fwrite(mask.data(), 1, no, coverage);
+        fwrite(px.data(), 1, no*4, ft);
+        memset(s.offs, 0, sizeof s.offs);
+        if (snapshot) { s.offs[0] = 2 * jx / iw; s.offs[1] = 2 * jy / ih; }
+        draw(to, s, world, h.v.size());
         glBindFramebuffer(GL_READ_FRAMEBUFFER, to.fb); glReadBuffer(GL_COLOR_ATTACHMENT1); glReadPixels(0, 0, ow, oh, GL_RGBA, GL_FLOAT, ax.data()); glReadBuffer(GL_COLOR_ATTACHMENT0);
         for (int i = 0; i < ow*oh; i++) { hf[2*i] = half(ax[4*i]); hf[2*i+1] = half(ax[4*i+1]); ids[i] = (uint8_t)lroundf(ax[4*i+2]); }
+        if (surfaces) {
+            for (size_t i = 0; i < no; ++i) instances[i] = (uint32_t)ax[4*i+3];
+            fwrite(instances.data(), 4, no, surfaces);
+        }
         fwrite(hf.data(), 2, hf.size(), ff); fwrite(ids.data(), 1, ids.size(), fd);
         if (GLenum e = glGetError()) DIE("GL error %x at frame %d", e, f);
     }
-    for (FILE *f : {fi, ft, ff, fd, fl}) fclose(f);
+    for (FILE *file : {fi, ft, ff, fd, fl, surfaces, coverage, screen, background, depth, motion, reactive, linear})
+        if (file && (ferror(file) || fclose(file))) DIE("write failed in %s", out.c_str());
     printf("%s: %d frames %dx%d -> %dx%d %s\n", out.c_str(), frames, iw, ih, ow, oh, glGetString(GL_RENDERER));
 }

@@ -22,10 +22,11 @@ KOTLIN = {
 }
 
 
-def export_frontend(output: Path, *, apk: Path, dd_source: Path) -> dict:
+def export_frontend(output: Path, *, apk: Path, dd_source: Path, base_apk: Path | None = None) -> dict:
     """Run the workspace build modules in isolation from the caller's import paths."""
     subprocess.run([sys.executable, "-B", Path(__file__).resolve(), "--output", output,
-                    "--apk", apk, "--dd-source", dd_source], check=True)
+                    "--apk", apk, "--dd-source", dd_source,
+                    *(["--base-apk", base_apk] if base_apk is not None else [])], check=True)
     return json.loads((output/"frontend.json").read_text(encoding="utf8"))
 
 
@@ -63,7 +64,7 @@ def check_report(apk, report):
             raise ValueError("Standalone APK does not contain the source/runtime report ID "+report)
 
 
-def patches(data):
+def patches(data, revision):
     import prepare
     from lab import build_lab as lab
     from native import once
@@ -85,7 +86,7 @@ def patches(data):
         return text.replace("\n \n", "\n\n")
 
     prepare.patch_controls(edit)
-    lab.focus_guard(edit, prepare.CURRENT)
+    lab.focus_guard(edit, revision)
     yield "android.patch", emit()
 
     def standalone(name, fn):
@@ -107,7 +108,7 @@ def patches(data):
     yield "lab/host.patch", emit()
 
 
-def stage(output, apk, dd_source):
+def stage(output, apk, dd_source, base_apk=None):
     import prepare
     from lab import build_lab as lab
     from frontend import rebuild
@@ -132,7 +133,7 @@ def stage(output, apk, dd_source):
         if {f.name for f in origin.glob("Zero*.kt")} != expected:
             raise ValueError("Review the Kotlin source list for "+group)
         sources.update({group+"/"+name: origin/name for name in sorted(expected)})
-    revision = prepare.CURRENT
+    revision = prepare.CURRENT if base_apk is None else prepare.build_revision(base_apk)
     base, = (k for k,v in prepare.BASES.items() if v == revision)
     apk_digest = prepare.digest(apk)
     files = rebuild.runtime_files(apk)
@@ -148,7 +149,7 @@ def stage(output, apk, dd_source):
     check_report(apk, build)
     with rebuild.source(dd_source, revision) as data:
         source_hash = rebuild.tree(data)
-        edits = dict(patches(data))
+        edits = dict(patches(data, revision))
     output.mkdir(parents=True)
     for name, body in edits.items():
         write(name, body)
@@ -185,14 +186,15 @@ def main():
     dest.add_argument("--verify", type=Path, help="Check an existing candidate export before building Lab")
     p.add_argument("--apk", type=Path, required=True)
     p.add_argument("--dd-source", type=Path, required=True)
+    p.add_argument("--base-apk", type=Path, help="Select the supported base by its publisher APK digest")
     args = p.parse_args()
     if args.verify is not None:
         with tempfile.TemporaryDirectory() as tmp:
             current = Path(tmp)/"frontend"
-            pins = stage(current, args.apk, args.dd_source)
+            pins = stage(current, args.apk, args.dd_source, args.base_apk)
             check_frontend(args.verify, current)
     else:
-        pins = stage(args.output, args.apk, args.dd_source)
+        pins = stage(args.output, args.apk, args.dd_source, args.base_apk)
     print(json.dumps(pins, sort_keys=True))
 
 

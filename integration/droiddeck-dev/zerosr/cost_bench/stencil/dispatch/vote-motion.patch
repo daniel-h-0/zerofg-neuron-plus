@@ -1,0 +1,18 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -196,5 +196,6 @@
+       dis = 255.0 * abs(dot(ca - cb, vec3(0.299, 0.587, 0.114)));  // the doubt keeps the bilinear taps
+       {
+-        fa = (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(0, sc, pa.x, pa.y, dot(ca, kLuma)) : full_flow_t(0, sc, pa.x, pa.y);
++        fa = pa == vec2(px, py) ? motionA :
++            (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(0, sc, pa.x, pa.y, dot(ca, kLuma)) : full_flow_t(0, sc, pa.x, pa.y);
+ #ifdef ZFG_PHASE
+         ea = length(fa - mo);
+@@ -205,5 +206,6 @@
+           eb = 0.0;
+         } else {
+-          fb = (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(1, sc, pb.x, pb.y, dot(cb, kLuma)) : full_flow_t(1, sc, pb.x, pb.y);
++          fb = pb == vec2(px, py) ? motionB :
++              (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(1, sc, pb.x, pb.y, dot(cb, kLuma)) : full_flow_t(1, sc, pb.x, pb.y);
+ #ifdef ZFG_PHASE
+           eb = length(fb + mo);

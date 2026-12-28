@@ -101,8 +101,8 @@ internal fun ZeroChecksPage(ui: ZeroUi, send: (ZeroAction) -> Unit) {
         if (ui.view.ready) {
             Text("Individual NPU checks", fontWeight = FontWeight.Medium, fontSize = 15.sp)
             ZeroNote("Run one at a time. If a check fails, try the other workers separately.")
-            ZeroNote("The 75% test checks features at 1440×810. Only the pair runs both workers together, with 720p SR and 1080p generation at ×2.")
-            for (probe in listOf(ZeroProbe.SR, ZeroProbe.FEATURES, ZeroProbe.NEURON_720, ZeroProbe.NEURON_1080)) {
+            ZeroNote("Test ZeroSR NPU at an odd size or Grid features at 1440×810. Only the pair runs both workers together, with 720p SR and 1080p generation at ×2.")
+            for (probe in listOf(ZeroProbe.KNOTS, ZeroProbe.SR, ZeroProbe.FEATURES, ZeroProbe.NEURON_720, ZeroProbe.NEURON_1080)) {
                 check(probe, "Test ${probe.title}", true)
             }
         }

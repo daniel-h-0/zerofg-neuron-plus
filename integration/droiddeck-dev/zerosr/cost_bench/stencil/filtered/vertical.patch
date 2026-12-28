@@ -1,0 +1,33 @@
+--- a/shaders/df/df_flat.comp
++++ b/shaders/df/df_flat.comp
+@@ -20,15 +20,17 @@
+     c_words[base+1]=0u;c_words[base+2]=0u;c_words[base+3]=1u;
+     c_words[base+4]=0u;c_words[base+5]=0u;
+   }
++  for(int axis=0;axis<2;axis++){
++    ivec2 step=axis==0?ivec2(1,0):ivec2(0,1);
+   for(int i=t;i<256;i+=64){countPair[i]=0u;firstPair[i]=0xffffffffu;}
+   for(int i=t;i<8;i+=64)c_words[pc.b.x+i]=65535u;
+   barrier();
+   // Look for repeated, changing two-ink edges. Independently verify later.
+   for(uint i=uint(t);i<1024u;i+=64u){
+     ivec2 p=pick(i);uint a=rgbA(p);
+-    if((a>>24)!=255u || a==rgbB(p) || a!=rgbA(p+ivec2(1,0)))continue;
++    if((a>>24)!=255u || a==rgbB(p) || a!=rgbA(p+step))continue;
+     uint b=rgbA(p+ivec2(3,0));
+-    if(a==b || (b>>24)!=255u || b!=rgbA(p+ivec2(4,0)))continue;
++    if(a==b || (b>>24)!=255u || b!=rgbA(p+ivec2(3,0)+step))continue;
+     if(dot(abs(unpackUnorm4x8(a).rgb-unpackUnorm4x8(b).rgb),vec3(255))<120.0)continue;
+     uint key=scramble(a^scramble(b))&255u;
+     atomicAdd(countPair[key],1u);atomicMin(firstPair[key],i);
+@@ -47,6 +49,10 @@
+     ivec2 p=pick(firstPair[best&255u]);
+     c_words[base+4]=rgbA(p);c_words[base+5]=rgbA(p+ivec2(3,0));
+   }
++    if ((best>>8)>=5u && (best>>8)<=96u) return;
++    barrier();
++  }
++
+ }
+ void bounds(int t,int base){
+   uvec2 ink=uvec2(c_words[base+4],c_words[base+5]);if(ink.x==0u)return;

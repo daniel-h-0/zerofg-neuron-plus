@@ -1,6 +1,6 @@
 /*
  * framegen_neuron.h — Async queued ZeroFG Neuron+ (Hexagon HVX) frame-generation
- * backend for DroidDeck (commit c83d4bc).
+ * backend for DroidDeck.
  *
  * Strictly zero FastRPC / Qualcomm library dependencies inside libdroiddeckwayland.so:
  * communicates with a private child or standalone daemon over an
@@ -64,6 +64,9 @@ __attribute__((visibility("hidden"))) void jsr_feedback_ready(uint64_t start_ns,
  * once, after the fence covering the submitted input's luma fold. */
 __attribute__((visibility("hidden"))) uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display);
 __attribute__((visibility("hidden"))) void jsr_pair_complete(uint64_t ticket, int success, uint64_t period_ns);
+/* The generation worker may yield before taking the DSP lock. No queue
+ * or DSP lock may be held while waiting for the SR thread. */
+__attribute__((visibility("hidden"))) void jsr_before_generation(uint64_t period_ns);
 
 void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
                              VkPhysicalDevice pd, VkDevice dev, VkQueue queue, uint32_t qfam);
@@ -101,7 +104,6 @@ uint32_t fge_neuron_frame(VkCommandBuffer cmd, VkImage source, uint32_t planned,
                           const VkImage *images, const VkImageView *views,
                           uint32_t capacity, uint32_t serial);
 int  fge_neuron_queue_ready(int make_room);
-int  fge_neuron_queue_peek(int make_room, uint32_t *w, uint32_t *h, uint32_t *ngen);
 uint32_t fge_neuron_queue_out(VkCommandBuffer cmd, const VkImage *images,
                               const VkImageView *views, uint32_t capacity,
                               VkImage *real, uint32_t *w, uint32_t *h);

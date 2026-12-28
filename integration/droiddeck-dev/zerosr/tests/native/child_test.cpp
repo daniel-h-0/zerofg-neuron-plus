@@ -54,16 +54,29 @@ int worker(int argc, char **argv) {
     assert(bool(getenv("ZERO_TEST_INHERIT")) == !app);
     const char *ld = getenv("LD_LIBRARY_PATH");
     const char *dsp = getenv("ADSP_LIBRARY_PATH");
-    assert(ld && strstr(ld, ":/vendor/lib64:/system/lib64") && dsp);
+    char dir[4096];
+    assert(getcwd(dir, sizeof(dir)));
+    assert(ld && dsp);
+    const std::string paths(ld);
+    const auto colon = paths.find(':');
+    assert(colon != std::string::npos && paths.substr(colon) == ":/system/lib64:/vendor/lib64");
+    char first[4096];
+    assert(realpath(paths.substr(0, colon).c_str(), first) && !strcmp(first, dir));
     const char *suffix = app ? (sr ? ZERO_WORK "sr;" : small ? ZERO_WORK "720;" : ZERO_WORK "1080;")
-                             : (sr ? ";/vendor/dsp/cdsp;" : "/1080;/vendor/dsp/cdsp;");
+                             : (sr ? ";/vendor/dsp/cdsp;" :
+                               small ? "/720;/vendor/dsp/cdsp;" : "/1080;/vendor/dsp/cdsp;");
     assert(strstr(dsp, suffix));
     char request = 0;
-    assert(recv(fd, &request, 1, 0) == 1 && (request == '?' || request == 'S' || request == 'F'));
+    assert(recv(fd, &request, 1, 0) == 1 && (request == '?' || request == '!' || request == 'S' || request == 'F'));
+    if (!app) {
+        const unsigned deadline = request == '!' ? 171 : 50;
+        const unsigned left = alarm(0);
+        assert(left <= deadline && left + 10 >= deadline);
+    } else assert(!alarm(0));
     assert(bool(getenv("ZERO_SR_REPORT")) == (request == 'S'));
     int death=-1;
     assert(!prctl(PR_GET_PDEATHSIG, &death));
-    assert(death==(request=='?' ? 0 : SIGKILL));
+    assert(death==((request=='?' || request=='!') ? 0 : SIGKILL));
     const pid_t id = getpid();
     assert(send(fd, &id, sizeof(id), MSG_NOSIGNAL) == sizeof(id));
     close(fd);
@@ -86,14 +99,23 @@ int main(int argc, char **argv) {
     assert(getcwd(dir, sizeof(dir)));
     assert(!setenv("ZERO_TEST_INHERIT", "yes", 1));
     assert(!setenv("LD_LIBRARY_PATH", "original", 1) && !setenv("ADSP_LIBRARY_PATH", "original", 1));
-    for (bool sr : {false, true}) {
+    for (int height : {0, 720, 1080}) {
+        const bool sr = height == 0;
         Child child;
-        int fd = child.start(dir, sr ? "zsr_npud" : "owner1080", sr);
+        int fd = child.start(dir, sr ? "zsr_npud" : "owner"+std::to_string(height), sr, sr ? 1080 : height);
         assert(query(fd) == child.pid && child.finish() && child.finish());
+        fd = child.start(dir, sr ? "zsr_npud" : "owner"+std::to_string(height),
+                         sr, sr ? 1080 : height, 4840*3);
+        assert(query(fd,'!') == child.pid && child.finish());
         fd = child.start(dir, "missing-worker", sr);
         close(fd);
         assert(!child.finish());
     }
+    Child invalid;
+    try { invalid.start(dir, "owner720", false, 720, 18001); assert(false); }
+    catch (const std::runtime_error&) { assert(invalid.pid < 0); }
+    try { invalid.start(dir, "owner720", false, 721); assert(false); }
+    catch (const std::runtime_error&) { assert(invalid.pid < 0); }
     assert(!strcmp(getenv("LD_LIBRARY_PATH"), "original") && !strcmp(getenv("ADSP_LIBRARY_PATH"), "original"));
 
     // A failed waiter must never start a DSP program or consume another
@@ -119,4 +141,6 @@ int main(int argc, char **argv) {
         assert(kill(pid, 0) == -1 && errno == ESRCH);
     }
     assert(waitpid(-1, nullptr, WNOHANG) == -1 && errno == ECHILD);
+    assert(!strcmp(getenv("LD_LIBRARY_PATH"), "original"));
+    assert(!strcmp(getenv("ADSP_LIBRARY_PATH"), "original"));
 }

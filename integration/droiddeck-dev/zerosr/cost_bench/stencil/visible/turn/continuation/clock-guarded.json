@@ -1,0 +1,664 @@
+{
+  "manifest": "604fec5a7e5f56ffd012c44677f97365111e2b84ba99ed86bb83bfd35aa6d3ad",
+  "results": "0ad99a594ca7bfd23d462d4e02d3e84af6f4e04b5f7dc85f0c20f8c410c60dd4",
+  "measured": {
+    "system": {
+      "current": {
+        "all": {
+          "groups": 192,
+          "max_clock_residual_us": 0.42,
+          "gaps": 29,
+          "empty_ticks": 47,
+          "below_target": 7,
+          "missing": 14,
+          "after_first": 0,
+          "below_lead": 41,
+          "earlier": 14,
+          "first": [
+            17.1444,
+            30.3359,
+            48.4107
+          ],
+          "last": [
+            34.9111,
+            48.3669,
+            63.2027
+          ],
+          "ready": [
+            7.7084,
+            13.2425,
+            18.4868
+          ],
+          "model": [
+            18.0418,
+            23.5759,
+            28.8202
+          ],
+          "margin": [
+            1.835,
+            16.864,
+            39.9492
+          ],
+          "fence_first": [
+            9.9111,
+            29.8468,
+            48.4107
+          ],
+          "safe_first": [
+            19.5718,
+            30.4961,
+            48.4107
+          ],
+          "safe_last": [
+            31.694,
+            51.5871,
+            63.2027
+          ]
+        },
+        "fast": {
+          "groups": 16,
+          "capacity": [
+            "11111111",
+            "11111111"
+          ],
+          "submitted": [
+            "11111111",
+            "11111111"
+          ],
+          "inserts": 16,
+          "held": 16,
+          "over": 0,
+          "under": 0,
+          "missing": 0,
+          "capacity_changes": 0,
+          "group_changes": 0,
+          "ready_ms": 9.3661,
+          "gpu_ms": 8.2333,
+          "worst_ready_ms": 10.999,
+          "over_period": 0,
+          "next_available": 16,
+          "past_next": 0,
+          "past_first": 0,
+          "first_ms": 46.1193,
+          "target_ms": 54.4526,
+          "worst_target_ms": 56.744,
+          "first_insert": {
+            "active": 16,
+            "missed": 0,
+            "slack_ms": 36.5107,
+            "worst_slack_ms": 33.0646,
+            "worst_start_ms": 0.1915,
+            "first_from_a_ms": 62.8914,
+            "first_target_ms": 46.1193,
+            "last_from_b_ms": 54.5581
+          }
+        },
+        "trains": {
+          "transition": {
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter30x4": {
+            "submitted": [
+              "333333333333333333333333",
+              "333333331333333333333333"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter40x4": {
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter40x3": {
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          }
+        }
+      },
+      "arc": {
+        "all": {
+          "groups": 192,
+          "max_clock_residual_us": 0.21,
+          "gaps": 26,
+          "empty_ticks": 43,
+          "below_target": 6,
+          "missing": 12,
+          "after_first": 0,
+          "below_lead": 39,
+          "earlier": 11,
+          "first": [
+            16.46,
+            31.7515,
+            45.7284
+          ],
+          "last": [
+            35.9239,
+            49.5183,
+            59.3329
+          ],
+          "ready": [
+            7.986,
+            13.1506,
+            18.6419
+          ],
+          "model": [
+            18.3193,
+            23.484,
+            28.9753
+          ],
+          "margin": [
+            0.6413,
+            16.156,
+            37.4405
+          ],
+          "fence_first": [
+            8.3198,
+            29.1789,
+            45.7284
+          ],
+          "safe_first": [
+            19.2572,
+            32.0412,
+            45.7284
+          ],
+          "safe_last": [
+            29.0336,
+            50.8947,
+            59.3329
+          ]
+        },
+        "fast": {
+          "groups": 16,
+          "capacity": [
+            "11111111",
+            "11111111"
+          ],
+          "submitted": [
+            "11111111",
+            "11111111"
+          ],
+          "inserts": 16,
+          "held": 16,
+          "over": 0,
+          "under": 0,
+          "missing": 0,
+          "capacity_changes": 0,
+          "group_changes": 0,
+          "ready_ms": 9.266,
+          "gpu_ms": 8.2403,
+          "worst_ready_ms": 11.1986,
+          "over_period": 0,
+          "next_available": 16,
+          "past_next": 0,
+          "past_first": 0,
+          "first_ms": 44.1107,
+          "target_ms": 52.4441,
+          "worst_target_ms": 54.0618,
+          "first_insert": {
+            "active": 16,
+            "missed": 0,
+            "slack_ms": 34.4549,
+            "worst_slack_ms": 31.4853,
+            "worst_start_ms": 0.188,
+            "first_from_a_ms": 60.9092,
+            "first_target_ms": 44.1107,
+            "last_from_b_ms": 52.5759
+          }
+        },
+        "trains": {
+          "transition": {
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "over_period": 0,
+            "past_next": 1,
+            "past_first": 0
+          },
+          "jitter30x4": {
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter40x4": {
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter40x3": {
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          }
+        }
+      }
+    },
+    "turnip": {
+      "current": {
+        "all": {
+          "groups": 192,
+          "max_clock_residual_us": 0.26,
+          "gaps": 24,
+          "empty_ticks": 40,
+          "below_target": 6,
+          "missing": 12,
+          "after_first": 0,
+          "below_lead": 26,
+          "earlier": 10,
+          "first": [
+            16.6041,
+            26.7721,
+            44.0759
+          ],
+          "last": [
+            34.3737,
+            46.7635,
+            55.1706
+          ],
+          "ready": [
+            6.0195,
+            9.8421,
+            13.5127
+          ],
+          "model": [
+            16.3528,
+            20.1754,
+            23.846
+          ],
+          "margin": [
+            6.4142,
+            15.667,
+            37.5104
+          ],
+          "fence_first": [
+            6.2214,
+            26.2984,
+            44.0759
+          ],
+          "safe_first": [
+            17.7071,
+            27.3597,
+            44.0759
+          ],
+          "safe_last": [
+            27.2529,
+            47.5421,
+            55.1706
+          ]
+        },
+        "fast": {
+          "groups": 16,
+          "capacity": [
+            "11111111",
+            "11111111"
+          ],
+          "submitted": [
+            "11111111",
+            "11111111"
+          ],
+          "inserts": 16,
+          "held": 16,
+          "over": 0,
+          "under": 0,
+          "missing": 0,
+          "capacity_changes": 0,
+          "group_changes": 0,
+          "ready_ms": 7.0982,
+          "gpu_ms": 6.257,
+          "worst_ready_ms": 8.2414,
+          "over_period": 0,
+          "next_available": 16,
+          "past_next": 0,
+          "past_first": 0,
+          "first_ms": 43.9721,
+          "target_ms": 52.3054,
+          "worst_target_ms": 52.4093,
+          "first_insert": {
+            "active": 16,
+            "missed": 0,
+            "slack_ms": 36.9498,
+            "worst_slack_ms": 35.8206,
+            "worst_start_ms": 0.1457,
+            "first_from_a_ms": 60.7494,
+            "first_target_ms": 43.9721,
+            "last_from_b_ms": 52.416
+          }
+        },
+        "trains": {
+          "transition": {
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter30x4": {
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter40x4": {
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter40x3": {
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          }
+        }
+      },
+      "arc": {
+        "all": {
+          "groups": 192,
+          "max_clock_residual_us": 0.68,
+          "gaps": 20,
+          "empty_ticks": 38,
+          "below_target": 6,
+          "missing": 12,
+          "after_first": 0,
+          "below_lead": 15,
+          "earlier": 11,
+          "first": [
+            16.3838,
+            26.761,
+            44.5062
+          ],
+          "last": [
+            35.2263,
+            46.2053,
+            58.0155
+          ],
+          "ready": [
+            5.9819,
+            9.7589,
+            14.1609
+          ],
+          "model": [
+            16.3153,
+            20.0922,
+            24.4943
+          ],
+          "margin": [
+            6.6758,
+            16.9232,
+            37.9816
+          ],
+          "fence_first": [
+            7.9757,
+            26.7169,
+            44.5062
+          ],
+          "safe_first": [
+            18.6679,
+            26.8925,
+            44.5062
+          ],
+          "safe_last": [
+            27.8035,
+            46.2053,
+            58.0155
+          ]
+        },
+        "fast": {
+          "groups": 16,
+          "capacity": [
+            "11111111",
+            "11111111"
+          ],
+          "submitted": [
+            "11111111",
+            "11111111"
+          ],
+          "inserts": 16,
+          "held": 8,
+          "over": 0,
+          "under": 0,
+          "missing": 0,
+          "capacity_changes": 0,
+          "group_changes": 0,
+          "ready_ms": 7.161,
+          "gpu_ms": 6.2627,
+          "worst_ready_ms": 8.4243,
+          "over_period": 0,
+          "next_available": 16,
+          "past_next": 0,
+          "past_first": 0,
+          "first_ms": 42.5553,
+          "target_ms": 50.8886,
+          "worst_target_ms": 52.8395,
+          "first_insert": {
+            "active": 16,
+            "missed": 0,
+            "slack_ms": 35.2154,
+            "worst_slack_ms": 32.2988,
+            "worst_start_ms": 0.1716,
+            "first_from_a_ms": 59.32,
+            "first_target_ms": 42.5553,
+            "last_from_b_ms": 50.9867
+          }
+        },
+        "trains": {
+          "transition": {
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter30x4": {
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter40x4": {
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          },
+          "jitter40x3": {
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "over_period": 0,
+            "past_next": 0,
+            "past_first": 0
+          }
+        }
+      }
+    }
+  },
+  "guarded": {
+    "system": {
+      "current": {
+        "current": {
+          "inserts": 434,
+          "held": 49,
+          "gaps": 47,
+          "late": 0,
+          "below_lead": 41,
+          "fast_first_ms": 46.1193,
+          "fast_last_ms": 54.4526
+        },
+        "trial": {
+          "inserts": 434,
+          "held": 41,
+          "gaps": 47,
+          "late": 0,
+          "below_lead": 41,
+          "fast_first_ms": 41.9206,
+          "fast_last_ms": 50.254
+        },
+        "changes": {
+          "groups": 9,
+          "first_lower": 8,
+          "last_lower": 8,
+          "span_lower": 1,
+          "phases": 2,
+          "span_higher": 1
+        },
+        "advanced": {
+          "positions": {
+            "0": [
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "min_first_ms": 40.0206,
+          "min_slack_ms": 29.1619
+        }
+      },
+      "arc": {
+        "current": {
+          "inserts": 436,
+          "held": 31,
+          "gaps": 43,
+          "late": 0,
+          "below_lead": 39,
+          "fast_first_ms": 44.1107,
+          "fast_last_ms": 52.4441
+        },
+        "trial": {
+          "inserts": 436,
+          "held": 31,
+          "gaps": 43,
+          "late": 0,
+          "below_lead": 39,
+          "fast_first_ms": 44.1107,
+          "fast_last_ms": 52.4441
+        },
+        "changes": {},
+        "advanced": {}
+      }
+    },
+    "turnip": {
+      "current": {
+        "current": {
+          "inserts": 436,
+          "held": 28,
+          "gaps": 40,
+          "late": 0,
+          "below_lead": 26,
+          "fast_first_ms": 43.9721,
+          "fast_last_ms": 52.3054
+        },
+        "trial": {
+          "inserts": 436,
+          "held": 28,
+          "gaps": 40,
+          "late": 0,
+          "below_lead": 26,
+          "fast_first_ms": 43.9721,
+          "fast_last_ms": 52.3054
+        },
+        "changes": {},
+        "advanced": {}
+      },
+      "arc": {
+        "current": {
+          "inserts": 436,
+          "held": 23,
+          "gaps": 38,
+          "late": 0,
+          "below_lead": 15,
+          "fast_first_ms": 46.6955,
+          "fast_last_ms": 55.0289
+        },
+        "trial": {
+          "inserts": 436,
+          "held": 15,
+          "gaps": 38,
+          "late": 0,
+          "below_lead": 15,
+          "fast_first_ms": 42.5553,
+          "fast_last_ms": 50.8886
+        },
+        "changes": {
+          "groups": 9,
+          "first_lower": 8,
+          "last_lower": 8,
+          "span_lower": 1,
+          "phases": 2,
+          "span_higher": 1
+        },
+        "advanced": {
+          "positions": {
+            "3": [
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13
+            ]
+          },
+          "min_first_ms": 40.5516,
+          "min_slack_ms": 32.2988
+        }
+      }
+    }
+  }
+}

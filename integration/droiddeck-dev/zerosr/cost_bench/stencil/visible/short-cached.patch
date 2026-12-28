@@ -1,0 +1,7 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -588,3 +588,3 @@
+           if (adopt) {
+-            vec2 inverse=full_flow_t(target,sc,goal.x,goal.y);
++            vec2 inverse=needB?motionB:motionA;
+             vec3 l=needB?centerA:centerB;

@@ -1,4 +1,4 @@
-// Lavapipe test of the Neuron+ fit stage in compositor/framegen_neuron.cpp.
+// Host Vulkan test of the Neuron+ fit stage in compositor/framegen_neuron.cpp.
 //
 // It includes the production backend the way tests/native/neuron_queue_test.cpp does, and stubs
 // only DroidDeck's submission boundary, the DMA-BUF import (the worker's linear planes become
@@ -53,6 +53,12 @@ static int failures = 0;
 #define CHECK(cond, ...) do { if (!(cond)) { ++failures; std::printf("FAIL %s:%d %s: ", __FILE__, __LINE__, #cond); \
     std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
+#include "../tests/native/mock_plane.h"
+
+static VkImageTiling mock_tiling() {
+    return getenv("FIT_LINEAR") ? VK_IMAGE_TILING_LINEAR : VK_IMAGE_TILING_OPTIMAL;
+}
+
 struct zfn_session { AHardwareBuffer buffer; FILE *file; int pitch; int w, h; };
 static zfn_session session{};
 static std::atomic<unsigned> opens{0}, closes{0}, generations{0};
@@ -74,7 +80,8 @@ int zfn_open_cached(zfn_session **out, int fd, const zfn_options *opts, int) {
     session.pitch = opts->width * 4;
     session.w = opts->width;
     session.h = opts->height;
-    assert(session.file && !ftruncate(fileno(session.file), session.pitch * opts->height));
+    const auto bytes = mock_plane_bytes(g_dev, opts->width, opts->height, mock_tiling());
+    assert(session.file && !ftruncate(fileno(session.file), bytes));
     *out = &session;
     opens++;
     return ZFN_OK;
@@ -119,6 +126,7 @@ uint64_t jsr_pair_claim(VkCommandBuffer, uint64_t *display) {
     return 0;
 }
 void jsr_pair_complete(uint64_t, int, uint64_t) {}
+void jsr_before_generation(uint64_t) {}
 }
 
 int AHardwareBuffer_sendHandleToUnixSocket(AHardwareBuffer *buffer, int sock) {
@@ -163,7 +171,7 @@ static void install_emulation() {
         auto local = *ci;
         local.pNext = nullptr;
         if (ci->tiling == VK_IMAGE_TILING_DRM_FORMAT_MODIFIER_EXT)
-            local.tiling = getenv("FIT_LINEAR") ? VK_IMAGE_TILING_LINEAR : VK_IMAGE_TILING_OPTIMAL;
+            local.tiling = mock_tiling();
         return vkCreateImage(dev, &local, a, img);
     };
     g_nvk.GetMemoryFdPropertiesKHR = [](VkDevice, VkExternalMemoryHandleTypeFlagBits, int,
@@ -176,11 +184,11 @@ static void install_emulation() {
         auto local = *ai;
         local.pNext = nullptr;
         if (ai->pNext) {
-            // The imported plane's size is the file's; a local image may need its own size.
+            // The importer must already have been given enough space.
             VkMemoryRequirements r{};
             vkGetImageMemoryRequirements(dev, static_cast<const VkMemoryDedicatedAllocateInfo *>(
                 static_cast<const VkImportMemoryFdInfoKHR *>(ai->pNext)->pNext)->image, &r);
-            local.allocationSize = std::max(local.allocationSize, r.size);
+            assert(local.allocationSize >= r.size);
         }
         const auto rc = vkAllocateMemory(dev, &local, a, mem);
         if (ai->pNext && rc == VK_SUCCESS) close(static_cast<const VkImportMemoryFdInfoKHR *>(ai->pNext)->fd);
@@ -358,7 +366,7 @@ static Pixels readback(VkImage img, uint32_t w, uint32_t h) {
 }
 
 // A smooth test picture with distinct edges: red ramps across, green down, blue a low-frequency
-// wave, alpha a checker of 8 px blocks (a check that nothing reads alpha from the wrong place).
+// wave, alpha opaque.
 static Pixels picture(uint32_t w, uint32_t h) {
     Pixels px(size_t(w) * h * 4);
     for (uint32_t y = 0; y < h; ++y)
@@ -607,8 +615,20 @@ static void run_case(const Case &k) {
     }
     if (k.time) {
         const double in_ms = fit_query_ms(4 * 1), out_ms = fit_query_ms(4 * 1 + 2);
-        std::printf("  timestamps (Lavapipe, not a device figure): input %.3f ms, output %.3f ms\n", in_ms, out_ms);
+        std::printf("  host timestamps (ms): input %.3f, output %.3f\n", in_ms, out_ms);
         CHECK(in_ms >= 0.0 && out_ms >= 0.0, "%s: timestamps unavailable", tag);
+        // Two rounds of the slots without a generation read that one output pair once.
+        const uint32_t before = g_fit_t_out_n;
+        for (uint32_t i = 0; i < 2 * kFlights; ++i) {
+            input = begin();
+            full_barrier(input);
+            fge_neuron_frame(input, source.img, 1, nullptr, nullptr, 1, 10 + 2 * i);
+            for (int k2 = 0; k2 < 3000 && !fge_neuron_queue_ready(0); ++k2) usleep(1000);
+            cmd = begin();
+            CHECK(fge_neuron_queue_out(cmd, &outputs[0].img, nullptr, 1, &real, &rw, &rh) == 0, "%s: broken pair %u", tag, i);
+            submit_wait(cmd);
+        }
+        CHECK(g_fit_t_out_n == before + 1, "%s: one output pair counted %u times", tag, g_fit_t_out_n - before);
     }
     fge_neuron_stop();
     CHECK(!g_sess && closes == opens, "%s: session not closed", tag);

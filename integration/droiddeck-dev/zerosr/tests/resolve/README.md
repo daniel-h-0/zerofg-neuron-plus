@@ -4,6 +4,22 @@ The replay runner and the measurements here cover the four-phase resolve (`tsr=0
 temporal stage since 2026-12-21 is the accumulator (`jsr_acc*.frag`), judged by the
 [temporal bench](../../temporal_bench/README.md). `check.py` checks the embedded modules of both.
 
+For the accumulator's partial motion tiles, run
+`python3 -B tests/resolve/cost_edges.py /path/to/patched/app/src/main/cpp` from the ZeroSR
+directory on a Vulkan host with Python, NumPy and a C compiler. This builds a temporary
+[chain replay](../../temporal_bench/README.md) and reads its first cost target on warm frames.
+A jittered chart has moving samples in the interior and a flat border. The zero-motion cost
+must vanish at the border, including the padded columns and rows. The test covers an aligned
+640×352 control and odd width, odd height and both. The extra readback invalidates timings.
+
+For accumulator readback validity, run
+`python3 -B tests/resolve/replay_state.py /path/to/patched/app/src/main/cpp`
+from the same directory. This checks the display against an untraced
+control, fills the staging buffer with a marker before first use, and
+exercises an exact repaint, a dropped input, spatial bypass and two
+mode changes. The [state flags](../../temporal_bench/README.md)
+distinguish a first vote from a motion sample.
+
 Use this runner to compare changes to the three fragment shaders on the same device.
 It runs the motion summary, camera gate and final resolve against identical histories.
 With history disabled it draws only the spatial resolve. The test uses linear clamp

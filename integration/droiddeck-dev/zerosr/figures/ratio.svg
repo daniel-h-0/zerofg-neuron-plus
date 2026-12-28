@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="560" viewBox="0 0 1240 560" role="img" aria-labelledby="title desc">
+  <title id="title">Quality and cost by the size of the source</title>
+  <desc id="desc">Output 1080p. 360p: error 11.64 / 11.63 / 11.70 / 12.16 / 12.61 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 396p: error 10.98 / 10.95 / 10.97 / 11.57 / 11.84 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 432p: error 10.48 / 10.44 / 10.45 / 11.17 / 11.32 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 480p: error 9.77 / 9.72 / 9.73 / 10.59 / 10.66 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 520p: error 9.22 / 9.18 / 9.15 / 10.14 / 10.13 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 536p: error 9.02 / 8.97 / 8.97 / 9.99 / 9.96 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 540p: error 8.96 / 8.84 / 8.86 / 9.89 / 9.76 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 544p: error 8.94 / 8.89 / 8.90 / 9.95 / 9.90 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 576p: error 8.57 / 8.52 / 8.53 / 9.69 / 9.58 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 612p: error 8.16 / 8.11 / 8.10 / 9.41 / 9.22 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 648p: error 7.78 / 7.73 / 7.73 / 9.14 / 8.91 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 684p: error 7.45 / 7.39 / 7.38 / 8.97 / 8.61 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 714p: error 7.16 / 7.10 / 7.10 / 8.80 / 8.38 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 720p: error 7.08 / 6.90 / 7.02 / 8.81 / 8.27 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 726p: error 7.06 / 7.01 / 7.01 / 8.76 / 8.31 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 768p: error 6.67 / 6.62 / 6.62 / 8.56 / 7.99 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 810p: error 6.44 / 6.40 / 6.40 / 8.56 / 7.83 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 864p: error 6.00 / 5.96 / 5.95 / 8.38 / 7.49 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 936p: error 5.55 / 5.52 / 5.49 / 8.31 / 7.17 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 1008p: error 5.25 / 5.24 / 5.19 / 8.40 / 6.94 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75). 1050p: error 5.07 / 5.06 / 5.00 / 8.45 / 6.77 (Catmull-Rom, Grid Lite, any size, then FSR 1 and any size at slider 75).</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#bdd0e5"/></marker></defs>
+  <rect width="1240" height="560" rx="16" fill="#0d1929"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f2f7ff">
+    <text x="42" y="57" font-size="32" fill="#f2f7ff" font-weight="bold">One network for every ratio, beside Grid Lite and FSR 1</text>
+    <text x="42" y="94" font-size="20" fill="#bdd0e5">Shown at 1080p. Six made sequences for the error, the Thor at 692 MHz for the cost.</text>
+    <path d="M92 470.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="476" font-size="16" fill="#bdd0e5" text-anchor="end">-1</text>
+    <path d="M92 410.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="416" font-size="16" fill="#bdd0e5" text-anchor="end">0</text>
+    <path d="M92 350.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="356" font-size="16" fill="#bdd0e5" text-anchor="end">1</text>
+    <path d="M92 290.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="296" font-size="16" fill="#bdd0e5" text-anchor="end">2</text>
+    <path d="M92 230.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="82" y="236" font-size="16" fill="#bdd0e5" text-anchor="end">3</text>
+    <text x="92" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">360</text>
+    <text x="168.5" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">540</text>
+    <text x="245" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">720</text>
+    <text x="321.5" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">900</text>
+    <text x="398" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">1080</text>
+    <text x="245" y="522" font-size="17" fill="#bdd0e5" text-anchor="middle">Height of the source</text>
+    <text x="52" y="184" font-size="20" fill="#f2f7ff" font-weight="bold">Error saved, slider at 0</text>
+    <text x="52" y="210" font-size="17" fill="#bdd0e5">% less than Catmull-Rom</text>
+    <path d="M92.0 404.8L107.3 396.9L122.6 389.4L143.0 379.9L160.0 381.4L166.8 376.1L168.5 325.0L170.2 375.1L183.8 372.9L199.1 376.9L214.4 370.7L229.7 365.7L242.4 365.6L245.0 252.4L247.5 368.3L265.4 371.3L283.2 377.4L306.2 375.0L336.8 383.0L367.4 396.3L385.2 393.4" stroke="#d95926" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M92.0 439.9L107.3 408.4L122.6 392.8L143.0 383.6L160.0 368.3L166.8 372.1L168.5 337.0L170.2 377.8L183.8 377.1L199.1 371.0L214.4 373.8L229.7 358.4L242.4 362.2L245.0 355.8L247.5 367.5L265.4 365.0L283.2 374.6L306.2 359.0L336.8 353.7L367.4 335.8L385.2 321.3" stroke="#3987e5" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M492 470.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="482" y="476" font-size="16" fill="#bdd0e5" text-anchor="end">4</text>
+    <path d="M492 422.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="482" y="428" font-size="16" fill="#bdd0e5" text-anchor="end">6</text>
+    <path d="M492 374.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="482" y="380" font-size="16" fill="#bdd0e5" text-anchor="end">8</text>
+    <path d="M492 326.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="482" y="332" font-size="16" fill="#bdd0e5" text-anchor="end">10</text>
+    <path d="M492 278.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="482" y="284" font-size="16" fill="#bdd0e5" text-anchor="end">12</text>
+    <path d="M492 230.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="482" y="236" font-size="16" fill="#bdd0e5" text-anchor="end">14</text>
+    <text x="492" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">360</text>
+    <text x="568.5" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">540</text>
+    <text x="645" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">720</text>
+    <text x="721.5" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">900</text>
+    <text x="798" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">1080</text>
+    <text x="645" y="522" font-size="17" fill="#bdd0e5" text-anchor="middle">Height of the source</text>
+    <text x="452" y="184" font-size="20" fill="#f2f7ff" font-weight="bold">Error, slider at 75</text>
+    <text x="452" y="210" font-size="17" fill="#bdd0e5">RMS, 0 to 255</text>
+    <path d="M492.0 274.1L507.3 288.2L522.6 297.9L543.0 311.9L560.0 322.7L566.8 326.2L568.5 328.7L570.2 327.2L583.8 333.4L599.1 340.2L614.4 346.6L629.7 350.8L642.5 354.8L645.0 354.5L647.5 355.7L665.4 360.7L683.2 360.5L706.2 365.0L736.8 366.5L767.4 364.3L785.2 363.2" stroke="#199e70" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M492.0 263.4L507.3 282.0L522.6 294.4L543.0 310.3L560.0 322.9L566.8 326.9L568.5 331.7L570.2 328.3L583.8 336.0L599.1 344.8L614.4 352.1L629.7 359.4L642.5 364.9L645.0 367.5L647.5 366.6L665.4 374.2L683.2 378.0L706.2 386.3L736.8 394.0L767.4 399.4L785.2 403.4" stroke="#3987e5" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M892 470.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="882" y="476" font-size="16" fill="#bdd0e5" text-anchor="end">0</text>
+    <path d="M892 390.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="882" y="396" font-size="16" fill="#bdd0e5" text-anchor="end">1</text>
+    <path d="M892 310.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="882" y="316" font-size="16" fill="#bdd0e5" text-anchor="end">2</text>
+    <path d="M892 230.0h306" stroke="#405673" stroke-width="1" fill="none"/>
+    <text x="882" y="236" font-size="16" fill="#bdd0e5" text-anchor="end">3</text>
+    <text x="892" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">360</text>
+    <text x="968.5" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">540</text>
+    <text x="1045" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">720</text>
+    <text x="1121.5" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">900</text>
+    <text x="1198" y="495" font-size="16" fill="#bdd0e5" text-anchor="middle">1080</text>
+    <text x="1045" y="522" font-size="17" fill="#bdd0e5" text-anchor="middle">Height of the source</text>
+    <text x="852" y="184" font-size="20" fill="#f2f7ff" font-weight="bold">Cost</text>
+    <text x="852" y="210" font-size="17" fill="#bdd0e5">milliseconds a frame</text>
+    <path d="M943.0 358.1L968.5 382.2L1014.4 327.9L1045.0 324.7L1083.2 294.1L1136.8 262.2" stroke="#d95926" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M943.0 397.5L968.5 397.4L1014.4 397.3L1045.0 397.1L1083.2 397.0L1136.8 396.8" stroke="#199e70" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <path d="M943.0 419.1L968.5 414.2L1014.4 403.6L1045.0 395.3L1083.2 384.2L1136.8 366.2" stroke="#3987e5" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <rect x="52" y="122" width="16" height="16" rx="3" fill="#3987e5"/>
+    <text x="76" y="137" font-size="18" fill="#f2f7ff">Any size</text>
+    <rect x="202" y="122" width="16" height="16" rx="3" fill="#d95926"/>
+    <text x="226" y="137" font-size="18" fill="#f2f7ff">Grid Lite</text>
+    <rect x="352" y="122" width="16" height="16" rx="3" fill="#199e70"/>
+    <text x="376" y="137" font-size="18" fill="#f2f7ff">FSR 1</text>
+  </g>
+</svg>

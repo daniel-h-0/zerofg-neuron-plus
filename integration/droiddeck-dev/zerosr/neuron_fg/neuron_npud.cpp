@@ -10,7 +10,6 @@
  * reconnect or resolution switch), and never starts or stops the cDSP.
  */
 #include <errno.h>
-#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -47,14 +46,22 @@ static void logf(const char *fmt, ...) {
 
 static void on_sig(int) { g_stop = 1; }
 
-static bool cdsp_is_running() {
-    FILE *f = fopen("/sys/class/remoteproc/remoteproc3/state", "r");
-    if (!f) return false;
-    char buf[64] = {};
-    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-    buf[n] = '\0';
-    return strncmp(buf, "running", 7) == 0;
+// The cDSP's number changes from boot to boot, so find it by its name.
+static bool cdsp_is_running(const char *root = "/sys/class/remoteproc") {
+    auto line = [root](int i, const char *file, char (&buf)[96]) {
+        char path[256];
+        snprintf(path, sizeof(path), "%s/remoteproc%d/%s", root, i, file);
+        FILE *f = fopen(path, "r");
+        if (!f) return false;
+        bool ok = fgets(buf, sizeof(buf), f) != nullptr;
+        fclose(f);
+        return ok;
+    };
+    char buf[96];
+    for (int i = 0; i < 8; i++)
+        if (line(i, "name", buf) && strstr(buf, "cdsp"))
+            return line(i, "state", buf) && !strncmp(buf, "running", 7);
+    return false;
 }
 
 static void reap_child(bool force_kill) {
@@ -115,13 +122,9 @@ static void spawn_owner(const std::string &dir, int height, int client_fd) {
         close(client_fd);
         return;
     }
-    /* Clear FD_CLOEXEC so owner inherits the connected SOCK_SEQPACKET descriptor. */
-    int flags = fcntl(client_fd, F_GETFD);
-    if (flags >= 0) fcntl(client_fd, F_SETFD, flags & ~FD_CLOEXEC);
-
     std::string owner_path = dir + "/owner" + std::to_string(height);
     std::string adsp_path = dir + "/" + std::to_string(height) + ";/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp";
-    std::string ld_path = dir + ":/vendor/lib64:/system/lib64";
+    std::string ld_path = dir + ":/system/lib64:/vendor/lib64";
     char fd_str[32];
     snprintf(fd_str, sizeof(fd_str), "%d", client_fd);
 

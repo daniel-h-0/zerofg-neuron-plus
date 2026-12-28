@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host-only. Supply the build.ps1 output with its Vulkan headers and SPIR-V fixture.
+# Host-only. Supply a directory made by inputs.sh.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 build=$(cd "${1:?supply jitter build directory}" && pwd)
@@ -23,6 +23,13 @@ part() {
     patch)
         "$cc" "${san[@]}" "${includes[@]}" -pthread "$here/patch_test.c" -o patch
         ./patch "$build/spv_tests/vk10_basic.vert.in.spv" ;;
+    options)
+        # The renderer must not draw a scene that nobody asked for.
+        "$cc" "${san[@]}" "${includes[@]}" "$here/harness/jitter_harness.c" -o options -ldl -lm
+        for bad in "--scene pan_slwo" "--fps 60" "--out"; do
+            status=0; ./options $bad || status=$?
+            ((status == 2)) || { echo "renderer accepted: $bad"; return 1; }
+        done ;;
     *)
         "$cc" "${san[@]}" "${includes[@]}" -pthread "$here/$1_test.c" -o "$1"
         "./$1" ;;
@@ -30,13 +37,23 @@ part() {
 }
 # The parts share nothing, so they run side by side. Each one's output comes in
 # this order, whichever ends first.
-parts=(warnings deferred_phase cadence state reach recording bda_copy patch verify_bounds verify sequence)
+parts=(warnings deferred_phase cadence confirmation state reach recording bda_copy patch options verify_bounds verify sequence)
 pids=()
-for name in "${parts[@]}"; do (set -e; part "$name") > "$name.log" 2>&1 & pids+=($!); done
+jobs=${THOR_JOBS:-${#parts[@]}}
+[[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'THOR_JOBS must be a positive integer' >&2; exit 2; }
 failed=0
-for i in "${!parts[@]}"; do
-    status=0; wait "${pids[$i]}" || status=$?
+finish() {
+    local i=$1 status=0
+    wait "${pids[$i]}" || status=$?
     cat "${parts[$i]}.log"
     if ((status)); then echo "FAILED (exit $status): ${parts[$i]}"; failed=1; fi
+}
+next=0
+for name in "${parts[@]}"; do
+    if ((${#pids[@]} - next >= jobs)); then finish "$next"; ((++next)); fi
+    (set -e; part "$name") > "$name.log" 2>&1 & pids+=($!)
+done
+while ((next < ${#pids[@]})); do
+    finish "$next"; ((++next))
 done
 exit $failed

@@ -1,0 +1,2578 @@
+{
+  "manifest": "79e22433da777b802eb8eb20906f91550a9d692fd20601fd469aa3e23c3839f0",
+  "data": {
+    "system": {
+      "implicit": {
+        "transition": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 11.1739,
+            "gpu_ms": 10.1176,
+            "worst_ready_ms": 21.7355,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 1
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 13.0886,
+            "gpu_ms": 12.0473,
+            "worst_ready_ms": 19.7392,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter30x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 15.7841,
+            "gpu_ms": 14.5759,
+            "worst_ready_ms": 21.7771,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 16.3167,
+            "gpu_ms": 15.0324,
+            "worst_ready_ms": 18.8123,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter40x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.3435,
+            "gpu_ms": 10.2347,
+            "worst_ready_ms": 15.2533,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.8152,
+            "gpu_ms": 11.6457,
+            "worst_ready_ms": 15.3074,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter40x3": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.3205,
+            "gpu_ms": 10.2286,
+            "worst_ready_ms": 15.1711,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.9227,
+            "gpu_ms": 11.6607,
+            "worst_ready_ms": 15.2206,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "fast": {
+          "current": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.8003,
+            "gpu_ms": 5.7669,
+            "worst_ready_ms": 8.6284,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 9.3227,
+            "gpu_ms": 8.2499,
+            "worst_ready_ms": 11.0084,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          }
+        },
+        "recovery": {
+          "current": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 15.2554,
+            "gpu_ms": 14.1653,
+            "worst_ready_ms": 21.7355,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 16.0399,
+            "gpu_ms": 14.8889,
+            "worst_ready_ms": 18.4229,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          }
+        },
+        "first_transition": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.5835,
+            "gpu_ms": 3.9609,
+            "worst_ready_ms": 5.6508,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 10.1754,
+            "gpu_ms": 9.1751,
+            "worst_ready_ms": 10.4134,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          }
+        },
+        "first_jitter30x4": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 4.9375,
+            "gpu_ms": 3.9467,
+            "worst_ready_ms": 5.1165,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 10.0037,
+            "gpu_ms": 9.1675,
+            "worst_ready_ms": 10.0471,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          }
+        },
+        "first_jitter40x4": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 3.974,
+            "gpu_ms": 3.1408,
+            "worst_ready_ms": 4.0366,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 7.9701,
+            "gpu_ms": 6.9748,
+            "worst_ready_ms": 8.1507,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          }
+        },
+        "first_jitter40x3": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 4.4386,
+            "gpu_ms": 3.1178,
+            "worst_ready_ms": 4.492,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.2311,
+            "gpu_ms": 6.9857,
+            "worst_ready_ms": 8.3881,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          }
+        }
+      },
+      "paced": {
+        "transition": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 16,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 11.2949,
+            "gpu_ms": 10.0911,
+            "worst_ready_ms": 21.5456,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 2,
+            "past_first": 0,
+            "first_ms": 32.818,
+            "target_ms": 54.3612,
+            "worst_target_ms": 57.9181,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 18.1535,
+              "worst_slack_ms": 4.3684,
+              "worst_start_ms": 0.2084,
+              "first_from_a_ms": 62.8134,
+              "first_target_ms": 32.818,
+              "last_from_b_ms": 54.48
+            }
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 16,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 13.1657,
+            "gpu_ms": 12.0215,
+            "worst_ready_ms": 18.4394,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 2,
+            "past_first": 0,
+            "first_ms": 32.2309,
+            "target_ms": 53.4703,
+            "worst_target_ms": 57.2945,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 16.2958,
+              "worst_slack_ms": 3.1504,
+              "worst_start_ms": 0.2704,
+              "first_from_a_ms": 61.8979,
+              "first_target_ms": 32.2309,
+              "last_from_b_ms": 53.5645
+            }
+          }
+        },
+        "jitter30x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 4,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 15.7625,
+            "gpu_ms": 14.5299,
+            "worst_ready_ms": 21.5261,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 30.0054,
+            "target_ms": 55.0054,
+            "worst_target_ms": 56.9963,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 14.4637,
+              "worst_slack_ms": 1.3773,
+              "worst_start_ms": 1.0591,
+              "first_from_a_ms": 63.8359,
+              "first_target_ms": 30.0054,
+              "last_from_b_ms": 55.5025
+            }
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 4,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 16.3571,
+            "gpu_ms": 14.9947,
+            "worst_ready_ms": 18.6443,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 29.5758,
+            "target_ms": 54.5758,
+            "worst_target_ms": 57.7726,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 13.4344,
+              "worst_slack_ms": 3.4554,
+              "worst_start_ms": 0.5403,
+              "first_from_a_ms": 63.0214,
+              "first_target_ms": 29.5758,
+              "last_from_b_ms": 54.688
+            }
+          }
+        },
+        "jitter40x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 3,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.3507,
+            "gpu_ms": 10.2241,
+            "worst_ready_ms": 15.2328,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 30.4183,
+            "target_ms": 47.0915,
+            "worst_target_ms": 50.0975,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 18.7887,
+              "worst_slack_ms": 8.0445,
+              "worst_start_ms": 0.2671,
+              "first_from_a_ms": 55.5106,
+              "first_target_ms": 30.4183,
+              "last_from_b_ms": 47.1772
+            }
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 2,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.8401,
+            "gpu_ms": 11.6654,
+            "worst_ready_ms": 14.886,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 29.6457,
+            "target_ms": 46.3198,
+            "worst_target_ms": 50.9032,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 16.8617,
+              "worst_slack_ms": 7.7273,
+              "worst_start_ms": 0.3517,
+              "first_from_a_ms": 54.7363,
+              "first_target_ms": 29.6457,
+              "last_from_b_ms": 46.4029
+            }
+          }
+        },
+        "jitter40x3": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 4,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 11.3164,
+            "gpu_ms": 10.2499,
+            "worst_ready_ms": 15.1629,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 27.2671,
+            "target_ms": 43.9337,
+            "worst_target_ms": 46.0125,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 15.728,
+              "worst_slack_ms": 4.4348,
+              "worst_start_ms": 0.1889,
+              "first_from_a_ms": 52.3811,
+              "first_target_ms": 27.2671,
+              "last_from_b_ms": 44.0477
+            }
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 7,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 13.0165,
+            "gpu_ms": 11.6659,
+            "worst_ready_ms": 14.8926,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 27.4112,
+            "target_ms": 44.1106,
+            "worst_target_ms": 51.1989,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 14.3418,
+              "worst_slack_ms": 5.094,
+              "worst_start_ms": 0.4265,
+              "first_from_a_ms": 52.5626,
+              "first_target_ms": 27.4112,
+              "last_from_b_ms": 44.2292
+            }
+          }
+        },
+        "fast": {
+          "current": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 16,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.8915,
+            "gpu_ms": 5.7628,
+            "worst_ready_ms": 8.6088,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 47.7528,
+            "target_ms": 56.0862,
+            "worst_target_ms": 57.9181,
+            "first_insert": {
+              "active": 16,
+              "missed": 0,
+              "slack_ms": 40.6701,
+              "worst_slack_ms": 37.5381,
+              "worst_start_ms": 0.1865,
+              "first_from_a_ms": 64.5534,
+              "first_target_ms": 47.7528,
+              "last_from_b_ms": 56.2201
+            }
+          },
+          "arc": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 16,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 9.2456,
+            "gpu_ms": 8.2312,
+            "worst_ready_ms": 11.2555,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 47.0461,
+            "target_ms": 55.3794,
+            "worst_target_ms": 57.2859,
+            "first_insert": {
+              "active": 16,
+              "missed": 0,
+              "slack_ms": 37.3742,
+              "worst_slack_ms": 33.9757,
+              "worst_start_ms": 0.1945,
+              "first_from_a_ms": 63.8008,
+              "first_target_ms": 47.0461,
+              "last_from_b_ms": 55.4674
+            }
+          }
+        },
+        "recovery": {
+          "current": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 15.4819,
+            "gpu_ms": 14.1554,
+            "worst_ready_ms": 21.5456,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 32.7597,
+            "target_ms": 54.3648,
+            "worst_target_ms": 57.8682,
+            "first_insert": {
+              "active": 20,
+              "missed": 0,
+              "slack_ms": 16.2528,
+              "worst_slack_ms": 8.1978,
+              "worst_start_ms": 0.2084,
+              "first_from_a_ms": 66.2932,
+              "first_target_ms": 32.7597,
+              "last_from_b_ms": 54.48
+            }
+          },
+          "arc": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 16.1767,
+            "gpu_ms": 14.8793,
+            "worst_ready_ms": 18.4394,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 32.1937,
+            "target_ms": 53.477,
+            "worst_target_ms": 57.2945,
+            "first_insert": {
+              "active": 20,
+              "missed": 0,
+              "slack_ms": 15.9677,
+              "worst_slack_ms": 10.1251,
+              "worst_start_ms": 0.1808,
+              "first_from_a_ms": 65.7036,
+              "first_target_ms": 32.1937,
+              "last_from_b_ms": 53.5645
+            }
+          }
+        },
+        "first_transition": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.2551,
+            "gpu_ms": 3.9638,
+            "worst_ready_ms": 5.3185,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 22.7833,
+            "target_ms": 47.7833,
+            "worst_target_ms": 49.5222,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 17.6316,
+              "worst_slack_ms": 15.8281,
+              "worst_start_ms": 0.1046,
+              "first_from_a_ms": 56.22,
+              "first_target_ms": 22.7833,
+              "last_from_b_ms": 47.8867
+            }
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 10.5488,
+            "gpu_ms": 9.1559,
+            "worst_ready_ms": 10.7949,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 21.9501,
+            "target_ms": 46.9501,
+            "worst_target_ms": 48.7664,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 11.5852,
+              "worst_slack_ms": 9.9285,
+              "worst_start_ms": 0.2704,
+              "first_from_a_ms": 55.4673,
+              "first_target_ms": 21.9501,
+              "last_from_b_ms": 47.134
+            }
+          }
+        },
+        "first_jitter30x4": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.0959,
+            "gpu_ms": 3.9496,
+            "worst_ready_ms": 5.4894,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 23.0671,
+            "target_ms": 48.0671,
+            "worst_target_ms": 48.6727,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 18.1736,
+              "worst_slack_ms": 17.3021,
+              "worst_start_ms": 0.3301,
+              "first_from_a_ms": 55.5028,
+              "first_target_ms": 23.0671,
+              "last_from_b_ms": 48.2694
+            }
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 9.9969,
+            "gpu_ms": 9.1665,
+            "worst_ready_ms": 10.0297,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 23.1315,
+            "target_ms": 48.1315,
+            "worst_target_ms": 49.4365,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 13.2166,
+              "worst_slack_ms": 11.9408,
+              "worst_start_ms": 0.0856,
+              "first_from_a_ms": 55.4469,
+              "first_target_ms": 23.1315,
+              "last_from_b_ms": 48.2135
+            }
+          }
+        },
+        "first_jitter40x4": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 4.1104,
+            "gpu_ms": 3.1233,
+            "worst_ready_ms": 4.1864,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 19.9655,
+            "target_ms": 40.7988,
+            "worst_target_ms": 41.7548,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 15.9522,
+              "worst_slack_ms": 12.8134,
+              "worst_start_ms": 0.1011,
+              "first_from_a_ms": 43.9626,
+              "first_target_ms": 19.9655,
+              "last_from_b_ms": 40.8959
+            }
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 7.9771,
+            "gpu_ms": 6.9833,
+            "worst_ready_ms": 8.0966,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 20.0017,
+            "target_ms": 40.835,
+            "worst_target_ms": 42.5722,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 12.0997,
+              "worst_slack_ms": 9.7929,
+              "worst_start_ms": 0.0783,
+              "first_from_a_ms": 43.9768,
+              "first_target_ms": 20.0017,
+              "last_from_b_ms": 40.9101
+            }
+          }
+        },
+        "first_jitter40x3": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 4.2273,
+            "gpu_ms": 3.1214,
+            "worst_ready_ms": 4.2494,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 20.2487,
+            "target_ms": 36.9153,
+            "worst_target_ms": 37.6606,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 16.1208,
+              "worst_slack_ms": 15.3926,
+              "worst_start_ms": 0.1045,
+              "first_from_a_ms": 44.2481,
+              "first_target_ms": 20.2487,
+              "last_from_b_ms": 37.0148
+            }
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.0953,
+            "gpu_ms": 6.9912,
+            "worst_ready_ms": 8.1258,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 19.0494,
+            "target_ms": 35.716,
+            "worst_target_ms": 36.9086,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 11.0452,
+              "worst_slack_ms": 9.8868,
+              "worst_start_ms": 0.0948,
+              "first_from_a_ms": 43.0405,
+              "first_target_ms": 19.0494,
+              "last_from_b_ms": 35.8072
+            }
+          }
+        }
+      }
+    },
+    "turnip": {
+      "implicit": {
+        "transition": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 8.7272,
+            "gpu_ms": 7.8961,
+            "worst_ready_ms": 16.0271,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 10.3591,
+            "gpu_ms": 8.9699,
+            "worst_ready_ms": 13.8617,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter30x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.3909,
+            "gpu_ms": 11.2627,
+            "worst_ready_ms": 16.5931,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.1121,
+            "gpu_ms": 11.1235,
+            "worst_ready_ms": 13.7304,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter40x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.7717,
+            "gpu_ms": 7.9156,
+            "worst_ready_ms": 11.4106,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 9.5682,
+            "gpu_ms": 8.6731,
+            "worst_ready_ms": 10.8979,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "jitter40x3": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.804,
+            "gpu_ms": 7.9042,
+            "worst_ready_ms": 11.2003,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 9.5227,
+            "gpu_ms": 8.6802,
+            "worst_ready_ms": 11.4335,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0
+          }
+        },
+        "fast": {
+          "current": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.239,
+            "gpu_ms": 4.5222,
+            "worst_ready_ms": 6.777,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.9763,
+            "gpu_ms": 6.2466,
+            "worst_ready_ms": 9.6343,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0
+          }
+        },
+        "recovery": {
+          "current": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 11.9249,
+            "gpu_ms": 11.0253,
+            "worst_ready_ms": 16.0271,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 12.0207,
+            "gpu_ms": 11.0328,
+            "worst_ready_ms": 13.8617,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0
+          }
+        },
+        "first_transition": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.1942,
+            "gpu_ms": 3.7342,
+            "worst_ready_ms": 5.581,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.1203,
+            "gpu_ms": 7.0949,
+            "worst_ready_ms": 8.1639,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          }
+        },
+        "first_jitter30x4": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 4.8918,
+            "gpu_ms": 3.7265,
+            "worst_ready_ms": 5.2094,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 7.9603,
+            "gpu_ms": 7.1024,
+            "worst_ready_ms": 8.1902,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          }
+        },
+        "first_jitter40x4": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 3.7047,
+            "gpu_ms": 2.9176,
+            "worst_ready_ms": 3.7832,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.0821,
+            "gpu_ms": 5.4652,
+            "worst_ready_ms": 6.1221,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          }
+        },
+        "first_jitter40x3": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 3.5953,
+            "gpu_ms": 2.9218,
+            "worst_ready_ms": 3.6152,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.6078,
+            "gpu_ms": 5.4778,
+            "worst_ready_ms": 6.9228,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0
+          }
+        }
+      },
+      "paced": {
+        "transition": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 16,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 8.5764,
+            "gpu_ms": 7.8585,
+            "worst_ready_ms": 16.0405,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 30.4232,
+            "target_ms": 54.7415,
+            "worst_target_ms": 55.4743,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 18.7284,
+              "worst_slack_ms": 7.9104,
+              "worst_start_ms": 0.1781,
+              "first_from_a_ms": 63.1677,
+              "first_target_ms": 30.4232,
+              "last_from_b_ms": 54.8344
+            }
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "submitted": [
+              "333333111111111113333333",
+              "333333111111111113333333"
+            ],
+            "inserts": 100,
+            "held": 16,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 4,
+            "group_changes": 4,
+            "ready_ms": 9.7581,
+            "gpu_ms": 8.9504,
+            "worst_ready_ms": 13.751,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 31.427,
+            "target_ms": 48.8891,
+            "worst_target_ms": 57.201,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 19.5703,
+              "worst_slack_ms": 10.1942,
+              "worst_start_ms": 0.1707,
+              "first_from_a_ms": 64.8544,
+              "first_target_ms": 31.427,
+              "last_from_b_ms": 48.9454
+            }
+          }
+        },
+        "jitter30x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 6,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.1011,
+            "gpu_ms": 11.2297,
+            "worst_ready_ms": 16.0584,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 28.4273,
+            "target_ms": 53.4273,
+            "worst_target_ms": 57.6969,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 16.9151,
+              "worst_slack_ms": 5.3414,
+              "worst_start_ms": 0.2869,
+              "first_from_a_ms": 61.8532,
+              "first_target_ms": 28.4273,
+              "last_from_b_ms": 53.5199
+            }
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "submitted": [
+              "333333333333333333333333",
+              "333333333333333333333333"
+            ],
+            "inserts": 144,
+            "held": 6,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 12.0321,
+            "gpu_ms": 11.0993,
+            "worst_ready_ms": 13.7446,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 25.346,
+            "target_ms": 50.3567,
+            "worst_target_ms": 58.7024,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 13.4108,
+              "worst_slack_ms": 9.4046,
+              "worst_start_ms": 0.2577,
+              "first_from_a_ms": 58.7778,
+              "first_target_ms": 25.346,
+              "last_from_b_ms": 50.4445
+            }
+          }
+        },
+        "jitter40x4": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 1,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.7476,
+            "gpu_ms": 7.9236,
+            "worst_ready_ms": 11.6845,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 23.9562,
+            "target_ms": 40.6293,
+            "worst_target_ms": 48.0876,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 15.4556,
+              "worst_slack_ms": 11.9455,
+              "worst_start_ms": 0.332,
+              "first_from_a_ms": 49.0435,
+              "first_target_ms": 23.9562,
+              "last_from_b_ms": 40.7102
+            }
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 9.6041,
+            "gpu_ms": 8.68,
+            "worst_ready_ms": 10.9666,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 26.1063,
+            "target_ms": 42.7759,
+            "worst_target_ms": 43.8829,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 16.3943,
+              "worst_slack_ms": 9.214,
+              "worst_start_ms": 0.2165,
+              "first_from_a_ms": 51.1903,
+              "first_target_ms": 26.1063,
+              "last_from_b_ms": 42.857
+            }
+          }
+        },
+        "jitter40x3": {
+          "current": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.8103,
+            "gpu_ms": 7.9185,
+            "worst_ready_ms": 11.4515,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 24.6125,
+            "target_ms": 41.2792,
+            "worst_target_ms": 42.3805,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 16.1068,
+              "worst_slack_ms": 13.336,
+              "worst_start_ms": 0.303,
+              "first_from_a_ms": 50.023,
+              "first_target_ms": 24.6125,
+              "last_from_b_ms": 41.3594
+            }
+          },
+          "arc": {
+            "groups": 48,
+            "capacity": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "submitted": [
+              "222222222222222222222222",
+              "222222222222222222222222"
+            ],
+            "inserts": 96,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 9.5511,
+            "gpu_ms": 8.6835,
+            "worst_ready_ms": 11.0247,
+            "over_period": 0,
+            "next_available": 46,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 23.6589,
+            "target_ms": 40.3255,
+            "worst_target_ms": 41.1438,
+            "first_insert": {
+              "active": 48,
+              "missed": 0,
+              "slack_ms": 14.0737,
+              "worst_slack_ms": 12.9722,
+              "worst_start_ms": 0.2973,
+              "first_from_a_ms": 48.7635,
+              "first_target_ms": 23.6589,
+              "last_from_b_ms": 40.4302
+            }
+          }
+        },
+        "fast": {
+          "current": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 16,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 5.2409,
+            "gpu_ms": 4.5287,
+            "worst_ready_ms": 6.4957,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 46.7337,
+            "target_ms": 55.067,
+            "worst_target_ms": 55.4729,
+            "first_insert": {
+              "active": 16,
+              "missed": 0,
+              "slack_ms": 41.5707,
+              "worst_slack_ms": 40.0845,
+              "worst_start_ms": 0.1781,
+              "first_from_a_ms": 63.4764,
+              "first_target_ms": 46.7337,
+              "last_from_b_ms": 55.1431
+            }
+          },
+          "arc": {
+            "groups": 16,
+            "capacity": [
+              "11111111",
+              "11111111"
+            ],
+            "submitted": [
+              "11111111",
+              "11111111"
+            ],
+            "inserts": 16,
+            "held": 16,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 7.0217,
+            "gpu_ms": 6.2485,
+            "worst_ready_ms": 8.3247,
+            "over_period": 0,
+            "next_available": 16,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 48.442,
+            "target_ms": 56.7753,
+            "worst_target_ms": 57.201,
+            "first_insert": {
+              "active": 16,
+              "missed": 0,
+              "slack_ms": 41.3178,
+              "worst_slack_ms": 40.0258,
+              "worst_start_ms": 0.1707,
+              "first_from_a_ms": 65.2332,
+              "first_target_ms": 48.442,
+              "last_from_b_ms": 56.8998
+            }
+          }
+        },
+        "recovery": {
+          "current": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 11.9671,
+            "gpu_ms": 11.0224,
+            "worst_ready_ms": 16.0405,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 30.392,
+            "target_ms": 54.7316,
+            "worst_target_ms": 55.4743,
+            "first_insert": {
+              "active": 20,
+              "missed": 0,
+              "slack_ms": 18.2837,
+              "worst_slack_ms": 13.847,
+              "worst_start_ms": 0.1766,
+              "first_from_a_ms": 63.886,
+              "first_target_ms": 30.392,
+              "last_from_b_ms": 54.8344
+            }
+          },
+          "arc": {
+            "groups": 20,
+            "capacity": [
+              "1113333333",
+              "1113333333"
+            ],
+            "submitted": [
+              "1113333333",
+              "1113333333"
+            ],
+            "inserts": 48,
+            "held": 0,
+            "over": 0,
+            "under": 6,
+            "missing": 6,
+            "capacity_changes": 2,
+            "group_changes": 2,
+            "ready_ms": 12.0704,
+            "gpu_ms": 11.0458,
+            "worst_ready_ms": 13.751,
+            "over_period": 0,
+            "next_available": 18,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 31.4036,
+            "target_ms": 48.8572,
+            "worst_target_ms": 56.4443,
+            "first_insert": {
+              "active": 20,
+              "missed": 0,
+              "slack_ms": 19.0874,
+              "worst_slack_ms": 10.1942,
+              "worst_start_ms": 0.1665,
+              "first_from_a_ms": 64.8543,
+              "first_target_ms": 31.4036,
+              "last_from_b_ms": 48.9452
+            }
+          }
+        },
+        "first_transition": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 4.4954,
+            "gpu_ms": 3.7273,
+            "worst_ready_ms": 4.4998,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 21.7509,
+            "target_ms": 46.7509,
+            "worst_target_ms": 47.1011,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 17.3649,
+              "worst_slack_ms": 17.0102,
+              "worst_start_ms": 0.1184,
+              "first_from_a_ms": 55.1937,
+              "first_target_ms": 21.7509,
+              "last_from_b_ms": 46.8604
+            }
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 8.0591,
+            "gpu_ms": 7.0882,
+            "worst_ready_ms": 8.4099,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 23.4825,
+            "target_ms": 48.4825,
+            "worst_target_ms": 48.8559,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 15.5075,
+              "worst_slack_ms": 15.4796,
+              "worst_start_ms": 0.0894,
+              "first_from_a_ms": 56.8999,
+              "first_target_ms": 23.4825,
+              "last_from_b_ms": 48.5666
+            }
+          }
+        },
+        "first_jitter30x4": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 4.4185,
+            "gpu_ms": 3.7358,
+            "worst_ready_ms": 4.4811,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 22.7871,
+            "target_ms": 47.7871,
+            "worst_target_ms": 49.3612,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 18.4478,
+              "worst_slack_ms": 16.9307,
+              "worst_start_ms": 0.0848,
+              "first_from_a_ms": 55.0996,
+              "first_target_ms": 22.7871,
+              "last_from_b_ms": 47.8663
+            }
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "3",
+              "3"
+            ],
+            "submitted": [
+              "3",
+              "3"
+            ],
+            "inserts": 6,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 7.7661,
+            "gpu_ms": 7.1015,
+            "worst_ready_ms": 7.8256,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 20.808,
+            "target_ms": 45.808,
+            "worst_target_ms": 49.5845,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 13.1282,
+              "worst_slack_ms": 9.4046,
+              "worst_start_ms": 0.0928,
+              "first_from_a_ms": 53.1276,
+              "first_target_ms": 20.808,
+              "last_from_b_ms": 45.8943
+            }
+          }
+        },
+        "first_jitter40x4": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 3.6215,
+            "gpu_ms": 2.9176,
+            "worst_ready_ms": 3.7172,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 19.8035,
+            "target_ms": 40.6368,
+            "worst_target_ms": 41.5166,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 16.3657,
+              "worst_slack_ms": 13.0931,
+              "worst_start_ms": 0.2938,
+              "first_from_a_ms": 43.8872,
+              "first_target_ms": 19.8035,
+              "last_from_b_ms": 40.8205
+            }
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.1037,
+            "gpu_ms": 5.4827,
+            "worst_ready_ms": 6.1467,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 18.3472,
+            "target_ms": 39.1806,
+            "worst_target_ms": 42.8128,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 12.3214,
+              "worst_slack_ms": 11.7465,
+              "worst_start_ms": 0.0804,
+              "first_from_a_ms": 42.3251,
+              "first_target_ms": 18.3472,
+              "last_from_b_ms": 39.2584
+            }
+          }
+        },
+        "first_jitter40x3": {
+          "current": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 3.5884,
+            "gpu_ms": 2.9228,
+            "worst_ready_ms": 3.6842,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 17.0814,
+            "target_ms": 33.748,
+            "worst_target_ms": 34.0538,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 13.6515,
+              "worst_slack_ms": 13.336,
+              "worst_start_ms": 0.2445,
+              "first_from_a_ms": 41.1398,
+              "first_target_ms": 17.0814,
+              "last_from_b_ms": 33.9065
+            }
+          },
+          "arc": {
+            "groups": 2,
+            "capacity": [
+              "2",
+              "2"
+            ],
+            "submitted": [
+              "2",
+              "2"
+            ],
+            "inserts": 4,
+            "held": 0,
+            "over": 0,
+            "under": 0,
+            "missing": 0,
+            "capacity_changes": 0,
+            "group_changes": 0,
+            "ready_ms": 6.2479,
+            "gpu_ms": 5.478,
+            "worst_ready_ms": 6.4612,
+            "over_period": 0,
+            "next_available": 2,
+            "past_next": 0,
+            "past_first": 0,
+            "first_ms": 24.1297,
+            "target_ms": 40.7964,
+            "worst_target_ms": 40.9251,
+            "first_insert": {
+              "active": 2,
+              "missed": 0,
+              "slack_ms": 18.0656,
+              "worst_slack_ms": 18.0367,
+              "worst_start_ms": 0.2973,
+              "first_from_a_ms": 48.2135,
+              "first_target_ms": 24.1297,
+              "last_from_b_ms": 40.9802
+            }
+          }
+        }
+      }
+    }
+  },
+  "sha256": "d71cf7fc00b0f4c584a982379ac610e41d48a7b8e817289c6786d804576b52b9"
+}

@@ -1,0 +1,135 @@
+{
+  "-4": {
+    "frames": 125,
+    "losses": [
+      [
+        720,
+        "textured",
+        1,
+        1,
+        [
+          "bad_gradient"
+        ]
+      ],
+      [
+        720,
+        "textured",
+        1,
+        2,
+        [
+          "bad_gradient"
+        ]
+      ],
+      [
+        1080,
+        "yaw",
+        192,
+        2,
+        [
+          "temporal"
+        ]
+      ],
+      [
+        1080,
+        "combined",
+        192,
+        2,
+        [
+          "temporal"
+        ]
+      ],
+      [
+        1080,
+        "yaw",
+        197,
+        2,
+        [
+          "temporal"
+        ]
+      ],
+      [
+        1080,
+        "combined",
+        197,
+        2,
+        [
+          "temporal"
+        ]
+      ]
+    ],
+    "old": {
+      "rgb": 28066990890,
+      "severe": 98618038,
+      "gradient": 18617631371,
+      "bad_gradient": 26795235,
+      "temporal": 40523843502,
+      "bad_temporal": 141669817
+    },
+    "new": {
+      "rgb": 16137333798,
+      "severe": 35067503,
+      "gradient": 16872965450,
+      "bad_gradient": 20059282,
+      "temporal": 27889089506,
+      "bad_temporal": 71765570
+    }
+  },
+  "4": {
+    "frames": 125,
+    "losses": [
+      [
+        720,
+        "textured",
+        1,
+        1,
+        [
+          "bad_gradient"
+        ]
+      ],
+      [
+        720,
+        "textured",
+        1,
+        2,
+        [
+          "bad_gradient"
+        ]
+      ],
+      [
+        1080,
+        "yaw",
+        197,
+        2,
+        [
+          "temporal"
+        ]
+      ],
+      [
+        1080,
+        "combined",
+        197,
+        2,
+        [
+          "temporal"
+        ]
+      ]
+    ],
+    "old": {
+      "rgb": 27525934107,
+      "severe": 96338606,
+      "gradient": 18577586957,
+      "bad_gradient": 26804792,
+      "temporal": 40116519546,
+      "bad_temporal": 140119256
+    },
+    "new": {
+      "rgb": 16114716703,
+      "severe": 34964808,
+      "gradient": 16864003750,
+      "bad_gradient": 20020535,
+      "temporal": 27849705934,
+      "bad_temporal": 71642460
+    }
+  },
+  "sha256": "57b9c4baef04cb828a798a43965df181f2f36015c65a9262a74cad190c031b6e"
+}

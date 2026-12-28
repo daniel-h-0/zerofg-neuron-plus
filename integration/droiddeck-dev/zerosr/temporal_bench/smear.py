@@ -9,6 +9,7 @@ smear   of the 40-pixel tiles with any detail, the per cent that keep clearly le
         itself has lost. An average over the picture hides it, for elsewhere that stage gains
 worst   the three frames with most of it: a whole picture lost for one frame shows here only"""
 import multiprocessing as mp
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ from pathlib import Path
 import numpy as np
 
 HERE, LUMA = Path(__file__).resolve().parent, np.array([.25, .5, .25], np.float32)
+JOBS = int(os.environ.get('THOR_JOBS', 10))
 
 
 def luma(path, f):
@@ -44,12 +46,12 @@ def main():
     k = sys.argv.index('--')
     root, chains, streams = Path(sys.argv[1]), sys.argv[2:k], [Path(s) for s in sys.argv[k + 1:]]
     arms = [('spatial', chains[0], ['temporal=0'])] + [(c, c, []) for c in chains]
-    with tempfile.TemporaryDirectory(dir=root) as d, ProcessPoolExecutor(10, mp_context=mp.get_context('fork')) as pool:
+    with tempfile.TemporaryDirectory(dir=root) as d, ProcessPoolExecutor(JOBS, mp_context=mp.get_context('fork')) as pool:
         def replay(job):
             s, (name, chain, more) = job
             subprocess.run([HERE / 'run_chain.sh', root / 'bin' / chain, s, Path(d) / s.name / f'{name}.rgba', 'size=852x480', 'out=1280x720', 'grid=lite', *more],
                            check=True, capture_output=True)
-        with ThreadPoolExecutor(4) as runs:
+        with ThreadPoolExecutor(min(JOBS, 4)) as runs:
             list(runs.map(replay, [(s, a) for s in streams for a in arms]))
         for s in streams:
             n = (s / 'truth.rgba').stat().st_size // (1280 * 720 * 4)
@@ -66,4 +68,5 @@ def main():
                       f'  worst {" ".join(f"{frames[f]}:{each[f]:.0f}" for f in np.argsort(-each)[:3])}')
 
 
-main()
+if __name__ == "__main__":
+    main()

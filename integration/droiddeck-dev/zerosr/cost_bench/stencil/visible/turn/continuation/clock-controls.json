@@ -1,0 +1,207 @@
+{
+  "shorter": {
+    "class_sha256": "096781ec8fdba6234e7c483ee07a6b207d7cf73bf4b7716c92a08e4ed4e20746",
+    "matrix": {
+      "rows": 3696,
+      "periods": 192,
+      "changed": 920,
+      "plans": "39f7102b17a17b9d4363ec02388d27559771c971236f9a2e68c125be4ec62af6",
+      "events": "6c4b0e27723b622741013197fe79dfff83f7e00b84c54258c28b2ea4ef6706ab",
+      "all": {
+        "groups": 920,
+        "fewer": 0,
+        "extra": 0,
+        "early_first": 920,
+        "later_first": 0,
+        "early_real": 920,
+        "later_real": 0,
+        "loses_lead": 0,
+        "gains_lead": 0
+      },
+      "break": {
+        "groups": 178,
+        "fewer": 0,
+        "extra": 0,
+        "early_first": 178,
+        "later_first": 0,
+        "early_real": 178,
+        "later_real": 0,
+        "loses_lead": 0,
+        "gains_lead": 0
+      },
+      "hitch": {
+        "groups": 176,
+        "fewer": 0,
+        "extra": 0,
+        "early_first": 176,
+        "later_first": 0,
+        "early_real": 176,
+        "later_real": 0,
+        "loses_lead": 0,
+        "gains_lead": 0
+      },
+      "jump": {
+        "groups": 550,
+        "fewer": 0,
+        "extra": 0,
+        "early_first": 550,
+        "later_first": 0,
+        "early_real": 550,
+        "later_real": 0,
+        "loses_lead": 0,
+        "gains_lead": 0
+      },
+      "wave": {
+        "groups": 16,
+        "fewer": 0,
+        "extra": 0,
+        "early_first": 16,
+        "later_first": 0,
+        "early_real": 16,
+        "later_real": 0,
+        "loses_lead": 0,
+        "gains_lead": 0
+      }
+    },
+    "first": {
+      "seeds": [
+        "0xb87423"
+      ],
+      "groups": 204800,
+      "fewer": 0,
+      "extra": 0,
+      "earlier": 27922,
+      "later": 0,
+      "early_real": 27922,
+      "late_real": 0,
+      "lost_lead": 0,
+      "gained_lead": 0,
+      "lost_fence": 0,
+      "min_predicted_spare_ns": 12501137,
+      "sha256": "74b3c11c8fc6adc53194d12b5b1c1bb47f980d6d6f6e7f5551a83be46e65de6b"
+    },
+    "repeat": {
+      "seeds": [
+        "0x81a8c4",
+        "0x410a60",
+        "0xfe71aa",
+        "0x217427",
+        "0x2d0384"
+      ],
+      "groups": 1024000,
+      "fewer": 0,
+      "extra": 0,
+      "earlier": 138028,
+      "later": 0,
+      "early_real": 138028,
+      "late_real": 0,
+      "lost_lead": 11,
+      "gained_lead": 0,
+      "lost_fence": 0,
+      "min_predicted_spare_ns": 12500295,
+      "sha256": "d595d317d0821363213236ce1906fd7fe3157a3e3163995f2effc52e44c53d46"
+    }
+  },
+  "guarded": {
+    "class_sha256": "04aa6ef9705c4381340dc3cd3b70c6e121908ad069af9016986d2a2b7345c499",
+    "matrix": {
+      "rows": 3696,
+      "periods": 192,
+      "changed": 472,
+      "plans": "23fea030c80c72447a939d70e3d7a1de9cda82fe1e2abbf6e25daf973d35dd8f",
+      "events": "3d6e616ed08de1d8d5f5384570251297648bad0cba4f4d078b58452a9ee2c8e3",
+      "all": {
+        "groups": 472,
+        "fewer": 0,
+        "extra": 0,
+        "early_first": 472,
+        "later_first": 0,
+        "early_real": 472,
+        "later_real": 0,
+        "loses_lead": 0,
+        "gains_lead": 0
+      },
+      "hitch": {
+        "groups": 70,
+        "fewer": 0,
+        "extra": 0,
+        "early_first": 70,
+        "later_first": 0,
+        "early_real": 70,
+        "later_real": 0,
+        "loses_lead": 0,
+        "gains_lead": 0
+      },
+      "jump": {
+        "groups": 402,
+        "fewer": 0,
+        "extra": 0,
+        "early_first": 402,
+        "later_first": 0,
+        "early_real": 402,
+        "later_real": 0,
+        "loses_lead": 0,
+        "gains_lead": 0
+      }
+    },
+    "first": {
+      "seeds": [
+        "0xb87423"
+      ],
+      "groups": 204800,
+      "fewer": 0,
+      "extra": 0,
+      "earlier": 24592,
+      "later": 0,
+      "early_real": 24592,
+      "late_real": 0,
+      "lost_lead": 0,
+      "gained_lead": 0,
+      "lost_fence": 0,
+      "min_predicted_spare_ns": 13139801,
+      "sha256": "020889ca9850249a84eb5966732243fbd9e8be0ac83f72df5bfec8d2d954784a"
+    },
+    "repeat": {
+      "seeds": [
+        "0x81a8c4",
+        "0x410a60",
+        "0xfe71aa",
+        "0x217427",
+        "0x2d0384"
+      ],
+      "groups": 1024000,
+      "fewer": 0,
+      "extra": 0,
+      "earlier": 122218,
+      "later": 0,
+      "early_real": 122218,
+      "late_real": 0,
+      "lost_lead": 0,
+      "gained_lead": 0,
+      "lost_fence": 0,
+      "min_predicted_spare_ns": 12609312,
+      "sha256": "9129d961142e295716eafe018ba9ce38f336408897c5e09cbb1abe7ffc97499b"
+    },
+    "fresh": {
+      "seeds": [
+        "0xe3a42f",
+        "0x2dd074",
+        "0x981abc",
+        "0x2734ca",
+        "0x10b252"
+      ],
+      "groups": 1024000,
+      "fewer": 0,
+      "extra": 0,
+      "earlier": 122567,
+      "later": 0,
+      "early_real": 122567,
+      "late_real": 0,
+      "lost_lead": 0,
+      "gained_lead": 0,
+      "lost_fence": 0,
+      "min_predicted_spare_ns": 12931028,
+      "sha256": "e98e162cdcfd792a55b715c55f2cd99263f746530cb89dda0f4e978087d84771"
+    }
+  }
+}

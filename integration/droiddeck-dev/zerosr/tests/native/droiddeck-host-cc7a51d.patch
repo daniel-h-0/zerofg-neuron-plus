@@ -37,10 +37,10 @@ index 155593c68..ed2cdba5a 100644
 +    (void)tail; (void)sem; (void)value; (void)reader; assert(0); return 0;
 +}
 diff --git a/tools/tests/lsfg_npu_t2_refused_harness.c b/tools/tests/lsfg_npu_t2_refused_harness.c
-index 2825bff48..b1d2bc578 100644
+index 2825bff48..544e4003f 100644
 --- a/tools/tests/lsfg_npu_t2_refused_harness.c
 +++ b/tools/tests/lsfg_npu_t2_refused_harness.c
-@@ -4,7 +4,34 @@
+@@ -4,7 +4,35 @@
  #include <stdarg.h>
  #include <stdio.h>
  #include <string.h>
@@ -53,7 +53,8 @@ index 2825bff48..b1d2bc578 100644
 +void fge_neuron_poll_conf(void) {}
 +static int mode = FGE_FG_UI, reject_config;
 +static int group_ready;
-+int zfg_group_complete(uint32_t expected) { assert(mode == FGE_FG_GPU && expected == 3); return group_ready; }
++static uint32_t group_width = 3, transitions, fresh_mask;
++int zfg_group_complete(uint32_t expected) { assert(mode == FGE_FG_GPU && expected == group_width); return group_ready; }
 +int fge_neuron_conf_mode(void) { return mode; }
 +int fge_neuron_force_mult(void) { return 0; }
 +int fge_neuron_caps_ok(void) { assert(mode == FGE_FG_NEURON); return 1; }
@@ -75,16 +76,17 @@ index 2825bff48..b1d2bc578 100644
  
  #define RGBA8 VK_FORMAT_R8G8B8A8_UNORM
  #define FRAMES 600
-@@ -39,7 +66,7 @@ const char *fge_caps_reason(int kind) { (void)kind; return ""; }
+@@ -39,7 +67,8 @@ const char *fge_caps_reason(int kind) { (void)kind; return ""; }
  int fge_format_ok(int kind, VkFormat fmt) { (void)kind; (void)fmt; n.engine++; return 1; }
  int fge_engine_available(int kind) { (void)kind; n.engine++; return 1; }
  int fge_start(int kind, const char *cache_path) {
 -    assert(kind == VKP_FG_ENGINE_LSFG && cache_path);
-+    assert((kind == VKP_FG_ENGINE_LSFG && cache_path) || (kind == VKP_FG_ENGINE_ZEROFG && (mode == FGE_FG_NEURON || mode == FGE_FG_GPU)));
++    assert((kind == VKP_FG_ENGINE_LSFG && cache_path) || (kind == VKP_FG_ENGINE_ZEROFG && (mode == FGE_FG_NEURON || mode == FGE_FG_GPU)) ||
++           kind == VKP_FG_ENGINE_DDFG);
      n.engine++; n.start++; eng_started = 1; eng_w = eng_h = 0; eng_rot = -1;
      return 0;
  }
-@@ -47,7 +74,9 @@ void fge_stop(void) { n.engine++; eng_started = 0; }
+@@ -47,7 +76,9 @@ void fge_stop(void) { n.engine++; eng_started = 0; }
  int fge_unavailable(void) { n.engine++; return 0; }
  int fge_configure(uint32_t multiplier, uint32_t target_fps, float flow_scale, float refresh_hz, int model, int preset) {
      (void)target_fps; (void)flow_scale; (void)refresh_hz; (void)model; (void)preset;
@@ -95,7 +97,11 @@ index 2825bff48..b1d2bc578 100644
      if (switch_during_configure) {
          vkp_framegen_set_lsfg_game(switch_during_configure);
          switch_during_configure = 0;
-@@ -65,11 +94,11 @@ uint32_t fge_plan(uint32_t capacity, uint64_t source_frames, float presented_rat
+@@ -62,14 +93,15 @@ int fge_prepare(uint32_t w, uint32_t h, VkFormat fmt) {
+ }
+ uint32_t fge_plan(uint32_t capacity, uint64_t source_frames, float presented_rate) {
+     (void)source_frames; (void)presented_rate; n.engine++;
++    if (mode == FGE_FG_GPU) return group_width;
      return capacity < eng_mult - 1 ? capacity : eng_mult - 1;
  }
  void fge_process(VkCommandBuffer c, VkImage s, VkImageView v, uint32_t w, uint32_t h, VkFormat f, uint64_t q, uint32_t g) {
@@ -110,7 +116,25 @@ index 2825bff48..b1d2bc578 100644
  }
  void fge_forget_targets(void) { n.engine++; n.forget++; }
  void fge_timing_submitted(void) { n.engine++; }
-@@ -571,8 +600,93 @@ static int game_switch(void) {
+@@ -226,7 +258,16 @@ static VkResult bind(VkDevice d, VkImage img, VkDeviceMemory mem, VkDeviceSize a
+ static void barrier(VkCommandBuffer cmd, VkPipelineStageFlags src, VkPipelineStageFlags dst, VkDependencyFlags flags,
+                     uint32_t nm, const VkMemoryBarrier *m, uint32_t nbuf, const VkBufferMemoryBarrier *b, uint32_t ni,
+                     const VkImageMemoryBarrier *i) {
+-    (void)cmd; (void)src; (void)dst; (void)flags; (void)nm; (void)m; (void)nbuf; (void)b; (void)ni; (void)i;
++    (void)cmd; (void)src; (void)dst; (void)flags; (void)nm; (void)m; (void)nbuf; (void)b;
++    if (mode == FGE_FG_GPU && ni > 1 && i[1].image == g_ring[0].img) {
++        assert(ni == group_width + 1);
++        ++transitions;
++        for (uint32_t g = 0; g < group_width; ++g) {
++            assert(i[g+1].image == g_ring[g].img);
++            assert(i[g+1].oldLayout == ((fresh_mask & (1u << g)) ? VK_IMAGE_LAYOUT_UNDEFINED : VK_IMAGE_LAYOUT_GENERAL));
++            assert(i[g+1].newLayout == VK_IMAGE_LAYOUT_GENERAL);
++        }
++    }
+ }
+ static PFN_vkVoidFunction device_proc(VkDevice dev, const char *name) {
+     (void)dev;
+@@ -571,8 +612,123 @@ static int game_switch(void) {
      return 0;
  }
  
@@ -122,6 +146,21 @@ index 2825bff48..b1d2bc578 100644
 +    const VkImageView view = (VkImageView)(uintptr_t)1;
 +    assert(!vkp_framegen_run(CMD, SCENE, view, 1280, 720, RGBA8, gens));
 +    assert(g_ring_n == 3 && !g_engine_neuron);
++    /* Abort on first use. Submit just one image, lose its presentation,
++     * then abandon the first attempt to transition the two new images. */
++    group_ready = 1;
++    fresh_mask = 7;
++    for (int run = 0; run < 3; ++run) {
++        group_width = run == 2 ? 3 : 1;
++        assert(vkp_framegen_run(CMD, SCENE, view, 1280, 720, RGBA8, gens) == (int)group_width);
++        if (run == 1) {
++            vkp_framegen_timing_submitted();
++            fresh_mask = 6;
++        }
++        vkp_framegen_timing_aborted();
++        for (int i = 0; i < 3; ++i)
++            assert(!!g_ring[i].fresh == !!(fresh_mask & (1u << i)));
++    }
 +    for (int run = 0; run < 3; ++run) {
 +        group_ready = run != 1;
 +        int count = vkp_framegen_run(CMD, SCENE, view, 1280, 720, RGBA8, gens);
@@ -131,9 +170,11 @@ index 2825bff48..b1d2bc578 100644
 +        for (int i = 0; i < 3; ++i)
 +            assert(gens[i] == (group_ready ? g_ring[i].img : VK_NULL_HANDLE));
 +        vkp_framegen_timing_submitted();
++        fresh_mask = 0;
 +        vkp_framegen_timing_completed();
 +        vkp_framegen_presented(count);
 +    }
++    assert(transitions == 6);
 +    return 0;
 +}
 +
@@ -149,6 +190,18 @@ index 2825bff48..b1d2bc578 100644
 +    assert(!g_cfg_dirty && g_last_sync_mult == 3);
 +    f = frame(1920, 1080);
 +    assert(f.gens == 2);
++    return 0;
++}
++
++/* DD-FG refuses every configure after a failed live rebuild. Its prepare starts over. */
++static int ddfg_retry(void) {
++    start(3, NULL);
++    vkp_framegen_set_lsfg_npu(0, NULL, NULL);
++    vkp_framegen_set_engine(VKP_FG_ENGINE_DDFG);
++    reject_config = 1;
++    VkImage gens[VKP_FG_MAX_GENERATIONS] = {0};
++    assert(!vkp_framegen_run(CMD, SCENE, VK_NULL_HANDLE, 1280, 720, RGBA8, gens));
++    assert(n.configure == 1 && n.prepare == 1 && g_cfg_dirty);
 +    return 0;
 +}
 +
@@ -200,12 +253,13 @@ index 2825bff48..b1d2bc578 100644
 +    if (argc == 2 && !strcmp(argv[1], "output_route")) return output_route();
 +    if (argc == 2 && !strcmp(argv[1], "gpu_group")) return gpu_group();
 +    if (argc == 2 && !strcmp(argv[1], "retry")) return retry();
++    if (argc == 2 && !strcmp(argv[1], "ddfg_retry")) return ddfg_retry();
 +    if (argc == 2 && !strcmp(argv[1], "stopped")) return stopped();
      if (argc == 2 && !strcmp(argv[1], "refused")) return refused();
      if (argc == 2 && !strcmp(argv[1], "off")) return off();
      if (argc == 2 && !strcmp(argv[1], "two-sizes")) return two_sizes();
 diff --git a/tools/tests/queued_frames_harness.c b/tools/tests/queued_frames_harness.c
-index 22e64596e..b358dcf2e 100644
+index 22e64596e..f6915b88d 100644
 --- a/tools/tests/queued_frames_harness.c
 +++ b/tools/tests/queued_frames_harness.c
 @@ -1,6 +1,7 @@
@@ -216,7 +270,15 @@ index 22e64596e..b358dcf2e 100644
  #include <stdint.h>
  
  struct vkp_image;
-@@ -150,7 +151,26 @@ static int g_t2_alloc_enabled;
+@@ -21,6 +22,7 @@ int layer_time_asked(int last_of_group);
+ int layer_pool(void);
+ void layer_blittable(int yes);
+ void layer_storage_ok(int yes);
++void layer_refill(void);
+ void layer_enable_t2_alloc(int on);
+ int layer_t2_live_ahbs(void);
+ int layer_t2_in_refs(int idx);
+@@ -150,7 +152,26 @@ static int g_t2_alloc_enabled;
  static int g_t2_live_ahbs;
  static ASurfaceControl *create_sc(ANativeWindow *w, const char *n) { return (ASurfaceControl *)(uintptr_t)7; }
  static void release_sc(ASurfaceControl *s) {}
@@ -244,7 +306,63 @@ index 22e64596e..b358dcf2e 100644
  static void tx_delete(ASurfaceTransaction *t) {}
  static void tx_apply(ASurfaceTransaction *t) { display_apply(); }
  static void set_buffer(ASurfaceTransaction *t, ASurfaceControl *s, AHardwareBuffer *b, int fd) {
-@@ -542,6 +562,15 @@ static void refresh(void) {
+@@ -268,6 +289,18 @@ void layer_blittable(int yes) {
+ void layer_storage_ok(int yes) {
+     for (int i = 0; i < POOL_MAX; i++) test_storage_ok(layer_of(SC_LAYER_GAME)->slots[i].img, yes);
+ }
++void layer_refill(void) {
++    struct layer *l = layer_of(SC_LAYER_GAME);
++    for (int i = 0; i < POOL_MAX; i++) {
++        struct slot *s = &l->slots[i];
++        if (s->ahb) continue;
++        s->ahb = &g_ahbs[i];
++        s->img = test_image(LAYER_IMAGE + (uintptr_t)i, 0);
++        s->w = s->h = 64;
++        s->fmt = AHB_RGBA8;
++        test_storage_ok(s->img, 1);
++    }
++}
+ void layer_enable_t2_alloc(int on) { g_t2_alloc_enabled = on; }
+ int layer_t2_live_ahbs(void) { return g_t2_live_ahbs; }
+ int layer_t2_in_refs(int idx) { return (idx >= 0 && idx < T2_IN_RING) ? g_t2_in[idx].npu_refs : -1; }
+@@ -309,11 +342,15 @@ static struct { int recording, pending; } cmds[HANDLES];
+ static struct { int signalled, pending; } fences[HANDLES];
+ static struct { int signalled, pending, imported, fd; } sems[HANDLES];
+ static struct { uintptr_t cmd, fence, sem; } subs[SUBMITS];
+-static int next_cmd = 1, next_fence = 1, next_sem = 1, next_view = 1, next_t2_img = T2_IMG, next_mem = 1, submitted, completed;
++static int next_cmd = 1, next_fence = 1, next_sem = 1, next_t2_img = T2_IMG, next_mem = 1, submitted, completed;
+ static int blocked, idles, exports, fail_export, fail_submit, fail_idle, fail_end;
+ static int frozen;                            /* nothing may be recorded or submitted any more */
+ static int tags[IMAGES], last_use[IMAGES];    /* what an image holds, and the submission that used it last */
+ static int layer_blits, scene_blits, created_views, destroyed_views;
++/* The image behind each view: a destroyed view's handle goes to the next one, as drivers do. And what the engine's descriptor
++ * set for a view draws into: it finds the set by the handle, until it is told to forget. */
++enum { VIEWS = 64 };
++static uintptr_t view_image[VIEWS], engine_bound[VIEWS];
+ static struct { uintptr_t cmd; uintptr_t image; } uses[64];
+ static int nuses;
+ static uintptr_t history_cmd;                 /* the pass that copies a queued frame into the engine's pictures */
+@@ -447,10 +484,17 @@ static VkResult alloc_mem(VkDevice d, const VkMemoryAllocateInfo *i, const VkAll
+ static VkResult bind_img_mem(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize o) { return VK_SUCCESS; }
+ static VkResult create_view(VkDevice d, const VkImageViewCreateInfo *i, const VkAllocationCallbacks *a, VkImageView *out) {
+     created_views++;
+-    *out = (VkImageView)(uintptr_t)(next_view++);
++    uintptr_t v = 1;
++    while (view_image[v]) assert(++v < VIEWS);
++    view_image[v] = (uintptr_t)i->image;
++    *out = (VkImageView)v;
+     return VK_SUCCESS;
+ }
+-static void destroy_view(VkDevice d, VkImageView v, const VkAllocationCallbacks *a) { destroyed_views++; }
++static void destroy_view(VkDevice d, VkImageView v, const VkAllocationCallbacks *a) {
++    destroyed_views++;
++    assert(view_image[(uintptr_t)v] && !engine_bound[(uintptr_t)v]);
++    view_image[(uintptr_t)v] = 0;
++}
+ 
+ /* ---------- the display ---------- */
+ static int shown[4096], nshown, pending_t2_fd = -1, auto_complete;
+@@ -542,6 +586,15 @@ static void refresh(void) {
  
  /* ---------- the engine: the order and the limit of lsfg_npu_host.cpp ---------- */
  static int engine_on, bare, direct_every, generations = 2, frame_number, outs, forced;
@@ -260,7 +378,7 @@ index 22e64596e..b358dcf2e 100644
  static int direct_compose_on, direct_compose_hits, direct_gen_hits;
  static struct { int number, w, h; VkFence inputs; } flights[8];
  static int nflights;
-@@ -562,7 +591,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
+@@ -562,7 +615,7 @@ VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
      return (VkImage)(uintptr_t)(PICTURE + (frame_number % 6));
  }
  int vkp_framegen_queue_peek(int make_room, int *w, int *h, int *ngen) {
@@ -269,7 +387,7 @@ index 22e64596e..b358dcf2e 100644
      if (w) *w = flights[0].w;
      if (h) *h = flights[0].h;
      if (ngen) *ngen = generations;
-@@ -572,6 +601,10 @@ int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
+@@ -572,6 +625,10 @@ int vkp_framegen_run(VkCommandBuffer c, VkImage s, VkImageView v, int w, int h,
      const int direct = !engine_on || (direct_every && frame_number % direct_every == 0);
      if (direct_compose_on && (uintptr_t)s == (uintptr_t)(PICTURE + (frame_number % 6))) direct_compose_hits++;
      tags[SCENE] = frame_number * 10 + 9;
@@ -280,7 +398,7 @@ index 22e64596e..b358dcf2e 100644
      if (direct || nflights >= VKP_QUEUE_FRAMES - 1 || !vkp_pass_can_queue()) return 0;
      const VkFence done = vkp_pass_queue();
      if (!done) return 0;
-@@ -593,7 +626,7 @@ int vkp_framegen_queue_out(VkCommandBuffer c, VkImage gens[VKP_FG_MAX_GENERATION
+@@ -593,7 +650,7 @@ int vkp_framegen_queue_out(VkCommandBuffer c, VkImage gens[VKP_FG_MAX_GENERATION
      *w = flights[0].w; *h = flights[0].h;
      memmove(flights, flights + 1, sizeof(flights[0]) * (size_t)--nflights);
      for (int g = 0; g < generations; g++) { gens[g] = (VkImage)(uintptr_t)(RING + g); tags[RING + g] = n * 10 + g + 1; }
@@ -289,17 +407,70 @@ index 22e64596e..b358dcf2e 100644
      tags[PICTURE + n % 6] = n * 10 + 9;
      outs++;
      return generations;
-@@ -754,6 +787,9 @@ void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
+@@ -608,6 +665,9 @@ int vkp_framegen_queue_out_direct(VkCommandBuffer c, const VkImage *dst_images,
+     memmove(flights, flights + 1, sizeof(flights[0]) * (size_t)--nflights);
+     for (int g = 0; g < generations; g++) {
+         if (g < dst_count && dst_images[g] && dst_views[g]) {
++            uintptr_t *bound = &engine_bound[(uintptr_t)dst_views[g]];
++            if (!*bound) *bound = view_image[(uintptr_t)dst_views[g]];
++            assert(*bound == (uintptr_t)dst_images[g]);
+             gens[g] = dst_images[g];
+             tags[(uintptr_t)dst_images[g]] = n * 10 + g + 1;
+             uses[nuses].cmd = (uintptr_t)c; uses[nuses++].image = (uintptr_t)dst_images[g];
+@@ -697,6 +757,7 @@ int vkp_framegen_t2_take(int make_room, fge_t2_done *out) {
+     t2_takes++;
+     return 1;
+ }
++void vkp_framegen_forget_views(void) { memset(engine_bound, 0, sizeof(engine_bound)); }
+ void vkp_framegen_t2_forget_fd(int fd) { if (fd >= 0) t2_forgets++; }
+ void vkp_framegen_queue_drop(void) { nflights = 0; t2_qn = 0; }
+ void vkp_framegen_queue_shown(int n) {}
+@@ -754,6 +815,11 @@ void vkp_framegen_device_ready(VkDevice d, VkQueue q, uint32_t f, int e) {}
  void vkp_framegen_device_lost(void) {}
  int vkp_framegen_active(void) { return 1; }
  int vkp_framegen_lsfg_npu(void) { return 1; }
 +void vkp_effects_device_features(const void *enabled) {}
++void vkp_effects_knot_buffer(uint32_t family, PFN_vkGetPhysicalDeviceExternalBufferProperties query) {}
++void vkp_effects_knot_queue(struct zsr_knot_queue *queue) {}
 +void vkp_effects_input_begin(VkCommandBuffer cmd, int generating) {}
 +void vkp_effects_input_complete(VkCommandBuffer cmd) {}
  void vkp_framegen_set_layer_timing(int layer) {}
  void vkp_framegen_set_paced_route(int composed) {}
  void vkp_framegen_completed(void) {}
-@@ -1466,6 +1502,66 @@ static void unchanged(int t2, int gens, int gap) {
+@@ -895,6 +961,32 @@ static void direct_tier1(void) {
+     assert(in_order() == 70);
+ }
+ 
++/* A pause of frame generation, such as the probe of the game's own rate, frees the buffers that only generated frames need.
++ * The new ones get the old views' handles, and the frames after the pause still have to land in them. */
++static void direct_after_a_pause(void) {
++    direct_compose_on = 1;
++    layer_storage_ok(1);
++    timed = 3;   /* a display that holds enough pictures for the frames to need the extra buffers */
++    for (int pause = 0; pause < 4; pause++) {
++        const int hits = direct_gen_hits, views = created_views, gone = destroyed_views;
++        for (int i = 0; i < 30; i++) {
++            frame();
++            for (int e = 0; e < 3; e++) { finish(2); sc_layer_queue_pump(0); refresh(); }
++        }
++        assert(direct_gen_hits > hits && created_views > views && layer_pool() == 16);
++        engine_on = 0;
++        for (int i = 0; i < 10; i++) {
++            frame();
++            for (int e = 0; e < 3; e++) { finish(2); sc_layer_queue_pump(0); refresh(); }
++        }
++        drain();
++        assert(destroyed_views > gone && layer_pool() == 8);
++        layer_refill();
++        engine_on = 1;
++    }
++    in_order();
++}
++
+ /* Tier 2: single GPU detile submit per game frame, zero 2nd GPU pass, refcounted linear input ring, clean teardown. */
+ static void tier2(void) {
+     layer_enable_t2_alloc(1);
+@@ -1466,6 +1558,66 @@ static void unchanged(int t2, int gens, int gap) {
      assert(checked >= 25);
  }
  
@@ -366,7 +537,7 @@ index 22e64596e..b358dcf2e 100644
  int main(int argc, char **argv) {
      assert(argc == 2);
      const char *name = argv[1];
-@@ -1482,7 +1578,8 @@ int main(int argc, char **argv) {
+@@ -1482,7 +1634,8 @@ int main(int argc, char **argv) {
      engine_on = 1;
      pending_img = 0;
      refresh();
@@ -376,7 +547,15 @@ index 22e64596e..b358dcf2e 100644
      else if (!strcmp(name, "slow-gpu")) order(0);
      else if (!strcmp(name, "mixed")) mixed();
      else if (!strcmp(name, "stopped")) stopped();
-@@ -1527,3 +1624,8 @@ int main(int argc, char **argv) {
+@@ -1496,6 +1649,7 @@ int main(int argc, char **argv) {
+     else if (!strcmp(name, "uneven")) uneven();
+     else if (!strcmp(name, "upscale")) upscale();
+     else if (!strcmp(name, "direct-tier1")) direct_tier1();
++    else if (!strcmp(name, "direct-after-a-pause")) direct_after_a_pause();
+     else if (!strcmp(name, "tier2")) tier2();
+     else if (!strcmp(name, "tier2-rot-crop")) tier2_rot_crop();
+     else if (!strcmp(name, "tier2-fallback")) tier2_fallback();
+@@ -1527,3 +1681,8 @@ int main(int argc, char **argv) {
      return 0;
  }
  #endif
@@ -386,14 +565,15 @@ index 22e64596e..b358dcf2e 100644
 +VkResult vkp_effects_source_drain(void) { return VK_SUCCESS; }
 +#endif
 diff --git a/tools/tests/scene_clear_harness.c b/tools/tests/scene_clear_harness.c
-index 63e999044..9e2cbf454 100644
+index 63e999044..cfc2b45da 100644
 --- a/tools/tests/scene_clear_harness.c
 +++ b/tools/tests/scene_clear_harness.c
-@@ -238,6 +238,9 @@ VkImage vkp_effects_run_before_generated(VkCommandBuffer cmd, VkImage scene, int
+@@ -238,6 +238,10 @@ VkImage vkp_effects_run_before_generated(VkCommandBuffer cmd, VkImage scene, int
  }
  int vkp_framegen_format_ok(VkFormat fmt) { return 0; }
  int vkp_framegen_lsfg_npu(void) { return 0; }
 +void vkp_effects_device_features(const void *enabled) {}
++void vkp_effects_knot_buffer(uint32_t family, PFN_vkGetPhysicalDeviceExternalBufferProperties query) {}
 +void vkp_effects_input_begin(VkCommandBuffer cmd, int generating) {}
 +void vkp_effects_input_complete(VkCommandBuffer cmd) {}
  VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) {
@@ -413,7 +593,7 @@ index d4cabcca7..8c7bde678 100644
              raise RuntimeError(build.stderr)
  
 diff --git a/tools/tests/test_effects_source_resolution.py b/tools/tests/test_effects_source_resolution.py
-index e4406222a..1752710dc 100644
+index e4406222a..e9160b296 100644
 --- a/tools/tests/test_effects_source_resolution.py
 +++ b/tools/tests/test_effects_source_resolution.py
 @@ -39,13 +39,13 @@ class EffectsSourceResolutionTest(unittest.TestCase):
@@ -432,7 +612,7 @@ index e4406222a..1752710dc 100644
          functions = (re.search(r'static int spatial_mode\([^\n]+', effects).group() + '\n' +
                       re.search(r'static int cas_active\([^\n]+', effects).group() + '\n' +
                       function(effects, 'int vkp_effects_upscaling(') +
-@@ -285,6 +285,13 @@ static int vkp_update_map(int w, int h) { update_map(w, h); return 0; }
+@@ -285,6 +285,19 @@ static int vkp_update_map(int w, int h) { update_map(w, h); return 0; }
  static void send_hdr_metadata(const struct droiddeck_color *color) {}
  static int vkp_effects_active(void) { return effects_active; }
  static int vkp_effects_sync(void) { return 0; }
@@ -443,6 +623,12 @@ index e4406222a..1752710dc 100644
 +static void vkp_effects_input_complete(VkCommandBuffer cmd) {}
 +static void vkp_effects_input_submitted(VkCommandBuffer cmd) {}
 +static struct zero_fold_pass { VkCommandBuffer first, tail; int sent; } g_pending_fold;
++typedef int VkFence;
++static int g_knot_queue;
++static VkCommandBuffer zsr_knot_tail(const int *q, VkCommandBuffer cmd) { return cmd; }
++static VkResult zsr_knot_submit(int queue, int *q, const VkSubmitInfo *si, VkFence full) {
++    return g_vk.QueueSubmit(queue, 1, si, full);
++}
  static int effect_count(const void *settings) { return postprocessing; }
  static int vkp_framegen_active(void) { return framegen; }
  static int npu;
@@ -464,7 +650,7 @@ index 2a4d71010..227b284f7 100644
          self.assertEqual(set(), called - names)
  
 diff --git a/tools/tests/test_framegen_hold.py b/tools/tests/test_framegen_hold.py
-index b1dbf2857..d47ec199d 100644
+index b1dbf2857..ebfd16d97 100644
 --- a/tools/tests/test_framegen_hold.py
 +++ b/tools/tests/test_framegen_hold.py
 @@ -262,6 +262,14 @@ static uint64_t droiddeck_game_frames(void) { return frames; }
@@ -501,7 +687,15 @@ index b1dbf2857..d47ec199d 100644
      g_armed = 0;
      run(1, 60);
      assert(!vkp_framegen_active() && !vkp_framegen_extra_images());
-@@ -380,6 +400,7 @@ static uint64_t g_source_frames, g_run_serial;
+@@ -349,6 +369,7 @@ ABORTED = r'''
+ static int g_run_pending;
+ static void fge_timing_completed(void) {}
+ static void fge_timing_aborted(void) {}
++static void finish_ring_transitions(int submitted) { assert(!submitted); }
+ '''
+
+ ABORTED_CHECKS = r'''
+@@ -380,6 +401,7 @@ static uint64_t g_source_frames, g_run_serial;
  static uint32_t g_planned, sent;
  static float g_presented_rate;
  static int accept = 1;
@@ -535,11 +729,135 @@ index aefb85930..f4b8e624f 100644
  }
  '''
          with tempfile.TemporaryDirectory() as tmp:
+diff --git a/tools/tests/test_framegen_storage_views.py b/tools/tests/test_framegen_storage_views.py
+new file mode 100644
+index 000000000..90b499ba2
+--- /dev/null
++++ b/tools/tests/test_framegen_storage_views.py
+@@ -0,0 +1,118 @@
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import tempfile
++import unittest
++
++if __package__:
++    from .test_vk_pending_completion import function
++else:
++    from test_vk_pending_completion import function
++
++
++class FramegenStorageViewsTest(unittest.TestCase):
++    """The LSFG engine keeps a descriptor set for each view it draws into, found again by the view's handle. Drivers give
++    a new view the handle of a destroyed one, so the engine has to forget its views before the presenter destroys one."""
++
++    def run_c(self, code):
++        compiler = shutil.which(os.environ.get('CC', 'cc'))
++        if not compiler:
++            self.skipTest('A host C compiler is required')
++        with tempfile.TemporaryDirectory() as tmp:
++            probe, binary = Path(tmp) / 'views.c', Path(tmp) / 'views'
++            probe.write_text(code)
++            subprocess.run([compiler, '-std=c11', '-Wall', '-Werror', str(probe), '-o', str(binary)], check=True)
++            subprocess.run([str(binary)], check=True, timeout=10)
++
++    def source(self, name):
++        root = Path(__file__).resolve().parents[2]
++        return (root / 'app/src/main/cpp/waylandcomp/src' / name).read_text()
++
++    def test_a_reused_handle_is_bound_to_the_new_image(self):
++        present = self.source('vk_present.c')
++        code = r'''
++#include <assert.h>
++#include <stddef.h>
++#include <string.h>
++typedef int VkImage, VkImageView, VkFormat, VkResult, VkDevice;
++enum { VK_NULL_HANDLE, VK_SUCCESS = 0, VK_FORMAT_UNDEFINED = 0, SCENE_FMT = 37, VK_IMAGE_VIEW_TYPE_2D = 1,
++       VK_IMAGE_ASPECT_COLOR_BIT = 1, VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO = 15 };
++typedef struct { int sType, image, viewType, format; struct { int a, b, c, d, e; } subresourceRange; } VkImageViewCreateInfo;
++struct vkp_image { int storage_ok, staged; VkImage image; VkFormat fmt; };
++#define VKP_STORAGE_VIEWS_MAX 32
++static struct { struct vkp_image *owner; VkImage image; VkImageView view; } g_storage_views[VKP_STORAGE_VIEWS_MAX];
++static int g_dev = 1, g_dev_state = 1, busy, settles, forgets;
++static int live[4];      /* the driver: the image behind each handle, the lowest free handle first */
++static int bound[4];     /* the engine: the image its descriptor set for a handle draws into */
++static VkResult create_view(VkDevice d, const VkImageViewCreateInfo *ci, const void *a, VkImageView *out) {
++    for (int h = 1; h < 4; h++) if (!live[h]) { live[h] = ci->image; *out = h; return VK_SUCCESS; }
++    return 1;
++}
++static void destroy_view(VkDevice d, VkImageView v, const void *a) {
++    assert(live[v] && !busy && !bound[v]);
++    live[v] = 0;
++}
++static struct {
++    VkResult (*CreateImageView)(VkDevice, const VkImageViewCreateInfo *, const void *, VkImageView *);
++    void (*DestroyImageView)(VkDevice, VkImageView, const void *);
++} g_vk = {create_view, destroy_view};
++static void vkp_queue_settle(void) { settles++; busy = 0; }
++static void vkp_framegen_forget_views(void) { forgets++; memset(bound, 0, sizeof(bound)); }
++static int draw(VkImageView v) { if (!bound[v]) bound[v] = live[v]; busy = 1; return bound[v]; }
++'''
++        for name in ('drop_storage_view', 'forget_storage_view', 'clear_storage_views', 'vkp_image_forget_storage_view',
++                     'vkp_image_storage_view'):
++            code += function(present, name) + '\n'
++        code += r'''
++int main(void) {
++    struct vkp_image a = {1, 0, 101}, b = {1, 0, 102}, c = {1, 0, 103};
++    const VkImageView va = vkp_image_storage_view(&a), vb = vkp_image_storage_view(&b);
++    assert(va && vb && va != vb && vkp_image_storage_view(&a) == va);
++    assert(draw(va) == 101 && draw(vb) == 102 && !forgets);
++
++    vkp_image_forget_storage_view(&a);                       /* its display buffer is freed */
++    assert(settles == 1 && forgets == 1);
++    const VkImageView vc = vkp_image_storage_view(&c);
++    assert(vc == va && draw(vc) == 103 && draw(vb) == 102);
++
++    b.image = 104;                                           /* the same owner with another image */
++    assert(draw(vkp_image_storage_view(&b)) == 104);
++
++    busy = 0;
++    clear_storage_views();
++    for (int h = 1; h < 4; h++) assert(!live[h] && !bound[h]);
++    const int before = forgets;
++    clear_storage_views();
++    vkp_image_forget_storage_view(&a);
++    assert(forgets == before);                               /* nothing destroyed, nothing forgotten */
++}
++'''
++        self.run_c(code)
++
++    def test_only_a_running_lsfg_engine_is_told(self):
++        code = r'''
++#include <assert.h>
++enum { VKP_FG_ENGINE_DDFG = 1, VKP_FG_ENGINE_LSFG, VKP_FG_ENGINE_ZEROFG };
++static int g_engine_ok, g_engine_kind, told;
++static void fge_forget_targets(void) { told++; }
++'''
++        code += function(self.source('framegen_bridge.c'), 'vkp_framegen_forget_views')
++        code += r'''
++int main(void) {
++    g_engine_kind = VKP_FG_ENGINE_LSFG;
++    vkp_framegen_forget_views();
++    assert(!told);
++    g_engine_ok = 1;
++    vkp_framegen_forget_views();
++    assert(told == 1);
++    g_engine_kind = VKP_FG_ENGINE_ZEROFG;    /* it draws into no view of a display buffer, and would lose its history */
++    vkp_framegen_forget_views();
++    assert(told == 1);
++}
++'''
++        self.run_c(code)
++
++
++if __name__ == '__main__':
++    unittest.main()
 diff --git a/tools/tests/test_lsfg_npu_t2_refused.py b/tools/tests/test_lsfg_npu_t2_refused.py
-index 8d8c92900..d15828196 100644
+index 8d8c92900..09c6fe5d7 100644
 --- a/tools/tests/test_lsfg_npu_t2_refused.py
 +++ b/tools/tests/test_lsfg_npu_t2_refused.py
-@@ -58,6 +58,18 @@ class Tier2RefusedTest(unittest.TestCase):
+@@ -58,6 +58,19 @@ class Tier2RefusedTest(unittest.TestCase):
          if built.returncode:
              raise AssertionError(built.stdout + built.stderr)
  
@@ -551,6 +869,7 @@ index 8d8c92900..d15828196 100644
 +
 +    def test_failed_config_retries_without_stale_work(self):
 +        self.counts('retry')
++        self.counts('ddfg_retry')
 +
 +    def test_stopped_neuron_leaves_ring_private(self):
 +        self.counts('stopped')
@@ -559,10 +878,22 @@ index 8d8c92900..d15828196 100644
          ran = subprocess.run([str(self.binary), case], capture_output=True, text=True, timeout=30)
          self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 diff --git a/tools/tests/test_queued_frames.py b/tools/tests/test_queued_frames.py
-index 75719966d..a82b9c3ab 100644
+index 75719966d..eb6862fed 100644
 --- a/tools/tests/test_queued_frames.py
 +++ b/tools/tests/test_queued_frames.py
-@@ -91,6 +91,15 @@ class QueuedFramesTest(unittest.TestCase):
+@@ -7,7 +7,10 @@ import subprocess
+ import tempfile
+ import unittest
+ 
+-from test_vk_terminal_callers import vulkan_include
++if __package__:
++    from .test_vk_terminal_callers import vulkan_include
++else:
++    from test_vk_terminal_callers import vulkan_include
+ 
+ ROOT = Path(__file__).resolve().parents[2]
+ SRC = ROOT / 'app/src/main/cpp/waylandcomp/src'
+@@ -91,6 +94,15 @@ class QueuedFramesTest(unittest.TestCase):
          ran = subprocess.run([str(self.binary), case], capture_output=True, text=True, timeout=30)
          self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
  
@@ -577,6 +908,16 @@ index 75719966d..a82b9c3ab 100644
 +
      def test_frames_leave_in_order_and_nothing_waits_for_the_gpu(self):
          self.check('order')
+ 
+@@ -109,6 +121,9 @@ class QueuedFramesTest(unittest.TestCase):
+     def test_tier1_direct_compose_and_direct_generate_skip_redundant_blits(self):
+         self.check('direct-tier1')
+ 
++    def test_direct_generate_lands_in_the_new_buffers_after_a_pause(self):
++        self.check('direct-after-a-pause')
++
+     def test_tier2_presents_directly_with_zero_second_gpu_pass(self):
+         self.check('tier2')
  
 diff --git a/tools/tests/test_vk_pending_completion.py b/tools/tests/test_vk_pending_completion.py
 index e10a2d09b..42453bc76 100644
@@ -762,7 +1103,7 @@ index 000000000..ce7de1895
 +''')
 +if __name__=='__main__': unittest.main()
 diff --git a/tools/tests/vk_terminal_callers_test.c b/tools/tests/vk_terminal_callers_test.c
-index 76cb8f9a4..32dad3bd6 100644
+index 76cb8f9a4..4621e3040 100644
 --- a/tools/tests/vk_terminal_callers_test.c
 +++ b/tools/tests/vk_terminal_callers_test.c
 @@ -1,5 +1,6 @@
@@ -799,17 +1140,23 @@ index 76cb8f9a4..32dad3bd6 100644
      for (int i = 0; i < generated; ++i) images[i] = s;
      return generated;
  }
-@@ -131,6 +143,9 @@ void vkp_framegen_timing_aborted(void) { record_timing(TIMING_ABORTED); }
+@@ -128,9 +140,15 @@ void vkp_framegen_completed(void) {}
+ void vkp_framegen_timing_submitted(void) { record_timing(TIMING_SUBMITTED); }
+ void vkp_framegen_timing_completed(void) { record_timing(TIMING_COMPLETED); }
+ void vkp_framegen_timing_aborted(void) { record_timing(TIMING_ABORTED); }
++void vkp_framegen_forget_views(void) {}
  void zfg_discard_history_update(void) {}
  void zfg_commit_history_update(void) {}
  int vkp_framegen_lsfg_npu(void) { return 0; }
 +void vkp_effects_device_features(const void *enabled) {}
++void vkp_effects_knot_buffer(uint32_t family, PFN_vkGetPhysicalDeviceExternalBufferProperties query) {}
++void vkp_effects_knot_queue(struct zsr_knot_queue *queue) {}
 +void vkp_effects_input_begin(VkCommandBuffer cmd, int generating) {}
 +void vkp_effects_input_complete(VkCommandBuffer cmd) {}
  int vkp_framegen_queue_ready(int make_room) { return 0; }
  int vkp_framegen_queue_out(VkCommandBuffer c, VkImage g[VKP_FG_MAX_GENERATIONS], VkImage *r, int *w, int *h) { return 0; }
  VkImage vkp_framegen_queued_image(int w, int h, VkFormat fmt) { return VK_NULL_HANDLE; }
-@@ -320,6 +335,27 @@ static void upload_wait_error(int single_pixel) {
+@@ -320,6 +338,27 @@ static void upload_wait_error(int single_pixel) {
  int main(int argc, char **argv) {
      assert(argc == 2);
      const char *name = argv[1];
@@ -837,10 +1184,24 @@ index 76cb8f9a4..32dad3bd6 100644
      if (!strcmp(name, "first-out-of-date")) acquire_failure(0, VK_ERROR_OUT_OF_DATE_KHR);
      else if (!strcmp(name, "first-surface-lost")) acquire_failure(0, VK_ERROR_SURFACE_LOST_KHR);
      else if (!strcmp(name, "later-out-of-date")) acquire_failure(1, VK_ERROR_OUT_OF_DATE_KHR);
-@@ -537,3 +573,6 @@ int main(int argc, char **argv) {
+@@ -537,3 +576,6 @@ int main(int argc, char **argv) {
      } else assert(0 && "unknown scenario");
      return 0;
  }
 +
 +void vkp_effects_input_submitted(VkCommandBuffer cmd) { (void)cmd; }
 +VkResult vkp_effects_source_drain(void) { return VK_SUCCESS; }
+diff --git a/tools/tests/zerofg_stub/zerofg/zerofg.h b/tools/tests/zerofg_stub/zerofg/zerofg.h
+index 5e3e8a780..5ca317e39 100644
+--- a/tools/tests/zerofg_stub/zerofg/zerofg.h
++++ b/tools/tests/zerofg_stub/zerofg/zerofg.h
+@@ -52,6 +52,9 @@ class Interpolator {
+  public:
+   static std::unique_ptr<Interpolator> Create(const CreateInfo& create_info, Status* status = nullptr);
+   ~Interpolator();
++  void BeginReallyZeroBatch() {}
++  void EndReallyZeroBatch(bool) {}
++  void ResetReallyZeroHistory() {}
+   Interpolator(const Interpolator&) = delete;
+   Interpolator& operator=(const Interpolator&) = delete;
+   Status Resize(uint32_t width, uint32_t height, VkFormat input_format, VkFormat output_format);

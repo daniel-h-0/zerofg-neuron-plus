@@ -2,6 +2,15 @@
 
 This source builds for DroidDeck `cc7a51d`, with the ZeroSR accumulator, as does the [Zero 13 release](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13). [Zero 04](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-04) is for `8283f43` and has the TSR. To build that one, use tag `dd-zero-04` and its copy of this guide.
 
+The development builder can also target the LSFG 4 branch. Set `STOCK_APK`
+to the publisher APK with SHA-256
+`6d94ecda58878fefec0093072427f6128aaba3cded2addd12c63342d3b005e0a`
+and point `DROIDDECK` at a repository containing
+`5e3228af77cc7fc44613ee531684f6df3db63348`. The digest selects the
+revision for the native patch, Android sources and Lab companion together.
+The resulting Lab archive ends in `5e3228a.zip`. Keep it separate from
+the earlier build. The two publisher APKs share a version name.
+
 Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone containing commit `108f5eb4`. The Android integration pins mode 70. For the standalone engine through mode 71, use the [separate build guide](../../BUILD.md).
 
 - [Build the app or its native components](#complete-android-candidate)
@@ -9,6 +18,102 @@ Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone c
 - [Check motion search](#check-shared-motion-search) · [Test with ZeroSR](#cross-repository-checks) · [Replay shared motion](#shared-motion-bench)
 
 ## Complete Android candidate
+
+For changes to motion or reconstruction, check the effective worker in
+addition to the exported patch files. Run `(cd integration/droiddeck-dev && python3 -B -m unittest test_prepare_engine)`.
+The standalone worker retains mode 71. Normal and shared-motion Android
+preparations retain mode 70. The effective file hashes in EXPORT.json are
+separate for each target. Preparation checks them after applying both
+patches, optional motion support and copied sources. A changed header needs
+its own review and a matching regression run before updating the hash.
+The checks include a clipped last strip at 1080p, split custom phase
+schedules and single-writer foreground bridges at both heights.
+
+The optional [foreground trial](foreground-trial.patch) changes the worker at
+build time. It checks individual foreground motions against visible endpoint
+colours, preserves supported stationary features and limits repaint on a
+moving background. Where the background changes, a second local motion check
+can withhold an uncertain foreground overwrite or fall back to the visible
+surface. If both motions round to the same pair of source pixels, the
+trial checks the subpixel colours using the renderer's interpolation.
+It requires close agreement and a twofold reduction in loss to break
+the tie. A separate two-way check handles moving opaque slats in front of
+a moving scene and rejects repeated exterior rails. The scan runs in
+strips, keeps HUD masks authoritative and falls back when a dispatch
+fails. It reuses interpolation weights for shared shifts and stops
+evaluating a motion once its accumulated cost rules it out. Fully
+covered strips can skip the background tests. Small camera turns use
+a bounded inverse only within the tested ray range. Rim pixels and
+large rotations keep the full solver. The evidence checks exercise
+partial cover, moving rails, soft edges and both camera paths.
+For the silhouette, two overlapping vector loads stay within each row.
+Each strip finishes its own mask before neighboring rows are combined.
+Connected horizontal runs reuse the worker's label storage. Shared
+camera axes and exact integer midpoint votes reduce per-tile work.
+The displacement search packs adjacent quarter-grid samples. It stops
+either direction of the rigid translation vote when the remaining
+samples cannot change the decision. Keeping the runs in raster order
+also lets assignment count their area and preserves the sampling
+interval across gaps. On the Thor, all 2,296 calls in that comparison
+matched the reference phase checksums and cut decisions across both
+heights and cache modes. At 1080p the number of paired-cache calls
+over 16.67 ms fell from 36 to 23 of 287, all with added foreground
+layers. The 720p paired median fell from 6.91 to 6.81 ms while the
+90th percentile rose from 8.52 to 8.64 ms.
+
+For short camera turns, mode 70 also checks whether a constrained
+fit can replace the second center search. A general fit, bounded
+vertical motion and an independent perspective classification are
+prerequisites. In a separate paired-cache run at 1080p, the slowest
+pair median fell from 19.66 to 16.91 ms. Calls over 16.67 ms fell
+from 24 to 10 of 287. The remaining ten were all layered inputs.
+At 720p the median rose from 6.80 to 6.87 ms and the 95th percentile
+fell from 9.09 to 8.92 ms. Both heights retained the phase checksums
+and cut decisions in all 2,296 calls across both cache modes.
+These are worker times. They exclude rendering and presentation.
+The `foreground_source` entry in `EXPORT.json` records the Thor
+revision and input hashes for this patch. Its exporter checks all
+three layouts before replacing either file. The bounded turn search uses
+both `bank.h` and `compass.h`. The same patch must reproduce both headers
+in normal, motion and standalone builds. To update from the preceding
+inventory, use the Thor exporter's `--compass` flag once. Later exports
+verify both pins automatically.
+The trial retains each target's existing dispatch mode. This remains
+experimental. A rare bad match
+can persist, and complex 1080p fourfold sequences can exceed a 33 ms
+source interval on the worker. At 1080p even twofold generation on
+layered motion can exceed the 16.7 ms budget of a 60 fps source.
+Keep a standard build for comparison.
+
+```sh
+dev=integration/droiddeck-dev
+python3 -B "$dev/prepare_engine.py" --standalone --foreground-trial ../fg-standalone
+python3 -B "$dev/prepare_engine.py" --foreground-trial ../fg-android
+python3 -B "$dev/prepare_motion.py" --foreground-trial ../fg-motion "$SR"
+```
+
+The standalone recipe reads committed sources at HEAD. The other two use
+the same pinned Android base as the standard builds. Each checks the
+original effective sources before applying the patch and checks every
+affected file against its entry in `EXPORT.json` afterwards. The staged
+worker has three independent hashes. The motion recipe keeps its motion
+hooks, including a separate copy of the ordinary worker for comparisons.
+Use the matching flag when checking the staged tree. Run
+`check.sh` inside the selected engine tree (`zerofg/` in the shared motion
+bench). The staging step adds `adaptive/check_evidence` and
+`adaptive/check_stencil` to both heights.
+Set `SR` to the ZeroSR checkout only for the shared motion command.
+
+The trial packs four masked quarter strips into one HVX operation where
+their inputs allow it. It skips visibility work only outside the expanded
+foreground and overlay regions. Check the packed samples against the
+one-strip reference on both Hexagon targets with the SDK configured below.
+
+```sh
+bash "$dev/check_foreground.sh" ../fg-android
+bash "$dev/check_foreground.sh" ../fg-standalone --standalone
+bash "$dev/check_foreground.sh" ../fg-motion/zerofg --motion
+```
 
 [build_candidate.sh](build_candidate.sh) and [build_lab.sh](build_lab.sh) work offline with local inputs and populated caches. They do not install or publish anything. Use new output directories with existing parents.
 
@@ -26,12 +131,18 @@ Export these variables as absolute paths.
 
 Install Bash, Git with `--no-lazy-fetch`, GNU tar, Python 3.10+, a C++17 compiler, PowerShell 7, CMake and JDK 17. Signed builds need Gradle 8.10.2 and DroidDeck's dependencies in the local Gradle cache. If the Qualcomm tools need compatibility libraries, set `HEXAGON_HOST_LIBS` and `QNN_HOST_LIBS` to the corresponding directories. Keep them off the global library path.
 
+The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and its Lab companion. If you isolate the signing Gradle home, make the populated dependency cache available to both offline builds with `GRADLE_RO_DEP_CACHE` pointing to the directory containing `modules-2`. The signing home keeps its own writable cache.
+
 **Native checks.** Build both DSP targets, the Android owners, layer, compositor and diagnostics without signing keys.
 
 ```sh
 dev=integration/droiddeck-dev
 bash "$dev/build_candidate.sh" --native ../zero-native
 ```
+
+For a complete trial build insert `--foreground-trial` before `--native`
+or `--signed` and choose another output directory. Omitting this flag
+builds the standard worker.
 
 **Signed app.** This command includes the full native build. Keep the entire output directory for the optional Lab build. The Lab builder checks the APK against the exported frontend and the current production sources. Rebuild the app after changing those inputs.
 
@@ -43,7 +154,7 @@ bash "$dev/build_candidate.sh" --signed ../zero-phone
 
 The side-by-side APK is `../zero-phone/staging/DroidDeck-Zero-13-arm64.apk`. The matching Android frontend, manifest and rebuild instructions are in `../zero-phone/frontend/`. Keep the repository revision with the export for native rebuilds.
 
-**Optional rooted overlay.** The [Zero Lab 02 installer](zerosr/app/lab/README.md) targets regular DroidDeck at `cc7a51d` and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
+**Optional rooted overlay.** The [Zero Lab 02 installer](zerosr/app/lab/README.md) targets the same DroidDeck revision as the signed candidate and uses its existing app data. The builder checks the signed app, reuses its worker payload and builds its own compositor and diagnostic for the signed Lab runtime.
 
 ```sh
 bash integration/droiddeck-dev/build_lab.sh ../zero-phone ../zero-lab

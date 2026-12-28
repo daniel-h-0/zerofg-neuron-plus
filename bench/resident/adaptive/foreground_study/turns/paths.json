@@ -1,0 +1,240 @@
+[
+  {
+    "set": "development",
+    "arguments": [
+      182,
+      72,
+      -40,
+      2
+    ],
+    "720": {
+      "euler": "a8814ba53fc263488c52559b272b135286ff6b95153a2494bf36ec9fea8ff86b",
+      "fixed": "7736a2a66f0f8da7dc32056f58d6fbd4a30ddeb97660bd3e3bc9efa777558916"
+    },
+    "1080": {
+      "euler": "8d5472da166fcc2959f4901ece3a05e17d817cbf2eea049fc5ecd52054ded3a0",
+      "fixed": "ca7ef6d5822dbc10fc2f479226e7aced509c9cc3e4d17daa1bc084f94081bae2"
+    }
+  },
+  {
+    "set": "development",
+    "arguments": [
+      187,
+      -128,
+      64,
+      3
+    ],
+    "720": {
+      "euler": "bc461bbefa149e0099ee96d15f421e0295221443cf74287e6a972d82bf1f21ef",
+      "fixed": "822b0d34ed9754621491be656b769402b9ee7eba8a5806ede588dab04317f748"
+    },
+    "1080": {
+      "euler": "4f2b5023a3511de4738395754d0fbea916b92952b35862b2b1b4ac09d443e1fd",
+      "fixed": "49a22fd3993c581c9110be904605bbcba36128f3b652e4e3984311cb00651cf7"
+    }
+  },
+  {
+    "set": "development",
+    "arguments": [
+      192,
+      208,
+      96,
+      4
+    ],
+    "720": {
+      "euler": "79ed830e6e16a8a4fcb09f85739bc6b9bd2a52789c3242bf3367b422550ba690",
+      "fixed": "b9e37c69768fb5d3cb92e2fe4025c0958637ee85016aba1e9b3b427744182447"
+    },
+    "1080": {
+      "euler": "82bd13096203f06f6e3b2da8bac4eed59499a806926a437650c42c0feefb4d03",
+      "fixed": "450c78d1bb4df58f9d5719c26bbdf267c14b1f9928d8a1c1fd7333e7cff769d7"
+    }
+  },
+  {
+    "set": "development",
+    "arguments": [
+      197,
+      -272,
+      -110,
+      4
+    ],
+    "720": {
+      "euler": "3e6140cabd7a7545bfdf68f192d9666cce096a69d4da800c5a86821278495411",
+      "fixed": "7e8049625b7c64f85b1f570f38f0db6f8fa7b6369fd41965e9b53b00a2677075"
+    },
+    "1080": {
+      "euler": "7e31f9f1b3a237a7c43980e873311b1e42342f3b3435b480ebeefa23acbfa28a",
+      "fixed": "c1a9f976621a66c37edc75330216d32784f32866f62fe1b9d64f7da3cb392e30"
+    }
+  },
+  {
+    "set": "development",
+    "arguments": [
+      202,
+      320,
+      -144,
+      2
+    ],
+    "720": {
+      "euler": "104d7f4d428c5f021b7dfe0e72b06cb60406ac402eb08311dc2e7812fedc1ff2",
+      "fixed": "33bd2a145d5f5a4f1894268a6b422d5d973019fa6ac09ae6affc2a81d8feec11"
+    },
+    "1080": {
+      "euler": "39de40ec464873c60ed108fb694d42c0aac989d0a1c043ca5d7cbb9347ec3bfb",
+      "fixed": "184b3f8068de986c26185d7578e219ef976d74ebca6b75a9480ba75abf286321"
+    }
+  },
+  {
+    "set": "development",
+    "arguments": [
+      207,
+      -384,
+      176,
+      3
+    ],
+    "720": {
+      "euler": "09dfd8b01c74fe50da44db3dbdb555b53eb5a69f6cb3d8c2d3e52fed7fe7f827",
+      "fixed": "b0bf8779b2164d3fffb842c53bf96fa658ca7d17f095a7589d3f1b87e4615019"
+    },
+    "1080": {
+      "euler": "95e4469416322c3f7e58bc183aa503a2574e92993122e815441a1acb36eddc9f",
+      "fixed": "aadb33166feacc6e795a3b3ac3f5e8c13a9ee4d633ffc762be8a835034506ab3"
+    }
+  },
+  {
+    "set": "held",
+    "arguments": [
+      217,
+      96,
+      55,
+      4
+    ],
+    "720": {
+      "euler": "10c3343041b98d0efc79b0cfafe55d579bcb75dc28dc6fd754b326cc9a6ece27",
+      "fixed": "74be06e566f1e1b78d9faf2a6ae6accfbad61bdba32572da3bd5aaa0fa8741f2"
+    },
+    "1080": {
+      "euler": "634611bd2b9f3ff08552724fde344e5b82f0d2698fa33f84d9c3613b8e9913d3",
+      "fixed": "c5a9ac339f29b68ff9df505d4e55f14254dad4caf46655c231a5820c8c4b7d6c"
+    }
+  },
+  {
+    "set": "held",
+    "arguments": [
+      222,
+      -165,
+      -85,
+      3
+    ],
+    "720": {
+      "euler": "11d648a1a306c34c43ba01c920f5e15a7f043fadb0e22aeb12de4654ea6eecfe",
+      "fixed": "5bc7b1dc77321f141c76e295761b28543cb91edf9f0174b36a73b6e2e0ad5e0b"
+    },
+    "1080": {
+      "euler": "eada90a266d921f967f7000d8400ad6f53dce97558cb84efd3581391348edeb5",
+      "fixed": "190b5f1a14399ece5f20df9d7f2c0795a70988ee324272965d11754d530b04ad"
+    }
+  },
+  {
+    "set": "held",
+    "arguments": [
+      227,
+      235,
+      -127,
+      2
+    ],
+    "720": {
+      "euler": "c74cfb8ce264d16b237c4e36a1e9bd40ca317150c31ad0608dc263f71dac65b6",
+      "fixed": "d39b5fec39effdc0035789e9518c3d877efc6f1abb3785fba7fb1ef633475195"
+    },
+    "1080": {
+      "euler": "4be228af88a1194aae699dc74fb9bac87e492c16ee62741756d3b6a783676919",
+      "fixed": "5755b7b5162634a4cb5cee94e52c8a2a4ad3222028482c85a5e6b910395ba9af"
+    }
+  },
+  {
+    "set": "held",
+    "arguments": [
+      232,
+      294,
+      156,
+      3
+    ],
+    "720": {
+      "euler": "c95b4eede97639982a0a644362b4d3071f968397991c84b98c7d50bdfe23b798",
+      "fixed": "35592d989d55cfd71fd989caa83cc42b1443cd32bb62b6fe38f67eff98461273"
+    },
+    "1080": {
+      "euler": "a9f05a25ef502a59b1cd4ac8050510299b9343bf862ae13b579f977b4085adf5",
+      "fixed": "8e6492c02b6ef0d22a1913ccc079e7643be23ce41319a02c02606b4e8519425e"
+    }
+  },
+  {
+    "set": "held",
+    "arguments": [
+      237,
+      -316,
+      106,
+      4
+    ],
+    "720": {
+      "euler": "9de494c4b7d76056e1b3e95ad77ad0db5177d8a8d8dff6130986c00e23214f9c",
+      "fixed": "ccd2cb19584d2b5c892848d8c2c1a275db48413a1ea06ed212c6f94cf3ccf2ea"
+    },
+    "1080": {
+      "euler": "a249029cfcfb04292e2b6c97fc652b314a29893e9d5f3a3770478ca14a1a94e8",
+      "fixed": "c298efbe02c64a058b6f34a244c3fbdef138013528cc7fc516badcdc359f1669"
+    }
+  },
+  {
+    "set": "held",
+    "arguments": [
+      242,
+      361,
+      -164,
+      2
+    ],
+    "720": {
+      "euler": "d5c9f74056d0a5af16ea0132ba001572caa350b308f584590a644ce4411f3037",
+      "fixed": "5e843d9361a8e70bb581ffd426c05790a7b46fe85b29d0cdb9dface5b61ca087"
+    },
+    "1080": {
+      "euler": "71929942d16e710d7852c88841a91c2fa2e42bf14e81141eb36d819c99373105",
+      "fixed": "6968e4752f2b86edbeef506ba94656aee98a33babf55ef7cdfd34b0389bafb0d"
+    }
+  },
+  {
+    "set": "held",
+    "arguments": [
+      247,
+      -395,
+      14,
+      2
+    ],
+    "720": {
+      "euler": "1e5306975a09fcafabb657b1f1a643510c25197957730b6ff9e8b97e6c50e116",
+      "fixed": "1344a781900cbcc2f4465bc7e75f0293a1e0137221361340f85860cf53d96178"
+    },
+    "1080": {
+      "euler": "c9bfd515577d941417901733919c213849936f04b87e294783c8acfc64daecf1",
+      "fixed": "e595e6dec876e5825b6fe24165cfbdd879cf8e9141e240ac20415414e5c76c60"
+    }
+  },
+  {
+    "set": "held",
+    "arguments": [
+      252,
+      126,
+      -185,
+      3
+    ],
+    "720": {
+      "euler": "f3914ab8a689993d5e93e4e24b3a8046f67451e881ff81fd8088333dff7f8e24",
+      "fixed": "ca25d0ced83fa4e6b8d322a263d0c2b3ce71438c7ee86f3edb3d1b398e3c368a"
+    },
+    "1080": {
+      "euler": "cda2deffa00b4a553874c7cfb680779c86d26bb7f16b113f2621f53a7e8b95ba",
+      "fixed": "fb3966bec25ca41b68c5a369f071d2d7aab6c1d811e6e419a4c78d03d1a285fa"
+    }
+  }
+]

@@ -123,6 +123,8 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
     Remaining saved;
     saved.take(w,a.data(),b.data());
     assert(w.count==1 && saved.count==count-1 && saved.job.dest==next.data());
+    assert(w.job.schedule.partial && saved.job.schedule.partial);
+    assert(!base.schedule.partial);
     if(H==1080 && (w.needs_plans() || (w.fitted() && !j.cut))){
         Bands bands{w,scratch.data(),j,true};
         assert(!bands.execute(run));
@@ -141,6 +143,7 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
     std::fill(scratch.begin(),scratch.end(),0xe4);
     levels.reset();
     Work tail=saved.restore(*plans);
+    assert(tail.job.schedule.partial);
     assert(tail.overlay==w.overlay);
     if(H==1080 && (tail.needs_plans() || (tail.fitted() && !tail.job.cut))){
         Bands bands{tail,scratch.data(),tail.job,true};
@@ -153,6 +156,15 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
 }
 
 int main(){
+    // Both the first and remaining slot can be a midpoint. Neither is a
+    // standalone request. Exercise both local and guided motion.
+    for(int pattern:{0,3}){
+        compare(70,2,0x00020104u,pattern);
+        compare(70,2,0x00030204u,pattern);
+        compare(70,3,0x05030206u,pattern);
+        compare(70,2,0,pattern);
+        compare(70,3,0,pattern);
+    }
     // Exercise the wider camera search and its anchored HUD mask after
     // releasing the early slot and changing the exposed schedule.
     for(int k:{6,7,8}){

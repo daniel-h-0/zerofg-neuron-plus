@@ -1,0 +1,26 @@
+{
+  "duo": {
+    "df_final": "0a246bf6389b76e7ff9de89a2162083b950161ca2e80c2b000c19370cd1e6adc",
+    "df_final_rgba8": "b4241c5f0c4a20e233276bf9ef07acefe8796d78a239d122ef2fc3166484ce74",
+    "df_final_phase": "14ad66b01eb669863da88945c34268923099ff6dfbec09525a4cab4c6b0fef81",
+    "df_final_phase_rgba8": "64f63c9157b5f6e0769b1dc05c4765f4221ccb90b960850afb4c0f1eaf76dd93"
+  },
+  "quad": {
+    "df_final": "46c6698baa4792e5bef38d6f8c9d46df4d1c35397c4acb314e8a9f0256e7d7d7",
+    "df_final_rgba8": "5f7b7ca5fb77b255ef374556d8097184f1c026540bb17ce8df76dc6f143e3bec",
+    "df_final_phase": "69a68975cce62944139ab99fd58f9df69e2e06a1fbecb4a6fb2f2b32e946ac5d",
+    "df_final_phase_rgba8": "b155ef7e726f242f40302da9da97d605e53d03b52f38f46f61cd59cb82cab094"
+  },
+  "axis": {
+    "df_final": "bb4e86c54c4edb8c17535d542bce103f305cddb4eff0cc64df5a0c4428eb174f",
+    "df_final_rgba8": "5aeef483e121b939ca686669b8089066b5162e8f464ef0075ce726b31b08473f",
+    "df_final_phase": "c1d8cf0656031029c640f35a7d827a0d79cb5b1922edfdbb7cfe798adb18b430",
+    "df_final_phase_rgba8": "cf1cdb61ccd12e4c0f2baba0460e2c656d7bdb7b44644f7b5c56a744876c287c"
+  },
+  "both": {
+    "df_final": "09a348f48316b5c2bb3a0a61b96fb369f416d90c84bfd0f903e3d1fca33fc50b",
+    "df_final_rgba8": "a63b9fbf80ca00d88eba488ba38895d07b5db1a86a0684f43ec5421ee9d5fed2",
+    "df_final_phase": "60c0be689e1c0eddb45cdec0d7f086918db17008f63b98538e0179823af58114",
+    "df_final_phase_rgba8": "6b8eacc5bdd7bd72693cbdad7de42277a1e03e288a2417cdc66f4e8fad9f6632"
+  }
+}

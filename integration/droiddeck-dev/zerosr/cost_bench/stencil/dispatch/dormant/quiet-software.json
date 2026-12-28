@@ -1,0 +1,274 @@
+{
+  "restarts": [
+    {
+      "driver": "host",
+      "folder": "system",
+      "height": 720,
+      "fingerprints": [
+        4077874602,
+        2518744667,
+        2159583137,
+        2223984263,
+        2746591182
+      ],
+      "base_files": [
+        56,
+        56,
+        56
+      ],
+      "lean_files": [
+        56,
+        56,
+        56
+      ],
+      "peer_bytes": {
+        "lean-1": 0,
+        "base-1": 0,
+        "base-2": 56,
+        "lean-2": 56,
+        "base-0": 56,
+        "lean-0": 56,
+        "lean-9": 56
+      },
+      "migration": {
+        "before": 56,
+        "saved": 56
+      }
+    },
+    {
+      "driver": "host",
+      "folder": "turnip",
+      "height": 720,
+      "fingerprints": [
+        4077874602,
+        2518744667,
+        2159583137,
+        2223984263,
+        2746591182
+      ],
+      "base_files": [
+        56,
+        56,
+        56
+      ],
+      "lean_files": [
+        56,
+        56,
+        56
+      ],
+      "peer_bytes": {
+        "base-1": 56,
+        "lean-1": 56,
+        "lean-2": 56,
+        "base-2": 56,
+        "lean-0": 56,
+        "base-0": 56,
+        "lean-9": 56
+      },
+      "migration": {
+        "before": 56,
+        "saved": 56
+      }
+    },
+    {
+      "driver": "host",
+      "folder": "turnip",
+      "height": 1080,
+      "fingerprints": [
+        2735433030,
+        3706510855,
+        2866446454,
+        2058871944,
+        2732564278
+      ],
+      "base_files": [
+        56,
+        56,
+        56
+      ],
+      "lean_files": [
+        56,
+        56,
+        56
+      ],
+      "peer_bytes": {
+        "base-1": 0,
+        "lean-1": 0,
+        "lean-2": 56,
+        "base-2": 56,
+        "lean-0": 56,
+        "base-0": 56,
+        "lean-9": 56
+      },
+      "migration": {
+        "before": 56,
+        "saved": 56
+      }
+    },
+    {
+      "driver": "host",
+      "folder": "system",
+      "height": 1080,
+      "fingerprints": [
+        2735433030,
+        3706510855,
+        2866446454,
+        2058871944,
+        2732564278
+      ],
+      "base_files": [
+        56,
+        56,
+        56
+      ],
+      "lean_files": [
+        56,
+        56,
+        56
+      ],
+      "peer_bytes": {
+        "lean-1": 56,
+        "base-1": 56,
+        "base-2": 56,
+        "lean-2": 56,
+        "base-0": 56,
+        "lean-0": 56,
+        "lean-9": 56
+      },
+      "migration": {
+        "before": 56,
+        "saved": 56
+      }
+    }
+  ],
+  "guards": [
+    {
+      "height": 720,
+      "halo": false,
+      "mode": "rgba",
+      "pipelines": 12,
+      "fingerprints": [
+        4077874602,
+        2518744667,
+        2159583137,
+        2223984263,
+        2746591182
+      ]
+    },
+    {
+      "height": 720,
+      "halo": true,
+      "mode": "rgba",
+      "pipelines": 13,
+      "fingerprints": [
+        1108293227,
+        2862363946,
+        1909176734,
+        784258095,
+        459729598
+      ]
+    },
+    {
+      "height": 720,
+      "halo": false,
+      "mode": "packed",
+      "pipelines": 13,
+      "fingerprints": [
+        3378962565,
+        2028656047,
+        2775763597,
+        1153831779,
+        1377773257
+      ]
+    },
+    {
+      "height": 720,
+      "halo": true,
+      "mode": "packed",
+      "pipelines": 14,
+      "fingerprints": [
+        591534627,
+        3449851470,
+        979553081,
+        1016329065,
+        2439693721
+      ]
+    },
+    {
+      "height": 720,
+      "halo": false,
+      "mode": "reject",
+      "rejected": true
+    },
+    {
+      "height": 720,
+      "halo": true,
+      "mode": "reject",
+      "rejected": true
+    },
+    {
+      "height": 1080,
+      "halo": false,
+      "mode": "rgba",
+      "pipelines": 12,
+      "fingerprints": [
+        2735433030,
+        3706510855,
+        2866446454,
+        2058871944,
+        2732564278
+      ]
+    },
+    {
+      "height": 1080,
+      "halo": true,
+      "mode": "rgba",
+      "pipelines": 13,
+      "fingerprints": [
+        3332424975,
+        1319733317,
+        2875133113,
+        1853336608,
+        257210786
+      ]
+    },
+    {
+      "height": 1080,
+      "halo": false,
+      "mode": "packed",
+      "pipelines": 13,
+      "fingerprints": [
+        2868968256,
+        928965570,
+        992816465,
+        3602488003,
+        1589940174
+      ]
+    },
+    {
+      "height": 1080,
+      "halo": true,
+      "mode": "packed",
+      "pipelines": 14,
+      "fingerprints": [
+        847711853,
+        3895045984,
+        3678646893,
+        2034417231,
+        1267693591
+      ]
+    },
+    {
+      "height": 1080,
+      "halo": false,
+      "mode": "reject",
+      "rejected": true
+    },
+    {
+      "height": 1080,
+      "halo": true,
+      "mode": "reject",
+      "rejected": true
+    }
+  ]
+}

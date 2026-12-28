@@ -168,11 +168,7 @@ static void jsr_motion_draw(VkCommandBuffer cmd, int head, uint64_t frame,
         const int read = h->bank, write = 1 - read;
         pc.pad[0] = h->valid && frame > h->frame && frame - h->frame == 1 &&
             head == (h->head + 1) % g_jsr_slots;
-        if (!h->pair[read].initialized) {
-            barrier(cmd, h->pair[read].img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                    VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
-            h->pair[read].initialized = 1;
-        }
+        jsr_img_ready(cmd, &h->pair[read]);
         info.renderPass = g_motion_program.pass;
         info.framebuffer = h->fb[write];
         pipe = g_motion_program.pipe;

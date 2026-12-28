@@ -1069,7 +1069,7 @@ index e651d4934..a95d5eb29 100644
  void zfg_commit_history_update(void) {}
  int fge_caps_ok(int kind) { (void)kind; return 0; }
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
-index e4d67cc68..cbf5db00a 100644
+index e4d67cc68..214c1eca4 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.cpp
 @@ -51,7 +51,7 @@ bool g_history_layout_defined = false, g_history_valid = false;
@@ -1081,7 +1081,47 @@ index e4d67cc68..cbf5db00a 100644
  VkImage g_current = VK_NULL_HANDLE;
  VkImageView g_current_view = VK_NULL_HANDLE;
  uint64_t g_current_sequence = 0;
-@@ -341,39 +341,6 @@ void copy_current_to_history(VkCommandBuffer cmd, VkImage source,
+@@ -76,7 +76,7 @@ uint32_t g_multiplier = 2;
+ float g_refresh_hz = 0.0f;
+ bool g_layer_timing = false;
+ // The phases the pacer chose for this pair (count 0: none, the timing above decides).
+-std::array<float, 4> g_external_phases{};
++std::array<float, 3> g_external_phases{}, g_pending_phases{};
+ uint32_t g_external_count = 0;
+ uint64_t g_last_sequence = 0;
+ uint64_t g_last_issue_ns = 0;
+@@ -164,7 +164,8 @@ float layer_phase(uint32_t index, uint32_t count, uint64_t period) {
+
+ // FIFO presents the generated group and B back-to-back; phase uses the measured real-frame span.
+ float pair_phase(uint32_t index, uint32_t count) {
+-    if (g_external_count == count && index < count) return std::clamp(g_external_phases[index], 0.01f, 0.99f);
++    if (index >= count || count > g_external_phases.size()) return 0.0f;
++    if (g_external_count) return g_external_count == count ? g_external_phases[index] : 0.0f;
+     const float even = static_cast<float>(index + 1) / static_cast<float>(count + 1);
+     const uint64_t period = period_ns();
+     if (!period) return even;
+@@ -177,6 +178,20 @@ float pair_phase(uint32_t index, uint32_t count) {
+     return static_cast<float>(std::clamp(phase, 0.05, 0.95));
+ }
+
++// Freeze the schedule before the first descriptor write. A bad slot withholds
++// the whole generated group, including any otherwise valid prefix.
++bool prepare_phases(uint32_t count) {
++    if (count > g_pending_phases.size()) return false;
++    float previous = 0.0f;
++    for (uint32_t i = 0; i < count; ++i) {
++        const float phase = pair_phase(i, count);
++        if (!(phase > previous && phase < 1.0f)) return false;
++        g_pending_phases[i] = phase;
++        previous = phase;
++    }
++    return true;
++}
++
+ void load_device_functions() {
+     if (g_gipa && g_instance) {
+         g_GetPhysicalDeviceMemoryProperties =
+@@ -341,39 +356,6 @@ void copy_current_to_history(VkCommandBuffer cmd, VkImage source,
      g_pair_pending = false;
  }
  
@@ -1121,7 +1161,28 @@ index e4d67cc68..cbf5db00a 100644
  }  // namespace
  
  extern "C" {
-@@ -589,7 +556,7 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+@@ -566,8 +548,18 @@ void zfg_configure(uint32_t multiplier, float refresh_hz) {
+ void zfg_set_layer_timing(int layer) { g_layer_timing = layer != 0; }
+
+ void zfg_set_phases(const float *phases, uint32_t count) {
+-    g_external_count = phases ? std::min<uint32_t>(count, static_cast<uint32_t>(g_external_phases.size())) : 0;
+-    for (uint32_t i = 0; i < g_external_count; i++) g_external_phases[i] = phases[i];
++    // Zero requests implicit timing. An invalid explicit request must never
++    // fall through to it, get truncated or turn into a different timestamp.
++    g_external_count = count ? UINT32_MAX : 0;
++    if (!phases || count > g_external_phases.size()) return;
++    float previous = 0.0f;
++    for (uint32_t i = 0; i < count; ++i) {
++        const float phase = phases[i];
++        if (!(phase > previous && phase < 1.0f)) return;
++        g_external_phases[i] = phase;
++        previous = phase;
++    }
++    g_external_count = count;
+ }
+
+ float zfg_phase(uint32_t index, uint32_t count) { return pair_phase(index, count); }
+@@ -589,14 +581,15 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
                   uint32_t width, uint32_t height, VkFormat format,
                   uint64_t sequence, uint32_t generations) {
      g_pair_pending = false;
@@ -1130,17 +1191,34 @@ index e4d67cc68..cbf5db00a 100644
      if (!g_interpolator || g_failed || !source || !g_history ||
          format != g_format || width != g_width || height != g_height) return;
      if (sequence > g_history_sequence) {
-@@ -611,7 +578,8 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
+         g_prev_count = g_pair_count;
+         g_pair_count = generations;
+     }
+-    if (generations == 0 || !g_history_valid || sequence <= g_history_sequence) {
++    if (generations == 0 || !g_history_valid || sequence <= g_history_sequence || !prepare_phases(generations)) {
++        if (sequence > g_history_sequence) g_pair_count = 0;
+         copy_current_to_history(cmd, source, width, height, sequence);
+         return;
+     }
+@@ -611,8 +604,15 @@ void zfg_process(VkCommandBuffer cmd, VkImage source, VkImageView source_view,
  
  void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
                    VkImage output, VkImageView output_view, uint32_t width, uint32_t height) {
 -    if (!g_pair_pending || !g_interpolator || !g_history_valid || index >= count || !output || !output_view) return;
-+    if (!g_pair_pending || !g_interpolator || !g_history_valid || index != g_phases_recorded ||
-+        index >= count || !output || !output_view) return;
-     const float phase = pair_phase(index, count);
+-    const float phase = pair_phase(index, count);
++    if (!g_pair_pending || !g_interpolator || !g_history_valid) return;
++    if (index != g_phases_recorded || count != g_pair_count || index >= count || !output || !output_view) {
++        // Do not let a later callback resume a malformed group.
++        g_pair_count = 0;
++        if (g_interpolate_uncommitted) g_record_stale = true;
++        copy_current_to_history(cmd, g_current, g_width, g_height, g_current_sequence);
++        return;
++    }
++    const float phase = g_pending_phases[index];
      zerofg::Image previous{};
      previous.image = g_history; previous.view = g_history_view;
-@@ -637,14 +605,21 @@ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
+     previous.layout = VK_IMAGE_LAYOUT_GENERAL; previous.format = g_format;
+@@ -637,14 +637,21 @@ void zfg_generate(VkCommandBuffer cmd, uint32_t index, uint32_t count,
      const zerofg::Status status =
          g_interpolator->Interpolate(cmd, index, previous, current, phase, result);
      if (status != zerofg::Status::kSuccess) {
@@ -1165,15 +1243,26 @@ index e4d67cc68..cbf5db00a 100644
 +}
 +
 +int zfg_group_complete(uint32_t expected) {
-+    return expected && g_phases_recorded == expected && g_history_recorded_pending;
++    return expected && expected == g_pair_count && g_phases_recorded == expected && g_history_recorded_pending;
  }
  
  void zfg_commit_history_update(void) {
 diff --git a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
-index f7fd10699..7b6c1b174 100644
+index f7fd10699..27733c6a3 100644
 --- a/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
 +++ b/app/src/main/cpp/waylandcomp/src/framegen_zerofg.h
-@@ -31,6 +31,7 @@ void zfg_process(VkCommandBuffer command_buffer, VkImage source, VkImageView sou
+@@ -21,6 +21,10 @@ int zfg_format_ok(VkFormat format);
+ int zfg_prepare(uint32_t width, uint32_t height, VkFormat format);
+ void zfg_configure(uint32_t multiplier, float refresh_hz);
+ void zfg_set_layer_timing(int layer);
++/* Zero count clears external timing. Supply exactly the generated slots,
++ * in order, strictly inside (0,1). A subset keeps its original times.
++ * A malformed group shows the real frame only. zfg_phase returns zero
++ * for an invalid external schedule, count or index. */
+ void zfg_set_phases(const float *phases, uint32_t count);
+ float zfg_phase(uint32_t index, uint32_t count);
+ uint32_t zfg_plan(uint32_t capacity, uint64_t sequence);
+@@ -31,6 +35,7 @@ void zfg_process(VkCommandBuffer command_buffer, VkImage source, VkImageView sou
  void zfg_generate(VkCommandBuffer command_buffer, uint32_t index, uint32_t count,
                    VkImage output, VkImageView output_view,
                    uint32_t width, uint32_t height);

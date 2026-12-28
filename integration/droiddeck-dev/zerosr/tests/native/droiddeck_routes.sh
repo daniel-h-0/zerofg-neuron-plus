@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run against a pristine DroidDeck source tree: cc7a51d, 2943af0, 0525a46 or 8283f43. The hooks that fit are used.
+# Run against a pristine DroidDeck source tree at 5e3228a, cc7a51d or 8283f43.
 # No SDK, device or network.
 set -euo pipefail
 ulimit -c 0
@@ -14,13 +14,15 @@ for dir in tools/tests app/src/main/cpp/{adrenotools/include,shaders,waylandcomp
     mkdir -p "$dir"
     cp -R "$stock/$dir/." "$dir/"
 done
-hooks=droiddeck-c83d4bc-jitter-sr.patch host=droiddeck-host.patch hold=()
-for base in cc7a51d 2943af0 0525a46; do
-    if git apply --check --no-index "$j/compositor/droiddeck-$base-jitter-sr.patch" 2>/dev/null; then
-        hooks=droiddeck-$base-jitter-sr.patch host=droiddeck-host-$base.patch
-        break
-    fi
-done
+hooks=droiddeck-c83d4bc-jitter-sr.patch host=droiddeck-host.patch hold=() views=()
+if git apply --check --no-index "$j/compositor/droiddeck-5e3228a-jitter-sr.patch" 2>/dev/null; then
+    hooks=droiddeck-5e3228a-jitter-sr.patch host=droiddeck-host-5e3228a.patch
+    views=(framegen_storage_views)
+elif git apply --check --no-index "$j/compositor/droiddeck-cc7a51d-jitter-sr.patch" 2>/dev/null; then
+    hooks=droiddeck-cc7a51d-jitter-sr.patch host=droiddeck-host-cc7a51d.patch
+    # In DroidDeck's main since 55cf853e7: a freed display buffer's view is forgotten before its handle comes back.
+    views=(framegen_storage_views)
+fi
 # DroidDeck pauses a multiplier that a fast game does not need, since 2943af0.
 [[ ! -f tools/tests/test_framegen_hold.py ]] || hold=(framegen_hold)
 echo "hooks: $hooks"
@@ -32,11 +34,12 @@ cp "$j"/compositor/{*.h,framegen_neuron.cpp} "$j"/app/{zero_child,zero_metrics}.
 printf '#pragma once\n#define ZERO_ROOT "/tmp/zero/"\n' > "$src/zero_app_config.h"
 python3 -B "$j/tests/native/droiddeck_attachment.py" "$src"
 # Fail if a required module or a Vulkan compiler check was skipped.
-PYTHONPATH=tools/tests python3 -B - "${hold[@]}" <<'PY'
+PYTHONPATH=tools/tests python3 -B - "${hold[@]}" "${views[@]}" <<'PY'
 import sys
 import unittest
 names = ('zero_routes', 'lsfg_npu_t2_refused', 'effects_source_cache',
          'effects_source_resolution', 'framegen_engine_stub', 'framegen_ring_lifetime',
+         'zerofg_backend_fallback',
          'queued_frames', 'vk_terminal_callers', 'vk_pending_completion', *sys.argv[1:])
 suite = unittest.defaultTestLoader.loadTestsFromNames(['test_' + name for name in names])
 result = unittest.TextTestRunner().run(suite)

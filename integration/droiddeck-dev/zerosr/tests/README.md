@@ -17,3 +17,22 @@ Run the commands from the `zerosr` folder. What to put in:
 - `NDK_SHADER_TOOLS`: `shader-tools/linux-x86_64` in the Android NDK
 
 `check.py` needs the `glslc` of Android NDK 28.2.13676358: another version makes other words from the same source.
+
+## Quality and replay
+
+Use sibling checkouts named `zerofg-neuron-plus` and [`ZeroSR`](https://github.com/daniel-h-0/ZeroSR).
+For a different layout set `ZEROSR_ROOT` to the absolute path of the ZeroSR checkout.
+From `integration/droiddeck-dev/zerosr`, use Python 3 with NumPy, PyTorch,
+Pillow and OpenCV, plus Node.js and a C/C++ toolchain.
+
+~~~sh
+export THOR_JOBS=1
+python3 -B -m unittest discover -s tests/quality
+python3 -B -m unittest discover -s suite/panel
+python3 -B -m unittest discover -s temporal_bench/motion
+python3 -B -m unittest discover -s temporal_bench/screen
+~~~
+
+These checks use fixtures and saved measurements. Repeating a game capture
+requires a separate recording. For a cross-check against the reference networks
+and the patched compositor, see [Sizes](../README.md#sizes).

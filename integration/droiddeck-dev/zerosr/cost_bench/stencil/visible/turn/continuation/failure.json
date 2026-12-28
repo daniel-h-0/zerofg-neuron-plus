@@ -1,0 +1,208 @@
+[
+  {
+    "height": 720,
+    "source": "92e723920947208e3ac33db137e96ac4f9aec8519676d58bc65de23bd083d116",
+    "dispatch": [
+      "28bf2e88c3b48f01469c1f48b608263d3315d23de68c99d7105f8fd9417f0dd1",
+      "cf4bc2b5afbb7a578b1babb8c5fe7bae0085560dee457d3eccf248111637e3d6",
+      "ff2e9048927a9b8e4509cf1803593a1cf2945e69c027720620a9391ca41292a5",
+      "ccdd5975a27fa5c599292496934789fcbb8fca00371cde673213f9b775108238",
+      "266f0d985ed50f185f1add0116f0b92be6d715c8c2b983308c73808f643df58f",
+      "28bf2e88c3b48f01469c1f48b608263d3315d23de68c99d7105f8fd9417f0dd1",
+      "cf4bc2b5afbb7a578b1babb8c5fe7bae0085560dee457d3eccf248111637e3d6"
+    ],
+    "camera": [
+      "822cc993f84e6db529fe547c81741571db883af87b8648d3be8400a0895f1ff7",
+      "dfde086142eea8eb71caa4a74af98fd700043a0ebfc8c13b29108edf24664e99",
+      "3d12ed212b525c4811fc751f14365aed3b7aed76274e18b83356f2cb0be3c882",
+      "ccdd5975a27fa5c599292496934789fcbb8fca00371cde673213f9b775108238",
+      "266f0d985ed50f185f1add0116f0b92be6d715c8c2b983308c73808f643df58f",
+      "822cc993f84e6db529fe547c81741571db883af87b8648d3be8400a0895f1ff7",
+      "dfde086142eea8eb71caa4a74af98fd700043a0ebfc8c13b29108edf24664e99"
+    ],
+    "unsupported": [
+      "28bf2e88c3b48f01469c1f48b608263d3315d23de68c99d7105f8fd9417f0dd1",
+      "cf4bc2b5afbb7a578b1babb8c5fe7bae0085560dee457d3eccf248111637e3d6",
+      "ff2e9048927a9b8e4509cf1803593a1cf2945e69c027720620a9391ca41292a5",
+      "ccdd5975a27fa5c599292496934789fcbb8fca00371cde673213f9b775108238",
+      "266f0d985ed50f185f1add0116f0b92be6d715c8c2b983308c73808f643df58f",
+      "28bf2e88c3b48f01469c1f48b608263d3315d23de68c99d7105f8fd9417f0dd1",
+      "cf4bc2b5afbb7a578b1babb8c5fe7bae0085560dee457d3eccf248111637e3d6"
+    ],
+    "cases": [
+      {
+        "stage": "shader",
+        "module": "df_arc_gate",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_gate",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_arc_fit",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_fit",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_arc_check",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_check",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_arc_store",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_store",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_arc_rgba",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_rgba",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_fold_rgba",
+        "fallback": "camera"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_fold_rgba",
+        "fallback": "camera"
+      },
+      {
+        "stage": "shader",
+        "module": "df_fold_phase",
+        "fallback": "camera"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_fold_phase",
+        "fallback": "camera"
+      }
+    ]
+  },
+  {
+    "height": 1080,
+    "source": "45b5220ddd9eda1d13d7fffac8e6f9e29426058ccf1f031d3191b5e8078063b5",
+    "dispatch": [
+      "34c4d53ff16a5b7f621d7e919d7afba9660ea8e7382789a46b65be30b7a44c7c",
+      "05ed2f199796b2dc08149b978538db6474eb99f6ea0d2ac9dfaa7244b986f745",
+      "c4eb40a02969389a9aefc5d4a498de77ae737294c0a75bb6ada0af3713e9c1b7",
+      "9ec4bc3fe705d8887ff89166d8d36ca31740ff43a14033da3f774c3d26882e23",
+      "5b51b535ddf20824121540a4ade91ced14c2b24365413bb3618515e11ddbf6e3",
+      "34c4d53ff16a5b7f621d7e919d7afba9660ea8e7382789a46b65be30b7a44c7c",
+      "05ed2f199796b2dc08149b978538db6474eb99f6ea0d2ac9dfaa7244b986f745"
+    ],
+    "camera": [
+      "55854f3e66fff6d06428298f7f402945feac620e4375a3449054ddb14e21e4f8",
+      "91a3a198079e94e874fd525106ba7cbf5a3bddab68de459f434b3521c495ffc3",
+      "e8d8ca07e55f223f736f46ffc78754a518fe1ea6c99bf89006059e9fd8c72177",
+      "9ec4bc3fe705d8887ff89166d8d36ca31740ff43a14033da3f774c3d26882e23",
+      "5b51b535ddf20824121540a4ade91ced14c2b24365413bb3618515e11ddbf6e3",
+      "55854f3e66fff6d06428298f7f402945feac620e4375a3449054ddb14e21e4f8",
+      "91a3a198079e94e874fd525106ba7cbf5a3bddab68de459f434b3521c495ffc3"
+    ],
+    "unsupported": [
+      "34c4d53ff16a5b7f621d7e919d7afba9660ea8e7382789a46b65be30b7a44c7c",
+      "05ed2f199796b2dc08149b978538db6474eb99f6ea0d2ac9dfaa7244b986f745",
+      "c4eb40a02969389a9aefc5d4a498de77ae737294c0a75bb6ada0af3713e9c1b7",
+      "9ec4bc3fe705d8887ff89166d8d36ca31740ff43a14033da3f774c3d26882e23",
+      "5b51b535ddf20824121540a4ade91ced14c2b24365413bb3618515e11ddbf6e3",
+      "34c4d53ff16a5b7f621d7e919d7afba9660ea8e7382789a46b65be30b7a44c7c",
+      "05ed2f199796b2dc08149b978538db6474eb99f6ea0d2ac9dfaa7244b986f745"
+    ],
+    "cases": [
+      {
+        "stage": "shader",
+        "module": "df_arc_gate",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_gate",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_arc_fit",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_fit",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_arc_check",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_check",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_arc_store",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_store",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_arc_rgba",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_arc_rgba",
+        "fallback": "dispatch"
+      },
+      {
+        "stage": "shader",
+        "module": "df_fold_rgba",
+        "fallback": "camera"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_fold_rgba",
+        "fallback": "camera"
+      },
+      {
+        "stage": "shader",
+        "module": "df_fold_phase",
+        "fallback": "camera"
+      },
+      {
+        "stage": "pipeline",
+        "module": "df_fold_phase",
+        "fallback": "camera"
+      }
+    ]
+  }
+]

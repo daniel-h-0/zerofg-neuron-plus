@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import subprocess
 import zipfile
 
@@ -186,6 +187,11 @@ def measurements(folder):
         raise ValueError("missing or invalid Turnip results")
     if "SKYRIM.md" in tree:
         reports["SKYRIM.md"] = read("SKYRIM.md")
+    # The two post studies link small pieces of diagnostic source. Do not
+    # include unrelated programs, captures or local files from the directory.
+    for name in ("evidence/turnip/strip1.frag", "evidence/turnip/post-start-probe.c"):
+        if name in tree:
+            reports[name] = read(name)
     for name in ("f1/1-1-70.txt", "f1/3-2-70.txt", "f1/binaries.sha256", "turnip/baseline.txt"):
         reports["evidence/" + name] = read("evidence/" + name)
     for case in results["runs"]:
@@ -201,6 +207,10 @@ def assemble(root, dest):
     receipt = json.loads(meta)
     if receipt.get("zeroLab") or receipt.get("droidDeckLab") or receipt.get("pairCheck"):
         raise ValueError("expected standalone compositor build")
+    if "srDriverCache" in receipt or "srLazyFallback" in receipt:
+        raise ValueError("private app SR startup options do not belong in the c83d4bc archive")
+    if "gpuFastDrop" in receipt or "gpuPacedGroups" in receipt:
+        raise ValueError("the c83d4bc archive requires its original GPU planner")
     engine = engine_manifest(receipt)
     runtime = {name: file_data(root / name) for name in NATIVE}
     lib = "libdroiddeckwayland.so"
@@ -227,9 +237,33 @@ def assemble(root, dest):
     review["droiddeck.patch"] = patch
     # Preserve both the documented exporter path and build_overlay's relative imports.
     gpu = TRIAL / "app/gpu"
+    layer = runpy.run_path(str(gpu / "export_zerofg.py"))
+    dispatch = layer["dispatch_recipe"]()
+    camera = layer["camera_recipe"]()
+    continued = layer["camera_recipe"](continued=True)
+    cameras = (layer["CAMERA_SHA256"], layer["CONTINUED_SHA256"])
+    selected = receipt.get("gpuDispatch")
+    if layer["camera_selection"](runtime[lib]) != (selected if selected in cameras else None):
+        raise ValueError("compositor and camera dispatch receipt disagree")
+    if "gpuDispatch" in receipt and selected not in (layer["DISPATCH_SHA256"], *cameras):
+        raise ValueError("unexpected GPU dispatch receipt")
+    recipe = layer["layer_recipe"]()
+    manifest = checked(file_data(gpu / "layer-repair.json"), layer["REPAIR_SHA256"], "layer-repair.json")
+    overlay = "zerofg-layer-repair.patch"
     export = {"export_zerofg.py": file_data(gpu / "export_zerofg.py"),
+              "layer-repair.json": manifest, overlay: checked(file_data(gpu / overlay), recipe["patch"], overlay),
               "ndk_host.ps1": file_data(gpu / "ndk_host.ps1"), "zerofg.json": engine,
               FG_PATCH: checked(file_data(gpu / FG_PATCH), receipt["zeroFgPatch"], FG_PATCH)}
+    for verifier in ("check_dispatch.py", "check_gpu_shaders.py", "fast_drop.py"):
+        export[verifier] = file_data(gpu / verifier)
+    export["dispatch.json"] = checked(file_data(gpu / "dispatch.json"), layer["DISPATCH_SHA256"], "dispatch.json")
+    export["zerofg-dispatch.patch"] = checked(file_data(gpu / "zerofg-dispatch.patch"),
+                                              dispatch["patch"], "zerofg-dispatch.patch")
+    for name, expected in (("camera-turn.json", layer["CAMERA_SHA256"]),
+                           ("zerofg-camera-turn.patch", camera["patch"]),
+                           ("continued-turns.json", layer["CONTINUED_SHA256"]),
+                           ("zerofg-continued-turns.patch", continued["patch"])):
+        export[name] = checked(file_data(gpu / name), expected, name)
     for prefix in ("app/gpu/", "source/app/gpu/"):
         review.update({prefix + name: data for name, data in export.items()})
     for name in ("layer/build.ps1", *("tests/layer/harness/" + n for n in (
@@ -246,16 +280,16 @@ def assemble(root, dest):
                  *sorted(p.name for p in c.glob("jsr_acc*.frag"))):
         review["source/compositor/" + name] = file_data(c / name)
     review.update(neuron_patches())
-    for name in ("metrics.py", "midpoints.py", "fixture.py", "video_input.py", "turnip_metrics.py",
-                 "check_cells.py", "presentation.py", "presentation.sh",
+    for name in ("metrics.py", "midpoints.py", "fixture.py", "video_input.py", "turnip_metrics.py", "pair_delivery.py",
+                 "check_cells.py", "pair_input.py", "pair_telemetry.py", "test_pair_telemetry.py", "presentation.py", "presentation.sh",
                  "gameplay.py", "order_linear.py", "order_integrated.py", "order_integrated.patch",
-                 "test_order_linear.py", "test_order_integrated.py"):
+                 "test_order_linear.py", "test_order_integrated.py", "test_pair_delivery.py"):
         review["suite/" + name] = file_data(HERE / name)
     for name in ("pair_probe.cpp", "pair_check.hpp", "sequence_test.cpp", "verify_test.cpp",
                  "verify_bounds_test.cpp", "protocol_test.cpp", "private_child.hpp",
-                 "turnip_replay.cpp", "turnip_replay.c", "host_chain.c", "host_chain.py",
-                 "host_cells.h", "host_motion.h", "build_overlay.ps1", "build_probe.ps1",
-                 "build_turnip.ps1", "run_isolated.ps1", "compile_sr.sh", "verify_sr.py"):
+                 "turnip_replay.cpp", "turnip_replay.c", "turnip_trace.h", "host_chain.c", "host_chain.py",
+                 "host_cells.h", "host_motion.h", "host_packet.h", "build_overlay.ps1", "build_probe.ps1",
+                 "build_turnip.ps1", "turnip_hooks.ps1", "run_isolated.ps1", "compile_sr.sh", "verify_sr.py"):
         review["source/suite/" + name] = file_data(HERE / name)
     review["source/app/phone/compile.sh"] = file_data(TRIAL / "app/phone/compile.sh")
     reports, tested = measurements(TRIAL / "measurements")
@@ -272,6 +306,10 @@ def assemble(root, dest):
     # measurements and their evidence still find each other.
     shared = {**{"measurements/" + name: data for name, data in reports.items()},
               "build.json": meta, "app/gpu/zerofg.json": engine,
+              "app/gpu/layer-repair.json": manifest,
+              "app/gpu/dispatch.json": export["dispatch.json"],
+              "app/gpu/camera-turn.json": export["camera-turn.json"],
+              "app/gpu/continued-turns.json": export["continued-turns.json"],
               "profiles.json": (json.dumps(PROFILES, indent=2) + "\n").encode(),
               "turnip-build-match.json": (json.dumps(comparison, indent=2, sort_keys=True) + "\n").encode()}
     for name in ("suite/presentation.patch", *git(TRIAL, "ls-files", "-z", "--", "*.md").decode("utf-8").split("\0")):

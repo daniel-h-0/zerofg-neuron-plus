@@ -39,15 +39,22 @@ int main(int argc, char **argv) {
     const uint32_t cases[][2] = {
         {1440, 810}, {1536, 864}, {1079, 607}, {1080, 1784}, {129, 81}, {97, 67}, {64, 64}
     };
-    for (const auto& [w, h] : cases) {
+    for (int knots = 0; knots < 2; ++knots) for (const auto& [w, h] : cases) {
+        const int channels = knots ? 4 : 8;
+        const auto ow = std::max(1920u,w), oh = std::max(1080u,h+1);
         ZsrNet n;
         assert(q.api.contextCreate(q.backend, q.device, nullptr, &n.ctx) == QNN_SUCCESS);
-        assert(n.continuous.build(q, n.ctx, w, h, n.in, n.out));
-        // Only a one-cell halo on both spatial axes is identical to EDGE.
-        const uint32_t border[] = {0, 0, 1, 1, 1, 1, 0, 0};
+        assert(n.continuous.build(q, n.ctx, w, h, n.in, n.out, knots ? 20 : -1, ow, oh));
+        // Each source uses its own symmetric halo. Lite must keep exactly one pixel.
+        if (knots) {
+            assert(n.continuous.kernels == 4);
+            assert(KnotModel::first_channels == 32 && KnotModel::channels == 16 && KnotModel::side == 5);
+        }
+        const uint32_t r = knots ? KnotModel::side/2 : 1;
+        const uint32_t border[] = {0, 0, r, r, r, r, 0, 0};
         assert(!memcmp(n.continuous.border, border, sizeof border));
         assert(n.in.size() == 1 && cell_tensor(n.in[0], h, w, 1));
-        assert(n.out.size() == 1 && cell_tensor(n.out[0], h, w, 8));
+        assert(n.out.size() == 1 && cell_tensor(n.out[0], h, w, channels));
         Qnn_ContextBinarySize_t size = 0;
         assert(q.api.contextGetBinarySize(n.ctx, &size) == QNN_SUCCESS && size);
         n.ctxbin.resize(size);
@@ -65,10 +72,11 @@ int main(int argc, char **argv) {
         assert(meta.graphs[0].version == QNN_SYSTEM_CONTEXT_GRAPH_INFO_VERSION_3);
         const auto& graph = meta.graphs[0].graphInfoV3;
         assert(graph.numGraphInputs == 1 && cell_tensor(graph.graphInputs[0], h, w, 1));
-        assert(graph.numGraphOutputs == 1 && cell_tensor(graph.graphOutputs[0], h, w, 8));
+        assert(graph.numGraphOutputs == 1 && cell_tensor(graph.graphOutputs[0], h, w, channels));
         encoding(graph.graphInputs[0], {1.f / 255.f, 0});
-        encoding(graph.graphOutputs[0], {GRID_ACT1});
-        printf("v%u %ux%u %llu bytes\n", target, w, h, (unsigned long long)written);
+        if (knots) encoding(graph.graphOutputs[0], {KnotModel::range/127, -128});
+        else encoding(graph.graphOutputs[0], {GRID_ACT1});
+        printf("v%u %ux%u %d channels %llu bytes\n", target, w, h, channels, (unsigned long long)written);
         net_free(q, n);
     }
     qnn_close(q);

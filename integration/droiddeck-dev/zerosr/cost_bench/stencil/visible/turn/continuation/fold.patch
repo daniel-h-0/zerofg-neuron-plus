@@ -1,0 +1,178 @@
+--- a/arc_methods.inc
++++ b/arc_methods.inc
+@@ -2,9 +2,11 @@
+   VkPipeline arc_fit_ = VK_NULL_HANDLE, arc_check_ = VK_NULL_HANDLE;
+   VkPipeline arc_store_ = VK_NULL_HANDLE, arc_rgba_ = VK_NULL_HANDLE;
+
++  VkPipeline fold_rgba_ = VK_NULL_HANDLE, fold_phase_ = VK_NULL_HANDLE;
++
+   void DestroyArc() {
+     arc_ready_ = false;
+-    for (VkPipeline* pipe : {&arc_gate_, &arc_fit_, &arc_check_, &arc_store_, &arc_rgba_}) {
++    for (VkPipeline* pipe : {&arc_gate_, &arc_fit_, &arc_check_, &arc_store_, &arc_rgba_, &fold_rgba_, &fold_phase_}) {
+       if (*pipe) dispatch_.destroy_pipeline(vulkan_.device, *pipe, vulkan_.allocator);
+       *pipe = VK_NULL_HANDLE;
+     }
+@@ -23,6 +25,14 @@
+     ready = ready && CreatePipeline(final, zerofg_df_arc_rgba_spv, sizeof(zerofg_df_arc_rgba_spv), 0, 0, &arc_rgba_);
+ #endif
+     if (!ready) DestroyArc();
++#ifdef ZFG_DF_DIRECT_RGBA8
++    // Optional direct-output savings. Missing variants always retain
++    // the ordinary final, including when camera recovery is available.
++    if (ready && output_format_ == VK_FORMAT_R8G8B8A8_UNORM) {
++      CreatePipeline(final, zerofg_df_fold_rgba_spv, sizeof(zerofg_df_fold_rgba_spv), 0, FinalOpts(), &fold_rgba_);
++      CreatePipeline(final, zerofg_df_fold_phase_spv, sizeof(zerofg_df_fold_phase_spv), 0, FinalOpts(), &fold_phase_);
++    }
++#endif
+   }
+
+   // Three unused words after the retained correlation have room for
+@@ -35,13 +45,15 @@
+   }
+
+   void ArcIndirect(VkCommandBuffer cmd, Stage stage, uint32_t set, const Push& push, VkPipeline pipeline,
+-                   bool check = false) {
++                   bool check = false, bool normal = false, bool border = false) {
+     Pass& pass = P(stage);
+     dispatch_.cmd_bind_pipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
+     dispatch_.cmd_bind_descriptor_sets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pass.layout, 0, 1, &pass.sets[set + pass.stride * slot_], 0, nullptr);
+     dispatch_.cmd_push_constants(cmd, pass.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), &push);
+     const auto offset = check ? TileFlagBytes() + 36 * sizeof(uint32_t) : 2 * TileFlagBytes() + sizeof(uint32_t);
+-    cmd_dispatch_indirect_(cmd, clean_.buffer(), kHeaderBytes + offset);
++    const VkDeviceSize command = normal ? 5 * sizeof(uint32_t) :
++        border ? kHeaderBytes + 2 * TileFlagBytes() + 4 * sizeof(uint32_t) : kHeaderBytes + offset;
++    cmd_dispatch_indirect_(cmd, clean_.buffer(), command);
+   }
+
+   void Arc(VkCommandBuffer cmd, bool first, bool write_direct) {
+--- a/df_arc.comp
++++ b/df_arc.comp
+@@ -156,6 +156,7 @@
+ #endif
+
+ #if ARC_STAGE == 1
++#include "protected.glsl"
+ shared uint mismatch[32];
+ shared uint outside[32];
+ shared uint observed[32];
+@@ -275,7 +276,14 @@
+   bool take=supported && max(abs(p.x),abs(p.z))>=.035 && p.w>=.25 && p.w<=16.0 &&
+             n>=.52*1024.0 && e.y<=10.0*n && e.z>=15.0*n && e.w>=e.y+4.0*n &&
+             g.x>=.75*n && g.y>=.50*n && g.z<=.005*n && still && 2.0*e.y<e.z;
+-  if(take)for(int i=0;i<4;++i)c_corr[i]=floatBitsToUint(p[i]);
++  if(take) {
++    for(int i=0;i<4;++i)c_corr[i]=floatBitsToUint(p[i]);
++    uvec2 margin=protectedMargin(p);
++    c_corr[4]=margin.x;
++    c_corr[5]=margin.y;
++    c_pad[0]=0u;
++    c_words[2*pc.a.w+4]=uint((pc.b.x+7)/8);
++  }
+   args(uvec3(take?(pc.a.x+7)/8:0,(pc.a.y+7)/8,1));
+ }
+ #endif
+--- a/df_arc_gate.comp
++++ b/df_arc_gate.comp
+@@ -6,6 +6,15 @@
+ // coarse pass uses six complemented fixed-point costs with 11-bit IDs.
+ layout(local_size_x=1, local_size_y=1) in;
+ void main() {
++  // The camera and cut stages finished with these header words.
++  // Later interior phases preserve them. Normal final dispatch remains
++  // the fallback unless the full RGB check accepts this same pair.
++  c_pad[0]=uint((pc.b.x+7)/8);
++  c_pad[1]=uint((pc.b.y+7)/8);
++  c_pad[2]=1u;
++  c_words[2*pc.a.w+4]=0u;
++  c_words[2*pc.a.w+5]=uint((pc.b.y+7)/8);
++  c_words[2*pc.a.w+6]=1u;
+   uint key=0u;
+   for(int i=0;i<6;++i)key=max(key,c_words[pc.a.w+i]);
+   bool valid=((~key)>>11u)<=14u*8192u;
+--- a/modules.json
++++ b/modules.json
+@@ -1,10 +1,12 @@
+ {
+   "candidate": {
+-    "df_arc_gate": "b1f00540928d5e13923044f258be27457b2644fcdf8f53b531cd2ab2817dee8e",
++    "df_arc_gate": "50692947ef54dc913a420a6a5093b9ec8e9f45f1be2aa60e981387f0fbb68617",
+     "df_arc_fit": "3faaac7e05425730798c68af317ba2a7fea9bddfbf230222791355f5defaf944",
+-    "df_arc_check": "005fdbe90bd1f6055c18156eb8eaefdc76c91dfda6aa7be71b066da2cab91f72",
++    "df_arc_check": "99ce48eed3e628de83c1b32f7ddfee211604abb56fcadf10795a79c84edfbb3c",
+     "df_arc_store": "7e4a3f0f87b588f6a4e1b1891f0d45c12ae3367f88e8ab410b633c9c148e9d68",
+-    "df_arc_rgba": "aaaea6fb2871d393e6584a474610929dc1ffdf40b03e2e8286171104172f3406"
++    "df_arc_rgba": "aaaea6fb2871d393e6584a474610929dc1ffdf40b03e2e8286171104172f3406",
++    "df_fold_rgba": "bc8fb903d2293ecd6cdf4a7a37b42717f0d7d5d383c99d51ab0b8b6a5bb3029a",
++    "df_fold_phase": "686cae723fe1ddb790d9c580da65eba55742e900a04babb6605606bea2fdd2eb"
+   },
+   "reference": [
+     "998769b160350ae8c7b2ea705d70e59b3365e3dac0b0180a9b61fb7961dd5d70",
+--- a/probe.py
++++ b/probe.py
+@@ -66,6 +66,8 @@
+ #include "df_arc_check.h"
+ #include "df_arc_store.h"
+ #include "df_arc_rgba.h"
++#include "df_fold_rgba.h"
++#include "df_fold_phase.h"
+ }''')
+     after('P(Stage::kFinal).stride = P(Stage::kClean).stride = P(Stage::kHalo).stride = 1;',
+           '\n    if (ok) BuildArc();')
+@@ -74,7 +76,32 @@
+     body = change(body, tag, (HERE / 'arc_methods.inc').read_text() + '\n\n' + tag)
+     tag = '    if (write_direct) {\n      ImageBarrier(cmd, output.image, VK_IMAGE_LAYOUT_GENERAL, output.layout,'
+     body = change(body, tag, '    Arc(cmd, first, write_direct);\n' + tag)
++    body = change(body, 'kHeaderBytes + 2 * TileFlagBytes() + 16,', 'kHeaderBytes + 2 * TileFlagBytes() + 32,')
++    normal = '    Dispatch(cmd, Stage::kFinal, 0, &fin, sizeof(fin), Groups(PictureW(), 8), Groups(PictureH(), 8), 1, final_pipeline);'
++    body = change(body, normal, '''    // Always run the first picture in full. Only it advances the HUD
++    // stamp. A later picture may use the fallback command written by the
++    // RGB check, after ArcBarrier made the command visible. The five-word
++    // fill above ends exactly at c_pad[0]. An empty final marks no tiles.
++    VkPipeline border = Phased() ? fold_phase_ : fold_rgba_;
++    if (!first && border && write_direct && output_format_ == VK_FORMAT_R8G8B8A8_UNORM &&
++        arc_ready_ && cut_policy_ == CutPolicy::kCurrent) {
++      ArcIndirect(cmd, Stage::kFinal, 0, fin, final_pipeline, false, true);
++      ArcBarrier(cmd);
++      ArcIndirect(cmd, Stage::kFinal, 0, fin, border, false, false, true);
++    } else {
++  ''' + normal + '''
++    }''')
+     context.write_text(body)
++    shutil.copyfile(HERE / 'protected.glsl', tree / 'shaders/df/protected.glsl')
++    common = tree / 'src/df/dispatch/df_common.glsl'
++    shutil.copyfile(common, tree / 'shaders/df/fold_common.glsl')
++    original = common.with_name('df_final.comp').read_text()
++    border = change(original, '#include "df_common.glsl"', '#include "fold_common.glsl"')
++    border = change(border, 'void main() {', """void main() {
++  uvec2 inset=uvec2(c_corr[4],c_corr[5]);
++  uvec2 origin=gl_WorkGroupID.xy*8u;
++  if(all(greaterThanEqual(origin,inset)) && all(lessThan(origin+7u+inset,uvec2(pc.a.xy))))return;""")
++    (tree / 'shaders/df/df_fold.comp').write_text(border)
+     shutil.copyfile(HERE / 'df_arc_gate.comp', tree / 'shaders/df/df_arc_gate.comp')
+     shutil.copyfile(HERE / 'df_arc.comp', tree / 'shaders/df/df_arc.comp')
+
+@@ -90,6 +117,12 @@
+         yield target, build.binary(shader(tree, target).read_bytes())
+
+
++    for source, target in [('df_final_rgba8','df_fold_rgba'), ('df_final_phase_rgba8','df_fold_phase')]:
++        flags, = (opts for key, _, opts in stages() if key==source)
++        compile_stage(tree, target, 'df_fold', flags)
++        yield target, build.binary(shader(tree, target).read_bytes())
++
++
+ def exercise(tree, kit):
+     # The negative control refuses creation of the second new shader.
+     # A missing optional pipeline must disable the entire correction.
+--- a/device_build.py
++++ b/device_build.py
+@@ -51,7 +51,7 @@
+     base = {p.stem: build.binary(p.read_bytes()) for p in sorted((export / 'src/df/dispatch').glob('df_*.h'))}
+     normal = {name: build.binary(shader(export, name).read_bytes()) for name in base}
+     modules = [*normal.values(), *base.values(), *new.values()]
+-    require(len(set(map(key, modules))) == 19, 'unexpected or ambiguous shader identity')
++    require(len(set(map(key, modules))) == 21, 'unexpected or ambiguous shader identity')
+     (out / 'modules.json').write_text(json.dumps({k: {name: key(data) for name, data in group.items()}
+                                                   for k, group in [('ordinary', normal), ('base', base), ('arc', new)]},
+                                                  indent=2) + '\n')

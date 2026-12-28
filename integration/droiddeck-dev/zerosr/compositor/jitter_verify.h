@@ -10,8 +10,7 @@
  *
  * The probe measures one 5-frame window, ring[0..4], at rest. Per pixel it
  * solves Lucas-Kanade for ring[m] against ring[0] (m = 1..3) and compares the
- * shift with the label difference. The PASS and LOW arithmetic is unchanged
- * from the hook. DEAD is new: the window is at rest and textured, but almost
+ * shift with the label difference: PASS, LOW or neither. DEAD: the window is at rest and textured, but almost
  * none of its stationary textured pixels move with the labels.
  *
  * The window needs only a period of 4 (ring[4] repeats ring[0]'s label) and
@@ -60,6 +59,7 @@
  * game locks only through a class 1 PASS (see struct jsr_verify). The two
  * games above are the only evidence for the value. */
 #define JSR_PROBE_MIN_DRAWS 50u
+#define JSR_PROBE_MAD_SAME 1.2
 #define JSR_PROBE_PASS_VOTES 2
 #define JSR_PROBE_LOW_VOTES 15
 #define JSR_PROBE_DEAD_VOTES 4
@@ -124,7 +124,7 @@ struct jsr_probe_result {
     int edges;        /* responsive edges per pair (identical for every pair) */
     int texels;       /* fewest stationary textured pixels in a pair */
     int dead;         /* at rest, textured, follow and rest_gain near 0 */
-    int vote;         /* JSR_VOTE_NONE, _PASS or _LOW, exactly as before */
+    int vote;         /* JSR_VOTE_NONE, _PASS or _LOW */
     double gain_flip; /* the same gain against the labels with the vertical inverted */
     double miss;      /* share of the measured shift the labels leave unexplained */
     double miss_flip; /* the same for the labels with the vertical inverted */
@@ -138,8 +138,8 @@ struct jsr_probe_result {
 /* Verdicts are kept per draw class, because a menu (about one draw) and play
  * (hundreds) are different pictures of the same game. A finished window
  * belongs to the class of its fewest credited draws:
- *   class 0, windows with >= 50 draws in every frame: the former probe (PASS,
- *     AUTO-SKIP) plus DEAD under the guard, and LOW needs LOW_EDGES there.
+ *   class 0, windows with >= 50 draws in every frame: PASS, AUTO-SKIP,
+ *     plus DEAD under the guard, and LOW needs LOW_EDGES there.
  *     Probing stops at PASS or SKIP.
  *   class 1, windows below 50 (guard only): PASS or DEAD, never AUTO-SKIP, so
  *     a menu cannot switch the layer off for the game that follows it. A PASS
@@ -168,6 +168,8 @@ struct jsr_verify {
     uint32_t seen;                       /* labelled frames in a row, gaps allowed, up to JITTER_SHM_RING */
     uint32_t run, run_pos;               /* consecutive admitted frames, at most JITTER_SHM_RING */
     uint32_t run_draws[JITTER_SHM_RING]; /* their credited draws */
+    int first_pass;                      /* one good crop window in this short, unbroken run */
+    int first_hold;                      /* new frames until the first negative window expires */
     int ring_n, ring_cls;
     int last_cls;                        /* class of the last finished window */
     int yflip;                           /* 1: the caller negates the vertical label */
@@ -204,8 +206,19 @@ static inline void jsr_probe_luma(const uint8_t *p, int n, int layout, float *ds
     }
 }
 
+/* Nonempty word of candidate pixels, read left to right. */
+static inline int jsr_probe_first_bit(uint32_t bits) {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_ctzll(bits);
+#else
+    int j = 0;
+    while (!(bits & 1u)) { ++j; bits >>= 1; }
+    return j;
+#endif
+}
+
 /* Measure one window of five consecutive w x h luma frames. Returns r->vote.
- * The PASS/LOW part is the hook's former arithmetic, operation for operation. */
+ * suite/verify_test.cpp compares PASS and LOW with the first probe's arithmetic. */
 static inline int jsr_probe_window(const float *const y[5], const float jx[5], const float jy[5],
                                    double sgn, int w, int h, struct jsr_probe_result *r) {
     const float *y0 = y[0], *y4 = y[4];
@@ -223,27 +236,44 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
     for (int i = 0; i < w * h; i++) {
         double d = fabs((double)y4[i] - (double)y0[i]);
         mad_same += d;
-        if (d < 2.0) { stat_sum += d; stat_cnt++; }
+        stat_sum += d < 2.0 ? d : 0.0;
+        stat_cnt += d < 2.0;
     }
     mad_same /= (double)(w * h);
     r->mad_same = mad_same;
-    if (mad_same > 1.2) {
+    const int partial = mad_same > JSR_PROBE_MAD_SAME;
+    if (partial) {
         const double stat_share = (double)stat_cnt / (double)(w * h);
         const double stat_mad = stat_cnt > 0 ? stat_sum / (double)stat_cnt : 2.0;
         if (mad_same > 25.0 || stat_share < 0.60 || stat_mad > 0.75) return r->vote;
-        int tex_total = 0, tex_stat = 0;
-        for (int yy = 1; yy < h - 1; yy++) {
-            for (int x = 1; x < w - 1; x++) {
-                int idx = yy * w + x;
+    }
+    /* Early partial-motion rejection needs all stationary texture, even
+     * edges that never respond. Pack each row into consecutive words.
+     * One fixed crop takes 4256 bytes independent of target resolution.
+     * For larger offline fixtures, reconstruct the uncached tail below. */
+    enum { LANES = 32, BLOCKS = ((JSR_PROBE_W - 2 + LANES - 1) / LANES) * (JSR_PROBE_H - 2) };
+    uint32_t hit[BLOCKS];
+    int tex_total = 0, tex_stat = 0, block = 0;
+    for (int yy = 1; yy < h - 1; yy++) {
+        for (int x = 1; x < w - 1; x += LANES) {
+            int count = w - 1 - x < LANES ? w - 1 - x : LANES;
+            uint32_t bits = 0;
+            for (int j = 0; j < count; j++) {
+                int idx = yy * w + x + j;
                 double gx = 0.5 * ((double)y0[idx + 1] - (double)y0[idx - 1]);
                 double gy = 0.5 * ((double)y0[idx + w] - (double)y0[idx - w]);
-                if (gx * gx + gy * gy < 100.0) continue;
-                tex_total++;
-                if (fabs((double)y4[idx] - (double)y0[idx]) < 2.0) tex_stat++;
+                int textured = !(gx * gx + gy * gy < 100.0);
+                int still = (fabs((double)y4[idx] - (double)y0[idx]) < 2.0);
+                tex_total += textured;
+                tex_stat += textured & still;
+                bits |= (uint32_t)(textured & still) << j;
             }
+            if (block < BLOCKS) hit[block] = bits;
+            block++;
         }
-        if (tex_total < 200 || (double)tex_stat < 0.55 * (double)tex_total) return r->vote;
     }
+    if (partial && (tex_total < 200 || (double)tex_stat < 0.55 * (double)tex_total))
+        return r->vote;
 
     /* 2. Responsive edges (stationary, textured, changed by >= 1 level within
      *    the cycle) give the original least-squares gain. Every stationary
@@ -255,40 +285,85 @@ static inline int jsr_probe_window(const float *const y[5], const float jx[5], c
     int total_edges = 0, valid = 1, texels_min = -1, samples = 0, cyclic = 0;
     int hist[JSR_PROBE_BINS];
     memset(hist, 0, sizeof(hist));
-    for (int m = 1; m <= 3; m++) {
-        const float *ym = y[m];
-        double sxx = 0.0, syy = 0.0, sxy = 0.0, sxt = 0.0, syt = 0.0;
-        int edges = 0, texels = 0;
-        double ex = sgn * (double)(jx[m] - jx[0]);
-        double ey = sgn * (double)(jy[m] - jy[0]);
-        for (int yy = 1; yy < h - 1; yy++) {
-            for (int x = 1; x < w - 1; x++) {
-                int idx = yy * w + x;
-                if (fabs((double)y4[idx] - (double)y0[idx]) >= 2.0) continue;
-                double c1 = fabs((double)y0[idx] - (double)y[1][idx]);
-                double c2 = fabs((double)y0[idx] - (double)y[2][idx]);
-                double c3 = fabs((double)y0[idx] - (double)y[3][idx]);
-                double cmax = c1 > c2 ? (c1 > c3 ? c1 : c3) : (c2 > c3 ? c2 : c3);
+    /* The same spatial edge and response tests feed all three shifts.
+     * Read only the selected candidates, in row order for every sum.
+     * Histogram votes still include quiet edges. */
+    double exs[3], eys[3], xt[3] = {0}, yt[3] = {0};
+    double sxx = 0.0, syy = 0.0, sxy = 0.0;
+    int edges = 0, counts[3] = {0};
+    for (int k = 0; k < 3; k++) {
+        exs[k] = sgn * (double)(jx[k + 1] - jx[0]);
+        eys[k] = sgn * (double)(jy[k + 1] - jy[0]);
+    }
+    block = 0;
+    for (int yy = 1; yy < h - 1; yy++) {
+        for (int x = 1; x < w - 1; x += LANES, block++) {
+            const int count = w - 1 - x < LANES ? w - 1 - x : LANES;
+            uint32_t bits = block < BLOCKS ? hit[block] : UINT32_MAX >> (LANES - count);
+            while (bits) {
+                const int j = jsr_probe_first_bit(bits);
+                bits &= bits - 1;
+                const int idx = yy * w + x + j;
+                const double base = (double)y0[idx];
                 double gx = 0.5 * ((double)y0[idx + 1] - (double)y0[idx - 1]);
                 double gy = 0.5 * ((double)y0[idx + w] - (double)y0[idx - w]);
-                if (gx * gx + gy * gy < 100.0) continue;
-                double dt = (double)y0[idx] - (double)ym[idx];
-                /* At gain 1 this pixel would change by p. Two levels or more,
-                 * so 8-bit rounding moves its own gain by at most 0.25. */
-                double p = gx * ex + gy * ey;
-                if (fabs(p) >= 2.0) {
-                    int b = (int)floor((dt / p + JSR_PROBE_BIN_MAX) * (JSR_PROBE_BINS / (2.0 * JSR_PROBE_BIN_MAX)));
-                    hist[b < 0 ? 0 : b >= JSR_PROBE_BINS ? JSR_PROBE_BINS - 1 : b]++;
-                    texels++;
-                    cyclic += cmax >= 8.0;
+                if (block >= BLOCKS && (gx * gx + gy * gy < 100.0 || fabs((double)y4[idx] - base) >= 2.0))
+                    continue;
+                const double d[3] = {base - y[1][idx], base - y[2][idx], base - y[3][idx]};
+                double c1 = fabs(d[0]), c2 = fabs(d[1]), c3 = fabs(d[2]);
+                double cmax = c1 > c2 ? (c1 > c3 ? c1 : c3) : (c2 > c3 ? c2 : c3);
+                for (int k = 0; k < 3; k++) {
+                    /* At gain 1 this pixel would change by p. Two levels or more,
+                     * so 8-bit rounding moves its own gain by at most 0.25. */
+                    double p = gx * exs[k] + gy * eys[k];
+                    if (fabs(p) >= 2.0) {
+                        int b = (int)floor((d[k] / p + JSR_PROBE_BIN_MAX) * (JSR_PROBE_BINS / (2.0 * JSR_PROBE_BIN_MAX)));
+                        hist[b < 0 ? 0 : b >= JSR_PROBE_BINS ? JSR_PROBE_BINS - 1 : b]++;
+                        counts[k]++;
+                        cyclic += cmax >= 8.0;
+                    }
                 }
-                if (cmax < 1.0) continue;
-                sum_dt += fabs(dt);
+                /* From here on the same mask tracks only responders. */
+                if (cmax < 1.0) {
+                    if (block < BLOCKS) hit[block] &= ~((uint32_t)1 << j);
+                    continue;
+                }
                 sxx += gx * gx; syy += gy * gy; sxy += gx * gy;
-                sxt += gx * dt; syt += gy * dt;
                 edges++;
+                sum_dt += c1;
+                for (int k = 0; k < 3; k++) {
+                    xt[k] += gx * d[k];
+                    yt[k] += gy * d[k];
+                }
             }
         }
+    }
+    /* Add the remaining responses in the original phase-major order. */
+    for (int m = 2; m <= 3; m++) {
+        block = 0;
+        for (int yy = 1; yy < h - 1; yy++) {
+            for (int x = 1; x < w - 1; x += LANES, block++) {
+                const int count = w - 1 - x < LANES ? w - 1 - x : LANES;
+                uint32_t bits = block < BLOCKS ? hit[block] : UINT32_MAX >> (LANES - count);
+                while (bits) {
+                    const int j = jsr_probe_first_bit(bits);
+                    bits &= bits - 1;
+                    const int idx = yy * w + x + j;
+                    const double base = (double)y0[idx];
+                    if (block >= BLOCKS) {
+                        double gx = 0.5 * ((double)y0[idx + 1] - (double)y0[idx - 1]);
+                        double gy = 0.5 * ((double)y0[idx + w] - (double)y0[idx - w]);
+                        if (gx * gx + gy * gy < 100.0 || fabs((double)y4[idx] - base) >= 2.0) continue;
+                        if (fabs(base - y[1][idx]) < 1.0 && fabs(base - y[2][idx]) < 1.0 && fabs(base - y[3][idx]) < 1.0) continue;
+                    }
+                    sum_dt += fabs(base - y[m][idx]);
+                }
+            }
+        }
+    }
+    for (int m = 1; m <= 3; m++) {
+        const int texels = counts[m - 1];
+        const double ex = exs[m - 1], ey = eys[m - 1], sxt = xt[m - 1], syt = yt[m - 1];
         samples += texels;
         if (texels_min < 0 || texels < texels_min) texels_min = texels;
         if (!valid) continue;
@@ -354,7 +429,8 @@ static inline void jsr_verify_reset(struct jsr_verify *v) {
 }
 
 /* A verdict belongs to one game process and one way of applying the jitter.
- * Frame gaps, resizes and admission restarts keep it. Returns 1 on a change. */
+ * Frame gaps and admission restarts keep it. Destroying history for a
+ * new extent clears it, as a queue change may shift the labels. */
 static inline int jsr_verify_bind(struct jsr_verify *v, uint32_t game, uint32_t mode,
                                   uint32_t pattern, uint32_t flags) {
     if (v->bound && v->game == game && v->mode == mode && v->pattern == pattern && v->flags == flags)
@@ -367,8 +443,10 @@ static inline int jsr_verify_bind(struct jsr_verify *v, uint32_t game, uint32_t 
 
 /* Called once a resolve with the admission step and that frame's credited draws. */
 static inline void jsr_verify_admit(struct jsr_verify *v, int step, uint32_t draws) {
+    if (step == JSR_INACTIVE || step == JSR_RESTART) v->first_pass = v->first_hold = 0;
     if (step == JSR_INACTIVE) { v->run = v->seen = 0; return; }
     if (step != JSR_RESTART && step != JSR_ADVANCE) return; /* a repeat adds no frame */
+    if (v->first_hold) --v->first_hold;
     v->run = step == JSR_RESTART ? 1u : v->run < JITTER_SHM_RING ? v->run + 1u : v->run;
     if (v->seen < JITTER_SHM_RING) v->seen++;
     v->run_pos = (v->run_pos + 1u) % JITTER_SHM_RING;
@@ -496,7 +574,7 @@ static inline int jsr_phase_trial(struct jsr_verify *v, struct jsr_probe_result 
 
 /* Which class a frame's draws put it in: 0 or 1, or -1 when it may not join a
  * window (its class decided, backing off after DEAD, or below 50 without the
- * guard, as before). Call once per probe-eligible frame: it counts the
+ * guard). Call once per probe-eligible frame: it counts the
  * back-off down. */
 static inline int jsr_verify_class(struct jsr_verify *v, uint32_t draws, int guard) {
     const int cls = draws >= JSR_PROBE_MIN_DRAWS ? 0 : guard ? 1 : -1;
@@ -518,8 +596,8 @@ static inline int jsr_verify_open(const struct jsr_verify *v, int cls) {
 }
 
 /* A frame that may not join restarts the window. Returns 1 when the caller
- * must drop any pending readback, which is what the hook did for every frame
- * below 50. Without the guard only class 0 exists, as before. */
+ * must drop any pending readback. Without the
+ * guard only class 0 exists. */
 static inline int jsr_verify_switch(struct jsr_verify *v, int cls) {
     if (cls >= 0) { v->ring_cls = cls; return 0; }
     v->ring_n = 0;
@@ -547,6 +625,19 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
     v->ring_jy[k] = jy;
     v->ring_draws[k] = draws;
     jsr_probe_luma(pixels, JSR_PROBE_N, layout, v->ring_y[k]);
+    if (v->first_hold) {
+        /* Until the next window completes, the following slot still
+         * contains this phase from four inputs ago. A changing crop can
+         * dismiss stale negative evidence before it delays real motion. */
+        const int prev = (k + 1) % 5;
+        if (fidx != v->ring_fidx[prev] + 4) v->first_hold = 0;
+        else {
+            double delta = 0.;
+            for (int i = 0; i < JSR_PROBE_N; ++i)
+                delta += fabs((double)v->ring_y[k][i] - v->ring_y[prev][i]);
+            if (delta > JSR_PROBE_MAD_SAME * JSR_PROBE_N) v->first_hold = 0;
+        }
+    }
     if (v->ring_n < 5) return JSR_EVENT_NONE;
     /* Non-overlapping windows, so one brief fade cannot burn all strikes. */
     v->ring_n = 0;
@@ -557,6 +648,10 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
     }
     const int cls = lo >= JSR_PROBE_MIN_DRAWS ? 0 : 1;
     v->last_cls = cls;
+    /* Only the early probe after a resize can start this hold. A later
+     * window can renew it. A gap or an inconclusive window cancels it. */
+    const int early = v->first_hold || (v->run >= 6 && v->run < JITTER_SHM_RING);
+    v->first_hold = 0;
     const int watching = jsr_phase_watch(v, cls);
     if (jsr_verify_decided(v, cls) && !watching) return JSR_EVENT_NONE;
     const float *y[5] = {v->ring_y[0], v->ring_y[1], v->ring_y[2], v->ring_y[3], v->ring_y[4]};
@@ -566,7 +661,7 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
         if (out) *out = r;
         if (trial == 2) return JSR_EVENT_PHASE;
         if (trial == 1) return JSR_EVENT_NONE;
-        /* A partial projection onto the wrong axis can reach the old
+        /* A partial projection onto the wrong axis can reach the
          * PASS range. It must not confirm a conflicting phase. */
         if (vote == JSR_VOTE_PASS && r.miss > JSR_PROBE_DIR_MISS)
             vote = JSR_VOTE_NONE;
@@ -585,7 +680,7 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
         r.gain > 1.6 && r.gain < 2.6) vote = JSR_VOTE_LOW;
     const int thin = guard && vote == JSR_VOTE_LOW && r.edges < JSR_PROBE_LOW_EDGES; /* too little to say anything */
     if (vote == JSR_VOTE_LOW && (cls != 0 || !detect || thin)) vote = JSR_VOTE_NONE;
-    /* DEAD only fills a window the former probe left without a vote. A PASS
+    /* DEAD only fills a window left without a vote. A PASS
      * or LOW from the responsive edges wins: a picture that is mostly static
      * art (a HUD, a cockpit) can still follow the labels where it is 3D. */
     if (guard && r.dead && !thin && vote == JSR_VOTE_NONE) vote = JSR_VOTE_DEAD;
@@ -616,10 +711,23 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
             v->flip_phases = 0;
         }
     }
+    if (early && !cls && guard == 1 && v->auto_phase && v->verdict == JSR_VERIFY_NONE) {
+        /* Five identical textured crops despite the changing labels, or
+         * a measured LOW response in the right direction. Suppress only
+         * provisional admission. A new crop arrives one frame late, so
+         * allow six advances for a replacement window. No strike, verdict
+         * or change to the game's settings comes from this test. */
+        int fixed = vote == JSR_VOTE_DEAD && r.mad_same == 0.;
+        for (int i = 1; fixed && i < 5; ++i)
+            fixed = !memcmp(y[0], y[i], sizeof(v->ring_y[0]));
+        if (fixed || (vote == JSR_VOTE_LOW && r.solved && r.gain >= 0. && r.miss <= JSR_PROBE_DIR_MISS))
+            v->first_hold = 6;
+    }
     int *dead = cls == 0 ? &v->dead : &v->lo_dead;
     int *told = cls == 0 ? &v->dead_told : &v->lo_dead_told;
     int event = JSR_EVENT_NONE;
     if (vote == JSR_VOTE_PASS && cls == 0) {
+        v->first_pass = v->run >= 6 && v->run < JITTER_SHM_RING;
         v->ok_draws = v->ok++ ? (lo < v->ok_draws ? lo : v->ok_draws) : lo;
         v->low = 0;
         v->dead = 0;
@@ -668,13 +776,28 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
     return event;
 }
 
+/* After a resize the first five crops can be checked on input six.
+ * Only the recursive accumulator can use that evidence before the
+ * eight-frame ring is full. All draws including the current one must
+ * clear the high floor. This never awards a verdict or changes the
+ * two independent windows required by the strict or flat guard. */
+static inline int jsr_verify_first_pass(const struct jsr_verify *v) {
+    if (!v->first_pass || !v->auto_phase || v->need != 1 || v->run < 6 || v->run >= JITTER_SHM_RING ||
+        v->verdict != JSR_VERIFY_NONE || v->candidate || v->confirming || v->flip_votes) return 0;
+    for (uint32_t i = 0; i < v->run; ++i)
+        if (v->run_draws[(v->run_pos + JITTER_SHM_RING - i) % JITTER_SHM_RING] < JSR_PROBE_MIN_DRAWS)
+            return 0;
+    return 1;
+}
+
 /* The temporal lock, by guard level (verify_jitter):
- *   0  admission alone, exactly as before.
+ *   0  admission alone.
  *   1  (default) admission, and either a provisional lock while the last
  *      JITTER_SHM_RING frames all had >= 50 jittered draws, as perspective
  *      play does (class 0 DEAD or AUTO-SKIP revokes it, a PASS confirms it),
- *      or a PASS in either class with those frames at jsr_verify_floor. A
- *      working 3D game at >= 50 draws therefore locks as early as today.
+ *      or the shorter run with positive evidence above, or a PASS in
+ *      either class with those frames at jsr_verify_floor. A
+ *      working 3D game at >= 50 draws therefore locks without waiting for the probe.
  *   2  admission and a PASS in either class, with the frames at its floor.
  *      Also at level 1 for a game without any depth buffer: nothing but the
  *      picture tells its scenes from its pages.
@@ -683,7 +806,8 @@ static inline int jsr_verify_push(struct jsr_verify *v, uint64_t fidx, float jx,
 static inline int jsr_verify_lock(const struct jsr_verify *v, int admitted, int guard, int *hold) {
     int why = JSR_HOLD_NONE;
     if (admitted && guard) {
-        const int high = jsr_verify_run_at(v, JSR_PROBE_MIN_DRAWS);
+        const int high = jsr_verify_run_at(v, JSR_PROBE_MIN_DRAWS) ||
+                         (guard == 1 && !(v->flags & JITTER_SHM_FLAG_FLAT) && jsr_verify_first_pass(v));
         const int verified = v->verdict == JSR_VERIFY_PASS || v->lo_verdict == JSR_VERIFY_PASS;
         const int low = verified && jsr_verify_run_at(v, jsr_verify_floor(v));
         if (v->verdict == JSR_VERIFY_SKIP) why = JSR_HOLD_SKIP;
@@ -692,6 +816,7 @@ static inline int jsr_verify_lock(const struct jsr_verify *v, int admitted, int 
         else if (v->need == 1 ? v->candidate >= 4 : v->confirming || v->candidate) why = JSR_HOLD_UNVERIFIED;
         else if (high && v->verdict == JSR_VERIFY_PASS) why = JSR_HOLD_NONE;
         else if (high && v->dead_told) why = JSR_HOLD_DEAD;
+        else if (high && v->first_hold && guard == 1 && v->need == 1 && !verified) why = JSR_HOLD_UNVERIFIED;
         else if (high && ((guard == 1 && !(v->flags & JITTER_SHM_FLAG_FLAT)) || low)) why = JSR_HOLD_NONE;
         else if (low) why = JSR_HOLD_NONE;
         else if (verified) why = JSR_HOLD_DRAWS;
@@ -700,6 +825,23 @@ static inline int jsr_verify_lock(const struct jsr_verify *v, int admitted, int 
     }
     if (hold) *hold = why;
     return admitted && why == JSR_HOLD_NONE;
+}
+
+/* Optional display experiment for the first short run. High draw counts
+ * permit a spatial offset only. They cannot prove that the picture
+ * followed the labels, supply a lock, or override a negative probe. */
+static inline int jsr_preview_offset(const struct jsr_verify *v, int guard, int hold) {
+    if (guard != 1 || hold != JSR_HOLD_UNVERIFIED || !v->bound ||
+        !(v->flags & JITTER_SHM_FLAG_ACTIVE) || (v->flags & JITTER_SHM_FLAG_FLAT) ||
+        !v->auto_phase || v->need != 1 || v->verdict != JSR_VERIFY_NONE ||
+        v->lo_verdict != JSR_VERIFY_NONE || v->low || v->dead || v->lo_dead ||
+        v->dead_told || v->lo_dead_told || v->first_hold || v->candidate ||
+        v->confirming || v->flip_votes || !v->run || v->run != v->seen ||
+        v->run >= JITTER_SHM_RING) return 0;
+    for (uint32_t i = 0; i < v->run; ++i)
+        if (v->run_draws[(v->run_pos + JITTER_SHM_RING - i) % JITTER_SHM_RING] < JSR_PROBE_MIN_DRAWS)
+            return 0;
+    return 1;
 }
 
 /* 1 the first time a hold reason occurs for this identity. */

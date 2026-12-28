@@ -1,0 +1,25 @@
+--- a/shaders/df/df_patch_q.comp
++++ b/shaders/df/df_patch_q.comp
+@@ -161,3 +161,6 @@
+   vec2 u = u0;
+-  if (det > 1e-3) {
++  if (det > 1e-3 && pc.c.y > 0) {
++    // The first update samples exactly the starting flow. Keep that
++    // lane's weighted pair of moments for the final comparison.
++    vec2 start = vec2(0.0);
+     float ixx = hs.z / det, ixy = -hs.y / det, iyy = hs.x / det;
+@@ -168,2 +171,3 @@
+         sb += W[q] * vec4(ax[q] * e, ay[q] * e, 0.0, 0.0);
++        if (it == 0) start += W[q] * vec2(e, e * e);
+       }
+@@ -176,8 +180,7 @@
+     }
+-    vec4 sd = vec4(0.0);
++    vec4 sd = vec4(start, 0.0, 0.0);
+     for (int q = 0; q < NPX; ++q) {
+       float fx = float(bx + q % BW), fy = float(by + q / BW);
+-      float d0 = tex_bil(i1b, fx + u0.x, fy + u0.y) - T[q];
+       float d1 = tex_bil(i1b, fx + u.x, fy + u.y) - T[q];
+-      sd += W[q] * vec4(d0, d0 * d0, d1, d1 * d1);
++      sd.zw += W[q] * vec2(d1, d1 * d1);
+     }

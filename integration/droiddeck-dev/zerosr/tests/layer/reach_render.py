@@ -36,7 +36,8 @@ def render(args, folder, scene, options, reach, flip, frames=FRAMES):
     folder.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("JITTER_TRIAL_")}
     env["VK_LOADER_LAYERS_DISABLE"] = "~implicit~"
-    env["VK_ADD_LAYER_PATH"] = str(args.layers.resolve())
+    key = "VK_LAYER_PATH" if env.get("VK_LAYER_PATH") else "VK_ADD_LAYER_PATH"  # the loader ignores the second if the first is set
+    env[key] = os.pathsep.join(filter(None, [str(args.layers.resolve()), env.get(key)]))
     if reach:
         env.update(VK_INSTANCE_LAYERS=LAYER, JITTER_TRIAL_SHM=str(folder / "state.bin"), JITTER_TRIAL_STEP_ON="submit",
                    JITTER_TRIAL_LOG_EVERY="0", JITTER_TRIAL_MODE="spirv", JITTER_TRIAL_PATTERN="rgss4",

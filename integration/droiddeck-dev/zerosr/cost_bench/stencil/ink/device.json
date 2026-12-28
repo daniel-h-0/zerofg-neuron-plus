@@ -1,0 +1,462 @@
+[
+  {
+    "driver": "system",
+    "height": 720,
+    "rows": 504,
+    "sha256": "f34ada4b5418824cd39ac9b7a4405275d18ec847c219854721e27127070ef786",
+    "measurements": "f1cdac55b10917e33f36376e1c3711b8e72fd059ed12f826107085185c548475",
+    "all": {
+      "phases": 126,
+      "peak": 268,
+      "changed": 315937,
+      "fixed": 266604,
+      "added": 10,
+      "worse": 18,
+      "bars": 315905,
+      "hud": 5,
+      "hud_added": 2,
+      "hud_worse": 2,
+      "other": 27,
+      "rgb0": 1839272371,
+      "rgb1": 1765369116,
+      "severe0": 5107831,
+      "severe1": 4841237
+    },
+    "factor": {
+      "2": {
+        "phases": 48,
+        "peak": 268,
+        "changed": 192641,
+        "fixed": 156244,
+        "added": 2,
+        "worse": 5,
+        "bars": 192636,
+        "hud": 5,
+        "hud_added": 2,
+        "hud_worse": 2,
+        "other": 0,
+        "rgb0": 679284721,
+        "rgb1": 636279314,
+        "severe0": 1591974,
+        "severe1": 1435732
+      },
+      "3": {
+        "phases": 24,
+        "peak": 0,
+        "changed": 0,
+        "fixed": 0,
+        "added": 0,
+        "worse": 0,
+        "bars": 0,
+        "hud": 0,
+        "hud_added": 0,
+        "hud_worse": 0,
+        "other": 0,
+        "rgb0": 386804419,
+        "rgb1": 386804419,
+        "severe0": 1208420,
+        "severe1": 1208420
+      },
+      "4": {
+        "phases": 54,
+        "peak": 167,
+        "changed": 123296,
+        "fixed": 110360,
+        "added": 8,
+        "worse": 13,
+        "bars": 123269,
+        "hud": 0,
+        "hud_added": 0,
+        "hud_worse": 0,
+        "other": 27,
+        "rgb0": 773183231,
+        "rgb1": 742285383,
+        "severe0": 2307437,
+        "severe1": 2197085
+      }
+    },
+    "delta_ms": {
+      "all": {
+        "batches": 156,
+        "median": 1.430026,
+        "p90": 1.704479,
+        "by_order": [
+          1.438255,
+          1.423073
+        ]
+      },
+      "inactive": {
+        "batches": 104,
+        "median": 1.306588,
+        "p90": 1.454479,
+        "by_order": [
+          1.33138,
+          1.270469
+        ]
+      },
+      "active": {
+        "batches": 52,
+        "median": 1.671172,
+        "p90": 2.064167,
+        "by_order": [
+          1.676641,
+          1.663646
+        ]
+      },
+      "clean": {
+        "batches": 22,
+        "median": 0.334245,
+        "p90": 0.353073,
+        "by_order": [
+          0.34224,
+          0.326875
+        ]
+      }
+    }
+  },
+  {
+    "driver": "system",
+    "height": 1080,
+    "rows": 276,
+    "sha256": "93e2d176cf7d80dcf1f572f52ae0bfb27e921d0511e62edb16d5d41bff7f1759",
+    "measurements": "6f532108beb03b2e29bcf30332003fc4ca607059ba13a9df08b0b123ab3d2e60",
+    "all": {
+      "phases": 69,
+      "peak": 283,
+      "changed": 306842,
+      "fixed": 256321,
+      "added": 2,
+      "worse": 8,
+      "bars": 306821,
+      "hud": 2,
+      "hud_added": 2,
+      "hud_worse": 2,
+      "other": 19,
+      "rgb0": 2326576802,
+      "rgb1": 2245854086,
+      "severe0": 5824620,
+      "severe1": 5568301
+    },
+    "factor": {
+      "2": {
+        "phases": 30,
+        "peak": 8,
+        "changed": 169543,
+        "fixed": 133087,
+        "added": 0,
+        "worse": 2,
+        "bars": 169538,
+        "hud": 0,
+        "hud_added": 0,
+        "hud_worse": 0,
+        "other": 5,
+        "rgb0": 993688417,
+        "rgb1": 952779358,
+        "severe0": 2444389,
+        "severe1": 2311302
+      },
+      "3": {
+        "phases": 12,
+        "peak": 0,
+        "changed": 0,
+        "fixed": 0,
+        "added": 0,
+        "worse": 0,
+        "bars": 0,
+        "hud": 0,
+        "hud_added": 0,
+        "hud_worse": 0,
+        "other": 0,
+        "rgb0": 422688966,
+        "rgb1": 422688966,
+        "severe0": 1057425,
+        "severe1": 1057425
+      },
+      "4": {
+        "phases": 27,
+        "peak": 283,
+        "changed": 137299,
+        "fixed": 123234,
+        "added": 2,
+        "worse": 6,
+        "bars": 137283,
+        "hud": 2,
+        "hud_added": 2,
+        "hud_worse": 2,
+        "other": 14,
+        "rgb0": 910199419,
+        "rgb1": 870385762,
+        "severe0": 2322806,
+        "severe1": 2199574
+      }
+    },
+    "delta_ms": {
+      "all": {
+        "batches": 90,
+        "median": 1.508073,
+        "p90": 2.066979,
+        "by_order": [
+          1.566146,
+          1.492708
+        ]
+      },
+      "inactive": {
+        "batches": 76,
+        "median": 1.481901,
+        "p90": 1.604896,
+        "by_order": [
+          1.546536,
+          1.474818
+        ]
+      },
+      "active": {
+        "batches": 14,
+        "median": 2.131224,
+        "p90": 3.06974,
+        "by_order": [
+          2.159479,
+          2.050312
+        ]
+      },
+      "clean": {
+        "batches": 22,
+        "median": 0.356641,
+        "p90": 0.426875,
+        "by_order": [
+          0.383229,
+          0.32375
+        ]
+      }
+    }
+  },
+  {
+    "driver": "turnip",
+    "height": 720,
+    "rows": 504,
+    "sha256": "9b09d176f3a1bb41df0092fc7f1bd7813de403d75c9d40ea457cc409bcaf7632",
+    "measurements": "2f6d3ff447b35c85a7ba7e075cf9298df63a71416082d5b9836d9f164a909387",
+    "all": {
+      "phases": 126,
+      "peak": 268,
+      "changed": 315577,
+      "fixed": 266346,
+      "added": 10,
+      "worse": 17,
+      "bars": 315545,
+      "hud": 5,
+      "hud_added": 2,
+      "hud_worse": 2,
+      "other": 27,
+      "rgb0": 1838867436,
+      "rgb1": 1765064921,
+      "severe0": 5106445,
+      "severe1": 4840109
+    },
+    "factor": {
+      "2": {
+        "phases": 48,
+        "peak": 268,
+        "changed": 192285,
+        "fixed": 155997,
+        "added": 2,
+        "worse": 4,
+        "bars": 192280,
+        "hud": 5,
+        "hud_added": 2,
+        "hud_worse": 2,
+        "other": 0,
+        "rgb0": 678888306,
+        "rgb1": 635979180,
+        "severe0": 1590712,
+        "severe1": 1434717
+      },
+      "3": {
+        "phases": 24,
+        "peak": 0,
+        "changed": 0,
+        "fixed": 0,
+        "added": 0,
+        "worse": 0,
+        "bars": 0,
+        "hud": 0,
+        "hud_added": 0,
+        "hud_worse": 0,
+        "other": 0,
+        "rgb0": 386802384,
+        "rgb1": 386802384,
+        "severe0": 1208313,
+        "severe1": 1208313
+      },
+      "4": {
+        "phases": 54,
+        "peak": 167,
+        "changed": 123292,
+        "fixed": 110349,
+        "added": 8,
+        "worse": 13,
+        "bars": 123265,
+        "hud": 0,
+        "hud_added": 0,
+        "hud_worse": 0,
+        "other": 27,
+        "rgb0": 773176746,
+        "rgb1": 742283357,
+        "severe0": 2307420,
+        "severe1": 2197079
+      }
+    },
+    "delta_ms": {
+      "all": {
+        "batches": 156,
+        "median": 1.322318,
+        "p90": 1.568177,
+        "by_order": [
+          1.325443,
+          1.313672
+        ]
+      },
+      "inactive": {
+        "batches": 104,
+        "median": 1.240495,
+        "p90": 1.347865,
+        "by_order": [
+          1.255443,
+          1.223021
+        ]
+      },
+      "active": {
+        "batches": 52,
+        "median": 1.546693,
+        "p90": 1.896094,
+        "by_order": [
+          1.557057,
+          1.536797
+        ]
+      },
+      "clean": {
+        "batches": 22,
+        "median": 0.316328,
+        "p90": 0.35875,
+        "by_order": [
+          0.319792,
+          0.312865
+        ]
+      }
+    }
+  },
+  {
+    "driver": "turnip",
+    "height": 1080,
+    "rows": 276,
+    "sha256": "03db1dd1efce6dc065af901200c6b01621025afa87e155d2b6d0012b53451c37",
+    "measurements": "6a48f6e1830ca26f9fa4c7d63ca6a572dd94cad5f9d6cbb2de09a2d4fca6b84b",
+    "all": {
+      "phases": 69,
+      "peak": 283,
+      "changed": 305522,
+      "fixed": 254919,
+      "added": 2,
+      "worse": 7,
+      "bars": 305502,
+      "hud": 2,
+      "hud_added": 2,
+      "hud_worse": 2,
+      "other": 18,
+      "rgb0": 2328413151,
+      "rgb1": 2247832861,
+      "severe0": 5823401,
+      "severe1": 5568484
+    },
+    "factor": {
+      "2": {
+        "phases": 30,
+        "peak": 0,
+        "changed": 167730,
+        "fixed": 131377,
+        "added": 0,
+        "worse": 0,
+        "bars": 167726,
+        "hud": 0,
+        "hud_added": 0,
+        "hud_worse": 0,
+        "other": 4,
+        "rgb0": 995082740,
+        "rgb1": 954472592,
+        "severe0": 2440869,
+        "severe1": 2309492
+      },
+      "3": {
+        "phases": 12,
+        "peak": 0,
+        "changed": 0,
+        "fixed": 0,
+        "added": 0,
+        "worse": 0,
+        "bars": 0,
+        "hud": 0,
+        "hud_added": 0,
+        "hud_worse": 0,
+        "other": 0,
+        "rgb0": 422465313,
+        "rgb1": 422465313,
+        "severe0": 1057931,
+        "severe1": 1057931
+      },
+      "4": {
+        "phases": 27,
+        "peak": 283,
+        "changed": 137792,
+        "fixed": 123542,
+        "added": 2,
+        "worse": 7,
+        "bars": 137776,
+        "hud": 2,
+        "hud_added": 2,
+        "hud_worse": 2,
+        "other": 14,
+        "rgb0": 910865098,
+        "rgb1": 870894956,
+        "severe0": 2324601,
+        "severe1": 2201061
+      }
+    },
+    "delta_ms": {
+      "all": {
+        "batches": 90,
+        "median": 1.433438,
+        "p90": 1.914271,
+        "by_order": [
+          1.465833,
+          1.418906
+        ]
+      },
+      "inactive": {
+        "batches": 76,
+        "median": 1.408099,
+        "p90": 1.526458,
+        "by_order": [
+          1.443568,
+          1.401823
+        ]
+      },
+      "active": {
+        "batches": 14,
+        "median": 1.981849,
+        "p90": 2.680417,
+        "by_order": [
+          1.987396,
+          1.914271
+        ]
+      },
+      "clean": {
+        "batches": 22,
+        "median": 0.35974,
+        "p90": 0.388646,
+        "by_order": [
+          0.37875,
+          0.323125
+        ]
+      }
+    }
+  }
+]

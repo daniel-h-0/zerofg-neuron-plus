@@ -1,0 +1,13 @@
+--- a/shaders/df/df_cam.comp
++++ b/shaders/df/df_cam.comp
+@@ -19,2 +19,10 @@
+   uint t = gl_LocalInvocationIndex;
++  // Every pixel can contribute at most one unit of support. The
++  // image rectangle alone rules out shifts with less than half.
++  int overlap = max(0, w - abs(dx)) * max(0, h - abs(dy));
++  if (2 * overlap < w * h) {
++    // The workgroup agrees. Fresh frames inspect even losing shifts.
++    if (t == 0u && pc.b.x != 0) c_words[pc.b.x + idx] = 0u;
++    return;
++  }
+   vec2 s = vec2(0.0);

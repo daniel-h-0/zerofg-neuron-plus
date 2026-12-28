@@ -1,0 +1,20 @@
+--- a/src/df/dispatch/df_context.cc
++++ b/src/df/dispatch/df_context.cc
+@@ -522,2 +522,3 @@
+     for (Stage stage : {Stage::kClean, Stage::kHalo}) {
++      if (stage == Stage::kHalo && (ProductOpts() & 512) == 0) continue;
+       BindSampled(stage, Copy(stage, 0), 13, picture_a ? picture_a->view : view_a, picture_a ? picture_a->layout : layout_a);
+@@ -862,3 +863,5 @@
+     const bool ok =
+-        MakePass(&passes_[uint32_t(Stage::kCrop)], zerofg_rc3_crop_spv, sizeof(zerofg_rc3_crop_spv), {kSampler, kImage}, 24, 2 * frame_contexts_) &&
++        // Cropping is rejected before recording unless the input is packed.
++        (input_format_ != VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
++         MakePass(&passes_[uint32_t(Stage::kCrop)], zerofg_rc3_crop_spv, sizeof(zerofg_rc3_crop_spv), {kSampler, kImage}, 24, 2 * frame_contexts_)) &&
+         MakePass(&passes_[uint32_t(Stage::kDown)], zerofg_df_down_spv, sizeof(zerofg_df_down_spv), DfBindings(false), 64, sets * frame_contexts_) &&
+@@ -875,3 +878,5 @@
+         MakePass(&passes_[uint32_t(Stage::kCam)], zerofg_df_cam_spv, sizeof(zerofg_df_cam_spv), DfBindings(false, true), 64, sets) &&
+-        MakePass(&passes_[uint32_t(Stage::kHalo)], zerofg_df_halo_spv, sizeof(zerofg_df_halo_spv), DfBindings(false, true), 64, frame_contexts_)
++        // Match the dispatch gate. All static bindings iterate the allocated sets.
++        ((ProductOpts() & 512) == 0 ||
++         MakePass(&passes_[uint32_t(Stage::kHalo)], zerofg_df_halo_spv, sizeof(zerofg_df_halo_spv), DfBindings(false, true), 64, frame_contexts_))
+ #ifdef ZFG_DF_ALT_PASS

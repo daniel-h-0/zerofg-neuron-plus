@@ -1,0 +1,38 @@
+--- a/shaders/df/df_common.glsl
++++ b/shaders/df/df_common.glsl
+@@ -129,2 +129,14 @@
+ // own agreement exp(-||A - B||inf / 0.06), I the plain mean of the Reals. word = cells across | down << 12 | the picture's scale << 24 (0: X).
++#ifdef CELL_SIDE
++shared float local_hud[CELL_SIDE * CELL_SIDE];
++void prefetch_hud(ivec2 base, int word) {
++  uint i = gl_LocalInvocationIndex;
++  if ((word >> 24) == 1 && i < uint(CELL_SIDE * CELL_SIDE)) {
++    ivec2 size = ivec2(word & 0xfff, (word >> 12) & 0xfff);
++    ivec2 q = base / 4 - 1 + ivec2(int(i) % CELL_SIDE, int(i) / CELL_SIDE);
++    q = clamp(q, ivec2(0), size - 1);
++    local_hud[i] = dens[size.x * size.y + q.y * size.x + q.x];
++  }
++}
++#endif
+ float hud_rule_w(int x, int y, int word) {
+@@ -134,2 +146,10 @@
+   const vec2 l = sc - vec2(i0);
++#ifdef CELL_SIDE
++  if ((word >> 24) == 1) {
++    ivec2 base = ivec2(x, y) / ((CELL_SIDE - 2) * 4) * (CELL_SIDE - 2) - 1;
++    ivec2 a = i0 - base, b = i1 - base;
++    return mix(mix(local_hud[a.y * CELL_SIDE + a.x], local_hud[a.y * CELL_SIDE + b.x], l.x),
++               mix(local_hud[b.y * CELL_SIDE + a.x], local_hud[b.y * CELL_SIDE + b.x], l.x), l.y);
++  }
++#endif
+   return mix(mix(dens[n + i0.y * CW + i0.x], dens[n + i0.y * CW + i1.x], l.x),
+--- a/shaders/df/df_clean_t.comp
++++ b/shaders/df/df_clean_t.comp
+@@ -9,2 +9,3 @@
+ // disguise (DF_PRODUCT_OPTS 512; its decision per 4 x 4 block in vrs[], from df_halo.comp), pc.p = (low, high, 0, 0). Writes A2B10G10R10 words (ZFG_DF_IMAGE_OUT: an rgb10_a2 storage image instead).
++#define CELL_SIDE 6
+ #include "df_common.glsl"
+@@ -51,2 +52,3 @@
+   }
++  prefetch_hud(base, pc.c.x);
+   uint li = gl_LocalInvocationIndex;

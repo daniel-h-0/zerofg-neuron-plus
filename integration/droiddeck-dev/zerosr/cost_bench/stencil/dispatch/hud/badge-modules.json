@@ -1,0 +1,34 @@
+{
+  "whole": {
+    "df_final": "0a246bf6389b76e7ff9de89a2162083b950161ca2e80c2b000c19370cd1e6adc",
+    "df_final_rgba8": "b4241c5f0c4a20e233276bf9ef07acefe8796d78a239d122ef2fc3166484ce74",
+    "df_final_phase": "14ad66b01eb669863da88945c34268923099ff6dfbec09525a4cab4c6b0fef81",
+    "df_final_phase_rgba8": "64f63c9157b5f6e0769b1dc05c4765f4221ccb90b960850afb4c0f1eaf76dd93",
+    "df_clean_t": "53eac16aeb04c00a281ce76d4570dc451e7a58eb495f7f3cd230e90d96a68494",
+    "df_clean_t_rgba8": "ca56d7181f205d1f56c2588f17698e74e83ebfc590efd3404a2b0a3b0bead1b3"
+  },
+  "stamp": {
+    "df_final": "82aac5257d6fe3dc8b754eeda60c5534b31dd04b0f588b41b5f102033c17084c",
+    "df_final_rgba8": "7eb2bfa2ccc005d94d390a9eccac46ae90b3130cff5b2e70f72ea4b134f0e2af",
+    "df_final_phase": "43700c1ae000d56b83e55c49cf40d0cd8de606d2d1a4919cfca70923cd60cebe",
+    "df_final_phase_rgba8": "51c21ed53d5c916cc2338cad0e5871ec32d2e10d4eb5663a736e1948d68bc468",
+    "df_clean_t": "23b757bff53fb967c4941ec65ef2cb71da8b440dd1928dba9faea6ab7655f702",
+    "df_clean_t_rgba8": "5e3d2c85803919a8ca57bd54c97357dccd2b22da6a392d51da0c48e64f42fe9d"
+  },
+  "cache": {
+    "df_final": "0a246bf6389b76e7ff9de89a2162083b950161ca2e80c2b000c19370cd1e6adc",
+    "df_final_rgba8": "b4241c5f0c4a20e233276bf9ef07acefe8796d78a239d122ef2fc3166484ce74",
+    "df_final_phase": "14ad66b01eb669863da88945c34268923099ff6dfbec09525a4cab4c6b0fef81",
+    "df_final_phase_rgba8": "64f63c9157b5f6e0769b1dc05c4765f4221ccb90b960850afb4c0f1eaf76dd93",
+    "df_clean_t": "17c70b1e8a47bbf8a3fb7c894dc105bc2b30db49d9d3a46221c8d88b4ae64974",
+    "df_clean_t_rgba8": "d6926013700811a91c3406054d41c8192311da42b6ae575e21fa84b59a89c9e2"
+  },
+  "twin": {
+    "df_final": "fc7ba1e0ee8f037c7d4be2a008e3e3f592d3fad37f3b508268852845dbfae138",
+    "df_final_rgba8": "e2d35bafc486df9c2200b0d2251d07eaa3d20075ed6ec2bec046b8c44b505c9f",
+    "df_final_phase": "7846016a502fe30cd045e5710fba3e822ff3c7b5b920b8fe11671f749a3c3585",
+    "df_final_phase_rgba8": "e1f65c485740cca6df12abac6847fe7876720f4fd7949245b088743f3167aa0d",
+    "df_clean_t": "17c70b1e8a47bbf8a3fb7c894dc105bc2b30db49d9d3a46221c8d88b4ae64974",
+    "df_clean_t_rgba8": "d6926013700811a91c3406054d41c8192311da42b6ae575e21fa84b59a89c9e2"
+  }
+}

@@ -1,7 +1,7 @@
 """Convert a single controlled in-game run into an anonymous result.
 
 Use presentation.summarize for the shared Vulkan and display interval.
-S2/S3, N2/N3 and P2 sample different operations on their own schedules. They
+SR, N2/N3 and P2 sample different operations on their own schedules. They
 must not be used to infer the display rate or causal identity of a phase.
 """
 import argparse
@@ -16,9 +16,9 @@ if __package__:
 else:
     import presentation
 
-SIZES = {"S2": 10, "S3": 13, "N2": 7, "N3": 12, "P2": 4}
+SIZES = {"S2": 10, "S3": 13, "S4": 14, "S5": 15, "N2": 7, "N3": 12, "P2": 4}
 SETTINGS = {
-    "enable": ("0", "1"), "grid": ("off", "lite", "full", "npu"),
+    "enable": ("0", "1"), "grid": ("off", "lite", "full", "npu", "any"),
     "temporal": ("0", "1"), "temporal_detail": ("0", "1"),
     "early_fold": ("0", "1"), "fg": ("neuron", "gpu", "off"),
     "pattern": ("off", "rgss4"),
@@ -55,12 +55,26 @@ def settings(text):
             values[name] = value
         else:
             values[name] = integer(value, 100000)
-    for key, choices in (("same_source", ("0", "1")), ("async_source", ("0", "1")),
+    for key, choices in (("npu_knots", ("0", "1")), ("same_source", ("0", "1")), ("async_source", ("0", "1")),
+                         ("post_motion", ("0", "1")), ("pipeline_cache", ("0", "1", "system", "fg")),
                          ("queue_feedback", ("0", "1")), ("neuron_fit", ("off", "auto", "pad", "scale"))):
         setting = re.findall(r"^" + key + r"=(.*)$", text, re.M)
         if setting:
             require(len(setting) == 1 and setting[0] in choices, "invalid " + key)
             values[key] = setting[0]
+    # Keep the unpublished system-only trial distinct in older receipts.
+    if values.get("pipeline_cache") in ("system", "fg"):
+        require(values["fg"] == "gpu", values["pipeline_cache"] + " cache requires ZeroFG GPU")
+    if values.get("post_motion") == "1":
+        require(values["enable"] == "1" and values["temporal"] == "1" and
+                values["pattern"] == "rgss4" and values["phase_lag"] == 0 and
+                (values["grid"] == "any" or values.get("npu_knots") == "1"),
+                "motion detail requires continuous RGSS4 with automatic phase")
+    if values.get("npu_knots") == "1":
+        require(values["grid"] == "npu" and values["fg"] in ("off", "neuron") and
+                values.get("same_source") != "1" and
+                (values["fg"] != "neuron" or values["npu_sync"] == 0),
+                "ZeroSR NPU requires NPU scaling alone or buffered Neuron+")
     if values.get("same_source") == "1":
         require(values["early_fold"] == "1" and values["grid"] == "npu" and
                 values["fg"] == "neuron", "current source requires paired early submission")
@@ -146,22 +160,42 @@ def fit(height, row):
     return {"input": [w, h], "method": "pad" if method == 1 else "scale", "picture": [pw, ph]}
 
 
+def possible_order(count, grid, switches, longest_gap):
+    """Can these hits and misses be arranged into alternating runs of this length?"""
+    missed = count - grid
+    if switches == 0:
+        return (not grid or not missed) and longest_gap == missed
+    if not (0 < switches < count and 1 <= longest_gap <= missed):
+        return False
+    runs = switches + 1
+    # A gap of the reported length plus at least one miss per other
+    # gap must fit. No gap can be longer than the reported maximum.
+    return any(runs - gaps <= grid and longest_gap + gaps - 1 <= missed <= longest_gap * gaps
+               for gaps in (runs // 2, (runs + 1) // 2))
+
+
 def summarize_receipts(receipts):
     """Only combine windows of the same type, geometry, worker and fit."""
     s, n, p = (list(receipts.get(name, {}).values()) for name in "SNP")
+    # S4 counts several input sizes even if every window ends at the same size.
+    require(all(len(row) != SIZES["S4"] for row in s), "render size changed within a window")
     require(len({tuple(row[:6]) for row in s}) <= 1 and
             len({tuple(row[:2] + row[7:]) for row in n}) <= 1 and
             len({row[0] for row in p}) <= 1, "route changed during capture")
     require(len({len(row) for row in s}) <= 1, "changed SR receipt version")
     for w, h, ow, oh, route, flags, count, grid, lock, detail, *timing in s:
         require(1 <= min(w, h, ow, oh) and max(w, h, ow, oh) <= 32768 and
-                route <= 3 and flags <= 31 and 1 <= count <= 4096 and grid <= count and
+                (route <= 4 or route == 5 and timing) and flags <= 31 and 1 <= count <= 4096 and grid <= count and
                 detail <= lock <= count and (not grid or route and flags & 1) and
                 (not lock or flags & 2) and (not detail or flags & 16), "invalid SR receipt")
         if timing:
-            split, current, parallel = timing
+            split, current, parallel, *order = timing
             require(max(split, current) <= count and parallel <= min(split, current) and
-                    (not any(timing) or route == 3 and flags & 1), "invalid SR scheduling counts")
+                    (not any(timing[:3]) or flags & 1 and (route == 3 or route == 5 and not current)),
+                    "invalid SR scheduling counts")
+            if order:
+                require(route == 5 and flags & 5 == 5 and possible_order(count, grid, *order),
+                        "invalid NPU correction order")
     for height, mode, jobs, hits, want, made, us, *_ in n:
         require(height in (720, 1080) and 1 <= mode <= 255 and 1 <= jobs <= 4096 and hits <= jobs and
                 hits <= made <= hits * 3 and jobs-hits <= want-made <= (jobs-hits) * 3 and
@@ -178,8 +212,22 @@ def summarize_receipts(receipts):
         results["sr"] = {"samples": len(s), "size": s[0][:4], "grid_route": s[0][4], "flags": s[0][5],
                          "frames": total(s, 6), "grid": total(s, 7),
                          "locked": total(s, 8), "detail": total(s, 9)}
-        if len(s[0]) == 13:
+        if len(s[0]) >= SIZES["S3"]:
             results["sr"].update(early=total(s, 10), current=total(s, 11), parallel=total(s, 12))
+        # Count only the observed windows. S3 has no information
+        # about switches or runs of missed corrections within a window.
+        if s[0][4] == 5 and s[0][5] & 5 == 5:
+            results["sr"]["correction_intervals"] = {
+                "full": sum(row[7] == row[6] for row in s),
+                "partial": sum(0 < row[7] < row[6] for row in s),
+                "empty": sum(row[7] == 0 for row in s),
+            }
+            if len(s[0]) == SIZES["S5"]:
+                results["sr"]["within_intervals"] = {
+                    "adjacent_pairs": total(s, 6) - len(s),
+                    "correction_switches": total(s, 13),
+                    "longest_gap_frames": max(row[14] for row in s),
+                }
     if n:
         hits = total(n, 3)
         mean = sum(row[6] * row[3] for row in n) / hits if hits else None
@@ -235,12 +283,14 @@ def summarize(text):
     config, actions = settings(text)
     display = presentation.summarize(text)
     require("source" in display, "missing game ledger")
-    # Independent clocks. S2/S3 count SR work recorded, N2/N3 worker jobs,
+    # Independent clocks. SR counts work recorded, N2/N3 worker jobs,
     # P2 compositor callbacks. None of them identifies the buffer on screen.
     readings = live(text)
     if "sr" in readings:
-        require(config["enable"] == "1" and readings["sr"]["grid_route"] ==
-                ("off", "lite", "full", "npu").index(config["grid"]), "SR profile mismatch")
+        route = 5 if config.get("npu_knots") == "1" else SETTINGS["grid"].index(config["grid"])
+        require(config["enable"] == "1" and readings["sr"]["grid_route"] == route, "SR profile mismatch")
+        if route == 5 and readings["sr"].get("early"):
+            require(config["fg"] == "neuron", "unpaired continuous early submission")
         for observation, option in (("early", "early_fold"), ("current", "same_source"),
                                     ("parallel", "async_source")):
             require(not readings["sr"].get(observation) or config.get(option) == "1",

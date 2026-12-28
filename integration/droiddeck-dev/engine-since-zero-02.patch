@@ -1,12 +1,13 @@
 diff --git a/bench/resident/adaptive/bands.h b/bench/resident/adaptive/bands.h
-index 017ff53..2f1e960 100644
+index 017ff53..10ae022 100644
 --- a/bench/resident/adaptive/bands.h
 +++ b/bench/resident/adaptive/bands.h
-@@ -126,6 +126,7 @@ struct Bands {
+@@ -126,6 +126,8 @@ struct Bands {
                          if(b.w.line.valid)full.line=b.w.line;
                          full.camera=b.w.camera;
                          full.overlay=b.w.overlay;
 +                        full.fg=b.w.fg;
++                        full.rejected=b.w.rejected;
                          full.render(task);
                          return;
                      }
@@ -326,6 +327,145 @@ index f3182e0..008112e 100644
  exe="$tmp/report"
  a="$tmp/a"; b="$tmp/b"; r="$tmp/res"
  expect_failure() {
+diff --git a/bench/resident/adaptive/check_remaining.cpp b/bench/resident/adaptive/check_remaining.cpp
+index 3d3e844..f5db561 100644
+--- a/bench/resident/adaptive/check_remaining.cpp
++++ b/bench/resident/adaptive/check_remaining.cpp
+@@ -123,6 +123,8 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
+     Remaining saved;
+     saved.take(w,a.data(),b.data());
+     assert(w.count==1 && saved.count==count-1 && saved.job.dest==next.data());
++    assert(w.job.schedule.partial && saved.job.schedule.partial);
++    assert(!base.schedule.partial);
+     if(H==1080 && (w.needs_plans() || (w.fitted() && !j.cut))){
+         Bands bands{w,scratch.data(),j,true};
+         assert(!bands.execute(run));
+@@ -141,6 +143,7 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
+     std::fill(scratch.begin(),scratch.end(),0xe4);
+     levels.reset();
+     Work tail=saved.restore(*plans);
++    assert(tail.job.schedule.partial);
+     assert(tail.overlay==w.overlay);
+     if(H==1080 && (tail.needs_plans() || (tail.fitted() && !tail.job.cut))){
+         Bands bands{tail,scratch.data(),tail.job,true};
+@@ -153,6 +156,15 @@ static void compare(int mode,int count,uint32_t schedule,int pattern){
+ }
+ 
+ int main(){
++    // Both the first and remaining slot can be a midpoint. Neither is a
++    // standalone request. Exercise both local and guided motion.
++    for(int pattern:{0,3}){
++        compare(70,2,0x00020104u,pattern);
++        compare(70,2,0x00030204u,pattern);
++        compare(70,3,0x05030206u,pattern);
++        compare(70,2,0,pattern);
++        compare(70,3,0,pattern);
++    }
+     // Exercise the wider camera search and its anchored HUD mask after
+     // releasing the early slot and changing the exposed schedule.
+     for(int k:{6,7,8}){
+diff --git a/bench/resident/adaptive/check_scroll.cpp b/bench/resident/adaptive/check_scroll.cpp
+index 25ff3ad..4f655be 100644
+--- a/bench/resident/adaptive/check_scroll.cpp
++++ b/bench/resident/adaptive/check_scroll.cpp
+@@ -160,7 +160,97 @@ static void decisions(){
+     assert(!w.scroll.active && w.kind==Pair::Same);
+ }
+ }
++// Identical interior at both endpoints. Only contradictory boundary
++// witnesses distinguish the fixed control from the translating patch.
++static void repeat_panel(int cell,int factor,bool fixed,bool vertical,int sign,bool extra=false){
++    const int step=sign*cell;
++    const int dx=vertical?0:step,dy=vertical?step:0;
++    auto draw=[&](Pixels32& image,int phase){
++        int sx=phase*dx,sy=phase*dy;
++        for(int y=0;y<H;y++)for(int x=0;x<W;x++){
++            unsigned u=unsigned(x-sx),v=unsigned(y-sy);
++            unsigned z=(u*0x5050d5u+v*0xa7c15u+0x165667b1u);
++            z=(z^(z>>13))*0x85ebca6bu;
++            image[y*W+x]=0xff000000u|(z&0xffffffu);
++        }
++        if(fixed)sx=sy=0;
++        for(int y=94;y<222;y++)for(int x=940;x<1148;x++)
++            image[(y+sy)*W+x+sx]=((x/cell+y/cell)&1)?0xff0aee2cu:0xffa10bffu;
++        // A second, 16-pixel thin control. The one seed row in it
++        // has a partial 4x4 footprint, with a complete one just above.
++        if(extra)for(int v=289;v<305;v++)for(int u=310;u<523;u++){
++            int x=vertical?v:u,y=vertical?u:v;
++            image[(y+sy)*W+x+sx]=((x/cell+y/cell)&1)?0xff987654u:0xff789abcu;
++        }
++    };
++    Pixels32 a(size),b(size),out((factor-1)*size),truth(size);
++    draw(a,0);draw(b,factor);
++    auto s=std::make_unique<State>();
++    auto levels=std::make_unique<Eighth[]>(2);
++    auto pl=std::make_unique<Plans>();
++    Job j{s.get(),plane(a),plane(b),plane(out),0,70,2,false};
++    Work w{j,levels.get(),factor-1,false,pl.get()};
++    w.run();
++    assert(w.scroll.active && w.scroll.dx==dx*factor && w.scroll.dy==dy*factor);
++    for(int slot=1;slot<factor;slot++){
++        draw(truth,slot);
++        auto* p=reinterpret_cast<uint32_t*>(j.output(slot-1));
++        // Both the panel and the moving texture outside it.
++        for(int y=0;y<H;y++)for(int x=0;x<W;x++)assert(p[y*W+x]==truth[y*W+x]);
++    }
++    Pixels32 result(out.size());
++    j.dest=plane(result);
++    std::vector<uint8_t> local(Bands::storage,0x5b);
++    Bands bands{w,local.data(),j,true};
++    assert(!bands.execute([](Bands::Stage,auto fn,void* ctx,int n){return reverse_tasks(fn,ctx,n);}));
++    assert(out==result);
++    if(extra){
++        assert(w.scroll.npanels==2 && factor==4);
++        // The first rectangle spans multiple dispatch bands. A forward
++        // pass and a reverse pass must produce the same merged list.
++        Scroll other;
++        assert(!other.find(j,factor-1,[](auto task,void* data,int count){
++            for(int i=0;i<count;i++)task(data,i,0);
++            return 0;
++        }));
++        assert(other.npanels==w.scroll.npanels);
++        for(int i=0;i<other.npanels;i++){
++            auto a=other.panels[i],b=w.scroll.panels[i];
++            assert(a.left==b.left && a.right==b.right && a.top==b.top && a.bottom==b.bottom);
++        }
++        // The tile dispatcher must include donors near each control
++        // even for a nonuniform phase set and reversed task order.
++        assert(j.schedule.set(0x05030206,3));
++        for(int k=0;k<draw_tasks;k++)w.render(k);
++        j.dest=plane(out);
++        for(int k=draw_tasks;k-->0;){
++            int y=32*(k/(nx/group)),x=32*group*(k%(nx/group));
++            w.scroll.draw_range<true>(j,nullptr,factor-1,x,y,low(y+32,H));
++        }
++        assert(out==result);
++        // A changed pixel inside an otherwise identical full vector
++        // must still use both sources when both shifted donors are hidden.
++        constexpr int glyph=160*W+1024;
++        b[glyph]^=0x00ffffffu;
++        for(int k=0;k<draw_tasks;k++)w.render(k);
++        for(int slot=0;slot<factor-1;slot++){
++            auto t=phase(j,factor-1,slot);
++            for(int c=0;c<4;c++){
++                int at=glyph*4+c;
++                assert(j.output(slot)[at]==lerp(j.a[at],j.b[at],t));
++            }
++        }
++    }
++}
+ int main(){
++    for(int cell:{3,4,5})for(int factor:{2,4})for(bool fixed:{false,true}){
++        repeat_panel(cell,factor,fixed,false,-1);
++        repeat_panel(cell,factor,fixed,true,1);
++    }
++    repeat_panel(4,4,true,false,1,true);
++    repeat_panel(4,4,true,true,-1,true);
++    translate(-8,0,2,false,true,70);
++    translate(24,-16,4,false,true,70);
+     decisions();
+     neighboring_shift();
+     translate(-22,0,2,true,true);
 diff --git a/bench/resident/adaptive/check_view.cpp b/bench/resident/adaptive/check_view.cpp
 index 9335d17..e3b6972 100644
 --- a/bench/resident/adaptive/check_view.cpp
@@ -381,6 +521,22 @@ index 9335d17..e3b6972 100644
  }
  
  void check_window(int count,int sign,bool reuse,bool full,Model::Shape shape=Model::General){
+diff --git a/bench/resident/adaptive/coats.h b/bench/resident/adaptive/coats.h
+index 9482899..44da2ef 100644
+--- a/bench/resident/adaptive/coats.h
++++ b/bench/resident/adaptive/coats.h
+@@ -70,9 +70,10 @@ struct Coats {
+             }
+         }
+     }
+-    bool detect(const Job& j){
++    bool detect(const Job& j,ColorCount* one=nullptr){
+         ColorCount a[3]{},b[3]{};
+         popular(j.a,a);
++        if(one)*one=a[1].n<32?a[0]:ColorCount{};
+         if(a[0].n<64 || a[1].n<32)return false;
+         popular(j.b,b);
+         if(b[0].n<64 || b[1].n<32)return false;
 diff --git a/bench/resident/adaptive/compass.h b/bench/resident/adaptive/compass.h
 index 02528b2..c4c0c37 100644
 --- a/bench/resident/adaptive/compass.h
@@ -469,6 +625,22 @@ index b16b8b1..99a3711 100644
  }
  
  template<int R>
+diff --git a/bench/resident/adaptive/fixed.h b/bench/resident/adaptive/fixed.h
+index e46ab84..e8199ba 100644
+--- a/bench/resident/adaptive/fixed.h
++++ b/bench/resident/adaptive/fixed.h
+@@ -297,6 +297,11 @@ struct Overlay {
+             V nibble=Q6_Vuw_vrmpy_VubRub(flags,0x08040201);
+             packed=Q6_V_vor_VV(packed,Q6_Vw_vasl_VwR(nibble,4*(k-6)));
+         }
++        // Evidence in the unused high words belongs to the next
++        // group or wraps around the vector. The final two words are
++        // reserved for spread() and must stay clear if it is skipped.
++        static_assert(2 * width <= 30);
++        packed=Q6_V_vmux_QVV(Q6_Q_vsetq_R(8*width),packed,Q6_V_vzero());
+         memcpy(dst.value,&packed,sizeof(packed));
+ #else
+         constexpr int span=width*8;
 diff --git a/bench/resident/adaptive/meridian.h b/bench/resident/adaptive/meridian.h
 index 9657ee4..674e6aa 100644
 --- a/bench/resident/adaptive/meridian.h
@@ -532,27 +704,28 @@ index 4741f5b..5c6d63f 100644
      }
      // Sides are left, right, above, below. Never borrow from a confirmed
 diff --git a/bench/resident/adaptive/pipeline.h b/bench/resident/adaptive/pipeline.h
-index d471994..e5fc9ba 100644
+index d471994..7b71c89 100644
 --- a/bench/resident/adaptive/pipeline.h
 +++ b/bench/resident/adaptive/pipeline.h
-@@ -60,6 +60,7 @@ struct Work {
+@@ -60,6 +60,8 @@ struct Work {
      Scroll scroll{};
      bool projected=false;
      const fixed::Overlay* overlay=nullptr;
 +    const Foreground* fg=nullptr;
++    const Foreground* rejected=nullptr;
      Acceleration acceleration{};
      void follow(CameraSequence& seq,unsigned elapsed){
          seq.advance(job.src,projected && !job.cut && job.mode>=Schedule::clock_mode,camera,acceleration,elapsed);
-@@ -77,7 +78,7 @@ struct Work {
+@@ -77,7 +79,7 @@ struct Work {
          line.valid=false;
          camera={};
          scroll={};
 -        projected=false;overlay=nullptr;acceleration.active=false;
-+        projected=false;overlay=nullptr;fg=nullptr;acceleration.active=false;
++        projected=false;overlay=nullptr;fg=nullptr;rejected=nullptr;acceleration.active=false;
      }
      void compare(int j){
          int at=j*8*pitch;
-@@ -227,6 +228,11 @@ struct Work {
+@@ -227,6 +229,12 @@ struct Work {
                  }
              }
          }
@@ -560,30 +733,42 @@ index d471994..e5fc9ba 100644
 +           camera.valid && camera.guide && !camera.translation){
 +            rc=Foreground::prepare<Project>(plans->foreground,job,levels,camera,run);
 +            if(!rc && plans->foreground.active)fg=&plans->foreground;
++            if(!rc && !projected && plans->foreground.rejected)rejected=&plans->foreground;
 +        }
          if(!rc && sheets.active){
              for(auto& row:job.s->fine)for(auto& v:row)v=sheets.front;
          }
-@@ -296,7 +302,8 @@ struct Work {
+@@ -292,11 +300,13 @@ struct Work {
+         for(int j=0;j<ny;j++)plan(j);
+         if(staggered(job.mode))for(int k=0;k<(ny+1)*split;k++)connect(k);
+     }
++    const Foreground* projection_mask() const{return fg && fg->paint_only?nullptr:fg;}
+     void render(int k){render_at(k,nullptr);}
      void render_at(int k,const Job* source){
          if(scroll.active){scroll.draw(job,source,count,k);return;}
          if(projected){
 -            Project{camera,overlay,acceleration.active?&acceleration:nullptr}.render(job,source,count,k);
-+            Project{camera,overlay,acceleration.active?&acceleration:nullptr,fg}.render(job,source,count,k);
++            Project{camera,overlay,acceleration.active?&acceleration:nullptr,projection_mask()}.render(job,source,count,k);
 +            if(fg)fg->paint<Project::Offset>(job,source,count,k);
              if(overlay)overlay->paint(job,count,k,job.mode>=63);
              return;
          }
-@@ -330,7 +337,7 @@ struct Work {
+@@ -330,18 +340,19 @@ struct Work {
              if(staggered(job.mode)){
                  unsigned changed=0;
                  if(job.mode>=52 && camera.valid && camera.guide)
 -                    changed=Project{camera,overlay}.draw(job,source,plans,count,k);
-+                    changed=Project{camera,overlay,nullptr,fg}.draw(job,source,plans,count,k);
++                    changed=Project{camera,overlay,nullptr,projection_mask()}.draw(job,source,plans,count,k,rejected);
                  int pan=job.mode>=59 && camera.guide && camera.translation && !camera.model.p[1]?
                      int(camera.model.p[0]):0;
                  bool local=job.mode>=66 && !camera.valid && !line.valid;
-@@ -342,6 +349,7 @@ struct Work {
+                 if(count==1){
+                     // Refine the single half-step only. Keep all multiframe and
+                     // other inline phases on the established reconstruction.
+-                    bool refine=job.mode>=70 && !line.valid && !camera.translation &&
+-                                phase(job,1,0)==2;
++                    bool refine=job.mode>=70 && !job.schedule.partial &&
++                                !line.valid && !camera.translation && phase(job,1,0)==2;
                      stagger<1>(job,*plans,k,complete,changed,pan,local,refine);
                  }else if(count==2)stagger<2>(job,*plans,k,complete,changed,pan,local);
                  else stagger<3>(job,*plans,k,complete,changed,pan,local);
@@ -591,7 +776,7 @@ index d471994..e5fc9ba 100644
                  if(overlay)overlay->paint(job,count,k);
              }else if(job.mode==27 || job.mode==29 || job.mode==31 || job.mode==36){
                  const auto p=plans->p[k/(nx/group)];
-@@ -373,24 +381,30 @@ struct Work {
+@@ -373,24 +384,30 @@ struct Work {
          }
      }
      // Also used as the independent host reference.
@@ -619,7 +804,7 @@ index d471994..e5fc9ba 100644
 +        Plans local;
 +        plans=&local;
 +        run_planned(seq,elapsed);
-+        overlay=nullptr;fg=nullptr;
++        overlay=nullptr;fg=nullptr;rejected=nullptr;
 +        plans=nullptr;
 +    }
 +    void run(CameraSequence* seq=nullptr,unsigned elapsed=0) {
@@ -675,7 +860,7 @@ index ac6b92a..5ee0fe1 100644
      input.bin sim.txt "${args[@]}"
  if (( pixels )); then
 diff --git a/bench/resident/adaptive/project.h b/bench/resident/adaptive/project.h
-index 4250e49..f232ab7 100644
+index 4250e49..0cdf8a6 100644
 --- a/bench/resident/adaptive/project.h
 +++ b/bench/resident/adaptive/project.h
 @@ -18,6 +18,7 @@ struct Project {
@@ -834,22 +1019,33 @@ index 4250e49..f232ab7 100644
      }
      // A verified scrolling proposal is an integer displacement.
      // On the quarter grid each endpoint is displaced by eighths of a
-@@ -515,17 +573,28 @@ struct Project {
+@@ -511,23 +569,95 @@ struct Project {
+     }
+     // A merely plausible fit can compete on a tile, but has to beat
+     // both the local motion and staying still on additional luma probes.
+-    bool use(const Job& j,const Plan& p,int x,int y) const{
++    template<bool Proposal=false>
++    bool use(const Job& j,const Plan& p,int x,int y,bool direct=false) const{
          if(view.translation)return use_shift(j,p,x,y);
          auto& a=j.s->g[j.src&1];
          auto& b=j.s->g[(j.src+1)&1];
-+        const bool fg_here=fg && fg->active && (fg->tile_fg[y/32][x/32] || fg->tile_halo[y/32][x/32]);
++        const bool fg_here=Proposal || (fg && fg->active && (fg->tile_fg[y/32][x/32] || fg->tile_halo[y/32][x/32]));
++        auto occupied=[&](int u,int v){
++            if constexpr(Proposal)
++                return unsigned(u)<qw && unsigned(v)<qh && fg->mask[v>>1][u>>1]!=0;
++            return fg->at_quarter(u,v)!=0;
++        };
          float cost=0,local=0,still=0;
          int tested=0;
          for(int v=y/4+2;v<low(qh,y/4+8);v+=4)for(int u=x/4+1;u<x/4+8;u+=2){
-+            if(fg_here && fg->at_quarter(u,v))continue;
++            if(fg_here && occupied(u,v))continue;
              float dx,dy;
              View::symmetric(view.model,coord(u*4+2-W/2),coord(v*4+2-H/2),dx,dy);
              if(!View::inside(u,v,dx*.125f,dy*.125f))continue;
 +            if(fg_here){
 +                int au=u-nearest(dx*.125f),av=v-nearest(dy*.125f);
 +                int bu=u+nearest(dx*.125f),bv=v+nearest(dy*.125f);
-+                if(fg->at_quarter(au,av) || fg->at_quarter(bu,bv))continue;
++                if(occupied(au,av) || occupied(bu,bv))continue;
 +            }
              ++tested;
              cost+=View::cap(View::error(a,b,u,v,dx*.125f,dy*.125f));
@@ -857,13 +1053,70 @@ index 4250e49..f232ab7 100644
              still+=View::cap(float(diff(a.row(v)[u],b.row(v)[u])));
          }
 +        if(fg_here){
-+            if(tested<2)return fg->tile_fg[y/32][x/32]!=0;
++            if(tested<2)return Proposal?direct:fg->tile_fg[y/32][x/32]!=0;
 +            return cost<=1.20f*local+2.5f*tested && cost<0.85f*still+2.0f*tested;
 +        }
          return tested>=3 && cost<.55f*local && cost<.45f*still;
      }
++    // When both endpoints do not cover the camera trajectory, a local
++    // motion derived at the frame edge may run in the opposite direction.
++    // Rejected foreground does not hide or paint anything. It can nominate
++    // a tile for an independent check of the available endpoint samples.
++    bool confirm_edge(const Job& j,const Plan& plan,const Foreground& f,int x,int y) const{
++        int end=low(H,y+32);
++        int cx=x+16,cy=(y+end)/2;
++        float u,v;
++        View::symmetric(view.model,coord(cx-W/2),coord(cy-H/2),u,v);
++        int dx=nearest(u),dy=nearest(v);
++        if(diff(dx,0)+diff(dy,0)<48)return false;
++        auto p=plan.main;
++        bool clipped=diff(dx,0)>=low(cx,W-cx)||diff(dy,0)>=low(cy,H-cy);
++        bool opposing=dx*p.x+dy*p.y<0 && diff(p.x,0)+diff(p.y,0)>=48 &&
++                       diff(dx,p.x)+diff(dy,p.y)>=128;
++        if(!opposing && !clipped)return false;
++        // Require a proposal in this tile or at a camera landing. Never
++        // use these unconfirmed cells to reject a donor or color a pixel.
++        auto touches=[&](int x0,int y0){
++            for(int v=high(0,y0/8);v<low(eh,(y0+39)/8);v++)
++                for(int u=high(0,x0/8);u<low(ew,(x0+39)/8);u++)
++                    if(f.mask[v][u])return true;
++            return false;
++        };
++        bool direct=touches(x,y);
++        if(!direct && (clipped || (!touches(x-dx/2,y-dy/2) && !touches(x+dx/2,y+dy/2))))return false;
++        if(!Project{view,overlay,nullptr,&f}.use<true>(j,plan,x,y,direct))return false;
++        struct Cost {
++            int n=0,sum=0;
++            void add(const uint8_t* from,const uint8_t* to){
++                sum+=low(128,diff(*from,*to)+diff(from[1],to[1])+diff(from[2],to[2]));
++                n++;
++            }
++            int mean()const{return (sum+n/2)/n;}
++        } still,cam,local;
++        const int samples=4*(end-y)/8;
++        for(int y0=y+6;y0<end;y0+=8)for(int x0=x+6;x0<x+32;x0+=8){
++            int at=y0*pitch+4*x0;
++            still.add(j.a+at,j.b+at);
++            Step step{coord(x0-W/2),coord(y0-H/2),view.model};
++            for(int sign=-1;sign<=1;sign+=2){
++                auto tap=step.tap(0,float(sign));
++                auto add=[&](Cost& cost,int ox,int oy){
++                    if(unsigned(x0+ox)>=W || unsigned(y0+oy)>=H)return;
++                    cost.add((sign<0?j.b:j.a)+at,(sign<0?j.a:j.b)+at+ox*4+oy*pitch);
++                };
++                add(cam,tap.x+(tap.fx>=8),tap.y+(tap.fy>=8));
++                add(local,p.x*sign,p.y*sign);
++            }
++        }
++        if(cam.n<samples/2 || local.n<samples/2)return false;
++        int m=cam.mean(),n=local.mean();
++        return (opposing && still.mean()>=72 && n>=72 && m<still.mean() && m<n+16) ||
++               (clipped && n>=96 && 3*m<2*n);
++    }
      // Whole-frame projection can skip the fine field and both votes.
-@@ -551,13 +620,17 @@ struct Project {
+     // Require a large residual reduction versus both the original
+     // pixels and the best flat explanation. The restricted models
+@@ -551,13 +681,17 @@ struct Project {
          float scale=1.f/(1.f-bend);
          for(float& c:m.p)c*=scale;
          View::Batch b{j,m};
@@ -882,7 +1135,7 @@ index 4250e49..f232ab7 100644
          }
          for(auto& c:m.p)c=nearest(128*c)*(1.f/128);
          if(m.flat() || !m.legal(false,true))return 0;
-@@ -647,30 +720,63 @@ struct Project {
+@@ -647,30 +781,63 @@ struct Project {
      // The original strip decision still takes priority. On an
      // ambiguous strip a near or exact hit enables per-pixel checks
      // only for the flagged inputs. The band bounds stay unchanged.
@@ -908,7 +1161,7 @@ index 4250e49..f232ab7 100644
          const int y=(row+end)/2;
 -        auto test=[&](Offset v){
 +        const int ya=end-row>4?row+1:y,yb=end-row>4?end-2:y;
-+        auto test=[&](Offset v,bool& from_fg){
++        auto test=[&](Offset v,bool& from_fg,bool later){
              int x=v.x+ox+(v.fx>=8),z=y+v.y+(v.fy>=8);
 -            return mask.region(x,z,repair && extra);
 +            auto ov=overlay?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
@@ -918,7 +1171,7 @@ index 4250e49..f232ab7 100644
 +            if(fg && fg->near_pixel(x,z)){
 +                int dy=v.y+(v.fy>=8);
 +                auto take=[&](int px,int py){
-+                    auto r=fg->region(px,py);
++                    auto r=fg->region(px,py,later);
 +                    if(r>fm)fm=r;
 +                };
 +                take(x-3,ya+dy);take(x+3,ya+dy);
@@ -929,7 +1182,7 @@ index 4250e49..f232ab7 100644
          };
 -        auto left=test(a),right=test(b);
 +        bool fg_l=false,fg_r=false;
-+        auto left=test(a,fg_l),right=test(b,fg_r);
++        auto left=test(a,fg_l,false),right=test(b,fg_r,true);
          if(!left && !right)return 0;
          bool l=left==fixed::Overlay::Held,r=right==fixed::Overlay::Held;
          if(l && !r && b.interior(row,end,H-1)){a=Offset(-32,0,0);return Replaced;}
@@ -953,7 +1206,7 @@ index 4250e49..f232ab7 100644
              masked|=risk[i];
          }
          if(masked){
-@@ -696,9 +802,11 @@ struct Project {
+@@ -696,9 +863,11 @@ struct Project {
              return single(j,x,row,stop,slot,QuarterRows(j.a,row,a));
          if(right && a.outside(y,end,H-1))
              return single(j,x,row,stop,slot,QuarterRows(j.b,row,b));
@@ -966,7 +1219,7 @@ index 4250e49..f232ab7 100644
      }
      // In yaw the horizontal component depends only on x. Both
      // the vertical component and its derivative are linear in y.
-@@ -740,9 +848,9 @@ struct Project {
+@@ -740,9 +909,9 @@ struct Project {
      void pair_lines(const Job& window,const Job* source,int x,int y,int end,int slot,int part,bool narrow,
                      Offset a,Offset b,Offset c,Offset d)const{
          int risk=0,other=0;
@@ -979,7 +1232,7 @@ index 4250e49..f232ab7 100644
          }
          // The camera can reach far outside the usual motion limits.
          // Use the resident originals if any tap escapes this window.
-@@ -755,6 +863,11 @@ struct Project {
+@@ -755,6 +924,11 @@ struct Project {
              paired(j,x,y-j.first_row,end-j.first_row,slot,part,a,b,c,d);
              return;
          }
@@ -991,7 +1244,7 @@ index 4250e49..f232ab7 100644
  #endif
          // On HVX the first call writes a full vector. An optional
          // second call replaces its upper half within this same task.
-@@ -889,10 +1002,11 @@ struct Project {
+@@ -889,10 +1063,11 @@ struct Project {
          bool left=l.interior(y,end,H-1),right=r.interior(y,end,H-1);
          bool fast=(left && right) || (left && r.outside(y,end,H-1)) ||
                    (right && l.outside(y,end,H-1));
@@ -1005,7 +1258,7 @@ index 4250e49..f232ab7 100644
              }
          }
          if(!fast)
-@@ -944,6 +1058,13 @@ struct Project {
+@@ -944,6 +1119,13 @@ struct Project {
              }
          }
      }
@@ -1019,7 +1272,7 @@ index 4250e49..f232ab7 100644
      void strip_pair(const Job& window,const Job* source,int count,int x,int y,
                      int end,int height,bool narrow,bool full,bool quarter=false,
                      const Times* angles=nullptr) const{
-@@ -961,16 +1082,8 @@ struct Project {
+@@ -961,16 +1143,8 @@ struct Project {
                  // Shift the sampling origin along a quadratic path.
                  // Endpoints stay put. Both taps move together, retaining
                  // the displacement used to test agreement and visibility.
@@ -1038,7 +1291,7 @@ index 4250e49..f232ab7 100644
              }
              if(quarter){
                  four(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
-@@ -983,6 +1096,116 @@ struct Project {
+@@ -983,6 +1157,116 @@ struct Project {
              pair_lines(window,source,x,y,end,slot,part,narrow,a,b,c,d);
          }
      }
@@ -1155,7 +1408,7 @@ index 4250e49..f232ab7 100644
      // A strongly supported object can move differently from the view.
      // Refine its translation with one set of samples, then check it
      // against the projected scene on a fixed, staggered sample grid.
-@@ -1000,9 +1223,39 @@ struct Project {
+@@ -1000,9 +1284,39 @@ struct Project {
                  support+=distance(j.s->coarse[k][l],m)<=8;
          if(support<3)return false;
          auto& a=j.s->g[j.src&1];auto& b=j.s->g[(j.src+1)&1];
@@ -1196,7 +1449,7 @@ index 4250e49..f232ab7 100644
              for(int l=1;l<7;l+=2)for(int h=0;h<8;h+=2){
                  float p=x/4+h+((k+l/2)&1),q=y/4+l-.5f*(k&1);
                  if(!View::inside(p,q,tx,ty))continue;
-@@ -1012,25 +1265,28 @@ struct Project {
+@@ -1012,25 +1326,28 @@ struct Project {
                  float w=1.f/(1.f+diff*diff*(k?1.f/225:1.f/900));
                  xx+=w*dx*dx;yy+=w*dy*dy;xy+=w*dx*dy;
                  ex+=w*dx*diff;ey+=w*dy*diff;
@@ -1233,7 +1486,16 @@ index 4250e49..f232ab7 100644
          return n>=6 && wins*2>=n && local+n<factor*total;
      }
      // A translation uses one pair of taps throughout the tile.
-@@ -1062,6 +1318,27 @@ struct Project {
+@@ -1044,7 +1361,7 @@ struct Project {
+             write(j,x,y,end,slot,phase(window,count,slot),a,b,0,32,view.translation);
+         }
+     }
+-    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k) const{
++    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr) const{
+         int row=k/(nx/group),i0=k%(nx/group)*group;
+         unsigned done=0;
+         PitchSteps steps;
+@@ -1062,9 +1379,31 @@ struct Project {
                  times[slot]={turn.at(-t),turn.at(1-t)};
              }
          }
@@ -1260,8 +1522,13 @@ index 4250e49..f232ab7 100644
 +        }
          for(int i=i0;i<i0+group;i++){
              int x=i*32,y=row*32;
-             if(plans && !use(window,plans->p[row][i],x,y))continue;
-@@ -1074,15 +1351,18 @@ struct Project {
+-            if(plans && !use(window,plans->p[row][i],x,y))continue;
++            if(plans && !use(window,plans->p[row][i],x,y) &&
++               (!rejected || !confirm_edge(source?*source:window,plans->p[row][i],*rejected,x,y)))continue;
+             done|=1u<<(i-i0);
+             if(plans && view.translation){
+                 pan(window,source,count,x,y,low(y+32,H),view.model.p);
+@@ -1074,15 +1413,18 @@ struct Project {
              // quickly. Reuse the local derivative for all timestamps.
              int end=low(H,y+32);
              float cx=coord(x+16-W/2),cy=coord(y+16-H/2);
@@ -1282,7 +1549,7 @@ index 4250e49..f232ab7 100644
                  if(steep && grid.width==8){
                      angled(window,source,count,x,y,end,cx,cy,grid.height,times);
                      continue;
-@@ -1103,9 +1383,9 @@ struct Project {
+@@ -1103,9 +1445,9 @@ struct Project {
              }
              const auto* p=view.model.p;
              float rate=32.f/W*(absf(p[2]+2*p[4]*cx+p[5]*cy)+absf(p[3]+p[4]*cy));
@@ -1290,7 +1557,7 @@ index 4250e49..f232ab7 100644
 +            int height=fg_fine?8:rate>=1?8:16;
              for(int v=y;v<end;v+=height)
 -                strip_pair(window,source,count,x,v,low(v+height,end),height,rate>.70f,!plans,false,turn.bend?times:nullptr);
-+                strip_pair(window,source,count,x,v,low(v+height,end),height,fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);
++                strip_pair(window,source,count,x,v,low(v+height,end),low(height,end-v),fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);
          }
          return done;
      }
@@ -1375,34 +1642,535 @@ index 5d1cf22..4615518 100644
          for(int dy=-ey;dy<=ey;dy++){
            const int end=Wide && diff(dy,0)>6?8:sx;
 diff --git a/bench/resident/adaptive/remaining.h b/bench/resident/adaptive/remaining.h
-index a658ac7..528a073 100644
+index a658ac7..1667c44 100644
 --- a/bench/resident/adaptive/remaining.h
 +++ b/bench/resident/adaptive/remaining.h
-@@ -14,7 +14,7 @@ struct Remaining {
+@@ -14,11 +14,12 @@ struct Remaining {
      View camera{};
      Acceleration acceleration{};
      Scroll scroll{};
 -    bool projected=false,overlay=false;
-+    bool projected=false,overlay=false,fg=false;
++    bool projected=false,overlay=false,fg=false,rejected=false;
      int count=0;
  
      static Schedule range(const Schedule& s,int total,int at,int size){
-@@ -40,6 +40,7 @@ struct Remaining {
+         Schedule q{};
++        q.partial=size<total;
+         q.d=s.span(total);
+         for(int i=0;i<size;i++){
+             q.n[i]=s.step(at+i);
+@@ -40,6 +41,8 @@ struct Remaining {
          // Like the motion field, the completed map stays in the session.
          // Reattach it from the stored plans when the later slots run.
          overlay=full.overlay!=nullptr;
 +        fg=full.fg!=nullptr;
++        rejected=full.rejected!=nullptr;
          count=full.count-1;
          job.a=a;job.b=b;job.history=nullptr;
          job.dest=full.job.output(1);
-@@ -62,6 +63,7 @@ struct Remaining {
+@@ -62,6 +65,8 @@ struct Remaining {
          w.scroll=scroll;
          w.projected=projected;
          if(overlay)w.overlay=&plans.overlay;
 +        if(fg)w.fg=&plans.foreground;
++        if(rejected)w.rejected=&plans.foreground;
          return w;
      }
  };
+diff --git a/bench/resident/adaptive/schedule.h b/bench/resident/adaptive/schedule.h
+index 5f3be2c..2722f3c 100644
+--- a/bench/resident/adaptive/schedule.h
++++ b/bench/resident/adaptive/schedule.h
+@@ -78,6 +78,9 @@ struct Schedule {
+         return a;
+     }
+     int d=0,n[outputs]{},part[outputs]{};
++    // An internal slice of a larger batch keeps the original drawing policy.
++    // The wire word still describes only the requested phase times.
++    bool partial=false;
+     bool set(uint32_t word,int count){
+         if(!valid(word,count))return false;
+         *this={};
+diff --git a/bench/resident/adaptive/scroll.h b/bench/resident/adaptive/scroll.h
+index 11dc99b..e8d2bf3 100644
+--- a/bench/resident/adaptive/scroll.h
++++ b/bench/resident/adaptive/scroll.h
+@@ -10,6 +10,114 @@ struct Scroll {
+     int dx=0,dy=0;
+     bool active=false,hold_edge[2]{};
+ 
++    // A fixed panel can repeat exactly after one scroll. Its interior
++    // then has two perfect matches. Look for an unchanged run with
++    // *both* outer edges contradicting that shift, in opposite directions.
++    // A genuinely scrolling periodic patch agrees through both edges.
++    struct Panel { int left, top, right, bottom; };
++    static constexpr int max_panels=4;
++    Panel panels[max_panels]{};
++    int npanels=0;
++    static constexpr int strips=4;
++    void locate_panels(const Job& j,int part){
++        const bool row=diff(dx,0)>=diff(dy,0);
++        const int shift=row?dx:dy,reach=diff(shift,0);
++        const int cross=(row?dy:dx)*(shift<0?-1:1);
++        const int width=row?W:H,height=row?H:W;
++        const int step=row?4:pitch,stride=row?pitch:4;
++        const auto *a=shift<0?j.b:j.a,*b=shift<0?j.a:j.b;
++        const int delta=reach*step+cross*stride;
++        if(reach<2)return;
++        auto fixed=[&](int u,int v){
++            int p=v*stride+u*step;
++            return Coats::word(a+p)==Coats::word(b+p);
++        };
++        // Check the two adjacent 4x4 footprints before touching the
++        // full-resolution endpoints. A fixed rectangle at least 16 rows
++        // tall has one of these entirely inside it, even at an edge.
++        auto stable=[&](int u,int v){
++            int x=row?u/4:v/4,y=row?v/4:u/4;
++            return j.s->g[0].row(y)[x]==j.s->g[1].row(y)[x];
++        };
++        const int lines=(height+15)/32;
++        const int first=lines*part/strips,end=lines*(part+1)/strips;
++        for(int v=16+32*first;v<16+32*end;v+=32){
++            if(v<diff(cross,0) || v>=height-diff(cross,0))continue;
++#ifdef __hexagon__
++            // On a horizontal scroll both tests come from contiguous
++            // 4x4 luma rows. Stage their minima in worker-local storage.
++            alignas(128) V minima[(qw+127)/128];
++            if(row){
++                auto changes=[&](int y,int x){
++                    return Q6_Vub_vabsdiff_VubVub(load(j.s->g[0].row(y)+x),
++                                                 load(j.s->g[1].row(y)+x));
++                };
++                for(int x=0;x<qw;x+=128)
++                    minima[x/128]=Q6_Vub_vmin_VubVub(changes(v/4,x),changes(v/4-1,x));
++            }
++#endif
++            for(int u=32;u+16<width;u+=64){
++#ifdef __hexagon__
++                if(row){
++                    if(reinterpret_cast<const uint8_t*>(minima)[u/4])continue;
++                }else
++#endif
++                if(!stable(u,v) && !stable(u,v-4))continue;
++                if(!fixed(u,v) || !fixed(u-16,v) || !fixed(u+16,v))continue;
++                int l=u-16,r=u+17;
++                while(l>=16 && fixed(l-16,v))l-=16;
++                while(r+15<width && fixed(r+15,v))r+=16;
++                while(l && fixed(l-1,v))l--;
++                while(r<width && fixed(r,v))r++;
++                u=r-1;
++                if(r-l<=2*reach)continue;
++                if(l<reach || r>width-reach)continue;
++                // A later row through the same confirmed rectangle
++                // needs no second scan of both vertical boundaries.
++                bool seen=false;
++                for(int i=0;i<npanels;i++){
++                    const auto& p=panels[i];
++                    seen|=row?(l==p.left && r==p.right && v<p.bottom):
++                              (l==p.top && r==p.bottom && v<p.right);
++                }
++                if(seen)continue;
++                int n=low(4,reach),lo=0,hi=0;
++                for(int i=0;i<n;i++){
++                    int p=v*stride+(l+i)*step,q=v*stride+(r-i-1)*step;
++                    lo+=Coats::word(b+p)!=Coats::word(a+p-delta);
++                    hi+=Coats::word(a+q)!=Coats::word(b+q+delta);
++                }
++                if(3*lo<2*n || 3*hi<2*n)continue;
++                // Confirm a two-dimensional patch. Do not bridge gaps
++                // or merge nearby controls based on one shared color.
++                auto span=[&](int y){
++                    return fixed(l,y) && fixed(r-1,y) && fixed((l+r)/2,y) &&
++                           !fixed(l-1,y) && !fixed(r,y);
++                };
++                int top=v,bot=v+1;
++                while(top && span(top-1))top--;
++                while(bot<height && span(bot))bot++;
++                if(bot-top<16)continue;
++                Panel block=row?Panel{l,top,r,bot}:Panel{top,l,bot,r};
++                for(int i=0;i<npanels;i++)
++                    seen|=panels[i].left==block.left && panels[i].top==block.top;
++                if(!seen){
++                    panels[npanels++]=block;
++                    if(npanels==max_panels)return;
++                }
++            }
++        }
++    }
++    uint32_t pinned(int x,int y)const{
++        uint32_t bits=0;
++        for(int i=0;i<npanels;i++){
++            const auto& p=panels[i];
++            if(y<p.top || y>=p.bottom || x>=p.right || x+32<=p.left)continue;
++            bits|=(~0u<<high(0,p.left-x))&(~0u>>high(0,x+32-p.right));
++        }
++        return bits;
++    }
++
+     // Refine up to two coarse clusters. In mode 61 first try every
+     // integer displacement, even if the coarse field is ambiguous.
+     struct Search {
+@@ -277,12 +385,45 @@ struct Scroll {
+         if(rc)return rc;
+         dx=scan.best.x;dy=scan.best.y;active=dx||dy;
+         for(int i=0;i<2;i++)hold_edge[i]=scan.edge[i];
++        if(!active || j.mode<70 || high(diff(dx,0),diff(dy,0))<2)return 0;
++        // Independent row ranges can see the same panel. Merge in
++        // raster order at the barrier, regardless of completion order.
++        Scroll local[strips]{};
++        struct Batch { Scroll* out; const Job& job; int dx,dy; };
++        Batch batch{local,j,dx,dy};
++        rc=run([](void* context,int part,int){
++            auto& b=*static_cast<Batch*>(context);
++            auto& target=b.out[part];
++            target.dx=b.dx;target.dy=b.dy;
++            target.locate_panels(b.job,part);
++        },&batch,strips);
++        if(rc)return rc;
++        for(auto& shard:local)for(int i=0;i<shard.npanels;i++){
++            const auto& p=shard.panels[i];
++            bool seen=false;
++            for(int k=0;k<npanels;k++)
++                seen|=p.left==panels[k].left && p.top==panels[k].top;
++            if(!seen)panels[npanels++]=p;
++            if(npanels==max_panels)return 0;
++        }
+         return 0;
+     }
+     void draw(const Job& window,const Job* source,int count,int k)const{
+-        using Tap=Project::Offset;
+         int first=32*(k/(nx/group)),end=low(H,first+32);
+         int x0=32*group*(k%(nx/group));
++        // Keep the unmasked loop on tiles outside a confirmed panel
++        // and all its possible donors, including custom phases.
++        for(int i=0;i<npanels;i++){
++            const auto& p=panels[i];
++            if(x0-diff(dx,0)<p.right && x0+32*group+diff(dx,0)>p.left &&
++               first-diff(dy,0)<p.bottom && end+diff(dy,0)>p.top)
++                return draw_range<true>(window,source,count,x0,first,end);
++        }
++        draw_range<false>(window,source,count,x0,first,end);
++    }
++    template<bool Masked>
++    void draw_range(const Job& window,const Job* source,int count,int x0,int first,int end)const{
++        using Tap=Project::Offset;
+         // A witness can look farther than an interpolated tap. Fall back
+         // to the mapped originals for all taps of an incomplete band.
+         int reach=diff(dy,0);
+@@ -301,6 +442,26 @@ struct Scroll {
+             Tap back{x,-dx*16,-dy*16},ahead{x,dx*16,dy*16};
+             for(int y=first-j.first_row;y<end-j.first_row;y++){
+                 int loc=y*pitch+x*4;
++                uint32_t pin=Masked?pinned(x,y+j.first_row):0;
++                if constexpr(Masked){
++                    // Even deep inside the panel keep an animated
++                    // glyph on the normal path.
++                    if(pin==~0u){
++#ifdef __hexagon__
++                        V a=load(j.a+loc);
++                        if(Coats::pack(Q6_Q_vcmp_eq_VwVw(a,load(j.b+loc)))==~0u){
++                            for(int slot=0;slot<count;slot++)
++                                *reinterpret_cast<V*>(j.output(slot)+loc)=a;
++                            continue;
++                        }
++#else
++                        if(!memcmp(j.a+loc,j.b+loc,128)){
++                            for(int slot=0;slot<count;slot++)memcpy(j.output(slot)+loc,j.a+loc,128);
++                            continue;
++                        }
++#endif
++                    }
++                }
+                 bool anchored=hold_edge[(y+j.first_row)>=H/2];
+ #ifdef __hexagon__
+                 V a=load(j.a+loc),b=load(j.b+loc),z=sad(a,b),zero=Q6_V_vzero();
+@@ -322,6 +483,7 @@ struct Scroll {
+                     unsupported=Q6_Q_vcmp_gt_VwVw(Q6_Vw_vmax_VwVw(l,r),zero);
+                     if(anchored)unsupported=Q6_Q_or_QQ(unsupported,absent);
+                 }
++                if(pin)unsupported=Q6_Q_or_QQ(unsupported,Foreground::mask_pred(pin));
+                 auto fixed=Q6_Q_vcmp_eq_VwVw(a,b);
+                 auto close=Q6_Q_and_QQ(Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(21),z),
+                      Q6_Q_vcmp_gt_VwVw(gap,add(add(z,Q6_Vw_vasl_VwR(z,2)),Q6_V_vsplat_R(24))));
+@@ -333,10 +495,25 @@ struct Scroll {
+                     Tap left{x,-tx[slot]*16,-ty[slot]*16};
+                     Tap right{x,(dx-tx[slot])*16,(dy-ty[slot])*16};
+                     auto out=j.output(slot)+loc;
++                    // An exposed strip can have one donor behind the
++                    // panel. Use only the endpoint that still sees it.
++                    uint32_t hiddenA=0,hiddenB=0;
++                    if constexpr(Masked){
++                        hiddenA=pinned(left.x,y+j.first_row+left.y);
++                        hiddenB=pinned(right.x,y+j.first_row+right.y);
++                    }
+ #ifdef __hexagon__
+                     V p=left.read(j.a,y,last),q=right.read(j.b,y,last);
+                     auto noA=Q6_Q_vcmp_eq_VwVw(left.visible(y,last),zero);
+                     auto noB=Q6_Q_vcmp_eq_VwVw(right.visible(y,last),zero);
++                    if(hiddenA){
++                        auto same=Q6_Q_vcmp_eq_VwVw(p,left.read(j.b,y,last));
++                        noA=Q6_Q_or_QQ(noA,Q6_Q_and_QQ(same,Foreground::mask_pred(hiddenA)));
++                    }
++                    if(hiddenB){
++                        auto same=Q6_Q_vcmp_eq_VwVw(q,right.read(j.a,y,last));
++                        noB=Q6_Q_or_QQ(noB,Q6_Q_and_QQ(same,Foreground::mask_pred(hiddenB)));
++                    }
+                     V l=Q6_V_vmux_QVV(noA,q,p),r=Q6_V_vmux_QVV(noB,p,q);
+                     auto conflict=Q6_Q_not_Q(Q6_Q_vcmp_eq_VwVw(l,r));
+                     auto hold=Q6_Q_and_QQ(fixed,Q6_Q_or_QQ(conflict,unsupported));
+@@ -353,9 +530,12 @@ struct Scroll {
+                         bool off=gap!=0;
+                         if(j.mode>=61)
+                             off=(d1!=2048 && d1) || (d2!=2048 && d2) || (absent && anchored);
++                        off|=(pin>>i)&1;
+                         int z=Sheets::error(a,b);
+                         int d=4*tx[slot]+pitch*ty[slot];
+                         bool p=left.visible(y,last,i),q=right.visible(y,last,i);
++                        if(p && ((hiddenA>>i)&1) && !Sheets::error(a-d,b-d))p=false;
++                        if(q && ((hiddenB>>i)&1) && !Sheets::error(b+(e-d),a+(e-d)))q=false;
+                         auto l=p?a-d:a,r=q?b+(e-d):b;
+                         bool hold=(!p&&!q) || (!z && (off || (p&&q&&Sheets::error(l,r)))) ||
+                                   (z<=20 && gap>5*z+24);
+diff --git a/bench/resident/adaptive/sheets.h b/bench/resident/adaptive/sheets.h
+index 5a42b72..0adfbac 100644
+--- a/bench/resident/adaptive/sheets.h
++++ b/bench/resident/adaptive/sheets.h
+@@ -4,12 +4,14 @@
+ #pragma once
+ #include "warp.h"
+ #include "coats.h"
++#include "foreground.h"
+ 
+ namespace zr::adaptive {
+ struct Sheets {
+     Move front{},back{};
+     bool active=false,solid=false,palette=false;
+     Coats detail{};
++    struct Aperture { int left,right; uint32_t color; } window{};
+ 
+     // The two fits and their checks use different phases of a strided
+     // sampling pattern. Every candidate has a full 32-pixel strip.
+@@ -289,6 +291,10 @@ struct Sheets {
+         };
+         inspect(0,check);
+         if(hits<128 || 6*hits<visible || 2*flat>hits)return;
++
++        // A partial mask has less spatial support. It may only claim a
++        // reliable background motion, never diagnose a cut behind it.
++        if(window.right && (cost>48*hits || 2*precise<hits))return;
+         // Low overlap can make a background cut depend on a few strips.
+         // Recheck on two more disjoint sets of strip indices only when
+         // neither a reliable background nor a good motion fit is present.
+@@ -336,11 +342,120 @@ struct Sheets {
+         Job& job;
+         int factor;
+         Move partial[2*groups];
++        Coats::ColorCount prominent{};
++        // A frequent flat color can move through a fixed aperture. A
++        // whole-frame match ranks the backdrop first when the visible
++        // part is small. Establish the aperture from the two inputs.
++        struct Bounds {
++            int left=W,right=0,starts=0,ends=0;
++            void scan(const uint8_t* image,uint32_t color){
++                for(int i=0;i<16;i++){
++                    auto row=image+(2*i+1)*H/32*pitch;
++                    for(int x=0;x<W;x+=32){
++                        auto bits=Coats::mask(row+4*x,color);
++                        if(!bits)continue;
++                        int a=x+__builtin_ctz(bits);
++                        if(a<left){left=a;starts=0;}
++                        starts+=a==left;
++                        break;
++                    }
++                    for(int x=W-32;x>=0;x-=32){
++                        auto bits=Coats::mask(row+4*x,color);
++                        if(!bits)continue;
++                        int b=x+32-__builtin_clz(bits);
++                        if(b>right){right=b;ends=0;}
++                        ends+=b==right;
++                        break;
++                    }
++                }
++            }
++            bool stable()const{return starts>=3 && ends>=3;}
++            bool inner(int at)const{
++                int x=(at%pitch)/4;
++                return x>=left+radius && x+32<=right-radius;
++            }
++        };
++        Move windowed() const {
++            if(job.mode<70 || result.palette || prominent.n<64)return {};
++            Coats::ColorCount b[3]{};
++            Coats::popular(job.b,b);
++            if(b[0].n<64 || b[1].n>=32 || b[0].value!=prominent.value)return {};
++            const uint32_t color=prominent.value;
++            // Reject static bars and sparse lettering before scanning
++            // full rows for the bounds of the pattern.
++            uint32_t marks[Coats::checks]{};
++            int loc[Coats::checks]{},probes=0;
++            for(int k=0;k<Coats::checks;k++){
++                int at=Coats::index(k);
++                auto a=Coats::mask(job.a+at,color);
++                int hits=__builtin_popcount(a);
++                if(hits<4 || hits>28)continue;
++                auto gap=Coats::mask(job.b+at,color)^a;
++                if(!gap)continue;
++                loc[probes]=at;marks[probes++]=a;
++            }
++            if(probes<12)return {};
++            Bounds a0,b0;
++            a0.scan(job.a,color);b0.scan(job.b,color);
++            if(!a0.stable() || !b0.stable() || a0.left!=b0.left || a0.right!=b0.right)return {};
++            int n=0,change=0;
++            for(int k=0;k<probes && n<Coats::training;k++)if(a0.inner(loc[k])){
++                change+=__builtin_popcount(marks[k]^Coats::mask(job.b+loc[k],color));
++                loc[n]=loc[k];marks[n++]=marks[k];
++            }
++            if(n<12 || change<6*n)return {};
++            Move picks[8]{};
++            int found=0;
++            // Never rank aliases by how often a sparse test happened to
++            // cross a stationary boundary. Compare all translations only
++            // on complete strips inside the common window.
++            static_assert(radius<=Coats::radius && groups<64);
++            for(int y=-radius;y<=radius;y++){
++                uint64_t live=(uint64_t(1)<<groups)-1;
++                for(int k=0;k<n && live;k++){
++                    Coats::Span strip(job.b+loc[k]+y*pitch,color);
++                    for(auto q=live;q;q&=q-1){
++                        int x=__builtin_ctzll(q);
++                        if(marks[k]!=strip.shift(x+Coats::radius-radius))live&=~(uint64_t(1)<<x);
++                    }
++                }
++                for(;live;live&=live-1){
++                    int x=__builtin_ctzll(live)-radius;
++                    if(!x && !y)continue;
++                    if(found==8)return {};
++                    picks[found++]={x,y,0};
++                }
++            }
++            Move best{};
++            for(int k=0;k<found;k++){
++                auto m=picks[k];
++                int d=offset(m),on=0,off=0,mixed=0,delta=0;
++                bool valid=true;
++                for(int t=0;t<Coats::checks;t++){
++                    int at=Coats::index(t,true);
++                    if(!a0.inner(at))continue;
++                    auto x=Coats::mask(job.a+at,color),y=Coats::mask(job.b+at,color);
++                    if(x!=Coats::mask(job.b+at+d,color) || y!=Coats::mask(job.a+at-d,color)){
++                        valid=false;
++                        break;
++                    }
++                    int l=__builtin_popcount(x),r=__builtin_popcount(y);
++                    on+=l;off+=r;
++                    mixed+=(l>=4 && l<=28)+(r>=4 && r<=28);
++                    delta+=__builtin_popcount(x^y);
++                }
++                if(!valid || on<192 || off<192 || mixed<24 || delta<128)continue;
++                if(best.x || best.y)return {};
++                best=m;
++            }
++            if(best.x || best.y)result.window={a0.left,a0.right,color};
++            return best;
++        }
+         static void gate(void* p,int,int){
+             auto& f=*static_cast<Fit*>(p);
+             f.partial[0].cost=base_error(f.job);
+             if(f.job.mode>=48 || (f.job.mode==47 && f.partial[0].cost>60*32*check))
+-                f.result.palette=f.result.detail.detect(f.job);
++                f.result.palette=f.result.detail.detect(f.job,&f.prominent);
+         }
+         static void main_rows(void* p,int i,int){
+             auto& f=*static_cast<Fit*>(p);
+@@ -349,7 +464,10 @@ struct Sheets {
+         static void verify(void* p,int,int){
+             auto& f=*static_cast<Fit*>(p);
+             auto m=f.best(2*groups);
+-            if(!supported(f.job,m))return;
++            if(!supported(f.job,m)){
++                f.result.front=f.windowed();
++                return;
++            }
+             Move out=m;
+             for(auto alt:f.partial){
+                 if(!prefer(alt,out,m,f.factor))continue;
+@@ -492,6 +610,67 @@ struct Sheets {
+         else span<false,false,Fast>(j,x,start,stop,k,t,m,f,u);
+     }
+ #endif
++    // A lattice crossing a fixed aperture has no second observation
++    // near that edge. There the visible observation can continue the
++    // solid color. A background donor hidden by that color stays hidden
++    // even when it projects outside the aperture at the other endpoint.
++    void reveal(const Job& j,int x,int y0,int end,int k,Sample m,Sample u)const{
++        auto inside=[&](int p){
++            if(p>=window.right || p+32<=window.left)return 0u;
++            return (~0u<<high(0,window.left-p))&(~0u>>high(0,p+32-window.right));
++        };
++        if(!front.x)return;
++        int reach=diff(front.x,0)+diff(back.x,0);
++        auto close=[&](int edge){return x+32>edge-reach && x<edge+reach;};
++        if(!close(window.left) && !close(window.right))return;
++        uint32_t target=inside(x);
++        uint32_t here=target&~(inside(m.ax)&inside(m.bx));
++        uint32_t guard=here|(inside(u.ax)^inside(u.ax+front.x))|(inside(u.bx)^inside(u.bx-front.x));
++        if(!guard)return;
++#ifdef __hexagon__
++        auto valid=Foreground::mask_pred(target);
++        auto marked=Foreground::mask_pred(guard);
++        auto exposed=Foreground::mask_pred(here);
++        V ink=Q6_V_vsplat_R(int(window.color));
++#endif
++        for(int y=y0;y<end;y++){
++            int at=y*pitch+x*4;
++#ifdef __hexagon__
++            V a=strip(j.a,m.ax,y+m.ay),b=strip(j.b,m.bx,y+m.by);
++            V l=strip(j.a,u.ax,y+u.ay),r=strip(j.b,u.bx,y+u.by);
++            auto eq=[&](V x){return Q6_Q_vcmp_eq_VwVw(x,ink);};
++            auto show=Q6_Q_or_QQ(Q6_Q_and_QQ(eq(a),eq(b)),
++                Q6_Q_and_QQ(exposed,Q6_Q_or_QQ(eq(a),eq(b))));
++            auto moving=Q6_Q_and_QQ(valid,show);
++            V current=load(j.a+at);
++            auto fixed=Q6_Q_vcmp_eq_VwVw(current,load(j.b+at));
++            auto replace=Q6_Q_and_QQ(marked,Q6_Q_or_QQ(Q6_Q_not_Q(fixed),eq(current)));
++            auto blocked=Q6_Q_xor_QQ(eq(l),eq(r));
++            V color=Q6_V_vmux_QVV(eq(l),r,l);
++            V prior=load(j.output(k)+at);
++            auto mask=Q6_Q_and_QQ(replace,Q6_Q_or_QQ(moving,blocked));
++            *reinterpret_cast<V*>(j.output(k)+at)=Q6_V_vmux_QVV(mask,Q6_V_vmux_QVV(moving,ink,color),prior);
++#else
++            for(auto q=guard;q;q&=q-1){
++                int i=__builtin_ctz(q),pos=at+i*4;
++                auto read=[&](const uint8_t* p,int u,int v){
++                    return Coats::word(p+pitch*bound(y+v,H-1)+4*bound(u+i,W-1));
++                };
++                auto p=Coats::word(j.a+pos);
++                if(p!=window.color && p==Coats::word(j.b+pos))continue;
++                auto a=read(j.a,m.ax,m.ay),b=read(j.b,m.bx,m.by);
++                auto l=read(j.a,u.ax,u.ay),r=read(j.b,u.bx,u.by);
++                uint32_t color=window.color;
++                bool show=(a==color && b==color) || ((here>>i&1) && (a==color || b==color));
++                if(!(target>>i&1) || !show){
++                    if((l==color)==(r==color))continue;
++                    color=l==color?r:l;
++                }
++                memcpy(j.output(k)+pos,&color,4);
++            }
++#endif
++        }
++    }
+     // A point matching along the first displacement belongs to the
+     // foreground. Otherwise consult the second motion and use only
+     // visible endpoints. Filter fractional taps only on clear footprints.
+@@ -545,6 +724,7 @@ struct Sheets {
+             }
+         }
+ #endif
++        if(window.right)reveal(j,x,y0,stop,k,m,u);
+     }
+     // The foreground can continue across a cut. Take every color from
+     // one endpoint, including newly revealed pixels. Behind the moving
 diff --git a/bench/resident/adaptive/test.cpp b/bench/resident/adaptive/test.cpp
 index 720dd4d..b41d668 100644
 --- a/bench/resident/adaptive/test.cpp
@@ -2250,10 +3018,10 @@ index 282d635..2201f8c 100644
      return generate(s,slot,mode,ni-2,indices,stamps,n,schedule,leading!=0,elapsed_ns);
  }
 diff --git a/check.sh b/check.sh
-index 4c483c1..cf5d4a0 100644
+index 4c483c1..72346dc 100644
 --- a/check.sh
 +++ b/check.sh
-@@ -26,10 +26,12 @@ for height in 720 1080; do
+@@ -26,10 +26,13 @@ for height in 720 1080; do
      run "$height" adaptive/check_bank
      run "$height" adaptive/check_change
      run "$height" adaptive/check_junction
@@ -2265,4 +3033,5 @@ index 4c483c1..cf5d4a0 100644
      run "$height" adaptive/check_substep
      run "$height" adaptive/check_remaining
 +    run "$height" adaptive/check_foreground
++    run "$height" adaptive/check_lattice
  done

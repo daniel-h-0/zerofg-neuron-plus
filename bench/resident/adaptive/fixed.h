@@ -297,6 +297,11 @@ struct Overlay {
             V nibble=Q6_Vuw_vrmpy_VubRub(flags,0x08040201);
             packed=Q6_V_vor_VV(packed,Q6_Vw_vasl_VwR(nibble,4*(k-6)));
         }
+        // Evidence in the unused high words belongs to the next
+        // group or wraps around the vector. The final two words are
+        // reserved for spread() and must stay clear if it is skipped.
+        static_assert(2 * width <= 30);
+        packed=Q6_V_vmux_QVV(Q6_Q_vsetq_R(8*width),packed,Q6_V_vzero());
         memcpy(dst.value,&packed,sizeof(packed));
 #else
         constexpr int span=width*8;

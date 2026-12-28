@@ -1,0 +1,30 @@
+{
+  "dispatch": "11759a917c2a5dafb13cecc31918a183a83a59b444a55f7807c78718b49cd1b8",
+  "before": "f9b95413d54aee99a100940d841e8cd9d805f6c7ef08f515993d79b35be445af",
+  "after": "b22294dbee20e50023e393dea8a156373346141291cc66b4527d9e93c007fc0a",
+  "patch": "49a49c9657ad986a730e8befddfef82472abe8d19aa9db8bb563d12c4371e88b",
+  "files": {
+    "shaders/df/df_arc.comp": "34ada035c2d5931a11b91c2b1cd49d5605f822f7a668ffed1cdd81f5ab6b5bc8",
+    "shaders/df/df_arc_gate.comp": "5cb7c458ea912c9802d35d5658d53c1963a266acf9bcaef796228c4fc6ed1eb4",
+    "shaders/df/df_fold.comp": "e97f813ab546ec9824c77bb569ddc8c551dbd886cdf7eb8ca3dd8578764ad306",
+    "shaders/df/fold_common.glsl": "2105bceea0f6ed0f7d72d53bfadf6608c964f84c2419f8da67e5456b66161459",
+    "shaders/df/protected.glsl": "8834da6cf2e89589680e46a1f3790b1deaddaccc86419c16e5c0e9c8a000c6fe",
+    "shaders/prebuilt/rc3/df_arc_check.h": "be1392ab6857886036bea7772ec09b8ba3b997a52e4a99c57f1c2e85507633ee",
+    "shaders/prebuilt/rc3/df_arc_fit.h": "a994202fe673a5dd9da6f0c2b0543da1dca3f1d070aa04d123bd9abb86a047c0",
+    "shaders/prebuilt/rc3/df_arc_gate.h": "d9539e0447aac634e0d5962e954a6453bbee473733a10556dba858e0f8580ee6",
+    "shaders/prebuilt/rc3/df_arc_rgba.h": "3a9cf00cb89464848bb14f0e34572f4b181e6e820bbc4cfde87df4c24877aefe",
+    "shaders/prebuilt/rc3/df_arc_store.h": "62bd914b41a6be60868f6f5707093edb40f3fb4934ef98bd43a06af3a98ad65b",
+    "shaders/prebuilt/rc3/df_fold_phase.h": "a0431568daa449ab0f04f0adb6d9b528f81505b3dba97d081ee8f9b846bf9849",
+    "shaders/prebuilt/rc3/df_fold_rgba.h": "4eeaa5d40d447b818fb4b8f1b58782cd5f62efaabe1a6e24711ee15fb8b3b299",
+    "src/df/dispatch/df_context.cc": "96860926c31721d40f6156a4afff9d5f115bd19bb4bdf82db5f7b7a163348c9c"
+  },
+  "modules": {
+    "df_arc_gate": "50692947ef54dc913a420a6a5093b9ec8e9f45f1be2aa60e981387f0fbb68617",
+    "df_arc_fit": "3faaac7e05425730798c68af317ba2a7fea9bddfbf230222791355f5defaf944",
+    "df_arc_check": "99ce48eed3e628de83c1b32f7ddfee211604abb56fcadf10795a79c84edfbb3c",
+    "df_arc_store": "7e4a3f0f87b588f6a4e1b1891f0d45c12ae3367f88e8ab410b633c9c148e9d68",
+    "df_arc_rgba": "aaaea6fb2871d393e6584a474610929dc1ffdf40b03e2e8286171104172f3406",
+    "df_fold_rgba": "bc8fb903d2293ecd6cdf4a7a37b42717f0d7d5d383c99d51ab0b8b6a5bb3029a",
+    "df_fold_phase": "686cae723fe1ddb790d9c580da65eba55742e900a04babb6605606bea2fdd2eb"
+  }
+}

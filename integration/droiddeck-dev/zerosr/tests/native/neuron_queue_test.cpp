@@ -19,15 +19,25 @@ static int local_socket(int fd, const sockaddr *, socklen_t) {
     assert(peer.exchange(pair[1]) == -1);
     return 0;
 }
+#include <vulkan/vulkan.h>
+#define VKP_NEURON_REAL_SLOTS 2
+extern "C" int vkp_effects_real_prepare(uint32_t, VkImage, VkImage, VkDeviceMemory, uint32_t, uint32_t);
+extern "C" void vkp_effects_real_commit(uint32_t, VkImage *, VkDeviceMemory *);
+#define VKP_NEURON_BLIT 1
+extern "C" int vkp_pass_neuron_blit(VkCommandBuffer, const VkImage *, const VkImage *, uint32_t, uint32_t, uint32_t);
+static char test_conf[] = "/tmp/test-neuron-XXXXXX";
+#define JSR_CONF_PATH test_conf
 #define connect local_socket
 #include "../../compositor/framegen_neuron.cpp"
 #undef connect
 
 #define OK(call) assert((call) == VK_SUCCESS)
+#include "mock_plane.h"
 struct zfn_session { AHardwareBuffer buffer; FILE *file; int pitch; };
 static zfn_session session{};
 static unsigned opens, closes, idles, resets, views;
 static unsigned barriers, bank, counts[4];
+static unsigned input_copies, exchanges;
 static bool refuse_submit, refuse_idle, unknown;
 static std::atomic_bool delay_fence, fail_pair;
 static std::atomic_uint good_tickets, bad_tickets, generations;
@@ -60,7 +70,8 @@ int zfn_open_cached(zfn_session **out, int fd, const zfn_options *opts, int cach
     if (reject_open) return ZFN_FAILED;
     session.file = tmpfile();
     session.pitch = opts->width * 4;
-    assert(session.file && !ftruncate(fileno(session.file), session.pitch * opts->height));
+    const auto bytes = mock_plane_bytes(g_dev, opts->width, opts->height, VK_IMAGE_TILING_OPTIMAL);
+    assert(session.file && !ftruncate(fileno(session.file), bytes));
     *out = &session;
     opens++;
     return ZFN_OK;
@@ -116,6 +127,7 @@ uint64_t jsr_pair_claim(VkCommandBuffer cmd, uint64_t *display) {
     *display = current;
     return current;
 }
+void jsr_before_generation(uint64_t) {}
 void jsr_pair_complete(uint64_t ticket, int success, uint64_t period) {
     assert(ticket && ticket < std::size(submitted) && period && !expect_full);
     auto [prefix, full] = submitted[ticket];
@@ -185,6 +197,11 @@ static void install_emulation() {
         }
         vkCmdPipelineBarrier(cmd, src, dst, flags, nm, mem, nb, buf, ni, local);
     };
+    g_nvk.CmdCopyImage = [](VkCommandBuffer cmd, VkImage src, VkImageLayout src_layout,
+                            VkImage dst, VkImageLayout dst_layout, uint32_t n, const VkImageCopy *regions) {
+        if (cmd == input) ++input_copies;
+        vkCmdCopyImage(cmd, src, src_layout, dst, dst_layout, n, regions);
+    };
     g_nvk.WaitForFences = [](VkDevice dev, uint32_t count, const VkFence *f, VkBool32 all, uint64_t ns) {
         assert(count == 1);
         const bool tail = !!expect_full;
@@ -243,8 +260,62 @@ extern "C" VkFence vkp_pass_queue_neuron(VkFence *fold) {
 static VkBuffer readback;
 static std::vector<unsigned char> expected;
 static VkImage source;
+static TiledSlot scaled[2]{};
 static VkImage outputs[ZFN_OUTPUTS];
 static VkDeviceMemory memory[1 + ZFN_OUTPUTS];
+
+// Stand in only for the effects chain's ownership decisions. Keep two
+// inputs outstanding and verify both the real and DSP input tags below.
+static bool reject_target;
+static int linear_slot[128];
+extern "C" int vkp_effects_real_prepare(uint32_t slot, VkImage scene, VkImage spare, VkDeviceMemory mem,
+                                       uint32_t w, uint32_t h) {
+    assert(slot == g_tail % kMaxPending && source == scene && spare != scene && memory[0] != mem);
+    assert(spare == g_real[slot].img && mem == g_real[slot].mem && w == width && h == height);
+    return !reject_target;
+}
+extern "C" void vkp_effects_real_commit(uint32_t slot, VkImage *img, VkDeviceMemory *mem) {
+    assert(!refuse_submit && slot == g_tail % kMaxPending && !reject_target);
+    std::swap(source, *img);
+    std::swap(memory[0], *mem);
+    ++exchanges;
+}
+
+// The real queued presenter is tested separately. Emulate only its offer
+// and blit here, so all of the output buffers still reach pixel readback.
+static VkImage offered[ZFN_OUTPUTS];
+static unsigned n_offer, seen[ZFN_OUTPUTS + 1];
+static bool decline;
+extern "C" int vkp_pass_neuron_blit(VkCommandBuffer cmd, const VkImage *ring, const VkImage *planes,
+                                     uint32_t count, uint32_t w, uint32_t h) {
+    assert(cmd && ring == outputs && planes && w == width && h == height);
+    assert(count && count <= ZFN_OUTPUTS && !n_offer);
+    if (decline) return 0;
+    for (unsigned i = 0; i < count; ++i) offered[i] = planes[i];
+    n_offer = count;
+    return 1;
+}
+
+static void test_display_blit(VkCommandBuffer cmd) {
+    VkMemoryBarrier b{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+    b.srcAccessMask = b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+    auto sync = [&]() {
+        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                             0, 1, &b, 0, nullptr, 0, nullptr);
+    };
+    sync();
+    VkImageBlit r{};
+    r.srcSubresource = r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    r.srcOffsets[1] = r.dstOffsets[1] = {int32_t(width), int32_t(height), 1};
+    for (unsigned i = 0; i < n_offer; i++) {
+        assert(offered[i] == g_linear[ZFN_INPUTS + (bank % 2) * ZFN_OUTPUTS + i].img);
+        vkCmdBlitImage(cmd, offered[i], VK_IMAGE_LAYOUT_GENERAL, outputs[i], VK_IMAGE_LAYOUT_GENERAL,
+                       1, &r, VK_FILTER_NEAREST);
+    }
+    sync();
+    seen[n_offer]++;
+    n_offer = 0;
+}
 
 static void create_targets() {
     auto cmd = begin();
@@ -255,6 +326,7 @@ static void create_targets() {
     ci.mipLevels = ci.arrayLayers = 1;
     ci.samples = VK_SAMPLE_COUNT_1_BIT;
     ci.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    ci.usage |= VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
     b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
     b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -297,33 +369,110 @@ static void enqueue(unsigned serial) {
     const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
     VkClearColorValue color{};
     color.float32[0] = serial / 255.f;
+    // The spare may be a fresh, never-written target. Discard as on a
+    // real colour attachment before placing this serial's Vulkan tag.
+    VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+    b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+    b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    b.image = source;
+    b.subresourceRange = range;
+    vkCmdPipelineBarrier(input, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         0, 0, nullptr, 0, nullptr, 1, &b);
     vkCmdClearColorImage(input, source, VK_IMAGE_LAYOUT_GENERAL, &color, 1, &range);
+    g_conf_exchange = serial == 5 ? 2 : serial == 6 ? 0 : 1;
+    reject_target = serial == 7;
+    const bool direct = g_real_renderable && g_conf_exchange == 1 && !reject_target;
+    const VkImage original = source;
+    const unsigned commits = exchanges;
+    linear_slot[serial] = g_in_seq;
+    input_copies = 0;
     fge_neuron_configure(1 + planned(serial), 120);
     const unsigned before = barriers;
     assert(!fge_neuron_frame(input, source, planned(serial), nullptr, nullptr, ZFN_OUTPUTS, serial));
     counts[0] = barriers - before;
+    assert(input_copies == (direct ? 1u : 2u));
+    assert(exchanges == commits + (direct && !refuse_submit));
+    assert((original != source) == (direct && !refuse_submit));
 }
 
-static void check_pixel(VkCommandBuffer cmd, VkImage img, unsigned tag) {
+static void check_pixel(VkCommandBuffer cmd, VkImage img, unsigned tag,
+                        int x = int(width - 1), int y = int(height - 1)) {
     VkBufferImageCopy copy{};
     copy.bufferOffset = 4 * expected.size();
     copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    copy.imageOffset = {int32_t(width - 1), int32_t(height - 1), 0};
+    copy.imageOffset = {x, y, 0};
     copy.imageExtent = {1, 1, 1};
     vkCmdCopyImageToBuffer(cmd, img, VK_IMAGE_LAYOUT_GENERAL, readback, 1, &copy);
     expected.push_back(tag);
+}
+
+// Read the visible endpoint at two sizes while its colour target can
+// still be in use by the GPU. Even a failed worker must keep the real
+// frame for the ordinary full-size blit and both scaled consumers.
+static void check_scaled(VkCommandBuffer cmd, VkImage real, unsigned serial) {
+    for (unsigned i = 0; i < 2; ++i) {
+        const int w = i ? 160 : 640, h = i ? 90 : 360;
+        VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+        b.image = scaled[i].img;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        b.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        auto sync = [&] {
+            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, nullptr, 0, nullptr, 1, &b);
+        };
+        sync();
+        VkImageBlit rect{};
+        rect.srcSubresource = rect.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        rect.srcOffsets[1] = {int(width), int(height), 1};
+        rect.dstOffsets[1] = {w, h, 1};
+        vkCmdBlitImage(cmd, real, VK_IMAGE_LAYOUT_GENERAL, b.image, VK_IMAGE_LAYOUT_GENERAL,
+                       1, &rect, VK_FILTER_LINEAR);
+        b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        std::swap(b.srcAccessMask, b.dstAccessMask);
+        sync();
+        check_pixel(cmd, b.image, serial, w - 1, h - 1);
+        check_pixel(cmd, b.image, serial, 0, 0);
+    }
 }
 
 static void consume(unsigned serial, unsigned expected_count) {
     auto cmd = begin();
     VkImage real{};
     uint32_t w = 0, h = 0;
+    // Alternate eligible, refused and ordinary copies with a full FIFO.
+    // Declining a loan must still produce every pixel through the old path.
+    const bool enable = serial >= 5 && serial <= 24;
+    g_conf_blit = enable;
+    g_fit_features_known = serial != 6;
+    g_fit_linear_features = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if (serial == 7) g_fit_linear_features &= ~VK_FORMAT_FEATURE_BLIT_SRC_BIT;
+    if (serial == 8) g_fit_linear_features &= ~VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    decline = serial == 9 || serial == 10;
+    const auto saved = g_nvk.CmdBlitImage;
+    if (serial == 11) g_nvk.CmdBlitImage = nullptr;
     const unsigned before = barriers;
     assert(fge_neuron_queue_out(cmd, outputs, nullptr, ZFN_OUTPUTS, &real, &w, &h) == expected_count);
+    g_nvk.CmdBlitImage = saved;
+    const bool eligible = enable && (serial < 6 || serial > 11);
+    assert(n_offer == (eligible ? expected_count : 0));
+    if (n_offer) {
+        assert(barriers == before);
+        test_display_blit(cmd);
+    } else if (expected_count) {
+        counts[expected_count] = barriers - before;
+        assert(counts[expected_count] == 2);
+    }
     assert(real && w == width && h == height);
     check_pixel(cmd, real, serial);
+    check_pixel(cmd, g_linear[linear_slot[serial]].img, serial);
+    check_pixel(cmd, real, serial, 0, 0);
+    check_pixel(cmd, g_linear[linear_slot[serial]].img, serial, 0, 0);
+    check_scaled(cmd, real, serial);
     if (expected_count) {
-        counts[expected_count] = barriers - before;
         const unsigned first = 90 + ZFN_INPUTS + (bank++ % 2) * ZFN_OUTPUTS;
         for (unsigned i = 0; i < expected_count; i++) check_pixel(cmd, outputs[i], first + i);
     }
@@ -450,10 +599,22 @@ static void exercise_startup() {
 }
 
 static void exercise_queue() {
+    g_conf_exchange = 2;  // Compatible allocation, ordinary copy until requested.
     assert(fge_neuron_start());
     delay_fence = true;
     assert(wait_open(width, height, rgba) && g_sess && opens == 1 && idles == 1);
     create_targets();
+    assert(create_canvases(scaled, 1, 640, 360, 0));
+    assert(create_canvases(scaled + 1, 1, 160, 90, 0));
+    assert(!g_conf_blit && !g_fit.fitted);
+    assert(g_real_renderable);
+    g_conf_blit = 1;
+    g_fit_features_known = true;
+    g_fit_linear_features = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    g_fit.fitted = true;
+    assert(!offer_linear_blits({}, outputs, Job{}, 1));
+    g_fit.fitted = false;
+    g_conf_blit = 0;
     VkMemoryRequirements req{};
     vkGetImageMemoryRequirements(g_dev, g_real[0].img, &req);
     printf("real_bytes_720p=%llu\n", (unsigned long long)req.size * std::size(g_real));
@@ -475,6 +636,8 @@ static void exercise_queue() {
     printf("barrier_calls_input=%u output_x2=%u output_x3=%u output_x4=%u\n",
            counts[0], counts[1], counts[2], counts[3]);
     for (const auto count : counts) assert(count == 2);
+    assert(seen[1] && seen[2] && seen[3]);
+    printf("native display loan readbacks x2=%u x3=%u x4=%u\n", seen[1], seen[2], seen[3]);
     assert(std::size(g_real) == kMaxPending);
     assert(generations == 30 && good_tickets == 32 && !bad_tickets);
     refuse_submit = true;
@@ -484,8 +647,20 @@ static void exercise_queue() {
     consume(33, 0);
     fge_neuron_queue_drop();
     assert(resets == 1 && !g_prev_valid);
-    enqueue(34);
-    consume(34, 0);
+    // Simulate a display abort with an accepted input and no output.
+    // The next real target must survive repeated slot-zero reuse.
+    for (unsigned serial : {34u, 35u}) {
+        enqueue(serial);
+        assert(g_tail == 1 && !g_head);
+        fge_neuron_queue_drop();
+        assert(!g_head && !g_tail && !g_prev_valid);
+    }
+    assert(resets == 3);
+    enqueue(36);
+    consume(36, 0);
+    assert(exchanges == 33);
+    printf("first session native SR exchanges=%u\n", exchanges);
+    g_conf_exchange = 0;
 
     // A policy change has no retry cooldown. A failure with the same
     // policy does, and the compositor must suppress the generated output.
@@ -494,23 +669,25 @@ static void exercise_queue() {
     assert(wait_open(width, height, rgba) && g_sess && opens == 2 && closes == 1);
     assert(g_last_spec.paired == g_conf_pair.load());
     assert(fge_neuron_can_pair() == g_conf_pair.load());
-    enqueue(35);
-    consume(35, 0);
+    assert(!g_real_renderable);
+    enqueue(37);
+    consume(37, 0);
     fail_tail = getenv("TEST_FAIL_TAIL") && atoi(getenv("TEST_FAIL_TAIL"));
     delay_fence = true;
-    enqueue(36);
-    consume(36, 0);
+    enqueue(38);
+    consume(38, 0);
     assert(!delay_fence && bad_tickets == !fail_tail && g_session_faulted && generations == 30);
     assert(fge_neuron_session_state() == FGE_NEURON_UNAVAILABLE);
     g_last_try_ms = now_ms();
     assert(fge_neuron_prepare(width, height, rgba) && !g_sess && closes == 2);
     g_last_try_ms = 0;
     assert(wait_open(width, height, rgba) && g_sess && opens == 3);
-    enqueue(37);
-    consume(37, 0);
+    enqueue(39);
+    consume(39, 0);
     fail_pair = true;
-    enqueue(38);
-    consume(38, 0);
+    enqueue(40);
+    consume(40, 0);
+    assert(g_real_renderable && exchanges == 35);
     assert(g_session_faulted && generations == 31);
     fge_neuron_queue_drop();
     assert(!g_sess && closes == 3 && idles == 4);
@@ -518,6 +695,30 @@ static void exercise_queue() {
 }
 
 int main() {
+    assert(!g_conf_blit && !g_conf_exchange);
+    const int fd = mkstemp(test_conf);
+    static const char request[] = "fg=neuron\nneuron_blit=1\nneuron_exchange=ready\n";
+    assert(fd >= 0 && write(fd, request, sizeof(request)-1) == sizeof(request)-1);
+    assert(!close(fd));
+    fge_neuron_poll_conf();
+    assert(g_conf_blit && g_conf_exchange == 2);
+    assert(!unlink(test_conf));
+    g_conf_last_poll_ns = 0;
+    fge_neuron_poll_conf();
+    assert(!g_conf_blit && !g_conf_exchange);
+    for (const char *value : {"0", "1", "01", "on", "ready"}) {
+        const auto config = std::string("fg=neuron\nneuron_exchange=") + value + "\n";
+        const int file = open(test_conf, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        assert(file >= 0 && write(file, config.data(), config.size()) == ssize_t(config.size()));
+        assert(!close(file));
+        g_conf_last_poll_ns = 0;
+        fge_neuron_poll_conf();
+        assert(g_conf_exchange == (!strcmp(value, "1") ? 1 : !strcmp(value, "ready") ? 2 : 0));
+        assert(!unlink(test_conf));
+        g_conf_last_poll_ns = 0;
+        fge_neuron_poll_conf();
+        assert(!g_conf_exchange);
+    }
     VkInstance instance{};
     VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     app.apiVersion = VK_API_VERSION_1_1;
@@ -557,7 +758,7 @@ int main() {
 
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    bi.size = 512;
+    bi.size = 2048;
     OK(vkCreateBuffer(device, &bi, nullptr, &readback));
     VkMemoryRequirements req{};
     vkGetBufferMemoryRequirements(device, readback, &req);
@@ -599,6 +800,10 @@ int main() {
     vkUnmapMemory(device, readmem);
     vkDestroyBuffer(device, readback, nullptr);
     vkFreeMemory(device, readmem, nullptr);
+    for (auto &slot : scaled) {
+        vkDestroyImage(device, slot.img, nullptr);
+        vkFreeMemory(device, slot.mem, nullptr);
+    }
     vkDestroyImage(device, source, nullptr);
     for (auto img : outputs) vkDestroyImage(device, img, nullptr);
     for (auto mem : memory) vkFreeMemory(device, mem, nullptr);

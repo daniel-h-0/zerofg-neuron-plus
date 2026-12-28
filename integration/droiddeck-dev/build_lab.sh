@@ -22,8 +22,8 @@ test -f "$B/official.apk" && test -f "$B/pinned.tar" && test -f "$ZERO_APK"
 ZERO_SHA256=$(sha256sum "$ZERO_APK" | cut -d' ' -f1)
 export ZERO_SHA256
 [[ $(cat "$ZERO_APK.sha256") == "$ZERO_SHA256  $name" ]] || { echo "Signed APK checksum mismatch" >&2;exit 2; }
-python3 "$app/export_frontend.py" --verify "$candidate/frontend" --apk "$ZERO_APK" --dd-source "$B/pinned.tar"
-revision=$(cd "$app" && python3 -c 'from prepare import CURRENT; print(CURRENT)')
+python3 "$app/export_frontend.py" --verify "$candidate/frontend" --apk "$ZERO_APK" --base-apk "$B/official.apk" --dd-source "$B/pinned.tar"
+revision=$(cd "$app" && python3 -c 'import os; from pathlib import Path; from prepare import build_revision; print(build_revision(Path(os.environ["B"])/"official.apk"))')
 pin=${revision:0:7}
 mkdir -- "$2"
 output=$(cd "$2" && pwd)

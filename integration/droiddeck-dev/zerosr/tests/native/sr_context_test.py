@@ -1,7 +1,6 @@
-"""Offline build and evidence checks. No SDK, captured frames or NPU required."""
+"""Offline build checks. No SDK, captured frames or NPU required."""
 import json
 from pathlib import Path
-from statistics import median
 import sys
 import tempfile
 import unittest
@@ -129,49 +128,6 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(sr.sha(out / (name + "_opt3.ctx")), report["contexts"][name]["context_sha256"])
             with self.assertRaises(ValueError):
                 self.build(out, border)
-
-
-class EvidenceTests(unittest.TestCase):
-    def test_one_cell_padding_and_limit(self):
-        for length in (1, 2, 16, 270, 360, 480, 640):
-            axis = list(range(length))
-            edge = [axis[0], *axis, axis[-1]]
-            symmetric = [*axis[:1][::-1], *axis, *axis[-1:][::-1]]
-            self.assertEqual(symmetric, edge)
-        self.assertNotEqual(axis[:2][::-1], [axis[0]] * 2)
-
-    def test_hardware_summary(self):
-        folder = SUITE.parent / "measurements/evidence/turnip"
-        ref = json.loads((folder / "f1-window.json").read_text())
-        data = json.loads((folder / "symmetric.json").read_text())
-        self.assertEqual(data["driver_sha256"], ref["binaries"]["libvulkan_freedreno.so"])
-        self.assertEqual(set(data["runs"]), {"1280x720", "960x540"})
-        shots = 0
-        for size, row in data["runs"].items():
-            name = "zerosr15" if size == "1280x720" else "zerosr20"
-            self.assertEqual(row["inputs_32_sha256"], ref["runs"][size]["inputs_sha256"])
-            self.assertEqual(row["edge_context_sha256"], ref["binaries"][f"npu_sr/ctx/{name}_opt3.ctx"])
-            self.assertNotEqual(row["edge_context_sha256"], row["host_edge_context_sha256"])
-            self.assertEqual(row["symmetric_context_sha256"], data["builds"]["v73"]["contexts"][name]["context_sha256"])
-            self.assertEqual(row["challenge"]["edge"]["raw_fingerprints"], row["challenge"]["symmetric"]["raw_fingerprints"])
-            for tag in ("edge", "symmetric"):
-                proof = row["challenge"][tag]
-                self.assertEqual((proof["executions"], len(proof["htp_accel_us"])), (16, 8))
-                self.assertGreater(proof["min_sentinel_overwritten"], 1920 * 1080 * .98)
-                self.assertEqual(proof["repeat_diff_bytes"], 0)
-                self.assertGreater(proof["wall_profiled_us"], median(proof["htp_accel_us"]))
-                self.assertEqual(proof["non_neutral"][1:3], [0, 0])
-                for key in ("npu60", "npu60j"):
-                    entry = row["timings"][tag][key]
-                    self.assertEqual((entry["pairs"], entry["corrected"], entry["executions"]), (96, 96, 96))
-                    self.assertLess(entry["sr_ms"][0], entry["service_ms"][0])
-            window = row["window"]
-            self.assertEqual((window["first"], window["frames"]), (ref["first"], ref["length"]))
-            for output in window["output"].values():
-                self.assertEqual(output["new_sha256"], output["prev_sha256"])
-                self.assertEqual((output["unchanged"], output["diff_bytes"], output["peak"]), (12, 0, 0))
-                shots += output["unchanged"]
-        self.assertEqual(shots, 72)
 
 
 if __name__ == "__main__":

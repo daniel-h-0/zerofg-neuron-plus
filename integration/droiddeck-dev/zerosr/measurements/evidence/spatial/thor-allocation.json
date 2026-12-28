@@ -1,0 +1,73 @@
+{
+ "sizes": {
+  "one": [[1280,720]],
+  "near": [[1280,720],[1279,720],[1280,719],[1281,720],[1280,721],[1279,719],[1280,720],[1281,721]],
+  "far": [[1365,767],[1280,720],[1152,648],[960,540],[959,540],[961,541],[1344,756],[1120,630]]
+ },
+ "sha256": {
+  "chain_capacity": "4cb23799aabdd45c204a2cb4b80550c1f9e15101ce3bfd72e7633fb98a9bbd6f",
+  "chain_explicit": "fcafc29a2c093a17d71c2e60aee919fd565dd8d86336a85f43ae746d661c62ca",
+  "chain_fixed": "87a19df2dcfb97135ccd9e0504ab2abcb10f15cef5683202cbe7afc32bdb88c7",
+  "chain_new": "9ea2de72abdde3a689b97ea18c069d0d5361eb46dde8bf06cfcd19b8dee97fc1",
+  "chain_stock": "55be15fa5533270b315a2f3892e3941d259c38a00e47efe84322b88d243ef8fa",
+  "chain_unroll": "7ba70c119e1a9ff7e5b48653dbf4b781985165c9fc60450610d139007071257e",
+  "far": "0a535f234102f0c59a77f95c212d6a2fa3b38dba8c48718f2404e00166d16fe3",
+  "near": "ffd65e75ec430c4e45ed727572be873e72ef41beb56933e7e4c688ddd1c4d8fd",
+  "one": "c526377540fa86e0da7c1d8fd0c3579e5dee65c9bef06c595341220cc004da29",
+  "turnip": "99eb268ca5e0e0ff7a04ee547d53d2e48c19b9d51856512b1d5b8a4ac66f0812"
+ },
+ "matches": {
+  "near": {"fixed":"d0077f5aa77f366f6a511679b42d2bfac1e76039a89344f51cf64e8273b6a450","capacity":"d0077f5aa77f366f6a511679b42d2bfac1e76039a89344f51cf64e8273b6a450"},
+  "far": {"fixed":"7b18b773c3a19beebb406aca71db149f6fefe151d0ad930d91a6bb8139b9ab68","capacity":"7b18b773c3a19beebb406aca71db149f6fefe151d0ad930d91a6bb8139b9ab68"}
+ },
+ "pixels": [
+  {"sequence":"near","variant":"new","sha256":"d0077f5aa77f366f6a511679b42d2bfac1e76039a89344f51cf64e8273b6a450","peak":0,"changed":0,"rms":0.0},
+  {"sequence":"near","variant":"unroll","sha256":"7b6e7d9ac82b2719b3d3e07df8a15f468117c7e7777d354644a16036ebcfd7fe","peak":1,"changed":91955,"rms":0.07445265489031301},
+  {"sequence":"near","variant":"explicit","sha256":"d0077f5aa77f366f6a511679b42d2bfac1e76039a89344f51cf64e8273b6a450","peak":0,"changed":0,"rms":0.0},
+  {"sequence":"far","variant":"new","sha256":"7b18b773c3a19beebb406aca71db149f6fefe151d0ad930d91a6bb8139b9ab68","peak":0,"changed":0,"rms":0.0},
+  {"sequence":"far","variant":"unroll","sha256":"3d870435e0468290bc4ef6e9221ec35c8934758dc374750fe8244c3fb64293a3","peak":1,"changed":92343,"rms":0.07460956436615487},
+  {"sequence":"far","variant":"explicit","sha256":"7b18b773c3a19beebb406aca71db149f6fefe151d0ad930d91a6bb8139b9ab68","peak":0,"changed":0,"rms":0.0}
+ ],
+ "fields": ["implementation","sequence","median_record_us","p95_record_us","median_gpu_us","p95_gpu_us"],
+ "runs": [
+  ["capacity","one",76.0,138,1063.0,1067],
+  ["capacity","far",166.0,333,946.0,1138],
+  ["fixed","far",656.5,1108,944.5,1139],
+  ["fixed","one",75.0,176,1061.0,1064],
+  ["fixed","near",772.5,1304,1062.0,1065],
+  ["capacity","near",163.5,309,1063.0,1067],
+  ["capacity","one",73.0,136,1063.0,1067],
+  ["fixed","far",689.5,1274,943.5,1138],
+  ["capacity","far",162.0,314,947.5,1139],
+  ["capacity","near",164.0,274,1063.0,1069],
+  ["fixed","one",78.0,148,1061.0,1065],
+  ["fixed","near",738.5,1244,1062.0,1066],
+  ["unroll","far",150.0,257,1326.5,1698],
+  ["explicit","near",139.5,344,1061.0,1065],
+  ["new","one",78.0,184,1063.0,1068],
+  ["explicit","far",158.0,302,944.0,1136],
+  ["unroll","one",69.0,159,1559.0,1561],
+  ["explicit","one",64.5,167,1061.0,1064],
+  ["unroll","near",145.0,289,1557.0,1562],
+  ["new","far",144.0,234,944.0,1139],
+  ["new","near",139.0,359,1063.0,1066],
+  ["explicit","one",66.0,123,1060.0,1067],
+  ["new","far",146.0,298,944.5,1139],
+  ["unroll","far",142.5,345,1327.0,1699],
+  ["unroll","one",68.0,126,1558.0,1561],
+  ["new","near",141.0,317,1063.0,1067],
+  ["explicit","near",144.5,247,1061.0,1065],
+  ["new","one",63.0,127,1063.0,1067],
+  ["unroll","near",143.5,292,1558.0,1561],
+  ["explicit","far",150.0,280,943.5,1137],
+  ["unroll","far",161.5,321,1325.5,1699],
+  ["unroll","one",67.0,179,1559.0,1561],
+  ["new","one",68.0,135,1063.0,1067],
+  ["unroll","near",144.0,286,1558.0,1561],
+  ["new","near",137.5,270,1063.0,1067],
+  ["explicit","near",139.0,305,1060.0,1063],
+  ["explicit","one",66.0,130,1061.0,1065],
+  ["new","far",137.5,305,944.5,1139],
+  ["explicit","far",153.0,254,943.5,1136]
+ ]
+}

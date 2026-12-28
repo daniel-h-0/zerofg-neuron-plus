@@ -1,0 +1,315 @@
+{
+  "pre-720": {
+    "all": {
+      "pairs": 45,
+      "better": 42,
+      "worse": 1,
+      "smoother": 42,
+      "rougher": 1,
+      "both": 41,
+      "winners_with_loss": 29,
+      "winners_with_added": 4,
+      "worse_in": 1,
+      "worse_out": 1,
+      "worst": 300,
+      "delta": -271571,
+      "fixed": 94,
+      "added": 7,
+      "moved": 40020,
+      "into": -241511,
+      "back": -247613,
+      "residual": -489124,
+      "hud": 0,
+      "foreground": 0,
+      "exposed": 0
+    },
+    "clips": {
+      "town_slats_0_rw1": {
+        "delta": -87759,
+        "residual": -158550,
+        "added": 0,
+        "fixed": 24
+      },
+      "forest_slats_1_rw1": {
+        "delta": -1713,
+        "residual": -2702,
+        "added": 1,
+        "fixed": 11
+      },
+      "town_blind_1_rw1": {
+        "delta": -90799,
+        "residual": -162986,
+        "added": 1,
+        "fixed": 24
+      },
+      "town_clean_0_rw1": {
+        "delta": -89826,
+        "residual": -162414,
+        "added": 5,
+        "fixed": 31
+      },
+      "forest_clean_0_rw1": {
+        "delta": -1474,
+        "residual": -2472,
+        "added": 0,
+        "fixed": 4
+      }
+    },
+    "exceptions": [
+      {
+        "clip": "forest_slats_1_rw1",
+        "start": 14,
+        "delta": -18,
+        "into": 26,
+        "back": -18,
+        "residual": 8
+      },
+      {
+        "clip": "forest_clean_0_rw1",
+        "start": 17,
+        "delta": 1,
+        "into": -13,
+        "back": 1,
+        "residual": -12
+      }
+    ],
+    "replay": "ad4618615ff6a8b24d77ed60d2f30a648d32af06f67bc0fa06d473d6076204ca"
+  },
+  "post-720": {
+    "all": {
+      "pairs": 41,
+      "better": 38,
+      "worse": 0,
+      "smoother": 38,
+      "rougher": 0,
+      "both": 38,
+      "winners_with_loss": 30,
+      "winners_with_added": 1,
+      "worse_in": 0,
+      "worse_out": 0,
+      "worst": 133,
+      "delta": -335900,
+      "fixed": 80,
+      "added": 1,
+      "moved": 45451,
+      "into": -297734,
+      "back": -305106,
+      "residual": -602840,
+      "hud": 0,
+      "foreground": 0,
+      "exposed": 0
+    },
+    "clips": {
+      "forest_clean_0_ev4": {
+        "delta": -1713,
+        "residual": -2878,
+        "added": 0,
+        "fixed": 7
+      },
+      "town_clean_0_ev4": {
+        "delta": -85467,
+        "residual": -154760,
+        "added": 1,
+        "fixed": 26
+      },
+      "town_slats_0_ev4": {
+        "delta": -40903,
+        "residual": -73222,
+        "added": 0,
+        "fixed": 7
+      },
+      "town_blind_1_ev4": {
+        "delta": -43448,
+        "residual": -77598,
+        "added": 0,
+        "fixed": 7
+      },
+      "town_glass_0_ev4": {
+        "delta": -40883,
+        "residual": -73142,
+        "added": 0,
+        "fixed": 7
+      },
+      "town_faint_1_ev4": {
+        "delta": -40940,
+        "residual": -73290,
+        "added": 0,
+        "fixed": 7
+      },
+      "town_cross_0_ev4": {
+        "delta": -40912,
+        "residual": -73254,
+        "added": 0,
+        "fixed": 7
+      },
+      "town_cut_1_ev4": {
+        "delta": -40932,
+        "residual": -73246,
+        "added": 0,
+        "fixed": 7
+      },
+      "forest_slats_1_ev4": {
+        "delta": -702,
+        "residual": -1450,
+        "added": 0,
+        "fixed": 5
+      },
+      "town_held_0_ev4": {
+        "delta": 0,
+        "residual": 0,
+        "added": 0,
+        "fixed": 0
+      }
+    },
+    "exceptions": [],
+    "replay": "75277f926681054c2fde632f2d5862f45a8f0f972eb18e68784ef745fd635815"
+  },
+  "pre-1080": {
+    "all": {
+      "pairs": 45,
+      "better": 45,
+      "worse": 0,
+      "smoother": 45,
+      "rougher": 0,
+      "both": 45,
+      "winners_with_loss": 44,
+      "winners_with_added": 25,
+      "worse_in": 0,
+      "worse_out": 0,
+      "worst": 818,
+      "delta": -454257,
+      "fixed": 392,
+      "added": 45,
+      "moved": 72400,
+      "into": -405189,
+      "back": -419393,
+      "residual": -824582,
+      "hud": 0,
+      "foreground": 0,
+      "exposed": 0
+    },
+    "clips": {
+      "town_slats_0_rw1": {
+        "delta": -132445,
+        "residual": -245372,
+        "added": 5,
+        "fixed": 72
+      },
+      "forest_slats_1_rw1": {
+        "delta": -30690,
+        "residual": -50066,
+        "added": 18,
+        "fixed": 72
+      },
+      "town_blind_1_rw1": {
+        "delta": -129928,
+        "residual": -239942,
+        "added": 5,
+        "fixed": 83
+      },
+      "town_clean_0_rw1": {
+        "delta": -131071,
+        "residual": -242082,
+        "added": 5,
+        "fixed": 83
+      },
+      "forest_clean_0_rw1": {
+        "delta": -30123,
+        "residual": -47120,
+        "added": 12,
+        "fixed": 82
+      }
+    },
+    "exceptions": [],
+    "replay": "3f9ed179c7cb08df01d9875f99edb9d3b8ea9ed5cad1c18acd1763ac6c595750"
+  },
+  "post-1080": {
+    "all": {
+      "pairs": 41,
+      "better": 39,
+      "worse": 0,
+      "smoother": 39,
+      "rougher": 0,
+      "both": 39,
+      "winners_with_loss": 39,
+      "winners_with_added": 17,
+      "worse_in": 0,
+      "worse_out": 0,
+      "worst": 362,
+      "delta": -479795,
+      "fixed": 312,
+      "added": 23,
+      "moved": 71847,
+      "into": -432023,
+      "back": -445101,
+      "residual": -877124,
+      "hud": 0,
+      "foreground": 0,
+      "exposed": 0
+    },
+    "clips": {
+      "forest_clean_0_ev4": {
+        "delta": -30537,
+        "residual": -48454,
+        "added": 10,
+        "fixed": 59
+      },
+      "town_clean_0_ev4": {
+        "delta": -139265,
+        "residual": -259170,
+        "added": 3,
+        "fixed": 90
+      },
+      "town_slats_0_ev4": {
+        "delta": -52637,
+        "residual": -97020,
+        "added": 1,
+        "fixed": 25
+      },
+      "town_blind_1_ev4": {
+        "delta": -52139,
+        "residual": -96646,
+        "added": 1,
+        "fixed": 26
+      },
+      "town_glass_0_ev4": {
+        "delta": -45011,
+        "residual": -83122,
+        "added": 1,
+        "fixed": 25
+      },
+      "town_faint_1_ev4": {
+        "delta": -53736,
+        "residual": -99162,
+        "added": 2,
+        "fixed": 25
+      },
+      "town_cross_0_ev4": {
+        "delta": -51863,
+        "residual": -95656,
+        "added": 1,
+        "fixed": 24
+      },
+      "town_cut_1_ev4": {
+        "delta": -44691,
+        "residual": -82386,
+        "added": 1,
+        "fixed": 25
+      },
+      "forest_slats_1_ev4": {
+        "delta": -9916,
+        "residual": -15508,
+        "added": 3,
+        "fixed": 13
+      },
+      "town_held_0_ev4": {
+        "delta": 0,
+        "residual": 0,
+        "added": 0,
+        "fixed": 0
+      }
+    },
+    "exceptions": [],
+    "replay": "b1c9168315f0c0347a832881b8a17b6befb0c138ea284467f155f9a3deeecee8"
+  }
+}

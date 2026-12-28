@@ -63,6 +63,7 @@ internal object ZeroRecorder {
                         if (left <= 0L && meter != null) {
                             val result = meter.finish(settings)
                             when {
+                                meter.resized -> finish(null, "Game resolution changed. Use a fixed size to compare samples.")
                                 result == null -> finish(null, "The source or engine changed. Start a new sample.")
                                 result.lines.isEmpty() -> finish(null, "No complete samples. Check the game and active profile.")
                                 else -> finish(result, null)

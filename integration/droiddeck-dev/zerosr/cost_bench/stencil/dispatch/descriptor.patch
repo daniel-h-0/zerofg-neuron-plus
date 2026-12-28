@@ -1,0 +1,46 @@
+--- a/src/df/df_context.cc
++++ b/src/df/df_context.cc
+@@ -503,13 +503,14 @@
+     const VkImageView view_b = crop ? tight_[1].view() : current.view;
+     const VkImageLayout layout_a = crop ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : previous.layout;
+     const VkImageLayout layout_b = crop ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : current.layout;
+-    for (Stage stage : {Stage::kDown, Stage::kDownB}) {
+-      if (stage == Stage::kDownB && !retain_pyramid_) continue;
+-      for (uint32_t level = 0; level < uint32_t(levels_.size()); ++level) {
+-        const uint32_t set = Copy(stage, PyramidSet(level));
+-        BindSampled(stage, set, 13, view_a, layout_a);
+-        BindSampled(stage, set, 14, view_b, layout_b);
+-      }
++    // Only the first pyramid dispatch sees the external images. Higher
++    // levels use their static finer-level inputs. Later phases in a
++    // recorded pair never dispatch either pyramid pipeline.
++    if (!repeat) {
++      const Stage stage = pyramid_reuse_ ? Stage::kDownB : Stage::kDown;
++      const uint32_t set = Copy(stage, PyramidSet(1));
++      BindSampled(stage, set, 13, view_a, layout_a);
++      BindSampled(stage, set, 14, view_b, layout_b);
+     }
+     BindSampled(Stage::kFinal, Copy(Stage::kFinal, 0), 13, picture_a ? picture_a->view : view_a, picture_a ? picture_a->layout : layout_a);
+     BindSampled(Stage::kFinal, Copy(Stage::kFinal, 0), 14, picture_b ? picture_b->view : view_b, picture_b ? picture_b->layout : layout_b);
+@@ -522,7 +523,7 @@
+       BindStorageImage(Stage::kClean, Copy(Stage::kClean, 0), 20, write_direct ? output_or_null->view : fallback_output_.view());
+       BindStorageImage(Stage::kFinal, Copy(Stage::kFinal, 0), 20, write_direct ? output_or_null->view : fallback_output_.view());
+     }
+-    if (crop) {
++    if (crop && !repeat) {
+       BindSampled(Stage::kCrop, Copy(Stage::kCrop, 0), 0, previous.view, previous.layout);
+       BindStorageImage(Stage::kCrop, Copy(Stage::kCrop, 0), 1, tight_[0].view());
+       BindSampled(Stage::kCrop, Copy(Stage::kCrop, 1), 0, current.view, current.layout);
+@@ -945,8 +946,10 @@
+         BindStorageImage(stage, set, 17, flow_image_[0].view());
+         BindStorageImage(stage, set, 18, flow_image_[1].view());
+         // The Reals' bindings get valid placeholders until the first Interpolate writes them (passes that never read them keep these).
+-        BindSampled(stage, set, 13, PyramidBank(a_bank, level).view(), general);
+-        BindSampled(stage, set, 14, PyramidBank(1u - a_bank, level).view(), general);
++        // Unused external-image slots in later pyramid stages must still
++        // contain valid descriptors. Alias the existing read-only inputs.
++        BindSampled(stage, set, 13, PyramidBank(a_bank, in).view(), general);
++        BindSampled(stage, set, 14, PyramidBank(1u - a_bank, in).view(), general);
+       }
+     }
+     for (Stage stage : {Stage::kFinal, Stage::kClean, Stage::kCList, Stage::kHalo})

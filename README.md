@@ -11,9 +11,23 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 |---|---|---|
 | **Neuron+** (here) | Makes frames **between** real ones, on the NPU | |
 | [ZeroFG](https://github.com/ZeroFGLabs/ZeroFG) | Makes frames between real ones, on the GPU. Its engine is called ReallyZero | Neuron+ grew out of experiments that moved ZeroFG's motion search to the NPU. It is now an engine of its own: it finds the motion *and* draws the pictures. The standalone version still uses ZeroFG's [portable presenter](https://github.com/ZeroFGLabs/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable) to capture, synchronize and show |
-| [ZeroSR](https://github.com/daniel-h-0/ZeroSR) | Makes each **real** frame larger and steadier | Runs before Neuron+. They share the NPU, not their motion. Its networks are in its own repository. **The part that runs on a device is in this one**, in [`integration/droiddeck-dev/zerosr`](integration/droiddeck-dev/zerosr/README.md) |
+| [ZeroSR](https://github.com/daniel-h-0/ZeroSR) | Makes each **real** frame larger and steadier | Runs before Neuron+. They share the NPU, not their motion. The reference networks are in ZeroSR. The continuous models ship with their trainers here. **The part that runs on a device is in this one**, in [`integration/droiddeck-dev/zerosr`](integration/droiddeck-dev/zerosr/README.md) |
 
 ![Diagram. The game, the GPU and the NPU are three lanes. The jitter layer in the game shifts each frame. On the GPU the compositor upscales it with a network from the NPU, accumulates frames and sharpens the result. Neuron+ on the NPU makes the frames between two results.](integration/droiddeck-dev/zerosr/figures/overview.svg)
+
+## Development builds
+
+For the current source, start with the [Android build guide](integration/droiddeck-dev/BUILDING.md).
+The Zero 13 downloads above are an earlier release.
+
+* **Upscaling** — [Choose the GPU or NPU profile](integration/droiddeck-dev/zerosr/spatial/README.md)
+  for arbitrary render sizes. Compare [one-pixel size changes](integration/droiddeck-dev/zerosr/measurements/RATIOS.md)
+  and [grid patterns and grain](integration/droiddeck-dev/zerosr/measurements/SURFACES.md) against Zero Lab 13.
+  [Training](integration/droiddeck-dev/zerosr/spatial/TRAINING.md) and
+  [offline checks](integration/droiddeck-dev/zerosr/tests/README.md#quality-and-replay) use the runtime weights.
+* **Frame generation** — Follow the [Neuron+ foreground experiments](bench/resident/adaptive/foreground_study/README.md)
+  and [GPU motion studies](integration/droiddeck-dev/zerosr/cost_bench/stencil/README.md).
+  The foreground trial is opt-in. The studies include rejected experiments.
 
 ## Two ways to use it
 

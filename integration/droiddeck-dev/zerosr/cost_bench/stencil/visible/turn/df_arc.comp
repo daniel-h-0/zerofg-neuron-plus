@@ -1,0 +1,251 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Late optional rotation hypothesis on inferred cuts. The ordinary solve,
+// cut flag, color shader and cleanup remain unchanged.
+#define DF_LEVEL_SIZE(T) ivec2(pc.a.xy)
+#define DF_REAL_SIZE(T) ivec2(pc.b.xy)
+#include "df_common.glsl"
+layout(local_size_x=8, local_size_y=8) in;
+
+// p = center travel in widths, vertical travel in widths, roll and
+// inverse squared focal length in normalized screen coordinates.
+mat3 pose(vec4 p, float time) {
+  vec2 angles = 2.0 * time * atan(0.5 * p.xy * sqrt(p.w));
+  vec3 a = vec3(angles, time * p.z), c = cos(a), s = sin(a);
+  return mat3(1,0,0, 0,c.y,-s.y, 0,s.y,c.y) *
+         mat3(c.x,0,-s.x, 0,1,0, s.x,0,c.x) *
+         mat3(c.z,s.z,0, -s.z,c.z,0, 0,0,1);
+}
+
+mat3 ray(vec4 p, float from, float to) {
+  float f = inversesqrt(p.w);
+  return mat3(f,0,0, 0,f,0, 0,0,1) * transpose(pose(p,to)) * pose(p,from) *
+         mat3(1.0/f,0,0, 0,1.0/f,0, 0,0,1);
+}
+
+// Pyramid texel zero coincides with real pixel zero. The last row can
+// have a nonintegral footprint at dimensions such as 1920 by 1080.
+bool projected(mat3 m, vec2 xy, out vec2 uv) {
+  vec2 center = 0.5 * (vec2(pc.b.xy) - 1.0);
+  float width = float(pc.b.x), scale = float(pc.b.z);
+  vec3 q = m * vec3((xy * scale - center) / width, 1.0);
+  uv = ((width / max(0.1, q.z)) * q.xy + center) / scale;
+  return q.z > 0.1 && all(greaterThanEqual(uv,vec2(0))) && all(lessThan(uv,vec2(pc.a.xy-1)));
+}
+
+vec2 jitter(uint id) {
+  uvec2 q = uvec2(id+439u,id+751u);
+  q = ((q>>16u)^q)*0x7feb352du;
+  q = ((q>>15u)^q)*0x846ca68bu;
+  return vec2(q & 65535u) / 65536.0;
+}
+
+const int proposals=6;
+int state_base(int slot) { return pc.a.w + proposals + slot * 5; }
+vec4 read_state(int base) {
+  return uintBitsToFloat(uvec4(c_words[base],c_words[base+1],c_words[base+2],c_words[base+3]));
+}
+void args(uvec3 groups) {
+  int tail = 2 * pc.a.w;
+  c_words[tail+1] = groups.x;
+  c_words[tail+2] = groups.y;
+  c_words[tail+3] = groups.z;
+}
+
+#if ARC_STAGE == 0
+shared vec2 sums[64];
+shared float losses[16];
+
+vec4 seed(int id) {
+  const float k[5] = float[5](0.68,1.72,3.48,6.96,12.88);
+  return vec4(float(id%29-14)*0.025,0.0,float((id/29)%9-4)*0.04,k[id/(29*9)]);
+}
+
+float cost(vec2 e, float count) {
+  return e.y < 0.39 * count ? 1000.0 : (e.x + 0.9*(count-e.y)) / e.y;
+}
+
+vec2 sample_pair(mat3 m, int id, int nx, int ny, int salt) {
+  vec2 d = (vec2(id%nx,id/nx) + 0.15 + 0.70*jitter(uint(id+salt))) * vec2(pc.a.xy) / vec2(nx,ny);
+  ivec2 p = ivec2(d);
+  vec2 b;
+  if (!projected(m,vec2(p),b)) return vec2(0);
+  return vec2(min(28.0,abs(tex_at(false,p.x,p.y)-tex_bil(true,b.x,b.y))),1.0);
+}
+
+void coarse(int lane) {
+  int id = int(gl_WorkGroupID.x);
+  sums[lane] = sample_pair(ray(seed(id),-0.5,0.5),lane,8,8,25);
+  barrier();
+  for (int d=32;d>0;d>>=1) {
+    if (lane<d) sums[lane]+=sums[lane+d];
+    barrier();
+  }
+  if (lane==0) {
+    float value = cost(sums[0],64.0);
+    uint key = min(uint(value*8192.0),0x1fffffu);
+    atomicMax(c_words[pc.a.w+id%proposals], ~((key<<11u)|uint(id)));
+  }
+}
+
+vec4 perturb(vec4 p, int i, vec4 radius) {
+  const vec4 directions[16] = vec4[16](
+      vec4(0),vec4(1,0,0,0),vec4(-1,0,0,0),vec4(0,1,0,0),vec4(0,-1,0,0),
+      vec4(0,0,1,0),vec4(0,0,-1,0),vec4(0,0,0,1),vec4(0,0,0,-1),
+      vec4(-1,0,0,-1),vec4(1,0,0,-1),vec4(-1,0,0,1),vec4(1,0,0,1),
+      vec4(1,0,1,0),vec4(1,0,-1,0),vec4(-1,0,1,0));
+  vec4 q = p + directions[i]*radius;
+  q.w = clamp(q.w,0.18,17.0);
+  return q;
+}
+
+// One group per independent hypothesis. Four lanes evaluate one
+// perturbation. All lanes choose the same least-cost step and continue.
+void refine(int lane, int slot) {
+  const vec4 radii[4] = vec4[4](vec4(.018,.008,.030,1.8),vec4(.007,.004,.012,1.2),
+                                vec4(.0026,.0025,.006,.48),vec4(.0012,.0011,.003,.20));
+  int level = pc.a.z - 2;
+  int base = state_base(slot);
+  vec4 p = level==0 ? seed(min(1304,int(~c_words[pc.a.w+slot]&2047u))) : read_state(base);
+  vec4 radius = radii[level];
+  float best_loss = 1000.0;
+  int candidate = lane >> 2;
+  int nx = level==0 ? 8 : 16;
+  for (int iteration=0; iteration<9; ++iteration) {
+    mat3 m = ray(perturb(p,candidate,radius),-0.5,0.5);
+    vec2 sum = vec2(0);
+    for (int j=(lane&3); j<nx*8; j+=4)
+      sum += sample_pair(m,j,nx,8,233+149*level);
+    sums[lane] = sum;
+    barrier();
+    if ((lane&3)==0)
+      losses[candidate] = cost(sums[lane]+sums[lane+1]+sums[lane+2]+sums[lane+3],float(nx*8));
+    barrier();
+    int best = 0;
+    for (int i=1;i<16;++i) if (losses[i]<losses[best]) best=i;
+    p = perturb(p,best,radius);
+    best_loss = losses[best];
+    radius *= 0.70;
+    barrier();
+  }
+  if (lane==0) {
+    for (int i=0;i<4;++i)c_words[base+i]=floatBitsToUint(p[i]);
+    c_words[base+4]=floatBitsToUint(best_loss);
+  }
+}
+
+void main() {
+  int lane = int(gl_LocalInvocationIndex);
+  if (pc.a.z==0) {
+    if (lane<proposals)c_words[pc.a.w+lane]=0u;
+    if (lane==0)args(uvec3(c_cut==1 ? 1305u : 0u,1,1));
+    return;
+  }
+  if (c_cut!=1)return;
+  if (pc.a.z==1)coarse(lane);
+  else refine(lane,int(gl_WorkGroupID.x));
+}
+#endif
+
+#if ARC_STAGE == 1
+shared vec4 stats0[64];
+shared vec4 stats1[64];
+float difference(vec3 a, vec3 b) {
+  return dot(abs(a-b),vec3(85.0));
+}
+
+#ifdef ARC_PATCH
+bool identical(ivec2 xy) {
+  xy=clamp(xy,ivec2(0),pc.a.xy-1);
+  return difference(texelFetch(realA,xy,0).rgb,texelFetch(realB,xy,0).rgb)<0.5;
+}
+bool pinned(ivec2 xy) {
+  return (identical(xy-ivec2(3,0)) && identical(xy+ivec2(3,0))) ||
+         (identical(xy-ivec2(0,3)) && identical(xy+ivec2(0,3)));
+}
+#endif
+
+void main() {
+  if (c_cut!=1)return;
+  int lane=int(gl_LocalInvocationIndex);
+  int best=0;
+  for (int i=1;i<proposals;++i)
+    if (c_words[state_base(i)+4]<c_words[state_base(best)+4]) best=i;
+  vec4 p=read_state(state_base(best));
+  vec4 e=vec4(0),g=vec4(0);
+  // Confirm independently in both directions against the full resolution
+  // RGB endpoints. These samples are disjoint from the fit schedule.
+  for (int side=0;side<2;++side) {
+    mat3 m=ray(p,float(side)-0.5,0.5-float(side));
+    for (int i=lane;i<512;i+=64) {
+      ivec2 xy=ivec2((vec2(i%32,i/32)+jitter(uint(i+937))) * vec2(pc.a.xy) / vec2(32,16));
+      vec3 a=texelFetch(realA,xy,0).rgb, b=texelFetch(realB,xy,0).rgb;
+      float orig=difference(a,b);
+#ifdef ARC_PATCH
+      bool settled=orig<0.5 && pinned(xy);
+      if(settled)g.w++;
+#else
+      if(orig<0.5)g.w++;
+#endif
+      vec2 uv;
+      if(!projected(m,vec2(xy),uv))continue;
+      vec3 current=side==0?a:b;
+      float error=difference(current,real_bil(1-side,uv.x,uv.y));
+      float offset=uv.x<0.5*float(pc.a.x)?7.0:-7.0;
+      float alt=difference(current,real_bil(1-side,uv.x+offset,uv.y));
+      e+=vec4(1.0,min(48.0,error),min(48.0,orig),min(48.0,alt));
+      if(error<=12.0)g.x++;
+      if(orig-error>8.0)g.y++;
+#ifdef ARC_PATCH
+      if(settled && error>12.0)g.z++;
+#else
+      if(orig<3.0 && error>16.0)g.z++;
+#endif
+    }
+  }
+  stats0[lane]=e;stats1[lane]=g;
+  barrier();
+  for (int d=32;d>0;d>>=1) {
+    if(lane<d) { stats0[lane]+=stats0[lane+d];stats1[lane]+=stats1[lane+d]; }
+    barrier();
+  }
+  if(lane!=0)return;
+  e=stats0[0];g=stats1[0];
+  float n=e.x;
+#ifdef ARC_PATCH
+  bool still=(g.w<=4.0 && g.z<=1.0) || (g.w<=102.0 && e.y<=3.0*n && g.x>=.95*n && g.z==0.0);
+#else
+  bool still=g.w<=5.0 || (g.w<=102.0 && e.y<=3.0*n && g.x>=.95*n && g.z<=.003*n);
+#endif
+  bool take=max(abs(p.x),abs(p.z))>=.035 && p.w>=.25 && p.w<=16.0 &&
+            n>=.52*1024.0 && e.y<=10.0*n && e.z>=15.0*n && e.w>=e.y+4.0*n &&
+            g.x>=.75*n && g.y>=.50*n && g.z<=.005*n && still && 2.0*e.y<e.z;
+  if(take)for(int i=0;i<4;++i)c_corr[i]=floatBitsToUint(p[i]);
+  args(uvec3(take?(pc.a.x+7)/8:0,(pc.a.y+7)/8,1));
+}
+#endif
+
+#if ARC_STAGE == 2
+vec3 sample_turn(int side, vec2 at) {
+#ifdef ARC_SHARP
+  return real_sharp5(side,at.x,at.y);
+#else
+  return real_bil(side,at.x,at.y);
+#endif
+}
+void main() {
+  ivec2 xy=ivec2(gl_GlobalInvocationID.xy);
+  if(any(greaterThanEqual(xy,pc.a.xy)) || c_cut!=1)return;
+  vec4 p=uintBitsToFloat(uvec4(c_corr[0],c_corr[1],c_corr[2],c_corr[3]));
+  float t=pc.p.x;
+  vec2 a,b;
+  bool left=projected(ray(p,t-0.5,-0.5),vec2(xy),a);
+  bool right=projected(ray(p,t-0.5,0.5),vec2(xy),b);
+  if(!left&&!right)return;
+  vec3 old=left?sample_turn(0,a):vec3(0.0);
+  vec3 now=right?sample_turn(1,b):vec3(0.0);
+  vec3 c=left?(right?mix(old,now,t):old):now;
+  vec3 q=floor(clamp(c,0.0,1.0)*1023.0+0.5)/1023.0;
+  imageStore(out_image,xy,vec4(q,1.0));
+}
+#endif

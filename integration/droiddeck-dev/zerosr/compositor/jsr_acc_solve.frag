@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_control_flow_attributes : require
 
 // Accumulator 4/8. A damped least-squares step for each tile, taken twice. Built with
@@ -8,14 +9,7 @@
 // the further from here that was: one tile alone has too little in it to be exact.
 // Out: the first time, texels of level 0 and the misfit before it. Then output pixels,
 // previous minus current; residual; how well texture fixes it.
-layout(push_constant) uniform PC {
-    vec4 ndc;   // full-screen quad for upscale.vert
-    vec4 size;  // source w h, output w h
-    vec4 jit;   // this frame's jitter in source pixels: content sits at +jit
-    vec4 st;    // x: the history is usable, y: rotation the caller has added since, 8 to forget, z: per pass, w: last frame's motion is known
-    vec4 cfg;   // x: mode (2 split, 3 state map), y: sharpness
-    vec4 er[3]; // jsr_acc_phase.frag
-} pc;
+#include "jsr_acc_pc.glsl"
 layout(set = 0, binding = 0) uniform sampler2D u_a;
 layout(set = 0, binding = 1) uniform sampler2D u_b;
 layout(set = 0, binding = 2) uniform sampler2D u_pick;
@@ -31,8 +25,6 @@ layout(location = 3) out vec4 all;   // speaks at all; stands still as the last 
 const float MIX = .5;                // jsr_acc_phase.frag
 const float NEAR = .2;               // source pixels within which a tile speaks for a phase; two phases lie .56 apart
 const float PACE = .15;              // by this share a frame may take longer or shorter than the last
-vec2 cur(int t) { return t == 0 ? vec2(0) : pc.er[t - 1].xy; }
-vec2 old(int t) { return t == 0 ? vec2(0) : pc.er[t - 1].zw; }
 #endif
 const float BESIDE = .5;             // what a tile next to this one counts, one at a corner that squared
 const float KEEP = .85, SCALE = 64., SUM = 144. / SCALE, DAMP = 1e-4;

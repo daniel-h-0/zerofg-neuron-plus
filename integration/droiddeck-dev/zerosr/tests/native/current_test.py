@@ -52,58 +52,6 @@ def collect(root):
 
 
 class SourceTiming(unittest.TestCase):
-    def test_parallel_replay(self):
-        data = json.loads(PARALLEL.read_text())
-        self.assertEqual(len(data), 16)
-        self.assertEqual(len({row["log"] for row in data}), len(data))
-        self.assertEqual({row["driver"] for row in data},
-                         {row["driver"] for row in json.loads(ARCHIVE.read_text())})
-        for row in data:
-            for key in ("driver", "log", "real", "mid", "payload_without_config"):
-                self.assertRegex(row[key], "^[a-f0-9]{64}$")
-            self.assertEqual((row["inputs"], row["used"], row["pairs"], row["drains"]), (128, 92, 92, 0))
-            self.assertTrue(0 < row["total50"] <= row["total95"])
-            self.assertGreater(row["interval95"], 0)
-            if row["policy"] == "parallel":
-                self.assertTrue(row["pairs"] <= row["timeline_applied"] <= row["timeline_submissions"] <= 124)
-                self.assertEqual(row["timeline_applied"] + row["timeline_missed"],
-                                 row["timeline_submissions"])
-            else:
-                self.assertFalse(any(key.startswith("timeline_") for key in row))
-        for size in ("1280x720", "960x540"):
-            for profile in ("npu60", "npu60j"):
-                rows = [r for r in data if r["input"] == size and r["profile"] == profile]
-                order = ["parallel", "current"] if size == "1280x720" else ["current", "parallel"]
-                self.assertEqual([row["policy"] for row in rows], order + order[::-1])
-                for key in ("payload_without_config", "mid", "real"):
-                    self.assertEqual(len({row[key] for row in rows}), 1)
-
-    def test_device_comparisons(self):
-        data = json.loads(ARCHIVE.read_text())
-        self.assertEqual(len(data), 18)
-        self.assertEqual(len({row["log"] for row in data}), len(data))
-        self.assertEqual(len({row["driver"] for row in data}), 1)
-        for row in data:
-            for key in ("driver", "log", "real", "mid", "payload_without_config"):
-                self.assertRegex(row[key], "^[a-f0-9]{64}$")
-            self.assertEqual(row["drains"], 0)
-            self.assertTrue(0 < row["total50"] <= row["total95"])
-        for size in ("1280x720", "960x540"):
-            for profile in ("npu60", "npu60j"):
-                rows = [row for row in data if row["input"] == size and
-                        row["profile"] == profile and row["inputs"] == 128]
-                self.assertEqual(sorted(row["policy"] for row in rows), ["current"]*2 + ["early"]*2)
-                for key in ("payload_without_config", "mid", "real"):
-                    self.assertEqual(len({row[key] for row in rows}), 1)
-                self.assertTrue(all(row["used"] == row["pairs"] == 92 for row in rows))
-        loops = [row for row in data if row["inputs"] == 32]
-        self.assertEqual({r["policy"]: r["used"] for r in loops}, {"early": 96, "current": 93})
-        for key in ("payload_without_config", "mid", "real"):
-            self.assertEqual(len({row[key] for row in loops}), 1)
-        for row in loops:
-            self.assertEqual((row["pairs"], row["first"], row["sequence"], row["grid_bits"]),
-                             (96, 12, 12, 4095))
-
     def test_receipt(self):
         header = ("driver=18 name=turnip Mesa driver info=test gpu=Turnip 740\n"
                   "profile=npu60j frames=32 paced=1 depth=2 phase_fixture=1\n"

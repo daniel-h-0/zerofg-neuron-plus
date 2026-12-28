@@ -9,8 +9,8 @@ import sys
 import tarfile
 import zipfile
 
-from native import HERE, LAB_ROOT, ROOT, between, once
-from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, PREVIOUS
+from native import HERE, LAB_ROOT, ROOT, app_config, between, once
+from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, LSFG4, PREVIOUS
 
 PACKAGE = "com.droiddeck.launcher.zero"
 # The side-by-side app, Lab input guard and exported frontend must agree.
@@ -26,6 +26,14 @@ WAYLAND = SO + "libdroiddeckwayland.so"
 FG_PATCH = HERE / "gpu/zerofg-1e4b887c-clean-sync.patch"
 FG_PIN = json.loads((HERE / "gpu/zerofg.json").read_text(encoding="utf-8"))
 FLOW_SHA = FG_PIN["denseFlow"]
+
+
+def build_revision(apk):
+    """Only bases with current controls and packaging are build inputs."""
+    revision = BASES.get(digest(apk))
+    if revision not in (CURRENT, LSFG4):
+        raise ValueError("publisher APK digest")
+    return revision
 
 
 def compositor_patch(revision):
@@ -45,7 +53,7 @@ def verify_overlay(metadata, root=ROOT):
                compositor / compositor_patch(metadata["droiddeck"]), trial / "layer/jitter_shm.h",
                trial / "npu_sr/zsr_npu_proto.h", HERE / "zero_metrics.h", HERE / "zero_child.h"]
     expected = {p.name: digest(p) for p in sources}
-    cfg = '#pragma once\n#define ZERO_ROOT "' + root + '"\n'
+    cfg = app_config(root, metadata)
     expected["zero_app_config.h"] = hashlib.sha256(cfg.encode()).hexdigest()
     actual = metadata["overlay"]
     for name, sha in expected.items():
@@ -54,6 +62,9 @@ def verify_overlay(metadata, root=ROOT):
 
 
 def verify_pair(native, metadata):
+    if "gpuFastDrop" in metadata or "gpuPacedGroups" in metadata:
+        import runpy
+        runpy.run_path(str(HERE / "gpu/fast_drop.py"))["verify"](native, metadata)
     if metadata.get("pairCheck") != digest(native / "libzerocheck.so"):
         raise ValueError("paired test program does not match the compositor build")
     for name in ("pair_probe.cpp", "pair_check.hpp", "private_child.hpp"):
@@ -65,6 +76,16 @@ def verify_probe(release, metadata):
     """Require the same pinned engine and local compatibility patch in both binaries."""
     gpu = release / "gpu"
     probe = json.loads((gpu/"probe.json").read_text(encoding="utf-8-sig"))
+    if any((key in probe) != (key in metadata) or probe.get(key) != metadata.get(key)
+           for key in ("gpuFastDrop", "gpuPacedGroups")):
+        raise ValueError("probe and compositor GPU planners disagree")
+    if "gpuDispatch" in probe or "gpuDispatch" in metadata:
+        import runpy
+        if probe.get("gpuDispatch") != metadata.get("gpuDispatch"):
+            raise ValueError("probe and compositor dispatch choices disagree")
+        verify = runpy.run_path(str(HERE / "gpu/export_zerofg.py"))["verify_dispatch"]
+        verify(release / "native/zfg", metadata,
+               (release / "native/libdroiddeckwayland.so", gpu / "libzerogpucheck.so"))
     engine = dict(zerofg=FG_PIN["revision"], directRgba8=FG_PIN["directRgba8"],
                   denseFlow=FLOW_SHA, zeroFgPatch=FG_PIN["zeroFgPatch"])
     if (probe["schema"] != 1 or probe["compositorHasSyncFix"] is not True or
@@ -257,6 +278,8 @@ def patch_scale(edit):
 
 
 def patch_controls(edit):
+    from display_filter import with_menu
+    edit = with_menu(edit, JAVA)
     patch_scale(edit)
     edit(JAVA+"SessionActivity.kt", patch_focus)
     edit(JAVA+"ui/FrameGenMenu.kt", lambda s: once(s, "    val sessionEngineAnchor =",
@@ -334,12 +357,13 @@ def patch_controls(edit):
 
 def patch_scripts(s):
     """DroidDeck's guest scripts see a game of DroidDeck-Bionic. The record of copied scripts names this change."""
-    guard = "com.droiddeck.launcher.session.zero.ZeroWineGuard"
+    package = "com.droiddeck.launcher.session.zero"
+    guard = package + ".ZeroWineGuard"
     copy = """                context.assets.open("linuxfs/$asset").use { input ->
                     staged.outputStream().use { output -> FileUtils.copy(input, output) }
                 }
 """
-    s = once(s, copy, copy + f"                {guard}.repair(asset, staged)\n")
+    s = once(s, copy, copy + f"                {guard}.repair(asset, staged, {package}.ZeroAssets.root)\n")
     return once(s, 'return "${apk.path} ${apk.length()} ${apk.lastModified()}"',
                 'return "${apk.path} ${apk.length()} ${apk.lastModified()} ${' + guard + '.MARK}"')
 
@@ -367,6 +391,7 @@ def install_controls(dd, workers, *, lab=False, fingerprint=None, runtime_id=Non
         raise ValueError("unknown DroidDeck revision")
     # No paths or arbitrary text from a manifest may become Kotlin expressions.
     allowed = {"VkLayer_thor_jitter_trial.json", "libVkLayer_thor_jitter_trial.so"}
+    allowed |= {"glibc/" + name for name in allowed}
     for arch, prefix in (("73", ""), ("81", "v81/")):
         if arch == "81" and not any(k.startswith(prefix) for k in workers):
             continue
@@ -435,9 +460,7 @@ def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
     if (src / ".git").exists():
         raise ValueError("use a disposable export")
     official = build / "official.apk"
-    revision = BASES.get(digest(official))
-    if revision != CURRENT:
-        raise ValueError("publisher APK digest")
+    revision = build_revision(official)
     binary = lab / "binary"
     pins = packs(subprocess.check_output([analyzer, "dex", "code", "--class",
                  "com.droiddeck.launcher.BuildConfig", official], text=True), revision)
@@ -480,6 +503,7 @@ def prepare(lab, build, kit, payload, sdk, analyzer, *, release=None):
         extra["assets/zero/workers/sr/"+name] = payload / name
     for name in ("libVkLayer_thor_jitter_trial.so", "VkLayer_thor_jitter_trial.json"):
         extra["assets/zero/"+name] = layer / name
+        extra["assets/zero/glibc/"+name] = layer.parent / "jitter-trial-linux-aarch64" / name
     for name, file in extra.items():
         path = binary / name
         path.parent.mkdir(exist_ok=True, parents=True)

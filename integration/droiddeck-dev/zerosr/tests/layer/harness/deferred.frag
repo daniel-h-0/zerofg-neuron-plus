@@ -20,22 +20,17 @@ void main() {
     vec4 nrm_enc = texelFetch(u_normal, ip, 0);
     float d = texelFetch(u_depth, ip, 0).r;
 
+    // Same-pass HUD marker (albedo.a == 1.0 && normal.a == 0.0): pass straight through unlit
+    if (nrm_enc.a < 0.05 && alb.a > 0.95) {
+        out_color = vec4(alb.rgb, 1.0);
+        return;
+    }
+
     if (d >= 0.99999) {
         // Clean sky gradient (also makes edge/border seam checks obvious!)
         float t = clamp(v_uv.y, 0.0, 1.0);
         vec3 sky = mix(vec3(0.78, 0.86, 0.96), vec3(0.42, 0.60, 0.85), t);
-        // Same-pass HUD writes alpha=0 into normal buffer when present!
-        if (nrm_enc.a < 0.05 && alb.a > 0.95) {
-            out_color = vec4(alb.rgb, 1.0);
-        } else {
-            out_color = vec4(sky, 1.0);
-        }
-        return;
-    }
-
-    // Same-pass HUD marker (albedo.a == 1.0 && normal.a == 0.0): pass straight through unlit
-    if (nrm_enc.a < 0.05 && alb.a > 0.95) {
-        out_color = vec4(alb.rgb, 1.0);
+        out_color = vec4(sky, 1.0);
         return;
     }
 

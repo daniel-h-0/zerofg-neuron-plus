@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : enable
 #extension GL_EXT_control_flow_attributes : require
 
 // Accumulator 4/8, first half. What a least-squares step from the motion found so far is
@@ -9,25 +10,14 @@
 // the edge is: without this the motion of a panning tile came out .16 to .6 output pixels wrong,
 // now .05 to .11, and what is accumulated in motion hangs on it. 1 2 1 each way does no better in
 // the picture and costs more.
-layout(push_constant) uniform PC {
-    vec4 ndc;   // full-screen quad for upscale.vert
-    vec4 size;  // source w h, output w h
-    vec4 jit;   // this frame's jitter in source pixels: content sits at +jit
-    vec4 st;    // x: the history is usable, y: rotation the caller has added since, 8 to forget, z: per pass, w: last frame's motion is known
-    vec4 cfg;   // x: mode (2 split, 3 state map), y: sharpness
-    vec4 er[3]; // jsr_acc_phase.frag
-} pc;
+#define JSR_WAS 3
+#include "jsr_acc_pc.glsl"
 layout(set = 0, binding = 0) uniform sampler2D u_l0;
 layout(set = 0, binding = 1) uniform sampler2D u_base;
 layout(set = 0, binding = 2) uniform sampler2D u_from;
-layout(set = 0, binding = 3) uniform sampler2D u_was;
 layout(location = 0) out vec4 a;     // xx, yy, xy, misfit squared; all by SCALE
 layout(location = 1) out vec4 b;     // x, y
 const float SCALE = 64.;
-vec2 prior() {               // the label's error if nothing changed since the last frame
-    int t = pc.st.y > 7.5 ? 0 : (int(texelFetch(u_was, ivec2(0), 0).z + .5) + int(pc.st.y + .5)) & 3;
-    return t == 0 ? vec2(0) : pc.er[t - 1].xy;
-}
 // 6 x 6 texels around a corner between four, as W[y * 6 + x], and the mean of four of them.
 #define WINDOW(W, t, corner) { [[unroll]] for (int y = 0; y < 6; y += 2) [[unroll]] for (int x = 0; x < 6; x += 2) { \
         vec4 g = textureGather(t, (corner + vec2(x, y) - 2.) * h, 0); \

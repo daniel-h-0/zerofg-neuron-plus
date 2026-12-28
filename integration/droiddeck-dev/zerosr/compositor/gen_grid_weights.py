@@ -1,6 +1,7 @@
 """Export Astra's ZeroSR Grid15/Grid15Lite/Grid20/Grid20Lite weights into a single
 256-byte-aligned UBO blob header (grid_weights.h) for DroidDeck's effects_chain.c,
 and verify exact numerical equivalence against direct15/grid.py (both fp32 and fp16).
+Outside the workspace, name a folder with grid.py and the four models as the only argument.
 """
 from __future__ import annotations
 
@@ -10,7 +11,8 @@ from pathlib import Path
 import numpy as np
 
 WS = Path(__file__).resolve().parents[4]
-DIRECT15 = WS / "tools" / "thor-npu" / "ideas" / "neural_upscale" / "direct15"
+# The argument is this script's only when it runs as one: comparison/padding/audit.py imports it with its own.
+DIRECT15 = Path(sys.argv[1]).resolve() if __name__ == "__main__" and len(sys.argv) > 1 else WS / "tools/thor-npu/ideas/neural_upscale/direct15"
 sys.path.insert(0, str(DIRECT15))
 import grid  # noqa: E402
 
@@ -127,7 +129,7 @@ def sim_packed(rgb: np.ndarray, side: int, first_b: bytes, hiddens_b: list[bytes
         if use_fp16:
             f = f.astype(np.float16).astype(np.float32)
 
-    # Final head (jitter_sr_grid.frag)
+    # Final head (grid_head15.comp, grid_head20.comp)
     uh = np.frombuffer(head_b, dtype=np.float32).reshape(9, 16, 8)
     if side == 3:
         oh, ow = h * 3 // 2, w * 3 // 2

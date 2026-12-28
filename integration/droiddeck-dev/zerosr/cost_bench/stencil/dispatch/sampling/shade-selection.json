@@ -1,0 +1,47 @@
+{
+  "pick": null,
+  "scores": {
+    "quad": {
+      "worst": 0.088815,
+      "mean": 0.04789375,
+      "splits": {
+        "ordinary_first": 0.047871,
+        "trial_first": 0.043073,
+        "first": 0.04544275,
+        "retry": 0.04316425,
+        "2": 0.026458,
+        "3": 0.0520575,
+        "4": 0.0769595
+      },
+      "eligible": false
+    },
+    "axis": {
+      "worst": 0.385365,
+      "mean": 0.24178875,
+      "splits": {
+        "ordinary_first": 0.24794275,
+        "trial_first": 0.23648425,
+        "first": 0.24442725,
+        "retry": 0.24289075,
+        "2": 0.1861,
+        "3": 0.23955725,
+        "4": 0.41673825
+      },
+      "eligible": false
+    },
+    "both": {
+      "worst": 0.476081,
+      "mean": 0.291409625,
+      "splits": {
+        "ordinary_first": 0.28888025,
+        "trial_first": 0.28207,
+        "first": 0.2916405,
+        "retry": 0.294896,
+        "2": 0.21445975,
+        "3": 0.295573,
+        "4": 0.5106055
+      },
+      "eligible": false
+    }
+  }
+}
