@@ -1,0 +1,38 @@
+--- a/shaders/df/df_common.glsl
++++ b/shaders/df/df_common.glsl
+@@ -139,5 +139,9 @@
+ // The blend with A and B in place already fetched (the final pass's HUD hold reads them for every pixel).
+-vec3 hud_rule_blend_ab(int x, int y, vec3 X, int word, vec3 A, vec3 B) {
++vec3 hud_rule_blend_ab(int x, int y, vec3 X, int word, vec3 A, vec3 B, out uint clear) {
++  clear = 0u;
+   if (word == 0) return X;
+   const float w = hud_rule_w(x, y, word);
++  // Zero from the actual cell interpolation. Leave every nonzero
++  // weight and the per-pixel color comparison to the ordinary path.
++  if (w == 0.0) clear = 1u << 31;
+   if (w < 1.0 / 1024.0) return X;
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -664,3 +664,3 @@
+     uvec3 q = uvec3(clamp(sp, 0.0, 1.0) * 1023.0 + 0.5);
+-    midw[i] = q.r | (q.g << 10) | (q.b << 20) | (doubt ? 1u << 30 : 0u);
++    uint clear = 0u;
+     // Bit 11: without a doubt within reach this is already the output; the cleanup runs only on the tiles with one.
+@@ -670,3 +670,3 @@
+       const vec3 X = vec3(q) / 1023.0;
+-      imageStore(out_image, ivec2(x, y), vec4(have_here ? hud_rule_blend_ab(x, y, X, pc.c.w, here_ab[0], here_ab[1]) : hud_rule_blend(x, y, X, pc.c.w), 1.0));
++      imageStore(out_image, ivec2(x, y), vec4(have_here ? hud_rule_blend_ab(x, y, X, pc.c.w, here_ab[0], here_ab[1], clear) : hud_rule_blend(x, y, X, pc.c.w), 1.0));
+ #else
+@@ -682,2 +682,4 @@
+     }
++    // The cleanup reads doubt in bit 30 and color in the low 30.
++    midw[i] = q.r | (q.g << 10) | (q.b << 20) | (doubt ? 1u << 30 : 0u) | clear;
+     return;
+--- a/shaders/df/df_clean_t.comp
++++ b/shaders/df/df_clean_t.comp
+@@ -113,3 +113,4 @@
+ #ifdef ZFG_DF_IMAGE_OUT
+-  imageStore(out_image, p, vec4(hud_rule_blend(p.x, p.y, clamp(c, 0.0, 1.0), pc.c.x), 1.0));   // the HUD rule's blend (pc.c.x)
++  int blend = (tile[ly + 4][lx + 4] & (1u << 31)) != 0u ? 0 : pc.c.x;
++  imageStore(out_image, p, vec4(hud_rule_blend(p.x, p.y, clamp(c, 0.0, 1.0), blend), 1.0));   // the HUD rule's blend (pc.c.x)
+ #else

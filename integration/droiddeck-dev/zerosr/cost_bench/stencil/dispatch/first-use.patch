@@ -1,0 +1,43 @@
+--- a/src/df/dispatch/df_context.cc
++++ b/src/df/dispatch/df_context.cc
+@@ -780,3 +780,10 @@
+ #endif
+-    if (!Phased()) return true;
++    // Even an RGBA8 context may receive a transfer-only picture.
++    // Build its 10-bit variants on the first real need for each one.
++    Pass& clean = P(Stage::kClean);
++    if ((product_ || kBaseClean) && !clean.pipeline &&
++        !CreatePipeline(clean.layout, zerofg_df_clean_t_spv, sizeof(zerofg_df_clean_t_spv), 0, CleanOpts(), &clean.pipeline))
++      return false;
++    if (!Phased())
++      return final_pass.pipeline || CreatePipeline(final_pass.layout, zerofg_df_final_spv, sizeof(zerofg_df_final_spv), 0, FinalOpts(), &final_pass.pipeline);
+     return final_pass.phase_pipeline != VK_NULL_HANDLE ||
+@@ -811,3 +818,20 @@
+     }
+-    if (!CreatePipeline(pass->layout, code, bytes, dir, opts, &pass->pipeline)) {
++    // Prefer the actual direct format for the two middle-picture shaders.
++    // Keep the other packed and phase slots empty until first use.
++    VkPipeline* target = &pass->pipeline;
++#ifdef ZFG_DF_DIRECT_RGBA8
++    if (product_ && output_format_ == VK_FORMAT_R8G8B8A8_UNORM &&
++        (output_caps_.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) {
++      if (pass == &P(Stage::kFinal)) {
++        code = zerofg_df_final_rgba8_spv;
++        bytes = sizeof(zerofg_df_final_rgba8_spv);
++        target = &rgba8_final_;
++      } else if (pass == &P(Stage::kClean)) {
++        code = zerofg_df_clean_t_rgba8_spv;
++        bytes = sizeof(zerofg_df_clean_t_rgba8_spv);
++        target = &rgba8_clean_;
++      }
++    }
++#endif
++    if (!CreatePipeline(pass->layout, code, bytes, dir, opts, target)) {
+       return false;
+@@ -862,3 +886,5 @@
+     const bool ok =
+-        MakePass(&passes_[uint32_t(Stage::kCrop)], zerofg_rc3_crop_spv, sizeof(zerofg_rc3_crop_spv), {kSampler, kImage}, 24, 2 * frame_contexts_) &&
++        // A crop is legal only for packed Real inputs.
++        (input_format_ != VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
++         MakePass(&passes_[uint32_t(Stage::kCrop)], zerofg_rc3_crop_spv, sizeof(zerofg_rc3_crop_spv), {kSampler, kImage}, 24, 2 * frame_contexts_)) &&
+         MakePass(&passes_[uint32_t(Stage::kDown)], zerofg_df_down_spv, sizeof(zerofg_df_down_spv), DfBindings(false), 64, sets * frame_contexts_) &&

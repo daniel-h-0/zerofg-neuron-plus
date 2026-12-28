@@ -1,0 +1,113 @@
+{
+ "sha256": {
+  "chain_current": "6f3aaef21121eec194c4e0c3c50840535da9b495a4175bb865e580d10f5166d4",
+  "far": "5c90da5fc76121e11816a4daa1ca1384429cc65578d25b47de5f6bdd66d07344",
+  "labels120": "acd9ddc7a53a4537fb7a48cb1569bc40b7012d90678abc1ecf4495017b69d998",
+  "labels60": "4b50501deb6f0153d753779378136325094b745940681004637005600e245897",
+  "libQnnHtp.so": "1f39073711e87bca212fef7a1d3dc21a5aa18ba4ab60f2750639eff4e6bfbb52",
+  "libQnnHtpV73Skel.so": "e62cfd3e822b8a4ac06350f419912180ac4a3f2d3538e09e62874dfcedb92c44",
+  "near": "310fce95d87930ae13e2664299db2d7db18bf160f68c4f3b158c600d42120468",
+  "zsr_npud_ready": "8d6faeea303526cd90466bf473ac172f40ae3438fb31a0e19600ac2341108671",
+  "turnip": "99eb268ca5e0e0ff7a04ee547d53d2e48c19b9d51856512b1d5b8a4ac66f0812",
+  "chain_settled": "abbf226798404adb5ee101b71f380f7985eada9a22068412f39416e486382b01"
+ },
+ "sizes": {"near":[[1280,720],[1279,720],[1281,720],[1280,719],[1280,721]],"far":[[960,540],[1365,767],[1280,720],[1152,648],[961,540]]},
+ "runs": [
+  {
+   "fps": 60,
+   "sequence": "near",
+   "npu": false,
+   "launches": [],
+   "phases": [{"start":0,"n":120,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":60360,"record_us":{"median":106,"p95":222,"maximum":305},"gpu_us":{"median":1060,"p95":1064,"maximum":1068},"gap_us":{"median":16757,"p95":16877,"maximum":63413},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":120,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":934,"record_us":{"median":182,"p95":380,"maximum":552},"gpu_us":{"median":1058,"p95":1064,"maximum":1065},"gap_us":{"median":16762,"p95":16930,"maximum":18129},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":168,"n":120,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":186,"record_us":{"median":103,"p95":249,"maximum":1798},"gpu_us":{"median":1058,"p95":1061,"maximum":1061},"gap_us":{"median":16759,"p95":16946,"maximum":18958},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":288,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":214,"record_us":{"median":188,"p95":362,"maximum":662},"gpu_us":{"median":1058,"p95":1061,"maximum":1064},"gap_us":{"median":16754,"p95":16795,"maximum":16980},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":120,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":179,"record_us":{"median":107,"p95":341,"maximum":578},"gpu_us":{"median":1059,"p95":1062,"maximum":1064},"gap_us":{"median":16759,"p95":16927,"maximum":18438},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "current"
+  },
+  {
+   "fps": 60,
+   "sequence": "near",
+   "npu": true,
+   "launches": [[1280,720,13953],[1279,720,2933546],[1280,720,5751752]],
+   "phases": [{"start":0,"n":120,"first_corrected":28,"first_us":475784,"hits":92,"first_record_us":19575,"record_us":{"median":129,"p95":263,"maximum":436},"gpu_us":{"median":743,"p95":751,"maximum":756},"gap_us":{"median":16765,"p95":16901,"maximum":21887},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":120,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":1825,"record_us":{"median":176,"p95":279,"maximum":360},"gpu_us":{"median":504,"p95":506,"maximum":506},"gap_us":{"median":16763,"p95":16871,"maximum":17136},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":168,"n":120,"first_corrected":203,"first_us":587060,"hits":85,"first_record_us":189,"record_us":{"median":129,"p95":273,"maximum":6283},"gpu_us":{"median":742,"p95":750,"maximum":757},"gap_us":{"median":16760,"p95":16801,"maximum":17076},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":288,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":2109,"record_us":{"median":176,"p95":285,"maximum":335},"gpu_us":{"median":504,"p95":506,"maximum":507},"gap_us":{"median":16767,"p95":16811,"maximum":16811},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":120,"first_corrected":356,"first_us":335332,"hits":100,"first_record_us":330,"record_us":{"median":131,"p95":304,"maximum":7305},"gpu_us":{"median":743,"p95":750,"maximum":753},"gap_us":{"median":16760,"p95":16876,"maximum":17055},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "current"
+  },
+  {
+   "fps": 60,
+   "sequence": "far",
+   "npu": false,
+   "launches": [],
+   "phases": [{"start":0,"n":120,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":60093,"record_us":{"median":103,"p95":228,"maximum":324},"gpu_us":{"median":821,"p95":825,"maximum":826},"gap_us":{"median":16759,"p95":16877,"maximum":62450},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":120,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":1035,"record_us":{"median":192,"p95":388,"maximum":890},"gpu_us":{"median":953,"p95":1132,"maximum":1135},"gap_us":{"median":16766,"p95":16903,"maximum":17099},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":168,"n":120,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":191,"record_us":{"median":105,"p95":237,"maximum":430},"gpu_us":{"median":1133,"p95":1139,"maximum":1142},"gap_us":{"median":16760,"p95":16830,"maximum":17074},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":288,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":194,"record_us":{"median":179,"p95":476,"maximum":743},"gpu_us":{"median":953,"p95":1133,"maximum":1135},"gap_us":{"median":16762,"p95":16918,"maximum":17465},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":120,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":181,"record_us":{"median":96,"p95":185,"maximum":350},"gpu_us":{"median":821,"p95":826,"maximum":827},"gap_us":{"median":16758,"p95":16831,"maximum":16919},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "current"
+  },
+  {
+   "fps": 60,
+   "sequence": "far",
+   "npu": true,
+   "launches": [[960,540,14281],[1365,767,2935590],[960,540,5750916]],
+   "phases": [{"start":0,"n":120,"first_corrected":25,"first_us":424679,"hits":95,"first_record_us":19703,"record_us":{"median":124,"p95":268,"maximum":388},"gpu_us":{"median":630,"p95":635,"maximum":641},"gap_us":{"median":16760,"p95":16919,"maximum":21762},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":120,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":2174,"record_us":{"median":161,"p95":374,"maximum":556},"gpu_us":{"median":505,"p95":506,"maximum":506},"gap_us":{"median":16752,"p95":16819,"maximum":17115},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":168,"n":120,"first_corrected":205,"first_us":620623,"hits":83,"first_record_us":342,"record_us":{"median":134,"p95":317,"maximum":7265},"gpu_us":{"median":784,"p95":796,"maximum":805},"gap_us":{"median":16765,"p95":16912,"maximum":17240},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":288,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":2596,"record_us":{"median":176,"p95":296,"maximum":338},"gpu_us":{"median":505,"p95":507,"maximum":508},"gap_us":{"median":16761,"p95":16886,"maximum":17310},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":120,"first_corrected":355,"first_us":318553,"hits":101,"first_record_us":152,"record_us":{"median":125,"p95":299,"maximum":3937},"gpu_us":{"median":631,"p95":635,"maximum":638},"gap_us":{"median":16758,"p95":16837,"maximum":19407},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "current"
+  },
+  {
+   "fps": 120,
+   "sequence": "near",
+   "npu": false,
+   "launches": [],
+   "phases": [{"start":0,"n":240,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":61067,"record_us":{"median":75,"p95":170,"maximum":411},"gpu_us":{"median":1060,"p95":1063,"maximum":1069},"gap_us":{"median":8424,"p95":8542,"maximum":64051},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":240,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":832,"record_us":{"median":134,"p95":363,"maximum":566},"gpu_us":{"median":1059,"p95":1063,"maximum":1065},"gap_us":{"median":8425,"p95":8536,"maximum":9911},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":240,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":146,"record_us":{"median":73,"p95":133,"maximum":420},"gpu_us":{"median":1058,"p95":1061,"maximum":1063},"gap_us":{"median":8424,"p95":8533,"maximum":11840},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":576,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":142,"record_us":{"median":136,"p95":345,"maximum":1693},"gpu_us":{"median":1059,"p95":1063,"maximum":1065},"gap_us":{"median":8423,"p95":8575,"maximum":9224},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":672,"n":240,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":113,"record_us":{"median":69,"p95":113,"maximum":367},"gpu_us":{"median":1059,"p95":1064,"maximum":1069},"gap_us":{"median":8426,"p95":8476,"maximum":8915},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "current"
+  },
+  {
+   "fps": 120,
+   "sequence": "near",
+   "npu": true,
+   "launches": [[1280,720,14394],[1279,720,2964275],[1280,720,5808479]],
+   "phases": [{"start":0,"n":240,"first_corrected":25,"first_us":225063,"hits":214,"first_record_us":19983,"record_us":{"median":97,"p95":225,"maximum":642},"gpu_us":{"median":741,"p95":749,"maximum":761},"gap_us":{"median":8429,"p95":8526,"maximum":22285},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":240,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":2565,"record_us":{"median":133,"p95":326,"maximum":619},"gpu_us":{"median":503,"p95":507,"maximum":507},"gap_us":{"median":8430,"p95":8536,"maximum":9103},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":240,"first_corrected":374,"first_us":327852,"hits":202,"first_record_us":129,"record_us":{"median":100,"p95":225,"maximum":9529},"gpu_us":{"median":739,"p95":748,"maximum":757},"gap_us":{"median":8427,"p95":8533,"maximum":12312},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":576,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":2098,"record_us":{"median":138,"p95":212,"maximum":431},"gpu_us":{"median":504,"p95":507,"maximum":509},"gap_us":{"median":8431,"p95":8566,"maximum":9556},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":672,"n":240,"first_corrected":709,"first_us":313792,"hits":203,"first_record_us":161,"record_us":{"median":110,"p95":221,"maximum":6475},"gpu_us":{"median":739,"p95":748,"maximum":766},"gap_us":{"median":8427,"p95":8504,"maximum":10343},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "current"
+  },
+  {
+   "fps": 120,
+   "sequence": "far",
+   "npu": false,
+   "launches": [],
+   "phases": [{"start":0,"n":240,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":60885,"record_us":{"median":58,"p95":98,"maximum":257},"gpu_us":{"median":821,"p95":825,"maximum":827},"gap_us":{"median":8427,"p95":8483,"maximum":63240},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":240,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":1064,"record_us":{"median":143,"p95":352,"maximum":1247},"gpu_us":{"median":954,"p95":1135,"maximum":1137},"gap_us":{"median":8429,"p95":8522,"maximum":9249},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":240,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":144,"record_us":{"median":72,"p95":147,"maximum":396},"gpu_us":{"median":1134,"p95":1138,"maximum":1143},"gap_us":{"median":8426,"p95":8546,"maximum":9966},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":576,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":137,"record_us":{"median":137,"p95":244,"maximum":472},"gpu_us":{"median":954,"p95":1134,"maximum":1136},"gap_us":{"median":8428,"p95":8487,"maximum":8740},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":672,"n":240,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":124,"record_us":{"median":60,"p95":115,"maximum":471},"gpu_us":{"median":822,"p95":825,"maximum":827},"gap_us":{"median":8425,"p95":8495,"maximum":9861},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "current"
+  },
+  {
+   "fps": 120,
+   "sequence": "far",
+   "npu": true,
+   "launches": [[960,540,14676],[1365,767,2960962],[960,540,5806722]],
+   "phases": [{"start":0,"n":240,"first_corrected":25,"first_us":225720,"hits":215,"first_record_us":20286,"record_us":{"median":86,"p95":202,"maximum":323},"gpu_us":{"median":629,"p95":634,"maximum":637},"gap_us":{"median":8421,"p95":8513,"maximum":22314},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":240,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":1658,"record_us":{"median":138,"p95":214,"maximum":330},"gpu_us":{"median":505,"p95":507,"maximum":511},"gap_us":{"median":8434,"p95":8529,"maximum":10198},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":240,"first_corrected":374,"first_us":322270,"hits":202,"first_record_us":257,"record_us":{"median":105,"p95":213,"maximum":6640},"gpu_us":{"median":783,"p95":792,"maximum":800},"gap_us":{"median":8429,"p95":8556,"maximum":10599},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":576,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":2275,"record_us":{"median":137,"p95":271,"maximum":464},"gpu_us":{"median":505,"p95":507,"maximum":510},"gap_us":{"median":8423,"p95":8512,"maximum":11704},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":672,"n":240,"first_corrected":709,"first_us":313813,"hits":203,"first_record_us":111,"record_us":{"median":86,"p95":185,"maximum":7058},"gpu_us":{"median":629,"p95":634,"maximum":644},"gap_us":{"median":8425,"p95":8528,"maximum":9918},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "current"
+  },
+  {
+   "fps": 60,
+   "sequence": "near",
+   "npu": true,
+   "launches": [[1280,720,14250],[1279,720,2944744],[1280,720,5762789]],
+   "phases": [{"start":0,"n":120,"first_corrected":14,"first_us":240922,"hits":106,"first_record_us":19859,"record_us":{"median":123,"p95":312,"maximum":471},"gpu_us":{"median":742,"p95":751,"maximum":756},"gap_us":{"median":16760,"p95":16862,"maximum":22273},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":120,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":11969,"record_us":{"median":6905,"p95":8906,"maximum":10221},"gpu_us":{"median":667,"p95":672,"maximum":676},"gap_us":{"median":16748,"p95":16787,"maximum":16861},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":168,"n":120,"first_corrected":188,"first_us":335928,"hits":100,"first_record_us":7630,"record_us":{"median":128,"p95":265,"maximum":388},"gpu_us":{"median":743,"p95":752,"maximum":765},"gap_us":{"median":16765,"p95":16881,"maximum":17465},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":288,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":11248,"record_us":{"median":7382,"p95":8592,"maximum":10285},"gpu_us":{"median":666,"p95":671,"maximum":672},"gap_us":{"median":16765,"p95":16844,"maximum":16984},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":120,"first_corrected":357,"first_us":352724,"hits":99,"first_record_us":6974,"record_us":{"median":127,"p95":268,"maximum":642},"gpu_us":{"median":744,"p95":753,"maximum":757},"gap_us":{"median":16761,"p95":16870,"maximum":17014},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "before"
+  },
+  {
+   "fps": 60,
+   "sequence": "far",
+   "npu": true,
+   "launches": [[960,540,14366],[1365,767,2944469],[960,540,5765312]],
+   "phases": [{"start":0,"n":120,"first_corrected":14,"first_us":239991,"hits":106,"first_record_us":19824,"record_us":{"median":119,"p95":267,"maximum":403},"gpu_us":{"median":631,"p95":636,"maximum":639},"gap_us":{"median":16758,"p95":16898,"maximum":21850},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":120,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":11768,"record_us":{"median":6040,"p95":9075,"maximum":10109},"gpu_us":{"median":628,"p95":688,"maximum":688},"gap_us":{"median":16760,"p95":16821,"maximum":16853},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":168,"n":120,"first_corrected":188,"first_us":335305,"hits":100,"first_record_us":9378,"record_us":{"median":127,"p95":250,"maximum":410},"gpu_us":{"median":786,"p95":798,"maximum":813},"gap_us":{"median":16763,"p95":16856,"maximum":17133},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":288,"n":48,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":9871,"record_us":{"median":5354,"p95":10122,"maximum":10903},"gpu_us":{"median":629,"p95":691,"maximum":693},"gap_us":{"median":16755,"p95":16811,"maximum":16846},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":120,"first_corrected":357,"first_us":352143,"hits":99,"first_record_us":6104,"record_us":{"median":122,"p95":295,"maximum":672},"gpu_us":{"median":631,"p95":634,"maximum":638},"gap_us":{"median":16761,"p95":16840,"maximum":19258},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "before"
+  },
+  {
+   "fps": 120,
+   "sequence": "near",
+   "npu": true,
+   "launches": [[1280,720,14031],[1279,720,2967367],[1280,720,5809624]],
+   "phases": [{"start":0,"n":240,"first_corrected":25,"first_us":224942,"hits":214,"first_record_us":19752,"record_us":{"median":90,"p95":232,"maximum":1455},"gpu_us":{"median":741,"p95":748,"maximum":761},"gap_us":{"median":8426,"p95":8534,"maximum":22023},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":240,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":11397,"record_us":{"median":3352,"p95":3650,"maximum":3812},"gpu_us":{"median":667,"p95":672,"maximum":679},"gap_us":{"median":8402,"p95":8416,"maximum":14106},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":240,"first_corrected":375,"first_us":329028,"hits":200,"first_record_us":3107,"record_us":{"median":97,"p95":219,"maximum":490},"gpu_us":{"median":744,"p95":753,"maximum":760},"gap_us":{"median":8426,"p95":8518,"maximum":10542},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":576,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":12809,"record_us":{"median":3365,"p95":3727,"maximum":4685},"gpu_us":{"median":667,"p95":673,"maximum":674},"gap_us":{"median":8401,"p95":8411,"maximum":15118},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":672,"n":240,"first_corrected":709,"first_us":312262,"hits":203,"first_record_us":3091,"record_us":{"median":88,"p95":175,"maximum":680},"gpu_us":{"median":739,"p95":748,"maximum":755},"gap_us":{"median":8427,"p95":8551,"maximum":12236},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "before"
+  },
+  {
+   "fps": 120,
+   "sequence": "far",
+   "npu": true,
+   "launches": [[960,540,13784],[1365,767,2963341],[960,540,5797117]],
+   "phases": [{"start":0,"n":240,"first_corrected":25,"first_us":224258,"hits":215,"first_record_us":19443,"record_us":{"median":91,"p95":207,"maximum":2027},"gpu_us":{"median":630,"p95":634,"maximum":640},"gap_us":{"median":8424,"p95":8534,"maximum":21443},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":240,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":8682,"record_us":{"median":2878,"p95":3859,"maximum":6402},"gpu_us":{"median":630,"p95":691,"maximum":694},"gap_us":{"median":8403,"p95":8423,"maximum":11834},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":336,"n":240,"first_corrected":375,"first_us":329961,"hits":200,"first_record_us":3501,"record_us":{"median":103,"p95":184,"maximum":411},"gpu_us":{"median":785,"p95":793,"maximum":802},"gap_us":{"median":8429,"p95":8586,"maximum":9313},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":576,"n":96,"first_corrected":null,"first_us":null,"hits":0,"first_record_us":11922,"record_us":{"median":2986,"p95":3883,"maximum":4194},"gpu_us":{"median":631,"p95":691,"maximum":694},"gap_us":{"median":8401,"p95":8410,"maximum":14176},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}},{"start":672,"n":240,"first_corrected":709,"first_us":312221,"hits":202,"first_record_us":2158,"record_us":{"median":90,"p95":147,"maximum":436},"gpu_us":{"median":629,"p95":633,"maximum":638},"gap_us":{"median":8422,"p95":8574,"maximum":8909},"clock_hz":{"median":615000000,"p95":615000000,"maximum":615000000}}],
+   "arm": "before"
+  }
+ ]
+}

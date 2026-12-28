@@ -68,6 +68,20 @@ def colour_delta(taps, correction):
     return .82 * (correction[:, None] * slope).clamp(-.05, .05)
 
 
+def ramp_gain(taps, correction, energy):
+    """Match zsr_ramp_gain on B×C×5×H×W taps, including one-channel validation."""
+    centre, left, right, up, down = taps.unbind(2)
+    curve = (centre - .5 * (left + right)).abs() + (centre - .5 * (up + down)).abs()
+
+    def smooth(lo, hi, value):
+        x = ((value - lo) / (hi - lo)).clamp(0, 1)
+        return x.square() * (3 - 2*x)
+
+    stroke = smooth(2.25 / 255, 4.0 / 255, correction.abs())
+    turn = smooth(0.25 / 255, 0.4 / 255, curve.amax(1))
+    return torch.maximum(1 - smooth(.002, .014, energy), torch.maximum(stroke, turn))
+
+
 def rgb(image, px, py, correction, *, area, strength=1.):
     """Display a shared-knot correction with its decode strength already applied.
 
@@ -81,7 +95,7 @@ def rgb(image, px, py, correction, *, area, strength=1.):
     detail = u.square() * (3 - 2*u)
     t = min(1., max(0., (area - .50) / (.94 - .50)))
     detail = detail + (1 - detail) * (t*t*(3 - 2*t))
-    shift = (correction * detail)[:, None]
+    shift = (correction * detail * ramp_gain(taps, correction, energy))[:, None]
     delta = shift + .82 * (shift * slope).clamp(-.05, .05)
     quiet = (1 - detail) * min(1., max(0., strength))
     return torch.stack([

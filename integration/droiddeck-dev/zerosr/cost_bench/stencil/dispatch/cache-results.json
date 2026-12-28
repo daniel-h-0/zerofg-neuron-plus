@@ -1,0 +1,278 @@
+[
+  {
+    "driver": "system",
+    "height": 720,
+    "rounds": 5,
+    "version": 2150252597,
+    "fingerprint": [
+      3180551980,
+      1299591915
+    ],
+    "persisted": 252148,
+    "median_ms": {
+      "off": {
+        "startup": 281.3275,
+        "prepare": 0.0,
+        "middle": 60.968125,
+        "phases": 35.599688,
+        "combined": 378.574323,
+        "driver": 374.834062,
+        "save": 0.000156,
+        "gpu_mid": 2.448802,
+        "gpu_phases": 4.553125
+      },
+      "empty": {
+        "startup": 254.221198,
+        "prepare": 0.0,
+        "middle": 63.251719,
+        "phases": 37.02276,
+        "combined": 354.264375,
+        "driver": 351.856407,
+        "save": 0.47375,
+        "gpu_mid": 2.446771,
+        "gpu_phases": 4.5425
+      },
+      "restored": {
+        "startup": 3.469219,
+        "prepare": 0.0,
+        "middle": 0.57677,
+        "phases": 0.418646,
+        "combined": 4.505053,
+        "driver": 2.251509,
+        "save": 0.095989,
+        "gpu_mid": 2.474844,
+        "gpu_phases": 4.588594
+      },
+      "abort": {
+        "startup": 280.606145,
+        "prepare": 90.297604,
+        "middle": 0.122396,
+        "phases": 0.109583,
+        "combined": 371.150468,
+        "driver": 367.830206,
+        "save": 0.000156,
+        "gpu_mid": 2.475417,
+        "gpu_phases": 4.595937
+      },
+      "restored_abort": {
+        "startup": 4.493021,
+        "prepare": 0.643594,
+        "middle": 0.13151,
+        "phases": 0.105625,
+        "combined": 5.42172,
+        "driver": 2.360677,
+        "save": 0.024323,
+        "gpu_mid": 2.471562,
+        "gpu_phases": 4.600885
+      }
+    },
+    "sha256": "ebc14313b729a382fd92b9326cde870d5e87ec2fb96fb626d9e06a2c324f23ef"
+  },
+  {
+    "driver": "system",
+    "height": 1080,
+    "rounds": 5,
+    "version": 2150252597,
+    "fingerprint": [
+      2892893913,
+      1396226878
+    ],
+    "persisted": 252148,
+    "median_ms": {
+      "off": {
+        "startup": 282.110833,
+        "prepare": 0.0,
+        "middle": 63.081302,
+        "phases": 35.57625,
+        "combined": 380.622812,
+        "driver": 377.687916,
+        "save": 5.2e-05,
+        "gpu_mid": 4.430521,
+        "gpu_phases": 9.639166
+      },
+      "empty": {
+        "startup": 256.075521,
+        "prepare": 0.0,
+        "middle": 61.920208,
+        "phases": 36.644115,
+        "combined": 356.829947,
+        "driver": 353.858387,
+        "save": 0.474167,
+        "gpu_mid": 4.428385,
+        "gpu_phases": 9.663958
+      },
+      "restored": {
+        "startup": 4.124896,
+        "prepare": 0.0,
+        "middle": 0.617813,
+        "phases": 0.404166,
+        "combined": 5.167344,
+        "driver": 2.282133,
+        "save": 0.069167,
+        "gpu_mid": 4.473594,
+        "gpu_phases": 9.710833
+      },
+      "abort": {
+        "startup": 280.064896,
+        "prepare": 90.253594,
+        "middle": 0.124844,
+        "phases": 0.105417,
+        "combined": 370.540886,
+        "driver": 367.359582,
+        "save": 5.2e-05,
+        "gpu_mid": 4.478489,
+        "gpu_phases": 9.685573
+      },
+      "restored_abort": {
+        "startup": 4.093958,
+        "prepare": 0.595834,
+        "middle": 0.124271,
+        "phases": 0.111562,
+        "combined": 4.923123,
+        "driver": 2.025572,
+        "save": 0.072187,
+        "gpu_mid": 4.488437,
+        "gpu_phases": 9.682916
+      }
+    },
+    "sha256": "888aac2269e353fe95141b0f4b1304b88f38831d797a32bf406d6a0d184cd123"
+  },
+  {
+    "driver": "turnip",
+    "height": 720,
+    "rounds": 5,
+    "version": 109457507,
+    "fingerprint": [
+      1993080935,
+      2457678065
+    ],
+    "persisted": 175149,
+    "median_ms": {
+      "off": {
+        "startup": 1.536302,
+        "prepare": 0.0,
+        "middle": 0.16552,
+        "phases": 0.12099,
+        "combined": 1.837969,
+        "driver": 0.08672,
+        "save": 0.000156,
+        "gpu_mid": 1.947396,
+        "gpu_phases": 3.645677
+      },
+      "empty": {
+        "startup": 260.679218,
+        "prepare": 0.0,
+        "middle": 41.531198,
+        "phases": 19.879895,
+        "combined": 322.090311,
+        "driver": 318.975364,
+        "save": 0.403437,
+        "gpu_mid": 1.937969,
+        "gpu_phases": 3.611458
+      },
+      "restored": {
+        "startup": 1.757291,
+        "prepare": 0.0,
+        "middle": 0.185521,
+        "phases": 0.118073,
+        "combined": 2.092137,
+        "driver": 0.079425,
+        "save": 0.048646,
+        "gpu_mid": 1.957708,
+        "gpu_phases": 3.637552
+      },
+      "abort": {
+        "startup": 1.754531,
+        "prepare": 0.156145,
+        "middle": 0.05526,
+        "phases": 0.041459,
+        "combined": 2.02828,
+        "driver": 0.072239,
+        "save": 0.000208,
+        "gpu_mid": 1.959115,
+        "gpu_phases": 3.635833
+      },
+      "restored_abort": {
+        "startup": 1.910416,
+        "prepare": 0.140416,
+        "middle": 0.058646,
+        "phases": 0.048593,
+        "combined": 2.186719,
+        "driver": 0.052446,
+        "save": 0.041875,
+        "gpu_mid": 1.964167,
+        "gpu_phases": 3.637187
+      }
+    },
+    "sha256": "565466ca55e2a6d46901802718bb9c9f1d8e46304edef5bc59fcce45b6dbb9ee"
+  },
+  {
+    "driver": "turnip",
+    "height": 1080,
+    "rounds": 5,
+    "version": 109457507,
+    "fingerprint": [
+      3312960717,
+      942553350
+    ],
+    "persisted": 175149,
+    "median_ms": {
+      "off": {
+        "startup": 2.008646,
+        "prepare": 0.0,
+        "middle": 0.180937,
+        "phases": 0.11474,
+        "combined": 2.295103,
+        "driver": 0.082554,
+        "save": 0.000104,
+        "gpu_mid": 3.642031,
+        "gpu_phases": 7.731719
+      },
+      "empty": {
+        "startup": 259.364115,
+        "prepare": 0.0,
+        "middle": 41.136511,
+        "phases": 19.759843,
+        "combined": 320.846458,
+        "driver": 318.180103,
+        "save": 0.41,
+        "gpu_mid": 3.610417,
+        "gpu_phases": 7.719739
+      },
+      "restored": {
+        "startup": 2.285989,
+        "prepare": 0.0,
+        "middle": 0.159428,
+        "phases": 0.11651,
+        "combined": 2.561354,
+        "driver": 0.073018,
+        "save": 0.178073,
+        "gpu_mid": 3.645312,
+        "gpu_phases": 7.729896
+      },
+      "abort": {
+        "startup": 1.979166,
+        "prepare": 0.142969,
+        "middle": 0.058542,
+        "phases": 0.04948,
+        "combined": 2.230156,
+        "driver": 0.0526,
+        "save": 0.000156,
+        "gpu_mid": 3.653906,
+        "gpu_phases": 7.736562
+      },
+      "restored_abort": {
+        "startup": 2.303802,
+        "prepare": 0.136562,
+        "middle": 0.058802,
+        "phases": 0.047813,
+        "combined": 2.541614,
+        "driver": 0.050833,
+        "save": 0.067761,
+        "gpu_mid": 3.647656,
+        "gpu_phases": 7.725469
+      }
+    },
+    "sha256": "abbcc96ce18b2f2bcfa7ae5fbfa443d20e420733671bf8d02c06e387741b7f40"
+  }
+]

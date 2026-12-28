@@ -1,0 +1,117 @@
+[
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "real",
+    "rounds": 1,
+    "pairs": 160,
+    "phases": 280,
+    "digest_without_timings": "ac1353ab00be882c302ae9ac02be2dc1ae6a87afcbf1f77917386bde5a718d94"
+  },
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "synthetic",
+    "rounds": 1,
+    "pairs": 53,
+    "phases": 105,
+    "digest_without_timings": "9b6ea7612755e1feac44107e3152d31cbc38778563b9ad139cae66c124654df9"
+  },
+  {
+    "driver": "host",
+    "height": 80,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "e27c1655a2f066434a672efd9da4855142a60404fac8b80dd09fd7fa659c8f5e",
+    "mode": "DIRECT",
+    "width": 66
+  },
+  {
+    "driver": "host",
+    "height": 80,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "b35af2c577b4651f49dab6a0d1b9599fbb001ba1db1ea1e8940d483d0e8f6f6d",
+    "mode": "COMPAT",
+    "width": 66
+  },
+  {
+    "driver": "host",
+    "height": 80,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "8f0f078ea92c3186593690fa549a0c066bbbd299d4b225cfeabbfe0aaf7857b8",
+    "mode": "PACKED",
+    "width": 66
+  },
+  {
+    "driver": "host",
+    "height": 80,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "8c85661f0c6ef1c34b9c6e09291bd56c76b5cc7e801a9f8d8baae3330e5975be",
+    "mode": "TRANSFER",
+    "width": 66
+  },
+  {
+    "driver": "host",
+    "height": 1080,
+    "kind": "synthetic",
+    "rounds": 1,
+    "pairs": 53,
+    "phases": 105,
+    "digest_without_timings": "c8cfce905a8f1185f124a3569a3983b7c3b1f9dc1306d8965a445248a1edfdf0"
+  },
+  {
+    "driver": "host",
+    "height": 67,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "c3baa6d2361b54a03071e6982195185fd0d945f56a65e16c04e7cbfab95eb435",
+    "mode": "DIRECT",
+    "width": 97
+  },
+  {
+    "driver": "host",
+    "height": 67,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "7c0d26295f035673d826b922181cbad9f8337e0084b901a19e47cd2d26394897",
+    "mode": "COMPAT",
+    "width": 97
+  },
+  {
+    "driver": "host",
+    "height": 67,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "55ecdc7496da9ee0e5fc226b2517c57f1e869a552b45e0cd66cb3f7d5ce262f2",
+    "mode": "PACKED",
+    "width": 97
+  },
+  {
+    "driver": "host",
+    "height": 67,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "3fcb628278882d1d5bed20216c5d52b6ffff253bb4315926fdafa76ea21368f0",
+    "mode": "TRANSFER",
+    "width": 97
+  }
+]

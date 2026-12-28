@@ -1,0 +1,138 @@
+{
+  "shaders": {
+    "720": {
+      "driver": "host",
+      "height": 720,
+      "pairs": 160,
+      "phases": 280,
+      "rounds": 1,
+      "digest_without_timings": "f15c3baa86a1e92db18d58d82af6fc25ae4fa2938205da370e156f5b923150d3",
+      "agree": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      },
+      "drop": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      },
+      "scalar": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      },
+      "packed": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      },
+      "combo": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      }
+    },
+    "1080": {
+      "driver": "host",
+      "height": 1080,
+      "pairs": 53,
+      "phases": 105,
+      "rounds": 1,
+      "digest_without_timings": "59a606be3737102be9e11cab4db21a54e949a167152e23e0aaf68f0d7dc12b05",
+      "agree": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      },
+      "drop": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      },
+      "scalar": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      },
+      "packed": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      },
+      "combo": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      }
+    }
+  },
+  "descriptor": {
+    "720": {
+      "driver": "host",
+      "height": 720,
+      "pairs": 53,
+      "phases": 105,
+      "rounds": 1,
+      "digest_without_timings": "f9808db10f6e8183fa48b3553b565ce87a717c0e5a918062c5a0d02d2fe578b0",
+      "writes_per_pair": {
+        "2": [
+          32,
+          10
+        ],
+        "3": [
+          64,
+          18
+        ],
+        "4": [
+          96,
+          26
+        ]
+      },
+      "descriptor": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      }
+    },
+    "1080": {
+      "driver": "host",
+      "height": 1080,
+      "pairs": 53,
+      "phases": 105,
+      "rounds": 1,
+      "digest_without_timings": "0a3cd8dd78e00b2e0cc73db560551bcdb231846ee93be82691ac434d02fee1bc",
+      "writes_per_pair": {
+        "2": [
+          36,
+          10
+        ],
+        "3": [
+          72,
+          18
+        ],
+        "4": [
+          108,
+          26
+        ]
+      },
+      "descriptor": {
+        "changed_phases": 0,
+        "pixels": 0,
+        "maximum": 0,
+        "above_one": 0
+      }
+    }
+  }
+}

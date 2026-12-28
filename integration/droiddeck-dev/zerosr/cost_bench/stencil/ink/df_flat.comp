@@ -1,0 +1,205 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "df_common.glsl"
+layout(local_size_x=64) in;
+
+// The private three-pass slot keeps the camera's 625 scores undisturbed.
+// At pc.b.x we have 4 header words, 256 points and 561 shift scores and one motion estimate.
+// Reuse exactly 16 KiB of workgroup storage for histograms and reductions.
+shared uint tmp[4096];
+uint mixbits(uint a) {
+  a ^= a >> 16; a *= 0x7feb352du; a ^= a >> 15; a *= 0x846ca68bu; return a ^ (a >> 16);
+}
+ivec2 spot(uint k) {
+  return ivec2(uvec2(mixbits(2u*k+17u),mixbits(2u*k+18u)) % uvec2(pc.a.xy-48)) + 24;
+}
+ivec3 readA(ivec2 p) { return ivec3(round(255.0*texelFetch(realA,p,0).rgb)); }
+ivec3 readB(ivec2 p) { return ivec3(round(255.0*texelFetch(realB,p,0).rgb)); }
+int dist(ivec3 a, ivec3 b) { ivec3 v=abs(a-b); return max(v.x,max(v.y,v.z)); }
+uint code(ivec3 c) { return uint(((c.r>>6)<<4)|((c.g>>6)<<2)|(c.b>>6)); }
+uint color(uvec3 c) { return c.r|(c.g<<8u)|(c.b<<16u); }
+uint encode(ivec2 p) { return uint(p.x)|(uint(p.y)<<16u); }
+ivec2 decode(uint p) { return ivec2(p&65535u,p>>16u); }
+uvec4 minimum(int t,uvec4 val) {
+  barrier();
+  for(int i=0;i<4;++i)tmp[t+64*i]=val[i];
+  barrier();
+  for(int s=32;s>0;s/=2) {
+    if(t<s)for(int i=0;i<4;++i)tmp[t+64*i]=min(tmp[t+64*i],tmp[t+64*i+s]);
+    barrier();
+  }
+  uvec4 result=uvec4(tmp[0],tmp[64],tmp[128],tmp[192]);
+  barrier();
+  return result;
+}
+uint maximum(int t,uint val) {
+  barrier();
+  tmp[t]=val;
+  barrier();
+  for(int s=32;s>0;s/=2) {
+    if(t<s)tmp[t]=max(tmp[t],tmp[t+s]);
+    barrier();
+  }
+  uint result=tmp[0];
+  barrier();
+  return result;
+}
+uvec4 total(int t,uvec4 val) {
+  barrier();
+  for(int i=0;i<4;++i)tmp[t+64*i]=val[i];
+  barrier();
+  for(int s=32;s>0;s/=2) {
+    if(t<s)for(int i=0;i<4;++i)tmp[t+64*i]+=tmp[t+64*i+s];
+    barrier();
+  }
+  uvec4 result=uvec4(tmp[0],tmp[64],tmp[128],tmp[192]);
+  barrier();
+  return result;
+}
+
+// A large change across three pixels should repeat along the edge.
+// Quantize the two colors separately and test the original colors later.
+uint pattern(ivec2 p,ivec2 u) {
+  ivec3 a=readA(p);
+  if(dist(a,readB(p))<=22)return 4096u;
+  ivec3 b=readA(p+3*u);
+  if(dist(a,b)<=86)return 4096u;
+  ivec2 v=-2*u.yx;
+  if(dist(a,readA(p+v))>=36||dist(b,readA(p+v+3*u))>=36)return 4096u;
+  return 64u*code(a)+code(b);
+}
+void locate(int t,int h) {
+  if(t==0)c_words[h]=0u;
+  uint best=0u;
+  for(int axis=0;axis<2;++axis) {
+    ivec2 u=ivec2(1-axis,axis);
+    for(int i=t;i<4096;i+=64)tmp[i]=0u;
+    barrier();
+    for(int i=t;i<4096;i+=64) {
+      uint index=pattern(spot(uint(i)),u);
+      if(index<4096u)atomicAdd(tmp[index],1u);
+    }
+    barrier();
+    uint pick=0u;
+    for(int i=t;i<4096;i+=64)pick=max(pick,(tmp[i]<<13u)|uint(axis*4096+i));
+    best=max(best,maximum(t,pick));
+  }
+  uint n=best>>13u, tag=best&8191u;
+  if(n<16u||n>510u)return;
+  ivec2 u=tag>=4096u?ivec2(0,1):ivec2(1,0),v=u.yx;
+  uvec4 sa=uvec4(0),sb=uvec4(0);
+  for(int i=t;i<4096;i+=64) {
+    ivec2 p=spot(uint(i));
+    if(pattern(p,u)!=(tag&4095u))continue;
+    sa.xyz+=uvec3(readA(p));sb.xyz+=uvec3(readA(p+3*u));
+  }
+  ivec3 a=ivec3((total(t,sa).xyz+n/2u)/n);
+  ivec3 b=ivec3((total(t,sb).xyz+n/2u)/n);
+  if(dist(a,b)<=87)return;
+
+  // A fixed assignment avoids making the candidate set depend on atomic order.
+  uvec4 points=uvec4(0);
+  int used=0;
+  uvec2 num=uvec2(0);
+  uvec4 lowA=uvec4(65535u),lowB=lowA;
+  for(int j=0;j<256;++j) {
+    ivec2 p=spot(uint(t*256+j+7143));
+    ivec3 l=readA(p),r=readA(p+3*u),m=readB(p),nxt=readB(p+3*u);
+    uvec4 border=uvec4(p,pc.a.xy-p-1);
+    if(max(dist(l,a),dist(r,b))<=29&&dist(l,readA(p-2*v))<=38&&dist(r,readA(p+3*u-2*v))<=38) {
+      lowA=min(lowA,border);
+      num.x++;
+      if(used<4&&(dist(l,m)>18||dist(r,nxt)>18))points[used++]=encode(p);
+    }
+    if(max(dist(m,a),dist(nxt,b))<=29&&dist(m,readB(p-2*v))<=38&&dist(nxt,readB(p+3*u-2*v))<=38) {
+      lowB=min(lowB,border);
+      num.y++;
+    }
+  }
+  for(int j=0;j<4;++j)c_words[h+4+4*t+j]=points[j];
+  uvec3 hits=total(t,uvec4(num,uint(used),0u)).xyz;
+  ivec4 ma=ivec4(minimum(t,lowA)),mb=ivec4(minimum(t,lowB));
+  uint count=hits.z;
+  if(t==0&&count>=96u&&hits.y>=96u) {
+    // Repeated strokes can agree almost as well one period away.
+    // Guard the vote with motion of the two measured footprint edges.
+    ivec2 d0=mb.xy-ma.xy,d1=ma.zw-mb.zw;
+    if(any(greaterThan(abs(d0-d1),ivec2(10))))return;
+    ivec2 spanA=pc.a.xy-ma.xy-ma.zw,spanB=pc.a.xy-mb.xy-mb.zw;
+    if(any(lessThan(min(spanA,spanB),ivec2(36))))return;
+    if(any(greaterThan(max(spanA,spanB),pc.a.xy*7/8)))return;
+    ivec2 mean=d0+d1;
+    if(u.x==0)mean=mean.yx;
+    if(any(greaterThan(abs(mean),ivec2(36,20))))return;
+    c_words[h+821]=encode(mean+64);
+    c_words[h]=tag+1u;
+    c_words[h+1]=color(uvec3(a));
+    c_words[h+2]=color(uvec3(b));
+    c_words[h+3]=count;
+  }
+}
+
+// Three shifts per workgroup reuse each measured edge in A.
+ivec2 shift(int id) { return ivec2(id%33-16,id/33-8); }
+void compare(int t,int h) {
+  uint key=c_words[h];
+  int id=int(gl_WorkGroupID.x)*3;
+  if(key==0u||id>=561)return;
+  ivec2 u=key>4096u?ivec2(0,1):ivec2(1,0),v=u.yx;
+  uvec4 scores=uvec4(0);
+  for(int j=0;j<4;++j) {
+    uint index=c_words[h+4+t*4+j];
+    if(index==0u)continue;
+    ivec2 p=decode(index);
+    ivec3 a=readA(p),b=readA(p+3*u);
+    for(int k=0;k<3;k++) {
+      ivec2 d=shift(id+k);
+      ivec2 q=p+u*d.x+v*d.y;
+      int e=max(dist(a,readB(q)),dist(b,readB(q+3*u)));
+      scores[k]+=uint(max(0,64-e));
+    }
+  }
+  scores=total(t,scores);
+  if(t<3)c_words[h+260+id+t]=scores[t];
+}
+
+// Interpolation phases never advance history. The one-group inactive
+// dispatch lets the picture pass invalidate a vote on a camera cut.
+void choose(int t,int h,int base) {
+  uint key=c_words[h];
+  uint best=0u,peak=0u;
+  if(key!=0u) {
+    ivec2 mean=decode(c_words[h+821])-64;
+    uint count=c_words[h+3];
+    for(int j=t;j<561;j+=64) {
+      uint strength=c_words[h+260+j];
+      ivec2 diff=2*shift(j)-mean;
+      uint penalty=uint(16*diff.x*diff.x+7*diff.y*diff.y)*count/80u;
+      uint merit=strength-min(strength,penalty);
+      best=max(best,(merit<<10u)|uint(j));
+      peak=max(peak,strength);
+    }
+    best=maximum(t,best);
+    peak=maximum(t,peak);
+  }
+  if(t!=0)return;
+  uint previous=pc.b.y!=0?c_words[base+4]:0u;
+  c_words[base+1]=1u;c_words[base+2]=1u;c_words[base+3]=1u;
+  c_words[base+4]=0u;
+  if(key==0u)return;
+  uint count=c_words[h+3],strength=c_words[h+260+int(best&1023u)];
+  ivec2 d=shift(int(best&1023u));
+  if(abs(d.x)<2||25u*strength<=672u*count||20u*strength<17u*peak)return;
+  c_words[base+4]=key|(uint(d.x+16)<<14u)|(uint(d.y+16)<<20u);
+  ivec2 prior=ivec2((previous>>14u)&63u,(previous>>20u)&63u)-16;
+  if((previous&16383u)!=key||abs(prior.x-d.x)>1||abs(prior.y-d.y)>3)return;
+  c_words[base+1]=uint((pc.a.x+31)/32);
+  c_words[base+2]=uint((pc.a.y+31)/32);
+  c_words[base+5]=c_words[h+1];c_words[base+6]=c_words[h+2];
+}
+void main() {
+  int t=int(gl_LocalInvocationIndex);
+  if(pc.a.w==0)locate(t,pc.b.x);
+  if(pc.a.w==1)compare(t,pc.b.x);
+  if(pc.a.w==2)choose(t,pc.b.x,pc.a.z*2);
+}

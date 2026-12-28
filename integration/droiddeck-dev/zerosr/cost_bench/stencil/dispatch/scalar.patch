@@ -1,0 +1,22 @@
+--- a/shaders/df/df_clean_t.comp
++++ b/shaders/df/df_clean_t.comp
+@@ -17,3 +17,3 @@
+ shared uint tile[TB][TB];
+-shared float rows[TB][TL];
++shared uint rows[TB][TL];
+
+@@ -59,4 +59,4 @@
+     uint ty = k / TL, tx = k % TL;
+-    float s = 0.0;
+-    for (uint i = 0u; i < 9u; ++i) s += float((tile[ty][tx + i] >> 30) & 1u);
++    uint s = 0u;
++    for (uint i = 0u; i < 9u; ++i) s += (tile[ty][tx + i] >> 30) & 1u;
+     rows[ty][tx] = s;
+@@ -69,4 +69,5 @@
+   if (pc.a.z != 0) {
+-    float d = 0.0;
+-    for (int j = 0; j < 9; ++j) d += rows[ly + j][lx];
++    uint total = 0u;
++    for (int j = 0; j < 9; ++j) total += rows[ly + j][lx];
++    float d = float(total);
+     float r = smoothstep(pc.p.x, pc.p.y, d / 81.0);

@@ -207,6 +207,8 @@ def assemble(root, dest):
     receipt = json.loads(meta)
     if receipt.get("zeroLab") or receipt.get("droidDeckLab") or receipt.get("pairCheck"):
         raise ValueError("expected standalone compositor build")
+    if "srDriverCache" in receipt or "srLazyFallback" in receipt:
+        raise ValueError("private app SR startup options do not belong in the c83d4bc archive")
     if "gpuFastDrop" in receipt or "gpuPacedGroups" in receipt:
         raise ValueError("the c83d4bc archive requires its original GPU planner")
     engine = engine_manifest(receipt)

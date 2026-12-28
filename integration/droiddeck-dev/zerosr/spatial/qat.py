@@ -1,7 +1,52 @@
 """Model int8 HTP activation and kernel rounding during the fine tuning pass."""
+
+import os
+import warnings
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 import torch
 from torch.nn import functional as F
 import knots
+from htp import NPU5_SPANS
+
+
+_activation = ContextVar("zerosr_training_activation", default=None)
+
+
+@contextmanager
+def training_activations(device, spans):
+    """Select and verify CUDA kernels once, outside CUDA graph capture."""
+    mode = os.getenv("ZEROSR_FUSED_QAT", "auto")
+    if mode not in ("auto", "0", "1"):
+        raise ValueError("ZEROSR_FUSED_QAT must be auto, 0, or 1")
+    backend = None
+    enabled = mode == "1" or (mode == "auto" and spans == NPU5_SPANS)
+    if enabled and spans is not None and torch.device(device).type == "cuda":
+        try:
+            import qat_cuda
+
+            qat_cuda.verify(device, spans, rounding, quant)
+            backend = qat_cuda
+        except Exception as err:
+            # Optional Triton versions and their compilers have distinct error
+            # hierarchies. Only preflight may fall back, never a training step.
+            if mode == "1" or isinstance(err, torch.cuda.OutOfMemoryError):
+                raise
+            warnings.warn(f"ZeroSR using PyTorch quantization ({err})", stacklevel=2)
+        if backend is not None:
+            print("ZeroSR fused QAT activations", flush=True)
+    token = _activation.set(backend)
+    try:
+        yield
+    finally:
+        _activation.reset(token)
+
+
+def _dense(x):
+    return x.dtype == torch.float32 and x.is_cuda and (
+        x.is_contiguous() or x.is_contiguous(memory_format=torch.channels_last)
+    )
 
 
 def rounding(x):
@@ -47,6 +92,7 @@ def project(net, y, scale, spans, *, zero_hidden=False):
     Pass zero_hidden=True for HTP borders. The first training recipes
     replicated all planes and rely on the original default.
     """
+    backend = _activation.get()
     weights, head = net.kernels(scale)
     z = (y[:, None]*255).round().div(255).contiguous(memory_format=torch.channels_last)
     gains = 1.
@@ -62,9 +108,17 @@ def project(net, y, scale, spans, *, zero_hidden=False):
             z = F.conv2d(z, w, padding=radius)
         else:
             z = F.conv2d(F.pad(z, (radius,) * 4, "replicate"), w)
-        z = (rounding(z*(127.5/r)).clamp(-128,127))*(r/127.5)
+        if backend is not None and _dense(z):
+            z = backend.symmetric(z, r)
+        else:
+            z = (rounding(z*(127.5/r)).clamp(-128,127))*(r/127.5)
         s = quant(slope,slope.detach().min().clamp_max(0),slope.detach().max().clamp_min(1.e-7))
-        z = quant(F.prelu(z, s),-r*s.detach().max().clamp_min(0),r)
+        z = F.prelu(z, s)
+        lo = -r*s.detach().max().clamp_min(0)
+        if backend is not None and _dense(z) and lo.dtype == torch.float32:
+            z = backend.asymmetric(z, lo, r)
+        else:
+            z = quant(z, lo, r)
     z = F.conv2d(z, kernel(head[:,:,None,None]*gains, False))
     return z
 

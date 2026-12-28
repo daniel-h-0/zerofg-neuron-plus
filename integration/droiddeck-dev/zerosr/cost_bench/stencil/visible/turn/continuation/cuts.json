@@ -1,0 +1,167 @@
+{
+  "black": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 20,
+    "added": 0
+  },
+  "dark": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 8,
+    "added": 0
+  },
+  "flash": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 0,
+    "added": 0
+  },
+  "jump": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 6,
+    "held": 6,
+    "added": 0,
+    "changes": [
+      [
+        720,
+        217
+      ],
+      [
+        720,
+        222
+      ],
+      [
+        720,
+        242
+      ],
+      [
+        1080,
+        217
+      ],
+      [
+        1080,
+        222
+      ],
+      [
+        1080,
+        242
+      ]
+    ],
+    "control": {
+      "mae": 0.0,
+      "severe": 0
+    },
+    "trial": {
+      "mae": 48.489042,
+      "severe": 8837716
+    },
+    "extension": {
+      "mae": 48.489042,
+      "severe": 8837716
+    }
+  },
+  "large_swap": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 8,
+    "added": 0
+  },
+  "recover": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 0,
+    "added": 0
+  },
+  "restore": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 8,
+    "added": 0
+  },
+  "return_black": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 20,
+    "added": 0
+  },
+  "return_white": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 1,
+    "added": 0
+  },
+  "same_recording": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 2,
+    "added": 0
+  },
+  "small_swap": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 4,
+    "held": 8,
+    "added": 4,
+    "changes": [
+      [
+        720,
+        222
+      ],
+      [
+        1080,
+        217
+      ],
+      [
+        1080,
+        222
+      ],
+      [
+        1080,
+        227
+      ]
+    ],
+    "control": {
+      "mae": 0.0,
+      "severe": 0
+    },
+    "trial": {
+      "mae": 48.133503,
+      "severe": 7241179
+    },
+    "extension": {
+      "mae": 0.0,
+      "severe": 0
+    }
+  },
+  "white": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 1,
+    "added": 0
+  },
+  "sha256": "dbe7a9bf829e9f30ece2b1bd9bf161592068ce7b5e6189e8b0088d57c917dd0a"
+}

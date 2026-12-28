@@ -1,0 +1,147 @@
+{
+  "black": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 20
+  },
+  "dark": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 8
+  },
+  "flash": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 0
+  },
+  "jump": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 6,
+    "held": 6,
+    "changes": [
+      [
+        720,
+        217
+      ],
+      [
+        720,
+        222
+      ],
+      [
+        720,
+        242
+      ],
+      [
+        1080,
+        217
+      ],
+      [
+        1080,
+        222
+      ],
+      [
+        1080,
+        242
+      ]
+    ],
+    "control": {
+      "mae": 0.0,
+      "severe": 0
+    },
+    "trial": {
+      "mae": 48.489042,
+      "severe": 8837716
+    }
+  },
+  "large_swap": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 8
+  },
+  "recover": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 0
+  },
+  "restore": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 0,
+    "held": 8
+  },
+  "return_black": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 20
+  },
+  "return_white": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 1
+  },
+  "same_recording": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 2
+  },
+  "small_swap": {
+    "pairs": 8,
+    "phases": 14,
+    "different": 8,
+    "changed": 4,
+    "held": 8,
+    "changes": [
+      [
+        720,
+        222
+      ],
+      [
+        1080,
+        217
+      ],
+      [
+        1080,
+        222
+      ],
+      [
+        1080,
+        227
+      ]
+    ],
+    "control": {
+      "mae": 0.0,
+      "severe": 0
+    },
+    "trial": {
+      "mae": 48.133503,
+      "severe": 7241179
+    }
+  },
+  "white": {
+    "pairs": 20,
+    "phases": 20,
+    "different": 20,
+    "changed": 0,
+    "held": 1
+  },
+  "sha256": "e3928b1ce47544e93007598c326ced16db336402d1df4e6a39b06567f3c9ff85"
+}

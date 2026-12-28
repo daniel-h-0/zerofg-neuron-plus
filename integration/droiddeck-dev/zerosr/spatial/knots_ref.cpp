@@ -244,22 +244,50 @@ static bool check() {
     return true;
 }
 
+// Hold one luma patch fixed while sweeping the model's scale input.
+// Each record after the patch contains little-endian uint16 w,h,ow,oh.
+// Only prepare() sees those dimensions. The probe itself never resizes.
+static int footprints(unsigned w, unsigned h, unsigned pct) {
+    if (w < 64 || h < 64 || w > 4096 || h > 4096 || pct > 100) return 2;
+    Plane input(w*h);
+    if (fread(input.data(), 1, input.size(), stdin) != input.size()) return 1;
+    KnotModel model;
+    size_t records = 0;
+    for (;;) {
+        uint8_t row[8];
+        size_t n = fread(row, 1, sizeof(row), stdin);
+        if (!n && feof(stdin) && records) return fflush(stdout) ? 1 : 0;
+        if (n != sizeof(row)) return 1;
+        const auto get = [&](int offset) { return row[offset] + 256u*row[offset+1]; };
+        const auto iw = get(0), ih = get(2), ow = get(4), oh = get(6);
+        if (!zsr_side(iw, ih, ow, oh)) return 2;
+        model.prepare(iw, ih, ow, oh, pct);
+        const auto result = infer(model, w, h, input);
+        if (fwrite(result.data(), 1, result.size(), stdout) != result.size()) return 1;
+        records++;
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc == 1) {
         if (!check()) return 1;
         puts("PASS neutral fields, translation and unity vertex");
         return 0;
     }
-    if (argc != 6) {
+    const bool probe = argc == 5 && !strcmp(argv[1], "--footprints");
+    if (!probe && argc != 6) {
         fprintf(stderr, "usage: %s IN_W IN_H OUT_W OUT_H PERCENT < LUMA > KNOTS\n", argv[0]);
+        fprintf(stderr, "       %s --footprints W H PERCENT < LUMA_AND_SIZES > KNOTS\n", argv[0]);
         return 2;
     }
     std::array<unsigned, 5> a{};
-    for (int i=1; i<argc; ++i) {
+    const int first = probe ? 2 : 1;
+    for (int i=first; i<argc; ++i) {
         auto end = argv[i]+strlen(argv[i]);
-        auto r = std::from_chars(argv[i], end, a[i-1]);
+        auto r = std::from_chars(argv[i], end, a[i-first]);
         if (r.ec != std::errc{} || r.ptr != end) return 2;
     }
+    if (probe) return footprints(a[0], a[1], a[2]);
     const auto [w,h,ow,oh,pct] = a;
     if (!zsr_side(w,h,ow,oh) || pct > 100) return 2;
     KnotModel model;

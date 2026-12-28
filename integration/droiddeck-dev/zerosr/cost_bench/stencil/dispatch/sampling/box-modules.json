@@ -1,0 +1,18 @@
+{
+  "duo": {
+    "df_clean_t": "53eac16aeb04c00a281ce76d4570dc451e7a58eb495f7f3cd230e90d96a68494",
+    "df_clean_t_rgba8": "ca56d7181f205d1f56c2588f17698e74e83ebfc590efd3404a2b0a3b0bead1b3"
+  },
+  "open": {
+    "df_clean_t": "e88301a50d14de5a31e757fcd73078bfc5ee3a36157725a026a733b7c6135dbf",
+    "df_clean_t_rgba8": "efea072a684e0ce53259181cc3fa31af55b15e0c7bf9584b1fb72bd32bdefe34"
+  },
+  "rgb": {
+    "df_clean_t": "5d75b2f2ce23e27d2733405dffad75487725560d9310f8cca06b516c1a2ef4f4",
+    "df_clean_t_rgba8": "c88a5352acdc465f8caab669b6e7080fb40f6daab6bb85662d4ccd44d5b602a6"
+  },
+  "stream": {
+    "df_clean_t": "b3aaa370237686bd8c45c379a716d007f26729f334c1a3f6295f26d4c70e4cb0",
+    "df_clean_t_rgba8": "40e6540f7f532ed7dda5087769e5c06627b145317b998e19e6d6da95c2462521"
+  }
+}

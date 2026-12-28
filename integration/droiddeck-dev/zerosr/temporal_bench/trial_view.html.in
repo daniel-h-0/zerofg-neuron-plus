@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>ZeroSR · Render sizes</title>
+<style>
+:root{color-scheme:dark;--page:#10151b;--ink:#f0f5fa;--sub:#acbdcd;--a:#91c0ff;--b:#81e0c0;--line:#34424e;--surface:#1c242d;--warn:#ffd195;font:15px/1.38 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--page);font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1684px;padding:20px clamp(14px,2vw,32px) 36px}
+[hidden]{display:none!important}button,input,select{font:inherit;accent-color:var(--b);max-width:100%;min-width:0}
+button,select{background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:8px 11px;border-radius:6px;cursor:pointer;min-height:39px}
+select{display:block;width:100%;text-overflow:ellipsis;font-size:1rem}select,button{transition:background-color .15s}button[aria-pressed=true]{background:var(--b);color:#0a2520;border-color:var(--b);font-weight:620}
+button:hover,select:hover{border-color:#91b4c8}button:disabled,select:disabled{opacity:.53;cursor:default}
+:focus-visible{outline:3px solid #f3d894;outline-offset:2px}
+label,small,.small,summary{font-size:.87rem;color:var(--sub)}
+label select{margin-top:4px}a,summary{color:var(--a)}summary{cursor:pointer}
+#options{display:none}
+h1{font-size:1.6rem;line-height:1.18;letter-spacing:-.03em}h1,p{margin:0}
+header{display:flex;align-items:baseline;gap:6px 15px;flex-wrap:wrap;margin-bottom:14px}
+header p,details,.legend{color:var(--sub)}
+#gallery{margin:0 0 0 auto;gap:12px;font-size:.87rem}
+.filters{display:grid;grid-template-columns:1.15fr 1.7fr 1fr 1.15fr 1.05fr .68fr;gap:10px}
+.filters label{min-width:0}
+.line,nav,.bar,.rule,section h2,section footer{display:flex;align-items:center;gap:9px}
+nav,.line,.rule,section footer{flex-wrap:wrap}
+.bar{flex:1;column-gap:6px;min-width:min(320px,100%)}#step{min-height:32px;width:100%;flex:1;margin:0;cursor:pointer}
+#back,#next{font-size:1.1rem;padding:5px 11px}#index{min-width:5.1ch;text-align:center;font-weight:600;color:var(--b)}
+#play{min-width:73px}#play:not([aria-pressed=true]){background:var(--surface);color:var(--ink);border-color:var(--line);font-weight:500}
+.line{margin:14px 0;border-bottom:1px solid var(--line);padding-bottom:14px}
+nav{gap:6px;margin-bottom:10px}nav button{font-size:.94rem;padding:6px 11px;min-height:34px}
+#status{font-size:.88rem;color:var(--sub);margin-left:auto}#status.error{color:var(--warn)}
+#images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+section{--accent:var(--a);min-width:0}#second{--accent:var(--b)}
+section h2{font-size:1rem;margin:0 0 9px;gap:12px}section select{color:var(--accent);font-weight:600;flex:1}
+section output{color:var(--accent);font-size:1.36rem;font-weight:660;min-width:5ch;text-align:right}
+canvas{width:100%;display:block;aspect-ratio:8/5;background:#090e12;border-radius:5px;image-rendering:pixelated}
+#images.split #left{cursor:ew-resize;touch-action:none}
+section footer{justify-content:space-between;font-size:.92rem;color:var(--sub);margin-top:9px}
+footer b{color:var(--accent);font-weight:640}
+.rule{margin:14px 0 10px;justify-content:space-between;font-size:.91rem}
+#readout{font-weight:580}#divide{max-width:400px;width:70%;display:block;margin:10px auto}
+details{padding:10px 0;border-block:1px solid var(--line);font-size:.94rem}
+summary{font-size:.95rem}details p{margin-top:9px;max-width:98ch}
+#table,.scroll{overflow-x:auto}table{border-collapse:collapse;text-align:right;margin:6px 0 12px;width:100%;white-space:nowrap}
+th,td{font-size:.9rem;border-bottom:1px solid #2b3741;padding:7px 12px;font-weight:450;color:var(--ink)}
+th{color:var(--sub)}td:first-child,th:first-child{text-align:left;padding-left:0}
+.a td:first-child,.a{color:var(--a)}.b td:first-child,.b{color:var(--b)}.a td:first-child,.b td:first-child{font-weight:650}
+#signature{overflow-wrap:anywhere;font-family:monospace;font-size:.9em}
+@media(max-width:1140px){.filters{grid-template-columns:1fr 1.4fr 1fr}#status{margin-left:0}section footer{gap:4px 8px}}
+@media(max-width:860px){.line{row-gap:7px}.bar{flex-basis:100%}#images{gap:10px}section footer{font-size:.86rem}section h2{gap:6px}section output{font-size:1.1rem}}
+@media(max-width:700px){main{padding:13px 14px 24px}h1{font-size:1.32rem}.filters{grid-template-columns:1fr 1fr;gap:6px 9px}
+#images{grid-template-columns:100%;gap:16px}select,button,nav button{padding:6px 8px;font-size:.91rem;min-height:36px}
+header{margin-bottom:7px}header p,#gallery a:not(:first-child){display:none}
+#options{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;
+ margin:0 0 6px;min-height:31px;border:none;padding:2px 0;color:var(--b);text-align:left;background:transparent}
+#options::after{content:"＋";font-size:1.1rem}#options[aria-expanded=true]::after{content:"−"}
+main:not(.options) .filters label:not(#cSize),main:not(.options) nav button{display:none}
+main.options .filters label:last-child{grid-column:1/-1}
+main:not(.options) .line{padding-bottom:0;border-bottom:0}
+main:not(.options) .line button:not(#play,#back,#next){flex:auto;white-space:nowrap}
+main:not(.options) #cSize{font-size:0}
+main:not(.options) #cSize select{margin-top:1px;font-size:1rem}
+main:not(.options) #status{margin:0;font-size:.84rem}
+main:not(.options) nav{margin-bottom:4px}
+main:not(.options) .line{margin-block:6px 9px}
+main:not(.options) #images{gap:11px}#cSize{grid-column:1/-1;grid-row:1}
+.line{gap:6px;margin-block:10px;padding-bottom:10px}.bar{gap:5px}#play{min-width:61px}
+section h2{margin-bottom:5px}section footer{margin-top:5px}#status{width:100%}}
+@media(max-width:386px){.filters label select{font-size:.84rem;padding-right:1px}.line button,nav button{padding-inline:4px;font-size:.85rem}}
+@media(prefers-reduced-motion:reduce){button,select{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Render size comparison</h1><p id="intro">One camera position across ten input sizes. Hold R for the reference.</p>
+<nav id="gallery" hidden aria-label="More comparisons"><a href="original.html">Gallery</a><a href="focus.html">Canopy and sky</a><a href="motion.html">Moving detail</a><a href="clips.html">Game crops</a></nav></header>
+<button id="options" aria-controls="filters routes" aria-expanded="false">Settings</button>
+<div class="filters" id="filters">
+<label>Camera<select id="scene"></select></label>
+<label id="cSize">Input size<select id="size"></select></label>
+<label>Projection<select id="mode"><option value="single">Single</option><option value="jitter">Four phases</option></select></label>
+<label>Sampling<select id="input"><option value="direct">Direct</option><option value="coverage">2 × 2 average</option></select></label>
+<label>View<select id="view"><option value="rgb">Picture</option><option value="error">Error ×8</option><option value="fine">Fine error ×8</option></select></label>
+<label>Zoom<select id="zoom"><option value="1">Fit</option><option value="2">2×</option><option value="4">4×</option></select></label>
+</div>
+<div class="line">
+<div class="bar">
+<button id="play" aria-pressed="false" title="Cycle through render sizes">Cycle</button>
+<button id="back" aria-label="Previous size">‹</button>
+<input id="step" type="range" min="0" value="0" aria-label="Render size">
+<button id="next" aria-label="Next size">›</button>
+<output id="index" for="step"></output>
+</div>
+<button id="near15" aria-pressed="false">1.5× ↔ odd</button>
+<button id="near2" aria-pressed="false">2× ↔ odd</button>
+<button id="ref" aria-pressed="false">Reference</button>
+<button id="wipe" aria-pressed="false">Wipe</button>
+</div>
+<nav id="routes" aria-label="Compare routes">
+<button data-pair="full trial_gpu">Full vs GPU</button>
+<button data-pair="full trial_npu">Full vs NPU</button>
+<button data-pair="gpu trial_gpu">R8 vs GPU</button>
+<button data-pair="npu trial_npu">R8 vs NPU</button>
+<button data-pair="trial_gpu trial_npu">GPU vs NPU</button>
+<button data-pair="matched trial_gpu" hidden>Same filter · GPU</button>
+<button data-pair="matched trial_npu" hidden>Same filter · NPU</button>
+<button id="swap">Swap</button>
+<span id="status" role="status">Reading embedded samples…</span>
+</nav>
+<div id="images">
+<section id="first" aria-label="First route">
+<h2><select id="a" aria-label="First route"></select><output id="scoreA" aria-label="First image error"></output></h2>
+<canvas id="left" aria-label="First comparison picture"></canvas>
+<footer id="footA"></footer>
+</section>
+<section id="second" aria-label="Second route">
+<h2><select id="b" aria-label="Second route"></select><output id="scoreB" aria-label="Second image error"></output></h2>
+<canvas id="right" aria-label="Second comparison picture"></canvas>
+<footer id="footB"></footer>
+</section>
+</div>
+<input type="range" id="divide" min="0" max="1000" value="500" aria-label="Wipe position" hidden>
+<div class="rule"><span id="readout" role="status"></span>
+<span class="legend" id="where"></span></div>
+<details id="all"><summary>Scores across all routes</summary>
+<div id="table"><table><thead><tr><th scope="col">Route</th><th>Image</th><th>Motion</th><th>Raw motion</th><th>Detail</th><th>Wrong phase</th></tr></thead><tbody id="totals"></tbody></table></div>
+<p>Scores use all pixels of the last 22 draws. The picture shows draw 25, with its own crop error. The large number is full-frame image error. Lower values are better for image and motion error. Detail measures how much fine contrast matches the reference. 100% matches its strength.</p>
+<p>Image error is RMS luma error in levels out of 255. Motion measures how that error changes along moving surfaces. It uses smoothed error, while raw motion keeps single-pixel variation. Wrong phase counts scored draws that used the wrong projection order.</p></details>
+<details id="surfaces" hidden><summary>Grid, grain and texture</summary>
+<p id="tiles"></p>
+<div class="scroll"><table><thead><tr><th>Route</th><th>Grain</th><th>Excess grid</th><th>Red–blue</th><th>Persistent tiles</th><th>Lost detail</th><th>Contrast</th></tr></thead><tbody id="bands"></tbody></table></div>
+<p>The first four columns after Route cover quiet patches. Grain measures extra fine variation after matching real detail. Excess grid measures pattern strength above the reference at the input grid frequencies. Red–blue measures fine colour error. Persistent tiles exceed the reference grid by more than 0.25 levels on at least six of eight draws. Compare routes at the same size.</p>
+<p>The last two columns cover textured patches. Lost detail measures missing fine structure. Contrast measures how strongly it survives, with 100% matching the reference. All errors are RMS in levels out of 255. A dash means no qualifying patches.</p></details>
+<details><summary>How to read the pictures</summary>
+<p>Single uses a centered projection. Four phases combines four successive shifted projections. Direct uses one sample. The 2 × 2 average gives a smoother input. The native reference stays fixed. These are laptop replays with integer NPU replies available on time.</p>
+<p>Lab 13 Full uses its original display path with 20% sharpening. R8 and the trial share the R8 display code. They use 0% sharpening in single and 20% with history. R8 vs trial isolates the change in network weights.</p>
+<p id="controlsGuide" hidden>Same filter gives Lab 13 Full the R8 display path, tracker and sharpening. Compare Full through R8 with either trial to isolate the network. No correction supplies neutral predictions at full filter strength, keeping the quiet-area filter active.</p>
+<p id="how">Cycle or step with the arrow keys to see one scene at different render sizes. Each one-pixel button alternates between an exact ratio and its nearest test with width and height shifted in opposite directions. Each size runs separately from the start of the camera move.</p>
+<p>Wipe splits A and B in the first panel and shows the reference in the second. Drag the split or use the slider. Hold R or choose Reference to see the target in both panels. Error maps show signed luma error in mid-grey. Fine error compares each pixel to its four nearest neighbours using the same brightness weights as the grid test. Zoom enlarges the centre of the same RGB crop.</p>
+<p id="signature"></p></details>
+<noscript>Enable JavaScript to inspect these lossless pictures.</noscript>
+</main>
+<script type="application/json" id="records">@@RENDER_SIZES@@</script>
+<script>
+"use strict"
+const $=id=>document.getElementById(id)
+$("gallery").hidden=location.protocol!=="https:"
+const data=JSON.parse($("records").textContent)
+const {sizes,cameras,routes,cases:records}=data
+const [W,H]=data.shape
+const N=W*H
+const showSize=([w,h])=>w+" × "+h
+const name={truth:"Native reference",full:"Lab 13 Full",gpu:"R8 GPU",npu:"R8 NPU",
+ trial_gpu:"Trial GPU",trial_npu:"Trial NPU",matched:"Full through R8",zero:"No correction"}
+const pick=id=>$(id).value
+const number=id=>Number(pick(id))
+const set=(id,v)=>$(id).textContent=v
+const option=(id,text,val)=>$(id).add(new Option(text,String(val)))
+const pressed=(item,yes)=>item.setAttribute("aria-pressed",String(yes))
+const toggles=["scene","size","mode","input","view","zoom","a","b"]
+const aCan=$("left"),bCan=$("right")
+const pair=Array.from(document.querySelectorAll("[data-pair]"))
+if(data.controls){
+ $("controlsGuide").hidden=false
+ for(const item of pair)if(item.dataset.pair.startsWith("matched "))item.hidden=false
+}
+const contexts=[aCan,bCan].map(c=>c.getContext("2d",{alpha:false}))
+const fmt=x=>x.toFixed(2)
+const title=s=>s[0].toUpperCase()+s.slice(1).replaceAll("_"," ")
+// Group the exact / odd neighbours. Unequal axes are listed last.
+const order=[6,0,2,4,1,3,5,7,8,9].filter(k=>sizes[k])
+const family=[[0,2],[1,3]]
+function label(k){
+ const [w,h]=sizes[k],x=data.out[0]/w,y=data.out[1]/h
+ const ratio=k===2?"near 1.5×":k===3?"near 2×":Math.abs(x-y)<.01?fmt(x)+"×":fmt(x)+" × "+fmt(y)
+ return showSize(sizes[k])+" · "+ratio
+}
+for(const [key,c] of Object.entries(cameras))option("scene",title(c.name),key)
+for(const k of order)option("size",label(k),k)
+for(const id of ["a","b"])for(const tag of routes)option(id,id.toUpperCase()+" · "+name[tag],tag)
+$("step").max=order.length-1
+set("signature","Ledger "+data.ledger+" · Trial GPU "+data.weights.trial_gpu+" · Trial NPU "+data.weights.trial_npu+(data.controls?" · Network controls "+data.controls:""))
+if(data.pilot){
+ set("intro","Pilot · Two sizes on a separate camera. Hold R for the reference.")
+ set("how","Use Cycle or the arrow keys to switch sizes. The pilot has no one-pixel neighbours.")
+ $("near15").hidden=$("near2").hidden=true
+}
+let generation=0,ready="",current=null,timer=null,held=false,sticky=false,wiping=false
+const caseKey=()=>[pick("scene"),pick("size"),Number(pick("input")==="coverage"),
+ pick("mode")==="single"?"centered":"clean"].join("-")
+const active=()=>current&&caseKey()===ready
+function fromHash(){
+ const args=new URLSearchParams(location.hash.slice(1))
+ const defaults={scene:"0",size:"0",mode:"single",input:"direct",view:"rgb",zoom:"1",a:"full",b:"trial_npu"}
+ for(const [id,def] of Object.entries(defaults)){
+  let v=args.get(id)
+  if(id==="scene")v=Object.keys(cameras).find(k=>cameras[k].name===v||k===v)
+  $(id).value=Array.from($(id).options).some(x=>x.value===v)?v:def
+ }
+ wiping=args.get("wipe")==="1"
+ sticky=false
+}
+function save(){
+ const params=new URLSearchParams(toggles.map(k=>[k,k==="scene"?cameras[pick(k)].name:pick(k)]))
+ if(wiping)params.set("wipe","1")
+ try{history.replaceState(null,"","#"+params)}catch{/* Isolated previews may have opaque origins. */}
+}
+const decoded=new Map()
+async function inflate(text,count){
+ const bytes=Uint8Array.from(atob(text),s=>s.charCodeAt(0))
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))
+ const v=new Uint8Array(await new Response(stream).arrayBuffer())
+ if(v.length!==3*N*count)throw Error("Image block has the wrong length")
+ const images=[]
+ for(let k=0;k<count;k++){
+  const rgb=new Uint8Array(3*N),j=3*k*N
+  for(let i=0;i<N;i++){
+   const green=v[j+N+i]
+   rgb[3*i]=v[j+i]+green
+   rgb[3*i+1]=green
+   rgb[3*i+2]=v[j+2*N+i]+green
+  }
+  images.push(rgb)
+ }
+ return images
+}
+async function pictures(key,camera){
+ if(decoded.has(key))return decoded.get(key)
+ const [ref,diff]=await Promise.all([inflate(camera.rgb,1),inflate(records[key].rgb,routes.length-1)])
+ const imgs=ref.concat(diff)
+ for(const [i,parent] of data.deltas){
+  const rgb=imgs[i],base=imgs[parent]
+  for(let j=0;j<rgb.length;j++)rgb[j]+=base[j]
+ }
+ const obj=Object.fromEntries(routes.map((k,i)=>[k,imgs[i]]))
+ if(decoded.size>=10)decoded.delete(decoded.keys().next().value)
+ decoded.set(key,obj)
+ return obj
+}
+function residual(route,weights=[.299,.587,.114]){
+ const delta=new Float32Array(N)
+ const rgb=current[route],target=current.truth
+ for(let i=0,j=0;i<N;i++,j+=3){
+  delta[i]=weights[0]*(rgb[j]-target[j])+weights[1]*(rgb[j+1]-target[j+1])+weights[2]*(rgb[j+2]-target[j+2])
+ }
+ return delta
+}
+function raster(route,native=false){
+ const view=native?"rgb":pick("view"),rgb=current[route],d=residual(route)
+ const w=Math.floor(W/number("zoom")),h=Math.floor(H/number("zoom"))
+ const x0=(W-w)>>1,y0=(H-h)>>1
+ const fine=view==="fine"?residual(route,[.25,.5,.25]):null
+ const img=new ImageData(w,h),out=img.data
+ let sum=0
+ for(let y=y0,k=0;y<y0+h;y++)for(let x=x0;x<x0+w;x++,k+=4){
+  const i=y*W+x,j=3*i
+  sum+=d[i]*d[i]
+  if(view==="rgb"){
+   out[k]=rgb[j]
+   out[k+1]=rgb[j+1]
+   out[k+2]=rgb[j+2]
+  }else{
+   let s=d[i]
+   if(view==="fine"){
+    const u=i-(y?W:0),v=i+(y<H-1?W:0),l=x?1:0,r=x<W-1?1:0
+    s=fine[i]-(fine[u]+fine[i-l]+fine[i+r]+fine[v])*.25
+   }
+   out[k]=out[k+1]=out[k+2]=128+8*s
+  }
+  out[k+3]=255
+ }
+ return {img,rms:Math.sqrt(sum/(w*h)),x0,y0}
+}
+function paint(ctx,first,second){
+ const {width:w,height:h}=first,c=ctx.canvas
+ if(c.width!==w)c.width=w
+ if(c.height!==h)c.height=h
+ ctx.putImageData(first,0,0)
+ if(second){
+  const at=Math.round(number("divide")*w/1000)
+  if(at<w)ctx.putImageData(second,0,0,at,0,w-at,h)
+ }
+}
+
+const metric=tag=>tag==="truth"?null:records[ready].scores[routes.indexOf(tag)-1]
+function footer(id,route,rms){
+ const score=metric(route)
+ set("score"+id,score?score[0].toFixed(3):"—")
+ const pairs=score?[["Crop",fmt(rms)],["Motion",fmt(score[1])],["Detail",fmt(100*score[2])+"%"],
+   ...(score[4]?[["Wrong",score[4]]]:[])]:[["Native target",showSize(data.out)]]
+ $("foot"+id).replaceChildren(...pairs.map(([k,v])=>{
+  const s=document.createElement("span"),b=document.createElement("b")
+  b.textContent=v
+  s.append(k+" ",b)
+  return s
+ }))
+}
+function table(){
+ const rows=[]
+ for(const tag of routes.slice(1)){
+  const [e,m,d,r,wrong]=metric(tag)
+  const row=document.createElement("tr")
+  row.className=pick("a")===tag?"a":pick("b")===tag?"b":""
+  for(const v of [name[tag],e.toFixed(3),m.toFixed(3),r.toFixed(3),fmt(100*d)+"%",
+   pick("mode")==="single"?"—":wrong+" / "+(data.frames-data.first)])row.insertCell().textContent=v
+  rows.push(row)
+ }
+ $("totals").replaceChildren(...rows)
+ const rec=records[ready]
+ $("surfaces").hidden=!rec.diagnostics
+ if(!rec.diagnostics)return
+ set("tiles","Draws 18–25 · "+rec.tiles[0].toLocaleString("en")+" quiet and "+rec.tiles[1].toLocaleString("en")+" textured patches. Each is 12 × 12 pixels, chosen from the reference before scoring.")
+ const bands=rec.diagnostics.map((values,i)=>{
+  const route=routes[i+1],row=document.createElement("tr")
+  row.className=rows[i].className
+  row.insertCell().textContent=name[route]
+  values.forEach((x,j)=>{
+   row.insertCell().textContent=x===null?"—":(j===3?String(x):j===5?fmt(x)+"%":x.toFixed(3))
+  })
+  return row
+ })
+ $("bands").replaceChildren(...bands)
+}
+function verdict(){
+ const a=metric(pick("a")),b=metric(pick("b"))
+ if(!a||!b)return "Native reference · Image and motion errors use all 22 scored frames."
+ const pct=(x,y)=>{const delta=(y/x-1)*100
+  return (delta>0.005?"+":"")+delta.toFixed(2).replace("-0.00","0.00")+"%"}
+ return "B vs A · Image "+pct(a[0],b[0])+" · Motion "+pct(a[1],b[1])
+}
+function draw(){
+ if(!active())return
+ const ref=held||sticky,split=wiping&&!ref
+ pressed($("ref"),ref)
+ pressed($("wipe"),split)
+ $("images").classList.toggle("split",split)
+ $("divide").hidden=!split
+ const routeA=pick("a"),routeB=pick("b"),a=raster(routeA),b=raster(routeB)
+ const target=split||ref?raster("truth",true):null
+ paint(contexts[0],ref?target.img:a.img,split?b.img:null)
+ paint(contexts[1],split||ref?target.img:b.img)
+ footer("A",routeA,a.rms)
+ footer("B",routeB,b.rms)
+ const note=ref?"Native reference in both panels":split?"First panel splits A and B · Second shows the reference":verdict()
+ set("readout",note)
+ const cam=cameras[pick("scene")],at=cam.at
+ set("where","Draw "+data.draw+" · "+a.img.width+" × "+a.img.height+" at "+
+  (at[0]+a.x0)+", "+(at[1]+a.y0)+" · "+cam.fps+" fps source")
+ const sideA=ref?"Reference":split?"Split A / B":name[routeA]
+ const sideB=ref||split?"Reference":name[routeB]
+ aCan.setAttribute("aria-label",sideA)
+ bCan.setAttribute("aria-label",sideB)
+ set("status",ref?"Reference · Scores for A and B":split?"Split and reference · Scores for A and B":showSize(data.out)+" · Image error ↓ · 22 draws")
+}
+async function change(){
+ const gen=++generation,key=caseKey(),cam=cameras[pick("scene")]
+ const settings=["scene","mode","input"]
+ if(pick("view")!=="rgb")settings.push("view")
+ if(pick("zoom")!=="1")settings.push("zoom")
+ set("options",settings.map(k=>$(k).selectedOptions[0].textContent).join(" · "))
+ const pos=order.indexOf(number("size"))
+ $("step").value=pos
+ $("step").setAttribute("aria-valuetext",label(number("size")))
+ set("index",(pos+1)+" / "+order.length)
+ for(const [i,el] of [$("near15"),$("near2")].entries()){
+  pressed(el,number("size")===family[i][1])
+  el.title=family[i].filter(k=>sizes[k]).map(k=>showSize(sizes[k])).join(" ↔ ")
+ }
+ for(const el of pair)pressed(el,el.dataset.pair===pick("a")+" "+pick("b"))
+ $("status").className=""
+ if(!active()){
+  $("images").setAttribute("aria-busy","true")
+  set("status","Reading embedded samples…")
+ }
+ try{
+  const rgb=await pictures(key,cam)
+  if(gen!==generation)return
+  ready=key
+  current=rgb
+  $("images").removeAttribute("aria-busy")
+  $("images").style.visibility=""
+  draw()
+  table()
+  save()
+ }catch(err){
+  if(gen!==generation)return
+  pause()
+  current=null
+  $("images").style.visibility="hidden"
+  $("images").removeAttribute("aria-busy")
+  $("status").className="error"
+  set("status","Could not read embedded samples. "+err.message)
+  set("where","")
+  set("readout","")
+  $("totals").replaceChildren()
+  $("surfaces").hidden=true
+ }
+}
+function pause(){
+ clearInterval(timer)
+ timer=null
+ set("play","Cycle")
+ pressed($("play"),false)
+}
+function cycle(){
+ if(timer!==null)return pause()
+ timer=setInterval(()=>step(1),1050)
+ set("play","Pause")
+ pressed($("play"),true)
+}
+function select(k){
+ $("size").value=k
+ change()
+}
+function step(delta){
+ select(order[(order.indexOf(number("size"))+delta+order.length)%order.length])
+}
+$("options").onclick=()=>{
+ const open=document.querySelector("main").classList.toggle("options")
+ $("options").setAttribute("aria-expanded",String(open))
+}
+$("play").onclick=cycle
+$("back").onclick=()=>{pause();step(-1)}
+$("next").onclick=()=>{pause();step(1)}
+$("step").oninput=()=>{pause();select(order[number("step")])}
+for(const id of toggles)$(id).onchange=()=>{
+ if(id==="size")pause()
+ if(id==="a"||id==="b")sticky=false
+ change()
+}
+for(const el of pair)el.onclick=()=>{
+ const [a,b]=el.dataset.pair.split(" ")
+ $("a").value=a
+ $("b").value=b
+ sticky=false
+ change()
+}
+for(const [i,el] of [$("near15"),$("near2")].entries())el.onclick=()=>{
+ pause()
+ const [even,odd]=family[i]
+ select(number("size")===even?odd:even)
+}
+$("swap").onclick=()=>{
+ const a=pick("a")
+ $("a").value=pick("b")
+ $("b").value=a
+ sticky=false
+ change()
+}
+$("ref").onclick=()=>{sticky=!sticky;draw()}
+$("wipe").onclick=()=>{
+ wiping=!wiping
+ sticky=false
+ draw()
+ save()
+}
+$("divide").oninput=draw
+function scrub(e){
+ const box=aCan.getBoundingClientRect()
+ $("divide").value=Math.round(1000*(e.clientX-box.left)/box.width)
+ draw()
+}
+aCan.onpointerdown=e=>{
+ if(!$("divide").hidden){
+  aCan.setPointerCapture(e.pointerId)
+  scrub(e)
+ }
+}
+aCan.onpointermove=e=>{if(aCan.hasPointerCapture(e.pointerId))scrub(e)}
+window.addEventListener("keydown",e=>{
+ if(e.altKey||e.metaKey||e.ctrlKey||e.target.matches("select,input,textarea,[contenteditable]"))return
+ if(e.key.toLowerCase()==="r"){
+  if(!e.repeat){held=true;draw()}
+ }else if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+  pause()
+  step(e.key==="ArrowLeft"?-1:1)
+ }else if(e.key===" "&&!e.repeat&&!e.target.matches("button,summary")){
+  cycle()
+ }else return
+ e.preventDefault()
+})
+function release(){if(held){held=false;draw()}}
+window.addEventListener("keyup",e=>{if(e.key.toLowerCase()==="r")release()})
+window.addEventListener("blur",release)
+window.addEventListener("hashchange",()=>{pause();fromHash();change()})
+document.addEventListener("visibilitychange",()=>{if(document.hidden){release();pause()}})
+fromHash()
+change()
+</script>
+</body>
+</html>

@@ -25,6 +25,9 @@
 // state=FILE writes one record per input, with a state_frame row on stderr.
 // Unwritten planes contain zeros. Check the row before interpreting flow.
 // log=1 prints the compositor's own log.
+// history=FILE saves the RGBA8 history attachment once per voted frame.
+// The channels hold luma, two colour differences and curvature. This extra
+// readback invalidates the GPU timings. Use a fresh path for each replay.
 // Anything else is written to compositor.conf as it stands. One line a frame goes
 // to stdout: frame, phase, verify verdict, frames locked so far, GPU microseconds, and
 // once the accumulator runs the detector's rotation, the vote and the vote's share.
@@ -287,7 +290,7 @@ static float half(uint16_t v) { const int e = v >> 10 & 31, m = v & 1023; const 
 int main(int argc, char **argv) {
     NEED(argc >= 4);
     int w = 1280, h = 720, ow = 1920, oh = 1080, pattern = 1, drop = 0, ms = 33, loops = 0, lead = 0, slip = 0, then = 0;
-    FILE *answers = NULL;
+    FILE *answers = NULL, *history = NULL;
     const char *replies = NULL;
     uint64_t matched = 0;
     int acc_answers = 0, stock = 0;
@@ -339,6 +342,10 @@ int main(int argc, char **argv) {
             continue;
         }
         if (!strncmp(argv[i], "state=", 6)) { NEED(fstate = fopen(argv[i] + 6, "wb")); continue; }
+        if (!strncmp(argv[i], "history=", 8)) {
+            NEED(!history && (history = fopen(argv[i] + 8, "wbx")));
+            continue;
+        }
         if (!strncmp(argv[i], "recenter=", 9))
             NEED(!strcmp(argv[i], "recenter=0") || !strcmp(argv[i], "recenter=1"));
         if (!strncmp(argv[i], "post_motion=", 12))
@@ -349,6 +356,7 @@ int main(int argc, char **argv) {
 #ifndef JSR_HAS_POST_EVIDENCE
     NEED(!evidence);
 #endif
+    NEED(!history || (pattern == 1 && !stock && !drop && !loops && !passes && (!answers || acc_answers)));
     NEED(!replies || (answers && layout == KNOTS));
     if (answers) {
         NEED(!drop && !lead && !slip && !loops && !fstate && !passes && ms > 0 && ms < 100);
@@ -361,7 +369,7 @@ int main(int argc, char **argv) {
         fprintf(fc, "mode=1\ngrid=npu\nnpu_knots=%d\ntemporal=%d\nnpu_sync=0\n", layout == KNOTS, acc_answers);
     }
 #ifdef DD_ZERO_REPLAY
-    NEED(!answers && !lead && !slip && !drop && !fstate);
+    NEED(!answers && !lead && !slip && !drop && !fstate && !history);
     live_open(loops);
 #endif
     fclose(fc); start();
@@ -383,6 +391,9 @@ int main(int argc, char **argv) {
     }
 #endif
     VkBuffer ub, rb; VkDeviceMemory um, rm; size_t in = (size_t)w * h * 4, out = (size_t)ow * oh * 4;
+    VkBuffer hb = VK_NULL_HANDLE;
+    VkDeviceMemory hm = VK_NULL_HANDLE;
+    uint8_t *saved = history ? host_buffer(out, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &hb, &hm) : NULL;
     uint8_t *up = host_buffer(in, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &ub, &um), *down = host_buffer(out, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &rb, &rm);
     struct jsr_img scene;
     const VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -541,6 +552,18 @@ int main(int argc, char **argv) {
                     VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
         }
 #endif
+        if (voted && history) {
+            // The draw binds main_fb[bank]. Read the new history, not
+            // the sampled previous bank or the display attachment.
+            VkImage im = g_acc.i.hist[g_acc.c.bank].img;
+            barrier(cmdb, im, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
+            vkCmdCopyImageToBuffer(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, hb, 1, &b);
+            barrier(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+        }
         if (voted && fstate) {
             const VkImage im[7] = {g_acc.i.tile[g_acc.c.bank].img, g_acc.i.coarse.img, g_acc.i.pick.img, g_acc.i.fine.img, g_acc.i.flow[g_acc.c.bank].img, g_acc.i.box[g_acc.c.bank].img, g_acc.i.base[g_acc.c.bank].img};
             for (int k = motion ? 0 : 4; k < 7; k++) {
@@ -579,6 +602,7 @@ int main(int argc, char **argv) {
             fputc('\n', stderr);
         }
 #endif
+        if (voted && history) NEED(fwrite(saved, 1, out, history) == out);
         if (fstate) state_frame(state_row++, f, pid, 1, voted, motion, believe, at);
         if (fstate) fwrite(believe, 1, at[7], fstate);
         if (answers) {
@@ -629,6 +653,7 @@ int main(int argc, char **argv) {
     NEED(fclose(fo) == 0); fprintf(stderr, "%s: verdict %d, locked %llu, %.0f us a frame\n", argv[3], g_verify.verdict, (unsigned long long)g_jsr_frames_locked, cnt ? pass_us[RP_MAX][cnt / 2] : 0);
     NEED(!ferror(fi) && !ferror(fl));
     NEED(fclose(fi) == 0 && fclose(fl) == 0);
+    if (history) NEED(ftell(history) > 0 && !ferror(history) && fclose(history) == 0);
     if (fstate) NEED(!ferror(fstate) && fclose(fstate) == 0);
     /* The host validation layers and driver can still own threads at
      * exit. Retire both the compositor and the harness before unloading
@@ -643,6 +668,7 @@ int main(int argc, char **argv) {
     { jsr_img_destroy(&scene); }
     release_mapped_buffer(ub, um);
     release_mapped_buffer(rb, rm);
+    if (history) release_mapped_buffer(hb, hm);
     release_mapped_buffer(vb, vm);
     release_mapped_buffer(sb, sm);
     vkp_effects_destroy();

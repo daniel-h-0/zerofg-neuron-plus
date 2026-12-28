@@ -1,0 +1,728 @@
+{
+  "new": {
+    "ahead": {
+      "replay": "cc4a0dc7fccb4770f1f97bb0be5c7ffc354015906fb814ef58840a8d32b9c737",
+      "frames": 150,
+      "changed": 125,
+      "improved": 113,
+      "lost": 12,
+      "transitions": 70,
+      "smoother": 49,
+      "rougher": 11,
+      "worst": 2988,
+      "best": -4905,
+      "moved": 394776,
+      "better": 279236,
+      "worse": 105316,
+      "fixed": 868,
+      "added": 185,
+      "delta": -1147002,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -509684,
+      "adj_better": 172323,
+      "adj_worse": 100898,
+      "intervals": {
+        "pairs": 80,
+        "better": 59,
+        "worse": 6,
+        "residual": -1889172,
+        "largest": 4748
+      },
+      "losses": {
+        "tile_loss": 122,
+        "tile_loss_on_win": 110,
+        "severe_on_win": 39,
+        "maxima": [
+          {
+            "clip": "forest_seed17_v-86_r57_k3",
+            "start": 17,
+            "gap": 4,
+            "phase": 1,
+            "worst": 2988
+          },
+          {
+            "clip": "forest_seed17_v-86_r57_k3",
+            "start": 17,
+            "gap": 4,
+            "phase": 1,
+            "delta": 4481
+          },
+          {
+            "clip": "town_seed22_v-123_r-27_k3",
+            "start": 22,
+            "gap": 4,
+            "phase": 3,
+            "adj": 2996
+          },
+          {
+            "clip": "forest_seed17_v-86_r57_k3",
+            "start": 17,
+            "gap": 4,
+            "phase": 1,
+            "added": 15
+          }
+        ]
+      },
+      "regressed": {}
+    },
+    "axis": {
+      "replay": "b8fd6ca6666ab8077a5a46f64a3e3d888ffd04854ad941284babb5efd8d65ba9",
+      "frames": 150,
+      "changed": 122,
+      "improved": 105,
+      "lost": 15,
+      "transitions": 70,
+      "smoother": 45,
+      "rougher": 14,
+      "worst": 435,
+      "best": -1192,
+      "moved": 94567,
+      "better": 65818,
+      "worse": 26277,
+      "fixed": 136,
+      "added": 24,
+      "delta": -182729,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -85169,
+      "adj_better": 40934,
+      "adj_worse": 24994,
+      "intervals": {
+        "pairs": 80,
+        "better": 56,
+        "worse": 8,
+        "residual": -306684,
+        "largest": 498
+      },
+      "losses": {
+        "tile_loss": 111,
+        "tile_loss_on_win": 94,
+        "severe_on_win": 14,
+        "maxima": [
+          {
+            "clip": "forest_seed17_v-86_r57_k3",
+            "start": 17,
+            "gap": 4,
+            "phase": 1,
+            "worst": 435
+          },
+          {
+            "clip": "forest_seed17_v-86_r57_k3",
+            "start": 17,
+            "gap": 4,
+            "phase": 1,
+            "delta": 849
+          },
+          {
+            "clip": "town_seed68_v51_r51_k1",
+            "start": 68,
+            "gap": 4,
+            "phase": 3,
+            "adj": 368
+          },
+          {
+            "clip": "forest_seed49_v49_r-13_k3",
+            "start": 49,
+            "gap": 2,
+            "phase": 1,
+            "added": 3
+          }
+        ]
+      },
+      "regressed": {}
+    },
+    "foot": {
+      "replay": "e8f537025d49345d32890769a91a7b25173a54211549160b748666f648b2cb98",
+      "frames": 150,
+      "changed": 124,
+      "improved": 103,
+      "lost": 20,
+      "transitions": 70,
+      "smoother": 43,
+      "rougher": 17,
+      "worst": 834,
+      "best": -2477,
+      "moved": 186958,
+      "better": 120791,
+      "worse": 60273,
+      "fixed": 418,
+      "added": 172,
+      "delta": -368960,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -192814,
+      "adj_better": 83620,
+      "adj_worse": 55632,
+      "intervals": {
+        "pairs": 80,
+        "better": 58,
+        "worse": 7,
+        "residual": -622204,
+        "largest": 1282
+      },
+      "losses": {
+        "tile_loss": 116,
+        "tile_loss_on_win": 95,
+        "severe_on_win": 35,
+        "maxima": [
+          {
+            "clip": "forest_seed26_v-52_r59_k3",
+            "start": 26,
+            "gap": 4,
+            "phase": 3,
+            "worst": 834
+          },
+          {
+            "clip": "forest_seed17_v-86_r57_k3",
+            "start": 17,
+            "gap": 4,
+            "phase": 1,
+            "delta": 294
+          },
+          {
+            "clip": "town_seed61_v-75_r58_k1",
+            "start": 61,
+            "gap": 4,
+            "phase": 3,
+            "adj": 577
+          },
+          {
+            "clip": "forest_seed33_v-39_r1_k2",
+            "start": 33,
+            "gap": 2,
+            "phase": 1,
+            "added": 17
+          }
+        ]
+      },
+      "regressed": {}
+    },
+    "cached": {
+      "replay": "84b47b755887833aac7d009721ac06cc61c223aee9cba37e4584679c3904189b",
+      "frames": 150,
+      "changed": 124,
+      "improved": 107,
+      "lost": 16,
+      "transitions": 70,
+      "smoother": 51,
+      "rougher": 9,
+      "worst": 886,
+      "best": -2958,
+      "moved": 204440,
+      "better": 130638,
+      "worse": 67164,
+      "fixed": 426,
+      "added": 192,
+      "delta": -366017,
+      "hud": 3,
+      "hud_delta": 1,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -195236,
+      "adj_better": 90644,
+      "adj_worse": 59474,
+      "intervals": {
+        "pairs": 80,
+        "better": 58,
+        "worse": 7,
+        "residual": -622988,
+        "largest": 610
+      },
+      "losses": {
+        "tile_loss": 120,
+        "tile_loss_on_win": 103,
+        "severe_on_win": 46,
+        "maxima": [
+          {
+            "clip": "forest_seed26_v-52_r59_k3",
+            "start": 26,
+            "gap": 4,
+            "phase": 3,
+            "worst": 886
+          },
+          {
+            "clip": "forest_seed81_v157_r1_k2",
+            "start": 81,
+            "gap": 4,
+            "phase": 3,
+            "delta": 483
+          },
+          {
+            "clip": "town_seed61_v-75_r58_k1",
+            "start": 61,
+            "gap": 4,
+            "phase": 2,
+            "adj": 432
+          },
+          {
+            "clip": "forest_seed33_v-39_r1_k2",
+            "start": 33,
+            "gap": 2,
+            "phase": 1,
+            "added": 20
+          }
+        ]
+      },
+      "regressed": {}
+    },
+    "spread": {
+      "replay": "aa15ac3f0647e24561df1c18b2f32f3a43e099fa1cf0c55b20c8895f5dc3ed3e",
+      "frames": 150,
+      "changed": 125,
+      "improved": 100,
+      "lost": 25,
+      "transitions": 70,
+      "smoother": 45,
+      "rougher": 15,
+      "worst": 913,
+      "best": -1713,
+      "moved": 160924,
+      "better": 92666,
+      "worse": 63972,
+      "fixed": 758,
+      "added": 119,
+      "delta": -183688,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -108972,
+      "adj_better": 69399,
+      "adj_worse": 53934,
+      "intervals": {
+        "pairs": 80,
+        "better": 55,
+        "worse": 10,
+        "residual": -326902,
+        "largest": 5914
+      },
+      "losses": {
+        "tile_loss": 119,
+        "tile_loss_on_win": 94,
+        "severe_on_win": 32,
+        "maxima": [
+          {
+            "clip": "town_seed71_v122_r50_k4",
+            "start": 71,
+            "gap": 4,
+            "phase": 2,
+            "worst": 913
+          },
+          {
+            "clip": "town_seed71_v122_r50_k4",
+            "start": 71,
+            "gap": 4,
+            "phase": 2,
+            "delta": 2297
+          },
+          {
+            "clip": "town_seed71_v122_r50_k4",
+            "start": 71,
+            "gap": 4,
+            "phase": 3,
+            "adj": 2963
+          },
+          {
+            "clip": "forest_seed34_v-40_r-58_k4",
+            "start": 34,
+            "gap": 2,
+            "phase": 1,
+            "added": 10
+          }
+        ]
+      },
+      "regressed": {}
+    }
+  },
+  "real": {
+    "ahead": {
+      "replay": "b2018c6a98e0ed97bd219382bb376fdb5f7bd30a6c9a0dcc36f1b45d330c2fe6",
+      "frames": 240,
+      "changed": 174,
+      "improved": 153,
+      "lost": 21,
+      "transitions": 120,
+      "smoother": 71,
+      "rougher": 20,
+      "worst": 773,
+      "best": -3066,
+      "moved": 450895,
+      "better": 316923,
+      "worse": 129027,
+      "fixed": 1451,
+      "added": 304,
+      "delta": -1723185,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -797717,
+      "adj_better": 241065,
+      "adj_worse": 151100,
+      "intervals": {
+        "pairs": 120,
+        "better": 79,
+        "worse": 13,
+        "residual": -2648658,
+        "largest": 10482
+      },
+      "losses": {
+        "tile_loss": 159,
+        "tile_loss_on_win": 138,
+        "severe_on_win": 98,
+        "maxima": [
+          {
+            "clip": "b_walk_r1",
+            "start": 8,
+            "gap": 4,
+            "phase": 1,
+            "worst": 773
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 3,
+            "delta": 2515
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 2,
+            "adj": 5275
+          },
+          {
+            "clip": "b_walk_r1",
+            "start": 4,
+            "gap": 4,
+            "phase": 2,
+            "added": 11
+          }
+        ]
+      },
+      "regressed": {}
+    },
+    "axis": {
+      "replay": "bcfa578c3c3db635fdc5fc3ed6d824770b7edd5667715e83a8127b55a9056838",
+      "frames": 240,
+      "changed": 134,
+      "improved": 124,
+      "lost": 10,
+      "transitions": 120,
+      "smoother": 59,
+      "rougher": 10,
+      "worst": 404,
+      "best": -1694,
+      "moved": 201770,
+      "better": 145846,
+      "worse": 53712,
+      "fixed": 583,
+      "added": 115,
+      "delta": -567208,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -250825,
+      "adj_better": 112597,
+      "adj_worse": 67023,
+      "intervals": {
+        "pairs": 120,
+        "better": 64,
+        "worse": 7,
+        "residual": -877860,
+        "largest": 2610
+      },
+      "losses": {
+        "tile_loss": 127,
+        "tile_loss_on_win": 117,
+        "severe_on_win": 64,
+        "maxima": [
+          {
+            "clip": "b_walk_r1",
+            "start": 6,
+            "gap": 3,
+            "phase": 1,
+            "worst": 404
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 1,
+            "delta": 477
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 2,
+            "adj": 968
+          },
+          {
+            "clip": "b_walk_r1",
+            "start": 4,
+            "gap": 4,
+            "phase": 1,
+            "added": 5
+          }
+        ]
+      },
+      "regressed": {
+        "h1_r1": [
+          14,
+          0
+        ]
+      }
+    },
+    "foot": {
+      "replay": "b53f114bfe3553df9a968095936692f64a360ac745bd0f5928bbb5c0c224f4ab",
+      "frames": 240,
+      "changed": 158,
+      "improved": 136,
+      "lost": 22,
+      "transitions": 120,
+      "smoother": 69,
+      "rougher": 15,
+      "worst": 602,
+      "best": -2161,
+      "moved": 338776,
+      "better": 236653,
+      "worse": 98496,
+      "fixed": 1134,
+      "added": 260,
+      "delta": -1140542,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -543459,
+      "adj_better": 189135,
+      "adj_worse": 119889,
+      "intervals": {
+        "pairs": 120,
+        "better": 72,
+        "worse": 12,
+        "residual": -1765354,
+        "largest": 8898
+      },
+      "losses": {
+        "tile_loss": 142,
+        "tile_loss_on_win": 120,
+        "severe_on_win": 96,
+        "maxima": [
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 3,
+            "worst": 602
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 3,
+            "delta": 2299
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 2,
+            "adj": 3544
+          },
+          {
+            "clip": "b_walk_r1",
+            "start": 6,
+            "gap": 2,
+            "phase": 1,
+            "added": 10
+          }
+        ]
+      },
+      "regressed": {
+        "f_level_r1": [
+          104,
+          312
+        ],
+        "h1_r1": [
+          34,
+          -8
+        ]
+      }
+    },
+    "cached": {
+      "replay": "ceef5a7d73156a69927f5ec473057abcae01eae93c880b166f0337b65602da8d",
+      "frames": 240,
+      "changed": 164,
+      "improved": 144,
+      "lost": 20,
+      "transitions": 120,
+      "smoother": 69,
+      "rougher": 16,
+      "worst": 541,
+      "best": -2086,
+      "moved": 360161,
+      "better": 248879,
+      "worse": 107435,
+      "fixed": 1014,
+      "added": 266,
+      "delta": -1087874,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -538385,
+      "adj_better": 206635,
+      "adj_worse": 132330,
+      "intervals": {
+        "pairs": 120,
+        "better": 74,
+        "worse": 12,
+        "residual": -1681650,
+        "largest": 1980
+      },
+      "losses": {
+        "tile_loss": 141,
+        "tile_loss_on_win": 121,
+        "severe_on_win": 91,
+        "maxima": [
+          {
+            "clip": "b_walk_r1",
+            "start": 4,
+            "gap": 4,
+            "phase": 2,
+            "worst": 541
+          },
+          {
+            "clip": "b_walk_r1",
+            "start": 4,
+            "gap": 4,
+            "phase": 3,
+            "delta": 1133
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 2,
+            "adj": 1305
+          },
+          {
+            "clip": "b_walk_r1",
+            "start": 4,
+            "gap": 4,
+            "phase": 3,
+            "added": 11
+          }
+        ]
+      },
+      "regressed": {
+        "f_level_r1": [
+          79,
+          271
+        ],
+        "h1_r1": [
+          4,
+          -66
+        ]
+      }
+    },
+    "spread": {
+      "replay": "e16c1933252637c775806aa6c0cdc5a3bf03aca57de92ceaa8cdc308ba5c92d8",
+      "frames": 240,
+      "changed": 138,
+      "improved": 123,
+      "lost": 15,
+      "transitions": 120,
+      "smoother": 60,
+      "rougher": 14,
+      "worst": 703,
+      "best": -2286,
+      "moved": 271801,
+      "better": 182126,
+      "worse": 86862,
+      "fixed": 1076,
+      "added": 276,
+      "delta": -654149,
+      "hud": 0,
+      "hud_delta": 0,
+      "hud_bad": 0,
+      "neg": 0,
+      "neg_delta": 0,
+      "adj": -305189,
+      "adj_better": 151586,
+      "adj_worse": 101876,
+      "intervals": {
+        "pairs": 120,
+        "better": 62,
+        "worse": 11,
+        "residual": -1025114,
+        "largest": 9934
+      },
+      "losses": {
+        "tile_loss": 131,
+        "tile_loss_on_win": 116,
+        "severe_on_win": 97,
+        "maxima": [
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 3,
+            "worst": 703
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 3,
+            "delta": 2854
+          },
+          {
+            "clip": "b_pan_r1",
+            "start": 16,
+            "gap": 4,
+            "phase": 2,
+            "adj": 3069
+          },
+          {
+            "clip": "b_walk_r1",
+            "start": 4,
+            "gap": 4,
+            "phase": 3,
+            "added": 11
+          }
+        ]
+      },
+      "regressed": {
+        "f_level_r1": [
+          103,
+          82
+        ],
+        "h1_r1": [
+          88,
+          69
+        ]
+      }
+    }
+  }
+}

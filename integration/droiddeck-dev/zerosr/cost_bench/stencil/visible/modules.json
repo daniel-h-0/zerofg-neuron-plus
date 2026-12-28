@@ -1,0 +1,38 @@
+{
+  "control": {
+    "df_final": "998769b160350ae8c7b2ea705d70e59b3365e3dac0b0180a9b61fb7961dd5d70",
+    "df_final_rgba8": "196cfac71882a6b864c09560dbb310b2c606b9c5a5475a5910de079745478093",
+    "df_final_phase": "7311434bf2f6ca8a47867ef9a15288fec0c37488f5c786b7094ab8f2c8dca599",
+    "df_final_phase_rgba8": "56e94ffe1fc2e363930375fc0462e8b0c7746c3e6e8799c33e53541b14e3c70a"
+  },
+  "clip": {
+    "df_final": "4a5cb838992ff6f79829698098265526c454ae40ecbcb184205edae82879a6e0",
+    "df_final_rgba8": "9112816c3d0e53f5e621af356de128057aab7a170a06ae28f8d75a1407833ec7",
+    "df_final_phase": "6bec7f2546cf1e22355228c25b948edaf940c2076e455e2780a3bcf49fe1f7f3",
+    "df_final_phase_rgba8": "9508babb73c0f34d44c96cdda6fd4b81e493408a77c44173696ecd1f4e6e4daa"
+  },
+  "echo": {
+    "df_final": "b9e93cebd3c6551fb63b576fb449a2d2679d72a2f913fab1652799b97487ea73",
+    "df_final_rgba8": "01f61df6b10ea7ff35c32860a29cfc082106fede37dc045895c632e38ede0802",
+    "df_final_phase": "14eeee7b6052af40bdee5263dfeafee511cc81e6401cd52c0055c51aa1efda4e",
+    "df_final_phase_rgba8": "e961f2214f4fe3f830bae02e8fd51447cfd5cc7cc87b1dd0ff35a0addf27ea50"
+  },
+  "flat": {
+    "df_final": "c17119777fd346b86ffd26caf193ba3eafbe3941b24bce8c2092e0ef49951633",
+    "df_final_rgba8": "bf54f168e1ffabf35d1abb3588a47f9a1e2ce5b0731ee54bced2c995a5b41368",
+    "df_final_phase": "79b3dc6a76e8e6610434e0372ed383478bf96524e578072c3eebec87226471af",
+    "df_final_phase_rgba8": "d33707f8217557642228a671e3db5f99862b503f26fadc32523b513cc3ae5254"
+  },
+  "cap": {
+    "df_final": "86371643b5fdc74bfde3caa148ff1ba3bbb3f202ba9dfc5289e788df40b6a1db",
+    "df_final_rgba8": "e1f9bce16a0f9e10c20448704bdb3ea67b5aabdc9c4d950eadfcd6b5dafaf487",
+    "df_final_phase": "22db3a6c3941d01dc67ddb7a7cc3f4164b6d512b2959e3b9b83c7f6a2425112d",
+    "df_final_phase_rgba8": "99ec0d764472d47cb9321fe0a87c89e6b96ff848a0e562400a949a59f62255f1"
+  },
+  "detail": {
+    "df_final": "e22b90a4cbe96a6f5bae3a46f33029187e2e95c2bacae5fd42d691244da4333a",
+    "df_final_rgba8": "58fc1983207392d15ee8af2cac22b8d3f7f9b9b1a7f149d607956f8a9af083be",
+    "df_final_phase": "e3ba7cf18e644f86be494f871822eb9450e740bdb156161f60947272e5877f26",
+    "df_final_phase_rgba8": "9f622ecd75c7ef4e7f4b2f13502f896d2a7a53ed8a6d93178e40186f5594df92"
+  }
+}

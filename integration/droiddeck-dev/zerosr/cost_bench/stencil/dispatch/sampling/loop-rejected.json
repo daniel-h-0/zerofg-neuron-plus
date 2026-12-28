@@ -1,0 +1,67 @@
+{
+  "driver": "system",
+  "height": 720,
+  "kind": "synthetic",
+  "rounds": 4,
+  "pairs": 53,
+  "phases": 105,
+  "digest_without_timings": "ec8468fdef3175928241ac687526911c709ee4e827e7a28aee89e8159eb5c8ba",
+  "rejected_cell": {
+    "open": {
+      "changed_phases": 0,
+      "changed_pixels": 0,
+      "maximum": 0,
+      "high": 0,
+      "warm_ms": 0.00190104,
+      "warm_faster": 46,
+      "all_ms": 0.00270833,
+      "all_faster": 12,
+      "control_first_ms": 0.00539063,
+      "trial_first_ms": -0.00252604,
+      "rounds_ms": [
+        0.00322917,
+        0.00145833,
+        0.00244792,
+        -0.00151042
+      ]
+    },
+    "fixed": {
+      "changed_phases": 58,
+      "changed_pixels": 100,
+      "maximum": 1,
+      "high": 0,
+      "warm_ms": -0.00994791,
+      "warm_faster": 81,
+      "all_ms": -0.00946614,
+      "all_faster": 45,
+      "control_first_ms": -0.00552083,
+      "trial_first_ms": -0.011875,
+      "rounds_ms": [
+        -0.00645833,
+        -0.01041667,
+        -0.00911458,
+        -0.00958333
+      ]
+    },
+    "both": {
+      "changed_phases": 0,
+      "changed_pixels": 0,
+      "maximum": 0,
+      "high": 0,
+      "warm_ms": 0.00026042,
+      "warm_faster": 51,
+      "all_ms": -0.00032552,
+      "all_faster": 28,
+      "control_first_ms": 0.000625,
+      "trial_first_ms": -0.00213542,
+      "rounds_ms": [
+        0.00197917,
+        -0.0021875,
+        0.00109375,
+        0.00026042
+      ]
+    }
+  },
+  "csv": "527fa881bcf80ce76531a0bde9afc0551ed8138d8bc90380699caa0efd46dac1",
+  "log": "c0cb97c99328509ceffe3e7bf20a1d789f7fbb61a47b04de2e2075a4285a41af"
+}

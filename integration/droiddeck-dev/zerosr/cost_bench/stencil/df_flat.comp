@@ -1,0 +1,110 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "df_common.glsl"
+// Experimental two-ink foreground probe in the existing private three-pass slot.
+layout(local_size_x=64) in;
+shared uint countPair[256], firstPair[256];
+shared uvec4 lowA[64], lowB[64];
+uint rgbA(ivec2 p){return packUnorm4x8(texelFetch(realA,p,0));}
+uint rgbB(ivec2 p){return packUnorm4x8(texelFetch(realB,p,0));}
+bool match(uint word,uvec2 ink){return word==ink.x||word==ink.y;}
+uint scramble(uint a){
+  a^=a>>16; a*=0x7feb352du; a^=a>>15; a*=0x846ca68bu; return a^(a>>16);
+}
+ivec2 spot(uint k,ivec2 extent){
+  return ivec2(uvec2(scramble(k*2u+17u),scramble(k*2u+18u))%uvec2(extent));
+}
+ivec2 pick(uint k){return spot(k,pc.a.xy-40)+20;}
+void locate(int t,int base){
+  if(t==0){
+    c_words[base+1]=0u;c_words[base+2]=0u;c_words[base+3]=1u;
+    c_words[base+4]=0u;c_words[base+5]=0u;
+  }
+  for(int i=t;i<256;i+=64){countPair[i]=0u;firstPair[i]=0xffffffffu;}
+  for(int i=t;i<8;i+=64)c_words[pc.b.x+i]=65535u;
+  barrier();
+  // Look for repeated, changing two-ink edges. Independently verify later.
+  for(uint i=uint(t);i<1024u;i+=64u){
+    ivec2 p=pick(i);uint a=rgbA(p);
+    if((a>>24)!=255u || a==rgbB(p) || a!=rgbA(p+ivec2(1,0)))continue;
+    uint b=rgbA(p+ivec2(3,0));
+    if(a==b || (b>>24)!=255u || b!=rgbA(p+ivec2(4,0)))continue;
+    if(dot(abs(unpackUnorm4x8(a).rgb-unpackUnorm4x8(b).rgb),vec3(255))<120.0)continue;
+    uint key=scramble(a^scramble(b))&255u;
+    atomicAdd(countPair[key],1u);atomicMin(firstPair[key],i);
+  }
+  barrier();
+  uint best=0u;
+  for(int i=t;i<256;i+=64)best=max(best,(countPair[i]<<8)|uint(i));
+  lowA[t].x=best;
+  barrier();
+  for(int s=32;s>0;s/=2){
+    if(t<s)lowA[t].x=max(lowA[t].x,lowA[t+s].x);
+    barrier();
+  }
+  best=lowA[0].x;
+  if(t==0 && (best>>8)>=5u && (best>>8)<=96u){
+    ivec2 p=pick(firstPair[best&255u]);
+    c_words[base+4]=rgbA(p);c_words[base+5]=rgbA(p+ivec2(3,0));
+  }
+}
+void bounds(int t,int base){
+  uvec2 ink=uvec2(c_words[base+4],c_words[base+5]);if(ink.x==0u)return;
+  uvec4 a=uvec4(65535u),b=a;
+  // Scan sparse whole rows AND columns so a minority ink can give pixel-accurate bounds.
+  for(int dim=0;dim<=1;dim++){
+    int step=dim==0?8:32;
+    for(int side=int(gl_WorkGroupID.x)*step;side<pc.a[1-dim];side+=step*int(gl_NumWorkGroups.x)){
+      for(int i=t;i<pc.a[dim];i+=64){
+        ivec2 p=dim==0?ivec2(i,side):ivec2(side,i);
+        uvec4 edges=uvec4(p,pc.a.xy-p-1);
+        if(match(rgbA(p),ink))a=min(a,edges);
+        if(match(rgbB(p),ink))b=min(b,edges);
+      }
+    }
+  }
+  lowA[t]=a;lowB[t]=b;
+  barrier();
+  for(int s=32;s>0;s/=2){
+    if(t<s){lowA[t]=min(lowA[t],lowA[t+s]);lowB[t]=min(lowB[t],lowB[t+s]);}
+    barrier();
+  }
+  if(t<4){atomicMin(c_words[pc.b.x+t],lowA[0][t]);atomicMin(c_words[pc.b.x+4+t],lowB[0][t]);}
+}
+uint encode(ivec2 v){return uint(v.x)|(uint(v.y)<<16);}
+void verify(int t,int base){
+  uvec2 ink=uvec2(c_words[base+4],c_words[base+5]);if(ink.x==0u)return;
+  ivec4 a,b;
+  for(int i=0;i<4;i++){a[i]=int(c_words[pc.b.x+i]);b[i]=int(c_words[pc.b.x+i+4]);}
+  ivec2 extent=pc.a.xy-a.xy-a.zw,shift=b.xy-a.xy;
+  if(any(lessThan(min(a,b),ivec4(32)))||any(lessThan(extent,ivec2(48)))||
+     any(greaterThan(extent,pc.a.xy*7/8))||any(greaterThan(abs(shift),ivec2(16)))||
+     all(lessThan(abs(shift),ivec2(2)))||any(greaterThan(abs(a.zw-b.zw-shift),ivec2(2))))return;
+  uvec4 n=uvec4(0);
+  for(uint i=uint(t);i<2048u;i+=64u){
+    ivec2 p=a.xy+spot(i+3851u,extent);
+    uint l=rgbA(p),r=rgbB(p+shift);
+    if(match(l,ink)||match(r,ink)){
+      n.x++;n.y+=uint(l!=r);n.z+=uint(l!=rgbB(p));n.w+=uint(l==ink.x);
+    }
+  }
+  lowA[t]=n;
+  barrier();
+  for(int s=32;s>0;s/=2){
+    if(t<s)lowA[t]+=lowA[t+s];
+    barrier();
+  }
+  n=lowA[0];
+  if(t==0 && n.x>=192u && 8u*n.y<=n.x && 2u*n.z>=n.x && 8u*min(n.w,n.x-n.w)>=n.x){
+    c_words[base+1]=(uint(extent.x)+31u)/32u;c_words[base+2]=(uint(extent.y)+31u)/32u;
+    c_words[base+4]=(ink.x&0x00ffffffu)|(uint(shift.x+16)<<24);
+    c_words[base+5]=(ink.y&0x00ffffffu)|(uint(shift.y+16)<<24);
+    c_words[base+6]=encode(a.xy);c_words[base+7]=encode(extent);
+  }
+}
+void main(){
+  int t=int(gl_LocalInvocationIndex),base=pc.a.z*2;
+  if(pc.a.w==0)locate(t,base);
+  if(pc.a.w==1)bounds(t,base);
+  if(pc.a.w==2)verify(t,base);
+}

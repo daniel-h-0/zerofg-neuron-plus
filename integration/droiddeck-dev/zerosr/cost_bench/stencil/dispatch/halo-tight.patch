@@ -1,0 +1,13 @@
+--- a/shaders/df/df_halo.comp
++++ b/shaders/df/df_halo.comp
+@@ -127,5 +127,9 @@
+     uint a = votes(q, tw), c = votes(q + ivec2(0, 1), tw);
+     uint e = votes(q + ivec2(1, 0), tw), f = votes(q + ivec2(1), tw);
+-    any_flag = uint(a + c + e + f >= 25u);
++    // The 12 x 12 union spans 4 and 8 pixels per dimension.
++    ivec2 u = ((b & 1) + 1) * 4, v = 12 - u;
++    uint limit = min(a, uint(u.x * u.y)) + min(e, uint(v.x * u.y)) +
++                 min(c, uint(u.x * v.y)) + min(f, uint(v.x * v.y));
++    any_flag = uint(limit >= 25u);
+   } else {
+     // The same cross as df_clist.comp (D0): a block of a tile outside it is never read, its cleanup weight being zero everywhere.

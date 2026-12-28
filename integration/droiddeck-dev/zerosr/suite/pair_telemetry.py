@@ -64,11 +64,12 @@ def bounds(begin, end, first, last):
     return lo, hi
 
 
-def measure(samples, lo, hi):
+def measure(samples, lo, hi, *, thermal_only=False):
     """Integrate complete sample intervals only. Never turn a missing reading into zero."""
     require(hi > lo and isfinite(hi) and isfinite(lo), "bad measurement window")
     rows = []
     charge = None
+    low, high = 100, 0
     previous = None
     for line in samples.splitlines():
         parts = line.split()
@@ -78,11 +79,15 @@ def measure(samples, lo, hi):
         require(isfinite(t) and t >= 0 and (previous is None or t > previous), "sensor clock")
         previous = t
         require(0 < ua <= 10_000_000 and 3_000_000 < uv <= 24_000_000
-                and 2_000_000 < voltage < 6_000_000 and 0 <= soc <= 100 and batt == 0,
+                and 2_000_000 < voltage < 6_000_000 and 0 <= soc <= 100
+                and (abs(batt) <= 10_000_000 if thermal_only else batt == 0),
                 "require dock power and zero battery current throughout")
         if charge is None:
             charge = soc
-        require(charge == soc, "charge changed")
+        low, high = min(low, soc), max(high, soc)
+        # A single percentage boundary under mixed supply can still
+        # qualify temperatures. Never integrate it as dock power.
+        require(high - low <= int(thermal_only), "charge changed")
         require(0 <= hz <= 3_000_000_000 and min(temp) > 0 and max(temp) < 150_000,
                 "clock or thermal data")
         # The logger timestamps before reading. Keep a 50 ms guard for
@@ -99,11 +104,17 @@ def measure(samples, lo, hi):
     duration = rows[-1][0] - rows[0][0]
     require(duration >= .7, "short observation")
     _, power, nsp, gpu, clock = zip(*rows)
-    return dict(samples=len(rows), observed_s=round(duration, 3), usb_mean_w=round(energy/duration, 4),
-                usb_peak_sample_w=round(max(power), 4), usb_observed_j=round(energy, 4),
-                nsp_peak_c=max(nsp), gpu_peak_c=max(gpu), nsp_delta_c=round(nsp[-1]-nsp[0], 2),
-                gpu_delta_c=round(gpu[-1]-gpu[0], 2), gpu_min_mhz=min(clock), gpu_max_mhz=max(clock),
-                battery_pct=charge)
+    sensors = dict(samples=len(rows), observed_s=round(duration, 3),
+                   nsp_peak_c=max(nsp), gpu_peak_c=max(gpu), nsp_delta_c=round(nsp[-1]-nsp[0], 2),
+                   gpu_delta_c=round(gpu[-1]-gpu[0], 2), gpu_min_mhz=min(clock), gpu_max_mhz=max(clock),
+                   battery_pct=charge)
+    if low != high:
+        del sensors['battery_pct']
+        sensors['charge_span_pct'] = high - low
+    if not thermal_only:
+        sensors.update(usb_mean_w=round(energy/duration, 4), usb_peak_sample_w=round(max(power), 4),
+                       usb_observed_j=round(energy, 4))
+    return sensors
 
 
 def report(case):

@@ -1,0 +1,266 @@
+[
+  {
+    "height": 720,
+    "option": "base",
+    "joined": true,
+    "setup": [
+      14,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "e63547fa0d4f8c4958440b29a6f618e87339b53125a37de81f9370a7a0872132"
+  },
+  {
+    "height": 720,
+    "option": "GPU_CROP=1",
+    "joined": true,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "6dda706ecc4122d6725f5d0af9f2140788e4438b3074ba7a58f01565a7451700"
+  },
+  {
+    "height": 720,
+    "option": "GPU_PACKED=1",
+    "joined": true,
+    "setup": [
+      14,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "0b95c1aa770c5dd7dfefda71f3a785ea43fcdecd776db0d846b5ea1a85e19dc7"
+  },
+  {
+    "height": 720,
+    "option": "GPU_TRANSFER=1",
+    "joined": true,
+    "setup": [
+      14,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "4cce0a58889f1271965a90a80851cf77fd0384fd9d820f03d1be0c6da677d65e"
+  },
+  {
+    "height": 720,
+    "option": "GPU_IDENTITY=0",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "1916654e0c11e770839ea349d330df6c2fa5275842f4ff33bd5b93d11e50f121"
+  },
+  {
+    "height": 720,
+    "option": "GPU_IDENTITY=2",
+    "joined": true,
+    "setup": [
+      14,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "e63547fa0d4f8c4958440b29a6f618e87339b53125a37de81f9370a7a0872132"
+  },
+  {
+    "height": 720,
+    "option": "GPU_IDENTITY=3",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "1916654e0c11e770839ea349d330df6c2fa5275842f4ff33bd5b93d11e50f121"
+  },
+  {
+    "height": 720,
+    "option": "GPU_IDENTITY=4",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "1916654e0c11e770839ea349d330df6c2fa5275842f4ff33bd5b93d11e50f121"
+  },
+  {
+    "height": 720,
+    "option": "GPU_COMPAT=1",
+    "joined": false,
+    "setup": [
+      13,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "1a2a44041e6cbd0f0436d7e19a2628dc2e31807f7adadb8280634c28204db327"
+  },
+  {
+    "height": 720,
+    "option": "GPU_MODERN=1",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "1916654e0c11e770839ea349d330df6c2fa5275842f4ff33bd5b93d11e50f121"
+  },
+  {
+    "height": 720,
+    "option": "GPU_QCOM=1",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "1916654e0c11e770839ea349d330df6c2fa5275842f4ff33bd5b93d11e50f121"
+  },
+  {
+    "height": 1080,
+    "option": "base",
+    "joined": true,
+    "setup": [
+      14,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "09282ac1c2249a63dc82da3223a95bb01950802f5d850f575c2af5e25d4ee857"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_CROP=1",
+    "joined": true,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "5faf951f34f4539dbf032ab2a2dace755880048a9ffdb5aa71ee540efd383916"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_PACKED=1",
+    "joined": true,
+    "setup": [
+      14,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "da488e924c796b0d1ab478a6de93835339e3f173df7e7dcef07d2e246acd93ba"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_TRANSFER=1",
+    "joined": true,
+    "setup": [
+      14,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "22438099cbacad6d28d90d2cd95544b5e9ed6f223daa5a90d58c4951851b8e10"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_IDENTITY=0",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "75df5527cc7b31f8647d69211abfefcad718601c592b3677a3928ccaa531cb89"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_IDENTITY=2",
+    "joined": true,
+    "setup": [
+      14,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "09282ac1c2249a63dc82da3223a95bb01950802f5d850f575c2af5e25d4ee857"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_IDENTITY=3",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "75df5527cc7b31f8647d69211abfefcad718601c592b3677a3928ccaa531cb89"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_IDENTITY=4",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "75df5527cc7b31f8647d69211abfefcad718601c592b3677a3928ccaa531cb89"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_COMPAT=1",
+    "joined": false,
+    "setup": [
+      13,
+      13
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "a0974ec7140955b6de5f18c21a4f6b9837379091ae00330886f7a902d232ce79"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_MODERN=1",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "75df5527cc7b31f8647d69211abfefcad718601c592b3677a3928ccaa531cb89"
+  },
+  {
+    "height": 1080,
+    "option": "GPU_QCOM=1",
+    "joined": false,
+    "setup": [
+      14,
+      14
+    ],
+    "pairs": 8,
+    "phases": 16,
+    "sha256": "75df5527cc7b31f8647d69211abfefcad718601c592b3677a3928ccaa531cb89"
+  }
+]

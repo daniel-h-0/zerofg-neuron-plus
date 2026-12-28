@@ -1,0 +1,589 @@
+{
+  "euler": {
+    "phases": 125,
+    "losses": [],
+    "control": {
+      "rgb": 27786132984,
+      "severe": 97611520,
+      "gradient": 18602299787,
+      "bad_gradient": 26792538,
+      "temporal": 40304260774,
+      "bad_temporal": 140999976,
+      "mae": 49.024201
+    },
+    "trial": {
+      "rgb": 3948283502,
+      "severe": 2326729,
+      "gradient": 10050079726,
+      "bad_gradient": 6826861,
+      "temporal": 7080708826,
+      "bad_temporal": 4857924,
+      "mae": 6.966117
+    },
+    "neuron": {
+      "rgb": 7732789087,
+      "severe": 13400153,
+      "gradient": 13230441185,
+      "bad_gradient": 13525618,
+      "temporal": 13680117598,
+      "bad_temporal": 26243681,
+      "mae": 13.643273
+    },
+    "zones": {
+      "center": {
+        "pixels": 47232000,
+        "old": 6807718800,
+        "new": 904628378,
+        "grad_old": 4599430812,
+        "grad_new": 2332435771,
+        "severe_old": 24303673,
+        "severe_new": 455540,
+        "fixed": 23993922,
+        "introduced": 145789,
+        "tiles_worse": 11,
+        "tiles_better": 46049,
+        "old_mae": 48.044538,
+        "new_mae": 6.38429,
+        "losses": 0,
+        "grad_losses": 0,
+        "severe_losses": 0
+      },
+      "middle": {
+        "pixels": 59040000,
+        "old": 8611940255,
+        "new": 1180336516,
+        "grad_old": 5813787548,
+        "grad_new": 3045172287,
+        "severe_old": 29710129,
+        "severe_new": 626746,
+        "fixed": 29277384,
+        "introduced": 194001,
+        "tiles_worse": 0,
+        "tiles_better": 59930,
+        "old_mae": 48.622066,
+        "new_mae": 6.66405,
+        "losses": 0,
+        "grad_losses": 0,
+        "severe_losses": 0
+      },
+      "sides": {
+        "pixels": 70848000,
+        "old": 10584770550,
+        "new": 1576310827,
+        "grad_old": 7008663090,
+        "grad_new": 3963151009,
+        "severe_old": 37252647,
+        "severe_new": 1036604,
+        "fixed": 36505659,
+        "introduced": 289616,
+        "tiles_worse": 1,
+        "tiles_better": 69347,
+        "old_mae": 49.800373,
+        "new_mae": 7.416398,
+        "losses": 0,
+        "grad_losses": 0,
+        "severe_losses": 0
+      },
+      "corners": {
+        "pixels": 11808000,
+        "old": 1781703379,
+        "new": 287007781,
+        "grad_old": 1180418337,
+        "grad_new": 709320659,
+        "severe_old": 6345071,
+        "severe_new": 207839,
+        "fixed": 6198683,
+        "introduced": 61451,
+        "tiles_worse": 0,
+        "tiles_better": 11340,
+        "old_mae": 50.296505,
+        "new_mae": 8.102072,
+        "losses": 0,
+        "grad_losses": 1,
+        "severe_losses": 0
+      }
+    },
+    "groups": {
+      "camera": {
+        "phases": 23,
+        "losses": [],
+        "control": {
+          "rgb": 5122904169,
+          "severe": 17201929,
+          "gradient": 3889528577,
+          "bad_gradient": 5045850,
+          "temporal": 7548008066,
+          "bad_temporal": 25101998,
+          "mae": 45.750673
+        },
+        "trial": {
+          "rgb": 861574379,
+          "severe": 452941,
+          "gradient": 2269362697,
+          "bad_gradient": 1566124,
+          "temporal": 1508083484,
+          "bad_temporal": 959689,
+          "mae": 7.694387
+        },
+        "neuron": {
+          "rgb": 1585337553,
+          "severe": 2721891,
+          "gradient": 2858636638,
+          "bad_gradient": 2568347,
+          "temporal": 2815449260,
+          "bad_temporal": 5353594,
+          "mae": 14.158036
+        }
+      },
+      "combined": {
+        "phases": 47,
+        "losses": [],
+        "control": {
+          "rgb": 10805309889,
+          "severe": 38549132,
+          "gradient": 7028641026,
+          "bad_gradient": 10603522,
+          "temporal": 15368302276,
+          "bad_temporal": 54606051,
+          "mae": 50.755461
+        },
+        "trial": {
+          "rgb": 1482196348,
+          "severe": 933030,
+          "gradient": 3755539079,
+          "bad_gradient": 2639568,
+          "temporal": 2664158842,
+          "bad_temporal": 1944906,
+          "mae": 6.962277
+        },
+        "neuron": {
+          "rgb": 3382854522,
+          "severe": 5380674,
+          "gradient": 5723467805,
+          "bad_gradient": 7023973,
+          "temporal": 5926257306,
+          "bad_temporal": 11266722,
+          "mae": 15.890182
+        }
+      },
+      "roll": {
+        "phases": 4,
+        "losses": [],
+        "control": {
+          "rgb": 836384106,
+          "severe": 2696104,
+          "gradient": 558088769,
+          "bad_gradient": 1077166,
+          "temporal": 1226223354,
+          "bad_temporal": 3875238,
+          "mae": 46.540248
+        },
+        "trial": {
+          "rgb": 92628075,
+          "severe": 67108,
+          "gradient": 231484850,
+          "bad_gradient": 156248,
+          "temporal": 172177378,
+          "bad_temporal": 136789,
+          "mae": 5.154251
+        },
+        "neuron": {
+          "rgb": 91910651,
+          "severe": 71959,
+          "gradient": 228073109,
+          "bad_gradient": 172144,
+          "temporal": 170224568,
+          "bad_temporal": 141650,
+          "mae": 5.11433
+        }
+      },
+      "textured": {
+        "phases": 4,
+        "losses": [],
+        "control": {
+          "rgb": 319635488,
+          "severe": 991123,
+          "gradient": 137882809,
+          "bad_gradient": 46078,
+          "temporal": 460738646,
+          "bad_temporal": 1417607,
+          "mae": 28.902225
+        },
+        "trial": {
+          "rgb": 11027232,
+          "severe": 27,
+          "gradient": 26388641,
+          "bad_gradient": 219,
+          "temporal": 20641168,
+          "bad_temporal": 52,
+          "mae": 0.997109
+        },
+        "neuron": {
+          "rgb": 23889855,
+          "severe": 6979,
+          "gradient": 46894026,
+          "bad_gradient": 11855,
+          "temporal": 44160880,
+          "bad_temporal": 13465,
+          "mae": 2.160179
+        }
+      },
+      "wide": {
+        "phases": 2,
+        "losses": [],
+        "control": {
+          "rgb": 526172141,
+          "severe": 2055664,
+          "gradient": 282204567,
+          "bad_gradient": 545394,
+          "temporal": 1052344282,
+          "bad_temporal": 4111328,
+          "mae": 58.557263
+        },
+        "trial": {
+          "rgb": 70168111,
+          "severe": 78875,
+          "gradient": 166414374,
+          "bad_gradient": 182675,
+          "temporal": 140336222,
+          "bad_temporal": 157750,
+          "mae": 7.808951
+        },
+        "neuron": {
+          "rgb": 190505898,
+          "severe": 360895,
+          "gradient": 248993859,
+          "bad_gradient": 423400,
+          "temporal": 381011796,
+          "bad_temporal": 721790,
+          "mae": 21.201244
+        }
+      },
+      "yaw": {
+        "phases": 45,
+        "losses": [],
+        "control": {
+          "rgb": 10175727191,
+          "severe": 36117568,
+          "gradient": 6705954039,
+          "bad_gradient": 9474528,
+          "temporal": 14648644150,
+          "bad_temporal": 51887754,
+          "mae": 49.9045
+        },
+        "trial": {
+          "rgb": 1430689357,
+          "severe": 794748,
+          "gradient": 3600890085,
+          "bad_gradient": 2282027,
+          "temporal": 2575311732,
+          "bad_temporal": 1658738,
+          "mae": 7.016485
+        },
+        "neuron": {
+          "rgb": 2458290608,
+          "severe": 4857755,
+          "gradient": 4124375748,
+          "bad_gradient": 3325899,
+          "temporal": 4343013788,
+          "bad_temporal": 8746460,
+          "mae": 12.056118
+        }
+      }
+    }
+  },
+  "fixed": {
+    "phases": 125,
+    "losses": [],
+    "control": {
+      "rgb": 27767331073,
+      "severe": 97508777,
+      "gradient": 18599380358,
+      "bad_gradient": 26777957,
+      "temporal": 40287008230,
+      "bad_temporal": 140888980,
+      "mae": 48.991028
+    },
+    "trial": {
+      "rgb": 6161323657,
+      "severe": 7190060,
+      "gradient": 12714987329,
+      "bad_gradient": 12370433,
+      "temporal": 10889775096,
+      "bad_temporal": 15070937,
+      "mae": 10.870673
+    },
+    "neuron": {
+      "rgb": 5613964692,
+      "severe": 8916453,
+      "gradient": 10768478370,
+      "bad_gradient": 8864561,
+      "temporal": 10051474274,
+      "bad_temporal": 16857566,
+      "mae": 9.904946
+    },
+    "zones": {
+      "center": {
+        "pixels": 47232000,
+        "old": 6800598115,
+        "new": 1432792669,
+        "grad_old": 4596104521,
+        "grad_new": 3054006124,
+        "severe_old": 24272568,
+        "severe_new": 1561029,
+        "fixed": 23221031,
+        "introduced": 509492,
+        "tiles_worse": 111,
+        "tiles_better": 45948,
+        "old_mae": 47.994284,
+        "new_mae": 10.111737,
+        "losses": 0,
+        "grad_losses": 0,
+        "severe_losses": 0
+      },
+      "middle": {
+        "pixels": 59040000,
+        "old": 8605811171,
+        "new": 1873151384,
+        "grad_old": 5812383280,
+        "grad_new": 3925552541,
+        "severe_old": 29680929,
+        "severe_new": 2111855,
+        "fixed": 28238337,
+        "introduced": 669263,
+        "tiles_worse": 85,
+        "tiles_better": 59844,
+        "old_mae": 48.587461,
+        "new_mae": 10.575606,
+        "losses": 0,
+        "grad_losses": 0,
+        "severe_losses": 0
+      },
+      "sides": {
+        "pixels": 70848000,
+        "old": 10579082485,
+        "new": 2414153012,
+        "grad_old": 7010174293,
+        "grad_new": 4887813504,
+        "severe_old": 37209663,
+        "severe_new": 2929791,
+        "fixed": 35166758,
+        "introduced": 886886,
+        "tiles_worse": 118,
+        "tiles_better": 69230,
+        "old_mae": 49.773612,
+        "new_mae": 11.358368,
+        "losses": 0,
+        "grad_losses": 0,
+        "severe_losses": 0
+      },
+      "corners": {
+        "pixels": 11808000,
+        "old": 1781839302,
+        "new": 441226592,
+        "grad_old": 1180718264,
+        "grad_new": 847615160,
+        "severe_old": 6345617,
+        "severe_new": 587385,
+        "fixed": 5932774,
+        "introduced": 174542,
+        "tiles_worse": 26,
+        "tiles_better": 11314,
+        "old_mae": 50.300342,
+        "new_mae": 12.455584,
+        "losses": 0,
+        "grad_losses": 1,
+        "severe_losses": 0
+      }
+    },
+    "groups": {
+      "camera": {
+        "phases": 23,
+        "losses": [],
+        "control": {
+          "rgb": 5121931479,
+          "severe": 17194404,
+          "gradient": 3889806813,
+          "bad_gradient": 5040002,
+          "temporal": 7545867864,
+          "bad_temporal": 25092712,
+          "mae": 45.741986
+        },
+        "trial": {
+          "rgb": 1084780151,
+          "severe": 830835,
+          "gradient": 2820185979,
+          "bad_gradient": 2394304,
+          "temporal": 1893073262,
+          "bad_temporal": 1686486,
+          "mae": 9.687751
+        },
+        "neuron": {
+          "rgb": 1370749535,
+          "severe": 2446411,
+          "gradient": 2380152260,
+          "bad_gradient": 2008044,
+          "temporal": 2458614556,
+          "bad_temporal": 4791487,
+          "mae": 12.241633
+        }
+      },
+      "combined": {
+        "phases": 47,
+        "losses": [],
+        "control": {
+          "rgb": 10791293629,
+          "severe": 38472603,
+          "gradient": 7029966723,
+          "bad_gradient": 10605438,
+          "temporal": 15360901592,
+          "bad_temporal": 54542075,
+          "mae": 50.689623
+        },
+        "trial": {
+          "rgb": 3348585858,
+          "severe": 5114646,
+          "gradient": 5782470024,
+          "bad_gradient": 7110965,
+          "temporal": 5842680736,
+          "bad_temporal": 10823480,
+          "mae": 15.729213
+        },
+        "neuron": {
+          "rgb": 1613794522,
+          "severe": 1471541,
+          "gradient": 3852079636,
+          "bad_gradient": 3197094,
+          "temporal": 2923326664,
+          "bad_temporal": 3040905,
+          "mae": 7.580429
+        }
+      },
+      "roll": {
+        "phases": 4,
+        "losses": [],
+        "control": {
+          "rgb": 836384227,
+          "severe": 2696104,
+          "gradient": 558089071,
+          "bad_gradient": 1077167,
+          "temporal": 1226223372,
+          "bad_temporal": 3875239,
+          "mae": 46.540255
+        },
+        "trial": {
+          "rgb": 92628156,
+          "severe": 67108,
+          "gradient": 231484934,
+          "bad_gradient": 156247,
+          "temporal": 172177330,
+          "bad_temporal": 136789,
+          "mae": 5.154255
+        },
+        "neuron": {
+          "rgb": 91910750,
+          "severe": 71959,
+          "gradient": 228073219,
+          "bad_gradient": 172145,
+          "temporal": 170224552,
+          "bad_temporal": 141650,
+          "mae": 5.114336
+        }
+      },
+      "textured": {
+        "phases": 4,
+        "losses": [],
+        "control": {
+          "rgb": 319024817,
+          "severe": 986608,
+          "gradient": 134820635,
+          "bad_gradient": 39400,
+          "temporal": 459432736,
+          "bad_temporal": 1408229,
+          "mae": 28.847007
+        },
+        "trial": {
+          "rgb": 14894231,
+          "severe": 20,
+          "gradient": 29756071,
+          "bad_gradient": 135,
+          "temporal": 27040060,
+          "bad_temporal": 38,
+          "mae": 1.346773
+        },
+        "neuron": {
+          "rgb": 18449632,
+          "severe": 6668,
+          "gradient": 37475744,
+          "bad_gradient": 10876,
+          "temporal": 34755122,
+          "bad_temporal": 12822,
+          "mae": 1.668261
+        }
+      },
+      "wide": {
+        "phases": 2,
+        "losses": [],
+        "control": {
+          "rgb": 522969386,
+          "severe": 2041484,
+          "gradient": 280743095,
+          "bad_gradient": 541399,
+          "temporal": 1045938772,
+          "bad_temporal": 4082968,
+          "mae": 58.200831
+        },
+        "trial": {
+          "rgb": 189746926,
+          "severe": 382705,
+          "gradient": 250200016,
+          "bad_gradient": 426762,
+          "temporal": 379493852,
+          "bad_temporal": 765410,
+          "mae": 21.116779
+        },
+        "neuron": {
+          "rgb": 60772145,
+          "severe": 62127,
+          "gradient": 146320793,
+          "bad_gradient": 150556,
+          "temporal": 121544290,
+          "bad_temporal": 124254,
+          "mae": 6.763282
+        }
+      },
+      "yaw": {
+        "phases": 45,
+        "losses": [],
+        "control": {
+          "rgb": 10175727535,
+          "severe": 36117574,
+          "gradient": 6705954021,
+          "bad_gradient": 9474551,
+          "temporal": 14648643894,
+          "bad_temporal": 51887757,
+          "mae": 49.904502
+        },
+        "trial": {
+          "rgb": 1430688335,
+          "severe": 794746,
+          "gradient": 3600890305,
+          "bad_gradient": 2282020,
+          "temporal": 2575309856,
+          "bad_temporal": 1658734,
+          "mae": 7.01648
+        },
+        "neuron": {
+          "rgb": 2458288108,
+          "severe": 4857747,
+          "gradient": 4124376718,
+          "bad_gradient": 3325846,
+          "temporal": 4343009090,
+          "bad_temporal": 8746448,
+          "mae": 12.056105
+        }
+      }
+    }
+  },
+  "sha256": "dd48e51df3ad9fa522bebcca66596ab1a4ab006049ae41e907b0afda5a23b253"
+}

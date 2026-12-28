@@ -1,0 +1,934 @@
+[
+  {
+    "backend": "system",
+    "height": 720,
+    "phases": 20,
+    "changed": 11,
+    "scores": {
+      "current": {
+        "rgb": 1268356113,
+        "severe": 4240479,
+        "gradient": 734936071,
+        "bad_gradient": 747212,
+        "temporal": 1884223528,
+        "bad_temporal": 6212152,
+        "amplitude": 487835245,
+        "reference": 492495820,
+        "mae": 41.704681,
+        "startup": [
+          259.290104,
+          251.63
+        ]
+      },
+      "arc": {
+        "rgb": 153976989,
+        "severe": 56275,
+        "gradient": 370686776,
+        "bad_gradient": 167642,
+        "temporal": 279553748,
+        "bad_temporal": 118780,
+        "amplitude": 391158338,
+        "reference": 492495820,
+        "mae": 5.062901,
+        "startup": [
+          314.185833,
+          318.306823
+        ]
+      }
+    },
+    "costs": [
+      {
+        "id": 0,
+        "group": "warm",
+        "seed": 0,
+        "gap": 3,
+        "kind": "ordinary",
+        "current": {
+          "ms": 3.04375,
+          "record_ms": 0.107604,
+          "first_ms": 3.019818
+        },
+        "arc": {
+          "ms": 3.060755,
+          "record_ms": 0.114948,
+          "first_ms": 3.04099
+        },
+        "delta": 0.017005
+      },
+      {
+        "id": 1,
+        "group": "hard_edit",
+        "seed": 0,
+        "gap": 3,
+        "kind": "edit",
+        "current": {
+          "ms": 1.761979,
+          "record_ms": 0.105442,
+          "first_ms": 1.749219
+        },
+        "arc": {
+          "ms": 2.848802,
+          "record_ms": 0.11013,
+          "first_ms": 2.829818
+        },
+        "delta": 1.086823
+      },
+      {
+        "id": 2,
+        "group": "held",
+        "seed": 0,
+        "gap": 3,
+        "kind": "ordinary",
+        "current": {
+          "ms": 2.251042,
+          "record_ms": 0.094479,
+          "first_ms": 2.245625
+        },
+        "arc": {
+          "ms": 2.273073,
+          "record_ms": 0.114167,
+          "first_ms": 2.275599
+        },
+        "delta": 0.022031
+      },
+      {
+        "id": 3,
+        "group": "textured",
+        "seed": 0,
+        "gap": 2,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.542083,
+          "record_ms": 0.05914,
+          "first_ms": 1.530677
+        },
+        "arc": {
+          "ms": 3.166042,
+          "record_ms": 0.096042,
+          "first_ms": 3.140443
+        },
+        "delta": 1.623959
+      },
+      {
+        "id": 4,
+        "group": "textured",
+        "seed": 1,
+        "gap": 4,
+        "kind": "rescued",
+        "current": {
+          "ms": 2.329818,
+          "record_ms": 0.106928,
+          "first_ms": 2.329635
+        },
+        "arc": {
+          "ms": 5.296849,
+          "record_ms": 0.128047,
+          "first_ms": 5.29237
+        },
+        "delta": 2.967031
+      },
+      {
+        "id": 5,
+        "group": "yaw",
+        "seed": 217,
+        "gap": 4,
+        "kind": "rescued",
+        "current": {
+          "ms": 2.341875,
+          "record_ms": 0.108438,
+          "first_ms": 2.334687
+        },
+        "arc": {
+          "ms": 5.292812,
+          "record_ms": 0.119714,
+          "first_ms": 5.285182
+        },
+        "delta": 2.950937
+      },
+      {
+        "id": 6,
+        "group": "combined",
+        "seed": 222,
+        "gap": 3,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.958307,
+          "record_ms": 0.096407,
+          "first_ms": 1.952708
+        },
+        "arc": {
+          "ms": 4.264531,
+          "record_ms": 0.138176,
+          "first_ms": 4.243776
+        },
+        "delta": 2.306224
+      },
+      {
+        "id": 7,
+        "group": "still",
+        "seed": 227,
+        "gap": 2,
+        "kind": "ordinary",
+        "current": {
+          "ms": 1.686094,
+          "record_ms": 0.075468,
+          "first_ms": 1.681875
+        },
+        "arc": {
+          "ms": 1.709036,
+          "record_ms": 0.092499,
+          "first_ms": 1.697812
+        },
+        "delta": 0.022942
+      },
+      {
+        "id": 8,
+        "group": "edit",
+        "seed": 227,
+        "gap": 2,
+        "kind": "edit",
+        "current": {
+          "ms": 1.52276,
+          "record_ms": 0.059297,
+          "first_ms": 1.51862
+        },
+        "arc": {
+          "ms": 2.584661,
+          "record_ms": 0.098802,
+          "first_ms": 2.573698
+        },
+        "delta": 1.061901
+      },
+      {
+        "id": 9,
+        "group": "mirror_edit",
+        "seed": 227,
+        "gap": 2,
+        "kind": "ordinary",
+        "current": {
+          "ms": 4.219193,
+          "record_ms": 0.099792,
+          "first_ms": 4.191615
+        },
+        "arc": {
+          "ms": 4.229766,
+          "record_ms": 0.117083,
+          "first_ms": 4.213125
+        },
+        "delta": 0.010573
+      },
+      {
+        "id": 10,
+        "group": "combined",
+        "seed": 242,
+        "gap": 2,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.549245,
+          "record_ms": 0.061146,
+          "first_ms": 1.546927
+        },
+        "arc": {
+          "ms": 3.142161,
+          "record_ms": 0.094713,
+          "first_ms": 3.119974
+        },
+        "delta": 1.592916
+      },
+      {
+        "id": 11,
+        "group": "combined",
+        "seed": 247,
+        "gap": 2,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.572578,
+          "record_ms": 0.065235,
+          "first_ms": 1.577292
+        },
+        "arc": {
+          "ms": 3.181849,
+          "record_ms": 0.096198,
+          "first_ms": 3.158776
+        },
+        "delta": 1.609271
+      }
+    ],
+    "losses": [],
+    "surprises": [],
+    "images": "1c75f9cdde57c2fab95ffa3a5c753ad9f0560425a2acfd476d0fcb0dfa1c2524",
+    "sha256": "a302799a53e107b353cfb73e54bcc5a601249ca4097b12897eb03e1ebc6cd57c"
+  },
+  {
+    "backend": "turnip",
+    "height": 1080,
+    "phases": 14,
+    "changed": 6,
+    "scores": {
+      "current": {
+        "rgb": 1826065466,
+        "severe": 6232212,
+        "gradient": 1161996638,
+        "bad_gradient": 1457146,
+        "temporal": 2558475410,
+        "bad_temporal": 8368115,
+        "amplitude": 784050154,
+        "reference": 800392754,
+        "mae": 48.92365,
+        "startup": [
+          201.566615,
+          201.777813
+        ]
+      },
+      "arc": {
+        "rgb": 260571911,
+        "severe": 123002,
+        "gradient": 652387400,
+        "bad_gradient": 372364,
+        "temporal": 459602310,
+        "bad_temporal": 259849,
+        "amplitude": 599072140,
+        "reference": 800392754,
+        "mae": 6.9812,
+        "startup": [
+          272.528542,
+          273.72901
+        ]
+      }
+    },
+    "costs": [
+      {
+        "id": 0,
+        "group": "textured",
+        "seed": 0,
+        "gap": 2,
+        "kind": "ordinary",
+        "current": {
+          "ms": 5.827838,
+          "record_ms": 0.051615,
+          "first_ms": 5.833568
+        },
+        "arc": {
+          "ms": 5.862318,
+          "record_ms": 0.051277,
+          "first_ms": 5.879791
+        },
+        "delta": 0.03448
+      },
+      {
+        "id": 1,
+        "group": "textured",
+        "seed": 1,
+        "gap": 4,
+        "kind": "ordinary",
+        "current": {
+          "ms": 9.222057,
+          "record_ms": 0.041589,
+          "first_ms": 9.243802
+        },
+        "arc": {
+          "ms": 9.264349,
+          "record_ms": 0.045287,
+          "first_ms": 9.296927
+        },
+        "delta": 0.042292
+      },
+      {
+        "id": 2,
+        "group": "yaw",
+        "seed": 217,
+        "gap": 4,
+        "kind": "rescued",
+        "current": {
+          "ms": 3.507526,
+          "record_ms": 0.041979,
+          "first_ms": 3.514349
+        },
+        "arc": {
+          "ms": 6.813281,
+          "record_ms": 0.046354,
+          "first_ms": 6.828203
+        },
+        "delta": 3.305755
+      },
+      {
+        "id": 3,
+        "group": "combined",
+        "seed": 222,
+        "gap": 3,
+        "kind": "rescued",
+        "current": {
+          "ms": 2.692083,
+          "record_ms": 0.039661,
+          "first_ms": 2.707552
+        },
+        "arc": {
+          "ms": 5.202682,
+          "record_ms": 0.045521,
+          "first_ms": 5.210208
+        },
+        "delta": 2.510599
+      },
+      {
+        "id": 4,
+        "group": "still",
+        "seed": 227,
+        "gap": 2,
+        "kind": "ordinary",
+        "current": {
+          "ms": 2.58487,
+          "record_ms": 0.042109,
+          "first_ms": 2.590573
+        },
+        "arc": {
+          "ms": 2.617656,
+          "record_ms": 0.043333,
+          "first_ms": 2.630469
+        },
+        "delta": 0.032786
+      },
+      {
+        "id": 5,
+        "group": "edit",
+        "seed": 227,
+        "gap": 2,
+        "kind": "edit",
+        "current": {
+          "ms": 1.871042,
+          "record_ms": 0.041432,
+          "first_ms": 1.87
+        },
+        "arc": {
+          "ms": 2.768177,
+          "record_ms": 0.043984,
+          "first_ms": 2.771198
+        },
+        "delta": 0.897135
+      },
+      {
+        "id": 6,
+        "group": "mirror_edit",
+        "seed": 227,
+        "gap": 2,
+        "kind": "edit",
+        "current": {
+          "ms": 1.867526,
+          "record_ms": 0.039219,
+          "first_ms": 1.870026
+        },
+        "arc": {
+          "ms": 2.740573,
+          "record_ms": 0.041875,
+          "first_ms": 2.743698
+        },
+        "delta": 0.873047
+      },
+      {
+        "id": 7,
+        "group": "combined",
+        "seed": 242,
+        "gap": 2,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.873906,
+          "record_ms": 0.039036,
+          "first_ms": 1.884479
+        },
+        "arc": {
+          "ms": 3.527083,
+          "record_ms": 0.051719,
+          "first_ms": 3.526302
+        },
+        "delta": 1.653177
+      },
+      {
+        "id": 8,
+        "group": "combined",
+        "seed": 247,
+        "gap": 2,
+        "kind": "rejected",
+        "current": {
+          "ms": 1.890338,
+          "record_ms": 0.040572,
+          "first_ms": 1.8925
+        },
+        "arc": {
+          "ms": 2.744896,
+          "record_ms": 0.042839,
+          "first_ms": 2.73625
+        },
+        "delta": 0.854558
+      }
+    ],
+    "losses": [],
+    "surprises": [],
+    "images": "b1ee72ffe276bd894943e917207c0bf3f51f69cc9a0ff923fda5b81a7633f39a",
+    "sha256": "392b30936d423a36b16d7f53087697c1859220479bedf2173850991f5386c3e1"
+  },
+  {
+    "backend": "turnip",
+    "height": 720,
+    "phases": 20,
+    "changed": 11,
+    "scores": {
+      "current": {
+        "rgb": 1268356113,
+        "severe": 4240479,
+        "gradient": 734936071,
+        "bad_gradient": 747212,
+        "temporal": 1884223528,
+        "bad_temporal": 6212152,
+        "amplitude": 487835245,
+        "reference": 492495820,
+        "mae": 41.704681,
+        "startup": [
+          201.464479,
+          201.151666
+        ]
+      },
+      "arc": {
+        "rgb": 154197268,
+        "severe": 56050,
+        "gradient": 370813925,
+        "bad_gradient": 167177,
+        "temporal": 279773940,
+        "bad_temporal": 118417,
+        "amplitude": 390853745,
+        "reference": 492495820,
+        "mae": 5.070144,
+        "startup": [
+          271.021927,
+          272.297708
+        ]
+      }
+    },
+    "costs": [
+      {
+        "id": 0,
+        "group": "warm",
+        "seed": 0,
+        "gap": 3,
+        "kind": "ordinary",
+        "current": {
+          "ms": 2.558411,
+          "record_ms": 0.042109,
+          "first_ms": 2.546562
+        },
+        "arc": {
+          "ms": 2.593906,
+          "record_ms": 0.051979,
+          "first_ms": 2.595573
+        },
+        "delta": 0.035495
+      },
+      {
+        "id": 1,
+        "group": "hard_edit",
+        "seed": 0,
+        "gap": 3,
+        "kind": "edit",
+        "current": {
+          "ms": 1.542734,
+          "record_ms": 0.046953,
+          "first_ms": 1.531615
+        },
+        "arc": {
+          "ms": 2.448958,
+          "record_ms": 0.045729,
+          "first_ms": 2.442396
+        },
+        "delta": 0.906224
+      },
+      {
+        "id": 2,
+        "group": "held",
+        "seed": 0,
+        "gap": 3,
+        "kind": "ordinary",
+        "current": {
+          "ms": 2.150365,
+          "record_ms": 0.040391,
+          "first_ms": 2.151094
+        },
+        "arc": {
+          "ms": 2.199609,
+          "record_ms": 0.044687,
+          "first_ms": 2.188932
+        },
+        "delta": 0.049244
+      },
+      {
+        "id": 3,
+        "group": "textured",
+        "seed": 0,
+        "gap": 2,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.288203,
+          "record_ms": 0.022864,
+          "first_ms": 1.294297
+        },
+        "arc": {
+          "ms": 2.527812,
+          "record_ms": 0.039974,
+          "first_ms": 2.515339
+        },
+        "delta": 1.239609
+      },
+      {
+        "id": 4,
+        "group": "textured",
+        "seed": 1,
+        "gap": 4,
+        "kind": "rescued",
+        "current": {
+          "ms": 2.028984,
+          "record_ms": 0.044062,
+          "first_ms": 2.032969
+        },
+        "arc": {
+          "ms": 4.014114,
+          "record_ms": 0.04375,
+          "first_ms": 4.020469
+        },
+        "delta": 1.98513
+      },
+      {
+        "id": 5,
+        "group": "yaw",
+        "seed": 217,
+        "gap": 4,
+        "kind": "rescued",
+        "current": {
+          "ms": 2.034922,
+          "record_ms": 0.039272,
+          "first_ms": 2.034193
+        },
+        "arc": {
+          "ms": 4.004713,
+          "record_ms": 0.042552,
+          "first_ms": 4.011094
+        },
+        "delta": 1.969791
+      },
+      {
+        "id": 6,
+        "group": "combined",
+        "seed": 222,
+        "gap": 3,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.663307,
+          "record_ms": 0.035886,
+          "first_ms": 1.664375
+        },
+        "arc": {
+          "ms": 3.27276,
+          "record_ms": 0.050051,
+          "first_ms": 3.265859
+        },
+        "delta": 1.609453
+      },
+      {
+        "id": 7,
+        "group": "still",
+        "seed": 227,
+        "gap": 2,
+        "kind": "ordinary",
+        "current": {
+          "ms": 1.564271,
+          "record_ms": 0.029583,
+          "first_ms": 1.556589
+        },
+        "arc": {
+          "ms": 1.591745,
+          "record_ms": 0.038906,
+          "first_ms": 1.591484
+        },
+        "delta": 0.027474
+      },
+      {
+        "id": 8,
+        "group": "edit",
+        "seed": 227,
+        "gap": 2,
+        "kind": "edit",
+        "current": {
+          "ms": 1.289687,
+          "record_ms": 0.025989,
+          "first_ms": 1.287812
+        },
+        "arc": {
+          "ms": 2.180677,
+          "record_ms": 0.044739,
+          "first_ms": 2.162682
+        },
+        "delta": 0.89099
+      },
+      {
+        "id": 9,
+        "group": "mirror_edit",
+        "seed": 227,
+        "gap": 2,
+        "kind": "ordinary",
+        "current": {
+          "ms": 3.151641,
+          "record_ms": 0.047708,
+          "first_ms": 3.125208
+        },
+        "arc": {
+          "ms": 3.18875,
+          "record_ms": 0.041953,
+          "first_ms": 3.157292
+        },
+        "delta": 0.037109
+      },
+      {
+        "id": 10,
+        "group": "combined",
+        "seed": 242,
+        "gap": 2,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.289792,
+          "record_ms": 0.022734,
+          "first_ms": 1.287734
+        },
+        "arc": {
+          "ms": 2.490911,
+          "record_ms": 0.042552,
+          "first_ms": 2.490078
+        },
+        "delta": 1.201119
+      },
+      {
+        "id": 11,
+        "group": "combined",
+        "seed": 247,
+        "gap": 2,
+        "kind": "rescued",
+        "current": {
+          "ms": 1.298099,
+          "record_ms": 0.023151,
+          "first_ms": 1.294844
+        },
+        "arc": {
+          "ms": 2.514557,
+          "record_ms": 0.039011,
+          "first_ms": 2.50375
+        },
+        "delta": 1.216458
+      }
+    ],
+    "losses": [],
+    "surprises": [],
+    "images": "6f5af54d32f314caab45b324b7475cbb1f51d7cc40225f94e3653b844f7727b7",
+    "sha256": "f79541e7cd093603ecaf955d6e756a8f104406287b3e43cad5a7f1937cc37893"
+  },
+  {
+    "backend": "system",
+    "height": 1080,
+    "phases": 14,
+    "changed": 6,
+    "scores": {
+      "current": {
+        "rgb": 1826065466,
+        "severe": 6232212,
+        "gradient": 1161996638,
+        "bad_gradient": 1457146,
+        "temporal": 2558475410,
+        "bad_temporal": 8368115,
+        "amplitude": 784050154,
+        "reference": 800392754,
+        "mae": 48.92365,
+        "startup": [
+          252.309636,
+          254.400885
+        ]
+      },
+      "arc": {
+        "rgb": 260092892,
+        "severe": 121486,
+        "gradient": 651426961,
+        "bad_gradient": 370069,
+        "temporal": 458640806,
+        "bad_temporal": 256797,
+        "amplitude": 601033783,
+        "reference": 800392754,
+        "mae": 6.968367,
+        "startup": [
+          318.901458,
+          314.207656
+        ]
+      }
+    },
+    "costs": [
+      {
+        "id": 0,
+        "group": "textured",
+        "seed": 0,
+        "gap": 2,
+        "kind": "ordinary",
+        "current": {
+          "ms": 7.722526,
+          "record_ms": 0.101797,
+          "first_ms": 7.714193
+        },
+        "arc": {
+          "ms": 7.777161,
+          "record_ms": 0.118984,
+          "first_ms": 7.738515
+        },
+        "delta": 0.054635
+      },
+      {
+        "id": 1,
+        "group": "textured",
+        "seed": 1,
+        "gap": 4,
+        "kind": "ordinary",
+        "current": {
+          "ms": 11.42664,
+          "record_ms": 0.093724,
+          "first_ms": 11.385989
+        },
+        "arc": {
+          "ms": 11.435182,
+          "record_ms": 0.109297,
+          "first_ms": 11.417213
+        },
+        "delta": 0.008542
+      },
+      {
+        "id": 2,
+        "group": "yaw",
+        "seed": 217,
+        "gap": 4,
+        "kind": "rescued",
+        "current": {
+          "ms": 3.73526,
+          "record_ms": 0.095312,
+          "first_ms": 3.744661
+        },
+        "arc": {
+          "ms": 9.063515,
+          "record_ms": 0.115417,
+          "first_ms": 9.057552
+        },
+        "delta": 5.328255
+      },
+      {
+        "id": 3,
+        "group": "combined",
+        "seed": 222,
+        "gap": 3,
+        "kind": "rescued",
+        "current": {
+          "ms": 2.915208,
+          "record_ms": 0.099089,
+          "first_ms": 2.918594
+        },
+        "arc": {
+          "ms": 6.801588,
+          "record_ms": 0.116588,
+          "first_ms": 6.807708
+        },
+        "delta": 3.88638
+      },
+      {
+        "id": 4,
+        "group": "still",
+        "seed": 227,
+        "gap": 2,
+        "kind": "ordinary",
+        "current": {
+          "ms": 2.679896,
+          "record_ms": 0.096381,
+          "first_ms": 2.675208
+        },
+        "arc": {
+          "ms": 2.699922,
+          "record_ms": 0.101432,
+          "first_ms": 2.685703
+        },
+        "delta": 0.020026
+      },
+      {
+        "id": 5,
+        "group": "edit",
+        "seed": 227,
+        "gap": 2,
+        "kind": "edit",
+        "current": {
+          "ms": 2.059766,
+          "record_ms": 0.09487,
+          "first_ms": 2.058073
+        },
+        "arc": {
+          "ms": 3.15862,
+          "record_ms": 0.108099,
+          "first_ms": 3.144609
+        },
+        "delta": 1.098854
+      },
+      {
+        "id": 6,
+        "group": "mirror_edit",
+        "seed": 227,
+        "gap": 2,
+        "kind": "edit",
+        "current": {
+          "ms": 2.062838,
+          "record_ms": 0.091042,
+          "first_ms": 2.056536
+        },
+        "arc": {
+          "ms": 3.102526,
+          "record_ms": 0.104349,
+          "first_ms": 3.09375
+        },
+        "delta": 1.039688
+      },
+      {
+        "id": 7,
+        "group": "combined",
+        "seed": 242,
+        "gap": 2,
+        "kind": "rescued",
+        "current": {
+          "ms": 2.096198,
+          "record_ms": 0.096823,
+          "first_ms": 2.095182
+        },
+        "arc": {
+          "ms": 4.470937,
+          "record_ms": 0.131485,
+          "first_ms": 4.457917
+        },
+        "delta": 2.374739
+      },
+      {
+        "id": 8,
+        "group": "combined",
+        "seed": 247,
+        "gap": 2,
+        "kind": "rejected",
+        "current": {
+          "ms": 2.092239,
+          "record_ms": 0.096927,
+          "first_ms": 2.08737
+        },
+        "arc": {
+          "ms": 3.12112,
+          "record_ms": 0.125651,
+          "first_ms": 3.114948
+        },
+        "delta": 1.028881
+      }
+    ],
+    "losses": [],
+    "surprises": [],
+    "images": "d167e019bd8a5748d7e1941df57d24c7e60b94d38a354c0784eedc25d5df8274",
+    "sha256": "73a7521d4ba4e6ffb8c9307e2e35dc9a934305a415f23169a68889368e805808"
+  }
+]

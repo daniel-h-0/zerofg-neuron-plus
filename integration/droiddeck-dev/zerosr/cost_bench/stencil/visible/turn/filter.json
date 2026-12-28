@@ -1,0 +1,111 @@
+{
+  "gate": {
+    "sha256": "35963b28ca02b1a7a5e6813d40e055cd1d31054f64a0c3b36681af590f1c6e5e",
+    "groups": {
+      "accepted": {
+        "pairs": 61,
+        "passed": 61,
+        "peak": 13.3026123046875
+      },
+      "edit": {
+        "pairs": 28,
+        "passed": 0,
+        "peak": 21.3653564453125
+      },
+      "hard_edit": {
+        "pairs": 48,
+        "passed": 0,
+        "peak": 26.911376953125
+      },
+      "mirror_edit": {
+        "pairs": 24,
+        "passed": 2,
+        "peak": 16.6468505859375
+      },
+      "other": {
+        "pairs": 53,
+        "passed": 49,
+        "peak": 15.3848876953125
+      }
+    }
+  },
+  "replay": [
+    {
+      "height": 720,
+      "set": "axes",
+      "pairs": 36,
+      "phases": 72,
+      "sha256": "089abbc77671a3394495fdc92929e4542cb9ea0feff3a7c96a619a110bd084f4"
+    },
+    {
+      "height": 1080,
+      "set": "axes",
+      "pairs": 36,
+      "phases": 72,
+      "sha256": "c238467459614f1ab537eb312c9b5dcb0fd539c51cd6e787b65710d5eaddf09b"
+    },
+    {
+      "height": 720,
+      "set": "fresh-texture",
+      "pairs": 16,
+      "phases": 30,
+      "sha256": "107fcf3610081c2a11ea8d2ebdd927bee452c25d4d105ffb52a82d0eca2a6504"
+    },
+    {
+      "height": 1080,
+      "set": "fresh-texture",
+      "pairs": 16,
+      "phases": 30,
+      "sha256": "8822763b705a83c38b7cc518085bc3878f2929341a05fe0fd869cc58ebe1012c"
+    },
+    {
+      "height": 720,
+      "set": "held",
+      "pairs": 48,
+      "phases": 90,
+      "sha256": "9646398dd2ef3d01f2371c4abd0e08b40129341a379dbdb16840f990bf20e293"
+    },
+    {
+      "height": 1080,
+      "set": "held",
+      "pairs": 48,
+      "phases": 90,
+      "sha256": "7a7dfe1cbd29d7e22945ad4986d6dc567916bd77e3f083fc2ce6c87c81437c02"
+    },
+    {
+      "height": 720,
+      "set": "original",
+      "pairs": 30,
+      "phases": 58,
+      "sha256": "859b2ba8605770cc6dc1d50e5ba21dbfb41bc49977753ddee58239cc80ab8f87"
+    },
+    {
+      "height": 1080,
+      "set": "original",
+      "pairs": 30,
+      "phases": 58,
+      "sha256": "4b75684c747531193b63f586bee3a151c96fb4c10e8994427a89071c48b27ac1"
+    },
+    {
+      "height": 720,
+      "set": "textured",
+      "pairs": 16,
+      "phases": 35,
+      "sha256": "4e6b2650f7513221bfd0c00de13b917057e22ef22f65821a376baf1cc4ae6e6a"
+    },
+    {
+      "height": 1080,
+      "set": "textured",
+      "pairs": 16,
+      "phases": 35,
+      "sha256": "415194962525d126745257bb9df8bfb75be9138f5159744abf79f0dee8e183d6"
+    },
+    {
+      "height": 720,
+      "set": "warm",
+      "pairs": 180,
+      "phases": 360,
+      "sha256": "2febe49f2dd188d690a0e0541c367ab5df36b035d0813da4329485ce2c4cc66f"
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -132,3 +132,46 @@
+-
++
++// An 8x8 group at scale 2 or 4 covers 5x5 or 3x3 center-flow
++// texels per direction, including the neighbor for interpolation.
++shared vec4 origin0[25];
++shared vec4 origin1[25];
++
++bool center_cached(int scale) {
++  return (DF_OPTS & 1) != 0 && (DF_PRODUCT_OPTS & 256) != 0 && (scale == 2 || scale == 4);
++}
++
++void read_center_tile(int scale) {
++  int lane = int(gl_LocalInvocationIndex);
++  int side = scale == 2 ? 5 : 3;
++  if (center_cached(scale) && lane < side * side) {
++    ivec2 first = ivec2(gl_WorkGroupID.xy) * (side - 1);
++    ivec2 p = min(first + ivec2(lane % side, lane / side), pc.b.xy - 1);
++    origin0[lane] = texelFetch(flowT0, p, 0);
++    origin1[lane] = texelFetch(flowT1, p, 0);
++  }
++  barrier();
++}
++
++vec2 center_motion(int d, int scale, float x, float y) {
++  if (!center_cached(scale)) return full_flow_m(d, scale, x, y);
++  int side = scale == 2 ? 5 : 3;
++  ivec2 cell = ivec2(gl_LocalInvocationID.xy) >> (scale == 2 ? 1 : 2);
++  int i = cell.y * side + cell.x;
++  vec3 a = d == 0 ? origin0[i + side].rgb : origin1[i + side].rgb;
++  vec3 b = d == 0 ? origin0[i + side + 1].rgb : origin1[i + side + 1].rgb;
++  vec3 c = d == 0 ? origin0[i + 1].rgb : origin1[i + 1].rgb;
++  vec3 e = d == 0 ? origin0[i].rgb : origin1[i].rgb;
++  vec4 gx = vec4(a.x, b.x, c.x, e.x);
++  vec4 gy = vec4(a.y, b.y, c.y, e.y);
++  vec4 gl = vec4(a.z, b.z, c.z, e.z);
++  float l0 = dot(real_bil(d, x, y), 255.0 * vec3(0.299, 0.587, 0.114));
++  vec2 st = vec2(x, y) / float(scale);
++  vec2 f = fract(st);
++  vec4 wb = vec4((1.0 - f.x) * f.y, f.x * f.y, f.x * (1.0 - f.y), (1.0 - f.x) * (1.0 - f.y));   // the gather order: (0,1) (1,1) (1,0) (0,0)
++  vec4 dl = (gl - l0) * (1.0 / 12.0);
++  vec4 w = wb * (exp(-0.5 * dl * dl) + 1e-3);
++  return float(scale) * vec2(dot(w, gx), dot(w, gy)) / dot(w, vec4(1.0));
++}
++
+ void main() {
++  read_center_tile(pc.a.w);
+ #if ZFG_DF_EDGE_CAND == 7
+@@ -165,4 +208,4 @@
+     // unfiltered endpoints separate. Share them with the hold and blend.
+-    vec2 motionA = full_flow_m(0, sc, px, py);
+-    vec2 motionB = full_flow_m(1, sc, px, py);
++    vec2 motionA = center_motion(0, sc, px, py);
++    vec2 motionB = center_motion(1, sc, px, py);
+     vec3 centerA = texelFetch(realA, ivec2(x, y), 0).rgb;

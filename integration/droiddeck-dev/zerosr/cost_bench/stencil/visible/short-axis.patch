@@ -1,0 +1,19 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -596,11 +596,7 @@
+           if(adopt) {
+-            // Both origin neighborhoods need discriminating evidence.
+-            vec2 edge=vec2(0.0);
+-            for(int k=0;k<4;k++) {
+-              ivec2 delta=k==0?ivec2(4,0):k==1?ivec2(-4,0):k==2?ivec2(0,4):ivec2(0,-4);
+-              ivec2 q=clamp(ivec2(x,y)+delta,ivec2(0),ivec2(W-1,H-1));
+-              edge.x=max(edge.x,hud_l1(centerA,texelFetch(realA,q,0).rgb));
+-              edge.y=max(edge.y,hud_l1(centerB,texelFetch(realB,q,0).rgb));
+-            }
+-            adopt=min(edge.x,edge.y)>=.05;
++            vec2 mag=abs(step);
++            ivec2 off=mag.x>=mag.y?ivec2(sign(step.x)*4.,0):ivec2(0,sign(step.y)*4.);
++            ivec2 q=clamp(ivec2(x,y)+off,ivec2(0),ivec2(W-1,H-1));
++            adopt=min(hud_l1(centerA,texelFetch(realA,q,0).rgb),
++                      hud_l1(centerB,texelFetch(realB,q,0).rgb))>=.05;
+           }

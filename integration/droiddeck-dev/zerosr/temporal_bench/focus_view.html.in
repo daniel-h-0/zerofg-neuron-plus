@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>ZeroSR · Canopy and sky</title>
+<style>
+:root{color-scheme:dark;--bg:#10151b;--fg:#f0f5fa;--a:#91c0ff;--b:#81e0c0;--mark:#ffda91;--sub:#acbdcd;--line:#34424e;--surface:#1c242d;font:15px/1.4 system-ui,sans-serif}
+*{box-sizing:border-box}body{color:var(--fg);background:var(--bg);margin:0;font-variant-numeric:tabular-nums}
+main{max-width:2130px;margin:auto;padding:20px clamp(12px,2.5vw,36px) 38px}
+h1,h2,p,figure{margin:0}h1{font-size:1.68rem;line-height:1.2;letter-spacing:-.038em;font-weight:630;margin:2px 0 5px}
+header,nav,.row,.group,.pair,.info,.play{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,.info,.row{justify-content:space-between}header{margin-bottom:20px}
+header p,small,label,summary,.muted{color:var(--sub)}.note{font-weight:700;text-transform:uppercase;letter-spacing:.115em;color:var(--b);font-size:.75rem}
+[hidden]{display:none!important}nav{font-size:.91rem;gap:14px}
+button,select,input{font:inherit;min-width:0;max-width:100%;accent-color:var(--b);cursor:pointer}
+a,summary{color:var(--a);cursor:pointer}a{text-underline-offset:3px}
+button,select{min-height:38px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 11px}
+button:hover,select:hover{border-color:var(--sub)}:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+button[aria-pressed=true],#play{background:var(--b);border-color:var(--b);color:#0c2421;font-weight:610}
+fieldset{border:0;padding:0;margin:0;min-width:0}.group{gap:6px}
+#scene button{min-width:82px}.options{display:grid;grid-template-columns:auto 1.4fr 1fr 1.1fr 1.33fr;align-items:end;gap:12px}
+label{font-size:.88rem}label select{display:block;margin-top:4px;width:100%;font-size:1rem;text-overflow:ellipsis}
+.row{margin-block:14px 12px;padding-block:11px;border-block:1px solid var(--line);gap:9px 16px}
+.play{flex:1 1 405px}#time{flex:1;min-height:30px;margin:0;width:100%}
+#play{width:78px}#prev,#next{font-size:1.2rem;line-height:1rem;padding:5px 12px}
+#index{min-width:106px;text-align:center;font-weight:630}#rate{width:84px}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,1.4vw,22px);align-items:start}
+figure{min-width:0;--ink:var(--a)}figure+figure{--ink:var(--b)}
+.head{display:flex;align-items:center;gap:9px;margin:10px 0 8px}
+.head select{color:var(--ink);font-weight:620;flex:1;max-width:100%;text-overflow:ellipsis}
+.head b{color:var(--ink);font-size:1.2rem}
+.screen{position:relative;background:#0a0e12;overflow:hidden;border-radius:5px}
+canvas{display:block;image-rendering:pixelated;width:100%;height:auto}
+.marker{position:absolute;pointer-events:none;outline:1.5px solid var(--mark);box-shadow:0 0 0 3px #1119}
+.stats{display:flex;gap:5px 10px;margin-top:8px;justify-content:space-between}
+.stats span{color:var(--sub);display:flex;align-items:baseline;gap:2px 6px;flex-wrap:wrap;font-size:.87rem}
+.stats b{color:var(--ink);font-size:1.07rem;font-weight:610}
+.info{font-size:.91rem;color:var(--sub);gap:4px 10px}#status{font-size:.88rem}#status.error,.warn{color:var(--mark)}
+footer{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);color:var(--sub);font-size:.93rem}
+details{max-width:980px;margin-top:10px}details p{margin-top:8px}
+#drag{display:flex;align-items:center;justify-content:center;gap:9px;font-weight:650;margin-top:10px}
+#division{width:100%;max-width:530px;min-height:34px}
+.pair.wipe{max-width:1120px;margin:auto;gap:0 12px}
+.wipe figure{display:contents}
+.wipe .head{grid-row:1;min-width:0}
+.wipe .screen{grid-row:2;grid-column:1/-1;position:relative}
+.wipe figure+figure .screen{display:none}
+.wipe #picA{cursor:ew-resize;touch-action:none}
+.wipe .stats{justify-content:flex-start;gap:6px 15px;grid-row:3;min-width:0}
+.wipe .stats span{display:grid}
+@media(max-width:900px){.options{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}#scene{grid-column:1/-1}header{margin-bottom:14px}.stats span{display:grid}.row{margin-block:10px}.play{flex-basis:100%}}
+@media(max-width:660px){main{padding-top:13px}.pair{grid-template-columns:1fr;gap:7px}.options{grid-template-columns:repeat(2,minmax(0,1fr))}.info{font-size:.85rem}h1{font-size:1.45rem}#rate{display:none}.stats span{display:grid}header p{font-size:.9rem}.row .group{width:100%}.row .group button{flex:1;padding:6px}.play{gap:5px}#play{width:63px;padding:5px}#index{min-width:81px;font-size:.85rem}#next,#prev{padding:6px 10px}.stats{gap:5px}nav{font-size:.84rem}button,select{padding:6px 8px}}
+@media(max-width:660px){
+.pair.wipe{grid-template-columns:repeat(2,minmax(0,1fr))}
+.wipe .head{grid-column:1/-1;grid-row:1;margin-bottom:0}
+.wipe figure+figure .head{grid-row:2;margin:5px 0 8px}
+.wipe .screen{grid-row:3}.wipe .stats{grid-row:4;display:grid;gap:2px 6px}
+.wipe .stats span{display:flex;min-width:0;justify-content:space-between}
+.row .group button{padding:6px 3px;font-size:.88rem}
+}
+@media(max-width:394px){.stats span{display:grid}.row .group button{font-size:.8rem}.head{gap:6px}.head b{font-size:1rem}.stats b{font-size:.98rem}#index{min-width:72px;font-size:.78rem}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><span class="note">ZeroSR &nbsp; / &nbsp; Ace Combat 7</span>
+<h1>Canopy and sky</h1><p>Check the grid on the cockpit glass and grain in the clouds. Both views start on picture 5.</p></div>
+<nav id="links" hidden><a id="original" href="original.html">Full frames</a><a href="panel.html">Game detail</a><a href="motion.html">Moving detail</a><a href="ratios.html">Scale sweep</a><a href="clips.html">Game crops</a></nav>
+</header>
+<noscript>Enable scripts in the preview to decode the embedded pictures.</noscript>
+<fieldset id="controls" disabled>
+<div class="options">
+<div class="group" id="scene" role="group" aria-label="Area"><button id="canopy">Canopy</button><button id="sky">Sky</button></div>
+<label>Comparison<select id="preset"><option value="full">Lab 13 vs trial</option><option value="reported">As reported</option><option value="first">First vs trial</option><option value="r8">R8 vs trial</option><option value="matched">Same filter</option><option value="routes">GPU vs NPU</option><option value="history">Add history</option><option value="custom" disabled>Custom</option></select></label>
+<label>Trial route<select id="route"><option value="npu">NPU</option><option value="gpu">GPU</option></select></label>
+<label>History<select id="mode"><option value="jitter">Four phases</option><option value="single">Single frame</option><option value="mixed" disabled>Mixed</option></select></label>
+<label>View<select id="display"><option value="rgb">Original colour</option><option value="fine">Fine variation ×16</option><option value="change">Frame change ×8</option></select></label>
+</div>
+<div class="row">
+<div class="play">
+<button id="play">Play</button><button id="prev" aria-label="Previous picture">‹</button>
+<input id="time" type="range" min="1" max="8" value="5" aria-label="Picture">
+<button id="next" aria-label="Next picture">›</button><output id="index" for="time"></output>
+<select id="rate" aria-label="Playback speed"><option value="5">5 fps</option><option value="2">2 fps</option><option value="8">8 fps</option><option value="15">15 fps</option></select>
+</div>
+<div class="group"><button id="wipe" aria-pressed="false">Wipe</button><button id="box" aria-pressed="false">Mark patch</button><button id="swap">Swap A/B</button><button id="reset">Reset</button></div>
+</div>
+<div class="info"><span id="caption"></span><span role="status" id="status">Decoding pictures…</span></div>
+<div class="pair" id="pair">
+<figure><div class="head"><b>A</b><select id="a" aria-label="Left route"></select></div>
+<div class="screen"><canvas id="picA" width="240" height="135"></canvas><div class="marker" hidden></div></div>
+<figcaption class="stats" id="statsA"></figcaption></figure>
+<figure><div class="head"><b>B</b><select id="b" aria-label="Right route"></select></div>
+<div class="screen"><canvas id="picB" width="240" height="135"></canvas><div class="marker" hidden></div></div>
+<figcaption class="stats" id="statsB"></figcaption></figure>
+</div>
+<div id="drag" hidden>A<input type="range" min="0" max="100" id="division" value="50" aria-label="Image divider">B</div>
+</fieldset>
+<footer>
+<p id="explain"></p>
+<details><summary>What the pictures and numbers mean</summary>
+<p>Both recordings already contain camera jitter. Single frame ignores the offsets and uses no history. Four phases combines samples using the known pattern. All outputs are 1920 × 1080 from 1280 × 720. The GPU path runs on the laptop. The NPU path uses the integer reference with every reply on time.</p>
+<p><b>First</b> is the build in the screenshots. <b>R8</b> changes the reconstruction and history filters. <b>Trial</b> changes the spatial weights in R8. <span id="previous" hidden><b>Earlier</b> preserves the December 27 trial with the same filters.</span> <b>Full in R8</b> keeps the Lab 13 Full network and uses R8’s filters. All four-phase paths and Lab 13 Full single use 20% sharpening. Every other single-frame path uses 0%.</p>
+<p><b>Grid</b> measures how much of the fine variation repeats every three pixels on the glass. <b>Fine</b> measures the difference from the mean of four neighbours in the sky. The first number is for the current picture. The next is the RMS across all eight. <b>Change</b> measures brightness changes between adjacent pictures across seven steps. The replay loop is excluded.</p>
+<p>All measurements use brightness levels from 0 to 255 in the marked patch. Lower values mean less variation in that patch. Genuine texture and motion can raise them too. There is no perfect reference for these recordings.</p>
+<p>Select <b>Wipe</b> and drag across the picture to reveal either side. Press the left and right arrow keys to step or space to play. Both images use the original RGB pixels with nearest-neighbour enlargement. All <span id="total">256</span> pictures are included in this file.</p>
+</details>
+</footer>
+</main>
+<script>
+"use strict"
+const data=/*data*/null, $=id=>document.getElementById(id)
+const modes=["jitter","single"], photos=new Map(), slots=["a","b"]
+const earlier=Boolean(data.labels["earlier-gpu"])
+if(earlier){
+ $("preset").add(new Option("Earlier vs trial","earlier"),$("preset").querySelector('[value="r8"]'))
+ $("previous").hidden=false
+}
+$("total").textContent=Object.keys(data.labels).length*data.views.length*modes.length*8
+let scene=0,timer=null,ready=false,marked=false,wipe=false
+const active=()=>ready&&!$("controls").disabled
+const name=()=>scene?"sky":"canopy"
+const role=key=>key.slice(key.indexOf("-")+1)
+const kind=key=>key.split("-")[0]
+const stamp=(m,k)=>m+"-"+k
+for(const id of slots)for(const m of modes)for(const [k,label] of Object.entries(data.labels)){
+ $(id).add(new Option(label+" · "+m,stamp(m,k)))
+}
+async function decode(code,w,h,parent){
+ const raw=Uint8Array.from(atob(code),c=>c.charCodeAt(0))
+ const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"))
+ const rgb=new Uint8Array(await new Response(stream).arrayBuffer())
+ if(rgb.length!==8*w*h*3)throw Error("Unexpected frame size")
+ if(parent){
+  for(let i=0;i<rgb.length;i++)rgb[i]+=parent[i]
+ }else{
+  const stride=3*w
+  for(let i=0;i<rgb.length;i+=3){
+   rgb[i]+=rgb[i+1];rgb[i+2]+=rgb[i+1]
+   if(i%stride)for(let j=0;j<3;j++)rgb[i+j]+=rgb[i+j-3]
+  }
+ }
+ return rgb
+}
+async function load(){
+ await Promise.all(data.views.flatMap((view,i)=>modes.map(async mode=>{
+  const [, ,w,h]=view.rect
+  for(const [tag,parent] of Object.entries(data.parents)){
+   const row=view.modes[mode][tag]
+   const rgb=await decode(row.code,w,h,parent&&photos.get(i+stamp(mode,parent)))
+   photos.set(i+stamp(mode,tag),rgb)
+   delete row.code
+  }
+ })))
+ ready=true;$("controls").disabled=false
+ parse()
+}
+function paint(id,key,i){
+ const letter=id.toUpperCase(),view=data.views[scene],canvas=$("pic"+letter)
+ const [,,w,h]=view.rect,[x,y,r,t]=view.mark
+ const marker=canvas.nextElementSibling
+ marker.hidden=!marked
+ marker.style.cssText="left:"+100*x/w+"%;top:"+100*y/h+"%;width:"+100*(r-x)/w+"%;height:"+100*(t-y)/h+"%"
+ const pixels=photos.get(scene+key),layer=$("display").value
+ const ctx=canvas.getContext("2d",{alpha:false})
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ const frame=ctx.createImageData(w,h),out=frame.data
+ const size=w*h,from=i*size*3,lum=j=>(pixels[j]+2*pixels[j+1]+pixels[j+2])/4
+ for(let j=0;j<size;j++){
+  const q=from+3*j,p=4*j
+  if(layer==="rgb"){
+   out[p]=pixels[q];out[p+1]=pixels[q+1];out[p+2]=pixels[q+2]
+  }else{
+   let v=0
+   if(layer==="fine"&&j>=w&&j<size-w&&j%w&&j%w<w-1){
+    v=16*(lum(q)-(lum(q-3)+lum(q+3)+lum(q-3*w)+lum(q+3*w))/4)
+   }else if(layer==="change"&&i>0)v=8*(lum(q)-lum(q-size*3))
+   out[p]=out[p+1]=out[p+2]=128+v
+  }
+  out[p+3]=255
+ }
+ ctx.putImageData(frame,0,0)
+ canvas.setAttribute("aria-label",view.title+", "+$(id).selectedOptions[0].text+", picture "+(i+1)+", "+$("display").selectedOptions[0].text)
+ const metrics=view.modes[kind(key)][role(key)].metrics,label=view.field==="grid"?"Grid":"Fine"
+ const series=metrics[view.field]
+ const stats=$("stats"+letter)
+ stats.replaceChildren()
+ for(const [title,value] of [[label+" now",series[i+1]],[label+" · 8",series[0]],["Change",metrics.change[0]]]){
+  const span=document.createElement("span"),amount=document.createElement("b")
+  amount.textContent=value.toFixed(3);span.append(title,amount);stats.append(span)
+ }
+}
+function paintBoth(){
+ if(!active())return
+ const i=+$("time").value-1,a=$("a").value,b=$("b").value
+ $("index").value=(i+1)+" / 8 · #"+(i+15)
+ paint("a",a,i);paint("b",b,i)
+ if(wipe){
+  const pic=$("picA"),ctx=pic.getContext("2d"),x=Math.round(pic.width*$("division").value/100)
+  if(x<pic.width)ctx.drawImage($("picB"),x,0,pic.width-x,pic.height,x,0,pic.width-x,pic.height)
+  if(x>0&&x<pic.width){ctx.fillStyle="#ffda91";ctx.fillRect(x,0,1,pic.height)}
+  pic.setAttribute("aria-label",pic.getAttribute("aria-label")+", wipe to "+$("picB").getAttribute("aria-label"))
+ }
+ const view=data.views[scene], [,,w,h]=view.rect
+ const mixed=kind(a)!==kind(b)
+ $("status").classList.toggle("warn",mixed)
+ $("status").textContent=(mixed?"Mixed history · ":"")+w+" × "+h+" crop · 1.5×"
+ $("caption").textContent=(scene?"J P1 · Sky":"W1 · Canopy")+" · "+({rgb:"Original colours",fine:"Fine variation ×16 · Grey means no difference",change:i?"Change since the last picture ×8":"First picture · No previous frame in this loop"})[$("display").value]
+ $("explain").textContent=({reported:scene?"Both sides use four-phase history in the sky screenshot.":"The screenshot pairs Lab 13 Full single with First NPU jitter. Choose Four phases to match history.",
+ earlier:"Earlier is the December 27 trial. Both sides use the same filter and sharpening.",
+ first:"This comparison includes both the filter change and the new weights.",
+ matched:"Both sides use the R8 filter. Only the spatial correction changes.",
+ full:"The original Lab 13 display is on the left. Choose Same filter to isolate the spatial models.",
+ r8:"R8 and Trial share the filter. Look for small differences in texture and changes between pictures.",
+ routes:"The trial GPU and NPU use separate networks with the same display filter.",
+ history:"Both sides use the trial network. The right adds four-phase history and 20% sharpening."
+ })[$("preset").value]||(mixed?"These routes use different amounts of history.":"Both routes use the same history setting.")
+}
+function link(){
+ if(!active()||timer)return
+ const p=new URLSearchParams({scene:name(),pair:$("preset").value,a:$("a").value,b:$("b").value,f:$("time").value,view:$("display").value})
+ if(earlier)p.set("rev","2")
+ if(marked)p.set("mark","1")
+ if(wipe)p.set("wipe",$("division").value)
+ try{history.replaceState(null,"","#"+p.toString())}catch{}
+}
+function refresh(){
+ const a=$("a").value,b=$("b").value,m=kind(b)
+ $("mode").value=kind(a)===m?m:"mixed"
+ const suffix=role(b).split("-").at(-1)
+ if(suffix==="gpu"||suffix==="npu")$("route").value=suffix
+ $("route").disabled=["reported","routes","custom"].includes($("preset").value)
+ for(const key of ["canopy","sky"])$(key).setAttribute("aria-pressed",String(name()===key))
+ $("pair").classList.toggle("wipe",wipe)
+ $("drag").hidden=!wipe
+ $("wipe").setAttribute("aria-pressed",String(wipe))
+ $("box").setAttribute("aria-pressed",String(marked))
+ $("original").href="original.html#"+name()+"-example"
+ paintBoth();link()
+}
+function select(){
+ const m=$("mode").value==="mixed"?"jitter":$("mode").value,route=$("route").value
+ const trial=stamp(m,"trial-"+route)
+ const choices={
+  reported:[scene?"jitter-full":"single-full","jitter-first-npu"],
+  full:[m+"-full",trial],matched:[m+"-matched",trial],
+  first:[m+"-first-"+route,trial],r8:[m+"-r8-"+route,trial],
+  earlier:[m+"-earlier-"+route,trial],
+  history:["single-trial-"+route,"jitter-trial-"+route],
+  routes:[m+"-trial-gpu",m+"-trial-npu"]
+ }
+ const pick=choices[$("preset").value]
+ if(pick){$("a").value=pick[0];$("b").value=pick[1]}
+ refresh()
+}
+function setMode(){
+ const m=$("mode").value
+ for(const id of slots)$(id).value=stamp(m,role($(id).value))
+ if(["reported","history"].includes($("preset").value))$("preset").value="custom"
+ refresh()
+}
+function stop(){if(timer)clearInterval(timer);timer=null;$("play").textContent="Play";link()}
+function play(){timer=setInterval(()=>step(1),1000/+$("rate").value);$("play").textContent="Pause"}
+function step(by){$("time").value=(+$("time").value-1+by+8)%8+1;paintBoth();link()}
+function parse(init=false){
+ if(!active())return
+ const hash=init?"":location.hash.slice(1),p=new URLSearchParams(hash)
+ scene=Number(hash==="sky"||p.get("scene")==="sky")
+ marked=p.get("mark")==="1"
+ wipe=/^(100|[0-9]{1,2})$/.test(p.get("wipe"))
+ $("division").value=wipe?p.get("wipe"):50
+ $("time").value=/^[1-8]$/.test(p.get("f"))?p.get("f"):5
+ $("mode").value=p.get("mode")==="single"?"single":"jitter"
+ $("display").value=["fine","change"].includes(p.get("view"))?p.get("view"):"rgb"
+ // Retain both pictures in saved links from the first eight-route page.
+ if(earlier&&!p.has("rev")&&slots.every(k=>photos.has(scene+p.get(k)))&&slots.some(k=>p.get(k).includes("-trial-"))){
+  for(const k of slots)p.set(k,p.get(k).replace("-trial-","-earlier-"))
+  p.set("pair","custom")
+ }
+ const pair=p.get("pair")
+ $("preset").value=Array.from($("preset").options).some(o=>!o.disabled&&o.value===pair)?pair:"full"
+ $("route").value=p.get("route")==="gpu"||p.get("b")?.endsWith("-gpu")?"gpu":"npu"
+ if(["a","b"].every(k=>photos.has(scene+p.get(k)))){
+  $("a").value=p.get("a");$("b").value=p.get("b")
+  if(kind($("a").value)===kind($("b").value))$("mode").value=kind($("b").value)
+  if(!pair||pair==="custom")$("preset").value="custom"
+ }
+ select()
+}
+$("links").hidden=location.protocol!=="https:"
+$("canopy").onclick=()=>{scene=0;select()}
+$("sky").onclick=()=>{scene=1;select()}
+$("preset").onchange=$("route").onchange=select
+$("mode").onchange=setMode
+for(const id of slots)$(id).onchange=()=>{$("preset").value="custom";refresh()}
+$("swap").onclick=()=>{
+ const a=$("a").value;$("a").value=$("b").value;$("b").value=a
+ $("preset").value="custom";refresh()
+}
+$("wipe").onclick=()=>{wipe=!wipe;refresh()}
+$("division").oninput=()=>{paintBoth();link()}
+function divide(e){
+ if(!wipe)return
+ const rect=$("picA").getBoundingClientRect()
+ $("division").value=Math.round(100*(e.clientX-rect.x)/rect.width)
+ paintBoth();link()
+}
+$("picA").onpointerdown=e=>{if(wipe){$("picA").setPointerCapture(e.pointerId);divide(e)}}
+$("picA").onpointermove=e=>{if($("picA").hasPointerCapture(e.pointerId))divide(e)}
+$("box").onclick=()=>{marked=!marked;refresh()}
+$("display").onchange=()=>{paintBoth();link()}
+$("reset").onclick=()=>{stop();parse(true)}
+$("time").oninput=()=>{stop();paintBoth();link()}
+$("play").onclick=()=>timer?stop():play()
+$("rate").onchange=()=>{if(timer){stop();play()}}
+$("prev").onclick=()=>{stop();step(-1)}
+$("next").onclick=()=>{stop();step(1)}
+addEventListener("keydown",e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||!active()||e.target.matches("select,input,button,summary,a"))return
+ if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();stop();step(e.key==="ArrowLeft"?-1:1)}
+ if(e.code==="Space"){e.preventDefault();timer?stop():play()}
+})
+addEventListener("hashchange",()=>{if(timer){clearInterval(timer);timer=null;$("play").textContent="Play"}parse()})
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()})
+load().catch(error=>{
+ $("status").className="error";$("status").textContent="Could not read embedded pictures. "+error.message;console.error(error)
+})
+</script>
+</body>
+</html>

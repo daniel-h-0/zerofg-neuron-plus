@@ -9,7 +9,7 @@ import sys
 import tarfile
 import zipfile
 
-from native import HERE, LAB_ROOT, ROOT, between, once
+from native import HERE, LAB_ROOT, ROOT, app_config, between, once
 from lab.install import BASES, BASE_SHA as APK, COMMIT, CURRENT, LSFG4, PREVIOUS
 
 PACKAGE = "com.droiddeck.launcher.zero"
@@ -53,7 +53,7 @@ def verify_overlay(metadata, root=ROOT):
                compositor / compositor_patch(metadata["droiddeck"]), trial / "layer/jitter_shm.h",
                trial / "npu_sr/zsr_npu_proto.h", HERE / "zero_metrics.h", HERE / "zero_child.h"]
     expected = {p.name: digest(p) for p in sources}
-    cfg = '#pragma once\n#define ZERO_ROOT "' + root + '"\n'
+    cfg = app_config(root, metadata)
     expected["zero_app_config.h"] = hashlib.sha256(cfg.encode()).hexdigest()
     actual = metadata["overlay"]
     for name, sha in expected.items():

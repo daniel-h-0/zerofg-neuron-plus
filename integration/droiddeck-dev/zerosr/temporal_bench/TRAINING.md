@@ -17,9 +17,16 @@ within 0.051 of one 8-bit code value on the comparison above. This
 suppresses four-frame shimmer on fine outlines. The tighter threshold
 limits the risk of pinning slow movement to the screen.
 
-Real lights can also almost repeat. The reversal test in the half-resolution pass
+Real lights can also almost repeat. The [reversal test](../measurements/PLACEMENT.md#keeping-real-light-changes)
 discards repeat support when coherent changes in the same phase
-rapidly reverse. This is a runtime check before the learned filter.
+rapidly reverse. For a reflection, compare the observed change to
+the change predicted by the gradient and the two camera positions.
+Require a stable phase and a large enough residual relative to local
+contrast. For an isolated point that goes dark, reduce the sample
+count when the footprint becomes flat and differs from the previous
+visit to this phase. Limit this to low movement. These checks run
+before the learned filter. The [R6 tests](../measurements/EXTINCTION.md)
+include returning points, moving edges and small HUD strokes.
 
 A screen overlay can have a static edge against a moving background.
 Usually the stable pixels in a cell must themselves span the edge.
@@ -102,7 +109,7 @@ current RGB guide and the predicted correction protect visible edges.
 Fast motion and near-native sizes restore more of the original detail.
 These display adjustments postdate the moving filter fit described
 below. Check the actual Vulkan display with
-still and moving textures at several scales.
+the [surface tests](README.md#checking-quiet-regions-and-grid-patterns).
 
 ## Training the stationary placement model
 
@@ -240,12 +247,12 @@ Use the actual shader for those comparisons.
 
 ## Reproduce or refit
 
-Run from the ZeroSR directory on a Vulkan and EGL host with Pillow, NumPy,
+Run from the ZeroSR directory on a Vulkan and EGL host with NumPy,
 PyTorch and OpenCV. `cpp` points to DroidDeck's patched `app/src/main/cpp`
 and `tools` to the Android NDK's `shader-tools/linux-x86_64`. Use a
 fresh working directory on disk. The 61,440 examples occupy about
 10.55 GiB. The fitter holds the dataset on the CPU and transfers one
-batch at a time into a fixed buffer for the CUDA graph. Set `THOR_JOBS` to limit parallel generation.
+batch at a time into a fixed buffer for the CUDA graph. Use the workspace's host slot helper for multi-core work.
 
 ```sh
 work=$(mktemp -d "$HOME/zerosr-temporal.XXXXXXXX")
@@ -271,9 +278,12 @@ python3 temporal_bench/trajectory_export.py "$work/candidate.npz" "$work/candida
 ```
 
 The commands above generate fresh observations with the current spatial
-weights and motion pass. The shipped model predates the new colour, visibility and motion checks.
-Use `--extract` for those exact parameters.
-The refit copies the four first-stage outputs and initializes the extra weights
+weights and motion pass. The checked-in fit used both stages on the same
+240 clips with the spatial headers and motion shader at `4aff9937`.
+For that input set, build the chain there and pass those two headers to
+the generator. The first checkpoint is also recoverable with
+`trajectory_export.py --extract` on the temporal GLSL from that revision.
+The refit copies those four outputs and initializes the extra weights
 and biases to zero. This starts the direct spatial blend at 22% before
 the motion and confidence gates.
 
@@ -306,4 +316,4 @@ Repeat with `--validation` instead of `--motion-set` to cross every
 camera with every size. Run separately without `--accumulator` to
 compare to the unjittered spatial profiles. The CPU reference supplies
 complete, aligned NPU responses. Measure late frames, processor times
-and actual NPU output on the target device. [Readback](readback.py) checks the delayed worker against the source ledger.
+and actual NPU output [on hardware](README.md#matching-a-physical-readback-to-the-source).

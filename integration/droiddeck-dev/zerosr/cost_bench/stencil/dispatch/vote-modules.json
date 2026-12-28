@@ -1,0 +1,26 @@
+{
+  "joined": {
+    "df_final": "998769b160350ae8c7b2ea705d70e59b3365e3dac0b0180a9b61fb7961dd5d70",
+    "df_final_rgba8": "196cfac71882a6b864c09560dbb310b2c606b9c5a5475a5910de079745478093",
+    "df_final_phase": "7311434bf2f6ca8a47867ef9a15288fec0c37488f5c786b7094ab8f2c8dca599",
+    "df_final_phase_rgba8": "56e94ffe1fc2e363930375fc0462e8b0c7746c3e6e8799c33e53541b14e3c70a"
+  },
+  "ballot": {
+    "df_final": "269edd0cd803e368745d4dc95d0b27d78fc9cd626bb9bc1d945a369f4526651e",
+    "df_final_rgba8": "346f04b91ba5837e80414c7d6d17134508625041d960e05a26e2f5ae847cd130",
+    "df_final_phase": "2141e9a743d8ace245a2cce4a23e27deb1d454243fa89e672b339d509f907ca3",
+    "df_final_phase_rgba8": "c5260ad090bfd36295ce7419be83f3d872e76df32194e01ce39e4e5b68d2986d"
+  },
+  "motion": {
+    "df_final": "2ae087393fee4566af26bd800363c62fe9754ad3584517f6445a36649b383b81",
+    "df_final_rgba8": "0b0f4459ad6e70a26a9c486e192d7842ee0b015a81ce093ec343acb37a1e3660",
+    "df_final_phase": "d2f50f1a81759838bbcacdebf767c825b602501755b387094d19616f401378fb",
+    "df_final_phase_rgba8": "99911892a98702ca5113e8d13505bebfaf5aacba29a15b4a8c324d3a11418427"
+  },
+  "whole": {
+    "df_final": "0a246bf6389b76e7ff9de89a2162083b950161ca2e80c2b000c19370cd1e6adc",
+    "df_final_rgba8": "b4241c5f0c4a20e233276bf9ef07acefe8796d78a239d122ef2fc3166484ce74",
+    "df_final_phase": "14ad66b01eb669863da88945c34268923099ff6dfbec09525a4cab4c6b0fef81",
+    "df_final_phase_rgba8": "64f63c9157b5f6e0769b1dc05c4765f4221ccb90b960850afb4c0f1eaf76dd93"
+  }
+}

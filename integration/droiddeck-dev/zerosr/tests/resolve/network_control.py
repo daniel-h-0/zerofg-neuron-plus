@@ -114,23 +114,70 @@ float textureAtOutput(highp ivec2 op) {
     }
 
 
-def build(cpp, legacy, tools, output):
+def direct_head(text):
+    """Read the same 4×4 neighbourhood without the shared tile."""
+    start = text.index("shared mediump")
+    text = text[:start] + text[text.index("void main()", start) :]
+    start = text.index("    // Cooperative")
+    text = text[:start] + text[text.index("    ivec2 cell =", start) :]
+    text = change(
+        text,
+        "mediump vec4 f0 = sh_f0[by + dy][bx + dx];",
+        "ivec2 q = clamp(tile_base + ivec2(bx + dx, by + dy), ivec2(0), in_max);\n"
+        "            mediump vec4 f0 = texelFetch(u_f0, q, 0);",
+    )
+    return change(text, "sh_f1[by + dy][bx + dx];", "texelFetch(u_f1, q, 0);")
+
+
+def grid15_control(src, grid15, tools, shaders):
+    """Modify only a private replay tree. Both controls leave Grid20 alone."""
+    if grid15 == "stock":
+        return
+    if grid15 in ("split", "split-direct"):
+        hook = src / "jitter_sr_hook.h"
+        hook.write_text(change(hook.read_text(), "if (!jsr_grid15_split())", "if (0)"))
+        if grid15 == "split":
+            return
+    if grid15 not in ("direct", "split-direct"):
+        raise ValueError("unknown Grid15 dispatch")
     import check
 
-    source = ROOT / "compositor"
-    hashes = verify_grid(source, legacy)
-    header, shaders = control(source)
+    name = "grid_head15.comp"
+    binary = src / "stock.spv"
+    subprocess.run([tools / "glslc", "-O", src / name, "-o", binary], check=True)
+    if (src / "grid_head15_comp.h").read_text() != check.header(
+        name, binary.read_bytes()
+    ):
+        raise ValueError(
+            "stock Grid15 source and compiler do not reproduce the release"
+        )
+    shaders[name] = direct_head((src / name).read_text())
+
+
+def build(cpp, legacy, tools, output, *, grid15="stock", full_tree=None):
+    import check
+
+    tree = full_tree or ROOT
+    source = tree / "compositor"
+    hashes = verify_grid(ROOT / "compositor", legacy)
+    if full_tree:
+        verify_grid(source, legacy)
+        header, shaders = None, {}
+    else:
+        header, shaders = control(source)
     if output.exists():
         raise FileExistsError(output)
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         src = folder / "compositor"
         for part in ("compositor", "temporal_bench", "npu_sr"):
-            shutil.copytree(ROOT / part, folder / part)
-        if (ROOT / "layer/jitter_shm.h").is_file():
+            shutil.copytree(tree / part, folder / part)
+        if (tree / "layer/jitter_shm.h").is_file():
             (folder / "layer").mkdir()
-            shutil.copyfile(ROOT / "layer/jitter_shm.h", folder / "layer/jitter_shm.h")
-        (src / "jsr_acc.h").write_text(header)
+            shutil.copyfile(tree / "layer/jitter_shm.h", folder / "layer/jitter_shm.h")
+        if header is not None:
+            (src / "jsr_acc.h").write_text(header)
+        grid15_control(src, grid15, tools, shaders)
         for name, text in shaders.items():
             path = src / name
             binary = folder / (name + ".spv")
@@ -219,6 +266,17 @@ if __name__ == "__main__":
     parser.add_argument("tools", type=Path, help="NDK shader-tools directory")
     parser.add_argument("output", type=Path, help="new host replay executable")
     parser.add_argument(
+        "--grid15",
+        choices=("stock", "split", "direct", "split-direct"),
+        default="stock",
+        help="1.5x Full head for repeatability checks on the host",
+    )
+    parser.add_argument(
+        "--full-tree",
+        type=Path,
+        help="replay the original display using this Lab tree and its replay harness",
+    )
+    parser.add_argument(
         "--probe",
         nargs=3,
         action="append",
@@ -227,6 +285,15 @@ if __name__ == "__main__":
         help="compare zero-strength raw or rgss on in.rgba and labels.txt",
     )
     args = parser.parse_args()
-    build(args.cpp, args.legacy, args.tools, args.output)
+    if args.full_tree and args.probe:
+        parser.error("zero-strength comparison requires the matched reconstruction")
+    build(
+        args.cpp,
+        args.legacy,
+        args.tools,
+        args.output,
+        grid15=args.grid15,
+        full_tree=args.full_tree,
+    )
     for dims, sampling, directory in args.probe:
         null_check(args.output, dims, sampling, Path(directory))

@@ -1,0 +1,51 @@
+{
+ "sha256": {
+  "chain_ready": "48ddc34e486e52ec901d0f2427b008b57b0139933049588de000d50e807a90ea",
+  "chain_stock": "55be15fa5533270b315a2f3892e3941d259c38a00e47efe84322b88d243ef8fa",
+  "in1078": "2583eb6d0220a59327e1716423399e38737671e509a5027debfda428383ad22d",
+  "in480": "26fa36e976ce2593205b3e42d38eb1feddd7d9b774ed8982b5f61923dcb8ed8d",
+  "in540": "63dba4dce1011ce8502360b88bbd93011102653d43200e2d1fa8b564b2c082de",
+  "in648": "bd6ef32d3a8033c89115a04cbcd799d91f2638b503b09188a724cd61d99db2b9",
+  "in720": "478007b845e42c9b625d8c61e1b6c617be1eb0c64ae01dcd067b65c5a535efad",
+  "in767": "315b6baeb50b4298b29bf28b4e90edcafb814bb4c2e4d015ccb7b2e13ac5c425",
+  "in810": "7de0347b4d012777ac6299156e647373c521ebbad3340bb627ac3bb7dffa2b24",
+  "in864": "f23f43541e5075ac7c934b37692cc5bbbf3e0ae37a833c57b03d2ad62980a9eb",
+  "in972": "a5926aae1460a7f69d6266f7ac0adeb0bc066eccd2170127283b08e691fd5caa",
+  "libQnnHtp.so": "1f39073711e87bca212fef7a1d3dc21a5aa18ba4ab60f2750639eff4e6bfbb52",
+  "libQnnHtpV73Skel.so": "e62cfd3e822b8a4ac06350f419912180ac4a3f2d3538e09e62874dfcedb92c44",
+  "test_htp": "346357857a08dcd58e60f67f539052b066f8e31f741962fea6abe0fa64afa9a3",
+  "test_htp_ready": "37ad8bbf0bc9f9c9933a3a04013e90b7e135b64650a06a6c3340b8b20b18b8c1",
+  "zsr_npud_ready": "d188d97fdb48037f3ab4c4a48beebff8d570402dc4ffa9b45ab32c9e1076ba95",
+  "turnip": "99eb268ca5e0e0ff7a04ee547d53d2e48c19b9d51856512b1d5b8a4ac66f0812"
+ },
+ "measurements": [
+  {"job":"htp__480","w":853,"h":480,"side":5,"plane":3275520,"exec_us":784,"p95":839,"changed":0,"power":1},
+  {"job":"htp_ready_480","w":853,"h":480,"side":7,"plane":1637760,"exec_us":921,"p95":1004,"changed":0,"power":1},
+  {"job":"htp__540","w":960,"h":540,"side":4,"plane":2073600,"exec_us":663,"p95":1232,"changed":0,"power":1},
+  {"job":"htp_ready_540","w":960,"h":540,"side":7,"plane":2073600,"exec_us":1206,"p95":1281,"changed":0,"power":1},
+  {"job":"htp__648","w":1152,"h":648,"side":5,"plane":5971968,"exec_us":1352,"p95":1373,"changed":0,"power":1},
+  {"job":"htp_ready_648","w":1152,"h":648,"side":7,"plane":2985984,"exec_us":1699,"p95":1924,"changed":0,"power":1},
+  {"job":"htp__720","w":1280,"h":720,"side":3,"plane":2073600,"exec_us":979,"p95":1088,"changed":0,"power":1},
+  {"job":"htp_ready_720","w":1280,"h":720,"side":7,"plane":3686400,"exec_us":1912,"p95":1992,"changed":0,"power":1},
+  {"job":"htp__767","w":1365,"h":767,"side":5,"plane":8375640,"exec_us":1715,"p95":1753,"changed":0,"power":1},
+  {"job":"htp_ready_767","w":1365,"h":767,"side":7,"plane":4187820,"exec_us":2189,"p95":2325,"changed":0,"power":1},
+  {"job":"htp__810","w":1440,"h":810,"side":5,"plane":9331200,"exec_us":2018,"p95":2061,"changed":0,"power":1},
+  {"job":"htp_ready_810","w":1440,"h":810,"side":7,"plane":4665600,"exec_us":2482,"p95":2701,"changed":0,"power":1}
+ ],
+ "packet": {
+  "htp_ready_480": {"rms":0.5588,"mae":0.3061,"bias":0.0076,"p99":1.8673,"peak":4.9795,"frame":[0,1,2,3]},
+  "htp_ready_540": {"rms":0.5238,"mae":0.2845,"bias":0.0056,"p99":1.8673,"peak":4.9795,"frame":[0,1,2,3]},
+  "htp_ready_648": {"rms":0.46,"mae":0.2427,"bias":-0.0004,"p99":1.2449,"peak":4.3571,"frame":[0,1,2,3]},
+  "htp_ready_720": {"rms":0.4207,"mae":0.2161,"bias":-0.0041,"p99":1.2449,"peak":4.3571,"frame":[0,1,2,3]},
+  "htp_ready_767": {"rms":0.3964,"mae":0.1998,"bias":-0.0029,"p99":1.2449,"peak":3.7346,"frame":[0,1,2,3]},
+  "htp_ready_810": {"rms":0.3755,"mae":0.186,"bias":-0.0048,"p99":1.2449,"peak":3.1122,"frame":[0,1,2,3]}
+ },
+ "display": {
+  "vk_ready_480_npu_1": {"rms":0.5567,"mae":0.272,"bias":-0.0283,"p99":2.0,"peak":4.0,"without":3.0275,"frames":[18]},
+  "vk_ready_540_npu_1": {"rms":0.5211,"mae":0.2528,"bias":-0.0356,"p99":1.0,"peak":4.0,"without":2.8,"frames":[18]},
+  "vk_ready_648_npu_1": {"rms":0.492,"mae":0.2268,"bias":-0.0288,"p99":1.0,"peak":4.0,"without":2.5138,"frames":[18]},
+  "vk_ready_720_npu_1": {"rms":0.4451,"mae":0.1908,"bias":-0.0338,"p99":1.0,"peak":3.0,"without":2.2464,"frames":[18]},
+  "vk_ready_767_npu_1": {"rms":0.4281,"mae":0.1784,"bias":-0.0291,"p99":1.0,"peak":3.0,"without":2.1369,"frames":[18]},
+  "vk_ready_810_npu_1": {"rms":0.3909,"mae":0.1505,"bias":-0.0257,"p99":1.0,"peak":3.0,"without":1.9643,"frames":[18]}
+ }
+}

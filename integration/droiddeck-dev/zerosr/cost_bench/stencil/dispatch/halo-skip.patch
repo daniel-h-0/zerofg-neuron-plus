@@ -1,0 +1,8 @@
+--- a/shaders/df/df_halo.comp
++++ b/shaders/df/df_halo.comp
+@@ -136,4 +136,5 @@
+     }
+   }
++  if (any_flag == 0u) return;
+   vec2 v = vec2(0.0);
+   bool ok = any_flag != 0u && halo_decide(min(b * 4 + 1, ivec2(W - 1, H - 1)), W, H, v);

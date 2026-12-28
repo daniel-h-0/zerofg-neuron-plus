@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src @@IMAGES@@; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>ZeroSR · @@TITLE@@</title>
+<style>
+:root{color-scheme:dark;--a:#91c0ff;--b:#81e0c0;--ink:#f1f5f9;--muted:#adbdce;--edge:#364451;--surface:#1c242d;--bad:#ffc17e;font:15px/1.4 system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#10151b;color:var(--ink);font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+main{max-width:2200px;margin:auto;padding:16px clamp(12px,2.1vw,40px) 40px}
+a,summary{color:var(--a)}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h1{font-size:clamp(18px,1.9vw,26px);letter-spacing:-.025em;margin:0}
+h1 span{color:var(--muted);font-weight:400;padding:0 .15em}
+header,nav,.row{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header{justify-content:space-between;margin:8px 0 14px}
+nav{gap:4px 18px;border-bottom:1px solid var(--edge);padding-bottom:12px;margin-bottom:12px}
+nav a{color:var(--muted);text-decoration:none;font-size:14px}
+nav a[aria-current]{color:var(--b);font-weight:650}
+@media(min-width:881px) and (max-width:1440px){
+ nav{display:grid;grid-template-columns:repeat(6,max-content);justify-content:space-between;gap:8px 6px}
+}
+a:hover{color:white;text-decoration:underline}
+#routes{display:none}
+button,select,input,output{font:inherit;font-variant-numeric:tabular-nums}
+button,select,#paste{border:1px solid var(--edge);border-radius:8px;padding:7px 12px;background:var(--surface);color:var(--ink);min-height:40px;max-width:100%}
+button,select,input[type=range],summary{cursor:pointer}
+button:hover:enabled,select:hover{background:#263343;border-color:#63819c}
+button[aria-pressed=true],#open{color:var(--b);border-color:var(--b);background:#18342e}
+button:disabled{opacity:.55;cursor:default}
+input[type=range]{accent-color:var(--b);min-width:0;height:24px;margin:0}
+label,.note,small,details{color:var(--muted);font-size:14px}
+label{display:flex;flex-direction:column;gap:3px;min-width:0}
+select{display:block;width:100%;min-width:0;text-overflow:ellipsis;font-size:15px;padding:7px 8px}
+#settings{display:grid;gap:8px 10px;grid-template-columns:2.3fr 1.5fr 1.2fr 1fr 1fr auto;align-items:end}
+#settings>a{grid-column:1/-1;justify-self:start}
+#quick{margin:12px 0;gap:6px}
+#quick select{width:auto;min-height:36px;font-size:14px;padding:6px 8px;color:var(--a)}
+#quick select.selected{color:var(--b);border-color:var(--b);background:#18342e}
+#quick select#focus{margin-left:auto}
+#quick button{font-size:14px;min-height:36px;padding:5px 10px}
+#open{padding:7px 12px;border-radius:8px;text-decoration:none;border:1px solid}
+#paste{width:100%;margin-top:8px}
+#where{flex:1 1 18rem;text-align:right}
+#compare{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:start}
+.side{--color:var(--a);display:grid;grid-template-columns:auto 1fr;align-items:center;gap:4px 9px;min-width:0}
+.side+button+.side{--color:var(--b)}
+.side select{color:var(--color);font-weight:600}
+.mark{font-size:17px;color:var(--color);font-weight:750}
+.phase{grid-column:2;line-height:1.4;font-size:14px;color:var(--muted)}
+.phase.wrong{color:var(--bad);font-weight:600}
+#swap{padding-inline:11px}
+#stage{position:relative;width:100%;margin:7px auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;overflow:hidden}
+canvas{display:block;width:100%;background:#070b10;border-radius:6px;touch-action:pan-y}
+#stage[data-layout=wipe]{display:block;max-width:min(100%,1160px)}
+#stage[data-layout=wipe] #viewB{display:none}
+#stage[data-layout=wipe] canvas{cursor:ew-resize;touch-action:none}
+#stage.zoomed canvas{cursor:grab;touch-action:none}
+#stage.zoomed canvas:active{cursor:grabbing}
+.waiting canvas{visibility:hidden}
+#hint{position:absolute;inset:0;display:grid;place-items:center;background:#070b10;color:var(--muted);padding:10px;text-align:center}
+#reference{position:absolute;top:6px;left:7px;pointer-events:none;background:#0a1421e6;padding:4px 9px;border-radius:5px}
+#bar{display:grid;grid-template-columns:auto auto auto minmax(60px,1fr) auto auto auto;gap:7px;align-items:center;margin:10px 0}
+#play{min-width:70px}
+#clock{width:108px;text-align:center}
+#centre,#next,#back{padding-inline:13px}
+#inspect{color:var(--bad)}
+#tracks{display:grid;grid-template-columns:auto minmax(60px,1fr) auto;gap:4px 10px;align-items:center;margin:6px 0 10px;font-size:13px;color:var(--muted)}
+#tracks>div{display:grid;gap:1px}
+#tracks button{min-width:0;min-height:14px;padding:0;border:0;border-radius:2px;background:#34404d}
+#tracks button.hit{background:#386852}
+#tracks button.miss{background:var(--bad)}
+#tracks button[aria-current]{outline:2px solid white;outline-offset:0;z-index:1}
+#tracks button:hover{outline:1px solid white}
+#split{width:min(300px,50%);flex-grow:1}
+#change{font-size:15px;font-weight:550;margin:7px 0;text-wrap:balance}
+#numbers{overflow-x:auto;max-width:100%}
+table{width:100%;border-collapse:collapse;font-size:15px;text-align:right}
+th,td{padding:5px 8px;border-bottom:1px solid var(--edge);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:1px}
+th{font-size:14px;color:var(--muted);font-weight:500}
+tbody tr:first-child th{color:var(--a);font-weight:700}
+tbody tr:nth-child(2) th{color:var(--b);font-weight:700}
+details{margin-top:14px;max-width:86ch}
+details p{margin:8px 0 12px}
+#tools{margin:8px 0}
+#tools select{width:auto;flex-shrink:1}
+#tools #map.active{color:var(--b);border-color:var(--b)}
+#readout{margin:6px 0;color:var(--muted);line-height:1.5;font-size:14px}
+#readout b:first-child{color:var(--a)}
+#readout b:nth-child(2){color:var(--b)}
+@media(max-width:540px){#tools #map{flex:1 1 120px}#where{flex-basis:100%;text-align:left}}
+#label{flex:1;text-align:right}
+@media(max-width:1040px){#settings{grid-template-columns:2fr 1.45fr 1.15fr 1fr 1fr}#settings>button{grid-column:1/-1;justify-self:end}#settings:has(#copy:not([hidden])){grid-template-columns:1.65fr 1fr .92fr .78fr .8fr auto}#settings>button{grid-column:auto}#quick button{padding:5px 8px}}
+@media(max-width:880px){nav{display:none}#routes{display:flex;align-items:center;gap:12px;flex-direction:row}#routes select{width:auto;color:var(--b)}#settings,#settings:has(#copy:not([hidden])){grid-template-columns:1.6fr 1fr 1fr}#settings label:first-child{grid-column:span 2}#settings #copy{grid-column:1/-1;justify-self:stretch}#where{flex:1 0 100%;text-align:left}#bar{grid-template-columns:auto auto auto minmax(44px,1fr) auto}#inspect{grid-column:1/4}#ref{grid-column:4/6}#compare{gap:6px}.side{column-gap:5px}}
+@media(max-width:690px){main{padding-top:10px}header{margin:9px 0}#settings{gap:5px}#quick{gap:5px;margin:9px 0}#quick button{flex:1 1 auto}#stage{grid-template-columns:1fr;gap:6px}#compare{grid-template-columns:1fr auto;gap:7px 5px}#swap{grid-column:2;grid-row:1/3;align-self:stretch}#compare .side{grid-column:1}#stage[data-layout=wipe] canvas{touch-action:pan-y}#stage[data-layout=wipe].zoomed canvas{touch-action:none}#tools{gap:6px}#label{flex:1 0 100%;text-align:left}.phase{font-size:13px}.side{row-gap:1px}.side select{min-height:36px;font-size:14px}#bar{gap:5px}#back,#next{padding-inline:9px}#clock{font-size:13px;width:84px}#play{min-width:57px;padding-inline:6px}#numbers th,#numbers td{padding:4px;font-size:13px}#tracks{gap:5px}#change{font-size:14px}}
+@media(max-width:420px){select,label,#quick button,#where{font-size:13px}#settings,#settings:has(#copy:not([hidden])){grid-template-columns:repeat(3,minmax(0,1fr))}#settings label:first-child{grid-column:span 3}#settings label:nth-child(2){grid-column:span 2}#bar{grid-template-columns:auto auto auto minmax(0,1fr)}#progress{grid-column:1/-1;grid-row:1;width:100%}#clock{justify-self:end;width:auto}#ref{grid-column:4}#bar button{font-size:14px}#tracks>span{font-size:12px}#tracks button{min-height:17px}}
+@media(max-width:990px){.overall{display:none}#quick select{margin-left:0!important}}
+@media(max-width:690px){#quick select{flex:1 1 40%;min-width:0;font-size:13px}#settings{grid-template-columns:repeat(3,minmax(0,1fr))}#settings label:first-child{grid-column:span 2}#settings label:nth-child(2){grid-column:span 1}#settings #copy{display:none}#settings #copy[hidden]{display:none!important}#settings #open{grid-column:1/-1;justify-self:stretch;text-align:center}#smallCopy:not([hidden]){display:inline-block}}
+@media(min-width:691px){#smallCopy{display:none}}
+@media(max-width:365px){#quick button{padding-inline:4px;font-size:12px}#quick select{flex:1 1 45%}}
+#measurements{justify-content:space-between;gap:6px;margin-top:10px}
+#metrics button{font-size:14px;padding:5px 10px;min-height:36px}
+#signal{margin:8px 0}
+#signal strong{white-space:nowrap;font-weight:600}
+#signal strong:nth-of-type(odd){color:var(--a)}
+#signal strong:nth-of-type(even){color:var(--b)}
+@media(max-width:368px){#quick select#more.selected{flex-basis:100%}}
+@media(max-width:690px){
+ #measurements{flex-direction:column-reverse;align-items:stretch}
+ #metrics button{flex:auto;padding-inline:5px;font-size:13px}
+ #metrics{gap:4px}
+ #quick select#more.selected{flex-basis:55%}
+ #quick:has(#more.selected) #focus{flex-basis:33%}
+ #change span{white-space:nowrap}
+ #change{margin:2px 0 6px}
+ #numbers table{display:grid;grid-template-columns:1.4fr 1fr 1fr}
+ #numbers thead,#numbers tbody{display:contents}
+ #numbers tr{display:grid;grid-template-rows:repeat(7,auto)}
+ #numbers tbody th{text-align:right}
+ #numbers thead th{text-align:left;font-weight:400}
+ #numbers th,#numbers td{font-size:14px}
+}
+</style>
+<main>
+@@NAV@@
+<header><h1>ZeroSR <span>/</span> @@TITLE@@</h1><span id="count" class="note"></span></header>
+<div id="settings">
+<label>Game window<select id="scene"></select></label>
+<label>Input size<select id="size"></select></label>
+<label>Layout<select id="layout"><option value="pair">Side by side</option><option value="wipe">Wipe</option></select></label>
+<label>Zoom<select id="zoom"><option value="1">Fit</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
+<label>Playback<select id="rate"><option value="2">2 fps</option><option value="5" selected>5 fps</option><option value="10">10 fps</option><option value="20">20 fps</option><option value="30">30 fps</option></select></label>
+<button id="copy">Copy view link</button><a id="open" hidden rel="noreferrer" target="_blank">Open this view in the full gallery ↗</a>
+</div>
+
+<div id="quick" class="row" role="group" aria-label="Set both pictures"></div>
+<div id="compare">
+<div class="side"><span class="mark">A</span><select id="a" aria-label="Picture A"></select><output class="phase" id="pa"></output></div>
+<button id="swap" aria-label="Swap pictures" title="Swap pictures">⇄</button>
+<div class="side"><span class="mark">B</span><select id="b" aria-label="Picture B"></select><output class="phase" id="pb"></output></div>
+</div>
+<div id="stage" class="waiting">
+<canvas id="viewA" role="img"></canvas><canvas id="viewB" role="img"></canvas>
+<span id="reference" hidden>Reference</span><div role="status" id="hint">Loading both pictures…</div>
+</div>
+<div id="bar">
+<button id="play" aria-pressed="false">Play</button>
+<button id="back" aria-label="Previous frame">−1</button><button id="next" aria-label="Next frame">+1</button>
+<input id="progress" type="range" min="0" max="1" value="0" aria-label="Frame">
+<output id="clock"></output>
+<button id="inspect">Next error</button>
+<button id="ref" aria-pressed="false">Reference</button>
+</div>
+<div id="readout" hidden><b id="readA"></b> &nbsp; <b id="readB"></b> &nbsp; <span id="legend"></span></div>
+<div id="tracks" hidden></div>
+<div id="tools" class="row">
+<button id="centre">Reset view</button>
+<select id="map" aria-label="Picture or reference error"><option value="normal">Picture</option><option value="luma">Brightness error</option><option value="fine">Fine luma error</option><option value="color">Color error</option><option value="fine-color">Fine color error</option></select>
+<select id="gain" aria-label="Error magnification" hidden><option value="4">4×</option><option value="8">8×</option><option value="16" selected>16×</option><option value="32">32×</option></select>
+<button id="smallCopy">Copy view link</button><input id="split" type="range" min="0" max="100" aria-label="Wipe position" value="50" hidden>
+<span class="note" id="where"></span>
+</div>
+<input type="text" hidden readonly id="paste" aria-label="Full view link">
+<div class="row" id="measurements"><div id="change"></div><div id="metrics" class="row" role="group" aria-label="Window scores"><button id="windowScores" aria-pressed="true" aria-controls="numbers signal">Clip scores</button><button id="texture" aria-pressed="false" aria-controls="numbers signal">Grid &amp; grain</button><button id="colour" hidden aria-pressed="false" aria-controls="numbers signal">Color errors</button></div></div>
+<div id="numbers"><table aria-label="Whole window, all scored frames"><thead><tr><th>Clip</th><th>Image ↓</th><th>Motion ↓</th><th>Detail</th><th>VMAF ↑</th><th>NEG ↑</th><th>Y dB ↑</th></tr></thead>
+<tbody id="scores"></tbody></table></div>
+<p id="signal" class="note" hidden></p>
+<p id="meaning" class="note"></p>
+<details><summary>Reading the comparison</summary>
+<p>Use the arrows to step, Space to play and R to hold the recorded target. Click Reference to pin it. Drag either picture when zoomed to move both. In Wipe, drag the divider at Fit or use the slider at any zoom.</p>
+<p>Change Picture to an error view to inspect this frame against the recorded target. Gray means a match. Lighter and darker pixels show signed brightness differences. Colored pixels show the difference in color at fixed brightness. Fine modes first subtract the mean of the four immediate neighbors from the difference. This can reveal missing detail, displaced edges and added texture. Try 4× for edges and 16× for a sky. Hold R to inspect the actual target, or press E to switch between the map and the output.</p>
+<p>The two local RMS values use every pixel center in the current view of each image, including both sides of the divider in Wipe. The color score pools the differences in (R − B) / 2 and (2G − R − B) / 4. The 4× to 32× control changes only the error colors. Zoom changes the measured area. The numbers use the original differences before clipping. Fine modes use the nearest available sample at the edge of a picture or embedded crop.</p>
+<p>Centered uses one low-resolution picture with no camera jitter. Jitter samples a four-position pattern and uses history. Auto lets the build infer the projection phase. Known, where available, supplies the right order to Lab 13. The tracker gets no help from the reference recording.</p>
+<p>Each orange mark is a wrong phase on a displayed frame. Click a mark or use Next error. Green means a correct decision. The tracker starts at frame 7. Scoring starts at frame 14 and uses frame 13 to measure motion. Errors during warm-up can still affect later pictures.</p>
+<p>@@READING@@</p>
+<p id="readColour" hidden>Excess grid counts smooth 12 × 12 blocks at the same screen location for four frames. At every frame the repeating pattern in the output must exceed the reference by more than 0.25 luma levels RMS. The detail check uses tiles where the reference spans more than 32 levels. In Color errors the two axes are (R − B) / 2 and (2G − R − B) / 4.</p>
+<p>Every NPU result uses an aligned integer reply on a laptop. The recordings were resampled. Jitter moves the entire picture, including text. A game changing its projection can leave its HUD steady. Only the game area inside a mirrored 1920 × 1080 replay is displayed and scored. Device speed and reply timing are untested here.</p>
+<p>Image is RMS luma error. Motion measures the frame-to-frame change in that error along reliable paths estimated from the reference. Lower is better for both. Detail measures contrast aligned with the target using neighbors two pixels away. Extra contrast can include overshoot. VMAF, its negative enhancement gain variant (NEG), and luma XPSNR (Y dB) measure similarity at an assumed 30 fps. The table covers the full scored window, independent of playback, crop and zoom.</p>
+<p>Grid &amp; grain uses the difference between the output and the recorded reference. Grid measures the repeating part after subtracting a local brightness ramp. Even random noise can have some energy at this spacing. Grain uses immediate neighbors, which catch alternating pixels a two-pixel step can miss. Quiet change measures consecutive errors in quiet areas at fixed coordinates. These three scores use 12 × 12 tiles whose reference, including a two-pixel border, spans at most twelve luma levels.</p>
+<p>1 px detail, Fine error and Unaligned use immediate neighbors over the full image. Detail reports contrast aligned with the reference. Fine error measures the error in those differences. Unaligned measures the part left after accounting for contrast changes. Motion or a misplaced edge can raise it too.</p>
+</details>
+</main>
+<script>
+'use strict'
+@@ERROR_MAP@@
+@@GAME_FRAMES@@const library=@@DATA@@
+const $=id=>document.getElementById(id)
+const {clips,recipes,labels,origin}=library
+const embedded=Boolean(origin)
+const clamp=(x,a,b)=>Math.min(Math.max(x,a),b)
+const streams=['a','b'], canvases=[$('viewA'),$('viewB')]
+const cache=new Map()
+let group, current, index=0, asked=0, ticket=0, images, timer, playing=false
+let cx=.5, cy=.5, drag, pin=false, hold=false, reference=false
+const key=()=>$('scene').value+'-'+$('size').value
+const active=()=>streams.map(k=>current.streams[$(k).value])
+function setOptions(id,options,pref){
+ const el=$(id),v=pref??el.value
+ el.replaceChildren(...options.map(([k,txt])=>new Option(txt,k)))
+ if(options.some(([k])=>k===v))el.value=v
+}
+function pick(sel,key){
+ const el=$(sel)
+ if([...el.options].some(x=>x.value===key))el.value=key
+}
+function scope(){
+ const parts=Object.values(clips), names=new Map(parts.map(c=>[c.scene,c.title]))
+ setOptions('scene',[...names])
+ $('count').textContent=library.parents?parts.length+' clips · 8 frames each · laptop replay':embedded?'Embedded lossless crops · laptop replay':parts.length+' windows · '+parts.reduce((n,c)=>n+c.n,0)+' scored frames · laptop replay'
+ $('copy').hidden=$('smallCopy').hidden=embedded
+ $('open').hidden=!embedded
+ if(library.parents)$('open').textContent='Open all game clips ↗'
+ for(const opt of $('zoom').options)if(opt.value!=='1'){opt.value=opt.text;opt.text+='×'}
+ if($('jump'))$('jump').onchange=e=>location.assign(e.target.value)
+}
+function sizes(value){
+ group=Object.values(clips).filter(c=>c.scene===$('scene').value)
+ setOptions('size',group.map(c=>[c.size,c.size]),value)
+ $('size').disabled=group.length===1
+ sizeLabels()
+}
+function sizeLabels(){
+ const el=$('size')
+ for(const opt of el.options){
+  const ratio=opt.value==='640x360'?'2×':'1.5×',pixels=opt.value.replace('x',' × ')
+  const name=ratio+(el.clientWidth<170?'':' · '+pixels)
+  opt.title=ratio+' · '+pixels
+  if(opt.text!==name)opt.text=name
+ }
+ if(el.selectedIndex>=0)el.title=el.selectedOptions[0].title
+}
+function routes(a,b){
+ current=clips[key()]
+ const options=Object.entries(labels).filter(([k])=>current.streams[k])
+ setOptions('a',options,a);setOptions('b',options,b)
+ const buttons=[],more=document.createElement('select'),focus=document.createElement('select')
+ more.id='more';more.setAttribute('aria-label','More comparisons')
+ more.append(new Option('More comparisons',''))
+ focus.id='focus';focus.setAttribute('aria-label','Jump to a close-up')
+ focus.append(new Option('Inspect a detail',''))
+ const marks=library.marks||{hud:'HUD · tracker',tracker:'HUD · Full vs R7',wing:'Wing · Full vs R7',phase:'Full · phase error',grass:'Grass · 2×',grass15:'Grass · 1.5×',network:'GPU filter matched',npu:'NPU filter matched','npu-full':'NPU vs Full · same filter',history:'Add history · 1.5×',correction:'Isolate GPU · grass',correction15:'Isolate NPU · HUD'}
+ for(const [id,title] of Object.entries(marks))if(library.bookmarks[id])focus.append(new Option(title,id))
+ focus.onchange=()=>{
+  if(!focus.value)return
+  const part='#'+focus.value
+  if(location.hash===part)init()
+  else location.hash=part
+ }
+ more.onchange=()=>{
+  if(!more.value)return
+  const [a,b]=more.value.split('/')
+  $('a').value=a;$('b').value=b;compare(index)
+ }
+ for(const [title,left,right] of recipes){
+  if(!current.streams[left]||!current.streams[right])continue
+  if(buttons.length>=4){
+   more.append(new Option(title,left+'/'+right))
+   continue
+  }
+  const el=document.createElement('button')
+  el.textContent=title;el.dataset.left=left;el.dataset.right=right
+  el.onclick=()=>{$('a').value=left;$('b').value=right;compare(index)}
+  buttons.push(el)
+ }
+ $('quick').replaceChildren(...buttons,more,focus)
+ $('progress').max=current.n-1
+ for(const canvas of canvases)canvas.style.aspectRatio=current.width+'/'+current.height
+}
+function sources(n){
+ return [...active(),current.streams.truth].map(s=>s.images?library.images[s.images[n]]:'frames/'+s.path+'/'+(current.first+n)+'.webp')
+}
+function image(src){
+ let item=cache.get(src)
+ if(!item){
+  const img=new Image()
+  img.src=src
+  item=img.decode().then(()=>img)
+  cache.set(src,item)
+  item.catch(()=>{if(cache.get(src)===item)cache.delete(src)})
+  while(cache.size>36)cache.delete(cache.keys().next().value)
+ }
+ return item
+}
+function pointOfView(){
+ const z=+$('zoom').value
+ const border=.5/z
+ cx=clamp(cx,border,1-border);cy=clamp(cy,border,1-border)
+ $('stage').dataset.layout=$('layout').value
+ $('stage').classList.toggle('zoomed',z>1)
+ $('split').hidden=$('layout').value!=='wipe'
+ return z
+}
+// Reuse three native-size canvases. Only a new frame, mode or gain
+// requires decoding the error map again. Pan and wipe move both maps.
+let layers, mappedFrame, lastMap='fine'
+function maps(mode,gain){
+ const {width,height}=current
+ if(!layers||layers[0].canvas.width!==width||layers[0].canvas.height!==height){
+  layers=[0,1,2].map(i=>{
+   const canvas=document.createElement('canvas')
+   canvas.width=width;canvas.height=height
+   return {canvas,ctx:canvas.getContext('2d',{alpha:false,willReadFrequently:true}),energy:i===2?null:new Float32Array(width*height)}
+  })
+  mappedFrame=null
+ }
+ if(mappedFrame?.images!==images||mappedFrame.mode!==mode||mappedFrame.gain!==gain){
+  const pixels=i=>{
+   const ctx=layers[i].ctx
+   ctx.drawImage(images[i],0,0)
+   return ctx.getImageData(0,0,width,height)
+  }
+  const target=pixels(2)
+  for(const i of [0,1]){
+   const img=pixels(i)
+   errorMap(img,target,mode,gain,layers[i].energy)
+   layers[i].ctx.putImageData(img,0,0)
+  }
+  mappedFrame={images,mode,gain}
+ }
+ return layers
+}
+function draw(){
+ const z=pointOfView()
+ const wipe=$('layout').value==='wipe'
+ reference=hold||pin
+ $('reference').hidden=!reference||!images
+ $('ref').setAttribute('aria-pressed',String(reference))
+ const mode=$('map').value, activeMap=mode!=='normal'
+ $('gain').hidden=!activeMap
+ $('map').classList.toggle('active',activeMap)
+ $('readout').hidden=!activeMap||!images||reference
+ if(!images)return
+ const sw=current.width/z,sh=current.height/z
+ const sx=current.width*cx-sw/2,sy=current.height*cy-sh/2
+ let source=images
+ if(activeMap&&!reference){
+  lastMap=mode
+  try{
+   const items=maps(mode,+$('gain').value)
+   source=items.map(item=>item.canvas)
+   const local=i=>visibleRms(items[i].energy,current.width,sx,sy,sw,sh).toFixed(3)
+   $('readA').textContent='A '+local(0)
+   $('readB').textContent='B '+local(1)
+   $('legend').textContent='RMS error · this view, this frame · gray matches the reference · lower is better'
+  }catch(error){
+   source=images;layers=mappedFrame=null
+   $('readA').textContent=$('readB').textContent=''
+   $('legend').textContent='Error map unavailable. Showing the original pictures. Open the private gallery or the embedded preview.'
+   console.warn(error)
+  }
+ }
+ for(const [idx,c] of canvases.entries()){
+  if(idx&&wipe)continue
+  const css=c.getBoundingClientRect()
+  if(!css.width)continue
+  const w=Math.round(css.width*devicePixelRatio),h=Math.round(css.height*devicePixelRatio)
+  if(c.width!==w)c.width=w
+  if(c.height!==h)c.height=h
+  const ctx=c.getContext('2d',{alpha:false})
+  ctx.imageSmoothingEnabled=sw>w
+  if(ctx.imageSmoothingEnabled)ctx.imageSmoothingQuality='high'
+  const paint=im=>ctx.drawImage(im,sx,sy,sw,sh,0,0,w,h)
+  paint(reference?images[2]:source[idx])
+  if(wipe&&!reference){
+   const x=Math.round(w*(+$('split').value)/100)
+   ctx.save()
+   ctx.beginPath()
+   ctx.rect(x,0,w-x,h)
+   ctx.clip()
+   paint(source[1])
+   ctx.restore()
+   if(x>0&&x<w){
+    ctx.fillStyle='#fff'
+    ctx.fillRect(x,0,Math.ceil(devicePixelRatio),h)
+   }
+  }
+  const names=streams.map(id=>labels[$(id).value])
+  const prefix=source===images?'':$('map').selectedOptions[0].text+' · '
+  c.setAttribute('aria-label',reference?'Reference':prefix+(wipe?names.join(' / '):names[idx]))
+ }
+ if(embedded)$('open').href=link()
+}
+function pressed(){
+ $('play').textContent=playing?'Pause':'Play'
+ $('play').setAttribute('aria-pressed',String(playing))
+}
+function pause(){
+ playing=false;clearTimeout(timer);pressed()
+}
+function toggle(){
+ if(playing)pause()
+ else{playing=true;pressed();show(index+1)}
+}
+function errorAt(s,n){
+ return Boolean(s.phase&&s.phase[current.first+n-7]!=='0')
+}
+function jumpTarget(){
+ const pair=active()
+ for(let i=1;i<current.n;i++){
+  const n=(index+i)%current.n
+  if(pair.some(s=>errorAt(s,n)))return n
+ }
+ return -1
+}
+function buildTracks(){
+ const box=$('tracks')
+ box.replaceChildren()
+ const pair=active()
+ const has=pair.some(s=>s.phase)
+ box.hidden=!has
+ $('inspect').hidden=!has
+ for(const [j,s] of pair.entries()){
+  if(!s.phase)continue
+  const name='AB'[j]
+  const text=document.createElement('span'),row=document.createElement('div'),total=document.createElement('span')
+  let wrong=0
+  text.textContent=name+' phase';text.style.color='var(--'+name.toLowerCase()+')'
+  row.style.gridTemplateColumns='repeat('+current.n+',minmax(0,1fr))'
+  for(let n=0;n<current.n;n++){
+    const b=document.createElement('button'),err=errorAt(s,n)
+    if(err)wrong++
+    b.title=name+' · frame '+(current.first+n)+(err?' · wrong phase':' · correct phase')
+    b.setAttribute('aria-label',b.title)
+    b.className=err?'miss':'hit'
+    b.tabIndex=-1
+    b.onclick=()=>stepTo(n)
+    row.append(b)
+  }
+  total.textContent=wrong+' / '+current.n+' wrong'
+  box.append(text,row,total)
+ }
+}
+function phases(){
+ const ids=['pa','pb']
+ for(const [i,s] of active().entries()){
+   const id=$(ids[i]),err=errorAt(s,index),f=current.first+index
+   id.classList.toggle('wrong',err)
+   if(s.phase){
+    const v=+s.phase[f-7]
+    const wrong=s.phase.length-s.phase.split('0').length+1
+    id.textContent=err?'Wrong phase '+((f+v)%4)+' · expected '+f%4:'Correct phase '+f%4
+    const overall=document.createElement('span')
+    overall.className='overall';overall.textContent=' · '+wrong+'/'+s.phase.length+' wrong incl. warm-up'
+    id.append(overall)
+    id.title=id.textContent
+   }else id.textContent=s.kind==='truth'?'Recorded target':s.kind==='centered'?'Centered · no history':'Known phase '+f%4+' · supplied'
+ }
+ for(const row of $('tracks').querySelectorAll('div')){
+   for(const b of row.querySelectorAll('[aria-current]'))b.removeAttribute('aria-current')
+   row.children[index].setAttribute('aria-current','true')
+ }
+ $('inspect').disabled=jumpTarget()<0
+}
+async function show(n){
+ const serial=++ticket
+ const i=((n%current.n)+current.n)%current.n
+ asked=i
+ clearTimeout(timer)
+ const start=performance.now()
+ try{
+  const set=current.rgb?await selectedGameImages(current,i,[...active(),current.streams.truth]):await Promise.all(sources(i).map(image))
+  if(serial!==ticket)return
+  if(set.some(im=>(im.naturalWidth??im.width)!==current.width||(im.naturalHeight??im.height)!==current.height))throw Error('Wrong frame dimensions')
+  images=set;index=i
+  $('hint').hidden=true
+  $('stage').classList.remove('waiting')
+  $('stage').dataset.frame=String(current.first+i)
+  $('progress').value=i
+  $('clock').value=(i+1)+' / '+current.n+' · f'+(current.first+i)
+  phases()
+  draw()
+  if(playing){
+   if(current.rgb)gameFrame(current,(i+1)%current.n).catch(()=>{})
+   else sources((i+1)%current.n).forEach(k=>image(k).catch(()=>{}))
+   timer=setTimeout(()=>show(index+1),Math.max(0,1000/+$('rate').value-(performance.now()-start)))
+  }
+ }catch(error){
+  if(serial!==ticket)return
+  pause();images=null
+  $('stage').classList.add('waiting')
+  $('hint').hidden=false
+  $('hint').textContent='Frame unavailable. Use the arrows to retry.'
+  console.error(error)
+ }
+}
+function stepTo(n){pause();show(n)}
+function step(n){stepTo(asked+n)}
+const titles=[...document.querySelectorAll('#numbers thead th')]
+const normal=titles.map(th=>th.textContent)
+let texture=false,colour=false
+$('colour').hidden=$('readColour').hidden=!library.parents
+function selectScores(view){
+ texture=view==='texture'
+ colour=Boolean(library.parents)&&view==='colour'
+ $('windowScores').setAttribute('aria-pressed',String(!texture&&!colour))
+ $('texture').setAttribute('aria-pressed',String(texture))
+ $('colour').setAttribute('aria-pressed',String(colour))
+}
+$('windowScores').onclick=()=>{selectScores('normal');scores()}
+$('texture').onclick=()=>{selectScores(texture?'normal':'texture');scores()}
+$('colour').onclick=()=>{selectScores(colour?'normal':'colour');scores()}
+function scores(){
+ const body=$('scores')
+ body.replaceChildren()
+ const period=current.fullWidth===1280?2:3
+ const fine=texture||colour
+ const columns=fine?[colour?'Color':'Clip','Grid '+period+' px ↓','Grain ↓','1 px detail','Quiet change ↓','Fine error ↓','Unaligned ↓']:normal
+ titles.forEach((th,i)=>th.textContent=columns[i])
+ const [a,b]=active().map(s=>colour?s.colour:texture?s.texture:s.scores)
+ $('signal').hidden=!fine
+ $('signal').textContent=texture?'Grid, grain and quiet change use '+current.quiet.toLocaleString('en-US')+' smooth reference tiles and '+current.pairs.toLocaleString('en-US')+' pairs. Other columns use the full image. Values are in luma levels, except detail.':''
+ if(colour)$('signal').textContent='Color here combines two differences, red vs blue and green vs magenta. Only tiles smooth in all three reference channels count toward grid, grain and quiet change. Detail uses fine color contrast across the full picture.'
+ if(texture&&current.rgb){
+  const format=n=>n.toLocaleString('en-US')
+  const show=(label,read)=>{
+   $('signal').append(' '+label+' ')
+   for(const [i,s] of active().entries()){
+    const tag=document.createElement('strong')
+    tag.textContent='AB'[i]+' '+read(...s.persistent)
+    $('signal').append(tag,i?'.':' / ')
+   }
+  }
+  show('Excess grid for four consecutive frames', (n,total)=>total?format(n)+' of '+format(total):'reference')
+  show('Aligned contrast in detailed areas', (n,total,value)=>value.toFixed(1)+'%')
+ }
+ for(const [i,values] of [a,b].entries()){
+   const row=body.insertRow()
+   const head=document.createElement('th');head.scope='row';head.textContent='AB'[i]
+   row.append(head)
+   for(const [j,v] of values.entries())row.insertCell().textContent=v===null?'—':j===2?(v*100).toFixed(1)+'%':v.toFixed(fine?3:2)
+ }
+ const fmt=(x,unit)=>Math.abs(x)<.05?'0'+unit:(x>0?'+':'−')+Math.abs(x).toFixed(1)+unit
+ $('change').textContent=a[0]&&b[0]?'B vs A  ·  Image '+fmt((b[0]/a[0]-1)*100,'%')+'  ·  Motion '+fmt((b[1]/a[1]-1)*100,'%')+'  ·  Detail '+fmt((b[2]-a[2])*100,'\u00a0pp'):'Reference · recorded game window'
+ if(fine&&a[0]&&b[0])$('change').textContent='B vs A  ·  Grid '+fmt((b[0]/a[0]-1)*100,'%')+'  ·  Grain '+fmt((b[1]/a[1]-1)*100,'%')+'  ·  Fine error '+fmt((b[4]/a[4]-1)*100,'%')
+ const change=$('change')
+ const parts=change.textContent.split(/\s+·\s+/)
+ change.replaceChildren()
+ for(const [j,t] of parts.entries()){
+  if(j)change.append(' · ')
+  const item=document.createElement('span')
+  item.textContent=t;change.append(item)
+ }
+ const ids=streams.map(id=>$(id).value)
+ const controls=ids.some(k=>k.includes('matched_')||k.endsWith('-matched'))
+ const base=ids.some(k=>k.endsWith('-neutral'))
+ const known=ids.some(k=>k.startsWith('rgss-')&&!current.streams[k].phase)
+ const predicted=active().some(s=>s.phase)
+ const mixed=active().some(s=>s.kind==='centered')&&(predicted||known)
+ const note=mixed?'These pictures use different sampling and history.':known&&predicted?'One side has the phase order supplied. Use Auto on both sides to include tracker errors.':controls?'Network comparison uses the Lab 13 correction with current reconstruction. Match the route and sampling on both sides.':predicted?'Each automatic path estimates the phase. Orange marks show a wrong decision.':''
+ $('meaning').textContent=(current.crop?'These crops cover part of the scored sequence. ':'')+'Scores use the whole game window over '+current.total+' frames. '+(base?'No correction keeps the R7 filter, sharpening and history policy for its sampling mode. All spatial predictions are zero. ':'')+note
+ $('more').value=ids.join('/')
+ if(!$('more').value)$('more').value=''
+ $('more').classList.toggle('selected',Boolean($('more').value))
+ for(const b of $('quick').querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.left===ids[0]&&b.dataset.right===ids[1]))
+}
+function compare(n){
+ sizeLabels()
+ pause();pin=hold=false;images=null
+ $('hint').hidden=false;$('hint').textContent='Loading both pictures…'
+ $('stage').classList.add('waiting')
+ delete $('stage').dataset.frame
+ $('paste').hidden=true
+ $('clock').value=''
+ $('pa').textContent=$('pb').textContent=''
+ $('pa').classList.remove('wrong');$('pb').classList.remove('wrong')
+ $('where').textContent=(current.crop?current.width+' × '+current.height+' crop · ':'')+current.fullWidth+' × 720 from '+current.size.replace('x',' × ')+' · frames '+current.first+'–'+(current.first+current.n-1)
+ buildTracks();scores();draw();show(n)
+}
+function link(){
+ const box=(!current.rgb&&current.crop)||[0,0]
+ const width=current.rgb?current.width:current.fullWidth,height=current.rgb?current.height:720
+ const x=(box[0]+cx*current.width)/width,y=(box[1]+cy*current.height)/height
+ const z=+$('zoom').value*width/current.width
+ const nearest=[1,2,4,8,16].reduce((best,v)=>Math.abs(Math.log2(v/z))<Math.abs(Math.log2(best/z))?v:best)
+ const hash=new URLSearchParams({clip:key(),a:$('a').value,b:$('b').value,f:current.first+index,z:nearest,x:x.toFixed(6),y:y.toFixed(6),view:$('layout').value,at:$('split').value,speed:$('rate').value})
+ if(texture||colour)hash.set('score',colour?'colour':'texture')
+ if($('map').value!=='normal'){hash.set('map',$('map').value);hash.set('gain',$('gain').value)}
+ return (embedded?origin:location.href.split('#')[0])+'#'+hash
+}
+function init(){
+ const hash=location.hash.slice(1)
+ const [name,...settings]=hash.split('&')
+ const preset=Object.hasOwn(library.bookmarks,name)
+ const p=new URLSearchParams(preset?[library.bookmarks[name],...settings].join('&'):hash)
+ const clip=Object.hasOwn(clips,p.get('clip'))?clips[p.get('clip')]:clips[library.start]||Object.values(clips)[0]
+ pick('scene',clip.scene)
+ sizes(clip.size)
+ const pair=recipes.find(([,a,b])=>clip.streams[a]&&clip.streams[b])
+ routes(p.get('a')||pair[1],p.get('b')||pair[2])
+ if(!clip.streams[p.get('a')]||!clip.streams[p.get('b')]){$('a').value=pair[1];$('b').value=pair[2]}
+ const number=(k,d,min,max)=>p.has(k)&&Number.isFinite(+p.get(k))?clamp(+p.get(k),min,max):d
+ cx=number('x',.5,0,1);cy=number('y',.5,0,1)
+ pick('layout',p.get('view')||(innerWidth<690?'wipe':'pair'));pick('zoom',p.get('z')||'1');pick('rate',p.get('speed')||'5')
+ $('split').value=number('at',50,0,100)
+ $('map').value='normal';$('gain').value='16'
+ pick('map',p.get('map'));pick('gain',p.get('gain'))
+ selectScores(p.get('score'))
+ const first=number('f',clip.first,clip.first,clip.first+clip.n-1)
+ compare(Math.round(first)-clip.first)
+}
+function reset(){
+ cx=cy=.5;$('zoom').value='1';$('split').value='50';draw()
+}
+function changeScene(){
+ const a=$('a').value,b=$('b').value,n=current.first+index
+ const same=current.scene===$('scene').value
+ if(!same){sizes($('size').value);reset()}
+ routes(a,b);cache.clear()
+ if(!current.streams[a]||!current.streams[b]){
+  const [,left,right]=recipes.find(([,u,v])=>current.streams[u]&&current.streams[v])
+  $('a').value=left;$('b').value=right
+ }
+ compare(same?clamp(n-current.first,0,current.n-1):0)
+}
+$('scene').onchange=$('size').onchange=changeScene
+$('a').onchange=$('b').onchange=()=>compare(index)
+$('swap').onclick=()=>{const t=$('a').value;$('a').value=$('b').value;$('b').value=t;compare(index)}
+$('progress').oninput=()=>stepTo(+$('progress').value)
+$('next').onclick=()=>step(1);$('back').onclick=()=>step(-1)
+$('inspect').onclick=()=>{const n=jumpTarget();if(n>=0)stepTo(n)}
+$('ref').onclick=()=>{pin=!pin;draw()}
+$('centre').onclick=reset
+$('map').onchange=$('gain').onchange=()=>{pin=hold=false;draw()}
+$('play').onclick=toggle
+$('layout').onchange=$('zoom').onchange=$('split').oninput=draw
+$('copy').onclick=$('smallCopy').onclick=async e=>{
+ const button=e.currentTarget
+ const value=link()
+ try{
+   await navigator.clipboard.writeText(value)
+   button.textContent='Copied'
+   setTimeout(()=>{button.textContent='Copy view link'},1500)
+ }catch{
+   $('paste').hidden=false;$('paste').value=value;$('paste').focus();$('paste').select()
+ }
+}
+function pointer(e){
+ const r=e.target.getBoundingClientRect()
+ return [clamp((e.clientX-r.left)/r.width,0,1),clamp((e.clientY-r.top)/r.height,0,1)]
+}
+for(const c of canvases){
+ c.onpointerdown=e=>{
+   if(!images||drag||e.button!==0)return
+   const [x,y]=pointer(e)
+   drag={id:e.pointerId,cx,cy,x,y,moved:false}
+   c.setPointerCapture(e.pointerId)
+   if(+$('zoom').value===1&&$('layout').value==='wipe'){$('split').value=x*100;draw()}
+ }
+ c.onpointermove=e=>{
+   if(!drag||drag.id!==e.pointerId)return
+   const [x,y]=pointer(e),z=+$('zoom').value
+   if(Math.abs(drag.x-x)+Math.abs(drag.y-y)>.005)drag.moved=true
+   if(z>1){cx=drag.cx+(drag.x-x)/z;cy=drag.cy+(drag.y-y)/z}
+   else if($('layout').value==='wipe')$('split').value=x*100
+   draw()
+ }
+ c.onpointerup=e=>{
+   if(!drag||drag.id!==e.pointerId)return
+   const z=+$('zoom').value
+   if(!drag.moved&&z>1){cx+=(drag.x-.5)/z;cy+=(drag.y-.5)/z;draw()}
+   drag=null
+ }
+ c.onlostpointercapture=()=>{drag=null}
+}
+window.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return
+ if(e.target.matches('select,input,textarea')){
+  if(!e.target.matches('#map,#gain')||!['e','r'].includes(e.key.toLowerCase()))return
+  e.preventDefault()
+ }
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();step(e.key==='ArrowLeft'?-1:1)}
+ if(e.key===' '&&!e.target.matches('button')){e.preventDefault();if(!e.repeat)toggle()}
+ if(e.key.toLowerCase()==='r'&&!e.repeat){hold=true;draw()}
+ if(e.key.toLowerCase()==='e'&&!e.repeat){
+  $('map').value=$('map').value==='normal'?lastMap:'normal'
+  pin=hold=false;draw()
+ }
+})
+window.addEventListener('keyup',e=>{if(e.key.toLowerCase()==='r'){hold=false;draw()}})
+window.addEventListener('blur',()=>{hold=false;draw()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+window.addEventListener('hashchange',init)
+new ResizeObserver(draw).observe($('stage'))
+new ResizeObserver(sizeLabels).observe($('size'))
+scope();init()
+</script>
+</html>

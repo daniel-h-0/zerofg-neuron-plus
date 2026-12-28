@@ -1,0 +1,52 @@
+--- a/shaders/df/df_common.glsl
++++ b/shaders/df/df_common.glsl
+@@ -259,5 +259,5 @@
+ // The cheaper sharp colour: the same Catmull-Rom weights on the five taps of the centre cross (the four corner taps of real_sharp's nine
+ // dropped, the rest renormalised), clamped the same way. Five filtered taps and three gathers.
+-vec3 real_sharp5(int frame, float x, float y) {
++vec3 real_sharp5(int frame, float x, float y, vec3 bilinear) {
+   vec2 size = frame != 0 ? vec2(DF_REAL_SIZE(realB)) : vec2(DF_REAL_SIZE(realA));
+   vec2 p = vec2(x, y) + 0.5;
+@@ -271,12 +271,16 @@
+   vec2 c0 = (t1 - 1.0) / size, c3 = (t1 + 2.0) / size, c12 = (t1 + w2 / w12) / size;
+   float wc = w12.x * w12.y, wl = w0.x * w12.y, wr = w3.x * w12.y, wt = w12.x * w0.y, wb = w12.x * w3.y;
+-  vec3 s;
+-  if (frame != 0)
+-    s = wc * textureLod(realB, c12, 0.0).rgb + wl * textureLod(realB, vec2(c0.x, c12.y), 0.0).rgb + wr * textureLod(realB, vec2(c3.x, c12.y), 0.0).rgb +
+-        wt * textureLod(realB, vec2(c12.x, c0.y), 0.0).rgb + wb * textureLod(realB, vec2(c12.x, c3.y), 0.0).rgb;
+-  else
+-    s = wc * textureLod(realA, c12, 0.0).rgb + wl * textureLod(realA, vec2(c0.x, c12.y), 0.0).rgb + wr * textureLod(realA, vec2(c3.x, c12.y), 0.0).rgb +
+-        wt * textureLod(realA, vec2(c12.x, c0.y), 0.0).rgb + wb * textureLod(realA, vec2(c12.x, c3.y), 0.0).rgb;
+-  s /= (wc + wl + wr + wt + wb);
++  // On integer centers only the middle bilinear tap has
++  // nonzero weight. Keep the same 2x2 clamp even in that case.
++  vec3 s = bilinear;
++  if (f != vec2(0.0)) {
++    if (frame != 0)
++      s = wc * textureLod(realB, c12, 0.0).rgb + wl * textureLod(realB, vec2(c0.x, c12.y), 0.0).rgb + wr * textureLod(realB, vec2(c3.x, c12.y), 0.0).rgb +
++          wt * textureLod(realB, vec2(c12.x, c0.y), 0.0).rgb + wb * textureLod(realB, vec2(c12.x, c3.y), 0.0).rgb;
++    else
++      s = wc * textureLod(realA, c12, 0.0).rgb + wl * textureLod(realA, vec2(c0.x, c12.y), 0.0).rgb + wr * textureLod(realA, vec2(c3.x, c12.y), 0.0).rgb +
++          wt * textureLod(realA, vec2(c12.x, c0.y), 0.0).rgb + wb * textureLod(realA, vec2(c12.x, c3.y), 0.0).rgb;
++    s /= (wc + wl + wr + wt + wb);
++  }
+   // Gather the same clamped 2x2 footprint from its center, at least
+   // half a texel from a footprint boundary on either axis.
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -569,11 +569,11 @@
+       }
+       if (sharp && !place) {
+-        ca = real_sharp5(0, pa.x, pa.y);
+-        cb = real_sharp5(1, pb.x, pb.y);
++        ca = real_sharp5(0, pa.x, pa.y, ca);
++        cb = real_sharp5(1, pb.x, pb.y, cb);
+       }
+     } else {
+     if (sharp) {  // the five-tap form: as sharp as the nine-tap one on the clips (gow_1x HF/GT 0.505 against 0.504)
+-      ca = real_sharp5(0, pa.x, pa.y);
+-      cb = real_sharp5(1, pb.x, pb.y);
++      ca = real_sharp5(0, pa.x, pa.y, ca);
++      cb = real_sharp5(1, pb.x, pb.y, cb);
+     }
+     // Bit 12: the two moving samples disagree but A and B agree in place: the place is right, whatever moved over it. A HUD leaves no ghost, and no doubt is left for the cleanup. pc.c.y: the bar in thousandths.

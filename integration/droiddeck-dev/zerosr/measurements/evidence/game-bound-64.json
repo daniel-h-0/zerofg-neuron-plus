@@ -1,0 +1,809 @@
+{
+  "receipt": "65d0014b57a0faa3903d7ea13bad1cfa3683daa992ceb25123a50f79cf69cd7a",
+  "windows": {
+    "again30": {
+      "counts": {
+        "outside_hit": 1,
+        "outside_miss": 951
+      },
+      "ms": {},
+      "opportunities": 952,
+      "trace": "23055da6bfadbc87587201dc521ae8c18592eb9ec57bc1f832e5f6f2843ff5ef"
+    },
+    "again60": {
+      "counts": {
+        "execute": 4,
+        "fence": 636,
+        "no_reply": 1,
+        "outside_miss": 256
+      },
+      "ms": {
+        "known_lag": {
+          "n": 640,
+          "p50": 17.6915,
+          "p95": 37.0259,
+          "p99": 39.7155,
+          "worst": 42.9703
+        },
+        "queue_to_work": {
+          "n": 641,
+          "p50": 26.255,
+          "p95": 43.1564,
+          "p99": 48.686,
+          "worst": 52.7832
+        },
+        "record_to_queue": {
+          "n": 641,
+          "p50": 0.3173,
+          "p95": 0.5055,
+          "p99": 0.705,
+          "worst": 1.0484
+        },
+        "selection_bound": {
+          "n": 641,
+          "p50": 0.2417,
+          "p95": 0.3329,
+          "p99": 0.5306,
+          "worst": 0.8126
+        },
+        "work_to_fence_return": {
+          "n": 641,
+          "p50": 18.672,
+          "p95": 37.647,
+          "p99": 40.4838,
+          "worst": 43.4681
+        }
+      },
+      "opportunities": 897,
+      "trace": "7e7009943919f5c1e0c5276c62200b65aa697accf27d3dc7dece7fdb2f808e1d"
+    },
+    "bknots": {
+      "counts": {
+        "hit": 1156
+      },
+      "ms": {
+        "known_lead": {
+          "n": 1156,
+          "p50": 17.8635,
+          "p95": 18.6305,
+          "p99": 18.881,
+          "worst": 19.1603
+        },
+        "queue_to_work": {
+          "n": 1156,
+          "p50": 0.0299,
+          "p95": 0.5214,
+          "p99": 4.5354,
+          "worst": 6.8047
+        },
+        "record_to_queue": {
+          "n": 1156,
+          "p50": 0.3543,
+          "p95": 0.6514,
+          "p99": 0.8323,
+          "worst": 1.2593
+        },
+        "selection_bound": {
+          "n": 1156,
+          "p50": 0.2491,
+          "p95": 0.4618,
+          "p99": 0.5755,
+          "worst": 0.9105
+        },
+        "work_to_fence_return": {
+          "n": 1156,
+          "p50": 3.4543,
+          "p95": 8.4001,
+          "p99": 10.7792,
+          "worst": 15.9627
+        }
+      },
+      "opportunities": 1156,
+      "trace": "66cd890893f2ce497d9f14a8093205e5ce678ab3ebab82927ccdd68ad221a580"
+    },
+    "end40": {
+      "counts": {
+        "execute": 3,
+        "fence": 790,
+        "hit": 11,
+        "no_reply": 8,
+        "outside_miss": 277
+      },
+      "ms": {
+        "known_lag": {
+          "n": 793,
+          "p50": 15.9295,
+          "p95": 36.0969,
+          "p99": 39.1796,
+          "worst": 39.948
+        },
+        "known_lead": {
+          "n": 11,
+          "p50": 6.9548,
+          "p95": 16.0707,
+          "p99": 16.0707,
+          "worst": 16.0707
+        },
+        "queue_to_work": {
+          "n": 812,
+          "p50": 26.5054,
+          "p95": 46.701,
+          "p99": 49.9393,
+          "worst": 52.5871
+        },
+        "record_to_queue": {
+          "n": 812,
+          "p50": 0.3361,
+          "p95": 0.5643,
+          "p99": 0.7566,
+          "worst": 1.0375
+        },
+        "selection_bound": {
+          "n": 812,
+          "p50": 0.2558,
+          "p95": 0.3789,
+          "p99": 0.5383,
+          "worst": 0.8569
+        },
+        "work_to_fence_return": {
+          "n": 812,
+          "p50": 16.8848,
+          "p95": 36.4729,
+          "p99": 39.8408,
+          "worst": 40.5119
+        }
+      },
+      "opportunities": 1089,
+      "trace": "b7c400672e463ddfc4bce3eff4d45dda4072d8118ae5d8353faa6f21822fba3f"
+    },
+    "knots": {
+      "counts": {
+        "execute": 26,
+        "fence": 71,
+        "hit": 1022,
+        "no_reply": 30,
+        "overlap": 2,
+        "publish": 2
+      },
+      "ms": {
+        "known_lag": {
+          "n": 99,
+          "p50": 1.6928,
+          "p95": 5.5445,
+          "p99": 6.195,
+          "worst": 6.195
+        },
+        "known_lead": {
+          "n": 1022,
+          "p50": 17.9981,
+          "p95": 18.6259,
+          "p99": 18.9904,
+          "worst": 21.5456
+        },
+        "queue_to_work": {
+          "n": 1153,
+          "p50": 0.0332,
+          "p95": 13.8174,
+          "p99": 16.6406,
+          "worst": 18.0757
+        },
+        "record_to_queue": {
+          "n": 1153,
+          "p50": 0.3474,
+          "p95": 0.6802,
+          "p99": 0.9389,
+          "worst": 1.9285
+        },
+        "selection_bound": {
+          "n": 1153,
+          "p50": 0.2479,
+          "p95": 0.5093,
+          "p99": 0.6657,
+          "worst": 1.7261
+        },
+        "work_to_fence_return": {
+          "n": 1153,
+          "p50": 3.4288,
+          "p95": 12.928,
+          "p99": 14.1806,
+          "worst": 19.2326
+        }
+      },
+      "opportunities": 1153,
+      "trace": "e6feb24ccb2ed881978fef7a463def0b8fdda7adcd60b4f0257ccf7ec2baf719"
+    },
+    "linear": {
+      "counts": {
+        "outside_miss": 1156
+      },
+      "ms": {},
+      "opportunities": 1156,
+      "trace": "31153879eeb349f31a2fa212af90f51f020ec69698d69127cd1531695afcfead"
+    },
+    "linear2": {
+      "counts": {
+        "outside_miss": 1149
+      },
+      "ms": {},
+      "opportunities": 1149,
+      "trace": "90b557b56eec4f44f78be9779d292a626bc7ef751f9eadd7fe9235884cbc9109"
+    },
+    "linear30": {
+      "counts": {
+        "hit": 864,
+        "outside_hit": 36,
+        "outside_miss": 54
+      },
+      "ms": {
+        "known_lead": {
+          "n": 864,
+          "p50": 19.5575,
+          "p95": 24.7615,
+          "p99": 25.1622,
+          "worst": 27.865
+        },
+        "queue_to_work": {
+          "n": 864,
+          "p50": 0.0584,
+          "p95": 10.2587,
+          "p99": 10.8029,
+          "worst": 12.256
+        },
+        "record_to_queue": {
+          "n": 864,
+          "p50": 0.3736,
+          "p95": 0.5895,
+          "p99": 0.6918,
+          "worst": 1.3585
+        },
+        "selection_bound": {
+          "n": 864,
+          "p50": 0.2672,
+          "p95": 0.3602,
+          "p99": 0.4565,
+          "worst": 0.5345
+        },
+        "work_to_fence_return": {
+          "n": 864,
+          "p50": 6.2803,
+          "p95": 25.0605,
+          "p99": 25.8516,
+          "worst": 26.537
+        }
+      },
+      "opportunities": 954,
+      "trace": "ded32430a63d19d0e6cf3d65b6c5b3b8d168f5f0860e35272d8ba72fddc8d74a"
+    },
+    "linear60": {
+      "counts": {
+        "execute": 2,
+        "fence": 654,
+        "hit": 3,
+        "no_reply": 1,
+        "outside_miss": 247
+      },
+      "ms": {
+        "known_lag": {
+          "n": 656,
+          "p50": 17.3901,
+          "p95": 36.2999,
+          "p99": 40.1929,
+          "worst": 41.9391
+        },
+        "known_lead": {
+          "n": 3,
+          "p50": 1.7924,
+          "p95": 8.3625,
+          "p99": 8.3625,
+          "worst": 8.3625
+        },
+        "queue_to_work": {
+          "n": 660,
+          "p50": 26.2288,
+          "p95": 44.0751,
+          "p99": 49.913,
+          "worst": 51.2552
+        },
+        "record_to_queue": {
+          "n": 660,
+          "p50": 0.3096,
+          "p95": 0.4927,
+          "p99": 0.6476,
+          "worst": 1.3213
+        },
+        "selection_bound": {
+          "n": 660,
+          "p50": 0.236,
+          "p95": 0.3138,
+          "p99": 0.3715,
+          "worst": 1.0448
+        },
+        "work_to_fence_return": {
+          "n": 660,
+          "p50": 18.3556,
+          "p95": 36.6677,
+          "p99": 40.8254,
+          "worst": 42.614
+        }
+      },
+      "opportunities": 907,
+      "trace": "3f25df83dfe2f507692404d9f3287805a8a8a3812787154c434c41d9e04c49b6"
+    },
+    "prime": {
+      "counts": {
+        "execute": 17,
+        "fence": 350,
+        "hit": 134,
+        "no_reply": 18,
+        "outside_hit": 3,
+        "outside_miss": 95,
+        "publish": 1
+      },
+      "ms": {
+        "known_lag": {
+          "n": 368,
+          "p50": 14.5405,
+          "p95": 22.7655,
+          "p99": 23.6077,
+          "worst": 24.2265
+        },
+        "known_lead": {
+          "n": 134,
+          "p50": 5.3462,
+          "p95": 16.4524,
+          "p99": 16.9025,
+          "worst": 16.9889
+        },
+        "queue_to_work": {
+          "n": 520,
+          "p50": 20.8596,
+          "p95": 32.9869,
+          "p99": 36.0483,
+          "worst": 36.5916
+        },
+        "record_to_queue": {
+          "n": 520,
+          "p50": 0.3727,
+          "p95": 0.7022,
+          "p99": 1.1191,
+          "worst": 1.9887
+        },
+        "selection_bound": {
+          "n": 520,
+          "p50": 0.2671,
+          "p95": 0.4802,
+          "p99": 0.7569,
+          "worst": 1.8935
+        },
+        "work_to_fence_return": {
+          "n": 520,
+          "p50": 13.4726,
+          "p95": 23.0753,
+          "p99": 23.9621,
+          "worst": 24.8479
+        }
+      },
+      "opportunities": 618,
+      "trace": "672d818a65d47bfbb140b7c5d2d20f4c0a6d9a847d1bca1255652b065419e2d1"
+    },
+    "repeat30": {
+      "counts": {
+        "outside_miss": 951
+      },
+      "ms": {},
+      "opportunities": 951,
+      "trace": "72d6e4ae042e02a0debf2d508c76a4de953706c222d871d7331f377c5d29cf3b"
+    },
+    "repeat60": {
+      "counts": {
+        "execute": 6,
+        "fence": 641,
+        "no_reply": 2,
+        "outside_miss": 245,
+        "overlap": 1
+      },
+      "ms": {
+        "known_lag": {
+          "n": 647,
+          "p50": 17.9155,
+          "p95": 37.5198,
+          "p99": 40.2881,
+          "worst": 41.8068
+        },
+        "queue_to_work": {
+          "n": 650,
+          "p50": 26.3382,
+          "p95": 44.8156,
+          "p99": 49.7519,
+          "worst": 51.1555
+        },
+        "record_to_queue": {
+          "n": 650,
+          "p50": 0.3116,
+          "p95": 0.5044,
+          "p99": 0.6482,
+          "worst": 1.043
+        },
+        "selection_bound": {
+          "n": 650,
+          "p50": 0.2365,
+          "p95": 0.3312,
+          "p99": 0.4324,
+          "worst": 0.7125
+        },
+        "work_to_fence_return": {
+          "n": 650,
+          "p50": 19.0051,
+          "p95": 38.1064,
+          "p99": 41.0386,
+          "worst": 42.3822
+        }
+      },
+      "opportunities": 895,
+      "trace": "eacddb1197ff34d622ea77fb9ae0a8c0409bc073031166405ed4a609f96a7c73"
+    },
+    "ring": {
+      "counts": {
+        "outside_miss": 1146
+      },
+      "ms": {},
+      "opportunities": 1146,
+      "trace": "358d7ec3a990e9393ad3df8489adf059e9c4f3b714c632b4287e6f4e51add286"
+    },
+    "ring2": {
+      "counts": {
+        "outside_miss": 1149
+      },
+      "ms": {},
+      "opportunities": 1149,
+      "trace": "c4700650ea9a91524cbf05635663681383364c2cdc6437f6f9d79fdbf90121ff"
+    },
+    "ring30": {
+      "counts": {
+        "outside_miss": 952
+      },
+      "ms": {},
+      "opportunities": 952,
+      "trace": "d080bcc7303652fb94962e5729597ab3405c276a3224b00bdfe4ffd6ab3b0e9e"
+    },
+    "ring60": {
+      "counts": {
+        "execute": 3,
+        "fence": 642,
+        "hit": 9,
+        "no_reply": 5,
+        "outside_miss": 231,
+        "overlap": 1
+      },
+      "ms": {
+        "known_lag": {
+          "n": 645,
+          "p50": 17.6899,
+          "p95": 37.1386,
+          "p99": 39.9446,
+          "worst": 42.0456
+        },
+        "known_lead": {
+          "n": 9,
+          "p50": 12.5857,
+          "p95": 34.1773,
+          "p99": 34.1773,
+          "worst": 34.1773
+        },
+        "queue_to_work": {
+          "n": 660,
+          "p50": 26.4986,
+          "p95": 45.2034,
+          "p99": 49.4826,
+          "worst": 51.2347
+        },
+        "record_to_queue": {
+          "n": 660,
+          "p50": 0.3188,
+          "p95": 0.6897,
+          "p99": 1.3192,
+          "worst": 3.5282
+        },
+        "selection_bound": {
+          "n": 660,
+          "p50": 0.2394,
+          "p95": 0.5003,
+          "p99": 0.8434,
+          "worst": 1.4711
+        },
+        "work_to_fence_return": {
+          "n": 660,
+          "p50": 18.7366,
+          "p95": 37.626,
+          "p99": 40.469,
+          "worst": 42.6579
+        }
+      },
+      "opportunities": 891,
+      "trace": "12ff7db04652bbd7944e149969d5168bfadcda53bb19ae10620cbc1b91a34998"
+    },
+    "warm": {
+      "counts": {
+        "execute": 2,
+        "fence": 761,
+        "hit": 35,
+        "no_reply": 3,
+        "outside_miss": 284
+      },
+      "ms": {
+        "known_lag": {
+          "n": 763,
+          "p50": 16.3483,
+          "p95": 36.4066,
+          "p99": 38.9166,
+          "worst": 40.8654
+        },
+        "known_lead": {
+          "n": 35,
+          "p50": 9.8523,
+          "p95": 19.5894,
+          "p99": 20.2313,
+          "worst": 20.2313
+        },
+        "queue_to_work": {
+          "n": 801,
+          "p50": 26.6176,
+          "p95": 47.1794,
+          "p99": 50.5916,
+          "worst": 51.7169
+        },
+        "record_to_queue": {
+          "n": 801,
+          "p50": 0.3278,
+          "p95": 0.5414,
+          "p99": 0.8049,
+          "worst": 1.9507
+        },
+        "selection_bound": {
+          "n": 801,
+          "p50": 0.2475,
+          "p95": 0.3704,
+          "p99": 0.5735,
+          "worst": 1.6866
+        },
+        "work_to_fence_return": {
+          "n": 801,
+          "p50": 17.0833,
+          "p95": 36.9212,
+          "p99": 39.177,
+          "worst": 41.4894
+        }
+      },
+      "opportunities": 1085,
+      "trace": "383c82a67b51325e2418334e242e2bd70fa49b0ce4b7798b7fb4fa3ed7ea1b78"
+    },
+    "wlinear": {
+      "counts": {
+        "execute": 24,
+        "fence": 670,
+        "hit": 305,
+        "no_reply": 21,
+        "outside_miss": 57,
+        "overlap": 1
+      },
+      "ms": {
+        "known_lag": {
+          "n": 694,
+          "p50": 12.2249,
+          "p95": 24.0915,
+          "p99": 34.664,
+          "worst": 36.0279
+        },
+        "known_lead": {
+          "n": 305,
+          "p50": 14.1877,
+          "p95": 16.4952,
+          "p99": 16.7889,
+          "worst": 17.1384
+        },
+        "queue_to_work": {
+          "n": 1021,
+          "p50": 20.3477,
+          "p95": 33.7421,
+          "p99": 46.2304,
+          "worst": 48.8299
+        },
+        "record_to_queue": {
+          "n": 1021,
+          "p50": 0.3648,
+          "p95": 0.6598,
+          "p99": 0.9741,
+          "worst": 3.0678
+        },
+        "selection_bound": {
+          "n": 1021,
+          "p50": 0.2624,
+          "p95": 0.4593,
+          "p99": 0.606,
+          "worst": 2.1821
+        },
+        "work_to_fence_return": {
+          "n": 1021,
+          "p50": 12.4845,
+          "p95": 23.464,
+          "p99": 34.4045,
+          "worst": 36.6565
+        }
+      },
+      "opportunities": 1078,
+      "trace": "a9b31313c47e020eaf66959e364a3f9a95a7fb76f2d2b0736fddb7de0c25bec5"
+    },
+    "wlinear2": {
+      "counts": {
+        "execute": 33,
+        "fence": 632,
+        "hit": 321,
+        "no_reply": 37,
+        "outside_miss": 56,
+        "overlap": 2,
+        "prepare": 1,
+        "publish": 3
+      },
+      "ms": {
+        "known_lag": {
+          "n": 669,
+          "p50": 12.1502,
+          "p95": 23.3,
+          "p99": 33.8843,
+          "worst": 36.5559
+        },
+        "known_lead": {
+          "n": 321,
+          "p50": 9.1376,
+          "p95": 16.4246,
+          "p99": 16.7805,
+          "worst": 25.3535
+        },
+        "queue_to_work": {
+          "n": 1029,
+          "p50": 18.5678,
+          "p95": 28.8029,
+          "p99": 44.114,
+          "worst": 47.9214
+        },
+        "record_to_queue": {
+          "n": 1029,
+          "p50": 0.3768,
+          "p95": 0.6623,
+          "p99": 0.8804,
+          "worst": 1.9682
+        },
+        "selection_bound": {
+          "n": 1029,
+          "p50": 0.27,
+          "p95": 0.4578,
+          "p99": 0.6142,
+          "worst": 1.7436
+        },
+        "work_to_fence_return": {
+          "n": 1029,
+          "p50": 12.3806,
+          "p95": 23.2288,
+          "p99": 33.3451,
+          "worst": 37.1114
+        }
+      },
+      "opportunities": 1085,
+      "trace": "cb8db0682627241adbadd7b1bced73e1a95bba3655fc8baadd14936a90946371"
+    },
+    "wring": {
+      "counts": {
+        "execute": 23,
+        "fence": 736,
+        "hit": 220,
+        "no_reply": 26,
+        "outside_miss": 70,
+        "prepare": 1
+      },
+      "ms": {
+        "known_lag": {
+          "n": 760,
+          "p50": 12.3918,
+          "p95": 23.2196,
+          "p99": 33.3489,
+          "worst": 36.6473
+        },
+        "known_lead": {
+          "n": 220,
+          "p50": 7.556,
+          "p95": 15.5048,
+          "p99": 16.3592,
+          "worst": 16.5658
+        },
+        "queue_to_work": {
+          "n": 1006,
+          "p50": 23.3265,
+          "p95": 33.2447,
+          "p99": 45.7565,
+          "worst": 47.9825
+        },
+        "record_to_queue": {
+          "n": 1006,
+          "p50": 0.3711,
+          "p95": 0.6864,
+          "p99": 0.9487,
+          "worst": 2.0337
+        },
+        "selection_bound": {
+          "n": 1006,
+          "p50": 0.2665,
+          "p95": 0.4409,
+          "p99": 0.7059,
+          "worst": 1.7364
+        },
+        "work_to_fence_return": {
+          "n": 1006,
+          "p50": 12.6316,
+          "p95": 23.6565,
+          "p99": 33.4714,
+          "worst": 37.2531
+        }
+      },
+      "opportunities": 1076,
+      "trace": "f40a08ef2ab1dfbc5dd3b05bedb3f737aa64ba0d7b3137fe5582c0c21b780005"
+    },
+    "wring2": {
+      "counts": {
+        "dispatch": 1,
+        "execute": 40,
+        "fence": 692,
+        "hit": 213,
+        "no_reply": 55,
+        "outside_miss": 71,
+        "overlap": 5,
+        "publish": 2
+      },
+      "ms": {
+        "known_lag": {
+          "n": 735,
+          "p50": 12.1657,
+          "p95": 24.5495,
+          "p99": 34.4791,
+          "worst": 37.3148
+        },
+        "known_lead": {
+          "n": 213,
+          "p50": 6.918,
+          "p95": 16.2022,
+          "p99": 16.6832,
+          "worst": 16.7471
+        },
+        "queue_to_work": {
+          "n": 1008,
+          "p50": 22.1701,
+          "p95": 34.9926,
+          "p99": 46.1638,
+          "worst": 47.8835
+        },
+        "record_to_queue": {
+          "n": 1008,
+          "p50": 0.3732,
+          "p95": 0.708,
+          "p99": 1.0861,
+          "worst": 3.3487
+        },
+        "selection_bound": {
+          "n": 1008,
+          "p50": 0.2709,
+          "p95": 0.5317,
+          "p99": 0.8173,
+          "worst": 3.234
+        },
+        "work_to_fence_return": {
+          "n": 1008,
+          "p50": 12.469,
+          "p95": 23.8369,
+          "p99": 34.4168,
+          "worst": 43.5264
+        }
+      },
+      "opportunities": 1079,
+      "trace": "10717ebc759c863ae6eb6b7b75d1b51b4d7d3603216e7052d4bd617cc3d582ff"
+    }
+  }
+}

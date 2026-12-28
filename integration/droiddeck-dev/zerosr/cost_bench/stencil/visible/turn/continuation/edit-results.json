@@ -1,0 +1,1459 @@
+{
+  "station": {
+    "pairs": 222,
+    "input_output": "30791c1ae4111ed30852a30b42c10d045ee009bd9075f0d235f3f082394f8a53",
+    "decision_words": "28356551d686f94e19f48f88839ce8b128f4a499f403ced02d805b2dca804b10",
+    "edit": {
+      "groups": 9,
+      "phases": 18,
+      "detected": 0,
+      "detected_phases": 0,
+      "added": {
+        "weak": 9,
+        "rim": 4,
+        "changed": 0,
+        "warm": 7,
+        "cautious": 3
+      },
+      "added_phases": {
+        "weak": 18,
+        "rim": 9,
+        "changed": 0,
+        "warm": 13,
+        "cautious": 6
+      }
+    },
+    "continuous": {
+      "groups": 213,
+      "phases": 366,
+      "detected": 0,
+      "detected_phases": 0,
+      "added": {
+        "weak": 6,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 14,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "edits_range": {
+      "corr": [
+        0.431975,
+        0.465341
+      ],
+      "flow": [
+        0.780818,
+        0.809509
+      ],
+      "lit_corr": [
+        0.431975,
+        0.465341
+      ],
+      "dark": [
+        0.0,
+        0.0
+      ],
+      "matches": [
+        0.045588,
+        0.163358
+      ],
+      "shift": [
+        0.277884,
+        2.575632
+      ],
+      "support": [
+        0.0,
+        0.021324
+      ],
+      "cost": [
+        10.617188,
+        13.539062
+      ]
+    },
+    "continuous_range": {
+      "corr": [
+        0.431371,
+        1.0
+      ],
+      "flow": [
+        0.772791,
+        1.0
+      ],
+      "lit_corr": [
+        0.431371,
+        1.0
+      ],
+      "dark": [
+        0.0,
+        0.0
+      ],
+      "matches": [
+        0.198897,
+        1.0
+      ],
+      "shift": [
+        0.0,
+        5.164651
+      ],
+      "support": [
+        0.0,
+        0.599755
+      ],
+      "cost": [
+        0.0,
+        13.519531
+      ]
+    },
+    "details": [
+      {
+        "id": 190,
+        "left": 10,
+        "right": 12,
+        "fresh": false,
+        "accepted": [
+          "weak",
+          "warm"
+        ]
+      },
+      {
+        "id": 199,
+        "left": 9,
+        "right": 12,
+        "fresh": false,
+        "accepted": [
+          "weak",
+          "warm"
+        ]
+      },
+      {
+        "id": 205,
+        "left": 8,
+        "right": 12,
+        "fresh": false,
+        "accepted": [
+          "weak",
+          "rim",
+          "warm",
+          "cautious"
+        ]
+      },
+      {
+        "id": 210,
+        "left": 8,
+        "right": 12,
+        "fresh": false,
+        "accepted": [
+          "weak",
+          "rim",
+          "warm",
+          "cautious"
+        ]
+      },
+      {
+        "id": 214,
+        "left": 6,
+        "right": 12,
+        "fresh": false,
+        "accepted": [
+          "weak",
+          "rim",
+          "warm",
+          "cautious"
+        ]
+      },
+      {
+        "id": 217,
+        "left": 8,
+        "right": 16,
+        "fresh": false,
+        "accepted": [
+          "weak",
+          "warm"
+        ]
+      },
+      {
+        "id": 219,
+        "left": 8,
+        "right": 16,
+        "fresh": false,
+        "accepted": [
+          "weak",
+          "warm"
+        ]
+      },
+      {
+        "id": 220,
+        "left": 0,
+        "right": 12,
+        "fresh": true,
+        "accepted": [
+          "weak"
+        ]
+      },
+      {
+        "id": 221,
+        "left": 0,
+        "right": 16,
+        "fresh": true,
+        "accepted": [
+          "weak",
+          "rim"
+        ]
+      }
+    ]
+  },
+  "splices": {
+    "pairs": 216,
+    "input_output": "718a669f9250e33e005cdc98018218a1c13d13eb992eed0b7ed67ca90ca09de6",
+    "decision_words": "586f9c4419fc452ec7763e4ff7a8023a6b5fe81c5c3cea8933202c5ed7ace618",
+    "witnesses": {
+      "before": {
+        "groups": 72,
+        "phases": 144,
+        "detected": 0,
+        "gpu": {
+          "continuous": {
+            "rgb": 11131831663,
+            "severe": 25077866,
+            "bad_temporal": 43196178,
+            "bad_gradient": 12017222,
+            "mae": 12.42676
+          }
+        }
+      },
+      "edit": {
+        "groups": 72,
+        "phases": 144,
+        "detected": 0,
+        "gpu": {
+          "early": {
+            "rgb": 23431117307,
+            "severe": 62905074,
+            "bad_temporal": 93845145,
+            "bad_gradient": 15239333,
+            "mae": 26.156779
+          },
+          "late": {
+            "rgb": 24826119690,
+            "severe": 69474228,
+            "bad_temporal": 99081584,
+            "bad_gradient": 15139242,
+            "mae": 27.714058
+          }
+        },
+        "newer": {
+          "early": {
+            "rgb": 16940069001,
+            "severe": 50550999,
+            "bad_temporal": 70901054,
+            "bad_gradient": 20499166,
+            "mae": 18.910649
+          },
+          "late": {
+            "rgb": 34491249804,
+            "severe": 116066359,
+            "bad_temporal": 135932858,
+            "bad_gradient": 27834813,
+            "mae": 38.503499
+          }
+        },
+        "nearest": {
+          "early": {
+            "rgb": 26796930234,
+            "severe": 86854778,
+            "bad_temporal": 136510082,
+            "bad_gradient": 24692418,
+            "mae": 29.914126
+          },
+          "late": {
+            "rgb": 21228487183,
+            "severe": 66999724,
+            "bad_temporal": 113365394,
+            "bad_gradient": 21616983,
+            "mae": 23.697925
+          }
+        }
+      },
+      "after": {
+        "groups": 72,
+        "phases": 144,
+        "detected": 0,
+        "gpu": {
+          "continuous": {
+            "rgb": 11349712622,
+            "severe": 27037316,
+            "bad_temporal": 44342219,
+            "bad_gradient": 11672514,
+            "mae": 12.669986
+          }
+        }
+      },
+      "sha256": "718a669f9250e33e005cdc98018218a1c13d13eb992eed0b7ed67ca90ca09de6"
+    },
+    "edit": {
+      "groups": 72,
+      "phases": 144,
+      "detected": 0,
+      "detected_phases": 0,
+      "added": {
+        "weak": 34,
+        "rim": 0,
+        "changed": 0,
+        "warm": 34,
+        "cautious": 20
+      },
+      "added_phases": {
+        "weak": 66,
+        "rim": 0,
+        "changed": 0,
+        "warm": 66,
+        "cautious": 40
+      }
+    },
+    "continuous": {
+      "groups": 144,
+      "phases": 288,
+      "detected": 0,
+      "detected_phases": 0,
+      "added": {
+        "weak": 3,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 9,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    }
+  },
+  "development": {
+    "pairs": 288,
+    "input_output": "a0d6a9146cad3b4fe466c0688e6449d5c6746da255d4801a0c6bef165bb98031",
+    "decision_words": "ebd97226dffea9f5d28979eaf4fdb3f73b36f13076aefa50532085a375f469dd",
+    "before": {
+      "groups": 96,
+      "phases": 192,
+      "detected": 0,
+      "detected_phases": 0,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "edit": {
+      "groups": 96,
+      "phases": 192,
+      "detected": 36,
+      "detected_phases": 72,
+      "added": {
+        "weak": 19,
+        "rim": 6,
+        "changed": 18,
+        "warm": 19,
+        "cautious": 18
+      },
+      "added_phases": {
+        "weak": 37,
+        "rim": 12,
+        "changed": 36,
+        "warm": 37,
+        "cautious": 36
+      }
+    },
+    "after": {
+      "groups": 96,
+      "phases": 192,
+      "detected": 0,
+      "detected_phases": 0,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "masked": {
+      "groups": 48,
+      "phases": 96,
+      "detected": 6,
+      "detected_phases": 12,
+      "added": {
+        "weak": 12,
+        "rim": 0,
+        "changed": 12,
+        "warm": 12,
+        "cautious": 12
+      },
+      "added_phases": {
+        "weak": 24,
+        "rim": 0,
+        "changed": 24,
+        "warm": 24,
+        "cautious": 24
+      }
+    },
+    "masked_distinct_pairs": 48,
+    "clips": [
+      "b_pan_r1",
+      "b_slow_r1",
+      "b_walk_r1",
+      "c_slow_r1",
+      "c_walk_r1",
+      "f_level_r1",
+      "f_turn_r1",
+      "h1_r1"
+    ],
+    "distinct_edit_pairs": 64,
+    "distinct_direction": 16,
+    "distinct_detection": {
+      "cut": {
+        "endpoints": 16,
+        "ordered_clips": 10,
+        "unordered_clips": 7
+      },
+      "warm": {
+        "endpoints": 15,
+        "ordered_clips": 7,
+        "unordered_clips": 5
+      },
+      "cautious": {
+        "endpoints": 14,
+        "ordered_clips": 6,
+        "unordered_clips": 4
+      }
+    }
+  },
+  "evaluation": {
+    "pairs": 432,
+    "input_output": "06a4bbf3430f8dbc02d9f21422ffa9b361c2dd39c0005cd06423bd2cbb8be571",
+    "decision_words": "52f57900c4904809e7ac4e1f2753e492b2685846fbcfb955564b9c83e3b32487",
+    "before": {
+      "groups": 144,
+      "phases": 288,
+      "detected": 0,
+      "detected_phases": 0,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "edit": {
+      "groups": 144,
+      "phases": 288,
+      "detected": 51,
+      "detected_phases": 102,
+      "added": {
+        "weak": 17,
+        "rim": 3,
+        "changed": 0,
+        "warm": 17,
+        "cautious": 14
+      },
+      "added_phases": {
+        "weak": 33,
+        "rim": 6,
+        "changed": 0,
+        "warm": 33,
+        "cautious": 27
+      }
+    },
+    "after": {
+      "groups": 144,
+      "phases": 288,
+      "detected": 0,
+      "detected_phases": 0,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "masked": {
+      "groups": 72,
+      "phases": 144,
+      "detected": 18,
+      "detected_phases": 36,
+      "added": {
+        "weak": 3,
+        "rim": 0,
+        "changed": 0,
+        "warm": 3,
+        "cautious": 3
+      },
+      "added_phases": {
+        "weak": 6,
+        "rim": 0,
+        "changed": 0,
+        "warm": 6,
+        "cautious": 6
+      }
+    },
+    "masked_distinct_pairs": 72,
+    "clips": [
+      "aceapproach",
+      "acecloud",
+      "acecloud2",
+      "aceflight",
+      "aceturn",
+      "acewing",
+      "sky13pan",
+      "sky13rest",
+      "sky13walk",
+      "sky6pan",
+      "sky7walk",
+      "sky8slow"
+    ],
+    "distinct_edit_pairs": 96,
+    "distinct_direction": 24,
+    "distinct_detection": {
+      "cut": {
+        "endpoints": 29,
+        "ordered_clips": 11,
+        "unordered_clips": 7
+      },
+      "warm": {
+        "endpoints": 8,
+        "ordered_clips": 5,
+        "unordered_clips": 5
+      },
+      "cautious": {
+        "endpoints": 7,
+        "ordered_clips": 4,
+        "unordered_clips": 4
+      }
+    }
+  },
+  "challenge720": {
+    "pairs": 96,
+    "input_output": "c24b2c78049e1d41f62f6e7706635e313bf712436e15d6bcbb3e8b8d677a4c84",
+    "decision_words": "f263df083a2125be38d2785a915bc15045474b75ad782c2cb23859ddff1186f6",
+    "continuous": {
+      "groups": 96,
+      "phases": 192,
+      "detected": 95,
+      "detected_phases": 190,
+      "added": {
+        "weak": 1,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 2,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "layer1": {
+      "groups": 24,
+      "phases": 48,
+      "detected": 24,
+      "detected_phases": 48,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "layer2": {
+      "groups": 24,
+      "phases": 48,
+      "detected": 24,
+      "detected_phases": 48,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "layer3": {
+      "groups": 24,
+      "phases": 48,
+      "detected": 23,
+      "detected_phases": 46,
+      "added": {
+        "weak": 1,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 2,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "layer4": {
+      "groups": 24,
+      "phases": 48,
+      "detected": 24,
+      "detected_phases": 48,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    }
+  },
+  "challenge1080": {
+    "pairs": 96,
+    "input_output": "1fbb746add6b2cc3b6d22511106d64b67a1f5f6aba49c2c26910fd4ae1f8626a",
+    "decision_words": "cb78b025f05d09feeceff4858600bcc9757a1e0211269bdab849f572e6f9e475",
+    "continuous": {
+      "groups": 96,
+      "phases": 192,
+      "detected": 93,
+      "detected_phases": 187,
+      "added": {
+        "weak": 3,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 5,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "layer1": {
+      "groups": 24,
+      "phases": 48,
+      "detected": 24,
+      "detected_phases": 48,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "layer2": {
+      "groups": 24,
+      "phases": 48,
+      "detected": 23,
+      "detected_phases": 46,
+      "added": {
+        "weak": 1,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 2,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "layer3": {
+      "groups": 24,
+      "phases": 48,
+      "detected": 22,
+      "detected_phases": 45,
+      "added": {
+        "weak": 2,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 3,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "layer4": {
+      "groups": 24,
+      "phases": 48,
+      "detected": 24,
+      "detected_phases": 48,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    }
+  },
+  "coast720": {
+    "pairs": 104,
+    "input_output": "2d2b75e1608ac8f0b3f770b8d45c6b3cdb80207d823171339bea1065cbd8c18f",
+    "decision_words": "10a14dc97d38101fceb7e5dc7bd04ff3d090f1c60c009c489b07408cda94192e",
+    "continuous": {
+      "groups": 104,
+      "phases": 184,
+      "detected": 12,
+      "detected_phases": 24,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "clear": {
+      "groups": 26,
+      "phases": 46,
+      "detected": 3,
+      "detected_phases": 6,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "continued_holds": 0,
+      "2": {
+        "before": {
+          "rgb": 420127812,
+          "severe": 812542,
+          "bad_temporal": 1625084,
+          "bad_gradient": 799816,
+          "mae": 12.662996
+        },
+        "after": {
+          "rgb": 298753331,
+          "severe": 387830,
+          "bad_temporal": 775660,
+          "bad_gradient": 639582,
+          "mae": 9.00467
+        },
+        "phases": 12,
+        "better": 1,
+        "worse": 0
+      },
+      "3": {
+        "before": {
+          "rgb": 787987192,
+          "severe": 1778793,
+          "bad_temporal": 3015466,
+          "bad_gradient": 1488456,
+          "mae": 17.812934
+        },
+        "after": {
+          "rgb": 446556227,
+          "severe": 630427,
+          "bad_temporal": 1276400,
+          "bad_gradient": 975577,
+          "mae": 10.094677
+        },
+        "phases": 16,
+        "better": 6,
+        "worse": 0
+      },
+      "4": {
+        "before": {
+          "rgb": 1238871219,
+          "severe": 3394610,
+          "bad_temporal": 5111734,
+          "bad_gradient": 2105478,
+          "mae": 24.893728
+        },
+        "after": {
+          "rgb": 613644437,
+          "severe": 1167807,
+          "bad_temporal": 2127297,
+          "bad_gradient": 1274578,
+          "mae": 12.330497
+        },
+        "phases": 18,
+        "better": 9,
+        "worse": 0
+      }
+    },
+    "block": {
+      "groups": 26,
+      "phases": 46,
+      "detected": 3,
+      "detected_phases": 6,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "continued_holds": 6,
+      "2": {
+        "before": {
+          "rgb": 529094018,
+          "severe": 1144655,
+          "bad_temporal": 2289310,
+          "bad_gradient": 1068862,
+          "mae": 15.947326
+        },
+        "after": {
+          "rgb": 529094018,
+          "severe": 1144655,
+          "bad_temporal": 2289310,
+          "bad_gradient": 1068862,
+          "mae": 15.947326
+        },
+        "phases": 12,
+        "better": 0,
+        "worse": 0
+      },
+      "3": {
+        "before": {
+          "rgb": 996546199,
+          "severe": 2534115,
+          "bad_temporal": 4401321,
+          "bad_gradient": 1795317,
+          "mae": 22.527538
+        },
+        "after": {
+          "rgb": 996546199,
+          "severe": 2534115,
+          "bad_temporal": 4401321,
+          "bad_gradient": 1795317,
+          "mae": 22.527538
+        },
+        "phases": 16,
+        "better": 0,
+        "worse": 0
+      },
+      "4": {
+        "before": {
+          "rgb": 1440012016,
+          "severe": 4190448,
+          "bad_temporal": 6497896,
+          "bad_gradient": 2230987,
+          "mae": 28.935427
+        },
+        "after": {
+          "rgb": 1440012016,
+          "severe": 4190448,
+          "bad_temporal": 6497896,
+          "bad_gradient": 2230987,
+          "mae": 28.935427
+        },
+        "phases": 18,
+        "better": 0,
+        "worse": 0
+      }
+    },
+    "slats": {
+      "groups": 26,
+      "phases": 46,
+      "detected": 3,
+      "detected_phases": 6,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "continued_holds": 6,
+      "2": {
+        "before": {
+          "rgb": 821809952,
+          "severe": 1678626,
+          "bad_temporal": 3357252,
+          "bad_gradient": 817931,
+          "mae": 24.770024
+        },
+        "after": {
+          "rgb": 821809952,
+          "severe": 1678626,
+          "bad_temporal": 3357252,
+          "bad_gradient": 817931,
+          "mae": 24.770024
+        },
+        "phases": 12,
+        "better": 0,
+        "worse": 0
+      },
+      "3": {
+        "before": {
+          "rgb": 1324793321,
+          "severe": 3337198,
+          "bad_temporal": 5872745,
+          "bad_gradient": 1114791,
+          "mae": 29.947766
+        },
+        "after": {
+          "rgb": 1324793321,
+          "severe": 3337198,
+          "bad_temporal": 5872745,
+          "bad_gradient": 1114791,
+          "mae": 29.947766
+        },
+        "phases": 16,
+        "better": 0,
+        "worse": 0
+      },
+      "4": {
+        "before": {
+          "rgb": 1701846583,
+          "severe": 4722072,
+          "bad_temporal": 7417128,
+          "bad_gradient": 1215578,
+          "mae": 34.196699
+        },
+        "after": {
+          "rgb": 1701846583,
+          "severe": 4722072,
+          "bad_temporal": 7417128,
+          "bad_gradient": 1215578,
+          "mae": 34.196699
+        },
+        "phases": 18,
+        "better": 0,
+        "worse": 0
+      }
+    },
+    "rails": {
+      "groups": 26,
+      "phases": 46,
+      "detected": 3,
+      "detected_phases": 6,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "continued_holds": 6,
+      "2": {
+        "before": {
+          "rgb": 847985693,
+          "severe": 2203963,
+          "bad_temporal": 4407926,
+          "bad_gradient": 1736784,
+          "mae": 25.558982
+        },
+        "after": {
+          "rgb": 847985693,
+          "severe": 2203963,
+          "bad_temporal": 4407926,
+          "bad_gradient": 1736784,
+          "mae": 25.558982
+        },
+        "phases": 12,
+        "better": 0,
+        "worse": 0
+      },
+      "3": {
+        "before": {
+          "rgb": 1454361066,
+          "severe": 4300417,
+          "bad_temporal": 7519603,
+          "bad_gradient": 2433874,
+          "mae": 32.876724
+        },
+        "after": {
+          "rgb": 1454361066,
+          "severe": 4300417,
+          "bad_temporal": 7519603,
+          "bad_gradient": 2433874,
+          "mae": 32.876724
+        },
+        "phases": 16,
+        "better": 0,
+        "worse": 0
+      },
+      "4": {
+        "before": {
+          "rgb": 1920596930,
+          "severe": 6280445,
+          "bad_temporal": 9924049,
+          "bad_gradient": 2710843,
+          "mae": 38.592242
+        },
+        "after": {
+          "rgb": 1920596930,
+          "severe": 6280445,
+          "bad_temporal": 9924049,
+          "bad_gradient": 2710843,
+          "mae": 38.592242
+        },
+        "phases": 18,
+        "better": 0,
+        "worse": 0
+      }
+    }
+  },
+  "coast1080": {
+    "pairs": 104,
+    "input_output": "a82df93b44cd6c9630305df8c46f023bde54ca682013453cad5d57cec2d33fed",
+    "decision_words": "7bffe36e1bc34d2c075e74eb13318a2616c787df0cc1979e9c76b847bfc0d0b2",
+    "continuous": {
+      "groups": 104,
+      "phases": 184,
+      "detected": 13,
+      "detected_phases": 27,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      }
+    },
+    "clear": {
+      "groups": 26,
+      "phases": 46,
+      "detected": 3,
+      "detected_phases": 6,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "continued_holds": 3,
+      "2": {
+        "before": {
+          "rgb": 1134122646,
+          "severe": 2556458,
+          "bad_temporal": 5112916,
+          "bad_gradient": 2205540,
+          "mae": 15.192615
+        },
+        "after": {
+          "rgb": 799209131,
+          "severe": 1266057,
+          "bad_temporal": 2532114,
+          "bad_gradient": 1738009,
+          "mae": 10.706141
+        },
+        "phases": 12,
+        "better": 2,
+        "worse": 0
+      },
+      "3": {
+        "before": {
+          "rgb": 3205679462,
+          "severe": 10435685,
+          "bad_temporal": 17267245,
+          "bad_gradient": 4017264,
+          "mae": 32.207267
+        },
+        "after": {
+          "rgb": 1980681603,
+          "severe": 5299583,
+          "bad_temporal": 9404936,
+          "bad_gradient": 2932646,
+          "mae": 19.899788
+        },
+        "phases": 16,
+        "better": 4,
+        "worse": 0
+      },
+      "4": {
+        "before": {
+          "rgb": 4146785451,
+          "severe": 13445006,
+          "bad_temporal": 19662536,
+          "bad_gradient": 4858140,
+          "mae": 37.033335
+        },
+        "after": {
+          "rgb": 4146785451,
+          "severe": 13445006,
+          "bad_temporal": 19662536,
+          "bad_gradient": 4858140,
+          "mae": 37.033335
+        },
+        "phases": 18,
+        "better": 0,
+        "worse": 0
+      }
+    },
+    "block": {
+      "groups": 26,
+      "phases": 46,
+      "detected": 3,
+      "detected_phases": 6,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "continued_holds": 6,
+      "2": {
+        "before": {
+          "rgb": 1435647608,
+          "severe": 3404874,
+          "bad_temporal": 6809748,
+          "bad_gradient": 2782132,
+          "mae": 19.231819
+        },
+        "after": {
+          "rgb": 1435647608,
+          "severe": 3404874,
+          "bad_temporal": 6809748,
+          "bad_gradient": 2782132,
+          "mae": 19.231819
+        },
+        "phases": 12,
+        "better": 0,
+        "worse": 0
+      },
+      "3": {
+        "before": {
+          "rgb": 3959845905,
+          "severe": 14018196,
+          "bad_temporal": 23135025,
+          "bad_gradient": 4128100,
+          "mae": 39.784331
+        },
+        "after": {
+          "rgb": 3959845905,
+          "severe": 14018196,
+          "bad_temporal": 23135025,
+          "bad_gradient": 4128100,
+          "mae": 39.784331
+        },
+        "phases": 16,
+        "better": 0,
+        "worse": 0
+      },
+      "4": {
+        "before": {
+          "rgb": 5041650723,
+          "severe": 18756781,
+          "bad_temporal": 27421035,
+          "bad_gradient": 4512269,
+          "mae": 45.02503
+        },
+        "after": {
+          "rgb": 5041650723,
+          "severe": 18756781,
+          "bad_temporal": 27421035,
+          "bad_gradient": 4512269,
+          "mae": 45.02503
+        },
+        "phases": 18,
+        "better": 0,
+        "worse": 0
+      }
+    },
+    "slats": {
+      "groups": 26,
+      "phases": 46,
+      "detected": 3,
+      "detected_phases": 6,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "continued_holds": 6,
+      "2": {
+        "before": {
+          "rgb": 2070147065,
+          "severe": 4857890,
+          "bad_temporal": 9715780,
+          "bad_gradient": 1698427,
+          "mae": 27.731523
+        },
+        "after": {
+          "rgb": 2070147065,
+          "severe": 4857890,
+          "bad_temporal": 9715780,
+          "bad_gradient": 1698427,
+          "mae": 27.731523
+        },
+        "phases": 12,
+        "better": 0,
+        "worse": 0
+      },
+      "3": {
+        "before": {
+          "rgb": 3837077297,
+          "severe": 11786601,
+          "bad_temporal": 20125348,
+          "bad_gradient": 2307641,
+          "mae": 38.550883
+        },
+        "after": {
+          "rgb": 3837077297,
+          "severe": 11786601,
+          "bad_temporal": 20125348,
+          "bad_gradient": 2307641,
+          "mae": 38.550883
+        },
+        "phases": 16,
+        "better": 0,
+        "worse": 0
+      },
+      "4": {
+        "before": {
+          "rgb": 5085243130,
+          "severe": 17650511,
+          "bad_temporal": 26755644,
+          "bad_gradient": 2578628,
+          "mae": 45.414337
+        },
+        "after": {
+          "rgb": 5085243130,
+          "severe": 17650511,
+          "bad_temporal": 26755644,
+          "bad_gradient": 2578628,
+          "mae": 45.414337
+        },
+        "phases": 18,
+        "better": 0,
+        "worse": 0
+      }
+    },
+    "rails": {
+      "groups": 26,
+      "phases": 46,
+      "detected": 4,
+      "detected_phases": 9,
+      "added": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "added_phases": {
+        "weak": 0,
+        "rim": 0,
+        "changed": 0,
+        "warm": 0,
+        "cautious": 0
+      },
+      "continued_holds": 9,
+      "2": {
+        "before": {
+          "rgb": 2199548006,
+          "severe": 6332251,
+          "bad_temporal": 12664502,
+          "bad_gradient": 3904528,
+          "mae": 29.464967
+        },
+        "after": {
+          "rgb": 2199548006,
+          "severe": 6332251,
+          "bad_temporal": 12664502,
+          "bad_gradient": 3904528,
+          "mae": 29.464967
+        },
+        "phases": 12,
+        "better": 0,
+        "worse": 0
+      },
+      "3": {
+        "before": {
+          "rgb": 4107675890,
+          "severe": 14246421,
+          "bad_temporal": 23920017,
+          "bad_gradient": 5339815,
+          "mae": 41.26957
+        },
+        "after": {
+          "rgb": 4107675890,
+          "severe": 14246421,
+          "bad_temporal": 23920017,
+          "bad_gradient": 5339815,
+          "mae": 41.26957
+        },
+        "phases": 16,
+        "better": 0,
+        "worse": 0
+      },
+      "4": {
+        "before": {
+          "rgb": 5618634441,
+          "severe": 21700497,
+          "bad_temporal": 31309691,
+          "bad_gradient": 6406817,
+          "mae": 50.177848
+        },
+        "after": {
+          "rgb": 5618634441,
+          "severe": 21700497,
+          "bad_temporal": 31309691,
+          "bad_gradient": 6406817,
+          "mae": 50.177848
+        },
+        "phases": 18,
+        "better": 0,
+        "worse": 0
+      }
+    }
+  }
+}

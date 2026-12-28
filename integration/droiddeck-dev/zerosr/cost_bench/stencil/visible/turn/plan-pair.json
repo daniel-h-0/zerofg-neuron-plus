@@ -1,0 +1,18 @@
+[
+  {
+    "revision": "5e3228af77cc7fc44613ee531684f6df3db63348",
+    "adapter": "2531eba033d79e4db5781078232dbf32c7d9db86cfec6825624b1484350e1ad3",
+    "clock": "83be9cc9adfb4c0e124f40bafee940ae50be38458f6232cdda0690466271113b",
+    "entries": 1472,
+    "exports": "f5e7840d8d52852701f31feeccdecf387d6a42347fb40e2db2a04db31c3a9af8",
+    "probe": "805eaf2c8576bba17851e708540a015a404f05c5fc4134efe9d463621f204c54"
+  },
+  {
+    "revision": "cc7a51d9788b640994cb42225d4af02f3749cba1",
+    "adapter": "2531eba033d79e4db5781078232dbf32c7d9db86cfec6825624b1484350e1ad3",
+    "clock": "83be9cc9adfb4c0e124f40bafee940ae50be38458f6232cdda0690466271113b",
+    "entries": 1453,
+    "exports": "8d0139c69917587995e64640a5b373868cbf8cb7e1bf8e1cfdc052ce0889e5fc",
+    "probe": "805eaf2c8576bba17851e708540a015a404f05c5fc4134efe9d463621f204c54"
+  }
+]

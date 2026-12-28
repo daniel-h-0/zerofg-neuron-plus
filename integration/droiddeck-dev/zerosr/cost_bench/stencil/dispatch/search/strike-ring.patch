@@ -1,0 +1,20 @@
+--- a/shaders/df/df_patch_q.comp
++++ b/shaders/df/df_patch_q.comp
+@@ -70,2 +70,5 @@
+   float T[NPX], ax[NPX], ay[NPX], W[NPX];
++  // Reuse centers inside this lane's block and fetch the outer ring.
++  for (int q = 0; q < NPX; ++q)
++    T[q] = tex_at(i0b, bx + q % BW, by + q / BW);
+   vec4 s0 = vec4(0.0);
+@@ -73,5 +76,8 @@
+     int px = bx + q % BW, py = by + q / BW;
+-    T[q] = tex_at(i0b, px, py);
+-    ax[q] = 0.5 * (tex_at(i0b, px + 1, py) - tex_at(i0b, px - 1, py));
+-    ay[q] = 0.5 * (tex_at(i0b, px, py + 1) - tex_at(i0b, px, py - 1));
++    float l = q % BW == 0 ? tex_at(i0b, px - 1, py) : T[max(0, q - 1)];
++    float r = q % BW == BW - 1 ? tex_at(i0b, px + 1, py) : T[min(NPX - 1, q + 1)];
++    float t = q < BW ? tex_at(i0b, px, py - 1) : T[q % BW];
++    float b = q >= BW ? tex_at(i0b, px, py + 1) : T[BW + q % BW];
++    ax[q] = 0.5 * (r - l);
++    ay[q] = 0.5 * (b - t);
+     W[q] = hud_keep(i1b, px, py, T[q]);

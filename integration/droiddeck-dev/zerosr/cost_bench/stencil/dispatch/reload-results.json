@@ -1,0 +1,542 @@
+[
+  {
+    "driver": "system",
+    "height": 720,
+    "empty_ms": {
+      "count": 1,
+      "off": 378.570886,
+      "system": 349.560209,
+      "faster": 1,
+      "paired_ms": -29.010677,
+      "off_first_ms": -29.010677
+    },
+    "file_bytes": [
+      252148,
+      252148,
+      252148,
+      252148,
+      252148
+    ],
+    "reload_ms": {
+      "count": 4,
+      "off": 375.574765,
+      "system": 4.825859,
+      "faster": 4,
+      "paired_ms": -370.55302,
+      "off_first_ms": -371.1294,
+      "system_first_ms": -366.876927
+    },
+    "setup_ms": {
+      "count": 4,
+      "off": 278.600807,
+      "system": 3.983672,
+      "faster": 4,
+      "paired_ms": -274.514349,
+      "off_first_ms": -274.95026,
+      "system_first_ms": -274.204531
+    },
+    "first_x2_ms": {
+      "count": 4,
+      "off": 61.574531,
+      "system": 0.503437,
+      "faster": 4,
+      "paired_ms": -60.987578,
+      "off_first_ms": -61.287343,
+      "system_first_ms": -58.048437
+    },
+    "first_x4_ms": {
+      "count": 4,
+      "off": 35.043619,
+      "system": 0.33875,
+      "faster": 4,
+      "paired_ms": -34.70677,
+      "off_first_ms": -34.623958,
+      "system_first_ms": -34.891797
+    },
+    "steady_gpu_ms": {
+      "2": {
+        "count": 16,
+        "off": 2.269687,
+        "system": 2.266979,
+        "faster": 8,
+        "paired_ms": -5.2e-05,
+        "off_first_ms": -0.008985,
+        "system_first_ms": 0.006485
+      },
+      "3": {
+        "count": 16,
+        "off": 3.582813,
+        "system": 3.56112,
+        "faster": 9,
+        "paired_ms": -0.004869,
+        "off_first_ms": -0.018099,
+        "system_first_ms": 0.012839
+      },
+      "4": {
+        "count": 16,
+        "off": 4.6725,
+        "system": 4.67151,
+        "faster": 6,
+        "paired_ms": 0.006928,
+        "off_first_ms": 0.006928,
+        "system_first_ms": 0.00362
+      }
+    },
+    "steady_record_ms": {
+      "2": {
+        "count": 16,
+        "off": 0.071876,
+        "system": 0.069349,
+        "faster": 10,
+        "paired_ms": -0.00198,
+        "off_first_ms": 0.001224,
+        "system_first_ms": -0.002422
+      },
+      "3": {
+        "count": 16,
+        "off": 0.099193,
+        "system": 0.096302,
+        "faster": 11,
+        "paired_ms": -0.004375,
+        "off_first_ms": -0.005026,
+        "system_first_ms": -0.004115
+      },
+      "4": {
+        "count": 16,
+        "off": 0.096718,
+        "system": 0.09349,
+        "faster": 10,
+        "paired_ms": -0.004661,
+        "off_first_ms": 0.000677,
+        "system_first_ms": -0.011458
+      }
+    },
+    "sha256": [
+      [
+        "d005120b0e7a4aa0a7d8e319cc0fc23b1758dbd347f2bc5aa1970f14ee00faa5",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ],
+      [
+        "9992814eefc9fa88edbf79ec272b64de70f579be2aea7cde1e01a155abab3a4d",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ],
+      [
+        "5f90f00ca86e1737c2c37b9f451b7901f3f175a1ae86b56ad96b59569a9799b6",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ],
+      [
+        "75e97c6a71dc6a1b345c852d5e8b3b2ac660028f065c5ed399cc37b176401cee",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ],
+      [
+        "c1ad4e49e297c8743060d90fe796b3a3b605f85cf80da5d1fb51782dc8052817",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ]
+    ]
+  },
+  {
+    "driver": "system",
+    "height": 1080,
+    "empty_ms": {
+      "count": 1,
+      "off": 370.711458,
+      "system": 349.772759,
+      "faster": 1,
+      "paired_ms": -20.938699,
+      "off_first_ms": -20.938699
+    },
+    "file_bytes": [
+      252148,
+      252148,
+      252148,
+      252148,
+      252148
+    ],
+    "reload_ms": {
+      "count": 4,
+      "off": 370.5,
+      "system": 5.46224,
+      "faster": 4,
+      "paired_ms": -364.968906,
+      "off_first_ms": -366.319738,
+      "system_first_ms": -363.719088
+    },
+    "setup_ms": {
+      "count": 4,
+      "off": 279.984765,
+      "system": 4.592761,
+      "faster": 4,
+      "paired_ms": -275.392005,
+      "off_first_ms": -276.450182,
+      "system_first_ms": -274.167786
+    },
+    "first_x2_ms": {
+      "count": 4,
+      "off": 55.608098,
+      "system": 0.542422,
+      "faster": 4,
+      "paired_ms": -55.076978,
+      "off_first_ms": -54.916041,
+      "system_first_ms": -55.158359
+    },
+    "first_x4_ms": {
+      "count": 4,
+      "off": 35.095156,
+      "system": 0.327396,
+      "faster": 4,
+      "paired_ms": -34.766979,
+      "off_first_ms": -34.392943,
+      "system_first_ms": -34.953515
+    },
+    "steady_gpu_ms": {
+      "2": {
+        "count": 16,
+        "off": 3.908594,
+        "system": 3.9119,
+        "faster": 5,
+        "paired_ms": 0.009818,
+        "off_first_ms": -0.008333,
+        "system_first_ms": 0.014948
+      },
+      "3": {
+        "count": 16,
+        "off": 6.931119,
+        "system": 6.9469,
+        "faster": 8,
+        "paired_ms": -0.001302,
+        "off_first_ms": -0.010677,
+        "system_first_ms": 0.030339
+      },
+      "4": {
+        "count": 16,
+        "off": 10.712552,
+        "system": 10.715677,
+        "faster": 9,
+        "paired_ms": -0.00526,
+        "off_first_ms": -0.012084,
+        "system_first_ms": 0.013672
+      }
+    },
+    "steady_record_ms": {
+      "2": {
+        "count": 16,
+        "off": 0.061224,
+        "system": 0.064922,
+        "faster": 6,
+        "paired_ms": 0.001823,
+        "off_first_ms": 0.012578,
+        "system_first_ms": 0.000651
+      },
+      "3": {
+        "count": 16,
+        "off": 0.073203,
+        "system": 0.070364,
+        "faster": 10,
+        "paired_ms": -0.005624,
+        "off_first_ms": 0.002552,
+        "system_first_ms": -0.011666
+      },
+      "4": {
+        "count": 16,
+        "off": 0.079062,
+        "system": 0.078776,
+        "faster": 8,
+        "paired_ms": 0.00013,
+        "off_first_ms": 0.002526,
+        "system_first_ms": -0.002084
+      }
+    },
+    "sha256": [
+      [
+        "e178c51464c003bd941541454332d663e29a2cd0869ae0accd253e08d96bddd6",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ],
+      [
+        "6ab41d226123c82e4473043e005e2821229506b05b9d976b1afc38f894654e12",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ],
+      [
+        "ef00a53ee8dac1cad2f5b483eaa23ecdc2d84aa29a549d85ec913dbed060f629",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ],
+      [
+        "4f952bd95258616e079deaeee36751d127dd370f6b664f22f95dd31404ce600a",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ],
+      [
+        "a0c02dd7cc3fdb5c80352f06befa3371c71b684fec8ad2f934454fc581406209",
+        "1e17d47dc5f46278e8b38a47bc5a46416943893d808111fc6821e358e78aa22f"
+      ]
+    ]
+  },
+  {
+    "driver": "turnip",
+    "height": 720,
+    "empty_ms": {
+      "count": 1,
+      "off": 299.963853,
+      "system": 21.388177,
+      "faster": 1,
+      "paired_ms": -278.575676,
+      "off_first_ms": -278.575676
+    },
+    "file_bytes": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "reload_ms": {
+      "count": 4,
+      "off": 157.116979,
+      "system": 159.828646,
+      "faster": 2,
+      "paired_ms": 2.745546,
+      "off_first_ms": -274.425912,
+      "system_first_ms": 276.864869
+    },
+    "setup_ms": {
+      "count": 4,
+      "off": 129.71638,
+      "system": 129.771275,
+      "faster": 2,
+      "paired_ms": 0.028385,
+      "off_first_ms": -256.64099,
+      "system_first_ms": 256.690078
+    },
+    "first_x2_ms": {
+      "count": 4,
+      "off": 17.358282,
+      "system": 20.054297,
+      "faster": 2,
+      "paired_ms": 2.691328,
+      "off_first_ms": -37.410026,
+      "system_first_ms": 39.968177
+    },
+    "first_x4_ms": {
+      "count": 4,
+      "off": 9.924948,
+      "system": 9.869297,
+      "faster": 2,
+      "paired_ms": -0.054011,
+      "off_first_ms": -19.793385,
+      "system_first_ms": 19.625104
+    },
+    "steady_gpu_ms": {
+      "2": {
+        "count": 16,
+        "off": 1.756198,
+        "system": 1.757318,
+        "faster": 9,
+        "paired_ms": -0.000313,
+        "off_first_ms": 0.004089,
+        "system_first_ms": -0.005235
+      },
+      "3": {
+        "count": 16,
+        "off": 2.805833,
+        "system": 2.801068,
+        "faster": 8,
+        "paired_ms": -0.000522,
+        "off_first_ms": -0.000522,
+        "system_first_ms": -0.001172
+      },
+      "4": {
+        "count": 16,
+        "off": 3.699739,
+        "system": 3.694115,
+        "faster": 7,
+        "paired_ms": 0.005052,
+        "off_first_ms": 0.019453,
+        "system_first_ms": -0.016719
+      }
+    },
+    "steady_record_ms": {
+      "2": {
+        "count": 16,
+        "off": 0.030338,
+        "system": 0.030963,
+        "faster": 5,
+        "paired_ms": 0.001406,
+        "off_first_ms": 0.001484,
+        "system_first_ms": -0.001276
+      },
+      "3": {
+        "count": 16,
+        "off": 0.034245,
+        "system": 0.037787,
+        "faster": 8,
+        "paired_ms": 0.00013,
+        "off_first_ms": -0.001381,
+        "system_first_ms": 0.00276
+      },
+      "4": {
+        "count": 16,
+        "off": 0.036119,
+        "system": 0.038906,
+        "faster": 5,
+        "paired_ms": 0.00224,
+        "off_first_ms": 0.008775,
+        "system_first_ms": -0.002994
+      }
+    },
+    "sha256": [
+      [
+        "25f1bc606201603185daf465b4fb03c68170434a685b823cb02c6f1e117b6257",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ],
+      [
+        "0931cb2077eb1d645bd89c1d66967f7f92aa994ed157a6373f78b20385dacdc8",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ],
+      [
+        "1d0ede36f38e4edbf16439b37184167e7faff6d800995f8fb16963bb51cd469d",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ],
+      [
+        "39cae342cc9f62a70b2e57cc0486bf5c498d497a74894e2575253901857bc979",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ],
+      [
+        "972a35f3a9dc7f6db66989180f5b7b413eaa55383bb3d83aa7f037c551729add",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ]
+    ]
+  },
+  {
+    "driver": "turnip",
+    "height": 1080,
+    "empty_ms": {
+      "count": 1,
+      "off": 298.48151,
+      "system": 21.842344,
+      "faster": 1,
+      "paired_ms": -276.639166,
+      "off_first_ms": -276.639166
+    },
+    "file_bytes": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "reload_ms": {
+      "count": 4,
+      "off": 158.080703,
+      "system": 157.756068,
+      "faster": 2,
+      "paired_ms": -0.319427,
+      "off_first_ms": -272.498386,
+      "system_first_ms": 273.039297
+    },
+    "setup_ms": {
+      "count": 4,
+      "off": 129.476329,
+      "system": 130.097344,
+      "faster": 2,
+      "paired_ms": 0.621015,
+      "off_first_ms": -256.05362,
+      "system_first_ms": 256.798437
+    },
+    "first_x2_ms": {
+      "count": 4,
+      "off": 17.426875,
+      "system": 16.922968,
+      "faster": 2,
+      "paired_ms": -0.503646,
+      "off_first_ms": -36.181562,
+      "system_first_ms": 35.876953
+    },
+    "first_x4_ms": {
+      "count": 4,
+      "off": 9.891537,
+      "system": 9.930834,
+      "faster": 2,
+      "paired_ms": 0.040287,
+      "off_first_ms": -19.636094,
+      "system_first_ms": 19.736796
+    },
+    "steady_gpu_ms": {
+      "2": {
+        "count": 16,
+        "off": 3.145052,
+        "system": 3.140859,
+        "faster": 8,
+        "paired_ms": -0.000105,
+        "off_first_ms": -0.006875,
+        "system_first_ms": 0.006016
+      },
+      "3": {
+        "count": 16,
+        "off": 5.532526,
+        "system": 5.541875,
+        "faster": 7,
+        "paired_ms": 0.003932,
+        "off_first_ms": 7.8e-05,
+        "system_first_ms": 0.005234
+      },
+      "4": {
+        "count": 16,
+        "off": 8.494453,
+        "system": 8.489687,
+        "faster": 9,
+        "paired_ms": -0.003697,
+        "off_first_ms": -0.017526,
+        "system_first_ms": 0.005286
+      }
+    },
+    "steady_record_ms": {
+      "2": {
+        "count": 16,
+        "off": 0.032291,
+        "system": 0.031563,
+        "faster": 9,
+        "paired_ms": -0.000599,
+        "off_first_ms": -0.001692,
+        "system_first_ms": 0.001588
+      },
+      "3": {
+        "count": 16,
+        "off": 0.03513,
+        "system": 0.034948,
+        "faster": 9,
+        "paired_ms": -0.00073,
+        "off_first_ms": -0.001875,
+        "system_first_ms": 0.000808
+      },
+      "4": {
+        "count": 16,
+        "off": 0.037474,
+        "system": 0.037864,
+        "faster": 7,
+        "paired_ms": 0.000547,
+        "off_first_ms": -0.003177,
+        "system_first_ms": 0.002604
+      }
+    },
+    "sha256": [
+      [
+        "6cbdb34f6436e7bd5b2dd81f45c2b0a9209a7ff1b8039088567826eeb7123db6",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ],
+      [
+        "2abe800be96eccd87b262919b76e32e64213fcbb645e06e5dd1a35d375b9e044",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ],
+      [
+        "1b15c1b7f527b1091e4de730daa58371fa2a84a583b035a142c944c0387f0586",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ],
+      [
+        "6b60fba05150e5132325d885baaba0bf6eb516eb19cb03ad187def1777b8ea77",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ],
+      [
+        "0c8481756d3acf1ecce0e6b0a28ac79ff561749130b954f2d2dd8fbe6d9c34b5",
+        "99b8d1dd1fd0abab5820400e8910635ce4f007b502608c2fc499c511d7e0d486"
+      ]
+    ]
+  }
+]

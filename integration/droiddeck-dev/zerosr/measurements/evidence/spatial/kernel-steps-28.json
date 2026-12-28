@@ -1,0 +1,1116 @@
+{
+  "header": "5fc271d886cda454da6dd0f57bd2e1b7c7a4b4e3b0d22346b170777f2a1aefb3",
+  "probe": "3a1591bca5a6868819d8bba9baa0ab97a0bb5458dc5669b287f51726e4692262",
+  "sweeps": {
+    "0": {
+      "all": [
+        {
+          "kernel": "first",
+          "steps": 8187,
+          "changed": 7590,
+          "count": 66786,
+          "max": 66,
+          "scale_steps": 8187,
+          "scale_count": 261540,
+          "max_weight_change": 0.00747321406379,
+          "rms_fraction": 0.0021024748604029494
+        },
+        {
+          "kernel": "second",
+          "steps": 8187,
+          "changed": 8187,
+          "count": 203049,
+          "max": 159,
+          "scale_steps": 8187,
+          "scale_count": 130954,
+          "max_weight_change": 0.00386022496969,
+          "rms_fraction": 0.003096265582588379
+        },
+        {
+          "kernel": "third",
+          "steps": 8187,
+          "changed": 8187,
+          "count": 246834,
+          "max": 177,
+          "scale_steps": 8187,
+          "scale_count": 130964,
+          "max_weight_change": 0.00398633861914,
+          "rms_fraction": 0.003433733254145226
+        },
+        {
+          "kernel": "head",
+          "steps": 8187,
+          "changed": 7053,
+          "count": 19160,
+          "max": 11,
+          "scale_steps": 8187,
+          "scale_count": 32740,
+          "max_weight_change": 0.0364048685879,
+          "rms_fraction": 0.002638993207770735
+        }
+      ],
+      "diagonal": [
+        {
+          "kernel": "first",
+          "steps": 1439,
+          "changed": 1378,
+          "count": 16730,
+          "max": 66,
+          "scale_steps": 1439,
+          "scale_count": 45984,
+          "max_weight_change": 0.0074728676118,
+          "rms_fraction": 0.002503017010460082
+        },
+        {
+          "kernel": "second",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 51701,
+          "max": 159,
+          "scale_steps": 1439,
+          "scale_count": 23023,
+          "max_weight_change": 0.00385195645504,
+          "rms_fraction": 0.0037195515344694012
+        },
+        {
+          "kernel": "third",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 60429,
+          "max": 177,
+          "scale_steps": 1439,
+          "scale_count": 23023,
+          "max_weight_change": 0.00398633861914,
+          "rms_fraction": 0.004063537371369694
+        },
+        {
+          "kernel": "head",
+          "steps": 1439,
+          "changed": 1306,
+          "count": 3791,
+          "max": 10,
+          "scale_steps": 1439,
+          "scale_count": 5751,
+          "max_weight_change": 0.0364048685879,
+          "rms_fraction": 0.0034194502950838
+        }
+      ],
+      "width": [
+        {
+          "kernel": "first",
+          "steps": 1439,
+          "changed": 1314,
+          "count": 10940,
+          "max": 34,
+          "scale_steps": 1439,
+          "scale_count": 45948,
+          "max_weight_change": 0.00746443402022,
+          "rms_fraction": 0.002012759268319746
+        },
+        {
+          "kernel": "second",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 30720,
+          "max": 69,
+          "scale_steps": 1439,
+          "scale_count": 23004,
+          "max_weight_change": 0.00386022496969,
+          "rms_fraction": 0.0029501811071325776
+        },
+        {
+          "kernel": "third",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 35758,
+          "max": 75,
+          "scale_steps": 1439,
+          "scale_count": 23018,
+          "max_weight_change": 0.00397524656728,
+          "rms_fraction": 0.0030993882650857457
+        },
+        {
+          "kernel": "head",
+          "steps": 1439,
+          "changed": 1093,
+          "count": 2253,
+          "max": 7,
+          "scale_steps": 1439,
+          "scale_count": 5756,
+          "max_weight_change": 0.0328954309225,
+          "rms_fraction": 0.0019812428398239376
+        }
+      ],
+      "height": [
+        {
+          "kernel": "first",
+          "steps": 809,
+          "changed": 791,
+          "count": 10624,
+          "max": 46,
+          "scale_steps": 809,
+          "scale_count": 25882,
+          "max_weight_change": 0.00747055420652,
+          "rms_fraction": 0.0026259222149039646
+        },
+        {
+          "kernel": "second",
+          "steps": 809,
+          "changed": 809,
+          "count": 31372,
+          "max": 113,
+          "scale_steps": 809,
+          "scale_count": 12940,
+          "max_weight_change": 0.00382110662758,
+          "rms_fraction": 0.003936295447508135
+        },
+        {
+          "kernel": "third",
+          "steps": 809,
+          "changed": 809,
+          "count": 36740,
+          "max": 121,
+          "scale_steps": 809,
+          "scale_count": 12943,
+          "max_weight_change": 0.00398236792535,
+          "rms_fraction": 0.004168061810164061
+        },
+        {
+          "kernel": "head",
+          "steps": 809,
+          "changed": 728,
+          "count": 2366,
+          "max": 11,
+          "scale_steps": 809,
+          "scale_count": 3236,
+          "max_weight_change": 0.0326118655503,
+          "rms_fraction": 0.0030923733319357704
+        }
+      ],
+      "height540": [
+        {
+          "kernel": "first",
+          "steps": 1440,
+          "changed": 1272,
+          "count": 6982,
+          "max": 20,
+          "scale_steps": 1440,
+          "scale_count": 45950,
+          "max_weight_change": 0.00747233116999,
+          "rms_fraction": 0.001636110498538479
+        },
+        {
+          "kernel": "second",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 21715,
+          "max": 46,
+          "scale_steps": 1440,
+          "scale_count": 23037,
+          "max_weight_change": 0.00373490247875,
+          "rms_fraction": 0.0023640059546350487
+        },
+        {
+          "kernel": "third",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 27464,
+          "max": 45,
+          "scale_steps": 1440,
+          "scale_count": 23032,
+          "max_weight_change": 0.00371088716201,
+          "rms_fraction": 0.0027426275252999807
+        },
+        {
+          "kernel": "head",
+          "steps": 1440,
+          "changed": 1168,
+          "count": 2523,
+          "max": 7,
+          "scale_steps": 1440,
+          "scale_count": 5758,
+          "max_weight_change": 0.0322675555944,
+          "rms_fraction": 0.002234826844968557
+        }
+      ],
+      "height720": [
+        {
+          "kernel": "first",
+          "steps": 1440,
+          "changed": 1274,
+          "count": 7444,
+          "max": 20,
+          "scale_steps": 1440,
+          "scale_count": 45959,
+          "max_weight_change": 0.00747321406379,
+          "rms_fraction": 0.0016918968472921893
+        },
+        {
+          "kernel": "second",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 22475,
+          "max": 41,
+          "scale_steps": 1440,
+          "scale_count": 23037,
+          "max_weight_change": 0.00379559537396,
+          "rms_fraction": 0.002446934172520638
+        },
+        {
+          "kernel": "third",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 28949,
+          "max": 52,
+          "scale_steps": 1440,
+          "scale_count": 23035,
+          "max_weight_change": 0.00381654431112,
+          "rms_fraction": 0.002792761233839629
+        },
+        {
+          "kernel": "head",
+          "steps": 1440,
+          "changed": 1207,
+          "count": 2677,
+          "max": 8,
+          "scale_steps": 1440,
+          "scale_count": 5759,
+          "max_weight_change": 0.0320263616741,
+          "rms_fraction": 0.0020834248210737636
+        }
+      ],
+      "width960": [
+        {
+          "kernel": "first",
+          "steps": 810,
+          "changed": 782,
+          "count": 6906,
+          "max": 28,
+          "scale_steps": 810,
+          "scale_count": 25910,
+          "max_weight_change": 0.00746697001159,
+          "rms_fraction": 0.002176562571696886
+        },
+        {
+          "kernel": "second",
+          "steps": 810,
+          "changed": 810,
+          "count": 22046,
+          "max": 63,
+          "scale_steps": 810,
+          "scale_count": 12953,
+          "max_weight_change": 0.00382214784622,
+          "rms_fraction": 0.003164601543800882
+        },
+        {
+          "kernel": "third",
+          "steps": 810,
+          "changed": 810,
+          "count": 28052,
+          "max": 75,
+          "scale_steps": 810,
+          "scale_count": 12958,
+          "max_weight_change": 0.00379435322247,
+          "rms_fraction": 0.003725338799598124
+        },
+        {
+          "kernel": "head",
+          "steps": 810,
+          "changed": 780,
+          "count": 2686,
+          "max": 11,
+          "scale_steps": 810,
+          "scale_count": 3240,
+          "max_weight_change": 0.0325106568635,
+          "rms_fraction": 0.0030448434280822825
+        }
+      ],
+      "width1280": [
+        {
+          "kernel": "first",
+          "steps": 810,
+          "changed": 779,
+          "count": 7160,
+          "max": 26,
+          "scale_steps": 810,
+          "scale_count": 25907,
+          "max_weight_change": 0.00747111160308,
+          "rms_fraction": 0.0022089792487360355
+        },
+        {
+          "kernel": "second",
+          "steps": 810,
+          "changed": 810,
+          "count": 23020,
+          "max": 71,
+          "scale_steps": 810,
+          "scale_count": 12960,
+          "max_weight_change": 0.00385372317396,
+          "rms_fraction": 0.0032846009545059868
+        },
+        {
+          "kernel": "third",
+          "steps": 810,
+          "changed": 810,
+          "count": 29442,
+          "max": 82,
+          "scale_steps": 810,
+          "scale_count": 12955,
+          "max_weight_change": 0.0038710788358,
+          "rms_fraction": 0.0037819401659499553
+        },
+        {
+          "kernel": "head",
+          "steps": 810,
+          "changed": 771,
+          "count": 2864,
+          "max": 11,
+          "scale_steps": 810,
+          "scale_count": 3240,
+          "max_weight_change": 0.033412290737,
+          "rms_fraction": 0.002901795148160734
+        }
+      ]
+    },
+    "10": {
+      "all": [
+        {
+          "kernel": "first",
+          "steps": 8187,
+          "changed": 7556,
+          "count": 66584,
+          "max": 64,
+          "scale_steps": 8187,
+          "scale_count": 261477,
+          "max_weight_change": 0.00747623061761,
+          "rms_fraction": 0.002097420471810303
+        },
+        {
+          "kernel": "second",
+          "steps": 8187,
+          "changed": 8186,
+          "count": 202494,
+          "max": 191,
+          "scale_steps": 8187,
+          "scale_count": 130909,
+          "max_weight_change": 0.00386596401222,
+          "rms_fraction": 0.0031020499309266573
+        },
+        {
+          "kernel": "third",
+          "steps": 8187,
+          "changed": 8187,
+          "count": 247993,
+          "max": 179,
+          "scale_steps": 8187,
+          "scale_count": 130959,
+          "max_weight_change": 0.00400469033048,
+          "rms_fraction": 0.003410047573052859
+        },
+        {
+          "kernel": "head",
+          "steps": 8187,
+          "changed": 7115,
+          "count": 19347,
+          "max": 12,
+          "scale_steps": 8187,
+          "scale_count": 32746,
+          "max_weight_change": 0.0399915017188,
+          "rms_fraction": 0.0026560619797523955
+        }
+      ],
+      "diagonal": [
+        {
+          "kernel": "first",
+          "steps": 1439,
+          "changed": 1368,
+          "count": 16830,
+          "max": 64,
+          "scale_steps": 1439,
+          "scale_count": 45958,
+          "max_weight_change": 0.0074756545946,
+          "rms_fraction": 0.00250879786730726
+        },
+        {
+          "kernel": "second",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 51901,
+          "max": 191,
+          "scale_steps": 1439,
+          "scale_count": 23023,
+          "max_weight_change": 0.00385935115628,
+          "rms_fraction": 0.0037321281306516825
+        },
+        {
+          "kernel": "third",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 60861,
+          "max": 179,
+          "scale_steps": 1439,
+          "scale_count": 23017,
+          "max_weight_change": 0.00399177754298,
+          "rms_fraction": 0.00404179395454335
+        },
+        {
+          "kernel": "head",
+          "steps": 1439,
+          "changed": 1340,
+          "count": 3984,
+          "max": 11,
+          "scale_steps": 1439,
+          "scale_count": 5755,
+          "max_weight_change": 0.0399915017188,
+          "rms_fraction": 0.0034778975493925204
+        }
+      ],
+      "width": [
+        {
+          "kernel": "first",
+          "steps": 1439,
+          "changed": 1314,
+          "count": 11106,
+          "max": 42,
+          "scale_steps": 1439,
+          "scale_count": 45922,
+          "max_weight_change": 0.00746713671833,
+          "rms_fraction": 0.0020256767087069418
+        },
+        {
+          "kernel": "second",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 31332,
+          "max": 79,
+          "scale_steps": 1439,
+          "scale_count": 22985,
+          "max_weight_change": 0.00386596401222,
+          "rms_fraction": 0.0029872053697602937
+        },
+        {
+          "kernel": "third",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 36227,
+          "max": 71,
+          "scale_steps": 1439,
+          "scale_count": 23022,
+          "max_weight_change": 0.00398184452206,
+          "rms_fraction": 0.0030930602016316787
+        },
+        {
+          "kernel": "head",
+          "steps": 1439,
+          "changed": 1083,
+          "count": 2244,
+          "max": 7,
+          "scale_steps": 1439,
+          "scale_count": 5756,
+          "max_weight_change": 0.0348445847631,
+          "rms_fraction": 0.0019853227212412875
+        }
+      ],
+      "height": [
+        {
+          "kernel": "first",
+          "steps": 809,
+          "changed": 788,
+          "count": 10842,
+          "max": 50,
+          "scale_steps": 809,
+          "scale_count": 25865,
+          "max_weight_change": 0.00747429067269,
+          "rms_fraction": 0.002658572385053153
+        },
+        {
+          "kernel": "second",
+          "steps": 809,
+          "changed": 809,
+          "count": 31939,
+          "max": 133,
+          "scale_steps": 809,
+          "scale_count": 12943,
+          "max_weight_change": 0.00382967223413,
+          "rms_fraction": 0.003984589965125124
+        },
+        {
+          "kernel": "third",
+          "steps": 809,
+          "changed": 809,
+          "count": 37110,
+          "max": 123,
+          "scale_steps": 809,
+          "scale_count": 12944,
+          "max_weight_change": 0.00400469033048,
+          "rms_fraction": 0.004155854843979147
+        },
+        {
+          "kernel": "head",
+          "steps": 809,
+          "changed": 739,
+          "count": 2375,
+          "max": 10,
+          "scale_steps": 809,
+          "scale_count": 3236,
+          "max_weight_change": 0.0346001572907,
+          "rms_fraction": 0.00311493221327854
+        }
+      ],
+      "height540": [
+        {
+          "kernel": "first",
+          "steps": 1440,
+          "changed": 1257,
+          "count": 6810,
+          "max": 20,
+          "scale_steps": 1440,
+          "scale_count": 45944,
+          "max_weight_change": 0.00747563596815,
+          "rms_fraction": 0.001614769047729086
+        },
+        {
+          "kernel": "second",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 21330,
+          "max": 38,
+          "scale_steps": 1440,
+          "scale_count": 23030,
+          "max_weight_change": 0.00374702969566,
+          "rms_fraction": 0.0023499531825547097
+        },
+        {
+          "kernel": "third",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 27451,
+          "max": 52,
+          "scale_steps": 1440,
+          "scale_count": 23033,
+          "max_weight_change": 0.00359439221211,
+          "rms_fraction": 0.002716177127879754
+        },
+        {
+          "kernel": "head",
+          "steps": 1440,
+          "changed": 1188,
+          "count": 2503,
+          "max": 7,
+          "scale_steps": 1440,
+          "scale_count": 5760,
+          "max_weight_change": 0.0342154242098,
+          "rms_fraction": 0.0022354254961523116
+        }
+      ],
+      "height720": [
+        {
+          "kernel": "first",
+          "steps": 1440,
+          "changed": 1266,
+          "count": 7150,
+          "max": 20,
+          "scale_steps": 1440,
+          "scale_count": 45971,
+          "max_weight_change": 0.00747623061761,
+          "rms_fraction": 0.0016520349065945346
+        },
+        {
+          "kernel": "second",
+          "steps": 1440,
+          "changed": 1439,
+          "count": 22040,
+          "max": 45,
+          "scale_steps": 1440,
+          "scale_count": 23017,
+          "max_weight_change": 0.00380575307645,
+          "rms_fraction": 0.0024347019259582238
+        },
+        {
+          "kernel": "third",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 28793,
+          "max": 48,
+          "scale_steps": 1440,
+          "scale_count": 23029,
+          "max_weight_change": 0.00369082158431,
+          "rms_fraction": 0.0027562397369280908
+        },
+        {
+          "kernel": "head",
+          "steps": 1440,
+          "changed": 1204,
+          "count": 2678,
+          "max": 9,
+          "scale_steps": 1440,
+          "scale_count": 5760,
+          "max_weight_change": 0.0339372642338,
+          "rms_fraction": 0.0020928947172836917
+        }
+      ],
+      "width960": [
+        {
+          "kernel": "first",
+          "steps": 810,
+          "changed": 784,
+          "count": 6858,
+          "max": 26,
+          "scale_steps": 810,
+          "scale_count": 25913,
+          "max_weight_change": 0.00746931694448,
+          "rms_fraction": 0.0021643035744130967
+        },
+        {
+          "kernel": "second",
+          "steps": 810,
+          "changed": 810,
+          "count": 21553,
+          "max": 61,
+          "scale_steps": 810,
+          "scale_count": 12953,
+          "max_weight_change": 0.00382540351711,
+          "rms_fraction": 0.003139492568680135
+        },
+        {
+          "kernel": "third",
+          "steps": 810,
+          "changed": 810,
+          "count": 28117,
+          "max": 77,
+          "scale_steps": 810,
+          "scale_count": 12958,
+          "max_weight_change": 0.00368047947995,
+          "rms_fraction": 0.00369275219546663
+        },
+        {
+          "kernel": "head",
+          "steps": 810,
+          "changed": 784,
+          "count": 2693,
+          "max": 12,
+          "scale_steps": 810,
+          "scale_count": 3239,
+          "max_weight_change": 0.0357356276363,
+          "rms_fraction": 0.0030458422564131724
+        }
+      ],
+      "width1280": [
+        {
+          "kernel": "first",
+          "steps": 810,
+          "changed": 779,
+          "count": 6988,
+          "max": 26,
+          "scale_steps": 810,
+          "scale_count": 25904,
+          "max_weight_change": 0.0074736722745,
+          "rms_fraction": 0.002182240424876977
+        },
+        {
+          "kernel": "second",
+          "steps": 810,
+          "changed": 810,
+          "count": 22399,
+          "max": 66,
+          "scale_steps": 810,
+          "scale_count": 12958,
+          "max_weight_change": 0.00385626475327,
+          "rms_fraction": 0.0032546645860316655
+        },
+        {
+          "kernel": "third",
+          "steps": 810,
+          "changed": 810,
+          "count": 29434,
+          "max": 85,
+          "scale_steps": 810,
+          "scale_count": 12956,
+          "max_weight_change": 0.00374556076713,
+          "rms_fraction": 0.0037426352087650944
+        },
+        {
+          "kernel": "head",
+          "steps": 810,
+          "changed": 777,
+          "count": 2870,
+          "max": 12,
+          "scale_steps": 810,
+          "scale_count": 3240,
+          "max_weight_change": 0.0354298390448,
+          "rms_fraction": 0.0029080553335365405
+        }
+      ]
+    },
+    "100": {
+      "all": [
+        {
+          "kernel": "first",
+          "steps": 8187,
+          "changed": 7403,
+          "count": 70306,
+          "max": 110,
+          "scale_steps": 8187,
+          "scale_count": 261501,
+          "max_weight_change": 0.00749427219853,
+          "rms_fraction": 0.0021444903678020984
+        },
+        {
+          "kernel": "second",
+          "steps": 8187,
+          "changed": 8183,
+          "count": 217722,
+          "max": 451,
+          "scale_steps": 8187,
+          "scale_count": 130840,
+          "max_weight_change": 0.00478321593255,
+          "rms_fraction": 0.0032918640335043887
+        },
+        {
+          "kernel": "third",
+          "steps": 8187,
+          "changed": 8187,
+          "count": 273651,
+          "max": 329,
+          "scale_steps": 8187,
+          "scale_count": 130956,
+          "max_weight_change": 0.00585433188826,
+          "rms_fraction": 0.0035237957298568856
+        },
+        {
+          "kernel": "head",
+          "steps": 8187,
+          "changed": 7137,
+          "count": 20454,
+          "max": 14,
+          "scale_steps": 8187,
+          "scale_count": 32747,
+          "max_weight_change": 0.0788764022291,
+          "rms_fraction": 0.0027483477706014493
+        }
+      ],
+      "diagonal": [
+        {
+          "kernel": "first",
+          "steps": 1439,
+          "changed": 1342,
+          "count": 18418,
+          "max": 108,
+          "scale_steps": 1439,
+          "scale_count": 46001,
+          "max_weight_change": 0.00749059254304,
+          "rms_fraction": 0.002608407140660464
+        },
+        {
+          "kernel": "second",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 57839,
+          "max": 427,
+          "scale_steps": 1439,
+          "scale_count": 23004,
+          "max_weight_change": 0.00407485221513,
+          "rms_fraction": 0.00402333789320865
+        },
+        {
+          "kernel": "third",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 70852,
+          "max": 329,
+          "scale_steps": 1439,
+          "scale_count": 23016,
+          "max_weight_change": 0.00585433188826,
+          "rms_fraction": 0.004276195669622097
+        },
+        {
+          "kernel": "head",
+          "steps": 1439,
+          "changed": 1336,
+          "count": 4395,
+          "max": 12,
+          "scale_steps": 1439,
+          "scale_count": 5756,
+          "max_weight_change": 0.0788764022291,
+          "rms_fraction": 0.0036996775324351612
+        }
+      ],
+      "width": [
+        {
+          "kernel": "first",
+          "steps": 1439,
+          "changed": 1270,
+          "count": 13836,
+          "max": 68,
+          "scale_steps": 1439,
+          "scale_count": 45947,
+          "max_weight_change": 0.00748249515891,
+          "rms_fraction": 0.0022528589045358836
+        },
+        {
+          "kernel": "second",
+          "steps": 1439,
+          "changed": 1438,
+          "count": 42780,
+          "max": 260,
+          "scale_steps": 1439,
+          "scale_count": 22999,
+          "max_weight_change": 0.00386606855318,
+          "rms_fraction": 0.003542357448270263
+        },
+        {
+          "kernel": "third",
+          "steps": 1439,
+          "changed": 1439,
+          "count": 50648,
+          "max": 200,
+          "scale_steps": 1439,
+          "scale_count": 23018,
+          "max_weight_change": 0.00422766595148,
+          "rms_fraction": 0.0036308262088976897
+        },
+        {
+          "kernel": "head",
+          "steps": 1439,
+          "changed": 1116,
+          "count": 2466,
+          "max": 8,
+          "scale_steps": 1439,
+          "scale_count": 5756,
+          "max_weight_change": 0.0602020248771,
+          "rms_fraction": 0.002128218311123064
+        }
+      ],
+      "height": [
+        {
+          "kernel": "first",
+          "steps": 809,
+          "changed": 771,
+          "count": 13210,
+          "max": 110,
+          "scale_steps": 809,
+          "scale_count": 25874,
+          "max_weight_change": 0.00749427219853,
+          "rms_fraction": 0.0029180192476214147
+        },
+        {
+          "kernel": "second",
+          "steps": 809,
+          "changed": 809,
+          "count": 43045,
+          "max": 451,
+          "scale_steps": 809,
+          "scale_count": 12939,
+          "max_weight_change": 0.00478321593255,
+          "rms_fraction": 0.0047025565832442325
+        },
+        {
+          "kernel": "third",
+          "steps": 809,
+          "changed": 809,
+          "count": 51612,
+          "max": 329,
+          "scale_steps": 809,
+          "scale_count": 12944,
+          "max_weight_change": 0.00571673247032,
+          "rms_fraction": 0.004844811817676408
+        },
+        {
+          "kernel": "head",
+          "steps": 809,
+          "changed": 729,
+          "count": 2548,
+          "max": 11,
+          "scale_steps": 809,
+          "scale_count": 3236,
+          "max_weight_change": 0.064998999238,
+          "rms_fraction": 0.0033603955571929536
+        }
+      ],
+      "height540": [
+        {
+          "kernel": "first",
+          "steps": 1440,
+          "changed": 1245,
+          "count": 6210,
+          "max": 22,
+          "scale_steps": 1440,
+          "scale_count": 45914,
+          "max_weight_change": 0.00749425729737,
+          "rms_fraction": 0.0015406818795720512
+        },
+        {
+          "kernel": "second",
+          "steps": 1440,
+          "changed": 1439,
+          "count": 18228,
+          "max": 37,
+          "scale_steps": 1440,
+          "scale_count": 22962,
+          "max_weight_change": 0.00372162973508,
+          "rms_fraction": 0.002227047759704574
+        },
+        {
+          "kernel": "third",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 24345,
+          "max": 45,
+          "scale_steps": 1440,
+          "scale_count": 23034,
+          "max_weight_change": 0.00316885858774,
+          "rms_fraction": 0.002510566313099194
+        },
+        {
+          "kernel": "head",
+          "steps": 1440,
+          "changed": 1198,
+          "count": 2605,
+          "max": 7,
+          "scale_steps": 1440,
+          "scale_count": 5759,
+          "max_weight_change": 0.0584381185472,
+          "rms_fraction": 0.0022714070600487863
+        }
+      ],
+      "height720": [
+        {
+          "kernel": "first",
+          "steps": 1440,
+          "changed": 1226,
+          "count": 6414,
+          "max": 18,
+          "scale_steps": 1440,
+          "scale_count": 45940,
+          "max_weight_change": 0.00749314250425,
+          "rms_fraction": 0.0015611350181334788
+        },
+        {
+          "kernel": "second",
+          "steps": 1440,
+          "changed": 1438,
+          "count": 18623,
+          "max": 34,
+          "scale_steps": 1440,
+          "scale_count": 23025,
+          "max_weight_change": 0.00376810273156,
+          "rms_fraction": 0.0022978655045523457
+        },
+        {
+          "kernel": "third",
+          "steps": 1440,
+          "changed": 1440,
+          "count": 25198,
+          "max": 44,
+          "scale_steps": 1440,
+          "scale_count": 23029,
+          "max_weight_change": 0.0031976851169,
+          "rms_fraction": 0.0025410679236049956
+        },
+        {
+          "kernel": "head",
+          "steps": 1440,
+          "changed": 1198,
+          "count": 2723,
+          "max": 7,
+          "scale_steps": 1440,
+          "scale_count": 5760,
+          "max_weight_change": 0.0587626025081,
+          "rms_fraction": 0.002076549572273902
+        }
+      ],
+      "width960": [
+        {
+          "kernel": "first",
+          "steps": 810,
+          "changed": 780,
+          "count": 6072,
+          "max": 24,
+          "scale_steps": 810,
+          "scale_count": 25912,
+          "max_weight_change": 0.00748198665679,
+          "rms_fraction": 0.002029509629898342
+        },
+        {
+          "kernel": "second",
+          "steps": 810,
+          "changed": 810,
+          "count": 18285,
+          "max": 55,
+          "scale_steps": 810,
+          "scale_count": 12955,
+          "max_weight_change": 0.003756984137,
+          "rms_fraction": 0.0029626814274724693
+        },
+        {
+          "kernel": "third",
+          "steps": 810,
+          "changed": 810,
+          "count": 25050,
+          "max": 73,
+          "scale_steps": 810,
+          "scale_count": 12956,
+          "max_weight_change": 0.00319406203926,
+          "rms_fraction": 0.003407032571097976
+        },
+        {
+          "kernel": "head",
+          "steps": 810,
+          "changed": 783,
+          "count": 2776,
+          "max": 9,
+          "scale_steps": 810,
+          "scale_count": 3240,
+          "max_weight_change": 0.059056468308,
+          "rms_fraction": 0.0030370598155541415
+        }
+      ],
+      "width1280": [
+        {
+          "kernel": "first",
+          "steps": 810,
+          "changed": 769,
+          "count": 6146,
+          "max": 24,
+          "scale_steps": 810,
+          "scale_count": 25913,
+          "max_weight_change": 0.00748709542677,
+          "rms_fraction": 0.002050210633186489
+        },
+        {
+          "kernel": "second",
+          "steps": 810,
+          "changed": 810,
+          "count": 18922,
+          "max": 59,
+          "scale_steps": 810,
+          "scale_count": 12956,
+          "max_weight_change": 0.00379995838739,
+          "rms_fraction": 0.0030675229522607143
+        },
+        {
+          "kernel": "third",
+          "steps": 810,
+          "changed": 810,
+          "count": 25946,
+          "max": 72,
+          "scale_steps": 810,
+          "scale_count": 12959,
+          "max_weight_change": 0.00316782505251,
+          "rms_fraction": 0.0034443245107169786
+        },
+        {
+          "kernel": "head",
+          "steps": 810,
+          "changed": 777,
+          "count": 2941,
+          "max": 14,
+          "scale_steps": 810,
+          "scale_count": 3240,
+          "max_weight_change": 0.0610607415438,
+          "rms_fraction": 0.002837614100730248
+        }
+      ]
+    }
+  }
+}

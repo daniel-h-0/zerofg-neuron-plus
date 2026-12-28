@@ -1,0 +1,58 @@
+[
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "synthetic",
+    "rounds": 1,
+    "pairs": 53,
+    "phases": 105,
+    "digest_without_timings": "8e1276c8315ba6869f023d063b04302e143a8553f499fb6523146303ef10374f",
+    "changed_phases": 66,
+    "changed_pixels": 119,
+    "maximum_byte": 1,
+    "high": 0,
+    "all_arms": "50e0afdc3baccb9ea5a9b9c0ca339108b5c94c2249c35ee381d40feb3e50da71"
+  },
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "real",
+    "rounds": 1,
+    "pairs": 160,
+    "phases": 280,
+    "digest_without_timings": "d980ced63c526a0194b76f4a22908adae130f1df2e57f2cf4c57ac5b6239dbc0",
+    "changed_phases": 56,
+    "changed_pixels": 124,
+    "maximum_byte": 1,
+    "high": 0,
+    "all_arms": "039b88be0f7274ffe4dc20bf99e04cc241849aad2ab788c3b8be10609df6c63b"
+  },
+  {
+    "driver": "host",
+    "height": 1080,
+    "kind": "synthetic",
+    "rounds": 1,
+    "pairs": 53,
+    "phases": 105,
+    "digest_without_timings": "d96f666c97cd6de1acaa93d47585c95df5f8ab107f5e8288f3636dba1e11aff1",
+    "changed_phases": 87,
+    "changed_pixels": 277,
+    "maximum_byte": 1,
+    "high": 0,
+    "all_arms": "f3da5cdaca7ccc8fa1a6a6b41523733e5395aec3a9603be15fbf5afa1b083717"
+  },
+  {
+    "driver": "host",
+    "height": 1080,
+    "kind": "rw1",
+    "rounds": 1,
+    "pairs": 45,
+    "phases": 69,
+    "digest_without_timings": "b3dbca02b4b7cd720784daa291bdddb3766b7cf296b5ebad5ac5efa9d89b1fe7",
+    "changed_phases": 53,
+    "changed_pixels": 575,
+    "maximum_byte": 1,
+    "high": 0,
+    "all_arms": "218b5e1822776c956efa6786818f6ca1f379a2da6e5ce4a0ad7f1435829742f7"
+  }
+]

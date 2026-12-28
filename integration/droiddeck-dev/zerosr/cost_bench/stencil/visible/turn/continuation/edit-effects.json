@@ -1,0 +1,2083 @@
+{
+  "tree": "f8a9463822e74872c65fcaa912114845a2c5b0d68066736299af85ea74d3a067",
+  "modules": "e3c165967c83817f771593d76809418f84d708db4c5fd15523450230598f74ba",
+  "development": {
+    "groups": 288,
+    "decisions": "ebd97226dffea9f5d28979eaf4fdb3f73b36f13076aefa50532085a375f469dd",
+    "changed": 19,
+    "before": "a0d6a9146cad3b4fe466c0688e6449d5c6746da255d4801a0c6bef165bb98031",
+    "after": "3a8c71f2bd79d33ac0f0b9e14a0505462466663275fd6c002ca74299fb322eb9",
+    "bypass": 269,
+    "observed": {
+      "groups": 19,
+      "phases": 37,
+      "pixels": 34099200,
+      "gpu": {
+        "early": {
+          "rgb": 2436323086,
+          "severe": 3925354,
+          "gradient": 1147669640,
+          "bad_gradient": 282584,
+          "temporal": 3386307316,
+          "bad_temporal": 4713794,
+          "amplitude": 413799212,
+          "reference": 1247372110,
+          "mae": 23.816034,
+          "sharpness": 0.3317,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        },
+        "late": {
+          "rgb": 2310320634,
+          "severe": 3529361,
+          "gradient": 989065877,
+          "bad_gradient": 256030,
+          "temporal": 3211907926,
+          "bad_temporal": 4199714,
+          "amplitude": 413799212,
+          "reference": 1081711745,
+          "mae": 22.584309,
+          "sharpness": 0.3825,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "shader": {
+        "early": {
+          "rgb": 2208270985,
+          "severe": 2574262,
+          "gradient": 1204922567,
+          "bad_gradient": 248561,
+          "temporal": 2872295882,
+          "bad_temporal": 2884175,
+          "amplitude": 625163909,
+          "reference": 1247372110,
+          "mae": 21.586733,
+          "sharpness": 0.5012,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 3
+          },
+          "local": {
+            "fixed": 1540260,
+            "introduced": 189168,
+            "tiles": 34040,
+            "better": 21009,
+            "worse": 8615,
+            "worst_rgb": 84820
+          },
+          "losing_phases": {
+            "rgb": 5,
+            "severe": 2,
+            "bad_gradient": 5,
+            "bad_temporal": 0
+          }
+        },
+        "late": {
+          "rgb": 2112590171,
+          "severe": 2219705,
+          "gradient": 1063401002,
+          "bad_gradient": 227130,
+          "temporal": 2712222844,
+          "bad_temporal": 2441123,
+          "amplitude": 625163909,
+          "reference": 1081711745,
+          "mae": 20.651415,
+          "sharpness": 0.5779,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          },
+          "local": {
+            "fixed": 1473688,
+            "introduced": 164032,
+            "tiles": 34040,
+            "better": 20118,
+            "worse": 9507,
+            "worst_rgb": 92205
+          },
+          "losing_phases": {
+            "rgb": 7,
+            "severe": 2,
+            "bad_gradient": 3,
+            "bad_temporal": 2
+          }
+        }
+      },
+      "sha256": "e74ea75fe98b21be9a4eb654e2b838384acbb7e4269e7d0c4703de2d6801cd18"
+    },
+    "cautious_subset": {
+      "groups": 18,
+      "phases": 36,
+      "pixels": 33177600,
+      "gpu": {
+        "early": {
+          "rgb": 2389080936,
+          "severe": 3889070,
+          "gradient": 1134515074,
+          "bad_gradient": 278794,
+          "temporal": 3291823016,
+          "bad_temporal": 4641226,
+          "amplitude": 408387970,
+          "reference": 1235046254,
+          "mae": 24.002951,
+          "sharpness": 0.3307,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        },
+        "late": {
+          "rgb": 2264601415,
+          "severe": 3485632,
+          "gradient": 975991082,
+          "bad_gradient": 248708,
+          "temporal": 3120469488,
+          "bad_temporal": 4112256,
+          "amplitude": 408387970,
+          "reference": 1069864978,
+          "mae": 22.752313,
+          "sharpness": 0.3817,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "shader": {
+        "early": {
+          "rgb": 2164291045,
+          "severe": 2563518,
+          "gradient": 1192205539,
+          "bad_gradient": 245882,
+          "temporal": 2784336002,
+          "bad_temporal": 2862687,
+          "amplitude": 618562779,
+          "reference": 1235046254,
+          "mae": 21.744501,
+          "sharpness": 0.5008,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 3
+          },
+          "local": {
+            "fixed": 1513667,
+            "introduced": 188115,
+            "tiles": 33120,
+            "better": 20426,
+            "worse": 8280,
+            "worst_rgb": 84820
+          },
+          "losing_phases": {
+            "rgb": 5,
+            "severe": 2,
+            "bad_gradient": 5,
+            "bad_temporal": 0
+          }
+        },
+        "late": {
+          "rgb": 2071176652,
+          "severe": 2197690,
+          "gradient": 1050372679,
+          "bad_gradient": 220951,
+          "temporal": 2629395806,
+          "bad_temporal": 2397093,
+          "amplitude": 618562779,
+          "reference": 1069864978,
+          "mae": 20.808986,
+          "sharpness": 0.5782,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          },
+          "local": {
+            "fixed": 1450106,
+            "introduced": 162164,
+            "tiles": 33120,
+            "better": 19499,
+            "worse": 9207,
+            "worst_rgb": 92205
+          },
+          "losing_phases": {
+            "rgb": 7,
+            "severe": 2,
+            "bad_gradient": 3,
+            "bad_temporal": 2
+          }
+        }
+      },
+      "sha256": "16f809cc7e2d83b5f682f6d855133dcdc8a99a6476adca828bf2b36c844690d4"
+    },
+    "alternatives": {
+      "newer": {
+        "early": {
+          "rgb": 1105496357,
+          "severe": 805729,
+          "gradient": 1488374880,
+          "bad_gradient": 554282,
+          "temporal": 1541664808,
+          "bad_temporal": 1026079,
+          "amplitude": 1259705584,
+          "reference": 1247372110,
+          "mae": 10.80667,
+          "sharpness": 1.0099,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 12
+          }
+        },
+        "late": {
+          "rgb": 3910969725,
+          "severe": 9927143,
+          "gradient": 1673410969,
+          "bad_gradient": 599258,
+          "temporal": 4372081492,
+          "bad_temporal": 10296192,
+          "amplitude": 1259705584,
+          "reference": 1081711745,
+          "mae": 38.231295,
+          "sharpness": 1.1645,
+          "losing_groups": {
+            "rgb": 19,
+            "severe": 19,
+            "bad_temporal": 19,
+            "bad_gradient": 18
+          }
+        }
+      },
+      "nearest": {
+        "early": {
+          "rgb": 2965023278,
+          "severe": 6879431,
+          "gradient": 1593532832,
+          "bad_gradient": 561490,
+          "temporal": 4518533370,
+          "bad_temporal": 10580392,
+          "amplitude": 1139422094,
+          "reference": 1247372110,
+          "mae": 28.98429,
+          "sharpness": 0.9135,
+          "losing_groups": {
+            "rgb": 17,
+            "severe": 19,
+            "bad_temporal": 19,
+            "bad_gradient": 19
+          }
+        },
+        "late": {
+          "rgb": 1842957720,
+          "severe": 3533759,
+          "gradient": 1372291205,
+          "bad_gradient": 480003,
+          "temporal": 3255895656,
+          "bad_temporal": 6953598,
+          "amplitude": 1139422094,
+          "reference": 1081711745,
+          "mae": 18.01565,
+          "sharpness": 1.0534,
+          "losing_groups": {
+            "rgb": 3,
+            "severe": 9,
+            "bad_temporal": 12,
+            "bad_gradient": 16
+          }
+        }
+      },
+      "crossfade": {
+        "early": {
+          "rgb": 2194185718,
+          "severe": 2835853,
+          "gradient": 1421425984,
+          "bad_gradient": 323503,
+          "temporal": 2963668178,
+          "bad_temporal": 3160345,
+          "amplitude": 1024510604,
+          "reference": 1247372110,
+          "mae": 21.449044,
+          "sharpness": 0.8213,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 12
+          }
+        },
+        "late": {
+          "rgb": 2120579906,
+          "severe": 2608914,
+          "gradient": 1306362125,
+          "bad_gradient": 286288,
+          "temporal": 2837528034,
+          "bad_temporal": 2824427,
+          "amplitude": 1024510604,
+          "reference": 1081711745,
+          "mae": 20.729518,
+          "sharpness": 0.9471,
+          "losing_groups": {
+            "rgb": 3,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 9
+          }
+        }
+      },
+      "half_crossfade": {
+        "early": {
+          "rgb": 2221546715,
+          "severe": 2944676,
+          "gradient": 1209508460,
+          "bad_gradient": 250363,
+          "temporal": 3037111922,
+          "bad_temporal": 3343703,
+          "amplitude": 633123210,
+          "reference": 1247372110,
+          "mae": 21.716509,
+          "sharpness": 0.5076,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 3
+          }
+        },
+        "late": {
+          "rgb": 2121066819,
+          "severe": 2621470,
+          "gradient": 1068049611,
+          "bad_gradient": 230021,
+          "temporal": 2883437200,
+          "bad_temporal": 2919791,
+          "amplitude": 633123210,
+          "reference": 1081711745,
+          "mae": 20.734277,
+          "sharpness": 0.5853,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "half_center": {
+        "early": {
+          "rgb": 2209434079,
+          "severe": 2568496,
+          "gradient": 1205515454,
+          "bad_gradient": 248547,
+          "temporal": 2873507096,
+          "bad_temporal": 2877863,
+          "amplitude": 626037670,
+          "reference": 1247372110,
+          "mae": 21.598103,
+          "sharpness": 0.5019,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 3
+          }
+        },
+        "late": {
+          "rgb": 2113134327,
+          "severe": 2207230,
+          "gradient": 1064056955,
+          "bad_gradient": 227084,
+          "temporal": 2712776198,
+          "bad_temporal": 2428388,
+          "amplitude": 626037670,
+          "reference": 1081711745,
+          "mae": 20.656734,
+          "sharpness": 0.5787,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "sha256": "b70a85c2f4ae78d04fdc1a8a27ed567585d895d315496bc3095199896f1d9a32"
+    }
+  },
+  "evaluation": {
+    "groups": 432,
+    "decisions": "52f57900c4904809e7ac4e1f2753e492b2685846fbcfb955564b9c83e3b32487",
+    "changed": 17,
+    "before": "06a4bbf3430f8dbc02d9f21422ffa9b361c2dd39c0005cd06423bd2cbb8be571",
+    "after": "3f1e01316301e1d654434ff5260dc7baf1b4bef051b396d8f03929526b298f2f",
+    "bypass": 415,
+    "observed": {
+      "groups": 17,
+      "phases": 33,
+      "pixels": 30412800,
+      "gpu": {
+        "early": {
+          "rgb": 2107917647,
+          "severe": 3287689,
+          "gradient": 1295312997,
+          "bad_gradient": 476215,
+          "temporal": 2933414820,
+          "bad_temporal": 4136346,
+          "amplitude": 381218184,
+          "reference": 1249905249,
+          "mae": 23.103404,
+          "sharpness": 0.305,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        },
+        "late": {
+          "rgb": 1953217459,
+          "severe": 2610672,
+          "gradient": 1309482060,
+          "bad_gradient": 519062,
+          "temporal": 2740682134,
+          "bad_temporal": 3346644,
+          "amplitude": 381218184,
+          "reference": 1277821032,
+          "mae": 21.407844,
+          "sharpness": 0.2983,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "shader": {
+        "early": {
+          "rgb": 1873479693,
+          "severe": 2325816,
+          "gradient": 1266975139,
+          "bad_gradient": 394247,
+          "temporal": 2442904768,
+          "bad_temporal": 2658251,
+          "amplitude": 599085154,
+          "reference": 1249905249,
+          "mae": 20.533895,
+          "sharpness": 0.4793,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 6
+          },
+          "local": {
+            "fixed": 1115200,
+            "introduced": 153327,
+            "tiles": 30360,
+            "better": 21584,
+            "worse": 7676,
+            "worst_rgb": 116519
+          },
+          "losing_phases": {
+            "rgb": 4,
+            "severe": 1,
+            "bad_gradient": 12,
+            "bad_temporal": 0
+          }
+        },
+        "late": {
+          "rgb": 1747547651,
+          "severe": 1658456,
+          "gradient": 1262533650,
+          "bad_gradient": 404261,
+          "temporal": 2273964944,
+          "bad_temporal": 1911698,
+          "amplitude": 599085154,
+          "reference": 1277821032,
+          "mae": 19.153642,
+          "sharpness": 0.4688,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 5
+          },
+          "local": {
+            "fixed": 1066952,
+            "introduced": 114736,
+            "tiles": 30360,
+            "better": 21682,
+            "worse": 7578,
+            "worst_rgb": 89956
+          },
+          "losing_phases": {
+            "rgb": 4,
+            "severe": 0,
+            "bad_gradient": 9,
+            "bad_temporal": 0
+          }
+        }
+      },
+      "sha256": "2f3a6dd33776925759b862ba57cac861f4c203eb0a16818ea87404abd2cbb63c"
+    },
+    "cautious_subset": {
+      "groups": 14,
+      "phases": 27,
+      "pixels": 24883200,
+      "gpu": {
+        "early": {
+          "rgb": 1789420508,
+          "severe": 3038408,
+          "gradient": 962048126,
+          "bad_gradient": 374682,
+          "temporal": 2449049196,
+          "bad_temporal": 3717673,
+          "amplitude": 293678009,
+          "reference": 931009299,
+          "mae": 23.970932,
+          "sharpness": 0.3154,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        },
+        "late": {
+          "rgb": 1652057253,
+          "severe": 2390883,
+          "gradient": 1009648820,
+          "bad_gradient": 418087,
+          "temporal": 2334854602,
+          "bad_temporal": 3094864,
+          "amplitude": 293678009,
+          "reference": 984785787,
+          "mae": 22.130825,
+          "sharpness": 0.2982,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "shader": {
+        "early": {
+          "rgb": 1566621436,
+          "severe": 2111765,
+          "gradient": 917142485,
+          "bad_gradient": 284875,
+          "temporal": 1993743176,
+          "bad_temporal": 2312467,
+          "amplitude": 458239910,
+          "reference": 931009299,
+          "mae": 20.986334,
+          "sharpness": 0.4922,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 3
+          },
+          "local": {
+            "fixed": 1045539,
+            "introduced": 118896,
+            "tiles": 24840,
+            "better": 18194,
+            "worse": 5546,
+            "worst_rgb": 116519
+          },
+          "losing_phases": {
+            "rgb": 2,
+            "severe": 0,
+            "bad_gradient": 6,
+            "bad_temporal": 0
+          }
+        },
+        "late": {
+          "rgb": 1485818177,
+          "severe": 1555329,
+          "gradient": 990368215,
+          "bad_gradient": 341653,
+          "temporal": 1947834772,
+          "bad_temporal": 1802247,
+          "amplitude": 458239910,
+          "reference": 984785787,
+          "mae": 19.9039,
+          "sharpness": 0.4653,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 5
+          },
+          "local": {
+            "fixed": 941541,
+            "introduced": 105987,
+            "tiles": 24840,
+            "better": 17010,
+            "worse": 6730,
+            "worst_rgb": 89956
+          },
+          "losing_phases": {
+            "rgb": 4,
+            "severe": 0,
+            "bad_gradient": 9,
+            "bad_temporal": 0
+          }
+        }
+      },
+      "sha256": "070cc0562665539a82a9889d6eb4dfdec403631ee066de87b18d871a34cce069"
+    },
+    "alternatives": {
+      "newer": {
+        "early": {
+          "rgb": 777883654,
+          "severe": 728584,
+          "gradient": 1366926339,
+          "bad_gradient": 774558,
+          "temporal": 1117778644,
+          "bad_temporal": 983133,
+          "amplitude": 1259772570,
+          "reference": 1249905249,
+          "mae": 8.525836,
+          "sharpness": 1.0079,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 3,
+            "bad_temporal": 3,
+            "bad_gradient": 6
+          }
+        },
+        "late": {
+          "rgb": 3228177934,
+          "severe": 7714535,
+          "gradient": 1879201748,
+          "bad_gradient": 1194060,
+          "temporal": 3604067840,
+          "bad_temporal": 8076971,
+          "amplitude": 1259772570,
+          "reference": 1277821032,
+          "mae": 35.38179,
+          "sharpness": 0.9859,
+          "losing_groups": {
+            "rgb": 17,
+            "severe": 17,
+            "bad_temporal": 17,
+            "bad_gradient": 15
+          }
+        }
+      },
+      "nearest": {
+        "early": {
+          "rgb": 2384614314,
+          "severe": 5307402,
+          "gradient": 1694315531,
+          "bad_gradient": 1037089,
+          "temporal": 3702019522,
+          "bad_temporal": 8302735,
+          "amplitude": 1274839120,
+          "reference": 1249905249,
+          "mae": 26.136082,
+          "sharpness": 1.0199,
+          "losing_groups": {
+            "rgb": 13,
+            "severe": 17,
+            "bad_temporal": 17,
+            "bad_gradient": 13
+          }
+        },
+        "late": {
+          "rgb": 1501116002,
+          "severe": 2890319,
+          "gradient": 1490850128,
+          "bad_gradient": 849671,
+          "temporal": 2728607366,
+          "bad_temporal": 5686727,
+          "amplitude": 1274839120,
+          "reference": 1277821032,
+          "mae": 16.452678,
+          "sharpness": 0.9977,
+          "losing_groups": {
+            "rgb": 4,
+            "severe": 9,
+            "bad_temporal": 11,
+            "bad_gradient": 9
+          }
+        }
+      },
+      "crossfade": {
+        "early": {
+          "rgb": 1813626169,
+          "severe": 2189680,
+          "gradient": 1433462729,
+          "bad_gradient": 554340,
+          "temporal": 2480718312,
+          "bad_temporal": 2520781,
+          "amplitude": 1037072106,
+          "reference": 1249905249,
+          "mae": 19.877882,
+          "sharpness": 0.8297,
+          "losing_groups": {
+            "rgb": 2,
+            "severe": 3,
+            "bad_temporal": 3,
+            "bad_gradient": 6
+          }
+        },
+        "late": {
+          "rgb": 1771636143,
+          "severe": 2097527,
+          "gradient": 1409611558,
+          "bad_gradient": 522649,
+          "temporal": 2402993104,
+          "bad_temporal": 2377116,
+          "amplitude": 1037072106,
+          "reference": 1277821032,
+          "mae": 19.417659,
+          "sharpness": 0.8116,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 2,
+            "bad_temporal": 0,
+            "bad_gradient": 5
+          }
+        }
+      },
+      "half_crossfade": {
+        "early": {
+          "rgb": 1883416395,
+          "severe": 2551369,
+          "gradient": 1273117756,
+          "bad_gradient": 404695,
+          "temporal": 2578545080,
+          "bad_temporal": 2993653,
+          "amplitude": 614337415,
+          "reference": 1249905249,
+          "mae": 20.642804,
+          "sharpness": 0.4915,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 6
+          }
+        },
+        "late": {
+          "rgb": 1753773437,
+          "severe": 1939312,
+          "gradient": 1267605011,
+          "bad_gradient": 413537,
+          "temporal": 2408799044,
+          "bad_temporal": 2300382,
+          "amplitude": 614337415,
+          "reference": 1277821032,
+          "mae": 19.221878,
+          "sharpness": 0.4808,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 5
+          }
+        }
+      },
+      "half_center": {
+        "early": {
+          "rgb": 1876889470,
+          "severe": 2327578,
+          "gradient": 1267564856,
+          "bad_gradient": 394504,
+          "temporal": 2446233820,
+          "bad_temporal": 2659586,
+          "amplitude": 600042237,
+          "reference": 1249905249,
+          "mae": 20.571267,
+          "sharpness": 0.4801,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 6
+          }
+        },
+        "late": {
+          "rgb": 1747048674,
+          "severe": 1645773,
+          "gradient": 1263012465,
+          "bad_gradient": 404263,
+          "temporal": 2273661478,
+          "bad_temporal": 1898862,
+          "amplitude": 600042237,
+          "reference": 1277821032,
+          "mae": 19.148173,
+          "sharpness": 0.4696,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 5
+          }
+        }
+      },
+      "sha256": "fc35ad23d7a65d32bfe1d64ab8dcfc3569948c7ea27fb9ebf6ef8875ff71935a"
+    }
+  },
+  "splice": {
+    "groups": 216,
+    "decisions": "586f9c4419fc452ec7763e4ff7a8023a6b5fe81c5c3cea8933202c5ed7ace618",
+    "changed": 34,
+    "before": "718a669f9250e33e005cdc98018218a1c13d13eb992eed0b7ed67ca90ca09de6",
+    "after": "f8525f3f12a243e9530d538a868a05104d60c0b63ab6df2b5fa73f8c6ffc96c7",
+    "bypass": 182,
+    "observed": {
+      "groups": 34,
+      "phases": 66,
+      "pixels": 136857600,
+      "gpu": {
+        "early": {
+          "rgb": 10651193711,
+          "severe": 28721135,
+          "gradient": 4956034309,
+          "bad_gradient": 6770266,
+          "temporal": 16248442536,
+          "bad_temporal": 42364281,
+          "amplitude": 2154372478,
+          "reference": 3565678333,
+          "mae": 25.942278,
+          "sharpness": 0.6042,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        },
+        "late": {
+          "rgb": 10894367921,
+          "severe": 29461982,
+          "gradient": 5030087031,
+          "bad_gradient": 6766356,
+          "temporal": 16140066370,
+          "bad_temporal": 41708811,
+          "amplitude": 2154372478,
+          "reference": 3665699263,
+          "mae": 26.534558,
+          "sharpness": 0.5877,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "shader": {
+        "early": {
+          "rgb": 9983348617,
+          "severe": 22955708,
+          "gradient": 4798813673,
+          "bad_gradient": 5747273,
+          "temporal": 14355527124,
+          "bad_temporal": 32790044,
+          "amplitude": 2441790282,
+          "reference": 3565678333,
+          "mae": 24.31566,
+          "sharpness": 0.6848,
+          "losing_groups": {
+            "rgb": 3,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          },
+          "local": {
+            "fixed": 8725362,
+            "introduced": 2959935,
+            "tiles": 134640,
+            "better": 84870,
+            "worse": 49743,
+            "worst_rgb": 112332
+          },
+          "losing_phases": {
+            "rgb": 14,
+            "severe": 1,
+            "bad_gradient": 0,
+            "bad_temporal": 0
+          }
+        },
+        "late": {
+          "rgb": 9792162367,
+          "severe": 21421858,
+          "gradient": 4609825395,
+          "bad_gradient": 5233361,
+          "temporal": 13595025976,
+          "bad_temporal": 28954240,
+          "amplitude": 2441790282,
+          "reference": 3665699263,
+          "mae": 23.850003,
+          "sharpness": 0.6661,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          },
+          "local": {
+            "fixed": 10076941,
+            "introduced": 2036817,
+            "tiles": 134640,
+            "better": 96221,
+            "worse": 38399,
+            "worst_rgb": 128434
+          },
+          "losing_phases": {
+            "rgb": 3,
+            "severe": 0,
+            "bad_gradient": 0,
+            "bad_temporal": 0
+          }
+        }
+      },
+      "sha256": "88d5ccda393b14e92e0128dd0477291f5a12ad8f16c35ede2e43579cff65c567"
+    },
+    "cautious_subset": {
+      "groups": 20,
+      "phases": 40,
+      "pixels": 82944000,
+      "gpu": {
+        "early": {
+          "rgb": 6561078085,
+          "severe": 17801588,
+          "gradient": 2944968798,
+          "bad_gradient": 3999977,
+          "temporal": 10080031362,
+          "bad_temporal": 26616558,
+          "amplitude": 1283822565,
+          "reference": 2107687105,
+          "mae": 26.367501,
+          "sharpness": 0.6091,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        },
+        "late": {
+          "rgb": 6620947457,
+          "severe": 17611173,
+          "gradient": 3040231685,
+          "bad_gradient": 4022136,
+          "temporal": 9845707828,
+          "bad_temporal": 25426666,
+          "amplitude": 1283822565,
+          "reference": 2220849444,
+          "mae": 26.608103,
+          "sharpness": 0.5781,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "shader": {
+        "early": {
+          "rgb": 6169010852,
+          "severe": 14454745,
+          "gradient": 2895512756,
+          "bad_gradient": 3470464,
+          "temporal": 8926137410,
+          "bad_temporal": 20859436,
+          "amplitude": 1452508113,
+          "reference": 2107687105,
+          "mae": 24.791871,
+          "sharpness": 0.6891,
+          "losing_groups": {
+            "rgb": 1,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          },
+          "local": {
+            "fixed": 5258165,
+            "introduced": 1911322,
+            "tiles": 81600,
+            "better": 50515,
+            "worse": 31071,
+            "worst_rgb": 88491
+          },
+          "losing_phases": {
+            "rgb": 9,
+            "severe": 0,
+            "bad_gradient": 0,
+            "bad_temporal": 0
+          }
+        },
+        "late": {
+          "rgb": 5938788484,
+          "severe": 12632864,
+          "gradient": 2781077213,
+          "bad_gradient": 3097881,
+          "temporal": 8286248290,
+          "bad_temporal": 17635892,
+          "amplitude": 1452508113,
+          "reference": 2220849444,
+          "mae": 23.866659,
+          "sharpness": 0.654,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          },
+          "local": {
+            "fixed": 6209152,
+            "introduced": 1230843,
+            "tiles": 81600,
+            "better": 57931,
+            "worse": 23659,
+            "worst_rgb": 91943
+          },
+          "losing_phases": {
+            "rgb": 2,
+            "severe": 0,
+            "bad_gradient": 0,
+            "bad_temporal": 0
+          }
+        }
+      },
+      "sha256": "3c77a77d1f94e348ad3e5d46eb57db5af1ad73c05cd14859d71250cc58f40f39"
+    },
+    "alternatives": {
+      "newer": {
+        "early": {
+          "rgb": 7111459780,
+          "severe": 21280869,
+          "gradient": 4416380276,
+          "bad_gradient": 8550566,
+          "temporal": 10227623508,
+          "bad_temporal": 29999087,
+          "amplitude": 3530209273,
+          "reference": 3565678333,
+          "mae": 17.320825,
+          "sharpness": 0.9901,
+          "losing_groups": {
+            "rgb": 4,
+            "severe": 9,
+            "bad_temporal": 6,
+            "bad_gradient": 25
+          }
+        },
+        "late": {
+          "rgb": 15813393762,
+          "severe": 54943620,
+          "gradient": 6519562386,
+          "bad_gradient": 12698961,
+          "temporal": 18687517150,
+          "bad_temporal": 63277016,
+          "amplitude": 3530209273,
+          "reference": 3665699263,
+          "mae": 38.515444,
+          "sharpness": 0.963,
+          "losing_groups": {
+            "rgb": 34,
+            "severe": 34,
+            "bad_temporal": 34,
+            "bad_gradient": 34
+          }
+        }
+      },
+      "nearest": {
+        "early": {
+          "rgb": 12225602560,
+          "severe": 40813179,
+          "gradient": 5701997231,
+          "bad_gradient": 11061912,
+          "temporal": 19738769310,
+          "bad_temporal": 65418847,
+          "amplitude": 3628289992,
+          "reference": 3565678333,
+          "mae": 29.776942,
+          "sharpness": 1.0176,
+          "losing_groups": {
+            "rgb": 28,
+            "severe": 34,
+            "bad_temporal": 34,
+            "bad_gradient": 34
+          }
+        },
+        "late": {
+          "rgb": 7948177784,
+          "severe": 25846567,
+          "gradient": 4148671779,
+          "bad_gradient": 7990045,
+          "temporal": 14286458726,
+          "bad_temporal": 46722898,
+          "amplitude": 3628289992,
+          "reference": 3665699263,
+          "mae": 19.358754,
+          "sharpness": 0.9898,
+          "losing_groups": {
+            "rgb": 2,
+            "severe": 14,
+            "bad_temporal": 22,
+            "bad_gradient": 23
+          }
+        }
+      },
+      "crossfade": {
+        "early": {
+          "rgb": 10275301122,
+          "severe": 25161316,
+          "gradient": 5157475269,
+          "bad_gradient": 7399693,
+          "temporal": 14903086792,
+          "bad_temporal": 34514628,
+          "amplitude": 3336406358,
+          "reference": 3565678333,
+          "mae": 25.026746,
+          "sharpness": 0.9357,
+          "losing_groups": {
+            "rgb": 12,
+            "severe": 7,
+            "bad_temporal": 3,
+            "bad_gradient": 24
+          }
+        },
+        "late": {
+          "rgb": 9619180270,
+          "severe": 21929731,
+          "gradient": 4611963701,
+          "bad_gradient": 6139387,
+          "temporal": 13641527274,
+          "bad_temporal": 28575635,
+          "amplitude": 3336406358,
+          "reference": 3665699263,
+          "mae": 23.428684,
+          "sharpness": 0.9102,
+          "losing_groups": {
+            "rgb": 1,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 15
+          }
+        }
+      },
+      "half_crossfade": {
+        "early": {
+          "rgb": 9947133297,
+          "severe": 24288871,
+          "gradient": 4791579827,
+          "bad_gradient": 5811107,
+          "temporal": 14743520872,
+          "bad_temporal": 34507761,
+          "amplitude": 2468357600,
+          "reference": 3565678333,
+          "mae": 24.227453,
+          "sharpness": 0.6923,
+          "losing_groups": {
+            "rgb": 3,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        },
+        "late": {
+          "rgb": 9760429349,
+          "severe": 22977760,
+          "gradient": 4580350961,
+          "bad_gradient": 5255501,
+          "temporal": 14068035844,
+          "bad_temporal": 31053583,
+          "amplitude": 2468357600,
+          "reference": 3665699263,
+          "mae": 23.772713,
+          "sharpness": 0.6734,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "half_center": {
+        "early": {
+          "rgb": 9974582987,
+          "severe": 22942101,
+          "gradient": 4802521369,
+          "bad_gradient": 5746764,
+          "temporal": 14346155684,
+          "bad_temporal": 32779250,
+          "amplitude": 2449471488,
+          "reference": 3565678333,
+          "mae": 24.29431,
+          "sharpness": 0.687,
+          "losing_groups": {
+            "rgb": 3,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        },
+        "late": {
+          "rgb": 9802602097,
+          "severe": 21457401,
+          "gradient": 4613382363,
+          "bad_gradient": 5232761,
+          "temporal": 13605423454,
+          "bad_temporal": 28987225,
+          "amplitude": 2449471488,
+          "reference": 3665699263,
+          "mae": 23.87543,
+          "sharpness": 0.6682,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "sha256": "a430e467fe7d7b47c98dbe59bc34de318c5ef15c8d968c0750bf5fe956fac84c"
+    }
+  },
+  "cut": {
+    "groups": 37,
+    "decisions": "0deb276663e31b173b0d675fee7bb16b3df7c4757e40d410523415532ccd0dc2",
+    "changed": 7,
+    "before": "ff70b79fb71b116450c890da76b16ea6eb5de5cf928b9340a751824992f7767d",
+    "after": "e3f3bb9ff0c2423e9377727fb15647028afb7fe1d2b7f88801762d99adf8f2d4",
+    "bypass": 30,
+    "observed": {
+      "groups": 7,
+      "phases": 13,
+      "pixels": 26956800,
+      "gpu": {
+        "observed": {
+          "rgb": 2159104417,
+          "severe": 6022738,
+          "gradient": 855543354,
+          "bad_gradient": 1093089,
+          "temporal": 3442524144,
+          "bad_temporal": 9447757,
+          "amplitude": 342551828,
+          "reference": 638572766,
+          "mae": 26.698327,
+          "sharpness": 0.5364,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "shader": {
+        "observed": {
+          "rgb": 1951961141,
+          "severe": 4534099,
+          "gradient": 854940642,
+          "bad_gradient": 971782,
+          "temporal": 2988656562,
+          "bad_temporal": 7005486,
+          "amplitude": 406723060,
+          "reference": 638572766,
+          "mae": 24.136905,
+          "sharpness": 0.6369,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          },
+          "local": {
+            "fixed": 1960278,
+            "introduced": 471639,
+            "tiles": 26520,
+            "better": 17328,
+            "worse": 9137,
+            "worst_rgb": 82088
+          },
+          "losing_phases": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_gradient": 0,
+            "bad_temporal": 0
+          }
+        }
+      },
+      "sha256": "bca466f09ef759c06ba1ac528678c205fad6647956a63d0b5a34afeef9932a99"
+    },
+    "cautious_subset": {
+      "groups": 3,
+      "phases": 6,
+      "pixels": 12441600,
+      "gpu": {
+        "observed": {
+          "rgb": 1037146538,
+          "severe": 2981037,
+          "gradient": 399820907,
+          "bad_gradient": 519927,
+          "temporal": 1570580188,
+          "bad_temporal": 4326693,
+          "amplitude": 158746648,
+          "reference": 299347193,
+          "mae": 27.787062,
+          "sharpness": 0.5303,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "shader": {
+        "observed": {
+          "rgb": 924161985,
+          "severe": 2252324,
+          "gradient": 399281804,
+          "bad_gradient": 463601,
+          "temporal": 1324578422,
+          "bad_temporal": 3104233,
+          "amplitude": 187947299,
+          "reference": 299347193,
+          "mae": 24.759998,
+          "sharpness": 0.6279,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          },
+          "local": {
+            "fixed": 945853,
+            "introduced": 217140,
+            "tiles": 12240,
+            "better": 8478,
+            "worse": 3740,
+            "worst_rgb": 77818
+          },
+          "losing_phases": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_gradient": 0,
+            "bad_temporal": 0
+          }
+        }
+      },
+      "sha256": "56e6430f115effaf2381e622361b6ef11c8dfea3f5fbf6ce5250c4bdf005f2e4"
+    },
+    "alternatives": {
+      "newer": {
+        "observed": {
+          "rgb": 2656032971,
+          "severe": 8628852,
+          "gradient": 1064079311,
+          "bad_gradient": 1929054,
+          "temporal": 3611454440,
+          "bad_temporal": 11474955,
+          "amplitude": 605383377,
+          "reference": 638572766,
+          "mae": 32.843079,
+          "sharpness": 0.948,
+          "losing_groups": {
+            "rgb": 6,
+            "severe": 6,
+            "bad_temporal": 6,
+            "bad_gradient": 7
+          }
+        }
+      },
+      "nearest": {
+        "observed": {
+          "rgb": 1958268978,
+          "severe": 6002659,
+          "gradient": 982570022,
+          "bad_gradient": 1770554,
+          "temporal": 3450766778,
+          "bad_temporal": 10816152,
+          "amplitude": 635814032,
+          "reference": 638572766,
+          "mae": 24.214904,
+          "sharpness": 0.9957,
+          "losing_groups": {
+            "rgb": 1,
+            "severe": 4,
+            "bad_temporal": 5,
+            "bad_gradient": 7
+          }
+        }
+      },
+      "crossfade": {
+        "observed": {
+          "rgb": 1941618726,
+          "severe": 4440011,
+          "gradient": 946396598,
+          "bad_gradient": 1210849,
+          "temporal": 2971541618,
+          "bad_temporal": 6730593,
+          "amplitude": 580945392,
+          "reference": 638572766,
+          "mae": 24.009016,
+          "sharpness": 0.9098,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 6
+          }
+        }
+      },
+      "half_crossfade": {
+        "observed": {
+          "rgb": 1926373289,
+          "severe": 4510473,
+          "gradient": 852338314,
+          "bad_gradient": 967646,
+          "temporal": 3003635432,
+          "bad_temporal": 7020424,
+          "amplitude": 411012650,
+          "reference": 638572766,
+          "mae": 23.820499,
+          "sharpness": 0.6436,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "half_center": {
+        "observed": {
+          "rgb": 1952784800,
+          "severe": 4533347,
+          "gradient": 855721806,
+          "bad_gradient": 972020,
+          "temporal": 2989466698,
+          "bad_temporal": 7004775,
+          "amplitude": 407940526,
+          "reference": 638572766,
+          "mae": 24.14709,
+          "sharpness": 0.6388,
+          "losing_groups": {
+            "rgb": 0,
+            "severe": 0,
+            "bad_temporal": 0,
+            "bad_gradient": 0
+          }
+        }
+      },
+      "sha256": "b2b0b6e0252d74df28dcc5a299245ef036880121f554cd9191bb88c5a7bfd6ee"
+    }
+  },
+  "recordings": {
+    "groups": 1016,
+    "decisions": "230bc913e9584ffff376ef080ee2c688182d7f0ef606713626d0997651f791ea",
+    "changed": 0,
+    "frames": 1786,
+    "sha256": "bebcaf60f5758084dc9abf0f01b2c5fefbe40544eeb3b94021f49f1eb02a0c0d"
+  },
+  "chain": {
+    "groups": 172,
+    "decisions": "99c26f0ad461782bb3759c2220b61e50710c8b1d1dd037760622950521f95a2b",
+    "changed": 0,
+    "frames": 172,
+    "sha256": "307bd6c5a666c9c252c9427f676c2533284024cf0993e2de2bf1c02844a63163"
+  },
+  "onset": {
+    "sha256": "f299769bc28417d0b76a5119a3d7e02723f761ad7271b2b31993b74acde08d77",
+    "held": {
+      "pairs": 33,
+      "phases": 85,
+      "changed": 12,
+      "cautious": 0,
+      "affected": 25,
+      "ids": [
+        [
+          "challenge",
+          720,
+          60
+        ],
+        [
+          "challenge",
+          1080,
+          33
+        ],
+        [
+          "challenge",
+          1080,
+          49
+        ],
+        [
+          "challenge",
+          1080,
+          59
+        ],
+        [
+          "coast",
+          1080,
+          68
+        ],
+        [
+          "coast",
+          1080,
+          69
+        ],
+        [
+          "station",
+          1080,
+          109
+        ],
+        [
+          "station",
+          1080,
+          110
+        ],
+        [
+          "station",
+          1080,
+          142
+        ],
+        [
+          "station",
+          1080,
+          144
+        ],
+        [
+          "station",
+          1080,
+          146
+        ],
+        [
+          "station",
+          1080,
+          147
+        ]
+      ],
+      "rgb": {
+        "before": 4481451330,
+        "after": 4694390242,
+        "losses": 19
+      },
+      "severe": {
+        "before": 13366452,
+        "after": 13390906,
+        "losses": 12
+      },
+      "bad_temporal": {
+        "before": 23326851,
+        "after": 22900408,
+        "losses": 11
+      },
+      "bad_gradient": {
+        "before": 2092944,
+        "after": 1976785,
+        "losses": 9
+      }
+    },
+    "scroll": {
+      "pairs": 33,
+      "phases": 85,
+      "changed": 12,
+      "cautious": 0,
+      "affected": 25,
+      "ids": [
+        [
+          "challenge",
+          720,
+          60
+        ],
+        [
+          "challenge",
+          1080,
+          33
+        ],
+        [
+          "challenge",
+          1080,
+          49
+        ],
+        [
+          "challenge",
+          1080,
+          59
+        ],
+        [
+          "coast",
+          1080,
+          68
+        ],
+        [
+          "coast",
+          1080,
+          69
+        ],
+        [
+          "station",
+          1080,
+          109
+        ],
+        [
+          "station",
+          1080,
+          110
+        ],
+        [
+          "station",
+          1080,
+          142
+        ],
+        [
+          "station",
+          1080,
+          144
+        ],
+        [
+          "station",
+          1080,
+          146
+        ],
+        [
+          "station",
+          1080,
+          147
+        ]
+      ],
+      "rgb": {
+        "before": 4484649101,
+        "after": 4687499997,
+        "losses": 19
+      },
+      "severe": {
+        "before": 13407270,
+        "after": 13352899,
+        "losses": 12
+      },
+      "bad_temporal": {
+        "before": 23398989,
+        "after": 22862675,
+        "losses": 10
+      },
+      "bad_gradient": {
+        "before": 2080113,
+        "after": 1963789,
+        "losses": 9
+      }
+    }
+  },
+  "light": {
+    "sha256": "954dfc8cf06343c07b1dee79985cd45f221c5f2adf294b5111a050b151534ae7",
+    "bright": {
+      "pairs": 12,
+      "phases": 25,
+      "changed": 11,
+      "cautious": 11,
+      "affected": 23,
+      "ids": [
+        [
+          "challenge",
+          1080,
+          33
+        ],
+        [
+          "challenge",
+          1080,
+          49
+        ],
+        [
+          "challenge",
+          1080,
+          59
+        ],
+        [
+          "coast",
+          1080,
+          68
+        ],
+        [
+          "coast",
+          1080,
+          69
+        ],
+        [
+          "station",
+          1080,
+          109
+        ],
+        [
+          "station",
+          1080,
+          110
+        ],
+        [
+          "station",
+          1080,
+          142
+        ],
+        [
+          "station",
+          1080,
+          144
+        ],
+        [
+          "station",
+          1080,
+          146
+        ],
+        [
+          "station",
+          1080,
+          147
+        ]
+      ],
+      "rgb": {
+        "before": 4378070079,
+        "after": 4551695790,
+        "losses": 18
+      },
+      "severe": {
+        "before": 12967710,
+        "after": 12957843,
+        "losses": 11
+      },
+      "bad_temporal": {
+        "before": 22601067,
+        "after": 22073903,
+        "losses": 8
+      },
+      "bad_gradient": {
+        "before": 2107458,
+        "after": 1937868,
+        "losses": 7
+      }
+    },
+    "contrast": {
+      "pairs": 12,
+      "phases": 25,
+      "changed": 12,
+      "cautious": 12,
+      "affected": 25,
+      "ids": [
+        [
+          "challenge",
+          720,
+          60
+        ],
+        [
+          "challenge",
+          1080,
+          33
+        ],
+        [
+          "challenge",
+          1080,
+          49
+        ],
+        [
+          "challenge",
+          1080,
+          59
+        ],
+        [
+          "coast",
+          1080,
+          68
+        ],
+        [
+          "coast",
+          1080,
+          69
+        ],
+        [
+          "station",
+          1080,
+          109
+        ],
+        [
+          "station",
+          1080,
+          110
+        ],
+        [
+          "station",
+          1080,
+          142
+        ],
+        [
+          "station",
+          1080,
+          144
+        ],
+        [
+          "station",
+          1080,
+          146
+        ],
+        [
+          "station",
+          1080,
+          147
+        ]
+      ],
+      "rgb": {
+        "before": 5739040324,
+        "after": 5935861264,
+        "losses": 19
+      },
+      "severe": {
+        "before": 18314947,
+        "after": 19011269,
+        "losses": 18
+      },
+      "bad_temporal": {
+        "before": 30581924,
+        "after": 30746950,
+        "losses": 15
+      },
+      "bad_gradient": {
+        "before": 3045065,
+        "after": 3145439,
+        "losses": 22
+      }
+    }
+  },
+  "hue": {
+    "sha256": "e579c990ebaabceffcca8f3211fc7a15577eea69a4707364b4b1e61a2e062ecf",
+    "development": {
+      "screened": 19,
+      "shifted": 9,
+      "broad": 9
+    },
+    "evaluation": {
+      "screened": 17,
+      "shifted": 11,
+      "broad": 8
+    },
+    "cut": {
+      "screened": 7,
+      "shifted": 0,
+      "broad": 0
+    },
+    "splice": {
+      "screened": 34,
+      "shifted": 12,
+      "broad": 10
+    },
+    "onset": {
+      "screened": 66,
+      "shifted": 0,
+      "broad": 0
+    },
+    "light": {
+      "screened": 24,
+      "shifted": 0,
+      "broad": 0
+    },
+    "tint": {
+      "screened": 12,
+      "shifted": 8,
+      "broad": 7,
+      "rgb": {
+        "before": 2232010890,
+        "after": 2437910509,
+        "losses": 16,
+        "phases": 16
+      },
+      "severe": {
+        "before": 5555998,
+        "after": 5491788,
+        "losses": 6,
+        "phases": 16
+      },
+      "bad_gradient": {
+        "before": 1568993,
+        "after": 1572935,
+        "losses": 8,
+        "phases": 16
+      },
+      "bad_temporal": {
+        "before": 9738811,
+        "after": 9490603,
+        "losses": 6,
+        "phases": 16
+      }
+    }
+  },
+  "offsets": {
+    "sha256": "e9fda713a756d3fbd9030efdf2645cc3372e396eb4a084e0ee13b72aaf33bdc0",
+    "continuous": {
+      "groups": 70,
+      "phases": 130,
+      "cold_detected": 0,
+      "with_lead": 50,
+      "warm_detected": 0,
+      "warm": {
+        "groups": 0,
+        "phases": 0,
+        "ids": [],
+        "rgb": {
+          "before": 0,
+          "after": 0,
+          "losses": 0
+        },
+        "severe": {
+          "before": 0,
+          "after": 0,
+          "losses": 0
+        },
+        "bad_gradient": {
+          "before": 0,
+          "after": 0,
+          "losses": 0
+        },
+        "bad_temporal": {
+          "before": 0,
+          "after": 0,
+          "losses": 0
+        }
+      },
+      "cautious": {
+        "groups": 0,
+        "phases": 0,
+        "ids": [],
+        "rgb": {
+          "before": 0,
+          "after": 0,
+          "losses": 0
+        },
+        "severe": {
+          "before": 0,
+          "after": 0,
+          "losses": 0
+        },
+        "bad_gradient": {
+          "before": 0,
+          "after": 0,
+          "losses": 0
+        },
+        "bad_temporal": {
+          "before": 0,
+          "after": 0,
+          "losses": 0
+        }
+      }
+    },
+    "edit": {
+      "groups": 46,
+      "phases": 98,
+      "cold_detected": 0,
+      "with_lead": 20,
+      "warm_detected": 0,
+      "warm": {
+        "groups": 20,
+        "phases": 39,
+        "ids": [
+          5,
+          17,
+          18,
+          19,
+          33,
+          34,
+          35,
+          46,
+          47,
+          59,
+          60,
+          61,
+          62,
+          63,
+          86,
+          87,
+          88,
+          102,
+          103,
+          104
+        ],
+        "rgb": {
+          "before": 6248465254,
+          "after": 5657749936,
+          "losses": 0
+        },
+        "severe": {
+          "before": 16593893,
+          "after": 12017706,
+          "losses": 0
+        },
+        "bad_gradient": {
+          "before": 3070910,
+          "after": 2700788,
+          "losses": 0
+        },
+        "bad_temporal": {
+          "before": 26809252,
+          "after": 19802900,
+          "losses": 0
+        }
+      },
+      "cautious": {
+        "groups": 12,
+        "phases": 24,
+        "ids": [
+          17,
+          18,
+          19,
+          47,
+          59,
+          60,
+          61,
+          62,
+          63,
+          86,
+          87,
+          88
+        ],
+        "rgb": {
+          "before": 3855943514,
+          "after": 3473266703,
+          "losses": 0
+        },
+        "severe": {
+          "before": 10214789,
+          "after": 7380411,
+          "losses": 0
+        },
+        "bad_gradient": {
+          "before": 1903647,
+          "after": 1680769,
+          "losses": 0
+        },
+        "bad_temporal": {
+          "before": 16519613,
+          "after": 12202997,
+          "losses": 0
+        }
+      }
+    }
+  },
+  "sha256": "9d52be23772efc946f04626b937605b5a04a074c1dd2b56166f40908544f31dc"
+}

@@ -1,0 +1,83 @@
+--- a/shaders/df/df_cam.comp
++++ b/shaders/df/df_cam.comp
+@@ -10,21 +10,52 @@
+ layout(local_size_x = 64) in;
+-
++
+-shared vec2 cam_sum[64];
+-
++// The row has 25 possible X offsets. Thirteen groups per row
++// cover adjacent candidates in pairs, with a single at the end.
++shared vec4 cam_sum[64];
++void finish_shift(vec2 s, int idx, int pixels) {
++  uint packed = 0u;
++  if (s.y * 2.0 >= float(pixels)) {
++    uint cost = min(uint(s.x / s.y * 256.0), 0x3fffffu);
++    packed = ~((cost << 10) | uint(idx));
++    atomicMax(c_pad[0], packed);
++  }
++  if (pc.b.x != 0) c_words[pc.b.x + idx] = packed;
++}
+ void main() {
+   const int side = 2 * DF_CAM_R + 1;
+-  int idx = int(gl_WorkGroupID.x);
+-  int dx = idx % side - DF_CAM_R, dy = idx / side - DF_CAM_R;
++  const int groups = DF_CAM_R + 1;
++  int group = int(gl_WorkGroupID.x);
++  if (group >= groups * side) return;
++  int col = 2 * (group % groups), row = group / groups;
++  int idx = row * side + col;
++  int dx = col - DF_CAM_R, dy = row - DF_CAM_R;
+   int w = pc.a.x, h = pc.a.y;
+   uint t = gl_LocalInvocationIndex;
+-  vec2 s = vec2(0.0);
+-  for (int p = int(t); p < w * h; p += 64) {
++  int span = max(0, h - abs(dy));
++  bool valid0 = 2 * span * max(0, w - abs(dx)) >= w * h;
++  bool second = col + 1 < side;
++  bool valid1 = second && 2 * span * max(0, w - abs(dx + 1)) >= w * h;
++  if (!(valid0 || valid1)) {
++    if (t == 0u && pc.b.x != 0) {
++      c_words[pc.b.x + idx] = 0u;
++      if (second) c_words[pc.b.x + idx + 1] = 0u;
++    }
++    return;
++  }
++  vec2 a = vec2(0.0), b = vec2(0.0);
++  int begin = max(-dy, 0) * w;
++  int stop = (h - max(dy, 0)) * w;
++  for (int p = (begin & ~63) + int(t); p < stop; p += 64) {
++    if (p < begin) continue;
+     int x = p % w, y = p / w, x2 = x + dx, y2 = y + dy;
+-    if (x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) continue;
+-    // The HUD rule (ZFG_DF_HUD_RULE): a pixel the rule will hold does not vote; pc.a.z/w as in df_patch_q.comp (0: every pixel votes).
+-    const float k = 1.0 - hud_hold(true, x, y, tex_at(false, x, y), pc.a.z, pc.a.w);
+-    s += k * vec2(abs(tex_at(false, x, y) - tex_at(true, x2, y2)), 1.0);
++    bool l = valid0 && x2 >= 0 && x2 < w;
++    bool r = valid1 && x2 + 1 >= 0 && x2 + 1 < w;
++    if (!(l || r)) continue;
++    float v = tex_at(false, x, y);
++    float k = 1.0 - hud_hold(true, x, y, v, pc.a.z, pc.a.w);
++    if (l) a += k * vec2(abs(v - tex_at(true, x2, y2)), 1.0);
++    if (r) b += k * vec2(abs(v - tex_at(true, x2 + 1, y2)), 1.0);
+   }
+-  cam_sum[t] = s;
++  cam_sum[t] = vec4(a, b);
+   barrier();
+   for (uint stride = 32u; stride != 0u; stride >>= 1u) {
+@@ -33,13 +64,5 @@
+   }
+   if (t != 0u) return;
+-  // At least half the picture must overlap: a shift that leaves a sliver could match by chance.
+-  uint packed = 0u;
+-  if (cam_sum[0].y * 2.0 >= float(w * h)) {
+-    uint cost = min(uint(cam_sum[0].x / cam_sum[0].y * 256.0), 0x3fffffu);
+-    packed = ~((cost << 10) | uint(idx));
+-    atomicMax(c_pad[0], packed);
+-  }
+-  // Only a fresh picture asks for all costs. The cleanup list is unused
+-  // until after cut detection. Give every shift a value, even off-screen.
+-  if (pc.b.x != 0) c_words[pc.b.x + idx] = packed;
++  finish_shift(cam_sum[0].xy, idx, w * h);
++  if (second) finish_shift(cam_sum[0].zw, idx + 1, w * h);
+ }

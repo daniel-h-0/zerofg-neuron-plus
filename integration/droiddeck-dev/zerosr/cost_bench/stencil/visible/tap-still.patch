@@ -1,0 +1,19 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -569,5 +569,7 @@
+       }
++      // With no displacement the unfiltered center is inside
++      // the 2x2 clamp. Only skip if it equals the bilinear value.
+       if (sharp && !place) {
+-        ca = real_sharp5(0, pa.x, pa.y, ca);
+-        cb = real_sharp5(1, pb.x, pb.y, cb);
++        if (pa != vec2(px, py) || ca != centerA) ca = real_sharp5(0, pa.x, pa.y, ca);
++        if (pb != vec2(px, py) || cb != centerB) cb = real_sharp5(1, pb.x, pb.y, cb);
+       }
+@@ -575,4 +577,4 @@
+     if (sharp) {  // the five-tap form: as sharp as the nine-tap one on the clips (gow_1x HF/GT 0.505 against 0.504)
+-      ca = real_sharp5(0, pa.x, pa.y, ca);
+-      cb = real_sharp5(1, pb.x, pb.y, cb);
++      if (pa != vec2(px, py) || ca != centerA) ca = real_sharp5(0, pa.x, pa.y, ca);
++      if (pb != vec2(px, py) || cb != centerB) cb = real_sharp5(1, pb.x, pb.y, cb);
+     }

@@ -1,0 +1,62 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#define ZFG_DF_OVERLAY 1
+#include "df_common.glsl"
+layout(local_size_x=8,local_size_y=8) in;
+
+ivec3 readA(ivec2 p) { return ivec3(round(255.0*texelFetch(realA,p,0).rgb)); }
+ivec3 readB(ivec2 p) { return ivec3(round(255.0*texelFetch(realB,p,0).rgb)); }
+ivec3 rgb(uint w) { return ivec3(w&255u,(w>>8u)&255u,(w>>16u)&255u); }
+int dist(ivec3 a,ivec3 b) { ivec3 v=abs(a-b); return max(v.x,max(v.y,v.z)); }
+bool fits(ivec2 p,ivec2 d,ivec3 c) {
+  return max(dist(readA(p),c),dist(readB(p+d),c))<=23;
+}
+
+void main() {
+  const int base=pc.a.z*2;
+  if(c_cut!=0) {
+    if(gl_WorkGroupID.x==0u&&gl_WorkGroupID.y==0u&&gl_LocalInvocationIndex==0u)c_words[base+4]=0u;
+    return;
+  }
+  if(gl_NumWorkGroups.x==1u)return;
+  uint data=c_words[base+4];
+  ivec3 left=rgb(c_words[base+5]),right=rgb(c_words[base+6]);
+  ivec2 u=(data&16383u)>4096u?ivec2(0,1):ivec2(1,0),v=u.yx;
+  ivec2 motion=ivec2((data>>14u)&63u,(data>>20u)&63u)-16;
+  ivec2 d=motion.x*u+motion.y*v;
+  vec2 phase=pc.p.w*vec2(d);
+  ivec2 delta=ivec2(sign(phase)*floor(abs(phase)+0.5));
+  vec2 remainder=vec2(delta)-phase;
+  ivec2 extra=ivec2(sign(remainder)*step(vec2(0.0001),abs(remainder)));
+  ivec2 block=ivec2(gl_WorkGroupID.xy)*32;
+  for(int k=int(gl_LocalInvocationIndex);k<1024;k+=64) {
+    ivec2 p=block+ivec2(k%32,k/32);
+    if(any(lessThan(p,ivec2(21)))||any(greaterThanEqual(p,pc.a.xy-21)))continue;
+    ivec2 q=p-delta;
+    ivec3 a=readA(q),b=readB(q+d);
+    if(dist(a,b)>18)continue;
+    int hi=max(dist(a,left),dist(b,left)),lo=max(dist(a,right),dist(b,right));
+    if(min(hi,lo)>23)continue;
+    ivec3 own=hi<lo?left:right, other=hi<lo?right:left;
+    ivec2 direction=hi<lo?u:-u;
+    // Require the opposite ink at this position in one of the Reals.
+    ivec3 centerA=readA(p),centerB=readB(p);
+    if(min(dist(centerA,other),dist(centerB,other))>23)continue;
+    if(dist(centerA,centerB)<72)continue;
+    if(!fits(q+v,d,own)&&!fits(q-v,d,own))continue;
+    if(!fits(q+3*direction,d,other)&&!fits(q+2*direction,d,other)&&
+       !fits(q+4*direction,d,other)&&!fits(q+direction,d,other))continue;
+    // A fractional phase cannot move an edge that lacks a complete footprint.
+    if(extra.x!=0&&!fits(q+ivec2(extra.x,0),d,own))continue;
+    if(extra.y!=0&&!fits(q+ivec2(0,extra.y),d,own))continue;
+    if(extra.x*extra.y!=0&&!fits(q+extra,d,own))continue;
+    ivec3 candidate=(a+b+1)/2;
+    ivec3 current=ivec3(round(255.0*imageLoad(out_image,p).rgb));
+    if(dist(current,candidate)<48)continue;
+    // If the change occurred very early or late, either endpoint
+    // could have been correct. Preserve an already plausible choice.
+    if((dist(current,centerA)<72&&dist(candidate,centerA)>23)||
+       (dist(current,centerB)<72&&dist(candidate,centerB)>23))continue;
+    imageStore(out_image,p,vec4(vec3(candidate)/255.0,1.0));
+  }
+}

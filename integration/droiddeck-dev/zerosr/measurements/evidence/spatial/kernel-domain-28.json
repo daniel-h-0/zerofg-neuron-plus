@@ -1,0 +1,362 @@
+{
+  "probe": "3a1591bca5a6868819d8bba9baa0ab97a0bb5458dc5669b287f51726e4692262",
+  "header": "5fc271d886cda454da6dd0f57bd2e1b7c7a4b4e3b0d22346b170777f2a1aefb3",
+  "output": [
+    1920,
+    1080
+  ],
+  "minimum": [
+    480,
+    270
+  ],
+  "sharp": 0,
+  "sizes": 1168651,
+  "width": [
+    {
+      "kernel": "first",
+      "steps": 1167840,
+      "changed": 1039404,
+      "count": 6288760,
+      "scale_steps": 1167840,
+      "scale_count": 37253481,
+      "physical_steps": 1167840,
+      "max": 40,
+      "max_pair": [
+        [
+          1836,
+          1055
+        ],
+        [
+          1837,
+          1055
+        ]
+      ],
+      "max_weight_change": 0.00747326668352,
+      "weight_pair": [
+        [
+          1654,
+          710
+        ],
+        [
+          1655,
+          710
+        ]
+      ],
+      "max_rms_fraction": 0.004828072899505316,
+      "rms_pair": [
+        [
+          1836,
+          1055
+        ],
+        [
+          1837,
+          1055
+        ]
+      ],
+      "rms_fraction": 0.001718363034651097
+    },
+    {
+      "kernel": "second",
+      "steps": 1167840,
+      "changed": 1167650,
+      "count": 18961361,
+      "scale_steps": 1167840,
+      "scale_count": 18672427,
+      "physical_steps": 1167840,
+      "max": 74,
+      "max_pair": [
+        [
+          1897,
+          1067
+        ],
+        [
+          1898,
+          1067
+        ]
+      ],
+      "max_weight_change": 0.00386029295623,
+      "weight_pair": [
+        [
+          1434,
+          1078
+        ],
+        [
+          1435,
+          1078
+        ]
+      ],
+      "max_rms_fraction": 0.005531704178764959,
+      "rms_pair": [
+        [
+          1916,
+          1075
+        ],
+        [
+          1917,
+          1075
+        ]
+      ],
+      "rms_fraction": 0.0024942096164584306
+    },
+    {
+      "kernel": "third",
+      "steps": 1167840,
+      "changed": 1167810,
+      "count": 23661964,
+      "scale_steps": 1167840,
+      "scale_count": 18680275,
+      "physical_steps": 1167840,
+      "max": 78,
+      "max_pair": [
+        [
+          1893,
+          1069
+        ],
+        [
+          1894,
+          1069
+        ]
+      ],
+      "max_weight_change": 0.00397528940812,
+      "weight_pair": [
+        [
+          1910,
+          1079
+        ],
+        [
+          1911,
+          1079
+        ]
+      ],
+      "max_rms_fraction": 0.005573067827962948,
+      "rms_pair": [
+        [
+          1876,
+          1040
+        ],
+        [
+          1877,
+          1040
+        ]
+      ],
+      "rms_fraction": 0.0028162991792575875
+    },
+    {
+      "kernel": "head",
+      "steps": 1167840,
+      "changed": 955364,
+      "count": 2063611,
+      "scale_steps": 1167840,
+      "scale_count": 4670978,
+      "physical_steps": 1167840,
+      "max": 19,
+      "max_pair": [
+        [
+          1919,
+          1080
+        ],
+        [
+          1920,
+          1080
+        ]
+      ],
+      "max_weight_change": 0.0328954309225,
+      "weight_pair": [
+        [
+          876,
+          1080
+        ],
+        [
+          877,
+          1080
+        ]
+      ],
+      "max_rms_fraction": 0.009313179072747724,
+      "rms_pair": [
+        [
+          1918,
+          1072
+        ],
+        [
+          1919,
+          1072
+        ]
+      ],
+      "rms_fraction": 0.0021325944557854574
+    }
+  ],
+  "height": [
+    {
+      "kernel": "first",
+      "steps": 1167210,
+      "changed": 1131989,
+      "count": 10886380,
+      "scale_steps": 1167210,
+      "scale_count": 37333784,
+      "physical_steps": 1167210,
+      "max": 52,
+      "max_pair": [
+        [
+          1868,
+          1062
+        ],
+        [
+          1868,
+          1063
+        ]
+      ],
+      "max_weight_change": 0.00747328484431,
+      "weight_pair": [
+        [
+          1649,
+          717
+        ],
+        [
+          1649,
+          718
+        ]
+      ],
+      "max_rms_fraction": 0.00550862021391781,
+      "rms_pair": [
+        [
+          1911,
+          1069
+        ],
+        [
+          1911,
+          1070
+        ]
+      ],
+      "rms_fraction": 0.00225944179991049
+    },
+    {
+      "kernel": "second",
+      "steps": 1167210,
+      "changed": 1167210,
+      "count": 34294952,
+      "scale_steps": 1167210,
+      "scale_count": 18671547,
+      "physical_steps": 1167210,
+      "max": 117,
+      "max_pair": [
+        [
+          1897,
+          1067
+        ],
+        [
+          1897,
+          1068
+        ]
+      ],
+      "max_weight_change": 0.00387237244286,
+      "weight_pair": [
+        [
+          1405,
+          1079
+        ],
+        [
+          1405,
+          1080
+        ]
+      ],
+      "max_rms_fraction": 0.006951998178686366,
+      "rms_pair": [
+        [
+          1915,
+          1063
+        ],
+        [
+          1915,
+          1064
+        ]
+      ],
+      "rms_fraction": 0.00333816620510002
+    },
+    {
+      "kernel": "third",
+      "steps": 1167210,
+      "changed": 1167210,
+      "count": 43100362,
+      "scale_steps": 1167210,
+      "scale_count": 18672448,
+      "physical_steps": 1167210,
+      "max": 129,
+      "max_pair": [
+        [
+          1877,
+          1039
+        ],
+        [
+          1877,
+          1040
+        ]
+      ],
+      "max_weight_change": 0.0039879377,
+      "weight_pair": [
+        [
+          1798,
+          1044
+        ],
+        [
+          1798,
+          1045
+        ]
+      ],
+      "max_rms_fraction": 0.007073815356238996,
+      "rms_pair": [
+        [
+          1877,
+          1039
+        ],
+        [
+          1877,
+          1040
+        ]
+      ],
+      "rms_fraction": 0.003818166650640651
+    },
+    {
+      "kernel": "head",
+      "steps": 1167210,
+      "changed": 1109611,
+      "count": 3879011,
+      "scale_steps": 1167210,
+      "scale_count": 4668688,
+      "physical_steps": 1167210,
+      "max": 20,
+      "max_pair": [
+        [
+          1920,
+          1079
+        ],
+        [
+          1920,
+          1080
+        ]
+      ],
+      "max_weight_change": 0.0352843999863,
+      "weight_pair": [
+        [
+          622,
+          1079
+        ],
+        [
+          622,
+          1080
+        ]
+      ],
+      "max_rms_fraction": 0.01432086307940798,
+      "rms_pair": [
+        [
+          1920,
+          1075
+        ],
+        [
+          1920,
+          1076
+        ]
+      ],
+      "rms_fraction": 0.003013360166802136
+    }
+  ]
+}

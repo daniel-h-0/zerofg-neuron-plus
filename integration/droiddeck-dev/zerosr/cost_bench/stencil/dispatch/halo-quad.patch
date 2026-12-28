@@ -1,0 +1,38 @@
+--- a/shaders/df/df_halo.comp
++++ b/shaders/df/df_halo.comp
+@@ -107,4 +107,12 @@
+ }
+
++// Each unpadded 9 x 9 window centered in this 4 x 4 block is
++// contained in the same four 8 x 8 quadrants. A weight above zero
++// takes at least 25 votes. Counts are distinct only away from the edge.
++uint votes(ivec2 q, int stride) {
++  uint word = c_words[(q.y / 2) * stride + q.x / 2];
++  return bitfieldExtract(word, 8 * ((q.x & 1) + 2 * (q.y & 1)), 8);
++}
++
+ void main() {
+   int W = pc.a.x, H = pc.a.y;
+@@ -114,10 +122,17 @@
+   int tw = (W + 15) / 16, th = (H + 15) / 16;
+   ivec2 t = b / 4;
+-  // The same cross as df_clist.comp (D0): a block of a tile outside it is never read, its cleanup weight being zero everywhere.
+-  const ivec2 kCross[5] = ivec2[5](ivec2(0, 0), ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
+   uint any_flag = 0u;
+-  for (int k = 0; k < 5; ++k) {
+-    ivec2 q = clamp(t + kCross[k], ivec2(0), ivec2(tw - 1, th - 1));
+-    any_flag |= c_words[q.y * tw + q.x];
++  if (all(greaterThan(b, ivec2(0))) && all(lessThan(b * 4 + 7, ivec2(W, H)))) {
++    ivec2 q = (b - 1) / 2;
++    uint a = votes(q, tw), c = votes(q + ivec2(0, 1), tw);
++    uint e = votes(q + ivec2(1, 0), tw), f = votes(q + ivec2(1), tw);
++    any_flag = uint(a + c + e + f >= 25u);
++  } else {
++    // The same cross as df_clist.comp (D0): a block of a tile outside it is never read, its cleanup weight being zero everywhere.
++    const ivec2 kCross[5] = ivec2[5](ivec2(0, 0), ivec2(-1, 0), ivec2(1, 0), ivec2(0, -1), ivec2(0, 1));
++    for (int k = 0; k < 5; ++k) {
++      ivec2 q = clamp(t + kCross[k], ivec2(0), ivec2(tw - 1, th - 1));
++      any_flag |= c_words[q.y * tw + q.x];
++    }
+   }
+   vec2 v = vec2(0.0);

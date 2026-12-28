@@ -1,0 +1,46 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#define ZFG_DF_OVERLAY 1
+#include "df_common.glsl"
+layout(local_size_x=8,local_size_y=8) in;
+shared uint conflict;
+uint rgbA(ivec2 p){return packUnorm4x8(texelFetch(realA,p,0));}
+uint rgbB(ivec2 p){return packUnorm4x8(texelFetch(realB,p,0));}
+bool ink(uint word,uvec2 palette){return word==palette.x||word==palette.y;}
+ivec2 unpackSize(uint word){return ivec2(word&65535u,word>>16);}
+bool agree(ivec2 a,ivec2 d,uint c){return rgbA(a)==c && rgbB(a+d)==c;}
+void main(){
+  if(c_cut!=0u)return;
+  int base=pc.a.z*2;
+  uvec2 data=uvec2(c_words[base+4],c_words[base+5]),palette=data|0xff000000u;
+  ivec2 a=unpackSize(c_words[base+6]),size=unpackSize(c_words[base+7]);
+  ivec2 d=ivec2(data>>24)-16;
+  ivec2 tile=32*ivec2(gl_WorkGroupID.xy);
+  if(gl_LocalInvocationIndex==0u)conflict=0u;
+  barrier();
+  // A second object of either ink in the 16 px halo invalidates the tile.
+  int t=int(gl_LocalInvocationIndex);
+  bool bad=false;
+  for(int y=0;y<64;y++){
+    ivec2 p=a+tile+ivec2(t,y)-16;
+    if(any(greaterThanEqual(p,pc.a.xy))||any(greaterThanEqual(p+d,pc.a.xy)))continue;
+    uint l=rgbA(p),r=rgbB(p+d);
+    bad=bad||(l!=r&&(ink(l,palette)||ink(r,palette)));
+  }
+  if(bad)atomicOr(conflict,1u);
+  barrier();
+  if(conflict!=0u)return;
+  vec2 delta=-pc.p.w*vec2(d);
+  ivec2 shift=ivec2(floor(delta)),f=ivec2(notEqual(delta,vec2(shift)));
+  for(int k=t;k<1024;k+=64){
+    ivec2 uv=tile+ivec2(k%32,k/32);
+    if(any(greaterThanEqual(uv,size)))continue;
+    ivec2 q=a+uv,p=q-shift;
+    uint c=rgbA(q);if(!ink(c,palette)||rgbB(q+d)!=c)continue;
+    uint l=rgbA(p),r=rgbB(p);if(l==r||!(ink(l,palette)||ink(r,palette)))continue;
+    if(f.x!=0 && !agree(q+ivec2(1,0),d,c))continue;
+    if(f.y!=0 && !agree(q+ivec2(0,1),d,c))continue;
+    if(f.x*f.y!=0 && !agree(q+ivec2(1,1),d,c))continue;
+    imageStore(out_image,p,unpackUnorm4x8(c));
+  }
+}

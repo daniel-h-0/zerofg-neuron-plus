@@ -1,0 +1,53 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -187,6 +187,42 @@
+     ca = real_bil(0, pa.x, pa.y);
+     cb = real_bil(1, pb.x, pb.y);
+     const vec3 kLuma = 255.0 * vec3(0.299, 0.587, 0.114);
++    // Either endpoint can establish the agreement needed to keep a
++    // sample out of cleanup. Only the usual product agreement branch
++    // uses this shortcut. Experimental consumers need both residuals.
++#if !defined(ZFG_DF_OCC) && !defined(ZFG_DF_EDGE_CAND)
++    vec2 fa, fb;
++    if ((DF_OPTS & (64 | 128)) == 64) {
++      dis = 255.0 * abs(dot(ca - cb, vec3(0.299, 0.587, 0.114)));  // the doubt keeps the bilinear taps
++      if (dis > pc.p.y) {
++        ea = 0.0;
++        eb = 0.0;
++      } else {
++        fa = (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(0, sc, pa.x, pa.y, dot(ca, kLuma)) : full_flow_t(0, sc, pa.x, pa.y);
++#ifdef ZFG_PHASE
++        ea = length(fa - mo);
++#else
++        ea = length(fa + 2.0 * t0);
++#endif
++        if (ea <= pc.p.z) {
++          eb = 0.0;
++        } else {
++          fb = (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(1, sc, pb.x, pb.y, dot(cb, kLuma)) : full_flow_t(1, sc, pb.x, pb.y);
++#ifdef ZFG_PHASE
++          eb = length(fb + mo);
++#else
++          eb = length(fb - 2.0 * t0);
++#endif
++        }
++      }
++    } else {
++      fa = (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(0, sc, pa.x, pa.y, dot(ca, kLuma)) : full_flow_t(0, sc, pa.x, pa.y);
++      fb = (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(1, sc, pb.x, pb.y, dot(cb, kLuma)) : full_flow_t(1, sc, pb.x, pb.y);
++      ea = length(fa + full_flow_t(1, sc, pa.x + fa.x, pa.y + fa.y));
++      eb = length(fb + full_flow_t(0, sc, pb.x + fb.x, pb.y + fb.y));
++      dis = 255.0 * abs(dot(ca - cb, vec3(0.299, 0.587, 0.114)));  // the doubt keeps the bilinear taps
++    }
++#else
+     vec2 fa = (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(0, sc, pa.x, pa.y, dot(ca, kLuma)) : full_flow_t(0, sc, pa.x, pa.y);
+     vec2 fb = (DF_PRODUCT_OPTS & 256) != 0 ? full_flow_g(1, sc, pb.x, pb.y, dot(cb, kLuma)) : full_flow_t(1, sc, pb.x, pb.y);
+     if ((DF_OPTS & 64) != 0) {
+@@ -205,6 +241,7 @@
+       eb = length(fb + full_flow_t(0, sc, pb.x + fb.x, pb.y + fb.y));
+     }
+     dis = 255.0 * abs(dot(ca - cb, vec3(0.299, 0.587, 0.114)));  // the doubt keeps the bilinear taps
++#endif
+ #ifdef ZFG_DF_OCC
+ #ifdef ZFG_PHASE
+     ea_ag = length(fa - mo);

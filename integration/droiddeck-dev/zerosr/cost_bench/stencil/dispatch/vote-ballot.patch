@@ -1,0 +1,14 @@
+--- a/shaders/df/df_final.comp
++++ b/shaders/df/df_final.comp
+@@ -676,5 +676,10 @@
+       // Lab CLIST_COUNT (Super Zeromeia's packing): the tile's word counts its doubts per 8 x 8 quadrant, one byte each (at most 64 per
+       // picture, the word cleared before it: no carry). Same address and as many atomics as the flag; nonzero still means a doubt.
+-      if (doubt) atomicAdd(c_words[(y / 16) * ((W + 15) / 16) + x / 16], 1u << (8u * (((uint(x) >> 3) & 1u) | (((uint(y) >> 3) & 1u) << 1))));
++      // A subgroup shares an 8x8 quadrant. All live lanes in it
++      // therefore contribute to exactly the same byte. Even a full
++      // workgroup contributes at most 64 votes to that byte.
++      uint votes = subgroupBallotBitCount(subgroupBallot(doubt));
++      if (subgroupElect() && votes != 0u)
++        atomicAdd(c_words[(y / 16) * ((W + 15) / 16) + x / 16], votes << (8u * (((uint(x) >> 3) & 1u) | (((uint(y) >> 3) & 1u) << 1))));
+ #else
+       if (doubt) atomicOr(c_words[(y / 16) * ((W + 15) / 16) + x / 16], 1u);

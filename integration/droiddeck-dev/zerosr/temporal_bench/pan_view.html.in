@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>ZeroSR · Moving detail</title>
+<style>
+:root{color-scheme:dark;--page:#10151b;--ink:#f0f5fa;--sub:#acbdcd;--a:#91c0ff;--b:#81e0c0;--line:#34424e;--surface:#1c242d;--warn:#ffd195;font:15px/1.38 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:var(--page);font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1740px;padding:20px clamp(14px,2vw,32px) 36px}
+[hidden]{display:none!important}button,input,select{font:inherit;accent-color:var(--b);max-width:100%;min-width:0}
+button,select{background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:8px 11px;border-radius:6px;cursor:pointer;min-height:39px}
+select{display:block;width:100%;text-overflow:ellipsis;font-size:1rem}select,button{transition:background-color .15s}button[aria-pressed=true],#play{background:var(--b);color:#0a2520;border-color:var(--b);font-weight:620}
+button:hover,select:hover{border-color:#91b4c8}button:disabled,select:disabled{opacity:.53;cursor:default}
+:focus-visible{outline:3px solid #f3d894;outline-offset:2px}
+label,small,.small,summary{font-size:.87rem;color:var(--sub)}
+label select{margin-top:4px}a,summary{color:var(--a)}summary{cursor:pointer}
+h1,h2,p{margin:0}h1{font-size:1.64rem;letter-spacing:-.04em;line-height:1.3;font-weight:620}
+header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{margin-bottom:16px}header p{color:var(--sub);margin-top:3px}header span,.eyebrow{font-size:.76rem;letter-spacing:.11em;font-weight:680;color:var(--b);text-transform:uppercase}
+nav{justify-content:flex-start;gap:8px;margin-bottom:12px}nav button{font-size:.93rem;min-height:33px;padding:5px 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr 1.1fr 1fr .69fr;gap:10px;margin-bottom:12px}
+.line{gap:8px}.bar{display:flex;align-items:center;gap:6px}.line .bar:first-child{flex:1}
+#play{width:76px}#stepBack,#stepNext{font-size:1.14rem;padding:4px 11px}
+#time{flex:1;margin:0;cursor:pointer;width:100%;min-height:31px}#index{min-width:152px;font-weight:620;text-align:center}
+#rate{width:85px;padding-left:6px}#scrub{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:8px}
+#divider{flex:1;max-width:480px}
+#controls{border-block:1px solid var(--line);padding:9px 0;margin:12px 0}
+#status{color:var(--sub);font-size:.88rem;margin-left:auto}#status.error,.miss{color:var(--warn)}
+#images{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+#images.pair{grid-template-columns:repeat(2,minmax(0,1fr));max-width:1360px;margin:auto}
+#images.wiping{grid-template-columns:repeat(2,minmax(0,1fr));max-width:1120px;margin:auto}
+#images.wiping #cardB,#images.pair #cardR{display:none}
+.card{display:grid;min-width:0;justify-items:stretch;gap:7px;--accent:var(--ink)}
+#cardA{--accent:var(--a)}#cardB{--accent:var(--b)}
+.card select,.head{font-weight:600;color:var(--accent);width:100%;text-overflow:ellipsis;font-size:1rem}
+.head{display:flex;align-items:center;justify-content:space-between;min-height:39px;padding:5px 0}
+.head span{font-size:.86rem;color:var(--sub);font-weight:400}
+.canvas{width:100%;aspect-ratio:6/5;background:#0a0e12;display:block;image-rendering:pixelated}
+.wiping #picA{cursor:ew-resize;touch-action:none}
+.foot{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 7px;color:var(--sub);font-size:.87rem}
+.foot strong{font-size:1.1rem;color:var(--accent);font-weight:650}
+
+#legend{margin:16px 0 8px;align-items:baseline}#legend b{font-weight:620;font-size:1.03rem}
+#graph{display:block;width:100%;height:96px;cursor:crosshair;touch-action:none;background:#131b23}
+#table{margin:12px 0 18px;overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}
+th,td{padding:7px 12px;border-bottom:1px solid #2b3741}
+th{font-size:.85rem;color:var(--sub);font-weight:520}td:first-child,th:first-child{text-align:left;padding-left:0}
+#rA td:first-child,.a{color:var(--a)}#rB td:first-child,.b{color:var(--b)}.a,.b{font-weight:660}
+details p{margin:8px 0 0;max-width:90ch}
+details{padding:10px 0;border-block:1px solid var(--line);margin-bottom:13px;color:var(--sub);font-size:.92rem}
+#clip{display:flex;gap:11px;flex-wrap:wrap}
+#clip span{white-space:nowrap}#clip .where{color:var(--ink)}
+#mix{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+#mix select:first-child{color:var(--a)}#mix select:last-child{color:var(--b)}
+@media(min-width:1051px) and (min-height:920px){#images:not(.pair,.wiping){max-width:min(100%,190vh);margin:auto}}
+@media(max-width:1050px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}#images{gap:8px}main{padding-top:13px}}
+#filtersToggle{display:none}
+@media(max-width:740px){
+#big,header p,header span,#clip{display:none}
+header{margin-bottom:0}h1{font-size:1.33rem}
+nav[aria-label=Gallery]{font-size:.91rem;gap:4px;margin-bottom:8px}
+#filtersToggle{display:flex;align-items:center;width:100%;gap:10px;justify-content:space-between;background:none;border:0;color:var(--b);text-align:left;padding:4px 3px;min-height:35px}
+#filtersToggle::after{content:'+';font-size:1.22rem}
+#filtersToggle[aria-expanded=true]::after{content:'−'}
+#filtersToggle:hover{background:var(--surface)}
+main:not(.options) .grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:9px}
+main:not(.options) .grid label:nth-child(n+3),main:not(.options) #match,main:not(.options) #none,main:not(.options) #integer{display:none}
+main.options #clip{display:flex}
+#controls{margin:8px 0;padding:7px 0}
+#status{width:100%}
+
+:root{font-size:14px}.line .bar:first-child{min-width:100%}.bar{flex:1}.line .bar:last-child{justify-content:flex-end}
+.grid{gap:7px}#images,#images.pair,#images.wiping{grid-template-columns:repeat(2,minmax(0,1fr))}#images:not(.wiping) #cardR{display:none}
+.head{min-height:38px}.head span{display:none}#index{min-width:125px}.card select,select,button{font-size:.96rem;padding:7px 6px}#status{margin-left:0}
+th,td{padding:6px 8px}#legend{gap:3px}#graph{height:74px}header p{font-size:.95rem}
+}
+@media(max-width:490px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}nav{gap:5px}nav button{font-size:.84rem}#index{order:4;font-size:.86rem;min-width:93px}#play{width:57px}.line .bar:last-child{justify-content:flex-start}.foot{font-size:.82rem}.foot strong{font-size:.9rem}main{padding-inline:10px}}
+nav[aria-label=Gallery]{column-gap:15px}
+@media(max-width:620px){
+ nav[aria-label=Gallery]{display:grid;grid-template-columns:repeat(2,1fr);column-gap:8px}
+ #table table{display:grid;grid-template-columns:max-content repeat(2,minmax(0,1fr));grid-template-rows:repeat(6,auto);grid-auto-flow:column}
+ #table thead,#table tbody,#table tr{display:contents}
+ #table td,#table th{display:flex;align-items:center;justify-content:flex-end;padding:5px 3px;text-align:right}
+ #table th{justify-content:flex-start;text-align:left}
+ #table td:first-child{white-space:normal;font-size:.9rem}
+}
+</style>
+</head>
+<body>
+<main>
+@@NAV@@
+<header>
+<div><span>ZeroSR &nbsp; / &nbsp; 1080p replay</span><h1>Moving detail</h1>
+<p>Follow the same pixels from rest into a pan. Hold <b>R</b> to see the original detail.</p></div>
+<div id="clip" class="small"></div>
+</header>
+<button id="filtersToggle" aria-expanded="false" aria-controls="filters controls">Sampling and display options</button>
+<div class="grid" id="filters">
+<label>Texture<select id="scene"></select></label>
+<label>Scale<select id="size"><option value="3">1.5× · 720p</option><option value="4">2× · 540p</option></select></label>
+<label>Sampling<select id="area"><option value="0">Sharp center</option><option value="1">Area average</option></select></label>
+<label>Reconstruction<select id="history"><option value="1">Jitter · 4 phases</option><option value="0">Single · centered</option></select></label>
+<label>Show<select id="mode"><option value="picture">Picture</option><option value="change">Frame change</option><option value="error">Luma error</option><option value="fine">Fine error</option></select></label>
+<label>Map gain<select id="gain"><option>2×</option><option>4×</option><option selected>8×</option><option>16×</option><option>32×</option></select></label>
+</div>
+<div class="line">
+<div class="bar">
+<button id="play" disabled>Play</button>
+<button id="stepBack" aria-label="Previous frame">‹</button>
+<input type="range" min="13" max="32" value="21" aria-label="Displayed frame" id="time">
+<button id="stepNext" aria-label="Next frame">›</button>
+<output id="index" for="time"></output></div>
+<div class="bar">
+<select aria-label="Preview speed" id="rate"><option value="2">2 fps</option><option selected value="5">5 fps</option><option value="10">10 fps</option><option value="15">15 fps</option><option value="30">30 fps</option></select>
+<button id="showRef" aria-pressed="false">Reference</button>
+<button id="wipe" aria-pressed="false">Wipe</button>
+<button id="big" aria-pressed="false">Enlarge</button>
+</div></div>
+<div id="scrub" hidden><b class="a">A</b><input type="range" aria-label="Wipe position" id="divider" min="0" max="72" value="36"><b class="b">B</b></div>
+<nav id="controls" aria-label="Quick comparisons">
+<button id="stock">Lab 13 vs R8</button><button id="match">Same filter</button><button id="integer">NPU models</button>
+<button id="compareTrial" hidden>R8 vs trial</button><button id="none">No correction</button><button id="switch">Switch GPU / NPU</button>
+<span id="status" role="status">Loading embedded frames…</span></nav>
+<div id="images">
+<section id="cardA" class="card">
+<select id="a" aria-label="First route"></select>
+<div id="wipeLabel" class="head" hidden><b class="a">A</b><span>Drag the split</span><b class="b">B</b></div>
+<canvas class="canvas" id="picA" width="72" height="60" aria-label="First route"></canvas>
+<div id="footA" class="foot"></div></section>
+<section id="cardB" class="card">
+<select id="b" aria-label="Second route"></select>
+<canvas class="canvas" id="picB" width="72" height="60" aria-label="Second route"></canvas>
+<div id="footB" class="foot"></div></section>
+<section id="cardR" class="card">
+<div class="head">Reference <span>Native target</span></div>
+<canvas class="canvas" id="picR" width="72" height="60" aria-label="High-resolution reference"></canvas>
+<div id="footR" class="foot"></div></section>
+</div>
+<div id="mix" hidden></div>
+<div class="line" id="legend"><b id="axis">Frame change</b><small>Click the graph to step through the clip. Lower is better.</small></div>
+<canvas id="graph" role="img" aria-label="Error by frame for the selected methods"></canvas>
+<div id="table"><table>
+<thead><tr><th>Aligned crop</th><th>Rest RMS</th><th>Pan RMS</th><th>Pan change</th><th>Fine error</th><th>Phase slips</th></tr></thead>
+<tbody><tr id="rA"></tr><tr id="rB"></tr></tbody>
+</table></div>
+<details>
+<summary>Reading the replay</summary>
+<p>These are lossless grayscale crops of a laptop Vulkan replay. Each image follows a 72 × 60 region. The reference stays still here because the test moves it exactly one output pixel per frame. The first 12 warm-up frames are hidden. Frames 13–20 show rest. Frames 21–32 show the pan, including the first movement.</p>
+<p>Single starts from centered input. Jitter shifts the input through four projections and uses history. Sharp center and Area average change the footprint of the input sample. Neither changes the reference. The NPU models use an integer replay with every reply present. This test measures picture quality only.</p>
+<p>Lab 13 Full uses the original display filter, phase tracker and sharpening. Full in R8 and Lab NPU in R8 send the old corrections through the new filter. R8 GPU and NPU use continuous predictions. No correction keeps the R8 filter and zeroes only its spatial predictions. R8 uses zero extra single-frame sharpening and 20% for jitter. R8 routes share phase decisions. A slip means the inferred projection disagreed with the known one.</p>
+<p id="trialNote" hidden>Trial GPU and Trial NPU use updated spatial weights. The display filter, projection decisions and sharpening match R8. Pause to save a link to the current frame in the address bar. Select R8 vs trial to isolate the effect of the weights. Switch GPU / NPU changes both sides in that comparison.</p>
+<p>At 1.5× the two Full paths use Lab 13’s original weights and its split calculation on the laptop. Each Full clip passed a second full-frame render with independent feature reads. The original single dispatch occasionally produced specks on this laptop.</p>
+<p>RMS is the root mean square of luma error in levels out of 255. Pan change measures how much aligned error changes between frames. Fine error removes the mean error of the four neighbors. The last two scores cover the pan. Gray in a map means zero. Brighter means positive, darker means negative. Map gain affects only the view. All scores cover this crop, including in Wipe.</p>
+<p>Use Space to play or pause, the left and right arrows to step and E to toggle the map. Hold R for the reference or click Reference to keep it visible. On a small screen, Wipe shows the reference beside the split.</p>
+</details>
+<footer class="small">Sintel © copyright Blender Foundation · <a href="https://www.sintel.org/" rel="noreferrer">www.sintel.org</a> · <a href="https://creativecommons.org/licenses/by/3.0/" rel="noreferrer">CC BY 3.0</a> · Luma crops resampled, translated and reconstructed for comparison.</footer>
+</main>
+<script type="application/json" id="records">@@CLIPS@@</script>
+<script>
+"use strict"
+// Read the frame data locally. The page also works in a sandbox without a base URL.
+const $=id=>document.getElementById(id)
+const clips=JSON.parse($("records").textContent)
+const keys=["zero","matched","special","gpu","npu","full"]
+const names=["No correction","Full in R8","Lab NPU in R8","R8 GPU","R8 NPU","Lab 13 Full"]
+const hasTrials=@@TRIALS@@
+if(hasTrials){
+ keys.push("trial_gpu","trial_npu")
+ names.push("Trial GPU","Trial NPU")
+ $("compareTrial").hidden=$("trialNote").hidden=false
+ $("stock").textContent="Lab 13 Full"
+}
+const cols=["#91c0ff","#81e0c0"]
+const W=72,H=60,P=74,N=P*62,F=21
+const num=id=>Number($(id).value)
+const pressed=(id,v)=>$(id).setAttribute("aria-pressed",String(v))
+const fmt=x=>x.toFixed(2)
+const phaseIndex=t=>t+4  // The phase string starts on draw 8. Strip 0 is draw 12.
+const groups=["A","B","R"]
+const ctx=groups.map(g=>$("pic"+g).getContext("2d",{alpha:false}))
+const rasters=ctx.map(c=>c.createImageData(W,H))
+const opt=(id,text,v)=>$(id).add(new Option(text,String(v)))
+for(const id of ["a","b"]) names.forEach((x,i)=>opt(id,id.toUpperCase()+" · "+x,i))
+Object.keys(clips).forEach(k=>opt("scene",k,k))
+let decoded,which="",generation=0,visible=9,interval=null,held=false,sticky=false,split=false,big=false
+let previousMap="change",positions=[]
+const routes=()=>[num("a"),num("b")]
+const sampleKey=()=>$("size").value+$("area").value+$("history").value
+const selection=()=>[$("scene").value,sampleKey()].join("/")
+const active=()=>Boolean(decoded&&which===selection())
+let writing=0
+function linkView(){
+ clearTimeout(writing)
+ if(!active()||interval!==null)return
+ // A drag can generate hundreds of changes. Save the final position.
+ writing=setTimeout(()=>{
+  if(!active()||interval!==null)return
+  const args=new URLSearchParams()
+  for(const key of ["scene","size","area","history","mode","gain","time","rate"])args.set(key,$(key).value)
+  for(const key of ["a","b"])args.set(key,keys[num(key)])
+  if(split)args.set("wipe",$("divider").value)
+  if(big)args.set("big","1")
+  if(sticky)args.set("ref","1")
+  const hash="#"+args.toString()
+  if(location.hash!==hash)try{window.history.replaceState(null,"",hash)}catch{/* Opaque file preview. */}
+ },140)
+}
+function parseLink(){
+ clearTimeout(writing)
+ const args=new URLSearchParams(location.hash.slice(1))
+ const preset={scene:"Weave",size:"3",area:"0",history:"1",mode:"picture",gain:"8×",rate:"5",a:"full",b:hasTrials?"trial_npu":"npu",time:"21"}
+ for(const [k,def] of Object.entries(preset)){
+  let v=args.get(k)||def
+  if(k==="time") v=/^(1[3-9]|2[0-9]|3[0-2])$/.test(v)?v:def
+  else if(k==="a"||k==="b") v=String(keys.indexOf(keys.includes(v)?v:def))
+  else {
+   if(k==="gain" && /^\d+$/.test(v)) v+="×"
+   if(!Array.from($(k).options).some(o=>o.value===v))v=def
+  }
+  $(k).value=v
+  if($(k).selectedIndex===-1) $(k).selectedIndex=0
+ }
+ split=/^([0-9]|[1-6][0-9]|7[0-2])$/.test(args.get("wipe"))
+ $("divider").value=split?args.get("wipe"):36
+ big=args.get("big")==="1"
+ sticky=args.get("ref")==="1"
+ visible=num("time")-12
+ if($("mode").value!=="picture")previousMap=$("mode").value
+}
+async function inflate(data,n){
+ const binary=atob(data)
+ const src=new Uint8Array(binary.length)
+ for(let i=0;i<src.length;i++)src[i]=binary.charCodeAt(i)
+ const stream=new Blob([src]).stream().pipeThrough(new DecompressionStream("deflate"))
+ const out=new Uint8Array(await new Response(stream).arrayBuffer())
+ if(out.length!==n)throw Error("Unexpected clip length")
+ return out
+}
+async function load(){
+ stop()
+ const token=++generation, key=selection(), current=clips[$("scene").value]
+ decoded=null
+ $("play").disabled=true
+ $("status").className=""
+ $("status").textContent="Reading lossless frames…"
+ try{
+  const entry=current.clips[sampleKey()]
+  const [ref,raw]=await Promise.all([inflate(current.ref,N),inflate(entry.d,keys.length*F*(N+1))])
+  if(token!==generation)return
+  const all=[ref]
+  for(let i=0;i<raw.length;i+=N+1){
+   const anchor=all[raw[i]]
+   if(!anchor)throw Error("Missing frame")
+   const image=new Uint8Array(N)
+   for(let k=0;k<N;k++)image[k]=raw[i+1+k]+anchor[k]
+   all.push(image)
+  }
+  decoded={ref, p:entry.p, data:keys.map((_,j)=>all.slice(1+j*F,1+(j+1)*F))}
+  decoded.stats=decoded.data.map(frames=>frames.map((cur,i)=>i===0?null:values(cur,frames[i-1],ref)))
+  which=key
+  $("clip").textContent="Sintel  /  Sheet "+(current.sheet+1)+"  /  Crop "+(current.patch+1)
+  $("play").disabled=false
+  paint()
+ }catch(e){
+  if(token!==generation)return
+  $("status").className="error"
+  $("status").textContent="Cannot read embedded images. Open in a current browser."
+  ctx.forEach(c=>c.clearRect(0,0,W,H))
+  console.error(e)
+ }
+}
+function high(a,i){return a[i]-.25*(a[i-1]+a[i+1]+a[i-P]+a[i+P])}
+function values(cur,prev,ref){
+ let e=0,d=0,f=0
+ for(let y=1;y<=H;y++)for(let x=1;x<=W;x++){
+  const i=y*P+x
+  e+=(cur[i]-ref[i])**2
+  d+=(cur[i]-prev[i])**2
+  f+=(high(cur,i)-high(ref,i))**2
+ }
+ return {error:e/(W*H),change:d/(W*H),fine:f/(W*H)}
+}
+function rms(route,key,first,last){
+ let sum=0
+ for(let t=first;t<=last;t++)sum+=decoded.stats[route][t][key]
+ return Math.sqrt(sum/(last-first+1))
+}
+function slip(route,t){
+ return Number(decoded.p[keys[route]==="full"?1:0][phaseIndex(t)]||0)
+}
+function graph(){
+ if(!active())return
+ const c=$("graph"),bounds=c.getBoundingClientRect()
+ const w=bounds.width,h=bounds.height,r=Math.min(3,window.devicePixelRatio||1)
+ c.width=Math.round(w*r);c.height=Math.round(h*r)
+ const g=c.getContext("2d")
+ g.scale(r,r)
+ const mode=$("mode").value
+ const metric=mode==="picture"?"change":mode
+ const title={change:"Frame change",error:"Luma error",fine:"Fine error"}[metric]
+ const series=routes().map(j=>decoded.stats[j].slice(1).map(s=>Math.sqrt(s[metric])))
+ const top=Math.max(1,...series.flat())*1.08
+ const x=i=>36+i*(w-53)/19, y=v=>h-10-(h-33)*v/top
+ const cut=(x(7)+x(8))/2
+ g.fillStyle="#1c2934";g.fillRect(cut,0,w-cut,h)
+ g.font="12px system-ui,sans-serif";g.fillStyle="#acbdcd"
+ g.fillText("REST",x(0),15);g.fillText("PAN",cut+10,15)
+ g.fillText(top.toFixed(1),3,27);g.fillText("0",15,h-8)
+ g.strokeStyle="#3d505e";g.lineWidth=1
+ for(const v of [0,.5,1]){g.beginPath();g.moveTo(x(0),y(v*top));g.lineTo(x(19),y(v*top));g.stroke()}
+ positions=series[0].map((_,i)=>x(i))
+ g.strokeStyle="#f2f8ff";g.beginPath();g.moveTo(x(visible-1),20);g.lineTo(x(visible-1),h-4);g.stroke()
+ series.forEach((s,j)=>{
+  g.strokeStyle=cols[j];g.fillStyle=cols[j];g.lineWidth=1.8
+  g.beginPath();s.forEach((v,i)=>i?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v)));g.stroke()
+  s.forEach((v,i)=>{
+    g.beginPath();g.arc(x(i),y(v),i===visible-1?4:2,0,2*Math.PI);g.fill()
+    if(slip(routes()[j],i+1)){
+      g.fillStyle="#ffd195";g.fillRect(x(i)-2.5,h-6-j*4,5,3);g.fillStyle=cols[j]
+    }
+  })
+ })
+ $("axis").textContent=title+" · RMS levels"
+ c.setAttribute("aria-label",title+", frame "+(visible+12)+", A "+fmt(series[0][visible-1])+", B "+fmt(series[1][visible-1]))
+}
+function picture(k,mode,j,gain,a,b,ref){
+ const pix=rasters[k].data
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const p=(y+1)*P+x+1, o=4*(y*W+x)
+  const useB=k===1||(k===0&&split&&x>=j)
+  const pair=useB?b:a
+  const cur=pair[visible], prev=pair[visible-1]
+  let v
+  if(ref||k===2)v=decoded.ref[p]
+  else if(mode==="change")v=128+gain*(cur[p]-prev[p])
+  else if(mode==="fine")v=128+gain*(high(cur,p)-high(decoded.ref,p))
+  else if(mode==="error")v=128+gain*(cur[p]-decoded.ref[p])
+  else v=cur[p]
+  pix[o]=pix[o+1]=pix[o+2]=v;pix[o+3]=255
+ }
+ ctx[k].putImageData(rasters[k],0,0)
+}
+function paint(){
+ if(!active())return
+ const ref=sticky||held, mode=$("mode").value
+ const [a,b]=routes()
+ const title={picture:"Image",error:"Image",change:"Change",fine:"Fine"}[mode]
+ const key=mode==="picture"?"error":mode
+ const metric=j=>fmt(Math.sqrt(decoded.stats[j][visible][key]))
+ $("gain").disabled=mode==="picture"
+ $("index").textContent=(visible+12)+"/32 · "+(visible<9?"Rest":"Pan "+(visible-8))
+ $("time").value=visible+12
+ const diagnosis=j=>slip(j,visible)?"Phase slip":num("history")?"Phase "+((visible+11)%4+1):"Centered"
+ const label=ref?"Showing reference":(num("history")?"Four projections":"One centered frame")
+ $("status").textContent=label+" · 72 × 60"
+ const fields=["area","history","mode"]
+ if(mode!=="picture")fields.push("gain")
+ $("filtersToggle").textContent=fields.map(k=>$(k).selectedOptions[0].textContent).join(" · ")
+ pressed("showRef",ref);pressed("wipe",split);pressed("big",big)
+ $("big").disabled=split
+ $("scrub").hidden=$("mix").hidden=$("wipeLabel").hidden=!split
+ $("images").className=split?"wiping":big?"pair":""
+ if(split&&$("a").parentElement!==$("mix"))$("mix").append($("a"),$("b"))
+ if(!split&&$("a").parentElement===$("mix")){
+   $("cardA").prepend($("a"));$("cardB").prepend($("b"))
+ }
+ const data=decoded.data
+ for(const k of [0,1,2])picture(k,mode,num("divider"),parseInt($("gain").value),data[a],data[b],ref)
+ for(const [k,v] of routes().entries()){
+  const g=groups[k]
+  const indicator='<span class="'+(slip(v,visible)?"miss":"")+'">'+diagnosis(v)+'</span>'
+  $("foot"+g).innerHTML=indicator+'<span>'+title+' RMS <strong>'+metric(v)+'</strong></span>'
+  const slips=Array.from({length:20},(_,i)=>Number(slip(v,i+1)>0)).reduce((x,y)=>x+y,0)
+  const stats=[rms(v,"error",1,8),rms(v,"error",9,20),rms(v,"change",9,20),rms(v,"fine",9,20)]
+  $("r"+g).innerHTML="<td>"+g+" · "+names[v]+"</td>"+stats.map(x=>"<td>"+fmt(x)+"</td>").join("")+
+     '<td class="'+(slips?"miss":"")+'">'+(num("history")?slips+"/20":"—")+"</td>"
+ }
+ if(split)$("footA").innerHTML='<span class="a">A · '+metric(a)+'</span>'+title+' RMS<span class="b">B · '+metric(b)+'</span>'
+ $("footR").innerHTML=ref?"Scores still refer to the two outputs":mode==="picture"?"Target aligned to the moving crop":"Gray means zero on the error maps"
+ graph()
+ linkView()
+}
+function stop(){
+ clearInterval(interval);interval=null
+ $("play").textContent="Play"
+ linkView()
+}
+function step(d){visible=(visible-1+d+20)%20+1;paint()}
+function toggle(){
+ if(interval!==null){stop();return}
+ if(!active())return
+ $("play").textContent="Pause"
+ interval=setInterval(()=>step(1),1000/num("rate"))
+}
+function select(a,b){$("a").value=a;$("b").value=b;sticky=false;paint()}
+function drag(el,fn){
+ const move=e=>{
+   const r=el.getBoundingClientRect()
+   fn(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),r.width)
+ }
+ el.onpointerdown=e=>{
+  if(el.id==="picA"&&!split)return
+  el.setPointerCapture(e.pointerId);move(e)
+ }
+ el.onpointermove=e=>{if(el.hasPointerCapture(e.pointerId))move(e)}
+}
+drag($("picA"),v=>{$("divider").value=Math.round(v*W);paint()})
+drag($("graph"),(v,w)=>{
+ if(!active())return
+ stop()
+ visible=1+positions.reduce((best,x,i)=>Math.abs(x-v*w)<Math.abs(positions[best]-v*w)?i:best,0)
+ paint()
+})
+$("filtersToggle").onclick=()=>{
+ const value=document.querySelector("main").classList.toggle("options")
+ $("filtersToggle").setAttribute("aria-expanded",String(value))
+}
+$("play").onclick=toggle
+$("stepBack").onclick=()=>{stop();step(-1)}
+$("stepNext").onclick=()=>{stop();step(1)}
+$("time").oninput=()=>{stop();visible=num("time")-12;paint()}
+$("divider").oninput=paint
+$("rate").onchange=()=>{if(interval!==null){stop();toggle()}else linkView()}
+$("showRef").onclick=()=>{sticky=!sticky;paint()}
+$("wipe").onclick=()=>{split=!split;paint()}
+$("big").onclick=()=>{big=!big;paint()}
+const current=()=>["gpu","npu","trial_gpu","trial_npu"].includes(keys[num("b")])?keys[num("b")]:"npu"
+const revised=()=>current().startsWith("trial_")
+const isGpu=()=>current().endsWith("gpu")
+const pick=(a,b=current())=>select(keys.indexOf(a),keys.indexOf(b))
+$("stock").onclick=()=>pick("full")
+$("match").onclick=()=>pick("matched")
+$("integer").onclick=()=>pick("special",revised()?"trial_npu":"npu")
+$("none").onclick=()=>pick("zero")
+$("compareTrial").onclick=()=>isGpu()?pick("gpu","trial_gpu"):pick("npu","trial_npu")
+$("switch").onclick=()=>{
+ const compare=revised()&&keys[num("a")]===current().slice(6)
+ const other=isGpu()?"npu":"gpu"
+ pick(compare?other:keys[num("a")],(revised()?"trial_":"")+other)
+}
+for(const id of ["scene","size","area","history"]) $(id).onchange=()=>{sticky=false;load()}
+for(const id of ["gain","mode","a","b"]) $(id).onchange=()=>{
+ if($("mode").value!=="picture")previousMap=$("mode").value
+ sticky=false;paint()
+}
+addEventListener("keydown",e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||!active())return
+ const k=e.key.toLowerCase()
+ if(k==="r"){if(!held){held=true;paint()}return}
+ if(e.target.matches("input,select")||k===" "&&e.target.matches("button"))return
+ if(k===" "){if(!e.repeat)toggle()}
+ else if(k==="arrowleft"||k==="arrowright"){stop();step(k==="arrowleft"?-1:1)}
+ else if(k==="e"&&!e.repeat){$("mode").value=$("mode").value==="picture"?previousMap:"picture";paint()}
+ else return
+ e.preventDefault()
+})
+addEventListener("keyup",e=>{if(e.key.toLowerCase()==="r"){held=false;paint()}})
+addEventListener("blur",()=>{held=false;paint()})
+addEventListener("hashchange",()=>{parseLink();load()})
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()})
+addEventListener("resize",graph)
+parseLink()
+load()
+</script>
+</body>
+</html>

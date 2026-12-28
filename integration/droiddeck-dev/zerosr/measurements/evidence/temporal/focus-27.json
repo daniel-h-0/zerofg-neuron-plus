@@ -1,0 +1,310 @@
+{
+  "files": {
+    "matched": "6af57af0e8037642994df517ce0df13b383b586e404c16d55b935a4756a95e9a",
+    "r8_gpu": "e49eca582ffe8b4c34902a176c5ed5a24db9d861644c0e0b4fee664ca81583c4",
+    "r8_worker": "bb6a493b5a5a10d624f2eac3626ceea7a0738f261218f2dc4c248e38ee9e0712",
+    "trial_gpu": "fe2ef483e924bb5f8ec5eefcfbb8f165a768b16ad8815ce4880f385b34159917",
+    "trial_worker": "46a2f71da601c1048c0cf2f549a38fdfe5739827dec9899b85c4703db255b7a1"
+  },
+  "views": {
+    "Canopy": {
+      "jitter": {
+        "source": "e5705c7b1484151b0df0954a6e86b7f25360d91f115d71e247db4730a689928e",
+        "labels": "8f023dd783017a0206f331b88e77c6fedc67cafdfa839687cee3e0491a7f6b8e",
+        "replies": {
+          "r8": "8243c5688993107950418667ced821a639591b106f4b6f48cd0398e8e962e368",
+          "trial": "3480a009fc48b82822dbc590ace89af1562dbb73c178b21f55b1accb010f01b1"
+        },
+        "pictures": {
+          "full": "d16c70c1608bc219467240094e24f9a8da5be4ab9aac2b0721e22121991d344c",
+          "first-gpu": "a82be36896bcc56669df3a9e57cfb1f49008b0857aabb0910f1c091b4d4db8cc",
+          "first-npu": "b6885715222e61b651e5f77d34096affae18c9a6143d53222bd8a5135623a97a",
+          "matched": "075c2b0cae4e738de5a4598e03399b256705eab8b5fdc5a9ece5da830484f8a7",
+          "r8-gpu": "a73155227ba16f8d78658e3ed6d8334ebef263d21cd8dce21c203830e771fa69",
+          "r8-npu": "f21fc25296c8c521fb4ec949ba9098e00eb2e426a76150fce44b8a4900cc2258",
+          "trial-gpu": "4a81e5596ca04626c34529fc203cb6155b893574682f30f507622dbd0e4b6544",
+          "trial-npu": "302e7994b45942fdee23813efe3f642617b97a15030e91cbdf29a7eac5fcae05"
+        },
+        "mark": [
+          64,
+          20,
+          87,
+          56
+        ],
+        "rect": [
+          883,
+          693,
+          240,
+          135
+        ],
+        "scores": {
+          "r8-gpu": {
+            "grid": 0.061706,
+            "fine": 0.755966,
+            "change": 1.156198
+          },
+          "r8-npu": {
+            "grid": 0.062685,
+            "fine": 0.759159,
+            "change": 1.159342
+          },
+          "matched": {
+            "grid": 0.06113,
+            "fine": 0.745248,
+            "change": 1.1493
+          },
+          "full": {
+            "grid": 0.503243,
+            "fine": 1.274522,
+            "change": 1.456917
+          },
+          "first-gpu": {
+            "grid": 1.402189,
+            "fine": 1.81394,
+            "change": 1.172277
+          },
+          "first-npu": {
+            "grid": 1.402286,
+            "fine": 1.813659,
+            "change": 1.179046
+          },
+          "trial-gpu": {
+            "grid": 0.061633,
+            "fine": 0.751973,
+            "change": 1.150678
+          },
+          "trial-npu": {
+            "grid": 0.062371,
+            "fine": 0.751879,
+            "change": 1.136895
+          }
+        }
+      },
+      "single": {
+        "source": "e5705c7b1484151b0df0954a6e86b7f25360d91f115d71e247db4730a689928e",
+        "labels": "149406f9322e1ea4e9e23d7783adc4911f5cccce233c34339f969bc0762d8330",
+        "replies": {
+          "r8": "8243c5688993107950418667ced821a639591b106f4b6f48cd0398e8e962e368",
+          "trial": "3480a009fc48b82822dbc590ace89af1562dbb73c178b21f55b1accb010f01b1"
+        },
+        "pictures": {
+          "full": "543b0de9eb2ad6dd95c122aed163f0441584ab3d5fa7cb10d20cdb499f1650c6",
+          "first-gpu": "f5e27e73d52dac4fceb30717fdaf595ee7de694e987c150e6d2f254bc71c311b",
+          "first-npu": "167a205f9282d78ee0b1971b5859646be1557a8cbe4cba7d953ab641f23f9e32",
+          "matched": "62fd688afa11c05994e39a74dee7d32835c2c93d3837c6a9fd3c7aed43569a7c",
+          "r8-gpu": "aa09ad14d0fdc4308d18304362add9ad65cec99385e58952970652bf33d8c3c1",
+          "r8-npu": "fda8814dce40b19e5bc49f1511c4ca977aa98a981917c8b3984b76a9a4c5570a",
+          "trial-gpu": "648fbd09a9d71d419c587205cee9f7cd15ff06e35766a5d80cf43efece746c03",
+          "trial-npu": "005851563e52770fdefb0ee5eeefa721b8e7d93f6ae31b5c75073a778245059e"
+        },
+        "mark": [
+          64,
+          20,
+          87,
+          56
+        ],
+        "rect": [
+          883,
+          693,
+          240,
+          135
+        ],
+        "scores": {
+          "r8-gpu": {
+            "grid": 0.103571,
+            "fine": 1.156794,
+            "change": 13.90518
+          },
+          "r8-npu": {
+            "grid": 0.11594,
+            "fine": 1.210564,
+            "change": 13.928181
+          },
+          "matched": {
+            "grid": 0.090433,
+            "fine": 1.007833,
+            "change": 13.820957
+          },
+          "full": {
+            "grid": 0.093146,
+            "fine": 1.06016,
+            "change": 13.839002
+          },
+          "first-gpu": {
+            "grid": 0.11177,
+            "fine": 1.178663,
+            "change": 13.906513
+          },
+          "first-npu": {
+            "grid": 0.11725,
+            "fine": 1.230744,
+            "change": 13.936493
+          },
+          "trial-gpu": {
+            "grid": 0.096451,
+            "fine": 1.126453,
+            "change": 13.865543
+          },
+          "trial-npu": {
+            "grid": 0.103882,
+            "fine": 1.145317,
+            "change": 13.876768
+          }
+        }
+      }
+    },
+    "Sky": {
+      "jitter": {
+        "source": "e74236a1398c2771d35e4febbc10d49ecf91223ec4a02b08c3b07e9463035a4d",
+        "labels": "3712cc042cd0a8b1764a49f813a9a377f098196358cfb02f315d30bc4737e8d3",
+        "replies": {
+          "r8": "695ebd8a67aa6ee2ffebe04f6dabf88b3b421198b0a403f477d5085c0113c643",
+          "trial": "b0a64cd48f4e5e4d517d807fe2aafadb245cd722fe7bdc8698340c80558f7969"
+        },
+        "pictures": {
+          "full": "12f5677bd81edef0988af38ba9629ebeaef63cb629250f9b1add725b6598d8e6",
+          "first-gpu": "a83b29953b7bbb1d9f6d81339b6d766aadbe2abf49a92409f2bc1a6594ff0714",
+          "first-npu": "56f9a96c7d13578fe4e1d68ec09bbeb73f16d496a70c3b0fadaa4025f45bd19d",
+          "matched": "a4cd633cd6433683695ddd13925fa043c9b5c6aed77352e26b81b240ba7d0c7a",
+          "r8-gpu": "583209d8a8c0b9184c309a94b04240944e39cab371a25223e99d624e05779308",
+          "r8-npu": "b86461f394dddc6e6bfa2a7385a573b2a3dc5c763457495d3518507666d1af9b",
+          "trial-gpu": "0ecd62ec12ad1b2f675d985fe07d6bb6238690622fccd6d2d50402e20a55ab6e",
+          "trial-npu": "761f1a16d9a0a7be431adb5b2ea4abceee302195236ecce786c187c2f25427be"
+        },
+        "mark": [
+          4,
+          3,
+          116,
+          64
+        ],
+        "rect": [
+          1312,
+          367,
+          120,
+          68
+        ],
+        "scores": {
+          "r8-gpu": {
+            "grid": 0.0166,
+            "fine": 0.591607,
+            "change": 1.103884
+          },
+          "r8-npu": {
+            "grid": 0.016672,
+            "fine": 0.594732,
+            "change": 1.10529
+          },
+          "matched": {
+            "grid": 0.0158,
+            "fine": 0.574213,
+            "change": 1.082471
+          },
+          "full": {
+            "grid": 0.020046,
+            "fine": 0.690523,
+            "change": 1.081626
+          },
+          "first-gpu": {
+            "grid": 0.03314,
+            "fine": 1.116276,
+            "change": 2.017562
+          },
+          "first-npu": {
+            "grid": 0.033617,
+            "fine": 1.159738,
+            "change": 2.052386
+          },
+          "trial-gpu": {
+            "grid": 0.016749,
+            "fine": 0.590259,
+            "change": 1.101304
+          },
+          "trial-npu": {
+            "grid": 0.016148,
+            "fine": 0.592759,
+            "change": 1.102486
+          }
+        }
+      },
+      "single": {
+        "source": "e74236a1398c2771d35e4febbc10d49ecf91223ec4a02b08c3b07e9463035a4d",
+        "labels": "74cd2fb10888adc27404cdeaa72d8970830bdc104428c84443ef15ee77e76f4e",
+        "replies": {
+          "r8": "695ebd8a67aa6ee2ffebe04f6dabf88b3b421198b0a403f477d5085c0113c643",
+          "trial": "b0a64cd48f4e5e4d517d807fe2aafadb245cd722fe7bdc8698340c80558f7969"
+        },
+        "pictures": {
+          "full": "f6396a36dfda1ddbd69ed61a30b37f1c6ce5d20ca1611443e6097a1f62aeea14",
+          "first-gpu": "2c801213896cd630daaa20fb777eda765056ce5974e7b3a0932c6f1c4d66a2b1",
+          "first-npu": "8aced518756fc03c4aa71fca9e1797d2b9e8e6efcb6e11da9ac1a5f1d521e2b3",
+          "matched": "3e3058642404c53ae17c81729cac4d6fbdedea3967ed96a844ab7161fa8c264b",
+          "r8-gpu": "1548813d0ae4c135745d03273c3c599563a29739fe8ea7752b546bd3860c7e11",
+          "r8-npu": "2c65f95f4b361144922c5773c4e0bf49b5544088234911a38de0d8fce89278e0",
+          "trial-gpu": "67adede3db8b66a29e15ee9000dc19ad48378bc71c18af91e21f12306bdc5da0",
+          "trial-npu": "dcd02386d44caf4fea7c995868d0aa4f4b0e8aa77698c57e368de4997b055139"
+        },
+        "mark": [
+          4,
+          3,
+          116,
+          64
+        ],
+        "rect": [
+          1312,
+          367,
+          120,
+          68
+        ],
+        "scores": {
+          "r8-gpu": {
+            "grid": 0.027516,
+            "fine": 0.858301,
+            "change": 2.06853
+          },
+          "r8-npu": {
+            "grid": 0.028208,
+            "fine": 0.876019,
+            "change": 2.077863
+          },
+          "matched": {
+            "grid": 0.025121,
+            "fine": 0.790124,
+            "change": 1.960648
+          },
+          "full": {
+            "grid": 0.03446,
+            "fine": 1.003647,
+            "change": 2.132202
+          },
+          "first-gpu": {
+            "grid": 0.03159,
+            "fine": 1.054144,
+            "change": 2.380944
+          },
+          "first-npu": {
+            "grid": 0.034108,
+            "fine": 1.104857,
+            "change": 2.409382
+          },
+          "trial-gpu": {
+            "grid": 0.027753,
+            "fine": 0.850922,
+            "change": 2.057649
+          },
+          "trial-npu": {
+            "grid": 0.027306,
+            "fine": 0.866642,
+            "change": 2.06471
+          }
+        }
+      }
+    }
+  },
+  "html": "fd5d9a5f1de97feea823ba7ba527917ad98e4128bc8f1463eea8ccabe86d2846",
+  "headers": {
+    "gpu": "f427f29f0bfc14485c756f4a6635c265b8554251ff6e9425277f811c48975486",
+    "npu": "5fc271d886cda454da6dd0f57bd2e1b7c7a4b4e3b0d22346b170777f2a1aefb3",
+    "trial_gpu": "6d56b97bd63646fbf557612a9ce912362330bba07fc65ddc74b4311a663eb053",
+    "trial_npu": "7ab1e8723c3749318924c58f0625a0ffa3b1db25732bfd430a1742115d33f4d8"
+  }
+}

@@ -1,0 +1,29 @@
+[
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "synthetic",
+    "rounds": 1,
+    "pairs": 53,
+    "phases": 105,
+    "digest_without_timings": "99dd87b62f40d85f1668f812b78f92f0d41d1777dc1d3ab8a659daa9e35bbe79"
+  },
+  {
+    "driver": "host",
+    "height": 1080,
+    "kind": "synthetic",
+    "rounds": 1,
+    "pairs": 53,
+    "phases": 105,
+    "digest_without_timings": "f0473a0b5e63cf15b68f8d677bca454ff6fa67a3d5dbc5dceea189fbee697053"
+  },
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "real",
+    "rounds": 1,
+    "pairs": 160,
+    "phases": 280,
+    "digest_without_timings": "07d83ea9802424345c4184b2508c3b2f642a2028ab6d5fdecec43e608c6c67d9"
+  }
+]

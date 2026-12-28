@@ -1,0 +1,198 @@
+[
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "synthetic",
+    "rounds": 1,
+    "pairs": 53,
+    "phases": 105,
+    "digest_without_timings": "85564cdf6377f161bb101bd6b99e58151aaf8705efe68248baa19952813008e4",
+    "audit": {
+      "pairs": 53,
+      "levels": 4,
+      "vectors": 486328,
+      "digest": "d54187f18b099caf5cd3f23913fe30925251f725936035ed9eabff726c44aa54"
+    }
+  },
+  {
+    "driver": "host",
+    "height": 720,
+    "kind": "real",
+    "rounds": 1,
+    "pairs": 160,
+    "phases": 280,
+    "digest_without_timings": "e832ba9d2919c64c9d24fe2953b0b6cadfb38833c06aaf8d80c6baf3b0721ac3",
+    "audit": {
+      "pairs": 160,
+      "levels": 4,
+      "vectors": 1468160,
+      "digest": "48285a83f819b56eca99328bc96910207d412cc9b639bc23a69f7e406f1fba99"
+    }
+  },
+  {
+    "driver": "host",
+    "height": 80,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "1de724ad47b52b665be025a68ed7ed5c540f286263842cad36a2a009ada3aed2",
+    "audit": {
+      "pairs": 72,
+      "levels": 2,
+      "vectors": 12672,
+      "digest": "491b9410005d91e2bf746dde1641c615b9944b93126c8f5d85cf5f85fe3668fe"
+    },
+    "mode": "DIRECT",
+    "width": 66
+  },
+  {
+    "driver": "host",
+    "height": 80,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "257612deaa803c2f5df48f0100fe6259103a64e764846f1cb972333372dc83cc",
+    "audit": {
+      "pairs": 72,
+      "levels": 2,
+      "vectors": 12672,
+      "digest": "4fe97d5ec6b8356895805fd4d629acd1cf36f9b5cfd46c15708cdce7d0d7fa34"
+    },
+    "mode": "COMPAT",
+    "width": 66
+  },
+  {
+    "driver": "host",
+    "height": 80,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "03ca3b359e5aa2eaca63461b6ecab46dc25be4a1299491b1fd13fdc4d64fa2a9",
+    "audit": {
+      "pairs": 72,
+      "levels": 2,
+      "vectors": 12672,
+      "digest": "491b9410005d91e2bf746dde1641c615b9944b93126c8f5d85cf5f85fe3668fe"
+    },
+    "mode": "PACKED",
+    "width": 66
+  },
+  {
+    "driver": "host",
+    "height": 80,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "8a7779395d9b547dba189ea430680f40ac0f1ed8ae63ae57cf8210ba5eb821cd",
+    "audit": {
+      "pairs": 72,
+      "levels": 2,
+      "vectors": 12672,
+      "digest": "491b9410005d91e2bf746dde1641c615b9944b93126c8f5d85cf5f85fe3668fe"
+    },
+    "mode": "TRANSFER",
+    "width": 66
+  },
+  {
+    "driver": "host",
+    "height": 1080,
+    "kind": "synthetic",
+    "rounds": 1,
+    "pairs": 53,
+    "phases": 105,
+    "digest_without_timings": "498a9c37c601843bdc82954a7b495be9c80ac993bdc8335143030f47f91304d9",
+    "audit": {
+      "pairs": 53,
+      "levels": 4,
+      "vectors": 270406,
+      "digest": "0b33902677a5cdb2ae5b19bb0cab893d2047a69ea4a14eb99ae61c07509bd2b1"
+    }
+  },
+  {
+    "driver": "host",
+    "height": 1080,
+    "kind": "rw1",
+    "rounds": 1,
+    "pairs": 45,
+    "phases": 69,
+    "digest_without_timings": "55028c88258356242819eff93f93446d5a0efbe04beee787638f3374e50fd992",
+    "audit": {
+      "pairs": 45,
+      "levels": 4,
+      "vectors": 229590,
+      "digest": "44d7ad03a43c99190ef179b72466873b0f1f0eb1f291ae2f483fd00bb6f73b15"
+    }
+  },
+  {
+    "driver": "host",
+    "height": 67,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "962c74e9fdfc1c56c768a628fa471e3c672887d7759a490bd811922e68d2a44d",
+    "audit": {
+      "pairs": 72,
+      "levels": 2,
+      "vectors": 17280,
+      "digest": "9e7c4a37c791dc74727aa05b08e262d9c23d487da9cd0dd49a0ff0f7630d50ec"
+    },
+    "mode": "DIRECT",
+    "width": 97
+  },
+  {
+    "driver": "host",
+    "height": 67,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "71418ffb5e80d8f79cc0bb8c1b0e39ff716b1dc0339a99a10fcfec808a3fbfbe",
+    "audit": {
+      "pairs": 72,
+      "levels": 2,
+      "vectors": 17280,
+      "digest": "4afb4ad9ed23267f66ef2ac756df560f70f4914e4bd88190478f78f4e4c95ba3"
+    },
+    "mode": "COMPAT",
+    "width": 97
+  },
+  {
+    "driver": "host",
+    "height": 67,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "5c7cb0a56f7f8acc00f2b795f526c7ba4e775e185dfdd9af1dfa1e613140d6e3",
+    "audit": {
+      "pairs": 72,
+      "levels": 2,
+      "vectors": 17280,
+      "digest": "9e7c4a37c791dc74727aa05b08e262d9c23d487da9cd0dd49a0ff0f7630d50ec"
+    },
+    "mode": "PACKED",
+    "width": 97
+  },
+  {
+    "driver": "host",
+    "height": 67,
+    "kind": "edge",
+    "rounds": 4,
+    "pairs": 18,
+    "phases": 36,
+    "digest_without_timings": "2de7da2c01db75487df1e72a30378bf9e2c3c8ebf11bb051b112cea72fefae0d",
+    "audit": {
+      "pairs": 72,
+      "levels": 2,
+      "vectors": 17280,
+      "digest": "9e7c4a37c791dc74727aa05b08e262d9c23d487da9cd0dd49a0ff0f7630d50ec"
+    },
+    "mode": "TRANSFER",
+    "width": 97
+  }
+]

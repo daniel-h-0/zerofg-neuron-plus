@@ -4,7 +4,71 @@ Results from the AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Hexagon v73), each wi
 they say what was found then and why something was decided, not how the current release behaves in general. The raw figures are in
 [`evidence/`](evidence); the workspace's tests check several pages against them.
 
-**All pages but [JITTER_REACH](JITTER_REACH.md) and [COST](COST.md) were measured from 16 to 20 December 2026, when the temporal stage was the older four-phase resolve.** Their figures about
+**[Paired ZeroSR and Neuron+ in Skyrim](GAME_CHAIN.md)** follows corrections,
+motion detail and generated phases through Android presentation feedback.
+It includes a repeat of the four NPU schedules with the accumulator.
+
+**[Choosing a ZeroSR route](CONTINUOUS.md)** compares the 26 December
+profiles with Lab 13, with and without jitter. It separates the network
+comparison from the effect of changing the reconstruction filter.
+[Full’s original single-frame test](LUMA.md) reruns the same 1,728
+validation patches on Full and both continuous networks.
+[Grain and weak lines](LUMA.md#grain-and-weak-lines-on-the-same-picture)
+measures how much input noise and fine texture each network passes.
+[Matched 1080p tests](WORKERS.md) compare both profiles against their
+respective release paths in 248 cases, including 44 with specialists.
+[Input filtering](SOURCES.md) compares jitter on four sources rendered
+from each of 24 more cameras.
+[R8 on those inputs](SOURCES.md#where-the-change-enters) separates
+sample placement, reconstruction and display sharpening.
+[Reply coverage](COVERAGE.md) shows how
+missing corrections and their spacing affect the same inputs.
+The [game recording sweep](RECORDINGS.md) covers the corresponding
+Lab 13 GPU and NPU paths, both specialist ratios, one-pixel neighbors
+and a separate test with shifted inputs and no history.
+[Lab 13 specialists on the same recordings](PANEL.md) runs both
+1080p NPU models and compares all four networks with a common filter.
+[Original camera samples](CAMERA.md) check the prediction of later game
+samples and calibrate that test on frozen worlds with 1080p truth.
+[Grid, grain and detail](SURFACES.md) traces two visible problems to
+the filters, checks all 21 original bursts and measures what the
+revised reconstruction gives up on weak lines and moving detail.
+[R3 placement](PLACEMENT.md) rechecks the same controls with a learned
+blend and compares phase bias with genuine changes in lighting.
+[R4 lighting](PLACEMENT.md#keeping-real-light-changes) checks drifting
+flashes, slow ramps and the pixels that changed on the two routes.
+[Reflections and HUD strokes](HIGHLIGHTS.md) explains why R5 was
+held back. [Disappearing lights](EXTINCTION.md) measures R6 against
+the same strokes and checks how quickly bright and dark points fade.
+[R7 tracking](TRACKING.md) separates wrong projection labels from
+the choice of network, tests fresh renders and compares fine detail,
+grain and motion in both specialist windows.
+[R8 gradients](RAMPS.md) check repeating errors on smooth slopes,
+separate a jittered scene from a fixed overlay and compare the
+written history byte for byte.
+[Render size comparisons](RATIOS.md) put both processors beside Lab 13
+Full at ten sizes, with a separate test for lost detail, grain and grid.
+[Known-motion pans](PAN.md) separate the first movement after a
+stop from the next eight draws, including an independent Full repeat.
+[Matched corrections](PAN.md#isolating-the-spatial-network) test both
+sets of weights and a zero correction behind the same tracker.
+[Video scores](PERCEPTION.md) compare both profiles with C9 and FSR 1 at
+similar contrast. [Phase recovery](PHASE.md) covers repeated pictures,
+dropped frames and partial-screen motion.
+
+[ZeroSR across render sizes](SPATIAL.md) covers the 25 December
+GPU and NPU profiles. It includes real HTP coverage, changing input
+sizes and the comparison to FSR 1 at a fixed 1080p output.
+
+[Changing the render size](RESIZING.md) separates one-pixel differences
+from moving-scene quality and worker starts on the laptop.
+
+[Zero Lab 13 vs continuous ZeroSR](ZERO13.md) fixes the release baseline.
+[The learned history filter](LEARNED.md) repeats the comparison with the
+new accumulator and tests how many NPU replies arrived in time to use.
+
+The earlier pages, apart from [JITTER_REACH](JITTER_REACH.md) and [COST](COST.md),
+were measured from 16 to 20 December 2026, when the temporal stage was the older four-phase resolve. Their figures about
 history, lock or resolve time don't describe today's accumulator. Its own figures are in [How ZeroSR adds up frames](../TEMPORAL.md#how-good-it-is) and the
 [temporal bench](../temporal_bench/README.md#timing-on-the-thor).
 
@@ -30,6 +94,7 @@ history, lock or resolve time don't describe today's accumulator. Its own figure
 | [PRESENTATION](PRESENTATION.md) | The same, a first live comparison (17 December) | 40 fps ×2 for detail, 30 fps ×2 for evenness |
 | [JITTER_REACH](JITTER_REACH.md) | Which games does the jitter reach? | Most of those tried, after five reasons that kept games out were removed |
 | [TURNIP](TURNIP.md) | What does the driver version change? | Replay of the same frames on several Turnip versions |
+| [POST_CACHE](POST_CACHE.md) | What does a first switch to motion cost? | 696 ms with shared bindings and under 4 ms after both programs are cached |
 
 ## Only the older resolve
 

@@ -1,0 +1,24 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "df_common.glsl"
+// Keep storage-dependent branches outside the barrier-heavy fit and
+// check workgroups. One invocation sets uniform indirect counts. The
+// coarse pass uses six complemented fixed-point costs with 11-bit IDs.
+layout(local_size_x=1, local_size_y=1) in;
+void main() {
+  uint key=0u;
+  for(int i=0;i<6;++i)key=max(key,c_words[pc.a.w+i]);
+  bool valid=c_cut==1 && ((~key)>>11u)<=14u*8192u;
+  // Leave the saved correlation alone. The first command also becomes
+  // the store command if a successful refinement passes the RGB check.
+  int refine=2*pc.a.w+1;
+  c_words[refine]=valid?6u:0u;
+  c_words[refine+1]=1u;
+  c_words[refine+2]=1u;
+  // A second command follows the six seeds and six five-word records.
+  // It must not alias the command the check writes for the store.
+  int check=pc.a.w+36;
+  c_words[check]=valid?1u:0u;
+  c_words[check+1]=1u;
+  c_words[check+2]=1u;
+}

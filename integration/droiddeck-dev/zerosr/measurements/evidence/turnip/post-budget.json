@@ -1,0 +1,300 @@
+{
+  "version": 1,
+  "baseline": "31a154606bf6cd4cd00a1e162ea5dcbb7b1dd166dc0a50cb676bb00a220693ef",
+  "source": "31e10dc786b607125aaa8e52ac794ba87fc9dcd0",
+  "clock_hz": 615000000,
+  "driver": "driver 18 turnip Mesa driver Mesa 27.0.0-devel (git-3782594234) gpu Turnip Adreno (TM) 740",
+  "modules": "d449eaad375a92e1c5f4106adc502665fe0055ae3df507182680c2eb793d9ac6",
+  "strip": "5a55e6fc200c278055dde2dbb9395e3095a0010956bafce63c08ce53775e71f7",
+  "inputs": {
+    "540.rgba": "6b134f4a7ef1b3769702ee85cf1e167f080815df75045a043a128a3d3cb17a1b",
+    "720.rgba": "d8703d9eb798c3e25d49dd06fcfcd71a9a2a2ddc6446662e7113b5b2f0e474cc",
+    "labels.txt": "e41813cce1bb57350ac8d8225be6ffc76a9121fc8145b55e30c91d2402405503",
+    "l192": "caf29d70aa1e86e890bc2dc6a74ac13ad47d7db658690e13dbcc10b8932b7085"
+  },
+  "trials": {
+    "QJ": {
+      "artifact": "sr-qj-20261228T060039Z",
+      "columns": "start",
+      "frames": 3996,
+      "readback": 144,
+      "audit": "47ea18b8cd5972870467e9a592740c621c4d94fce388a053230bd55035bc3e3d",
+      "manifest": "ec2225edf7c0baf9907687505a541c866f080e2de3d15eb759bdfc80a60998f7",
+      "runner": "d500e66f834e46c7d1b6264348f0b82ca9799fd2cc64bd9ea4f8af5ea34ecf7a",
+      "records": "4ed380035a52ce41ec40e9bc15d25a26f5d2badcd314ad3e77291371fbc9ecb7",
+      "contract": "11f3e15ef4d82b161dbf0ede9ec8f62b5899ec92f53961a5aeca97ccf7be9303",
+      "host": "999aa80738a14b26d807a120d69407a985e046ad6b051bba9ae5792aac1b3cb9",
+      "programs": {
+        "w3": {
+          "binary": "9797b22b76d9ec9576566fc55bdd3913e4f69be96f2a5fcfb7ca51e5343969a6",
+          "build": "48f4d171a5351d8ef057fc7425a2f8931f712e1512808eb58c177aca906042d2",
+          "hook": "2f7335a7aa8940cccbc4d69b6a07ee740cc60b4495df5d0a4992c7889632d9a7",
+          "replay": "6366a66c0111dff0eb917b625ea3e37b232712f72f29fa5e9d66cacb3a8bcaba"
+        }
+      },
+      "rows": [
+        ["w3", 540, "00", "pace", 0, 60, 192, 0, 465601, 7, 185, 0, 230360, 440979, 772620, null, 1, null, "0665077f3fea56c337807b0cf39229c83723a3d659d2b1ad258d1628c81ef5f5", 0, 0, 0, 153995260, null, 0, 22, 440979, 3846952],
+        ["w3", 540, "00", "pace", 1, 60, 192, 0, 417929, 7, 185, 0, 172586, 443289, 717673, null, 1, null, "954546eab7f46c0c1d63a47ab6652a2ed7fa0bf7b08a9ad483248a40f7e77beb", 0, 0, 0, 155005260, null, 0, 25, 443289, 3791653],
+        ["w3", 540, "00", "pace", 2, 60, 192, 0, 417929, 16, 176, 0, 173408, 12379, 438575, null, 0, null, "020921ee671406bf4a6763c9ba3933e24a7674bfecf760f5049da5743e014324", 3, 3, 0, 156219531, null, 0, 50, 12379, 3364730],
+        ["w3", 540, "11", "pace", 0, 60, 192, 0, 685033, 7, 185, 181, 230712, 1096924, 1429099, 1490457, 1, null, "4e044c702ee299094f533e093c4cb0f5639f37041d21a63aebca5e78ed517115", 0, 0, 0, 153929740, null, 0, 7, 1096924, 4507730],
+        ["w3", 540, "11", "pace", 1, 60, 192, 0, 637361, 7, 185, 181, 173645, 1114371, 1389306, 1450675, 1, null, "7bf6b52878a9ad449ab8b447a3bb902e7d806f7f1331a723b3076346c058739b", 0, 0, 0, 156266823, null, 0, 7, 1114371, 4468911],
+        ["w3", 540, "11", "pace", 2, 60, 192, 0, 637369, 45, 147, 144, 172411, 13452, 924544, 970929, 0, null, "bc819f7c057690ca9732019ac985b6efe880a6fde296e5e347eab93f10cbe192", 3, 3, 0, 155202708, null, 2, 50, 13452, 3369596],
+        ["w3", 540, "11", "pace", 7, 60, 192, 0, 637361, 45, 147, 144, 172764, 13875, 925000, 970890, 0, null, "a9fc4262fbb96ff1b1cc3e4c4abaef77db263a92086ea4417083b21213c2f1d2", 4, 4, 0, 155525313, null, 2, 50, 13875, 3368548],
+        ["w3", 540, "11", "pace", 6, 60, 192, 0, 637361, 35, 157, 154, 181455, 13966, 765549, 812525, 0, null, "c3436e029ebc9173f168e2d9a481057ed87c145081afdbe769cfbc592e701bcb", 4, 4, 0, 163104271, null, 12, 50, 13966, 3377925],
+        ["w3", 540, "00", "pixel", 0, null, 24, 0, 465601, 7, 17, 0, null, null, null, null, null, "81c8e40e170be26835773e95c6cc19806d012b339e9c4079f34c32f896eb81ee", "006c2bc44a3068fbbbabf7b7e4293662b51e4336bc6c1b4b4e9121e8a4b30d0b", 0, 0, 0, 154231771, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 540, "00", "pixel", 1, null, 24, 0, 417929, 7, 17, 0, null, null, null, null, null, "81c8e40e170be26835773e95c6cc19806d012b339e9c4079f34c32f896eb81ee", "c7dff3284321aba25e38b42bdbdee4f9f3a53f0bed721dea24ba779591da24de", 0, 0, 0, 154020365, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 540, "11", "pixel", 0, null, 24, 0, 685033, 7, 17, 14, null, null, null, null, null, "388d75953086b2cb35afa1e7813d7d983586f17d2854f259d8ed8ce1c9bdda74", "3eda2473f39484b0bc10c617c96f016b5c031980cf494faf210acab944d4b0d1", 0, 0, 0, 155106875, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 540, "11", "pixel", 1, null, 24, 0, 637361, 7, 17, 14, null, null, null, null, null, "388d75953086b2cb35afa1e7813d7d983586f17d2854f259d8ed8ce1c9bdda74", "cf594d3299322358e1d881cec95e937890b16f59a046e0b3b0aa0666f404beed", 0, 0, 0, 155380938, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 540, "11", "pixel", 11, null, 24, 0, 637361, 11, 13, 10, null, null, null, null, null, "83c8505829b8b641337cfce6cbf53e5be08612968a51fb93cd7d0d886c16fe6e", "94dc0377b5484608a98a232620338e8be2398e8007df6b61e81a5c2b0db002dd", 0, 0, 0, 155829844, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 540, "11", "pixel", 12, null, 24, 0, 637361, 11, 13, 10, null, null, null, null, null, "83c8505829b8b641337cfce6cbf53e5be08612968a51fb93cd7d0d886c16fe6e", "b46e7546313bb250d89697b8c49e57dbca04f8c9f55be47db8ee5fba207971b4", 4, 0, 0, 162849844, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 720, "11", "high", 0, 60, 192, 0, 685033, 7, 185, 181, 233747, 1111251, 1446427, 1508776, 1, null, "e0617d53fdca612e3446cfab155a99b0f5d7ee33b6730f1904386a97d429bf33", 0, 0, 0, 154761822, null, 0, 7, 1111251, 4528046],
+        ["w3", 720, "11", "high", 1, 60, 192, 0, 637361, 7, 185, 181, 176223, 1101800, 1379964, 1442405, 1, null, "aea419a6ecbd32fd4d06a203fd3d573416162c6148886828e3794e14440b5daa", 0, 0, 0, 157266823, null, 0, 7, 1101800, 4465049],
+        ["w3", 720, "11", "high", 2, 60, 192, 0, 637369, 45, 147, 144, 175420, 14568, 929092, 975745, 0, null, "04ae6a6c177dc02479520251abb5997b48f38f60ba40757fd44c81821725d145", 3, 3, 0, 156276302, null, 2, 50, 14568, 3373213],
+        ["w3", 720, "11", "high", 6, 60, 192, 0, 637361, 35, 157, 154, 181843, 13522, 766572, 814951, 0, null, "6fd21accfef0da4fb0bbc6764d92c258406770e1f51344c985b5f1dcdb467d2b", 4, 4, 0, 162215834, null, 12, 50, 13522, 3381785],
+        ["w3", 720, "11", "high", 7, 60, 192, 0, 637361, 45, 147, 144, 174414, 15498, 928900, 974851, 0, null, "9480293cedbbab692368d91746aec4a9b1c62bb4c1aabcfa5c6dab4be4b4d36f", 4, 4, 0, 155493646, null, 2, 50, 15498, 3372591],
+        ["w3", 540, "11", "pace", 10, 40, 192, 0, 685033, 7, 185, 181, 233455, 1110540, 1495347, 1581177, 1, null, "d2905221c8ea5d6fabdb90bdbba2b5b0673a8bd02b6228a05cf8ceeab4c89529", 0, 0, 0, 155059896, null, 0, 7, 1110540, 6100435],
+        ["w3", 540, "11", "pace", 9, 40, 192, 0, 637369, 30, 162, 159, 172744, 12313, 913112, 986789, 0, null, "8a04047aca368746df88e97a4b417e8afa5b63e062c3698bd3e3c17834e6ade0", 3, 3, 0, 155617188, null, 1, 34, 12764, 4952310],
+        ["w3", 540, "11", "pace", 8, 40, 192, 0, 637369, 26, 166, 163, 182224, 14148, 824281, 896412, 0, null, "49d2203949fb88fe79ff14a54a035ed45edb232fdb2a266ffc4be2aa9d33daee", 3, 3, 0, 163567656, null, 5, 34, 14148, 4961650],
+        ["w3", 540, "00", "seed", 1, 60, 6, 0, 107157, null, 0, 0, 175747, null, null, null, 0, null, "b19b17c411c0cd9b3184ff6bda3b18e9075061df7e02d21981c75c3c00faf23a", 0, 0, 0, 157989636, null, 0, 6, 3018, 246869],
+        ["w3", 540, "00", "partial", 2, 60, 192, 107157, 417929, 16, 176, 0, 5347, 10509, 280194, null, 0, null, "57294cef07a12ca38f6864363ab5fa087159159aed0e8042d709cda5e210afc9", 3, 3, 0, 10521, null, 0, 60, 10509, 3208957],
+        ["w3", 540, "00", "warm", 2, 60, 192, 417929, 417933, 7, 185, 0, 5933, 11917, 129190, null, 0, null, "49a141caba078518bbc9be005d85b5f2a466f81b8d0899c23cac64576cc07068", 3, 3, 0, 7708, null, 0, 60, 11917, 3206387],
+        ["w3", 540, "11", "seed", 1, 60, 6, 0, 107157, null, 0, 0, 172284, null, null, null, 0, null, "8a07e4130b9215b0067e6d878ff8afc84a44c5774855e2dd742524da26befdf5", 0, 0, 0, 155201093, null, 0, 6, 3111, 243073],
+        ["w3", 540, "11", "partial", 6, 60, 192, 107157, 637361, 33, 159, 156, 5232, 13311, 566780, 613923, 0, null, "f2ace05f9e9be0beb6ac1b888c3f73ab989b7f3bbc262ca7fdf3025b1aa24b84", 4, 4, 0, 11719, null, 24, 60, 13311, 3212361],
+        ["w3", 540, "11", "warm", 6, 60, 192, 637361, 637372, 7, 185, 182, 5937, 12604, 129891, 178603, 0, null, "897636043ca43b7e98d3435b4447144543ba8ae820f2006c48133fe08c592956", 4, 4, 0, 8386, null, 50, 60, 12604, 3213290]
+      ],
+      "submit_test": "2b7f5176a324130651b46dd9bb44f48b990f55cec35150fdb7430a1ba752efd7"
+    },
+    "QR": {
+      "artifact": "sr-qr-20261228T053751Z",
+      "columns": "handoff",
+      "frames": 1056,
+      "readback": 96,
+      "audit": "57fb145a7459705567843a0c483d03c872c20eaed3ba9b628ccfc46f57af7a8e",
+      "manifest": "f516b869af515e311dac984a6bd6f8fb82e2d53eaed5a35509839c806e628406",
+      "runner": "fb39ee9860c846c33d208bb1979d453fee24650b52b24dfa8e870ef4ac6f1e51",
+      "records": "4f2f08197ef82d3003df04be82c5bbede402521e1cfe0393e09fff4df38e9726",
+      "contract": "d9246f0aadb3d871cad134395caa5f0bf00d52ef9f14de6ab18cd2848052dfe2",
+      "host": "28e564de2116d34ff064ce99aa8d5285f8440697b76279e8a12308f876a17553",
+      "programs": {
+        "w3": {
+          "binary": "1b41ddb1e393f19fe44af6628f130f01df7cd172ca21690b96d3f1c1e9a0ef05",
+          "build": "488a5676a4bef51a57dadac82a6be1badaac82716b62fb61f3e9f882660ae3c0",
+          "hook": "279914807caf96eb31aea41f750e39712082b9147334c3360bcf3eca33fce52b",
+          "replay": "bee5d53d60b2f6cf2c070fb886035fb2dca033bde135a4c7d35feba5065604bc"
+        }
+      },
+      "rows": [
+        ["w3", 540, "01", "early", 0, 60, 192, 0, 765321, 19, 178, 169, 232618, 725225, 2635045, 2696576, 1, null, "c4bfd056396032131f80f9fd0b4d097219924e555af719a21ecdc7c6ea881aa1", 12, 0, null, null, 12, 842488, 904019, null, null, null],
+        ["w3", 540, "01", "early", 1, 60, 192, 0, 765321, 70, 127, 119, 231239, 14601, 2764897, 2810714, 0, null, "cc08d4ff421ef4cf8473d0c722ed92ed789558ac0787b37e9e7f2e8a7740bfda", 12, 51, 3636, 70, null, 986676, 1032493, null, null, null],
+        ["w3", 540, "01", "early", 2, 60, 192, 0, 765321, 25, 172, 163, 231332, 719537, 2722191, 2784235, 1, null, "0f03dbad2d0c695e203aebeb328493e81bb5ed7e0211f47130e141523eb3f939", 12, 0, null, null, 15, 937556, 999600, null, null, null],
+        ["w3", 540, "01", "lead", 1, 60, 192, 0, 765321, 151, 178, 38, 231116, 14045, 4123688, 4170522, 0, null, "9d8b7e42d16fea37aa092820ee0e34f06f64fd66ca8112c99d74067006190fc6", 144, 0, null, 71, null, 131618, 178452, null, null, null],
+        ["w3", 540, "10", "early", 1, 60, 192, 0, 765321, 19, 178, 1, 232447, 12799, 2571749, 2435255, 0, null, "83f046e0789602bc0fb46179ede7efb48772fb3a8aebdba95bbc578a0e47df51", 12, 0, null, 11, null, 130137, null, null, null, null],
+        ["w3", 540, "01", "pixel", 0, null, 24, 0, 765321, 19, 10, 2, null, null, null, null, null, "6963f22c00493d1337c47b6693e70710a9835388878ad475056c916b4e21896e", "62ffb060b2ad3277bad083748c24d9dbfe1fe306848b48450af9f06fc6cda7f7", 12, 0, null, null, 12, null, null, null, null, null],
+        ["w3", 540, "01", "idle", 1, null, 24, 0, 765321, 19, 10, 2, null, null, null, null, null, "6963f22c00493d1337c47b6693e70710a9835388878ad475056c916b4e21896e", "eb236f7b25ce584660215621235745f6fcc7b566d890e74d19cbed15f93607a0", 12, 0, null, 12, null, null, null, null, null, null],
+        ["w3", 540, "10", "pixel", 0, null, 24, 0, 765321, 19, 10, 2, null, null, null, null, null, "c1cb984dc01d0e4497c116d6de462c417d8bb66d46f0619f5d4976e5d38173f7", "ff856e16372b966f596ba87eb48a3908ab861455a82c08549085e6a6d862c6e3", 12, 0, null, 10, null, null, null, null, null, null],
+        ["w3", 540, "10", "idle", 1, null, 24, 0, 765321, 19, 10, 2, null, null, null, null, null, "c1cb984dc01d0e4497c116d6de462c417d8bb66d46f0619f5d4976e5d38173f7", "1cf74d2696c9fe3b6ecab11f8e59bab709d06c9e8ab2054cbaf791450537e9be", 12, 0, null, 11, null, null, null, null, null, null]
+      ],
+      "submit_test": "56d91520f4dcfa770de97ad2d14fdf127c8405083b119d6285e070f098421e5f"
+    },
+    "QT": {
+      "artifact": "sr-qt-20261228T060515Z",
+      "columns": "handoff",
+      "frames": 1080,
+      "readback": 120,
+      "audit": "7a005efa58be4a718cbe88e79de1d06b5f207167a59bc90adddee1812a859882",
+      "manifest": "b244f9c39b5a60e4da8056e812644754f0d0765bace241ade49c0565129a7d8a",
+      "runner": "88affb6bbecea1b073225da64789b16a66bba571705708fa3eab96a8dcac3099",
+      "records": "ec48f443c3110051a61ef0f917085910f2f6d78eefc85a539421906b759cc16e",
+      "contract": "2e1e535c73257741dc9f05e78c51a88b8012f1280c24c5d78c0cd6f61ad50c0e",
+      "host": "7544e8b5ca4d92fa6302b98623672125e447aa98bc97bc78619e2df58d54627f",
+      "programs": {
+        "w3": {
+          "binary": "5468939375e52a5a16b2906e42fee679c1352764eac7291426a9096a65c53dee",
+          "build": "f3d9a08d1c0161c97fa406a7f6ac1414da2b81b4ec52d9a97bd8c2590f322fa8",
+          "hook": "1f57b808a7aea3d57d4d3aa5260c34e7a3301b4f19c92d3e46450452794b5b11",
+          "replay": "b0a796de3789a587dd32bc6da627b300655dab8bfd688ce61f2ddca353981f15"
+        }
+      },
+      "rows": [
+        ["w3", 540, "01", "early", 0, 60, 192, 0, 765321, 19, 178, 169, 230444, 722313, 2614691, 2675653, 1, null, "f143dbbf6a65cb965dad19c6dfe622e1f44e33cd360a4a308e6cff8b417fc5d1", 12, 0, null, null, 12, 839650, 900612, 900612, 0, 0],
+        ["w3", 540, "01", "early", 1, 60, 192, 0, 765321, 71, 126, 118, 230915, 15642, 2781748, 2827085, 0, null, "8ba1b8ac1e5a8020e53ca0fb1316bf8ceaf1ab7a429f0c416f46373829b0a1ba", 12, 52, 3646, 71, null, 1004543, 1049880, 1049880, 0, 0],
+        ["w3", 540, "01", "early", 3, 60, 192, 0, 765321, 70, 178, 119, 231222, 13877, 2766706, 2813152, 0, null, "903f212ec419d8aa59de2237838bf114ff3a8f57285e8e010a4b66f08873e637", 12, 51, 5685, 70, null, 986019, 1032465, 172974, 48, 51],
+        ["w3", 540, "01", "match", 5, null, 36, 0, 765321, 26, 22, 7, null, null, null, null, null, "a4e15e1ae1660bd8824b09cee7af13683b1d9c4ba3d87b10f2577ef685fa3a25", "c32b6eaba06020c5fd24dfdf69fed63a574849f7fa3ca5805bd1a2ea5f7d37a4", 12, 0, null, null, 12, null, null, null, 0, 0],
+        ["w3", 540, "01", "match", 7, null, 36, 0, 765321, 26, 22, 7, null, null, null, null, null, "a4e15e1ae1660bd8824b09cee7af13683b1d9c4ba3d87b10f2577ef685fa3a25", "d62c53148403bc1c874a4cdbc7b917309fa4bd5f43e270d8267849dacf755dc7", 12, 7, null, 12, null, null, null, null, 4, 7],
+        ["w3", 540, "01", "bounce", 4, 60, 192, 0, 765321, 40, 168, 148, 230735, 719680, 2967275, 3027846, 1, null, "a3d29cc74842dba45fec2aa6c1b3c181226973d4b455c64e857755310e87ab2c", 12, 11, 5248, null, 30, 1188881, 1249452, 172438, 8, 11],
+        ["w3", 540, "01", "lead", 3, 60, 192, 0, 765321, 151, 178, 38, 231485, 13934, 4131974, 4178712, 0, null, "8298d1f80cbe4218943333c9b9deba28c86b3af98831855237be483b321c8cd2", 144, 0, null, 70, null, 131185, 177923, 177923, 0, 0],
+        ["w3", 540, "01", "pixel", 5, null, 24, 0, 525249, null, 10, 0, null, null, null, null, null, "341bca73d590701f49081f18548fd32b23efceaecddc2cb86af415ffd2de2042", "e4ae6d12a661b184d11be01ae5187f32ad55c289a8f688ab15bbba19355855ed", 12, 0, null, null, 12, null, null, null, 0, 0],
+        ["w3", 540, "01", "pixel", 3, null, 24, 0, 525249, null, 10, 0, null, null, null, null, null, "341bca73d590701f49081f18548fd32b23efceaecddc2cb86af415ffd2de2042", "14ce68a008ba243b342d55fe638ddb55c69b4f2a49e1d86f908a610f92852cdc", 12, 5, null, null, null, null, null, null, 2, 5]
+      ],
+      "first": "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1",
+      "prefix24": "341bca73d590701f49081f18548fd32b23efceaecddc2cb86af415ffd2de2042",
+      "rollback": {
+        "w3-match-01-15": {
+          "restored": [
+            [19, 19, 0, 0, 5, 0],
+            [20, 20, 1, 1, 6, 0],
+            [23, 23, 1, 4, 9, 0],
+            [26, 26, 0, 0, 0, 0],
+            [27, 27, 1, 1, 1, 0],
+            [31, 31, 1, 4, 5, 2],
+            [35, 35, 1, 4, 9, 6]
+          ],
+          "display": "7ea6feb7bead5c8b6fcf86d9c0279c4ae7f87b9f03bfa15e8897198004a03623",
+          "digest": "7c2a9128ebdb8243e3481216c2c91987b7c4f84b4da2e52cd51959cec3c2b26b"
+        },
+        "w3-match-01-17": {
+          "restored": [
+            [19, 19, 0, 0, 5, 0],
+            [20, 20, 1, 1, 6, 0],
+            [23, 23, 1, 4, 9, 0],
+            [26, 26, 0, 0, 0, 0],
+            [27, 27, 1, 1, 1, 0],
+            [31, 31, 1, 4, 5, 2],
+            [35, 35, 1, 4, 9, 6]
+          ],
+          "display": "7ea6feb7bead5c8b6fcf86d9c0279c4ae7f87b9f03bfa15e8897198004a03623",
+          "digest": "9c124be008216ebe21c9414330f54061331ad476032af0f17e3016dcbf3ce2f9"
+        }
+      }
+    },
+    "QI": {
+      "artifact": "sr-qi-20261228T061201Z",
+      "columns": "start",
+      "frames": 3276,
+      "readback": 192,
+      "audit": "17b0347b9e263f13e58a5d59f2adb9ffcb054aad7a2516d2142a651ff3d3a82a",
+      "manifest": "54898a1352aa15f0af0600c41a5e060d5b9646b63376005ebc95bc50b443e166",
+      "runner": "1e59eef0a1c915ba4b4a2018a10dbd9439a38ae39852867b532b2610f67ea81b",
+      "records": "03d19a94304d67f37f62ae913292b1fa95aeb788037a8a19d8600291f375bf60",
+      "contract": "c1be31aca720d5906c24bdfcbdb61df547a6feb5baae700c5b22e93326aded72",
+      "host": "41d27d224d616f74668fa35fa94379cfe0b893eca7223f1641c076f2682b7f50",
+      "programs": {
+        "w3": {
+          "binary": "9797b22b76d9ec9576566fc55bdd3913e4f69be96f2a5fcfb7ca51e5343969a6",
+          "build": "48f4d171a5351d8ef057fc7425a2f8931f712e1512808eb58c177aca906042d2",
+          "hook": "2f7335a7aa8940cccbc4d69b6a07ee740cc60b4495df5d0a4992c7889632d9a7",
+          "replay": "6366a66c0111dff0eb917b625ea3e37b232712f72f29fa5e9d66cacb3a8bcaba"
+        },
+        "n3": {
+          "binary": "bb9981f591344c29698093d3a50656e33960bfb094fcaf628b6373eb2f110136",
+          "build": "f104bcdb3243ccc8b427a19a848cd0c92a9d2eac3e32285791f46133e8b98e6b",
+          "hook": "2f7335a7aa8940cccbc4d69b6a07ee740cc60b4495df5d0a4992c7889632d9a7",
+          "replay": "6366a66c0111dff0eb917b625ea3e37b232712f72f29fa5e9d66cacb3a8bcaba"
+        }
+      },
+      "rows": [
+        ["w3", 540, "11", "pace", 0, 60, 192, 0, 685033, 7, 185, 181, 230868, 1105896, 1438176, 1499604, 1, null, "37defbc4247be3edc61f7a9833b4cf7b756076bf796891ff0690d807a2d8a241", 0, 0, 0, 153634895, null, 0, 7, 1105896, 4518631],
+        ["n3", 540, "11", "pace", 0, 60, 192, 0, 628737, 7, 185, 181, 115144, 1103843, 1319967, 1382151, 1, null, "6e6cc67b21af3284fd0ce7c49101d763d8e60ec24c7bef147a21510ff78f46be", 0, 0, 0, 38119636, null, 0, 7, 1103843, 4399904],
+        ["n3", 540, "11", "pace", 6, 60, 192, 0, 581068, 41, 151, 148, 58998, 14191, 744426, 790808, 0, null, "408e5bb8d798feabf78af45a7b99c0d15ccbdd74a5343fdd02a7b8da340100fb", 4, 4, 0, 40565937, null, 13, 57, 14191, 3254467],
+        ["w3", 540, "11", "pace", 6, 60, 192, 0, 637361, 36, 156, 153, 181847, 12264, 781433, 829460, 0, null, "e2d1754bc6ed5c0c9c0539768b72fa64bf7e79bddae34c4407213c1026f6fe68", 4, 4, 0, 163416562, null, 11, 50, 12264, 3378913],
+        ["w3", 540, "00", "pixel", 0, null, 24, 0, 465601, 7, 17, 0, null, null, null, null, null, "81c8e40e170be26835773e95c6cc19806d012b339e9c4079f34c32f896eb81ee", "e737bb193decc9c549ba98263f66c998d6744bbc5cabd215f14ba1f4206be824", 0, 0, 0, 156544532, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["n3", 540, "00", "pixel", 0, null, 24, 0, 409297, 7, 17, 0, null, null, null, null, null, "81c8e40e170be26835773e95c6cc19806d012b339e9c4079f34c32f896eb81ee", "9e9993cf4ee35b035e8b99a06e4e623d26601e3ba8c466b392d82fa860260fac", 0, 0, 0, 38267343, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 540, "11", "pixel", 0, null, 24, 0, 685033, 7, 17, 14, null, null, null, null, null, "388d75953086b2cb35afa1e7813d7d983586f17d2854f259d8ed8ce1c9bdda74", "01abe1ee668666fd1fbba35e7e02f031541be6b77a7d87033058c818d2e450fe", 0, 0, 0, 154374792, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["n3", 540, "11", "pixel", 0, null, 24, 0, 628737, 7, 17, 14, null, null, null, null, null, "388d75953086b2cb35afa1e7813d7d983586f17d2854f259d8ed8ce1c9bdda74", "20caa40d4dcbb770a53a2b01db29ca2563fadd91ea06ccccf3d76398429cc777", 0, 0, 0, 38240521, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 540, "11", "pixel", 12, null, 24, 0, 637361, 11, 13, 10, null, null, null, null, null, "83c8505829b8b641337cfce6cbf53e5be08612968a51fb93cd7d0d886c16fe6e", "53923ae129899018a17fa29e15c579fac1c51256c94b8029b8f093e2ff9cda44", 4, 0, 0, 167993802, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["n3", 540, "11", "pixel", 12, null, 24, 0, 581057, 11, 13, 10, null, null, null, null, null, "83c8505829b8b641337cfce6cbf53e5be08612968a51fb93cd7d0d886c16fe6e", "68969f96ce87391021aa7b2ef832ae3783e5aadd5fd308d8629f178a565fbcdb", 4, 0, 0, 40668229, "7d6ff4ded782d62cefcb30efc83a75c91803faa01802422b340fd8e7587214b1", null, null, null, null],
+        ["w3", 720, "11", "high", 0, 60, 192, 0, 685033, 7, 185, 181, 232585, 1099653, 1433930, 1497000, 1, null, "c68faf6d16d2192147471da5b5beb67d7d083f871e7d65aed640145ea1605e95", 0, 0, 0, 154348698, null, 0, 7, 1099653, 4514790],
+        ["n3", 720, "11", "high", 0, 60, 192, 0, 628737, 7, 185, 181, 117109, 1102760, 1321700, 1384028, 1, null, "915a3e0e02cdb262cf1d3e86ad983f1b06d2e4fe5edef477c48fa4fcf81bf8fc", 0, 0, 0, 38495573, null, 0, 7, 1102760, 4401083],
+        ["n3", 720, "11", "high", 6, 60, 192, 0, 581068, 32, 160, 157, 60827, 15187, 596579, 643582, 0, null, "c3d5ec61686246eaaf5df3870334ee82cf6489f3507c9437c552f133273158d9", 4, 4, 0, 40592344, null, 22, 57, 15187, 3258190],
+        ["w3", 720, "11", "high", 6, 60, 192, 0, 637361, 34, 158, 155, 183866, 13857, 755614, 804241, 0, null, "e747c37bf034bba54b91fb4fb209bc8ed9d9cd3daad3e7721a11f0cdc182dfb8", 4, 4, 0, 163921459, null, 12, 49, 13857, 3389565],
+        ["w3", 720, "11", "high", 6, 60, 192, 0, 637361, 33, 159, 156, 184235, 13558, 735281, 783527, 0, null, "d3e0a73de09f6fff7f321e8fa03cb8eea18423bf6cb05dc92cfb434973661446", 4, 4, 0, 163590677, null, 13, 49, 13558, 3382318],
+        ["n3", 720, "11", "high", 6, 60, 192, 0, 581068, 41, 151, 148, 60203, 14598, 746161, 793408, 0, null, "d6b49ee1606c57e3233161dab31c6c5076409121d3b9dec20440cb10c2312f6a", 4, 4, 0, 40171667, null, 13, 57, 14598, 3260211],
+        ["w3", 540, "11", "pace", 6, 60, 192, 0, 637361, 36, 156, 153, 185386, 13623, 786309, 833316, 0, null, "ab5f380349d0fb6c418e1a3e33d8ba07e354e5c358204053f22e6accc8404626", 4, 4, 0, 166779479, null, 10, 49, 13623, 3381186],
+        ["n3", 540, "11", "pace", 6, 60, 192, 0, 581068, 41, 151, 148, 59097, 14000, 744130, 791214, 0, null, "b332da568a7967bc6ae198ed73e948093a284909c8eb05ed367de8d3f5b4c53f", 4, 4, 0, 40385729, null, 13, 57, 14000, 3256381],
+        ["w3", 540, "11", "seed", 1, 60, 6, 0, 107157, null, 0, 0, 175297, null, null, null, 0, null, "aaef1cdf1f15000db1909c95a8c84054ea13cd371d833e4e094810aec00e56d4", 0, 0, 0, 157580312, null, 0, 6, 3463, 247285],
+        ["w3", 540, "11", "partial", 6, 60, 192, 107157, 637361, 44, 148, 145, 4632, 12475, 750278, 798615, 0, null, "fa44f9a5d7e3c29ebd731ed945e4e57c543e9416c4950385c7a481ee3cac439f", 4, 4, 0, 11458, null, 13, 60, 12475, 3214392],
+        ["w3", 540, "11", "warm", 6, 60, 192, 637361, 637372, 7, 185, 182, 6571, 13280, 130865, 179448, 0, null, "a931ef82c99d95a6ac7e3c546c33d4abd31d90e3582c5aecf14fc5173222580a", 4, 4, 0, 7760, null, 50, 60, 13280, 3212919],
+        ["n3", 540, "11", "seed", 1, 60, 6, 0, 50853, null, 0, 0, 56829, null, null, null, 0, null, "8f8323b313e017f5ba0e60b591002e168803613996c4f4cc1ced02965758d246", 0, 0, 0, 38578177, null, 0, 6, 3120, 127337],
+        ["n3", 540, "11", "partial", 6, 60, 192, 50853, 581068, 46, 146, 143, 4526, 12867, 784657, 832167, 0, null, "27768f4676a2daace5a95e1d7f08c02c067206ae5b88354492c41e9f0ab75965", 4, 4, 0, 10260, null, 10, 59, 12867, 3212250],
+        ["n3", 540, "11", "warm", 6, 60, 192, 581068, 581065, 7, 185, 182, 5846, 15629, 133889, 179482, 0, null, "cf0524dd8ee3be257ed4e7f2c126c246c7ed829eb45e37d79ec19c2188679aab", 4, 4, 0, 7917, null, 50, 60, 15629, 3212823],
+        ["w3", 720, "11", "big", 0, null, 24, 0, 685033, 7, 17, 14, null, null, null, null, null, "0297983beb65ffcc80b3097ea93eb71de8267af9a144205f77e3e586526bb2e2", "22c1223ff8da5e9e976ef6a3247ef098e2cb258ee1ea43fe2bb8bf3556081143", 0, 0, 0, 156554011, "aa0c3c84ddc902ea4a861a4a63cd9e157fbdf7a1e3f32c22e207c36f85bc6a43", null, null, null, null],
+        ["n3", 720, "11", "big", 0, null, 24, 0, 628737, 7, 17, 14, null, null, null, null, null, "0297983beb65ffcc80b3097ea93eb71de8267af9a144205f77e3e586526bb2e2", "d8d583bb578eb205ef473007c04e7876fa0b42eab0c586d62a64b20d94286966", 0, 0, 0, 38324896, "aa0c3c84ddc902ea4a861a4a63cd9e157fbdf7a1e3f32c22e207c36f85bc6a43", null, null, null, null]
+      ],
+      "exact": true,
+      "fault": null,
+      "loop": {
+        "byte": 1491668,
+        "module_byte": 7624,
+        "previous": 0,
+        "current": 2
+      },
+      "shaders": {
+        "ctl": "97a67c26ad8066f9fa06f520afaafefefe35b503ad1c08d571c8fa0c24b1ba34",
+        "n1": "0b4cbf1ac20a3b90d08a3ded4872afcaafbcd1d97e701e02756eaf80ba0642e0"
+      },
+      "pairs": [
+        {"indices": [0, 1], "matched": 120, "gpu": [8425.0, 8491.5], "busy": [10360.5, 10556.0], "delta_gpu": 66.0, "delta_busy": 165.5, "loops": [65.0, 68.5, 71.5, 69.0, 63.0]},
+        {"indices": [3, 2], "matched": 120, "gpu": [8422.0, 8491.5], "busy": [10410.0, 10500.5], "delta_gpu": 67.0, "delta_busy": 81.0, "loops": [72.0, 63.0, 68.0, 65.5, 66.5]},
+        {"indices": [16, 17], "matched": 120, "gpu": [8430.5, 8492.0], "busy": [10394.0, 10504.5], "delta_gpu": 65.0, "delta_busy": 120.5, "loops": [70.0, 64.0, 63.5, 62.5, 64.5]},
+        {"indices": [10, 11], "matched": 120, "gpu": [9569.5, 9686.5], "busy": [11440.0, 11562.0], "delta_gpu": 117.5, "delta_busy": 118.5, "loops": [121.0, 118.0, 116.0, 119.0, 119.5]},
+        {"indices": [13, 12], "matched": 120, "gpu": [9568.5, 9683.0], "busy": [11420.0, 11571.0], "delta_gpu": 119.0, "delta_busy": 137.0, "loops": [119.5, 121.5, 116.5, 125.5, 110.0]},
+        {"indices": [14, 15], "matched": 120, "gpu": [9568.5, 9691.0], "busy": [11456.0, 11574.5], "delta_gpu": 117.0, "delta_busy": 157.5, "loops": [112.5, 116.5, 115.0, 119.5, 126.5]},
+        {"indices": [19, 22], "matched": 120, "gpu": [8434.5, 8496.5], "busy": [10434.5, 10481.5], "delta_gpu": 67.0, "delta_busy": 61.5, "loops": [70.0, 67.5, 58.0, 65.0, 68.0]},
+        {"indices": [20, 23], "matched": 120, "gpu": [8420.0, 8484.5], "busy": [10390.5, 10524.0], "delta_gpu": 67.0, "delta_busy": 122.0, "loops": [70.5, 64.5, 63.0, 69.0, 67.0]}
+      ]
+    }
+  },
+  "columns": {
+    "start": [
+      "program",
+      "height",
+      "plan",
+      "step",
+      "variant",
+      "rate",
+      "n",
+      "cache_in",
+      "cache_out",
+      "entry",
+      "locks",
+      "posts",
+      "first_us",
+      "busy_us",
+      "entry_us",
+      "first_post_us",
+      "over",
+      "display",
+      "hash",
+      "jobs",
+      "joined",
+      "late",
+      "cell_ns",
+      "first_frame",
+      "motion_1s",
+      "frames_1s",
+      "slowest_us",
+      "duration_us"
+    ],
+    "handoff": [
+      "program",
+      "height",
+      "plan",
+      "step",
+      "variant",
+      "rate",
+      "n",
+      "cache_in",
+      "cache_out",
+      "entry",
+      "locks",
+      "posts",
+      "first_us",
+      "busy_us",
+      "entry_us",
+      "first_post_us",
+      "over",
+      "display",
+      "hash",
+      "switch",
+      "held",
+      "held_peak_us",
+      "merge",
+      "cancel",
+      "request_to_entry_us",
+      "new_post_us",
+      "cycle_us",
+      "cycle_count",
+      "bridged"
+    ]
+  }
+}
