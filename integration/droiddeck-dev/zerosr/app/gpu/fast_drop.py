@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import runpy
 from pathlib import Path
 
 BASES = {"5e3228af77cc7fc44613ee531684f6df3db63348", "cc7a51d9788b640994cb42225d4af02f3749cba1"}
@@ -135,10 +136,15 @@ def stage(root, paced=False):
 
 def verify(native, receipt):
     pin = receipt.get("gpuFastDrop")
-    dispatch = digest(Path(__file__).with_name("dispatch.json").read_bytes())
-    if (pin not in ADAPTERS.values() or receipt.get("gpuDispatch") != dispatch or
+    pins = runpy.run_path(str(Path(__file__).with_name("export_zerofg.py")))
+    choices = (pins["DISPATCH_SHA256"], pins["CONTINUED_SHA256"])
+    if (pin not in ADAPTERS.values() or receipt.get("gpuDispatch") not in choices or
             receipt.get("droiddeck") not in BASES or "layerRepair" in receipt):
         raise ValueError("unexpected GPU fast-drop configuration")
+    if receipt["gpuDispatch"] == pins["CONTINUED_SHA256"]:
+        pins["camera_recipe"](continued=True)
+    else:
+        pins["dispatch_recipe"]()
     adapter = native / SOURCE.relative_to("native")
     if digest(adapter.read_bytes()) != pin:
         raise ValueError("GPU adapter and fast-drop receipt disagree")

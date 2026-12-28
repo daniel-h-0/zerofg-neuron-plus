@@ -238,9 +238,12 @@ def assemble(root, dest):
     layer = runpy.run_path(str(gpu / "export_zerofg.py"))
     dispatch = layer["dispatch_recipe"]()
     camera = layer["camera_recipe"]()
-    if layer["has_camera_fit"](runtime[lib]) != (receipt.get("gpuDispatch") == layer["CAMERA_SHA256"]):
+    continued = layer["camera_recipe"](continued=True)
+    cameras = (layer["CAMERA_SHA256"], layer["CONTINUED_SHA256"])
+    selected = receipt.get("gpuDispatch")
+    if layer["camera_selection"](runtime[lib]) != (selected if selected in cameras else None):
         raise ValueError("compositor and camera dispatch receipt disagree")
-    if "gpuDispatch" in receipt and receipt["gpuDispatch"] not in (layer["DISPATCH_SHA256"], layer["CAMERA_SHA256"]):
+    if "gpuDispatch" in receipt and selected not in (layer["DISPATCH_SHA256"], *cameras):
         raise ValueError("unexpected GPU dispatch receipt")
     recipe = layer["layer_recipe"]()
     manifest = checked(file_data(gpu / "layer-repair.json"), layer["REPAIR_SHA256"], "layer-repair.json")
@@ -255,7 +258,9 @@ def assemble(root, dest):
     export["zerofg-dispatch.patch"] = checked(file_data(gpu / "zerofg-dispatch.patch"),
                                               dispatch["patch"], "zerofg-dispatch.patch")
     for name, expected in (("camera-turn.json", layer["CAMERA_SHA256"]),
-                           ("zerofg-camera-turn.patch", camera["patch"])):
+                           ("zerofg-camera-turn.patch", camera["patch"]),
+                           ("continued-turns.json", layer["CONTINUED_SHA256"]),
+                           ("zerofg-continued-turns.patch", continued["patch"])):
         export[name] = checked(file_data(gpu / name), expected, name)
     for prefix in ("app/gpu/", "source/app/gpu/"):
         review.update({prefix + name: data for name, data in export.items()})
@@ -302,6 +307,7 @@ def assemble(root, dest):
               "app/gpu/layer-repair.json": manifest,
               "app/gpu/dispatch.json": export["dispatch.json"],
               "app/gpu/camera-turn.json": export["camera-turn.json"],
+              "app/gpu/continued-turns.json": export["continued-turns.json"],
               "profiles.json": (json.dumps(PROFILES, indent=2) + "\n").encode(),
               "turnip-build-match.json": (json.dumps(comparison, indent=2, sort_keys=True) + "\n").encode()}
     for name in ("suite/presentation.patch", *git(TRIAL, "ls-files", "-z", "--", "*.md").decode("utf-8").split("\0")):

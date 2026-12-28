@@ -12,6 +12,7 @@ param(
     [switch]$FromExport,
     [switch]$GpuPacedGroups=($env:ZERO_GPU_PACED_GROUPS -ceq '1'),
     [switch]$GpuFastDrop=($env:ZERO_GPU_FAST_DROP -ceq '1'),
+    [switch]$GpuContinuedTurns=($env:ZERO_GPU_CONTINUED_TURNS -ceq '1'),
     [switch]$GpuCameraTurn=($env:ZERO_GPU_CAMERA_TURN -ceq '1'),
     [switch]$GpuDispatch=($env:ZERO_GPU_DISPATCH -ceq '1'),
     [switch]$ZeroLab,
@@ -19,10 +20,17 @@ param(
     [string]$Sdk=$env:ANDROID_HOME
 )
 $ErrorActionPreference='Stop'
+if ($GpuContinuedTurns) {
+    if ($GpuCameraTurn) { throw 'Select either GpuCameraTurn or GpuContinuedTurns' }
+    if ($BaseRevision -notin @('5e3228a','cc7a51d')) {
+        throw 'Continued turns require the GPU dispatch trial on 5e3228a or cc7a51d'
+    }
+    $GpuDispatch=$true
+}
 if ($GpuPacedGroups) { $GpuFastDrop=$true }
 if ($GpuFastDrop) {
     if ($GpuCameraTurn -or $BaseRevision -notin @('5e3228a','cc7a51d')) {
-        throw 'Fast drop requires the GPU dispatch trial on 5e3228a or cc7a51d without camera recovery'
+        throw 'Fast drop requires the GPU dispatch trial on 5e3228a or cc7a51d without GpuCameraTurn'
     }
     $GpuDispatch=$true
 }
@@ -84,7 +92,9 @@ function Export-NativeSources($Repo,$Pin,$Name,$Parts) {
 Export-NativeSources $DroidDeck $ddPin 'dd' @($cpp,'tools/upscale','tools/vr/src','tools/gpuload/src','xr-core/src/main/cpp')
 # The compositor and Checks use the same pinned, offline export on every host.
 $fgArgs=@($ZeroFG,"$root/zfg")
-if ($GpuCameraTurn) {
+if ($GpuContinuedTurns) {
+    $fgArgs=@('--gpu-continued-turns')+$fgArgs
+} elseif ($GpuCameraTurn) {
     $GpuDispatch=$true
     $fgArgs=@('--gpu-camera-turn')+$fgArgs
 } elseif ($GpuDispatch) { $fgArgs=@('--gpu-dispatch')+$fgArgs }

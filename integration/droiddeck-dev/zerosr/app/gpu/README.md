@@ -89,7 +89,7 @@ python3 -B check_dispatch.py "$WORK/dual" --apk "$APK"
 For a matching private 5e3228a or cc7a51d build, set
 `ZERO_GPU_FAST_DROP=1` on both native builds or pass `-GpuFastDrop`
 to `suite/build_overlay.ps1`. This enables GPU dispatch with the tested
-adapter. Leave the camera recovery option unset. The capacity rule acts
+adapter. Leave the original cut-only camera option unset. The rule acts
 on the GPU adapter before shader selection, including its fallback
 engine. It never switches engines or modifies Neuron+.
 
@@ -109,7 +109,7 @@ for the measured shader path, or unset both for the ordinary build.
 
 For the same two bases, set `ZERO_GPU_PACED_GROUPS=1` on both native
 builds or pass `-GpuPacedGroups`. This includes GPU dispatch and fast
-drop. Leave camera recovery off. The `gpuPacedGroups` field pins the
+drop. The `gpuPacedGroups` field pins the
 compositor's private clock. The GPU probe validates that build choice.
 The clock itself runs in the compositor.
 
@@ -134,6 +134,13 @@ A separate build can [fit camera turns](CAMERA_TURN.md) when ReallyZero
 marks a pair as a possible edit. Enable it with `ZERO_GPU_CAMERA_TURN=1`.
 It includes the qualified dual dispatch above and has its own receipt.
 The ordinary and dispatch-only builds keep their original behavior.
+
+A second experiment can carry successful fits through a longer turn.
+Set `ZERO_GPU_CONTINUED_TURNS=1` on both builds, or pass
+`-GpuContinuedTurns`. It can be combined with either GPU scheduling
+option above on 5e3228a or cc7a51d. Leave `ZERO_GPU_CAMERA_TURN` unset.
+See [activation, timing and risks](CAMERA_TURN.md#continued-turns)
+before using either camera experiment. Both are off by default.
 
 ## Direct output in ReallyZero
 

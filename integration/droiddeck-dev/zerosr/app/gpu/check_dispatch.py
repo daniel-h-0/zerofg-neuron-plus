@@ -10,7 +10,7 @@ import tempfile
 import zipfile
 
 from check_gpu_shaders import binary, recipes, validate
-from export_zerofg import CAMERA_SHA256, DISPATCH_SHA256, verify_dispatch
+from export_zerofg import CAMERA_SHA256, CONTINUED_SHA256, DISPATCH_SHA256, verify_dispatch
 
 SELECTOR = r"""
 #include "df/dispatch/select.h"
@@ -81,8 +81,11 @@ int main() {
 """
 
 
-def check(root, linked=(), apks=(), *, camera_turn=False):
-    receipt = {"gpuDispatch": CAMERA_SHA256 if camera_turn else DISPATCH_SHA256}
+def check(root, linked=(), apks=(), *, camera_turn=False, continued_turns=False):
+    if camera_turn and continued_turns:
+        raise ValueError("Select one camera trial")
+    camera = CONTINUED_SHA256 if continued_turns else CAMERA_SHA256
+    receipt = {"gpuDispatch": camera if camera_turn or continued_turns else DISPATCH_SHA256}
     verify_dispatch(root, receipt, linked)
     candidate = root / "src/df/dispatch"
     with tempfile.TemporaryDirectory() as scratch:
@@ -111,14 +114,17 @@ def check(root, linked=(), apks=(), *, camera_turn=False):
                 module.write_bytes(binary(path.read_bytes()))
                 validate(module)
         print("Rebuilt 7 selected modules and validated both groups")
-        if camera_turn:
-            # These four passes use the ordinary shared header on both measured drivers.
-            for suffix, stage, extra in (("gate", None, []), ("fit", 0, []), ("check", 1, []), ("store", 2, ["ZFG_DF_IMAGE_OUT"]),
+        if camera_turn or continued_turns:
+            extra = [("df_arc_gate", "df_arc_gate", [])]
+            for suffix, stage, flags in (("fit", 0, []), ("check", 1, []), ("store", 2, ["ZFG_DF_IMAGE_OUT"]),
                                          ("rgba", 2, ["ZFG_DF_IMAGE_OUT", "ZFG_DF_RGBA8"])):
-                name = "df_arc_" + suffix
+                extra.append(("df_arc_" + suffix, "df_arc", [f"ARC_STAGE={stage}", *flags, "ARC_SHARP", "ARC_PATCH"]))
+            if continued_turns:
+                for source, target in (("df_final_rgba8", "df_fold_rgba"), ("df_final_phase_rgba8", "df_fold_phase")):
+                    defines, = (opts for key, _, opts in forms if key == source)
+                    extra.append((target, "df_fold", defines))
+            for name, stem, defines in extra:
                 output = tmp / (name + ".h")
-                stem = "df_arc_gate" if stage is None else "df_arc"
-                defines = [] if stage is None else [f"ARC_STAGE={stage}", *extra, "ARC_SHARP", "ARC_PATCH"]
                 subprocess.run([sys.executable, root / "tools/compile_vulkan13_shader.py",
                                 root / f"shaders/df/{stem}.comp", output, f"zerofg_{name}_spv",
                                 *("-D" + key for key in defines)], check=True)
@@ -127,7 +133,7 @@ def check(root, linked=(), apks=(), *, camera_turn=False):
                 module = tmp / "module.spv"
                 module.write_bytes(binary(output.read_bytes()))
                 validate(module)
-            print("Rebuilt and validated 5 additional camera modules")
+            print(f"Rebuilt and validated {len(extra)} additional camera modules")
         for apk in apks:
             with zipfile.ZipFile(apk) as source:
                 for name in ("libdroiddeckwayland.so", "libzerogpucheck.so"):
@@ -145,7 +151,11 @@ if __name__ == "__main__":
     parser.add_argument("export", type=Path)
     parser.add_argument("--linked", action="append", default=[], type=Path)
     parser.add_argument("--apk", action="append", default=[], type=Path)
-    parser.add_argument("--gpu-camera-turn", action="store_true",
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--gpu-continued-turns", action="store_true",
+                        help="require camera continuation, border shaders and both dispatch paths")
+    choice.add_argument("--gpu-camera-turn", action="store_true",
                         help="require experimental camera fitting and both dispatch paths")
     args = parser.parse_args()
-    check(args.export.resolve(), args.linked, args.apk, camera_turn=args.gpu_camera_turn)
+    check(args.export.resolve(), args.linked, args.apk, camera_turn=args.gpu_camera_turn,
+          continued_turns=args.gpu_continued_turns)
