@@ -12,6 +12,14 @@ A jittered chart has moving samples in the interior and a flat border. The zero-
 must vanish at the border, including the padded columns and rows. The test covers an aligned
 640×352 control and odd width, odd height and both. The extra readback invalidates timings.
 
+For accumulator readback validity, run
+`python3 -B tests/resolve/replay_state.py /path/to/patched/app/src/main/cpp`
+from the same directory. This checks the display against an untraced
+control, fills the staging buffer with a marker before first use, and
+exercises an exact repaint, a dropped input, spatial bypass and two
+mode changes. The [state flags](../../temporal_bench/README.md)
+distinguish a first vote from a motion sample.
+
 Use this runner to compare changes to the three fragment shaders on the same device.
 It runs the motion summary, camera gate and final resolve against identical histories.
 With history disabled it draws only the spatial resolve. The test uses linear clamp

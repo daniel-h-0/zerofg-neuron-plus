@@ -23,6 +23,24 @@ pixels changed, whether the source labels were correct or what scanned
 out. Explicitly compare a centered control, late labels, moving wires,
 text changes and a prefiltered image. Keep results for each input type.
 
+With `state=FILE`, the host replay saves one fixed-size record per
+input. Keep stderr with the file. Each `state_frame` row gives the
+zero-based record index, frame label, phase, and four flags in order.
+
+| Flag | What a value of 1 establishes |
+|---|---|
+| Submitted | The replay submitted this input. A simulated drop repeats the display and emits an all-zero state record. |
+| Voted | A fresh phase vote and half-resolution pass ran. Without this flag every plane is zero, including on a repaint or while reacquiring lock. |
+| Motion | A predecessor was available and the search ran. Require this flag before evaluating flow. A first vote has half-resolution data and four zero tile planes. |
+| Post | This new motion sample reached the post resolve. It may still have a wrong phase or a poor match. |
+
+For input dimensions `W×H`, half dimensions round up. The first four
+planes are RGBA16F at the half dimensions divided by eight, rounded up.
+They hold smoothed, coarse, picked and refined motion. The next three
+planes are half-sized flow (RG16F), box (RGBA8) and base (RG16F).
+Index by record number even if frame labels repeat or skip. Discard
+timings from state readbacks.
+
 The Thor's Turnip run accepted the import. For the same worker the
 Qualcomm system driver returned `VK_ERROR_EXTENSION_NOT_PRESENT`
 when the replay required import. Use the copy control there and record

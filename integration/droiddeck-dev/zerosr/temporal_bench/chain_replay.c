@@ -22,7 +22,9 @@
 // planes of the Lab 13 1.5x and 2x specialists, only at those sizes.
 // lead=N labels every picture N frames too new, slip=AT:N changes that lag at frame AT.
 // evidence=1 reads post-process phase and detail decisions for the sources using it.
-// state=FILE writes what the accumulator believes, log=1 prints the compositor's own log.
+// state=FILE writes one record per input, with a state_frame row on stderr.
+// Unwritten planes contain zeros. Check the row before interpreting flow.
+// log=1 prints the compositor's own log.
 // Anything else is written to compositor.conf as it stands. One line a frame goes
 // to stdout: frame, phase, verify verdict, frames locked so far, GPU microseconds, and
 // once the accumulator runs the detector's rotation, the vote and the vote's share.
@@ -84,6 +86,31 @@ static int quiet = 1, passes, pass_n;
 enum { RP_MAX = 40 };
 static double pass_us[RP_MAX + 1][512];   /* the last: whole frames */
 static int pass_cnt[RP_MAX];
+/* The cursor remembers the last vote across repaints and some resets.
+ * Observe this recording's bindings instead. Keep other threads out of
+ * the trace, including any worker using the same Vulkan dispatch table. */
+struct replay_passes { int active, phase, coarse, half, post; };
+static _Thread_local struct replay_passes recorded;
+static PFN_vkCmdBindPipeline bind_pipeline;
+static void VKAPI_CALL observe_pipeline(VkCommandBuffer c, VkPipelineBindPoint point, VkPipeline pipe) {
+    if (recorded.active && point == VK_PIPELINE_BIND_POINT_GRAPHICS && pipe) {
+        recorded.phase |= pipe == g_acc_prog.pipe[ACC_PHASE];
+        recorded.coarse |= pipe == g_acc_prog.pipe[ACC_COARSE];
+        recorded.half |= pipe == g_acc_prog.pipe[ACC_HALF];
+#ifdef JSR_HAS_POST_MOTION
+        recorded.post |= pipe == g_acc_prog.pipe[ACC_POST];
+#endif
+    }
+    bind_pipeline(c, point, pipe);
+}
+static void state_frame(unsigned row, int frame, int pid, int submitted, int voted, int motion,
+                        uint8_t *data, const size_t at[8]) {
+    /* A first vote writes half-resolution planes, but has no predecessor
+     * to search. Never export an older tile or an untouched mapped byte. */
+    if (!motion) memset(data, 0, voted ? at[4] : at[7]);
+    fprintf(stderr, "state_frame %u %d %d %d %d %d %d\n",
+            row, frame, pid, submitted, voted, motion, motion && recorded.post);
+}
 static PFN_vkCmdEndRenderPass end_pass;
 static void VKAPI_CALL timed_end(VkCommandBuffer c) {
     end_pass(c);
@@ -337,7 +364,10 @@ int main(int argc, char **argv) {
     NEED(!answers && !lead && !slip && !drop && !fstate);
     live_open(loops);
 #endif
-    fclose(fc); start(); end_pass = g_vk.CmdEndRenderPass; g_vk.CmdEndRenderPass = timed_end; g_jsr_last_poll_ns = 0; g_jsr_conf_size = -1; vkp_effects_sync();
+    fclose(fc); start();
+    bind_pipeline = g_vk.CmdBindPipeline; g_vk.CmdBindPipeline = observe_pipeline;
+    end_pass = g_vk.CmdEndRenderPass; g_vk.CmdEndRenderPass = timed_end;
+    g_jsr_last_poll_ns = 0; g_jsr_conf_size = -1; vkp_effects_sync();
 #ifdef DD_ZERO_REPLAY
     if (live_indexed && live_worker)
         NEED(g_jsr_cfg.grid_mode == JSR_GRID_NPU && g_jsr_cfg.npu_knots && (!!g_jsr_cfg.temporal == !!live_cycle));
@@ -371,6 +401,7 @@ int main(int argc, char **argv) {
     VkBuffer sb; VkDeviceMemory sm; uint8_t *believe = host_buffer(at[7], VK_BUFFER_USAGE_TRANSFER_DST_BIT, &sb, &sm);
     static struct jitter_shm_state s; int f, pid; float jx, jy; int cnt = 0, n = 0;
     int sent = 0, drain = 0, owner = 0, owner_pid = 0;
+    unsigned state_row = 0;
     while (!drain) {
         int fields = fscanf(fl, "%d %d %f %f", &f, &pid, &jx, &jy);
         if (fields != 4) {
@@ -453,7 +484,14 @@ int main(int argc, char **argv) {
         }
 #endif
         FILE *fs = fopen("ledger.bin", "r+b"); if (!fs) fs = fopen("ledger.bin", "wb"); NEED(fs && fwrite(&s, 1, sizeof s, fs) == sizeof s); fclose(fs);
-        if (drop && f && f % drop == 0) { fwrite(down, 1, out, fo); continue; }
+        if (drop && f && f % drop == 0) {
+            if (fstate) {
+                state_frame(state_row++, f, pid, 0, 0, 0, believe, at);
+                NEED(fwrite(believe, 1, at[7], fstate) == at[7]);
+            }
+            NEED(fwrite(down, 1, out, fo) == out);
+            continue;
+        }
         OK(vkResetCommandBuffer(cmdb, 0)); VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO}; OK(vkBeginCommandBuffer(cmdb, &bi));
         vkp_effects_input_begin(cmdb, 0);
         const VkCommandBuffer first = cmdb;
@@ -463,7 +501,9 @@ int main(int argc, char **argv) {
 #ifdef DD_ZERO_REPLAY
         uint64_t record_begin = live_count ? live_ns() : 0;
 #endif
+        recorded = (struct replay_passes){.active = 1};
         int rw = 0, rh = 0; VkImage res = vkp_effects_run(cmdb, scene.img, w, h, ow, oh, &rw, &rh); NEED(res && rw == ow && rh == oh);
+        recorded.active = 0;
 #ifdef DD_ZERO_REPLAY
 #ifdef VKP_KNOT_TIMELINE
         cmdb = zsr_knot_tail(&live_queue, first);
@@ -477,7 +517,8 @@ int main(int argc, char **argv) {
 #endif
         vkCmdWriteTimestamp(cmdb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, times, 1);
         VkBufferImageCopy b = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {ow, oh, 1}}; vkCmdCopyImageToBuffer(cmdb, res, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rb, 1, &b);
-        const int voted = g_acc.state > 0 && g_acc.c.voted;
+        const int voted = recorded.phase && recorded.half && g_acc.state > 0 && g_acc.c.voted;
+        const int motion = voted && recorded.coarse && g_acc.c.warm;
         if (voted) {   /* what the accumulator took the label for: see jsr_acc_phase.frag */
             VkImage im = g_acc.i.phase[g_acc.c.bank].img; VkBufferImageCopy v = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {2, 1, 1}};
             barrier(cmdb, im, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
@@ -485,7 +526,7 @@ int main(int argc, char **argv) {
             barrier(cmdb, im, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
         }
 #ifdef JSR_HAS_POST_EVIDENCE
-        const int registered = evidence && voted && g_acc.post && g_acc.c.post_ready;
+        const int registered = evidence && motion && recorded.post && g_acc.post && g_acc.c.post_ready;
         if (registered) {
             VkImage im = g_acc.i.reg[g_acc.c.bank].img;
             VkBufferImageCopy v = {.bufferOffset = 16, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
@@ -502,7 +543,7 @@ int main(int argc, char **argv) {
 #endif
         if (voted && fstate) {
             const VkImage im[7] = {g_acc.i.tile[g_acc.c.bank].img, g_acc.i.coarse.img, g_acc.i.pick.img, g_acc.i.fine.img, g_acc.i.flow[g_acc.c.bank].img, g_acc.i.box[g_acc.c.bank].img, g_acc.i.base[g_acc.c.bank].img};
-            for (int k = 0; k < 7; k++) {
+            for (int k = motion ? 0 : 4; k < 7; k++) {
                 VkBufferImageCopy v = {.bufferOffset = at[k], .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageExtent = {k > 3 ? hw : tw, k > 3 ? hh : th, 1}};
                 barrier(cmdb, im[k], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
                 vkCmdCopyImageToBuffer(cmdb, im[k], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sb, 1, &v);
@@ -538,6 +579,7 @@ int main(int argc, char **argv) {
             fputc('\n', stderr);
         }
 #endif
+        if (fstate) state_frame(state_row++, f, pid, 1, voted, motion, believe, at);
         if (fstate) fwrite(believe, 1, at[7], fstate);
         if (answers) {
             // Keep stdout in the same order as the written pictures.
