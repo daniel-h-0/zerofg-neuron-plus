@@ -22,7 +22,7 @@ def fingerprint(record):
 
 class ActivationEvidence(unittest.TestCase):
     def test_model_and_recipe(self):
-        self.assertEqual(hashlib.sha256(RAW).hexdigest(), "b9b44aea7c7a9fab845aa11543d46f79524160c76313c92ba1fbb5def279f77a")
+        self.assertEqual(hashlib.sha256(RAW).hexdigest(), "c806de60ee079eb3ee0e08295feff9fba03f23189fa3b47839178627cc8f1599")
         recipe = ROOT / "cell_variants.py"
         pins = DATA["pins"]
         self.assertEqual(hashlib.sha256(recipe.read_bytes()).hexdigest(), pins["recipe"])

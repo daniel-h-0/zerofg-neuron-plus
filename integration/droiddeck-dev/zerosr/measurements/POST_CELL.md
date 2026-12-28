@@ -272,8 +272,10 @@ startup times in microseconds, pixel hashes, counter summaries, source
 and binary identities, and the first failure in each rejected attempt.
 [The reproduction script](evidence/cell_variants.py) checks the pinned
 model and creates a new scratch directory containing a shader and the
-matching CPU layout. From this directory, with the Android NDK shader
-tools on the path, the following recreates the Packed SPIR-V.
+matching CPU layout. Start in the measurements directory of the
+workspace or the extracted Zero-review archive. The runtime archive
+omits the compositor sources. With the Android NDK shader tools on
+the path, the following recreates the Packed SPIR-V.
 
 ```sh
 work=$(mktemp -d)
@@ -285,7 +287,7 @@ sha256sum "$work/cell.spv"
 
 Check the digest against `variants.fafp2.cell` in the records.
 
-Run the evidence checks from the workspace root.
+Run the evidence checks from the Neuron+ repository root.
 
 ```sh
 python3 -B -m unittest discover -s integration/droiddeck-dev/zerosr/tests/quality -p test_zerosr_post_cell_evidence.py

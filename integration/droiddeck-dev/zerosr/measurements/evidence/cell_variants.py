@@ -87,7 +87,13 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path, help="new scratch directory")
     args = parser.parse_args()
     folder = Path(__file__).resolve().parent
-    inputs = generate(folder.parents[1] / "compositor", args.key, json.loads((folder / "post-activation.json").read_bytes()))
+    base = folder.parents[1]
+    compositor = base / "compositor"
+    if not compositor.exists():
+        compositor = base / "source/compositor"
+    if not compositor.is_dir():
+        parser.error("Use the Zero-review source archive or a complete workspace for reproduction.")
+    inputs = generate(compositor, args.key, json.loads((folder / "post-activation.json").read_bytes()))
     args.output.mkdir()
     for file, text in inputs.items():
         (args.output / file).write_bytes(text.encode())
