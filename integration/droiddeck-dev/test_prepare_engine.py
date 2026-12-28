@@ -38,7 +38,7 @@ class EngineTest(unittest.TestCase):
                         prepare_engine.verify_effective(root, manifest, variant, foreground=True)
                     worker.write_bytes(source)
                     for name in ("check_evidence.cpp", "check_stencil.cpp", "bands.h", "check_bands.cpp",
-                                 "foreground.h", "project.h", "bank.h", "view.h", "midpoint.h"):
+                                 "foreground.h", "project.h", "bank.h", "view.h", "midpoint.h", "compass.h"):
                         fixture = root / "bench/resident/adaptive" / name
                         contents = fixture.read_bytes()
                         fixture.write_bytes(contents + b"\n")

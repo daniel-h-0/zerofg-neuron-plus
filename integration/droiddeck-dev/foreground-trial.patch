@@ -99,10 +99,10 @@ index 10ae022c..790c1a99 100644
 +        primed=false;
          if(rc)w.job=source;
 diff --git a/bench/resident/adaptive/bank.h b/bench/resident/adaptive/bank.h
-index 4426c952..ff5caf59 100644
+index 4426c952..a0666aa3 100644
 --- a/bench/resident/adaptive/bank.h
 +++ b/bench/resident/adaptive/bank.h
-@@ -201,4 +201,36 @@ struct Bank {
+@@ -201,4 +201,56 @@ struct Bank {
      }
 -    template<bool coarse,bool robust>
 +    // A moderate turn still needs the exact roll denominator, unlike
@@ -135,32 +135,59 @@ index 4426c952..ff5caf59 100644
 +               mag(a.tx)+mag(a.ty)<=.5f && mag(a.r)<=.125f && !a.small();
 +    }
 +
++    // On a large horizontal turn, both image borders lose entire
++    // columns of the sampled grid. Bound that width before computing
++    // rays. This is only valid inside turning_fit's domain.
++    static int clipped(View::Twist a,int width){
++        if(!(mag(a.x)<=.5f && mag(a.y)<=.5f && a.x*a.tx+a.y*a.ty<=.18f))return 0;
++        // For |A| >= .75, |B| <= .563, d bounds |s| below. Positive d
++        // fixes the sign of s to that of A*tx.
++        const float d=.75f*mag(a.tx)-.563f*mag(a.ty);
++        if(!(d>.001f))return 0;
++        // Also z < 1.25. For u=|h| before a Newton step, the new
++        // magnitude is at least |s|*(1+.684u²)/(1.25+1.002u+.237u²).
++        // The ratio exceeds .625 throughout [0,.6]. In the horizontal
++        // offset, x and -A*h now agree. The other numerator before
++        // multiplying by r*h has size at most .5+.125+.563*.6 < .964.
++        // Hence |A|-.964*|r|>.629 and 1+(r*h)² < 1.006.
++        // The .001 margin covers floating-point rounding at either edge.
++        float drop=.993f*mag(a.x)+.38f*d-.57f*mag(a.r)-.001f;
++        return drop>0?low(width/8,int(.5f*width*drop)):0;
++    }
++
 +    template<bool coarse,bool robust,bool close=false,bool turn=false>
      static void update(void* ptr,int slot,int){
 +        static_assert(!turn || (robust && !close));
 +        static_assert(!close || (robust && !coarse));
          auto& t=*static_cast<Fit*>(ptr);
-@@ -210,2 +242,4 @@ struct Bank {
+@@ -210,2 +262,4 @@ struct Bank {
          float k=t.model.k;
 +        const bool rim=t.j.mode>=67 && k>145;
 +        const bool ordinary=close || (!turn && !rim && a.small());
          auto& p=planes[t.j.src&1];
-@@ -215,3 +249,3 @@ struct Bank {
+@@ -215,3 +269,3 @@ struct Bank {
          int step=(coarse?7:13)*(H/360)/2;
 -        if(t.final)step=(step+1)/2;
 +        if(close || t.final)step=(step+1)/2;
          constexpr int block=coarse?8:4,sw=W/block,sh=H/block;
-@@ -220,3 +254,3 @@ struct Bank {
+@@ -220,3 +274,3 @@ struct Bank {
          if(t.ring)scale=coarse?1.f/1600:it<early+4?1.f/900:it<early+9?1.f/225:1.f/25;
 -        if(t.final && it<22)scale=1.f/100;
 +        if(close || (t.final && it<22))scale=1.f/100;
          // One step flips the sample parity. All rows of a worker
-@@ -226,3 +260,3 @@ struct Bank {
+@@ -226,8 +280,15 @@ struct Bank {
          int parity=(slot+(row>=step))&1;
 -        int half=it<2?0:block/2;
+-        for(int j=row+slot*step;j<sh-2;j+=step*jobs)for(int i=col,odd=col>=step;i<sw-2;i+=step,odd^=1){
 +        int half=!close && it<2?0:block/2;
-         for(int j=row+slot*step;j<sh-2;j+=step*jobs)for(int i=col,odd=col>=step;i<sw-2;i+=step,odd^=1){
-@@ -230,4 +264,5 @@ struct Bank {
++        int first=col>=step,stop=sw-2;
++        if constexpr(turn && !coarse){
++            int left=clipped(a,sw);
++            while(col<left){col+=step;first^=1;}
++            stop=low(stop,sw-left);
++        }
++        for(int j=row+slot*step;j<sh-2;j+=step*jobs)for(int i=col,odd=first;i<stop;i+=step,odd^=1){
+             int ox=(odd^parity)*half,oy=odd*half;
              float x=View::coord(block*i+block/2+ox-W/2),y=View::coord(block*j+block/2+oy-H/2);
 -            if(it<7 && x*x+y*y>(0.28f+it*0.086f)*(0.28f+it*0.086f))continue;
 -            auto d=a.at(x,y,t.j.mode>=67 && k>145);
@@ -168,7 +195,7 @@ index 4426c952..ff5caf59 100644
 +            // The lattice excludes one or more cells at every edge.
 +            auto d=turn?turning(a,x,y):ordinary?a.inner(x,y):a.at(x,y,rim);
              float dx=d.u*(W*unit),dy=d.v*(W*unit);
-@@ -235,2 +270,23 @@ struct Bank {
+@@ -235,2 +296,23 @@ struct Bank {
              if(!(mag(dx)<u && mag(dy)<v && mag(dx)<(sw-1)-u && mag(dy)<(sh-1)-v))continue;
 +            // Avoid sampling the two gradients and dividing by
 +            // a robust weight for a fixed screen edge.
@@ -192,7 +219,7 @@ index 4426c952..ff5caf59 100644
 +                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy,t.fixed))continue;
 +            }
              auto l=fetch(p,u-dx,v-dy),m=fetch(q,u+dx,v+dy);
-@@ -241,9 +297,6 @@ struct Bank {
+@@ -241,9 +323,6 @@ struct Bank {
                  w=1/(1+scale*z*z+gradient*(1.f/1024));
 -                float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
 -                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy,t.fixed) ||
@@ -204,12 +231,12 @@ index 4426c952..ff5caf59 100644
 -            }else if constexpr(robust && !coarse){
 +            }else if constexpr(!close && robust && !coarse){
                  if(it>=7 && it<10 && t.j.mode>=64){
-@@ -263,3 +316,3 @@ struct Bank {
+@@ -263,3 +342,3 @@ struct Bank {
              float xx=x+d.h*d.u,yy=y+d.h*d.v;
 -            if(k>2) e.add(fx/k-h*xx,fy/k-h*yy,fy*xx-fx*yy,4*(fx*a.tx+fy*a.ty),z,w);
 +            if(!close && k>2) e.add(fx/k-h*xx,fy/k-h*yy,fy*xx-fx*yy,4*(fx*a.tx+fy*a.ty),z,w);
              else e.add(fx-h*k*xx,fy-h*k*yy,fy*xx-fx*yy,-4*h*(a.x*xx+a.y*yy),z,w);
-@@ -267,2 +320,9 @@ struct Bank {
+@@ -267,2 +346,9 @@ struct Bank {
      }
 +    // Once the sampled center has a constrained turn, every remaining
 +    // step in the shallow fit uses the same lattice spacing and weights.
@@ -219,7 +246,7 @@ index 4426c952..ff5caf59 100644
 +               t.iteration>=10 && t.iteration<22 && t.model.k<=2 && t.model.axes().small();
 +    }
      enum class Refine { Normal, Existing, Extreme };
-@@ -299,9 +359,9 @@ struct Bank {
+@@ -299,9 +385,9 @@ struct Bank {
          if(settle<start)place();
 +        // The edge map is independent of all camera proposals and
 +        // sample spacings. Build it once, when the first fit starts.
@@ -235,24 +262,156 @@ index 4426c952..ff5caf59 100644
 -                t.fixed=edges->dst;
 -            }
              t.iteration=i;
-@@ -309,2 +369,6 @@ struct Bank {
+@@ -309,2 +395,6 @@ struct Bank {
                                  (i<early?update<true,false>:update<false,false>);
 +#ifdef __hexagon__
 +            if(close_fit(t))fn=update<false,true,true>;
 +            else if(turning_fit(t))fn=i<early?update<true,true,false,true>:update<false,true,false,true>;
 +#endif
              int rc=run(fn,&t,jobs);
-@@ -444,2 +508,3 @@ struct Bank {
+@@ -444,2 +534,3 @@ struct Bank {
              auto& sums=o.part[slot];
 +            const View::Rays before(o.prior),after(o.trial);
              auto common=[&](int x,int y,float u,float v){
-@@ -453,4 +518,4 @@ struct Bank {
+@@ -453,4 +544,4 @@ struct Bank {
                  float u,v,dx,dy;
 -                View::symmetric(o.prior,px,py,u,v);
 -                View::symmetric(o.trial,px,py,dx,dy);
 +                before.at(px,py,u,v);
 +                after.at(px,py,dx,dy);
                  u*=.125f;v*=.125f;dx*=.125f;dy*=.125f;
+@@ -692,3 +783,3 @@ struct Bank {
+                 if(trial.momentum()>.18f)break;
+-                int cost=score<4,20>(prev,next,trial.axes());
++                int cost=challenger<4,20>(prev,next,trial.axes(),best,j.mode>=70);
+                 if(cost<best){best=cost;z=trial;}
+@@ -726,2 +817,5 @@ struct Bank {
+         float x=View::coord(u*8+4-W/2),y=View::coord(v*8+4-H/2);
++        return site(a,u,v,x,y);
++    }
++    static constexpr Endpoints site(View::Twist a,int u,int v,float x,float y){
+         float s=a.tx*x+a.ty*y;
+@@ -745,2 +839,41 @@ struct Bank {
+     }
++    // Candidate costs are sums of nonnegative integers. A tie keeps
++    // the first trial, so later trials need no further observations
++    // once they meet the best completed cost.
++    template<int radius,int radius2>
++    struct Visits {
++        struct Site {int u,v;float x,y;};
++        static constexpr int count(){
++            int n=0;
++            for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++)n+=i*i+j*j<=radius2;
++            return n;
++        }
++        Site cells[count()]{};
++        constexpr Visits(){
++            int k=0;
++            for(int d=radius2;d>=0;--d)
++                for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++){
++                    int z=i*i+j*j;
++                    if(d!=z)continue;
++                    int u=ew/2+i*(ew/25),v=eh/2+j*(ew/25);
++                    float x=View::coord(u*8+4-W/2),y=View::coord(v*8+4-H/2);
++                    cells[k++]={u,v,x,y};
++                }
++        }
++    };
++    template<int radius,int radius2>
++    static int challenger(const Eighth& prev,const Eighth& next,View::Twist a,int bound,bool stop){
++        if(!stop)return score<radius,radius2>(prev,next,a);
++        // The outer sites see the greatest effect of a poor roll or
++        // focal length. Each one contributes once in the integer sum.
++        static constexpr Visits<radius,radius2> visits;
++        int sum=0;
++        for(auto z:visits.cells){
++            auto p=site(a,z.u,z.v,z.x,z.y);
++            if(!p.visible())sum+=24;
++            else sum+=low(32,diff(prev.row(p.y)[p.x],next.row(p.v)[p.u]));
++            if(sum>=bound)break;
++        }
++        return sum;
++    }
+     struct Wide {
+@@ -750,2 +883,3 @@ struct Bank {
+         struct Trial {float x=0,y=0,r=0,k=0;int cost=1<<28;};
++        bool stop;
+         Trial tests[5]{};
+@@ -758,3 +892,3 @@ struct Bank {
+                 if(trial.momentum()>.2f)return;
+-                int cost=score<4,20>(a.t.a,a.t.b,trial.axes());
++                int cost=challenger<4,20>(a.t.a,a.t.b,trial.axes(),pick.cost,a.stop);
+                 if(cost<pick.cost)pick={u,v,r,k,cost};
+@@ -785,2 +919,3 @@ struct Bank {
+         struct Trial {float r=0,k=0;int cost=1<<28;};
++        bool stop;
+         Trial best[groups]{};
+@@ -795,3 +930,4 @@ struct Bank {
+                     if((k*(x*x+y*y)+r*r)>.19f*ew*ew)continue;
+-                    int cost=score<3,13>(w.t.a,w.t.b,{x/ew,y/ew,r/ew,x*(k/ew),y*(k/ew)});
++                    View::Twist a{x/ew,y/ew,r/ew,x*(k/ew),y*(k/ew)};
++                    int cost=challenger<3,13>(w.t.a,w.t.b,a,best.cost,w.stop);
+                     if(cost<best.cost)best={8*r,k,cost};
+@@ -805,4 +941,13 @@ struct Bank {
+     }
++    // The three fallback searches can independently propose exactly
++    // the same initial turn. When a normal fit has already rejected
++    // that seed, the images, stencil, iteration schedule and goal
++    // are still identical. Keep only failed starts from this search.
++    bool matches(const Bank* failed)const{
++        static_assert(sizeof(Bank)==4*sizeof(float));
++        return failed && !memcmp(this,failed,sizeof(Bank));
++    }
+     template<class Run>
+-    static int third(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr){
++    static int third(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr,
++                     const Bank* first=nullptr,const Bank* next=nullptr){
+         Move best{0,0,1<<28};
+@@ -810,3 +955,3 @@ struct Bank {
+         if(best.cost>3050)return 0;
+-        Wheel w{turn,best};
++        Wheel w{turn,best,j.mode>=70};
+         int rc=run(Wheel::grade,&w,Wheel::groups);if(rc)return rc;
+@@ -815,2 +960,3 @@ struct Bank {
+         Bank model{8.f*best.x,8.f*best.y,choice.r,choice.k};
++        if(j.mode>=70 && (model.matches(first) || model.matches(next)))return 0;
+         View out;
+@@ -821,3 +967,4 @@ struct Bank {
+     template<class Run>
+-    static int second(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr){
++    static int second(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr,
++                      const Bank* first=nullptr){
+         int rc=run(another,&turn,jobs);
+@@ -829,4 +976,4 @@ struct Bank {
+         for(auto& p:z.patch)if(p.cost<best.cost)best=p;
+-        if(best.cost>864*20)return third(turn,j,target,run,edges);
+-        Wide w{turn,8.f*best.m.x,8.f*best.m.y,best.spin};
++        if(best.cost>864*20)return third(turn,j,target,run,edges,first);
++        Wide w{turn,8.f*best.m.x,8.f*best.m.y,best.spin,j.mode>=70};
+         if((rc=run(Wide::grade,&w,5)))return rc;
+@@ -834,3 +981,5 @@ struct Bank {
+         for(auto p:w.tests)if(p.cost<trial.cost)trial=p;
+-        Bank model{trial.x,trial.y,trial.r,trial.k};
++        const Bank seed{trial.x,trial.y,trial.r,trial.k};
++        if(j.mode>=70 && seed.matches(first))return third(turn,j,target,run,edges,first);
++        Bank model=seed;
+         View out;
+@@ -838,3 +987,3 @@ struct Bank {
+         if(out.valid)consider(target,out);
+-        else return third(turn,j,target,run,edges);
++        else return third(turn,j,target,run,edges,first,&seed);
+         return 0;
+@@ -855,3 +1004,4 @@ struct Bank {
+         for(auto v:g.result)if(v.cost<p.cost)p=v;
+-        Bank model{turn.model.p[0],turn.model.p[1],p.r,p.k};
++        const Bank seed{turn.model.p[0],turn.model.p[1],p.r,p.k};
++        Bank model=seed;
+         View out;
+@@ -859,3 +1009,3 @@ struct Bank {
+         if(out.valid)consider(target,out);
+-        else return second(turn,j,target,run,edges);
++        else return second(turn,j,target,run,edges,&seed);
+         return 0;
 diff --git a/bench/resident/adaptive/check_bands.cpp b/bench/resident/adaptive/check_bands.cpp
 index 6633e17f..4b42f19c 100644
 --- a/bench/resident/adaptive/check_bands.cpp
@@ -371,10 +530,10 @@ index 6633e17f..4b42f19c 100644
      far_overlay();
 diff --git a/bench/resident/adaptive/check_evidence.cpp b/bench/resident/adaptive/check_evidence.cpp
 new file mode 100644
-index 00000000..4b1e48ed
+index 00000000..4842d9f8
 --- /dev/null
 +++ b/bench/resident/adaptive/check_evidence.cpp
-@@ -0,0 +1,2137 @@
+@@ -0,0 +1,2283 @@
 +// Host and HVX probes for the independent displacement vote. Use only
 +// the upper rows and leave the full camera displacement inside them.
 +#include <cstdio>
@@ -2443,6 +2602,148 @@ index 00000000..4b1e48ed
 +    return true;
 +}
 +
++// Three independent searches can nominate one failed seed. The last
++// search must still run and may choose a different starting point.
++bool duplicate_seed(){
++    static Eighth levels[2]{};
++    Turn turn(levels,0);
++    View target{};
++    Job job{&state,a,b,nullptr,0,70,2,false};
++    const Bank seed{0,0,0,1};
++    Bank near=seed;
++    near.k+=0x1p-23f;
++    Bank negative=seed;
++    negative.x=-0.f;
++    if(seed.matches(nullptr) || seed.matches(&near) || seed.matches(&negative) || !seed.matches(&seed))return false;
++    int calls=0;
++    bool different=false;
++    auto run=[&](auto fn,void* ptr,int){
++        if(fn==Bank::another)return 0;
++        if(fn==Bank::Initial::inspect){
++            static_cast<Bank::Initial*>(ptr)->patch[0].cost=0;
++            return 0;
++        }
++        if(fn==Bank::Wide::grade){
++            static_cast<Bank::Wide*>(ptr)->tests[0]={0,0,0,1,0};
++            return 0;
++        }
++        if(fn==Bank::Wheel::grade){
++            calls++;
++            static_cast<Bank::Wheel*>(ptr)->best[0]={0,different?near.k:seed.k,0};
++            return 0;
++        }
++        // Every call after the search is part of a fresh fit.
++        return 9;
++    };
++    if(Bank::second(turn,job,target,run,nullptr,&seed) || calls!=1)return false;
++    if(Bank::second(turn,job,target,run,nullptr,&near)!=9 || calls!=1)return false;
++    different=true;
++    if(Bank::second(turn,job,target,run,nullptr,&seed)!=9 || calls!=2)return false;
++    if(Bank::third(turn,job,target,run,nullptr,&seed,&near) || calls!=3)return false;
++    if(Bank::third(turn,job,target,run,nullptr,nullptr,&near) || calls!=4)return false;
++    job.mode=69;
++    if(Bank::third(turn,job,target,run,nullptr,&near,&seed)!=9 || calls!=5)return false;
++    return !target.valid;
++}
++
++// With only a stationary display, compare the direct HUD lookups to
++// the full silhouette path, including replacements and clipped rows.
++bool display_bits(){
++    using Mask=fixed::Overlay;
++    using Offset=Project::Offset;
++    View view{};
++    static Mask panel{};
++    Project project{view,&panel};
++    if(project.extra || !project.has_mask())return false;
++    unsigned random=917325;
++    auto next=[&](){random=1664525u*random+1013904223u;return int(random>>9);};
++    for(auto& row:panel.part)for(auto& block:row)for(auto& value:block.value)
++        value=next()&1?0:unsigned(next())*733u;
++    unsigned seen=0;
++    for(int i=0;i<2048;i++){
++        int x=next()%(W+64)-32,y=next()%(H-8),ox=(i&1)?8:24;
++        Offset a{x,next()%769-384,next()%513-256};
++        Offset b{x,next()%513-256,next()%1025-512};
++        auto u=a,v=b;
++        auto equal=[](Offset x,Offset y){
++            return x.x==y.x && x.y==y.y && x.fx==y.fx && x.fy==y.fy;
++        };
++        int r=project.visible_pair(y,y+8,ox,a,b,true);
++        int q=project.visible_pair<true>(y,y+8,ox,u,v,true);
++        if(r!=q || !equal(a,u) || !equal(b,v))return false;
++        seen|=1u<<q;
++    }
++    return seen==((1u<<0)|(1u<<Project::Replaced)|(1u<<Project::CheckA)|
++                  (1u<<Project::CheckB)|(1u<<(Project::CheckA|Project::CheckB)));
++}
++
++// Compare the capped sum and the strict update rule, including ties,
++// displaced borders, both camera directions and a zero incumbent.
++template<int radius,int radius2>
++bool measured_score(const Eighth& prev,const Eighth& next,const Bank& model){
++    const auto axis=model.axes();
++    int base=Bank::score<radius,radius2>(prev,next,axis);
++    for(int best:{0,base/2,base,base+1,1<<28}){
++        int old=Bank::challenger<radius,radius2>(prev,next,axis,best,false);
++        int cost=Bank::challenger<radius,radius2>(prev,next,axis,best,true);
++        if(old!=base || cost>base || low(best,cost)!=low(best,base))return false;
++    }
++    return true;
++}
++bool bounded_scores(){
++    alignas(128) static Eighth levels[2];
++    for(int j=0;j<eh;j++)for(int i=0;i<ew;i++){
++        levels[0].y[j][i+128]=uint8_t(17*i+61*j+3);
++        levels[1].y[j][i+128]=uint8_t(17*i+61*j+3+(i%5)*5);
++    }
++    const Bank samples[]={{0,0,0,0},{-.085f*W,1,.038f*W,3.43f},{.091f*W,-1,-.016f*W,.57f},
++                          {W*.375f,0,W*.125f,.5f},{0,-W*.25f,-W*.125f,2}};
++    for(auto model:samples)for(int k:{0,1}){
++        if(!measured_score<4,20>(levels[k],levels[1-k],model))return false;
++        if(!measured_score<3,13>(levels[k],levels[1-k],model))return false;
++    }
++    return measured_score<4,20>(levels[0],levels[0],samples[0]);
++}
++// Exercise both travel forms on a rebased window. The general
++// dispatcher remains the control, including its rounding of each tap.
++bool straight_strips(){
++    constexpr int x=W/2,y=H/2,offset=64;
++    alignas(128) static uint8_t out[pitch*(offset+8)];
++    Job window{&state,a,b,out,0,70,2,false};
++    window.first_row=y-offset;
++    for(int row=offset-20;row<offset+28;row++)for(int i=x-W/8;i<x+W/8;i++)
++        for(int k=0;k<4;k++){
++            int at=row*pitch+4*i+k;
++            a[at]=uint8_t(43*row+11*i+7*k);
++            b[at]=uint8_t(29*row+31*i+3*k);
++        }
++    uint8_t expected[8][128];
++    for(int sign:{-1,1})for(bool twist:{false,true}){
++        View view{};
++        Project project{view};
++        auto& m=view.model;
++        m.twist=twist;
++        auto p=m.p;
++        p[0]=sign*(W*.087f);p[1]=1.15625f;p[3]=sign*(W*.038f);
++        p[4]=p[0]*3.43f;p[5]=p[1]*3.43f;
++        if(twist)m.rotation.chord((p[0]*p[4]+p[1]*p[5]+p[3]*p[3])*(1.f/(W*W)));
++        if(bool(m.rotation.bend)!=twist)return false;
++        Project::Times times{m.rotation.at(-.5f),m.rotation.at(.5f)};
++        auto angles=twist?&times:nullptr;
++        for(int h:{4,8}){
++            project.strip_pair(window,nullptr,1,x,y,y+h,h,true,false,false,angles);
++            for(int k=0;k<h;k++){
++                auto od=out+(offset+k)*pitch+x*4;
++                std::memcpy(expected[k],od,128);
++                std::memset(od,0xa9,128);
++            }
++            project.strip_pair<true>(window,nullptr,1,x,y,y+h,h,true,false,false,angles);
++            for(int k=0;k<h;k++)
++                if(std::memcmp(expected[k],out+(offset+k)*pitch+x*4,128))return false;
++        }
++    }
++    return true;
++}
 +int check(){
 +    for(auto& row:f.fwd_x)for(int& x:row)x=64;
 +    for(auto& row:f.bwd_x)for(int& x:row)x=-64;
@@ -2496,8 +2797,12 @@ index 00000000..4b1e48ed
 +    if(!dense_fit())return 47;
 +    if(!turning_fit())return 48;
 +    if(!one_donor())return 49;
++    if(!duplicate_seed())return 50;
++    if(!display_bits())return 51;
++    if(!bounded_scores())return 52;
++    if(!straight_strips())return 53;
 +    if(!first_copy())return 46;
-+    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, packed cells, constrained turns, matching turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, clipped views, visible side, border taper, corner coverage, shared rows, strip limits, dense fit, turning fit, single donor, blended bytes, first copy, local camera and corners, clipped and hidden bands at %d\n",H);
++    std::printf("verified foreground translations, competing evidence, paired runners, ordered runs, packed cells, constrained turns, matching turns, RGB edges, stationary strips, repeated rails, gratings, clipped donors, bridge rays, early stencil, cell masks, neighbors, interior samples, held colors, subpixel votes, clipped votes, repeated rays, complete cells, short turns, shared centers, silhouette rows, foreground votes, packed shifts, clipped views, visible side, border taper, corner coverage, shared rows, strip limits, dense fit, turning fit, single donor, duplicate starts, display bits, bounded scores, narrow strips, blended bytes, first copy, local camera and corners, clipped and hidden bands at %d\n",H);
 +    return 0;
 +}
 +}
@@ -3298,6 +3603,24 @@ index 00000000..8095fc0e
 +#endif
 +    return rc;
 +}
+diff --git a/bench/resident/adaptive/compass.h b/bench/resident/adaptive/compass.h
+index c4c0c37a..aa59fe87 100644
+--- a/bench/resident/adaptive/compass.h
++++ b/bench/resident/adaptive/compass.h
+@@ -10,2 +10,3 @@ struct Compass {
+     const Eighth& b;
++    bool stop;
+     static constexpr int range=4,spin=2*range+1;
+@@ -180,3 +181,3 @@ struct Compass {
+             if(z.momentum()>(spread?.12f:.108f))break;
+-            int q=Bank::score<4,20>(t.a,t.b,z.axes());
++            int q=Bank::challenger<4,20>(t.a,t.b,z.axes(),best.cost,t.stop);
+             if(q<best.cost)best={q,z};
+@@ -302,3 +303,3 @@ struct Compass {
+         if(spare)spare->count=0;
+-        auto& c=*new(j.s->camera_storage<Compass>()) Compass{turn.a,turn.b};
++        auto& c=*new(j.s->camera_storage<Compass>()) Compass{turn.a,turn.b,j.mode>=70};
+         int rc=run(measure<spread>,&c,groups);if(rc)return rc;
 diff --git a/bench/resident/adaptive/foreground.h b/bench/resident/adaptive/foreground.h
 index aaa56083..65530156 100644
 --- a/bench/resident/adaptive/foreground.h
@@ -5311,10 +5634,16 @@ index 7b71c895..3a925110 100644
 +                if(sheets.stencil.active && !job.cut && !line.valid)sheets.stencil.paint(job,count,k);
                  if(overlay)overlay->paint(job,count,k);
 diff --git a/bench/resident/adaptive/project.h b/bench/resident/adaptive/project.h
-index 0cdf8a6e..9c8c54b6 100644
+index 0cdf8a6e..6f6d6bcb 100644
 --- a/bench/resident/adaptive/project.h
 +++ b/bench/resident/adaptive/project.h
-@@ -360,5 +360,90 @@ struct Project {
+@@ -163,2 +163,5 @@ struct Project {
+             if(model.rotation.bend)return flow(model.rotation.at(t));
++            return straight(t);
++        }
++        Flow straight(float t)const{
+             float r=rate(t);
+@@ -360,5 +363,90 @@ struct Project {
      }
 +    // Two neighboring fragments with identical integer sample
 +    // positions need a single source read. Keep their separate
@@ -5405,7 +5734,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +        restore_rows<QuarterRows>(j,x,row,end,slot,t,left,right,masks,combined);
 +    }
      // The same for a strip that crosses the edge of an image: N taps
-@@ -540,4 +625,6 @@ struct Project {
+@@ -540,4 +628,6 @@ struct Project {
          static int sample(const Grid& g,int x,int y){
 -            auto p=g.row(y>>3)+(x>>3);
 -            auto q=g.row((y>>3)+1)+(x>>3);
@@ -5414,7 +5743,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +            auto p=g.y[y>>3]+zr::edge+(x>>3);
 +            auto q=g.y[(y>>3)+1]+zr::edge+(x>>3);
              int a=x&7,b=y&7;
-@@ -569,2 +656,54 @@ struct Project {
+@@ -569,2 +659,54 @@ struct Project {
      }
 +    // The strict camera bounds are checked before this call.
 +    // Rounding a sum at the far edge can still reach the last row.
@@ -5469,18 +5798,18 @@ index 0cdf8a6e..9c8c54b6 100644
 +        return tested>=3;
 +    }
      // A merely plausible fit can compete on a tile, but has to beat
-@@ -573,2 +712,6 @@ struct Project {
+@@ -573,2 +715,6 @@ struct Project {
      bool use(const Job& j,const Plan& p,int x,int y,bool direct=false) const{
 +        return use<Proposal>(j,p,x,y,View::Rays(view.model),direct);
 +    }
 +    template<bool Proposal=false>
 +    bool use(const Job& j,const Plan& p,int x,int y,const View::Rays& rays,bool direct=false) const{
          if(view.translation)return use_shift(j,p,x,y);
-@@ -577,2 +720,3 @@ struct Project {
+@@ -577,2 +723,3 @@ struct Project {
          const bool fg_here=Proposal || (fg && fg->active && (fg->tile_fg[y/32][x/32] || fg->tile_halo[y/32][x/32]));
 +        if(!fg_here)return bare(j,p,x,y,rays);
          auto occupied=[&](int u,int v){
-@@ -582,24 +726,23 @@ struct Project {
+@@ -582,24 +729,23 @@ struct Project {
          };
 -        float cost=0,local=0,still=0;
 -        int tested=0;
@@ -5521,7 +5850,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +        if(tested<2)return Proposal?direct:fg->tile_fg[y/32][x/32]!=0;
 +        return cost<=1.20f*(local*(1.f/64))+2.5f*tested && cost<0.85f*still+2.0f*tested;
      }
-@@ -610,2 +753,8 @@ struct Project {
+@@ -610,2 +756,8 @@ struct Project {
      bool confirm_edge(const Job& j,const Plan& plan,const Foreground& f,int x,int y) const{
 +        return confirm_edge(j,plan,f,x,y,View::Rays(view.model));
 +    }
@@ -5530,7 +5859,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +        if(taper)*taper=false;
 +        if(visible)*visible=false;
          int end=low(H,y+32);
-@@ -615,14 +764,22 @@ struct Project {
+@@ -615,14 +767,22 @@ struct Project {
          int dx=nearest(u),dy=nearest(v);
 -        if(diff(dx,0)+diff(dy,0)<48)return false;
 +        int travel=diff(dx,0)+diff(dy,0);
@@ -5559,7 +5888,7 @@ index 0cdf8a6e..9c8c54b6 100644
 -                    if(f.mask[v][u])return true;
 +                    if(f.mask[v][u] && !--need)return true;
              return false;
-@@ -630,4 +787,10 @@ struct Project {
+@@ -630,4 +790,10 @@ struct Project {
          bool direct=touches(x,y);
 +        // A proposal on an interior tile may be a moving object.
 +        // Only let a landing nominate the background there.
@@ -5571,12 +5900,12 @@ index 0cdf8a6e..9c8c54b6 100644
 -        if(!Project{view,overlay,nullptr,&f}.use<true>(j,plan,x,y,direct))return false;
 +        if(!Project{view,overlay,nullptr,&f}.use<true>(j,plan,x,y,rays,direct))return false;
          struct Cost {
-@@ -640,2 +803,4 @@ struct Project {
+@@ -640,2 +806,4 @@ struct Project {
          } still,cam,local;
 +        bool shared=false;
 +        int direction=0;
          const int samples=4*(end-y)/8;
-@@ -648,7 +813,10 @@ struct Project {
+@@ -648,7 +816,10 @@ struct Project {
                  auto add=[&](Cost& cost,int ox,int oy){
 -                    if(unsigned(x0+ox)>=W || unsigned(y0+oy)>=H)return;
 +                    if(unsigned(x0+ox)>=W || unsigned(y0+oy)>=H)return false;
@@ -5590,7 +5919,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +                shared|=a && b;
 +                if(a)direction|=sign<0?1:2;
              }
-@@ -656,5 +824,240 @@ struct Project {
+@@ -656,5 +827,240 @@ struct Project {
          if(cam.n<samples/2 || local.n<samples/2)return false;
 -        int m=cam.mean(),n=local.mean();
 -        return (opposing && still.mean()>=72 && n>=72 && m<still.mean() && m<n+16) ||
@@ -5834,7 +6163,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +            }
 +        }
      }
-@@ -788,4 +1191,17 @@ struct Project {
+@@ -788,4 +1194,17 @@ struct Project {
      // image is like this, and the looks cost as much as the pixels.
 +    // The four monotone displacements lie between the first and last.
 +    // At most 12 pixels separate a lane center from the tile center.
@@ -5853,9 +6182,17 @@ index 0cdf8a6e..9c8c54b6 100644
 +                   unmasked(mid,l.tap[0],l.tap[3]) && unmasked(mid,r.tap[0],r.tap[3]);
 +        }
          const int y=(row+end)/2;
-@@ -805,3 +1221,10 @@ struct Project {
+@@ -800,2 +1219,3 @@ struct Project {
+     }
++    template<bool fixed_only=false>
+     int visible_pair(int row,int end,int ox,Offset& a,Offset& b,bool repair)const{
+@@ -805,3 +1225,14 @@ struct Project {
              int x=v.x+ox+(v.fx>=8),z=y+v.y+(v.fy>=8);
 -            auto ov=overlay?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
++            if constexpr(fixed_only){
++                from_fg=false;
++                return overlay->region(x,z);
++            }
 +            // A joined tile records the true neighborhood of both masks.
 +            // In narrower tests the two donors often land on opposite
 +            // sides of the silhouette. Only visit the masks marked here.
@@ -5865,7 +6202,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +            auto ov=graphic?overlay->region(x,z,repair && extra):fixed::Overlay::Empty;
 +            if(ov==fixed::Overlay::Held){from_fg=false;return ov;}
              auto fm=fixed::Overlay::Empty;
-@@ -809,4 +1232,7 @@ struct Project {
+@@ -809,4 +1240,7 @@ struct Project {
              static_assert(32/4>=8);
 -            if(fg && fg->near_pixel(x,z)){
 +            if(near&(Foreground::joined-1)){
@@ -5874,11 +6211,16 @@ index 0cdf8a6e..9c8c54b6 100644
 +                fm=fg->corners(x,ya+dy,yb+dy,later);
 +#else
                  auto take=[&](int px,int py){
-@@ -817,2 +1243,3 @@ struct Project {
+@@ -817,2 +1251,3 @@ struct Project {
                  if(yb!=ya){take(x-3,yb+dy);take(x+3,yb+dy);}
 +#endif
              }
-@@ -843,2 +1270,13 @@ struct Project {
+@@ -828,3 +1263,3 @@ struct Project {
+         if(!repair)return 0;
+-        return (left?CheckA:0)|(right?CheckB:0)|((extra||fg_l||fg_r)?Extended:0);
++        return (left?CheckA:0)|(right?CheckB:0)|((!fixed_only && (extra||fg_l||fg_r))?Extended:0);
+     }
+@@ -843,2 +1278,13 @@ struct Project {
          if(masked){
 +#ifdef __hexagon__
 +            // Test the original, monotone trajectories before interpreting
@@ -5892,7 +6234,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +            }
 +#endif
              for(int i=0;i<4;i++){
-@@ -908,2 +1346,7 @@ struct Project {
+@@ -908,2 +1354,7 @@ struct Project {
      }
 +    bool clear_pair(int y,int end,bool narrow,Offset a,Offset b,Offset c,Offset d)const{
 +        if(!overlay || !fg || !fg->active || fg->paint_only)return false;
@@ -5900,12 +6242,17 @@ index 0cdf8a6e..9c8c54b6 100644
 +        return unmasked(mid,a,narrow?c:a) && unmasked(mid,b,narrow?d:b);
 +    }
      void pair_lines(const Job& window,const Job* source,int x,int y,int end,int slot,int part,bool narrow,
-@@ -911,3 +1354,3 @@ struct Project {
+@@ -911,3 +1362,8 @@ struct Project {
          int risk=0,other=0;
 -        if(has_mask()){
-+        if(has_mask() && !clear_pair(y,end,narrow,a,b,c,d)){
++        // A rejected foreground leaves only stationary display bits.
++        // A narrow or wide view may need extra neighbors.
++        if(window.mode>=70 && overlay && !fg && !extra){
++            risk=visible_pair<true>(y,end,narrow?8:16,a,b,true);
++            if(narrow)other=visible_pair<true>(y,end,24,c,d,true);
++        }else if(has_mask() && !clear_pair(y,end,narrow,a,b,c,d)){
              risk=visible_pair(y,end,narrow?8:16,a,b,window.mode>=65);
-@@ -927,2 +1370,15 @@ struct Project {
+@@ -927,2 +1383,15 @@ struct Project {
          if(narrow && !risk && !other){
 +            // When the same endpoint is invisible on both halves, the
 +            // general fringe path would discard every one of its samples.
@@ -5921,7 +6268,45 @@ index 0cdf8a6e..9c8c54b6 100644
 +                    return single(j,x,row,stop,slot,HalfRows(j.a,row,a,c));
 +            }
              const Offset l[2]={a,c},r[2]={b,d};
-@@ -1269,2 +1725,70 @@ struct Project {
+@@ -1128,2 +1597,3 @@ struct Project {
+     }
++    template<bool simple=false>
+     void strip_pair(const Job& window,const Job* source,int count,int x,int y,
+@@ -1131,2 +1601,3 @@ struct Project {
+                     const Times* angles=nullptr) const{
++        if constexpr(simple)narrow=true;
+         float cy=coord(y+height/2-H/2);
+@@ -1137,7 +1608,14 @@ struct Project {
+             int part=phase(window,count,slot);
+-            auto a=angles?left.travel(x,angles[slot].a):left.tap(x,-t);
+-            auto b=angles?left.travel(x,angles[slot].b):left.tap(x,1-t);
+-            auto c=!narrow?a:angles?right.travel(x,angles[slot].a):right.tap(x,-t);
+-            auto d=!narrow?b:angles?right.travel(x,angles[slot].b):right.tap(x,1-t);
+-            if(acceleration){
++            auto at=[&](const Step& s,float u){
++                if constexpr(simple){
++                    auto d=s.straight(u);
++                    return Offset{x,nearest(d.u),nearest(d.v)};
++                }
++                return s.tap(x,u);
++            };
++            auto a=angles?left.travel(x,angles[slot].a):at(left,-t);
++            auto b=angles?left.travel(x,angles[slot].b):at(left,1-t);
++            auto c=!narrow?a:angles?right.travel(x,angles[slot].a):at(right,-t);
++            auto d=!narrow?b:angles?right.travel(x,angles[slot].b):at(right,1-t);
++            if(!simple && acceleration){
+                 // Shift the sampling origin along a quadratic path.
+@@ -1148,3 +1626,3 @@ struct Project {
+             }
+-            if(quarter){
++            if(!simple && quarter){
+                 four(window,source,x,y,end,slot,part,Quarters::from(a,c),Quarters::from(b,d));
+@@ -1152,3 +1630,3 @@ struct Project {
+             }
+-            if(full){
++            if(!simple && full){
+                 a.sharpen();b.sharpen();
+@@ -1269,2 +1747,70 @@ struct Project {
      }
 +    // A local estimate and the camera can round to exactly the
 +    // same pair of RGB addresses despite different subpixel motion.
@@ -5992,25 +6377,25 @@ index 0cdf8a6e..9c8c54b6 100644
 +        return wins<24 && local+48>=camera;
 +    }
      // A strongly supported object can move differently from the view.
-@@ -1273,2 +1797,5 @@ struct Project {
+@@ -1273,2 +1819,5 @@ struct Project {
      bool secondary(const Job& j,int x,int y,float& tx,float& ty)const{
 +        return secondary(j,x,y,tx,ty,View::Rays(view.model));
 +    }
 +    bool secondary(const Job& j,int x,int y,float& tx,float& ty,const View::Rays& rays)const{
          int r=y/32,i=x/32;
-@@ -1277,3 +1804,3 @@ struct Project {
+@@ -1277,3 +1826,3 @@ struct Project {
          float u,v;
 -        View::symmetric(view.model,coord(x+16-W/2),coord(y+16-H/2),u,v);
 +        rays.at(coord(x+16-W/2),coord(y+16-H/2),u,v);
          float gap=absf(m.x-u)+absf(m.y-v);
-@@ -1293,4 +1820,4 @@ struct Project {
+@@ -1293,4 +1842,4 @@ struct Project {
          for(int r=0;r<2;r++)for(int c=0;c<2;c++){
 -            View::symmetric(view.model,coord((left+6*c)*4+2-W/2),coord((top+6*r)*4+2-H/2),
 -                            corner[r][c][0],corner[r][c][1]);
 +            rays.at(coord((left+6*c)*4+2-W/2),coord((top+6*r)*4+2-H/2),
 +                    corner[r][c][0],corner[r][c][1]);
          }
-@@ -1349,4 +1876,9 @@ struct Project {
+@@ -1349,4 +1898,9 @@ struct Project {
          }
 +        if(!(n>=6 && wins*2>=n && local+n<factor*total))return false;
 +        // Preserve strong objects and large independent motion. Recheck
@@ -6021,7 +6406,7 @@ index 0cdf8a6e..9c8c54b6 100644
 -        return n>=6 && wins*2>=n && local+n<factor*total;
 +        return true;
      }
-@@ -1363,3 +1895,124 @@ struct Project {
+@@ -1363,3 +1917,124 @@ struct Project {
      }
 -    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr) const{
 +    // Reconstruct the existing edge first. Skip every other tile,
@@ -6147,7 +6532,7 @@ index 0cdf8a6e..9c8c54b6 100644
 +
 +    unsigned draw(const Job& window,const Job* source,const Plans* plans,int count,int k,const Foreground* rejected=nullptr,bool repaint=false) const{
          int row=k/(nx/group),i0=k%(nx/group)*group;
-@@ -1402,6 +2055,30 @@ struct Project {
+@@ -1402,6 +2077,30 @@ struct Project {
          }
 +        // The five tiles and each optional overlay check use the
 +        // same fitted model. Normalize the axes once per draw task.
@@ -6180,12 +6565,12 @@ index 0cdf8a6e..9c8c54b6 100644
 +                }
 +            }
              done|=1u<<(i-i0);
-@@ -1419,3 +2096,3 @@ struct Project {
+@@ -1419,3 +2118,3 @@ struct Project {
                      float t[2];
 -                    if(secondary(window,x,y,t[0],t[1])){
 +                    if(secondary(source?*source:window,x,y,t[0],t[1],rays)){
                          pan(window,source,count,x,y,end,t);
-@@ -1448,4 +2125,10 @@ struct Project {
+@@ -1448,4 +2147,16 @@ struct Project {
              int height=fg_fine?8:rate>=1?8:16;
 -            for(int v=y;v<end;v+=height)
 -                strip_pair(window,source,count,x,v,low(v+height,end),low(height,end-v),fg_fine||rate>.70f,!plans,fg_fine,turn.bend?times:nullptr);
@@ -6194,7 +6579,13 @@ index 0cdf8a6e..9c8c54b6 100644
 +            draw_tile([&](const Job& w,const Job* src,int n,const Times* angles){
 +                for(int v=y;v<end;v+=height){
 +                    if(cover && v+8<=end && fg->covered(window,i,v))continue;
-+                    strip_pair(w,src,n,x,v,low(v+height,end),low(height,end-v),fg_fine||rate>.70f,!plans,fg_fine,angles);
++                    // Strip pairs over the local plan retain bilinear taps.
++                    // A fixed-axis turn carries its intervals in angles.
++                    if(w.mode>=70 && plans && !fg_fine && rate>.70f && !acceleration &&
++                       view.model.shape==View::Model::General && (angles || !turn.bend))
++                        strip_pair<true>(w,src,n,x,v,low(v+height,end),low(height,end-v),true,false,false,angles);
++                    else
++                        strip_pair(w,src,n,x,v,low(v+height,end),low(height,end-v),fg_fine||rate>.70f,!plans,fg_fine,angles);
 +                }
 +            });
          }

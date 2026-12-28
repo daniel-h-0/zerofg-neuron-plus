@@ -10,6 +10,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 FOREGROUND_WORKER = "bench/resident/worker.cpp"
+FOREGROUND_COMPASS = "bench/resident/adaptive/compass.h"
 
 
 def verify_effective(root, manifest, variant, *, foreground=False):
@@ -23,7 +24,9 @@ def verify_effective(root, manifest, variant, *, foreground=False):
                     "check_lattice.cpp", "check_lattice.h", "check_evidence.cpp",
                     "stagger.h", "check_mesh.cpp", "check_packed.cpp", "bands.h",
                     "check_stencil.cpp", "bank.h", "view.h", "midpoint.h", "check_bands.cpp"}
-        if set(changes) != {FOREGROUND_WORKER} | {"bench/resident/adaptive/" + name for name in affected}:
+        expected_paths = {FOREGROUND_WORKER, FOREGROUND_COMPASS}
+        expected_paths.update("bench/resident/adaptive/" + name for name in affected)
+        if set(changes) != expected_paths:
             raise ValueError("incomplete foreground trial inventory")
         worker = changes[FOREGROUND_WORKER]
         if not isinstance(worker, dict) or set(worker) != {"standalone", "prepared", "motion"}:

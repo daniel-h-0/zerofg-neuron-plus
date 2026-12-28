@@ -73,7 +73,11 @@ and cut decisions in all 2,296 calls across both cache modes.
 These are worker times. They exclude rendering and presentation.
 The `foreground_source` entry in `EXPORT.json` records the Thor
 revision and input hashes for this patch. Its exporter checks all
-three layouts before replacing either file.
+three layouts before replacing either file. The bounded turn search uses
+both `bank.h` and `compass.h`. The same patch must reproduce both headers
+in normal, motion and standalone builds. To update from the preceding
+inventory, use the Thor exporter's `--compass` flag once. Later exports
+verify both pins automatically.
 The trial retains each target's existing dispatch mode. This remains
 experimental. A rare bad match
 can persist, and complex 1080p fourfold sequences can exceed a 33 ms
