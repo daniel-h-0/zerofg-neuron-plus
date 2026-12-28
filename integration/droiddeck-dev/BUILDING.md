@@ -91,7 +91,10 @@ python3 -B "$dev/prepare_motion.py" --foreground-trial ../fg-motion "$SR"
 The standalone recipe reads committed sources at HEAD. The other two use
 the same pinned Android base as the standard builds. Each checks the
 original effective sources before applying the patch and checks every
-affected file against its entry in `EXPORT.json` afterwards. Run
+affected file against its entry in `EXPORT.json` afterwards. The staged
+worker has three independent hashes. The motion recipe keeps its motion
+hooks, including a separate copy of the ordinary worker for comparisons.
+Use the matching flag when checking the staged tree. Run
 `check.sh` inside the selected engine tree (`zerofg/` in the shared motion
 bench). The staging step adds `adaptive/check_evidence` and
 `adaptive/check_stencil` to both heights.
@@ -105,7 +108,7 @@ one-strip reference on both Hexagon targets with the SDK configured below.
 ```sh
 bash "$dev/check_foreground.sh" ../fg-android
 bash "$dev/check_foreground.sh" ../fg-standalone --standalone
-bash "$dev/check_foreground.sh" ../fg-motion/zerofg
+bash "$dev/check_foreground.sh" ../fg-motion/zerofg --motion
 ```
 
 [build_candidate.sh](build_candidate.sh) and [build_lab.sh](build_lab.sh) work offline with local inputs and populated caches. They do not install or publish anything. Use new output directories with existing parents.

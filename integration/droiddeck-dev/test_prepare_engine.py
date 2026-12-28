@@ -18,7 +18,7 @@ class EngineTest(unittest.TestCase):
     def test_foreground_trial_is_separate_from_dispatch_and_motion(self):
         manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())
         with tempfile.TemporaryDirectory() as tmp:
-            for variant, motion in (("standalone", False), ("prepared", False), ("prepared", True)):
+            for variant, motion in (("standalone", False), ("prepared", False), ("motion", True)):
                 with self.subTest(variant=variant, motion=motion):
                     root = Path(tmp) / f"{variant} trial {motion}"
                     prepare_engine.prepare(root, motion=motion, foreground=True, standalone=variant == "standalone")
@@ -27,7 +27,17 @@ class EngineTest(unittest.TestCase):
                     self.assertIn("adaptive/check_stencil", (root / "check.sh").read_text())
                     with self.assertRaisesRegex(ValueError, "effective worker mismatch"):
                         prepare_engine.verify_effective(root, manifest, variant)
-                    for name in ("check_evidence.cpp", "check_stencil.cpp", "bands.h",
+                    if variant != "standalone":
+                        other = "prepared" if motion else "motion"
+                        with self.assertRaisesRegex(ValueError, "effective worker mismatch: .*worker.cpp"):
+                            prepare_engine.verify_effective(root, manifest, other, foreground=True)
+                    worker = root / prepare_engine.FOREGROUND_WORKER
+                    source = worker.read_bytes()
+                    worker.write_bytes(source + b"\n")
+                    with self.assertRaisesRegex(ValueError, "effective worker mismatch: .*worker.cpp"):
+                        prepare_engine.verify_effective(root, manifest, variant, foreground=True)
+                    worker.write_bytes(source)
+                    for name in ("check_evidence.cpp", "check_stencil.cpp", "bands.h", "check_bands.cpp",
                                  "foreground.h", "project.h", "bank.h", "view.h", "midpoint.h"):
                         fixture = root / "bench/resident/adaptive" / name
                         contents = fixture.read_bytes()
@@ -43,6 +53,13 @@ class EngineTest(unittest.TestCase):
             incomplete["foreground_trial"].pop(key)
             with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "incomplete foreground trial"):
                 prepare_engine.verify_effective(Path("."), incomplete, "standalone", foreground=True)
+        for key in ("standalone", "prepared", "motion"):
+            changes = manifest["foreground_trial"].copy()
+            name = prepare_engine.FOREGROUND_WORKER
+            changes[name] = {k: v for k, v in changes[name].items() if k != key}
+            with self.subTest(pin=key), self.assertRaisesRegex(ValueError, "incomplete foreground worker pins"):
+                prepare_engine.verify_effective(Path("."), {**manifest, "foreground_trial": changes},
+                                                "prepared", foreground=True)
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "empty"
             with self.assertRaisesRegex(ValueError, "motion replay requires"):
@@ -137,6 +154,9 @@ class EngineTest(unittest.TestCase):
             self.assertFalse((root / "normal" / header).exists())
             trial = root / "trial"
             prepare_motion.stage_motion(trial, sr, foreground=True)
+            self.assertEqual((trial / "zerofg/worker-baseline.cpp").read_bytes(),
+                             (fg / "worker-baseline.cpp").read_bytes())
+            self.assertNotEqual((trial / "zerofg" / worker).read_bytes(), (fg / worker).read_bytes())
             self.assertTrue((trial / "zerofg" / header).is_file())
             self.assertTrue((trial / "zerofg/bench/resident/adaptive/check_evidence.cpp").is_file())
             self.assertFalse((fg / "bench/resident/adaptive/check_evidence.cpp").exists())

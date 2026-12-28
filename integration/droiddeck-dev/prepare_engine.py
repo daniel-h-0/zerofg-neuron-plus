@@ -9,30 +9,38 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+FOREGROUND_WORKER = "bench/resident/worker.cpp"
 
 
 def verify_effective(root, manifest, variant, *, foreground=False):
-    """Check the actual headers after patching. The two builds keep different modes."""
+    """Check effective sources. Motion has its own worker and shares the prepared headers."""
+    if variant not in {"standalone", "prepared", "motion"}:
+        raise ValueError("invalid worker variant")
     expected = dict(manifest["effective_engine_files"])
     if foreground:
         changes = manifest["foreground_trial"]
         affected = {"project.h", "pipeline.h", "foreground.h", "sheets.h", "check_foreground.cpp",
                     "check_lattice.cpp", "check_lattice.h", "check_evidence.cpp",
                     "stagger.h", "check_mesh.cpp", "check_packed.cpp", "bands.h",
-                    "check_stencil.cpp", "bank.h", "view.h", "midpoint.h"}
-        if set(changes) != {"bench/resident/adaptive/" + name for name in affected}:
+                    "check_stencil.cpp", "bank.h", "view.h", "midpoint.h", "check_bands.cpp"}
+        if set(changes) != {FOREGROUND_WORKER} | {"bench/resident/adaptive/" + name for name in affected}:
             raise ValueError("incomplete foreground trial inventory")
+        worker = changes[FOREGROUND_WORKER]
+        if not isinstance(worker, dict) or set(worker) != {"standalone", "prepared", "motion"}:
+            raise ValueError("incomplete foreground worker pins")
         expected.update(changes)
     required = {"project.h", "foreground.h", "pipeline.h", "schedule.h", "remaining.h", "modes.h"}
     if not {"bench/resident/adaptive/" + name for name in required} <= expected.keys():
         raise ValueError("incomplete effective worker inventory")
     for name, variants in expected.items():
         path = Path(name)
-        if not path.is_relative_to("bench/resident/adaptive") or ".." in path.parts:
+        worker = foreground and name == FOREGROUND_WORKER
+        if not worker and (not path.is_relative_to("bench/resident/adaptive") or ".." in path.parts):
             raise ValueError(f"invalid effective source: {name}")
+        key = "prepared" if variant == "motion" and not worker else variant
         actual = root / path
         if (actual.is_symlink() or not actual.is_file() or
-                hashlib.sha256(actual.read_bytes()).hexdigest() != variants[variant]):
+                hashlib.sha256(actual.read_bytes()).hexdigest() != variants[key]):
             raise ValueError(f"{variant} effective worker mismatch: {name}")
 
 
@@ -84,7 +92,7 @@ def prepare(output, *, motion=False, foreground=False, standalone=False):
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(HERE / "zerofg" / name, target)
-        variant = "standalone" if standalone else "prepared"
+        variant = "standalone" if standalone else ("motion" if motion else "prepared")
         verify_effective(stage, manifest, variant)
         if foreground:
             subprocess.run(["git", "apply", "--no-index", str(HERE / "foreground-trial.patch")],
