@@ -1,0 +1,48 @@
+--- a/device/replay.cpp
++++ b/device/replay.cpp
+@@ -1,5 +1,5 @@
+ // Read an ordered sequence of endpoint-only streams. Android uses the same
+ // inline API, source ring and alternating output banks as framegen_neuron.
+-// Host uses the unclocked mode 70 worker, including persistent plans.
++// Clocked companion using uniform source timestamps and retained plans.
+ #include <algorithm>
+ #include <array>
+@@ -69,5 +69,6 @@
+         zfn_options opts{height*16/9,height,70,4,corner};
+         zfn_session* raw=nullptr;
+-        int rc=zfn_open_cached(&raw,child.start(owner),&opts,pair?ZFN_CACHE_PAIR:ZFN_CACHE_DEFAULT);
++        require(!pair,"only the public default-cache clocked owner is supported");
++        int rc=zfn_open_clocked(&raw,child.start(owner),&opts,0);
+         session.reset(raw);
+         require(rc==ZFN_OK && raw,"open failed");
+@@ -95,6 +96,8 @@
+                     if(!rep)transfer(s,p.output[k],poison,true);
+                 }
++                const uint64_t dt_ns=(1000000000ULL+clip.fps/2)/clip.fps;
++                const uint64_t begin_ns=1000000000ULL+t*dt_ns;
+                 uint64_t start=zr::link::mono();
+-                require(zfn_generate(s,&p)==ZFN_OK,"generate failed");
++                require(zfn_generate_clocked(s,&p,begin_ns,begin_ns+dt_ns,nullptr,nullptr)==ZFN_OK,"generate failed");
+                 uint64_t dt=zr::link::mono()-start;
+                 require(zfn_last_timing(s,&z)==ZFN_OK && z.a_id==p.a_id && z.b_id==p.b_id &&
+@@ -131,4 +134,5 @@
+         using namespace zr::adaptive;
+         require(!repetitions,"host timing disabled");
++        CameraSequence seq{};
+         auto state=std::make_unique<State>();
+         auto levels=std::make_unique<Eighth[]>(2);
+@@ -144,5 +148,5 @@
+             require(j.schedule.set(word,n),"invalid schedule");
+             Work w{j,levels.get(),n,false,plans.get()};
+-            w.run();
++            w.run(&seq,(1000000000U+clip.fps/2)/clip.fps);
+             for(int k=0;k<n;k++){
+                 Frame pixels(output.begin()+k*size,output.begin()+(k+1)*size);
+@@ -179,7 +183,4 @@
+         size=height*(height*16/9)*4;
+         play(argv[3],reps,corner,argv[7],false);
+-#ifdef __ANDROID__
+-        play(argv[3],reps,corner,argv[7],true);
+-#endif
+         return 0;
+     }catch(const std::exception& e){std::fprintf(stderr,"inline check failed: %s\n",e.what());return 2;}

@@ -1,0 +1,32 @@
+{
+  "still": {
+    "truth.rgba": "db1a069801e25930356205de38a171fe33b942304afe8477ad7c9e4a13999c08",
+    "id.bin": "5c724eb7cd3afd1ca8f306a90bb0d9e10b9718c4a5d9ae70c7f0f83385f72db7",
+    "coverage.r8": "82292d6443fd2dfd438357b0f1cf28e3c0fdf79817aaed66bde3a872652529a2"
+  },
+  "pan": {
+    "truth.rgba": "92e964e562663f4fa67a05acb78d992d269309177ef0a235ed3918ba11a71ffc",
+    "id.bin": "78e73a251944c5bcaca5f3d8aec01c7727775dec5ba76742e954c9a3583f5f24",
+    "coverage.r8": "7b633b2e2e191aad8016623cdced11b49a6e47a4c4f1b8812da6c416b6392f56"
+  },
+  "walk": {
+    "truth.rgba": "2de2413a54ea4c6d0da4b8416bfad3f6a533f55161a1f43e65b79d67e62bcefb",
+    "id.bin": "14d674f4d77f8c817293ac2ba54338b78e3d1485864d69cb19ffeb186a36fc0e",
+    "coverage.r8": "c9cc2900f6d04b1c63c0933ace087859da836e9040692965699020f0da5d77a6"
+  },
+  "turn": {
+    "truth.rgba": "8dee916f753e5cfec0b7462d4f93cc8cb60188d8a3fc393a4617339346e5a7be",
+    "id.bin": "8956b15965cd86d8f490e245f8a57988025becc07793e08a85450e659260c127",
+    "coverage.r8": "7b633b2e2e191aad8016623cdced11b49a6e47a4c4f1b8812da6c416b6392f56"
+  },
+  "brake": {
+    "truth.rgba": "f1129681d0857508ae09e59f709b4099ca6b0c9cbb1fff016179f30f226eb141",
+    "id.bin": "4172ffba1b7627383fd1652f72e71824046a8d219c9badf25bf30654e31b5f49",
+    "coverage.r8": "82292d6443fd2dfd438357b0f1cf28e3c0fdf79817aaed66bde3a872652529a2"
+  },
+  "cut": {
+    "truth.rgba": "7f6881390624a48e4d3e0d1d74b5292a717be7f5f3bcb2f6ca8a2c911f22b7b3",
+    "id.bin": "883bec4ae009703dcc11ab264bacf56e9e1db5f27cae786687c90ed1e4116ec8",
+    "coverage.r8": "7b633b2e2e191aad8016623cdced11b49a6e47a4c4f1b8812da6c416b6392f56"
+  }
+}
