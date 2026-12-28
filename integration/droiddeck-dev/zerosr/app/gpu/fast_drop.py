@@ -46,6 +46,10 @@ ENGINE_SHA = "854d1889bcc5b479510debba77e16ec0c4dd1af5a3d8b065eefc6a62d562dbd0"
 PACER_SHA = "c2423d8a53970288ce4f246aa2da694379a33599a9b6901b2e0afe425afcd18e"
 CLASS_SHA = "ecd0a9a346082f9e55c7217895350804e4a39d52c74d2b94b31ca2b356ea0db9"
 PACED_SHA = "83be9cc9adfb4c0e124f40bafee940ae50be38458f6232cdda0690466271113b"
+# Receipts for the previous paced clock stay verifiable. New paced
+# builds must reproduce the guarded clock and engine exactly.
+GUARD_CLASS_SHA = "04aa6ef9705c4381340dc3cd3b70c6e121908ad069af9016986d2a2b7345c499"
+GUARD_SHA = "fa12bba39ef35b8489a4c71edb267ab5088a78a8715f9ae7c2989c3f028729b3"
 # Only the composed, inline GPU route calls fge_pacer_plan. Retain the
 # exact bridge which isolates that route, including in the private panel test.
 BRIDGES = {
@@ -98,13 +102,63 @@ def paced_class(header):
     return declaration
 
 
+# The reserved time stays on the capacity clock. Keep the actual
+# target for presentation feedback and phase calculation. After
+# advancing, require at least 4.5 refreshes from issue to the first
+# target and 1.5 from predicted readiness (already includes latch).
+ADVANCE = b"""    // The normal clock can reserve a refresh for an image the adapter
+    // cannot provide. Return exactly that refresh on an aligned 2-tick
+    // pair with a spare lead over the estimated completion and latch.
+    const auto last_target = previous_display_ns_ - advance_ns_;
+    auto& insert = plan.outputs[0];
+    const bool early = !previous_late_ && plan.held && plan.count == 2 && free_images == 2 &&
+                       wanted > 1 && interval + period_ns_ / 4 >= 2 * period_ns_ &&
+                       interval <= 2 * period_ns_ + period_ns_ / 4 &&
+                       insert.present_ns == last_target + 2 * period_ns_ &&
+                       b_vsync == last_target + 3 * period_ns_ &&
+                       insert.present_ns >= issue_ns + 5 * period_ns_ + period_ns_ / 2 &&
+                       insert.present_ns >= ready_ns + 2 * period_ns_ + period_ns_ / 2;
+    if (early) {
+      insert.present_ns -= period_ns_;
+      plan.outputs[1].present_ns -= period_ns_;
+      plan.held = false;
+    }
+    // Actual interpolation times use actual (possibly advanced) targets.
+    if (advance_ns_ || early) {
+      const auto ticks = plan.outputs[plan.count - 1].present_ns - last_target;
+      for (unsigned i = 0; i + 1 < plan.count; ++i)
+        plan.outputs[i].phase = float(double(plan.outputs[i].present_ns - last_target) / double(ticks));
+    }
+    // Do not reinterpret a saved tick as free capacity in a later pair.
+    Remember(issue_ns, b_vsync);
+    if (early) advance_ns_ = period_ns_;"""
+
+
+def guarded_class(header):
+    body = paced_class(header)
+    member = b"  bool previous_late_ = false;"
+    body = body.replace(member, b"  uint64_t advance_ns_ = 0;\n" + member)
+    reset = b"    have_previous_ = false;"
+    body = body.replace(reset, reset + b"\n    advance_ns_ = 0;")
+    remember = b"    previous_issue_ns_ = issue_ns;"
+    body = body.replace(remember, b"    advance_ns_ = 0;\n" + remember)
+    body = body.replace(b"planned_ns == previous_display_ns_ && actual_ns > previous_display_ns_",
+                        b"planned_ns == previous_display_ns_ - advance_ns_ && actual_ns > planned_ns")
+    body = body.replace(b"      previous_display_ns_ = actual_ns;",
+                        b"      previous_display_ns_ = actual_ns + advance_ns_;")
+    body = body.replace(b"    Remember(issue_ns, b_vsync);", ADVANCE)
+    if digest(body) != GUARD_CLASS_SHA:
+        raise ValueError("GPU hold guard differs from the measured trial")
+    return body
+
+
 def paced_engine(original, header):
     if digest(original) != ENGINE_SHA:
         raise ValueError("unrecognized GPU engine")
     include = b"#include <zerofg/inline_pacer.h>\n"
-    text = original.replace(include, include + paced_class(header))
+    text = original.replace(include, include + guarded_class(header))
     text = text.replace(b"zerofg::InlinePacer", b"zerofg::TrialPacer")
-    if digest(text) != PACED_SHA:
+    if digest(text) != GUARD_SHA:
         raise ValueError("GPU engine differs from the measured trial")
     return text
 
@@ -152,7 +206,8 @@ def verify(native, receipt):
     if "gpuPacedGroups" in receipt:
         bridge = native / BRIDGE.relative_to("native")
         header = native / HEADER.relative_to("native")
-        if (receipt["gpuPacedGroups"] != PACED_SHA or digest(engine.read_bytes()) != PACED_SHA or
+        clock = receipt["gpuPacedGroups"]
+        if (clock not in (PACED_SHA, GUARD_SHA) or digest(engine.read_bytes()) != clock or
                 digest(bridge.read_bytes()) not in BRIDGES[receipt["droiddeck"]] or
                 digest(header.read_bytes()) != PACER_SHA):
             raise ValueError("staged clock and GPU pacing receipt disagree")

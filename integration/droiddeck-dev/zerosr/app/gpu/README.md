@@ -124,6 +124,22 @@ Across 288 paced jitter groups, 38 fell short with the usual plan, 29
 with fast drop alone and none with the combined trial. This still
 does not establish onscreen delivery.
 
+This same option can now return a reserved refresh when accelerating
+to two ticks per source. If only one insert fits and the planner held
+the real frame for an extra insert, the clock can move both targets
+one tick earlier. It requires at least 4.5 refreshes from issue and
+1.5 refreshes from predicted readiness to the new first target.
+Capacity accounting stays on the original clock. On the paired
+1080p aligned 120 Hz transition the median first target moved from
+48.58 to 40.25 ms on both drivers. In the unaligned repeat, the
+correction applied to only eight of 32 accelerating trial groups.
+On returning to 30 Hz the first three groups still provided one
+insert each instead of three. This changes scheduling only.
+
+New paced builds use the guarded clock. Existing receipts remain
+verifiable only with their own matching engine source. Both compositor
+and probe must carry the same clock digest.
+
 Clear `ZERO_GPU_PACED_GROUPS` on both builds to remove the adjustment.
 Keep `ZERO_GPU_FAST_DROP=1` for the capacity limit alone. With neither
 option nor GPU dispatch selected, the original controls apply.
