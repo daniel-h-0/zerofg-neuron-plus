@@ -700,8 +700,20 @@ static int g_jsr_receipt_active;
 static struct jitter_queue_ack g_jsr_receipt;
 #include "jitter_npu_grid.h"
 
+/* Both options default to off. Only a compositor that owns the cache
+ * can prepare an alternate post mode. The foreground path stays available. */
+#if defined(JSR_POST_PREPARE) && JSR_POST_PREPARE && defined(JSR_POST_SHARED_LAYOUT) && JSR_POST_SHARED_LAYOUT && \
+    (defined(DD_ZERO_REPLAY) || defined(DD_ZERO_PRIVATE))
+#define JSR_PREPARE_ALTERNATE 1
+static void jsr_prepare_poll(void);
+static void jsr_prepare_finish(void);
+#endif
+
 static int jsr_is_enabled(void) {
     jsr_poll_conf();
+#ifdef JSR_PREPARE_ALTERNATE
+    if (!g_jsr_cfg.enable || g_jsr_cfg.mode != 1 || g_jsr_cfg.pipeline_cache != 1) jsr_prepare_poll();
+#endif
     /* A disabled chain may never enter jsr_run again. Release the worker
      * here, keeping submitted Vulkan resources alive until normal retirement. */
     if (g_npu_thr_alive && (!g_jsr_cfg.enable || !g_jsr_cfg.mode || g_jsr_cfg.grid_mode != JSR_GRID_NPU))
@@ -820,6 +832,9 @@ static void jsr_checkpoint_pipelines(void) {
         jsr_pipeline_checkpoint(&g_jsr_writer, &g_jsr_pipelines, g_jsr_cache_root, g_dev);
 }
 static void jsr_close_pipelines(void) {
+#ifdef JSR_PREPARE_ALTERNATE
+    jsr_prepare_finish();
+#endif
     if (g_jsr_pipelines.owner == g_dev) {
         g_jsr_pipeline_dirty = 0;
         jsr_pipeline_finish(&g_jsr_writer);
@@ -917,12 +932,9 @@ static void jsr_destroy(void) {
     zsr_destroy();
 }
 
-static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_size,
-                                       VkPipelineLayout pl, const char *name,
-                                       const VkSpecializationInfo *spec) {
-    if (!g_vk_create_compute_pipelines) return VK_NULL_HANDLE;
-    VkShaderModule comp = shader(comp_code, comp_size);
-    if (!comp) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
+static VkResult jsr_compile_compute(VkDevice device, PFN_vkCreateComputePipelines compile, VkPipelineCache cache,
+                                    VkShaderModule comp, VkPipelineLayout pl, const VkSpecializationInfo *spec,
+                                    VkPipeline *pipeline) {
     VkComputePipelineCreateInfo ci = {
         .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
         .stage = {
@@ -934,8 +946,17 @@ static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_si
         },
         .layout = pl
     };
+    return compile(device, cache, 1, &ci, NULL, pipeline);
+}
+
+static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_size,
+                                       VkPipelineLayout pl, const char *name,
+                                       const VkSpecializationInfo *spec) {
+    if (!g_vk_create_compute_pipelines) return VK_NULL_HANDLE;
+    VkShaderModule comp = shader(comp_code, comp_size);
+    if (!comp) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
     VkPipeline p = VK_NULL_HANDLE;
-    VkResult r = g_vk_create_compute_pipelines(g_dev, jsr_pipelines(), 1, &ci, NULL, &p);
+    VkResult r = jsr_compile_compute(g_dev, g_vk_create_compute_pipelines, jsr_pipelines(), comp, pl, spec, &p);
     g_vk.DestroyShaderModule(g_dev, comp, NULL);
     if (r != VK_SUCCESS) { droiddeck_log("error", "effects: %s: vkCreateComputePipelines %d", name, (int)r); return VK_NULL_HANDLE; }
     jsr_pipeline_built();
@@ -943,10 +964,11 @@ static VkPipeline jsr_compute_pipeline(const uint32_t *comp_code, size_t comp_si
 }
 
 enum { JSR_TARGETS = 5 };      /* the most pictures one pass draws */
-static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
-                                       VkRenderPass rp, VkPipelineLayout pl, const char *name, uint32_t targets) {
-    VkShaderModule frag = shader(frag_code, frag_size);
-    if (!frag) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
+/* Keep cache preparation and on-demand compilation on identical graphics state.
+ * The caller supplies both the device dispatch and the cache it owns. */
+static VkResult jsr_compile_targets(VkDevice device, PFN_vkCreateGraphicsPipelines compile, VkPipelineCache cache,
+                                    VkShaderModule vert, VkShaderModule frag, VkRenderPass rp, VkPipelineLayout pl,
+                                    uint32_t targets, VkPipeline *pipeline) {
     VkPipelineShaderStageCreateInfo st[2] = {
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT, .module = vert, .pName = "main"},
         {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT, .module = frag, .pName = "main"}
@@ -973,8 +995,16 @@ static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag
                                        .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
                                        .pColorBlendState = &cb, .pDynamicState = &ds, .layout = pl,
                                        .renderPass = rp, .subpass = 0};
+    return compile(device, cache, 1, &pi, NULL, pipeline);
+}
+
+static VkPipeline jsr_targets_pipeline(VkShaderModule vert, const uint32_t *frag_code, size_t frag_size,
+                                       VkRenderPass rp, VkPipelineLayout pl, const char *name, uint32_t targets) {
+    VkShaderModule frag = shader(frag_code, frag_size);
+    if (!frag) { droiddeck_log("error", "effects: %s: vkCreateShaderModule failed", name); return VK_NULL_HANDLE; }
     VkPipeline p = VK_NULL_HANDLE;
-    VkResult r = g_vk.CreateGraphicsPipelines(g_dev, jsr_pipelines(), 1, &pi, NULL, &p);
+    VkResult r = jsr_compile_targets(g_dev, g_vk.CreateGraphicsPipelines, jsr_pipelines(),
+                                     vert, frag, rp, pl, targets, &p);
     g_vk.DestroyShaderModule(g_dev, frag, NULL);
     if (r != VK_SUCCESS) { droiddeck_log("error", "effects: %s: vkCreateGraphicsPipelines %d", name, (int)r); return VK_NULL_HANDLE; }
     jsr_pipeline_built();
@@ -1176,6 +1206,9 @@ static int jsr_compute_available(void) {
 }
 
 #include "jsr_acc.h"
+#ifdef JSR_PREPARE_ALTERNATE
+#include "jsr_post_prepare.h"
+#endif
 
 /* The accumulator has no use for the detail filter. Asked for all the same, it changes nothing. */
 static int jsr_detail(void) { return g_jsr_cfg.temporal_detail && !(g_jsr_cfg.tsr && g_acc_prog.state >= 0); }
@@ -1904,6 +1937,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
                    int cw, int ch, VkImageLayout input_layout, struct fx_target *dst,
                    struct fx_source_state *source_state,
                    int *locked_out, int *gside_out, uint64_t *fidx_out, uint32_t *pid_out, float *jx_out, float *jy_out) {
+#ifdef JSR_PREPARE_ALTERNATE
+    jsr_prepare_poll();
+#endif
     g_async_draw = VK_NULL_HANDLE;
     g_jsr_out_fidx = UINT64_MAX;
     g_jsr_out_yflip = 0;
@@ -2438,6 +2474,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         }
 #endif
         jsr_acc_run(cmd, i0, side, cells, any ? &any_weights : NULL, knots);
+#ifdef JSR_PREPARE_ALTERNATE
+        if (any) jsr_prepare_begin();
+#endif
         goto resolved;
     }
     if (any) {

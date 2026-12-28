@@ -106,7 +106,7 @@ performs no cache query or file operation. Clean teardown joins the worker
 and still saves the final cache. The separate `pipeline_cache=fg` policy is
 unchanged.
 
-Each mode has to run at least once to populate its shader family. When
+In a default build each mode must run to populate its shader family. When
 comparing ordinary and post motion, let each mode reacquire lock and draw
 before collecting steady timings. An interruption can leave only the last
 completed checkpoint. A fresh installation, an isolated directory or an
@@ -135,6 +135,33 @@ frame-generation work to settle before replacing the program.
 Run `python3 tests/native/acc_layout_test.py` with host Vulkan headers
 to check the two build settings, descriptor writes, fallback and occupied
 display targets without a GPU.
+
+### Optional preparation of the other mode
+
+For builds with a compositor-owned application cache, set both
+`JSR_POST_SHARED_LAYOUT=1` and `JSR_POST_PREPARE=1` at compilation and
+use `pipeline_cache=1` at runtime. Both build flags default to off.
+The first eligible continuous draw starts one low-priority CPU worker.
+It gets a private copy of the cache and duplicate Vulkan objects. It
+prepares registration, pin, half, decide and post resolve for a switch
+to motion, or just half when starting in motion. It has no frame inputs
+and submits no GPU work.
+
+The renderer polls for completion and merges a full result into the same
+live cache before using the existing checkpoint writer. An early switch
+cancels remaining work and follows normal foreground creation. A failed
+attempt stays off for that cache lifetime, including resizes. The ordinary
+ten-binding fallback, disabled cache and FG-only cache start no worker.
+
+Allow lead time and CPU headroom. This does not shorten the first cold
+draw. An in-progress driver call cannot be interrupted. Renderer teardown
+can wait for it, including when a target format change rebuilds the chain.
+Rebuild with `JSR_POST_PREPARE` unset to keep the shared layout alone.
+The existing cache remains usable.
+
+Run `python3 tests/native/post_prepare_test.py` with a C compiler and
+Vulkan headers to check allocation and dispatch failures, cancellation
+during every preparation stage, cache ownership changes and shutdown.
 
 ### Original teardown-only measurements
 

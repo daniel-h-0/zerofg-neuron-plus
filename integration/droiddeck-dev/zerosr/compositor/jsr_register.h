@@ -20,6 +20,31 @@ static void jsr_registration_release(void) {
     memset(&g_jsr_reg, 0, sizeof(g_jsr_reg));
 }
 
+/* The prepared and live pipelines must use the same bindings and push range.
+ * The caller releases any successfully created objects after a later failure. */
+static int jsr_registration_layout(VkDescriptorSetLayout *sets, VkPipelineLayout *layout,
+                                   VkDescriptorSetLayoutBinding b[7]) {
+    VkDescriptorSetLayout set;
+    VkPipelineLayout pl_handle;
+    for (uint32_t i = 0; i < 7; ++i)
+        b[i] = (VkDescriptorSetLayoutBinding){
+            i, i == 4 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
+            VK_SHADER_STAGE_COMPUTE_BIT, NULL};
+    VkDescriptorSetLayoutCreateInfo db = {
+        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 7, .pBindings = b};
+    if (g_vk.CreateDescriptorSetLayout(g_dev, &db, NULL, &set) != VK_SUCCESS) return 0;
+    *sets = set;
+    VkPushConstantRange pc = {.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT, .size = 32};
+    VkPipelineLayoutCreateInfo pl = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+                                     .setLayoutCount = 1,
+                                     .pSetLayouts = &set,
+                                     .pushConstantRangeCount = 1,
+                                     .pPushConstantRanges = &pc};
+    if (g_vk.CreatePipelineLayout(g_dev, &pl, NULL, &pl_handle) != VK_SUCCESS) return 0;
+    *layout = pl_handle;
+    return 1;
+}
+
 static int jsr_registration_open(struct jsr_acc_images *m) {
     const VkFormat f = VK_FORMAT_R16G16B16A16_SFLOAT;
     if (!jsr_compute_available() || !jsr_format_supports(f, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) return 0;
@@ -29,20 +54,7 @@ static int jsr_registration_open(struct jsr_acc_images *m) {
                                VK_IMAGE_USAGE_SAMPLED_BIT) != 0)
             return 0;
     VkDescriptorSetLayoutBinding b[7];
-    for (uint32_t i = 0; i < 7; ++i)
-        b[i] = (VkDescriptorSetLayoutBinding){
-            i, i == 4 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1,
-            VK_SHADER_STAGE_COMPUTE_BIT, NULL};
-    VkDescriptorSetLayoutCreateInfo db = {
-        .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 7, .pBindings = b};
-    if (g_vk.CreateDescriptorSetLayout(g_dev, &db, NULL, &g_jsr_reg.sets) != VK_SUCCESS) return 0;
-    VkPushConstantRange pc = {.stageFlags = VK_SHADER_STAGE_COMPUTE_BIT, .size = 32};
-    VkPipelineLayoutCreateInfo pl = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-                                     .setLayoutCount = 1,
-                                     .pSetLayouts = &g_jsr_reg.sets,
-                                     .pushConstantRangeCount = 1,
-                                     .pPushConstantRanges = &pc};
-    if (g_vk.CreatePipelineLayout(g_dev, &pl, NULL, &g_jsr_reg.layout) != VK_SUCCESS) return 0;
+    if (!jsr_registration_layout(&g_jsr_reg.sets, &g_jsr_reg.layout, b)) return 0;
     g_jsr_reg.pipe =
         jsr_compute_pipeline(jsr_register_code, sizeof(jsr_register_code), g_jsr_reg.layout, "zero_register", NULL);
     if (!g_jsr_reg.pipe) return 0;
