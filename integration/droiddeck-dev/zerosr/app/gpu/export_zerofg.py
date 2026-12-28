@@ -14,6 +14,12 @@ HERE = Path(__file__).resolve().parent
 PATCH = HERE / "zerofg-1e4b887c-clean-sync.patch"
 DISPATCH_PIN = HERE / "dispatch.json"
 DISPATCH_PATCH = HERE / "zerofg-dispatch.patch"
+CAMERA_PIN = HERE / "camera-turn.json"
+CAMERA_PATCH = HERE / "zerofg-camera-turn.patch"
+CAMERA_SHA256 = "842b691f26318c0d40941b338f4463ddf05018aadd0b42a0078245f637a8eaca"
+# The regular receipt must also reject a linked camera build. Recognize a
+# complete extra module even when a stripped binary has no local names.
+CAMERA_FIT = (17052, "fc8b3db11cf8ae59080b690e4f7e10050bcf5276f348aad6a7fe9f56db182f22")
 DISPATCH_SHA256 = "11759a917c2a5dafb13cecc31918a183a83a59b444a55f7807c78718b49cd1b8"
 REPAIR_PIN = HERE / "layer-repair.json"
 REPAIR_PATCH = HERE / "zerofg-layer-repair.patch"
@@ -58,41 +64,79 @@ def dispatch_recipe() -> dict:
     return recipe
 
 
+def camera_recipe() -> dict:
+    """Pin the optional camera extension to the exact qualified dispatch tree."""
+    check(CAMERA_PIN, CAMERA_SHA256)
+    recipe = json.loads(CAMERA_PIN.read_bytes())
+    check(CAMERA_PATCH, recipe["patch"])
+    if recipe["dispatch"] != DISPATCH_SHA256 or recipe["before"] != dispatch_recipe()["after"]:
+        raise ValueError("Unexpected ZeroFG camera base")
+    return recipe
+
+
+def has_camera_fit(data):
+    size, digest = CAMERA_FIT
+    magic = struct.pack("<I", 0x07230203)
+    offset = data.find(magic)
+    while offset >= 0:
+        if hashlib.sha256(data[offset:offset + size]).hexdigest() == digest:
+            return True
+        offset = data.find(magic, offset + 1)
+    return False
+
+
 def verify_dispatch_abi(binary, nm):
     """Reject private data or helper names in the dynamic table, including C++ names."""
     output = subprocess.check_output([nm, "-D", "--defined-only", binary], text=True)
     symbols = [line.split()[-1] for line in output.splitlines() if line.strip()]
-    private = ("joined_df_", "CreateJoinedDfContext", "CreateJoinedDenseFlowSource",
+    private = ("joined_df_", "zerofg_df_arc_", "CreateJoinedDfContext", "CreateJoinedDenseFlowSource",
                "SelectDfContext", "UseJoinedDispatch", "MeasuredDispatchDriver")
     if not symbols or any(key in symbol for symbol in symbols for key in private):
         raise ValueError(f"Unexpected ZeroFG dispatch exports in {binary}")
 
 
+def module_bytes(path):
+    words = re.findall(rb"\b0x([0-9a-fA-F]{8})u\b", path.read_bytes())
+    if len(words) < 5 or int(words[0], 16) != 0x07230203:
+        raise ValueError(f"Missing SPIR-V module in {path}")
+    return struct.pack(f"<{len(words)}I", *(int(v, 16) for v in words))
+
+
 def verify_dispatch(root: Path, receipt: dict, linked=(), nm=None):
     """Verify the selected tree and require both copies of each changed stage after linking."""
-    if receipt.get("gpuDispatch") != DISPATCH_SHA256:
+    camera = receipt.get("gpuDispatch") == CAMERA_SHA256
+    if receipt.get("gpuDispatch") not in (DISPATCH_SHA256, CAMERA_SHA256) or "layerRepair" in receipt:
         raise ValueError("Unexpected ZeroFG dispatch receipt")
     pin = json.loads((HERE / "zerofg.json").read_bytes())
-    verify_tree(root, pin, patched=True, gpu_dispatch=True)
+    verify_tree(root, pin, patched=True, gpu_dispatch=True, camera_turn=camera)
     candidate = root / "src/df/dispatch"
     modules = set()
     for header in candidate.glob("df_*.h"):
         for path in (header, root / "shaders/prebuilt/rc3" / header.name):
-            words = re.findall(rb"\b0x([0-9a-fA-F]{8})u\b", path.read_bytes())
-            if len(words) < 5 or int(words[0], 16) != 0x07230203:
-                raise ValueError(f"Missing SPIR-V module in {path}")
-            modules.add(struct.pack(f"<{len(words)}I", *(int(v, 16) for v in words)))
+            modules.add(module_bytes(path))
     if len(modules) != 14:
         raise ValueError("Expected 7 ordinary and 7 optimized modules")
+    if camera:
+        for name, expected in camera_recipe()["modules"].items():
+            path = root / "shaders/prebuilt/rc3" / (name + ".h")
+            module = module_bytes(path)
+            if hashlib.sha256(module).hexdigest() != expected:
+                raise ValueError("Unexpected ZeroFG camera module " + name)
+            modules.add(module)
+        if len(modules) != 19:
+            raise ValueError("Expected five additional camera modules")
     for binary in linked:
         data = binary.read_bytes()
         if nm and not data.startswith(b"!<arch>\n"):
             verify_dispatch_abi(binary, nm)
+        if has_camera_fit(data) != camera:
+            raise ValueError(f"Wrong ZeroFG camera selection in {binary}")
         if any(data.count(module) != 1 for module in modules):
             raise ValueError(f"Missing or duplicated ZeroFG dispatch module in {binary}")
 
 
-def verify_tree(root: Path, pin: dict, *, patched: bool, layer_repair: bool = False, gpu_dispatch: bool = False):
+def verify_tree(root: Path, pin: dict, *, patched: bool, layer_repair: bool = False,
+                gpu_dispatch: bool = False, camera_turn: bool = False):
     """Check both shader sets and the exact sources at either side of the patch."""
     expected = {**pin["inputs"], **pin["baseSources"], **pin["baseShaders"]}
     expected[SOURCE] = pin["denseFlow" if patched else "unpatched"]
@@ -105,11 +149,16 @@ def verify_tree(root: Path, pin: dict, *, patched: bool, layer_repair: bool = Fa
         if not pin["patchedFiles"].keys() <= originals.keys() - {CUT, "CMakeLists.txt"}:
             raise ValueError("Unexpected ZeroFG patch input")
         expected.update(pin["patchedFiles"])
+    if camera_turn and not gpu_dispatch:
+        raise ValueError("Camera turns require GPU dispatch")
     if gpu_dispatch:
         recipe = dispatch_recipe()
+        expected.update(recipe["files"])
+        if camera_turn:
+            recipe = camera_recipe()
+            expected.update(recipe["files"])
         if not patched or layer_repair or tree_digest(root) != recipe["after"]:
             raise ValueError("Unexpected ZeroFG dispatch tree")
-        expected.update(recipe["files"])
     if layer_repair:
         recipe = layer_recipe()
         if not patched or tree_digest(root) != recipe["after"]:
@@ -119,9 +168,10 @@ def verify_tree(root: Path, pin: dict, *, patched: bool, layer_repair: bool = Fa
         check(root / name, digest)
 
 
-def export(repo: Path, target: Path, *, layer_repair: bool = False, gpu_dispatch: bool = False) -> dict:
+def export(repo: Path, target: Path, *, layer_repair: bool = False, gpu_dispatch: bool = False,
+           camera_turn: bool = False) -> dict:
     """Write a fresh source directory and return its native build receipt fields."""
-    if layer_repair and gpu_dispatch:
+    if sum((layer_repair, gpu_dispatch, camera_turn)) > 1:
         raise ValueError("Select a single ZeroFG overlay")
     if target.exists() or target.is_symlink():
         raise FileExistsError(f"Use a fresh ZeroFG directory: {target}")
@@ -153,13 +203,18 @@ def export(repo: Path, target: Path, *, layer_repair: bool = False, gpu_dispatch
                  "--git-dir=.git", "--work-tree=.", "apply", "--no-index"]
         subprocess.run([*apply, PATCH], check=True)
         verify_tree(root, pin, patched=True)
-        if gpu_dispatch:
+        if gpu_dispatch or camera_turn:
             recipe = dispatch_recipe()
             if tree_digest(root) != recipe["before"]:
                 raise ValueError("Unexpected ZeroFG base for dispatch")
             subprocess.run([*apply, DISPATCH_PATCH], check=True)
             receipt["gpuDispatch"] = DISPATCH_SHA256
             verify_dispatch(root, receipt)
+            if camera_turn:
+                camera_recipe()
+                subprocess.run([*apply, CAMERA_PATCH], check=True)
+                receipt["gpuDispatch"] = CAMERA_SHA256
+                verify_dispatch(root, receipt)
         if layer_repair:
             recipe = layer_recipe()
             if tree_digest(root) != recipe["before"]:
@@ -177,11 +232,13 @@ if __name__ == "__main__":
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--gpu-dispatch", action="store_true",
                         help="build both ordinary and qualified ReallyZero Auto engines")
+    choice.add_argument("--gpu-camera-turn", action="store_true",
+                        help="add experimental inferred-cut camera fitting to qualified GPU dispatch")
     choice.add_argument("--verify-dispatch", action="store_true",
                         help="verify an existing build receipt and exported source tree")
     parser.add_argument("--nm", type=Path, help="also check dynamic exports with the target llvm-nm")
     parser.add_argument("--linked", action="append", type=Path, default=[],
-                        help="require all 14 dispatch modules in this binary")
+                        help="require the matching 14 or 19 dispatch modules in this binary")
     choice.add_argument("--layer-repair", action="store_true",
                         help="opt in to experimental two-motion visibility repair with extra GPU cost")
     parser.add_argument("repo", type=Path)
@@ -196,6 +253,6 @@ if __name__ == "__main__":
             parser.error("--linked requires --verify-dispatch")
         else:
             print(json.dumps(export(args.repo, args.target, layer_repair=args.layer_repair,
-                                    gpu_dispatch=args.gpu_dispatch)))
+                                    gpu_dispatch=args.gpu_dispatch, camera_turn=args.gpu_camera_turn)))
     except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
         parser.error(str(error))

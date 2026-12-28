@@ -10,6 +10,7 @@ param(
     [ValidateSet('c83d4bc','8283f43','0525a46','2943af0','cc7a51d','5e3228a')][string]$BaseRevision='c83d4bc',
     [int]$Jobs=6,
     [switch]$FromExport,
+    [switch]$GpuCameraTurn=($env:ZERO_GPU_CAMERA_TURN -ceq '1'),
     [switch]$GpuDispatch=($env:ZERO_GPU_DISPATCH -ceq '1'),
     [switch]$ZeroLab,
     [switch]$DroidDeckLab,
@@ -74,7 +75,10 @@ function Export-NativeSources($Repo,$Pin,$Name,$Parts) {
 Export-NativeSources $DroidDeck $ddPin 'dd' @($cpp,'tools/upscale','tools/vr/src','tools/gpuload/src','xr-core/src/main/cpp')
 # The compositor and Checks use the same pinned, offline export on every host.
 $fgArgs=@($ZeroFG,"$root/zfg")
-if ($GpuDispatch) { $fgArgs=@('--gpu-dispatch')+$fgArgs }
+if ($GpuCameraTurn) {
+    $GpuDispatch=$true
+    $fgArgs=@('--gpu-camera-turn')+$fgArgs
+} elseif ($GpuDispatch) { $fgArgs=@('--gpu-dispatch')+$fgArgs }
 $fgJson=& $python -X utf8 "$PSScriptRoot/../app/gpu/export_zerofg.py" @fgArgs
 if ($LASTEXITCODE) { throw 'ZeroFG export failed' }
 $fgSpec=$fgJson | ConvertFrom-Json

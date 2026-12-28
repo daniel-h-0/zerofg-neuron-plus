@@ -84,6 +84,13 @@ python3 -B check_dispatch.py "$WORK/dual" --apk "$APK"
 ```
 
 
+## Experimental camera recovery
+
+A separate build can [fit camera turns](CAMERA_TURN.md) when ReallyZero
+marks a pair as a possible edit. Enable it with `ZERO_GPU_CAMERA_TURN=1`.
+It includes the qualified dual dispatch above and has its own receipt.
+The ordinary and dispatch-only builds keep their original behavior.
+
 ## Direct output in ReallyZero
 
 The compositor and this check both enable upstream
