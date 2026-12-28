@@ -115,6 +115,27 @@ A driver accepting the bytes gives no assurance that a particular pipeline
 is warm. Check actual creation and frame-recording times across fresh
 processes with the same driver and shader builds.
 
+### Optional layout compatibility trial
+
+The build flag `JSR_POST_SHARED_LAYOUT=1` is off by default. In an eligible
+continuous temporal pass with `pipeline_cache=1` and a live shared cache,
+it gives ordinary accumulation the same 13-binding descriptor layout as
+post motion. The first ten inputs keep their positions. The last three
+repeat the first valid image. Ordinary draws still use the original shader,
+targets and history. This lets a driver reuse common pipelines when switching
+modes. The motion-specific shaders may still need compilation.
+
+The trial requires both additional descriptor sets to be available.
+It does not apply to direct-cell SR, a resident resolve, an unverified
+projection, the FG-only cache or a disabled cache. A rejected expanded
+layout or a failed allocation falls back to ten bindings without restarting a
+worker. A resize retains that fallback. A mode change waits for the current
+frame-generation work to settle before replacing the program.
+
+Run `python3 tests/native/acc_layout_test.py` with host Vulkan headers
+to check the two build settings, descriptor writes, fallback and occupied
+display targets without a GPU.
+
 ### Original teardown-only measurements
 
 Measured on Adreno 740, DD-Turnip 1.9.0. The fixed-overlay forest walk

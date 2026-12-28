@@ -807,9 +807,11 @@ static VkPipelineCache jsr_fg_cache(void) {
 }
 
 /* The separate GPU ZeroFG cache keeps its existing policy and lifetime. */
+static int jsr_pipeline_active(void) {
+    return g_jsr_cfg.pipeline_cache == 1 && g_jsr_pipelines.cache && g_jsr_pipelines.owner == g_dev;
+}
 static void jsr_pipeline_built(void) {
-    if (g_jsr_cfg.pipeline_cache == 1 && g_jsr_pipelines.cache && g_jsr_pipelines.owner == g_dev)
-        g_jsr_pipeline_dirty = 1;
+    if (jsr_pipeline_active()) g_jsr_pipeline_dirty = 1;
 }
 static void jsr_checkpoint_pipelines(void) {
     if (!g_jsr_pipeline_dirty) return;
@@ -849,6 +851,7 @@ VkPipelineCache vkp_effects_pipeline_cache(VkDevice device) {
 }
 #else
 #define jsr_pipelines() VK_NULL_HANDLE
+#define jsr_pipeline_active() 0
 #define jsr_pipeline_built() ((void)0)
 #define jsr_checkpoint_pipelines() ((void)0)
 #endif
@@ -2353,10 +2356,9 @@ static int jsr_run(VkCommandBuffer *recording, VkImage scene, int scene_w, int s
         jsr_img_ready(cmd, &g_res_img);
     }
 
-    const int post = g_jsr_cfg.post_motion && (want_any || knots_route) && g_jsr_cfg.mode == 1 &&
-        g_jsr_cfg.verify == 1 && !g_jsr_cfg.phase_lag && g_jsr_cfg.sign == 1.0f &&
-        g_jsr_cfg.auto_flip_y && g_acc_label[i0].pattern == 1;
-    const int use_acc = locked && want_acc && !resident && jsr_acc_ensure(scene_w, scene_h, cw, ch, post) && jsr_acc_draws_into(dst->view);
+    const int use_acc = locked && want_acc && !resident &&
+        jsr_acc_ensure(scene_w, scene_h, cw, ch, jsr_acc_request(want_any || knots_route, g_acc_label[i0].pattern)) &&
+        jsr_acc_draws_into(dst->view);
     if (!use_acc) {
         jsr_acc_invalidate();
         if (g_jsr_history.count != JITTER_SHM_RING) locked = 0;

@@ -187,15 +187,39 @@ static int jsr_acc_layout(const VkDescriptorSetLayout *sets, uint32_t n, VkPipel
     return g_vk.CreatePipelineLayout(g_dev, &pl, NULL, out) == VK_SUCCESS;
 }
 
-static int jsr_acc_program_ensure(int post) {
-    if (g_acc_prog.state) return g_acc_prog.state > 0 && g_acc_prog.post == post;
+/* Explicit opt-in for matching the pipeline layouts of the two modes.
+ * The third request still uses ordinary shaders, targets and history. */
+enum { ACC_ORDINARY, ACC_MOTION, ACC_SHARED_LAYOUT };
+static int jsr_acc_request(int continuous, uint32_t pattern) {
+    if (!(continuous && g_jsr_cfg.mode == 1 && g_jsr_cfg.verify == 1 &&
+          !g_jsr_cfg.phase_lag && g_jsr_cfg.sign == 1.0f && g_jsr_cfg.auto_flip_y && pattern == 1))
+        return ACC_ORDINARY;
+    if (g_jsr_cfg.post_motion) return ACC_MOTION;
+#if defined(JSR_POST_SHARED_LAYOUT) && JSR_POST_SHARED_LAYOUT
+    if (jsr_pipeline_active() && g_zsr.dsl && g_dsl) return ACC_SHARED_LAYOUT;
+#endif
+    return ACC_ORDINARY;
+}
+
+static int jsr_acc_program_ensure(int post, int shared) {
+    const int taps = post || shared ? ACC_POST_TAPS : ACC_TAPS;
+    /* Retain a rejected regular program across target size changes. */
+    if (g_acc_prog.state && (post != g_acc_prog.post ||
+                             (g_acc_prog.state > 0 && taps != g_acc_prog.taps))) jsr_acc_destroy();
+    if (g_acc_prog.state) return g_acc_prog.state > 0;
     g_acc_prog.post = post;
-    g_acc_prog.taps = post ? ACC_POST_TAPS : ACC_TAPS;
+    g_acc_prog.taps = taps;
     /* The half-size pass draws five pictures at once; a device need take only four. */
     VkPhysicalDeviceProperties p;
     if (!g_vk.GetPhysicalDeviceProperties) goto fail;
     g_vk.GetPhysicalDeviceProperties(g_pd, &p);
     if (p.limits.maxColorAttachments < JSR_TARGETS) goto fail;
+    /* The continuous path adds a sampler and a dynamic uniform buffer. */
+    if (shared && (p.limits.maxPerStageDescriptorSamplers < ACC_POST_TAPS + 1 ||
+                   p.limits.maxPerStageDescriptorSampledImages < ACC_POST_TAPS + 1 ||
+                   p.limits.maxDescriptorSetSamplers < ACC_POST_TAPS + 1 ||
+                   p.limits.maxDescriptorSetSampledImages < ACC_POST_TAPS + 1 ||
+                   p.limits.maxPerStageResources < ACC_POST_TAPS + 2 + JSR_TARGETS)) goto fail;
     const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
         VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     if (!jsr_format_supports(ACC_F4[0], need) || !jsr_format_supports(ACC_LVL, need) || !jsr_format_supports(ACC_HIST, need)) goto fail;
@@ -218,7 +242,7 @@ static int jsr_acc_program_ensure(int post) {
     return 1;
 fail:
     jsr_acc_destroy();
-    if (post) return 0;
+    if (post || shared) return 0;
     g_acc_prog.state = -1;
     droiddeck_log("effects", "ZeroSR accumulator unavailable, keeping the four-phase resolve");
     return 0;
@@ -259,6 +283,8 @@ static int jsr_acc_set(VkDescriptorSet *ds, int n, const struct jsr_img *const *
     VkDescriptorSetAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
         .descriptorPool = g_acc.pool, .descriptorSetCount = 1, .pSetLayouts = &g_acc_prog.dsl};
     if (g_vk.AllocateDescriptorSets(g_dev, &ai, ds) != VK_SUCCESS) return 0;
+    /* Padding must never read the unallocated post evidence images. */
+    if (!g_acc_prog.post && n > ACC_TAPS) n = ACC_TAPS;
     VkDescriptorImageInfo ii[ACC_POST_TAPS];
     for (int i = 0; i < g_acc_prog.taps; ++i)   /* spare bindings repeat the first */
         ii[i] = (VkDescriptorImageInfo){g_sampler, taps[i < n ? i : 0]->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -271,18 +297,22 @@ static int jsr_acc_set(VkDescriptorSet *ds, int n, const struct jsr_img *const *
 static int jsr_acc_ensure(int iw, int ih, int ow, int oh, int request) {
     struct jsr_acc_state *t = &g_acc;
     if (t->state && t->requested == request && t->iw == iw && t->ih == ih && t->ow == ow && t->oh == oh) return t->state > 0;
+    int shared = request == ACC_SHARED_LAYOUT;
     if (t->state) {
         if (vkp_completion_unknown() || !vkp_framegen_wait_idle()) return 0;
+        /* Keep a working ten-tap fallback during dynamic resolution changes. */
+        if (shared && t->requested == request && g_acc_prog.taps == ACC_TAPS) shared = 0;
         jsr_acc_release();
     }
     /* A live change can replace both the descriptor layout and the output
      * format for motion evidence. Never reuse a pipeline of the other kind.
      * An unsupported experiment falls back once per size, without asking
      * either neural worker to retry. */
-    int post = request;
+    int post = request == ACC_MOTION;
 prepare:
-    if (g_acc_prog.state && post != g_acc_prog.post) jsr_acc_destroy();
-    if (!jsr_acc_program_ensure(post)) goto fail;
+    /* Check the second and third descriptor sets before committing to the
+     * shared layout. A rejected layout must not cost the ordinary resolve. */
+    if (!jsr_acc_program_ensure(post, shared) || (shared && !jsr_acc_any_ensure())) goto fail;
     t->requested = request;
     t->post = post;
     t->iw = iw; t->ih = ih; t->ow = ow; t->oh = oh;
@@ -343,8 +373,8 @@ prepare:
             ACC_SET(&t->pyr0[b][head], cur);
             ACC_SET(&t->half[b][head], &m->raw[!b], &m->lvl[0], &m->tile[!b], &m->phase[!b], cur, &m->box[b], &m->moves[b], &m->green[b], &m->base[b],
                     &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 4)], &m->screen[!b]);
-            /* Binding 2 supplies the confidence ages. The ordinary layout
-             * writes only the first ten bindings and never reads ages. */
+            /* Binding 2 supplies the confidence ages. Ordinary shaders
+             * use only the first ten bindings and never read ages. */
             ACC_SET(&t->accumulate[b][head], cur, &m->hist[b], &m->moves[!b], &m->phase[!b], &m->flow[!b], &m->box[!b], &g_res_img,
                     &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 1)],
                     &g_jsr_hist[jsr_history_slot(g_jsr_slots, head, 2)],
@@ -357,6 +387,11 @@ prepare:
     return 1;
 fail:
     jsr_acc_release();
+    if (shared) {
+        shared = 0;
+        droiddeck_log("effects", "ZeroSR shared layout unavailable, keeping ten taps");
+        goto prepare;
+    }
     if (post) {
         post = 0;
         droiddeck_log("effects", "ZeroSR post motion unavailable, keeping the regular accumulator");
