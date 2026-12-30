@@ -9,6 +9,11 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Arc](measurements/ARC.md) improves moving detail and averaged-input
+stability on the 1.5× pan suite. Its separate phase control reduces
+false jumps during acceleration. Mobile cost and recovery after repeated
+skips remain open.
+
 [Prism replay results](measurements/PRISM.md) compare moving detail at
 1.5× with [Lift](measurements/LIFT.md) and isolate the effect of missing
 a picture during a pan. The Android profiles remain unchanged.

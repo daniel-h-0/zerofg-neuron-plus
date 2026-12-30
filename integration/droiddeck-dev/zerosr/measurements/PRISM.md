@@ -1,5 +1,8 @@
 # Prism · Moving detail and isolated skips · 30 December 2026
 
+[Arc](ARC.md) follows up on the original six pans, averaged-input
+stability and acceleration during apparent skips.
+
 **Prism improves all five pooled sharp measures over [Lift](LIFT.md)
 on both routes.** It also fixes Lift’s isolated phase miss. Balanced still
 preserves more contrast. The first six pans lose some contrast and the

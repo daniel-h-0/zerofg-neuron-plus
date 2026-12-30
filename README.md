@@ -5,9 +5,10 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 
 **[Get Zero 13 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** · [How it works](docs/algorithm.md) · [Results](RESULTS.md) · [Build](BUILD.md) · [Gameplay demos](examples/gameplay.md)
 
-**ZeroSR research** · [Prism and the phase-only control](integration/droiddeck-dev/zerosr/measurements/PRISM.md)
-compare moving detail at 1.5×, reversed pans and recovery from missed
-pictures. This host experiment leaves the released Android build unchanged.
+**ZeroSR research** · [Arc](integration/droiddeck-dev/zerosr/measurements/ARC.md)
+recovers about 30% of Prism’s contrast gap to Balanced on the original
+six sharp pans at 1.5× and tests simulated skips against camera acceleration.
+The released Android build is unchanged.
 
 ## How it relates to ZeroFG and ZeroSR
 

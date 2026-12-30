@@ -8,6 +8,9 @@ they say what was found then and why something was decided, not how the current 
 motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
+[Arc](ARC.md) recovers sharp detail on the original six pans and reduces
+four-frame error on averaged input. Its skip tests separate acceleration
+from missed projections on the same patches.
 [Prism](PRISM.md) compares moving detail, small patches and isolated
 skips against Lift, with separate controls for camera acceleration.
 [Lift](LIFT.md) improves sharp detail across nine pans at 1.5×.
