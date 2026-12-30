@@ -9,8 +9,8 @@ margin around the interior of every piece and follow it while scoring.
 import argparse
 import hashlib
 import json
-import subprocess
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -32,7 +32,14 @@ VALIDATION = "b45a0445bb5957b18c83a88fadc036d2726aefb921f684dd203f2ac6b916e05f"
 
 def load_validation(bank):
     # The numerical audit does not require the historical trainer.
-    sys.path.insert(0, str(os.environ.get("ZEROSR_ROOT", Path(__file__).resolve().parents[5] / "ZeroSR")))
+    sys.path.insert(
+        0,
+        str(
+            os.environ.get(
+                "ZEROSR_ROOT", Path(__file__).resolve().parents[5] / "ZeroSR"
+            )
+        ),
+    )
     try:
         from networks import sintel
     finally:
@@ -111,9 +118,26 @@ def travel(number, i):
     return max(0, i - STATIC + 1) * (1 if number % 2 == 0 else -1)
 
 
-def paint(sheet, index, side, covered, jitter, directory, worker):
+def paint(
+    sheet,
+    index,
+    side,
+    covered,
+    jitter,
+    directory,
+    worker,
+    *,
+    trajectory=None,
+    pictures=None,
+    resolution=None,
+):
+    # Keep the original ledger when a later picture arrives under an
+    # earlier label. Only the sampled content and worker replies advance.
+    output = OUTPUT if resolution is None else resolution
+    if pictures is not None and (len(pictures) != FRAMES or trajectory is None):
+        raise ValueError("picture order needs a trajectory per arrival")
     span = side if covered else side - 2
-    w, h = (2 * v // side for v in OUTPUT)
+    w, h = (2 * v // side for v in output)
     source_file = directory / "input"
     mono_file = directory / "luma"
     ledger = directory / "labels"
@@ -123,7 +147,17 @@ def paint(sheet, index, side, covered, jitter, directory, worker):
     with source_file.open("wb") as out, mono_file.open("wb") as mono:
         for i in range(FRAMES):
             dx, dy = OFFSETS[i % 4] if jitter else (0, 0)
-            shift = 2 * travel(index, i) + side * dx, side * dy
+            if trajectory is None:
+                shift = 2 * travel(index, i) + side * dx, side * dy
+            else:
+                # Position in output pixels, before the camera jitter.
+                x, y = trajectory[i]
+                a, b = (
+                    OFFSETS[pictures[i] % 4]
+                    if jitter and pictures is not None
+                    else (dx, dy)
+                )
+                shift = 2 * x + side * a, 2 * y + side * b
             if shift not in cache:
                 cache[shift] = sample(sheet, side, span, *shift)
             y = cache[shift]
@@ -138,7 +172,7 @@ def paint(sheet, index, side, covered, jitter, directory, worker):
     if worker:
         with mono_file.open("rb") as mono, (directory / "replies").open("wb") as out:
             subprocess.run(
-                [worker.resolve(), str(w), str(h), *map(str, OUTPUT), "0"],
+                [worker.resolve(), str(w), str(h), *map(str, output), "0"],
                 stdin=mono,
                 stdout=out,
                 check=True,
@@ -197,9 +231,10 @@ def score(file, truth, index):
     return rows
 
 
-def run(exe, temp, side, jitter, kind, *, count=None):
+def run(exe, temp, side, jitter, kind, *, count=None, resolution=None):
     count = FRAMES if count is None else count
-    w, h = (2 * v // side for v in OUTPUT)
+    output = OUTPUT if resolution is None else resolution
+    w, h = (2 * v // side for v in output)
     if kind not in ("full", "gpu", "worker", "matched", "specialist"):
         raise ValueError("unknown replay route")
     # The matched executable reads the original specialist corrections
@@ -215,7 +250,7 @@ def run(exe, temp, side, jitter, kind, *, count=None):
         temp / "labels",
         temp / "output",
         f"size={w}x{h}",
-        "out=1920x1080",
+        f"out={output[0]}x{output[1]}",
         "sharp=" + ("0.20" if jitter or kind == "full" else "0"),
         f"temporal={int(jitter)}",
         mode,
@@ -224,7 +259,7 @@ def run(exe, temp, side, jitter, kind, *, count=None):
     ledger = (temp / "labels").read_text()
     qualify.check_order(ledger, result.stdout, False)
     locked = qualify.check_replay(
-        count, jitter, temp / "output", 1920 * 1080, result.stdout
+        count, jitter, temp / "output", output[0] * output[1], result.stdout
     )
     if locked != (count - 7 if jitter else 0):
         raise ValueError("wrong lock interval")

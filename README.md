@@ -5,6 +5,10 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 
 **[Get Zero 13 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** · [How it works](docs/algorithm.md) · [Results](RESULTS.md) · [Build](BUILD.md) · [Gameplay demos](examples/gameplay.md)
 
+**ZeroSR research** · [Focal compared with Lab 13 and Crest](integration/droiddeck-dev/zerosr/measurements/FOCAL.md)
+covers subpixel motion and recovery when the game skips pictures. This
+host experiment leaves the released Android build unchanged.
+
 ## How it relates to ZeroFG and ZeroSR
 
 | Project | What it does | Relation |

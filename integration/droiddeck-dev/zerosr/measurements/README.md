@@ -8,6 +8,10 @@ they say what was found then and why something was decided, not how the current 
 motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
+[Focal on the host](FOCAL.md) tests fractional pans and missed game
+pictures against [Crest](CREST.md), [Glide](GLIDE.md), [Balanced](RECURRENT.md)
+and Lab 13 Full. The results are untimed and the variants are opt-in.
+
 **[Choosing a ZeroSR route](CONTINUOUS.md)** compares the 26 December
 profiles with Lab 13, with and without jitter. It separates the network
 comparison from the effect of changing the reconstruction filter.
