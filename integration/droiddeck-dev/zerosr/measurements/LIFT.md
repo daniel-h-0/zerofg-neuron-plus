@@ -1,5 +1,7 @@
 # Lift · Sharp detail and missed frames at 1.5× · 30 December 2026
 
+[Prism](PRISM.md) follows up on the vertical half-pixel pan, small patches and isolated skips.
+
 **Use the phase correction alone for recovery. Use the full Lift replay
 to inspect sharper moving detail.** The phase correction keeps [Focal](FOCAL.md)
 reconstruction intact. Full Lift improves all five pooled sharp scores on both

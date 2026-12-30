@@ -62,11 +62,13 @@ def adjacent(error, xy):
     )
 
 
-def score(path, target, xy):
-    images = np.memmap(path, "u1", "r", shape=(pan.FRAMES, *reversed(pan.OUTPUT), 4))
+def score(path, target, xy, *, resolution=pan.OUTPUT, extract=tiles):
+    images = np.memmap(path, "u1", "r", shape=(pan.FRAMES, *reversed(resolution), 4))
     drawn = np.stack(
         [
-            tiles(frame[..., :3].astype("f4") @ np.array([0.25, 0.5, 0.25], "f4"), off)
+            extract(
+                frame[..., :3].astype("f4") @ np.array([0.25, 0.5, 0.25], "f4"), off
+            )
             for frame, off in zip(
                 images[pan.STATIC :], np.floor(xy).astype(int), strict=True
             )
