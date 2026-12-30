@@ -14,7 +14,7 @@ RECOVERY = ("full", "crest_worker", "focal_worker")
 GROUPS = ("wide", "ratios", "orders", "pilot", "more", *crest.SINGLE)
 
 
-def paired(rows, prior, group):
+def paired(rows, prior, group, *, arms=BOTH, control=crest.BOTH):
     """Require identical deliveries, targets and motion on both sides."""
     refs = {r["inputs"]["input"]: r for r in prior}
     require(len(refs) == len(prior))
@@ -29,7 +29,7 @@ def paired(rows, prior, group):
             # Crest did not include Balanced on sheets 6-8.
             extra = group == "wide" and "balanced_gpu" not in ref["results"]
             glide.check_votes(
-                row, BOTH + (("balanced_gpu", "balanced_worker") if extra else ())
+                row, arms + (("balanced_gpu", "balanced_worker") if extra else ())
             )
             if extra:
                 require(
@@ -37,9 +37,9 @@ def paired(rows, prior, group):
                     == row["results"]["balanced_worker"]["phase"]
                 )
             require(
-                row["results"][BOTH[0]]["phase"] == row["results"][BOTH[1]]["phase"]
+                row["results"][arms[0]]["phase"] == row["results"][arms[1]]["phase"]
             )
-            for key, old in zip(BOTH, crest.BOTH, strict=True):
+            for key, old in zip(arms, control, strict=True):
                 a, b = row["results"][key], ref["results"][old]
                 if group == "ratios":
                     glide.vector(a["ms"], 3)
@@ -50,10 +50,10 @@ def paired(rows, prior, group):
             if group == "wide":
                 crest.wide_metrics(row, ref["results"]["full"]["metrics"][5])
         elif group == "orders":
-            glide.small.sample(row, {"focal_worker"})
+            glide.small.sample(row, {arms[-1]})
         else:
             start = 32 - len(ref["results"]["full"]["ms"])
-            crest.check_recovery(row, ("focal_worker",), start)
+            crest.check_recovery(row, (arms[-1],), start)
         yield {**row, "results": {**ref["results"], **row["results"]}}
     require(not refs)
 

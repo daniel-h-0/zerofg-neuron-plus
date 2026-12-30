@@ -9,8 +9,8 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
-[Focal replay results](measurements/FOCAL.md) compare sharp detail,
-vertical half-pixel motion and recovery from consecutive skips. The
+[Lift replay results](measurements/LIFT.md) compare sharp moving detail at 1.5× with
+[Focal](measurements/FOCAL.md) and isolate recovery after split bursts and stalls. The
 experiment leaves the Android profiles unchanged.
 
 ## The four stages

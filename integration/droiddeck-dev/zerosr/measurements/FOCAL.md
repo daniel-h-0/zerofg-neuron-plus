@@ -7,6 +7,9 @@ improve on [Crest](CREST.md) across all five quality measures on both
 routes and both footprints. On the original six sharp pans, four-frame
 error rises slightly. One more stalled clip ends on the wrong phase.
 
+[Lift](LIFT.md) follows up on sharp contrast, split bursts and stalls.
+It includes a phase-only build with Focal reconstruction.
+
 [Observations](evidence/temporal/recurrent-30/focal.json) and
 [verification code](../temporal_bench/focal_results.py) pair each run
 with the same input bytes, labels, worker replies and targets. These

@@ -8,6 +8,9 @@ they say what was found then and why something was decided, not how the current 
 motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
+[Lift](LIFT.md) improves sharp detail across nine pans at 1.5×.
+Its phase-only control improves recovery from split bursts and stalls.
+
 [Focal on the host](FOCAL.md) tests fractional pans and missed game
 pictures against [Crest](CREST.md), [Glide](GLIDE.md), [Balanced](RECURRENT.md)
 and Lab 13 Full. The results are untimed and the variants are opt-in.
