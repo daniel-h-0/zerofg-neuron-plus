@@ -9,6 +9,10 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Beam](measurements/BEAM.md) halves display register use in a static
+compile and improves sharp contrast, image error and motion stability
+on the large 1.5× pans. The replay includes 96 additional recovery clips.
+
 [Arc](measurements/ARC.md) improves moving detail and averaged-input
 stability on the 1.5× pan suite. Its separate phase control reduces
 false jumps during acceleration. Mobile cost and recovery after repeated

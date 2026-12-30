@@ -1,5 +1,8 @@
 # Arc · Moving detail and skipped projections · 30 December 2026
 
+[Beam](BEAM.md) follows up on contrast, register use and recovery from
+repeated disruptions.
+
 **Arc recovers 31% of the GPU contrast gap and 30% of the integer gap
 between [Prism](PRISM.md) and Balanced on the original six sharp pans.**
 All four pooled errors fall. On the full nine pans it recovers about

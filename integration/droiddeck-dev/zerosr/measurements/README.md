@@ -8,6 +8,9 @@ they say what was found then and why something was decided, not how the current 
 motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
+[Beam](BEAM.md) restores more sharp detail at 1.5× and halves
+display register use in an offline compile. Recovery tests include
+repeated skips and stalls on 24 new patch sets.
 [Arc](ARC.md) recovers sharp detail on the original six pans and reduces
 four-frame error on averaged input. Its skip tests separate acceleration
 from missed projections on the same patches.
