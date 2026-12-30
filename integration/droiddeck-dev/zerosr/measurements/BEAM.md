@@ -1,5 +1,8 @@
 # Beam · Sharp detail and recovery at 1.5× · 30 December 2026
 
+[Flint](FLINT.md) follows up on fast pans and tests when to resume a
+paused queue. Beam remains a useful control for queue recovery.
+
 **Beam recovers 14% of [Arc](ARC.md)’s remaining contrast gap to
 Balanced on the GPU route and 15% on the integer route** on the
 original six sharp pans. Both routes reduce all four pooled errors

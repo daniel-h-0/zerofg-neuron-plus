@@ -8,6 +8,9 @@ they say what was found then and why something was decided, not how the current 
 motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
+[Flint](FLINT.md) improves fast horizontal detail at 1.5×. Its phase
+shader uses 24 registers in an offline compile. The release tests
+compare queued pictures, catch-up and rapid skips on 16 new patch sets.
 [Beam](BEAM.md) restores more sharp detail at 1.5× and halves
 display register use in an offline compile. Recovery tests include
 repeated skips and stalls on 24 new patch sets.

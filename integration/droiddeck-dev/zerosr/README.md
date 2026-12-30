@@ -9,6 +9,10 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Flint](measurements/FLINT.md) gains sharp detail and stability on
+the original six 1.5× pans. The phase shader drops to 24 registers
+in a static compile. Compare both release rules on 64 new clips.
+
 [Beam](measurements/BEAM.md) halves display register use in a static
 compile and improves sharp contrast, image error and motion stability
 on the large 1.5× pans. The replay includes 96 additional recovery clips.
