@@ -135,6 +135,11 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Wren](zerosr/measurements/WREN.md), build Finch first. Direction
+isolates the quad change. Wren adds the learned projection and phase
+recovery. Smooth isolates the low-range display correction. All three
+are native-only. Use the same reference and check each adjacent pair.
+
 For [Finch](zerosr/measurements/FINCH.md), keep Cove as the control.
 The learned correction runs on the compositor for both reconstruction
 routes. The native trial stays separate from signed builds.
@@ -313,6 +318,26 @@ python3 "$bench/coast_preflight.py" ../reference ../finch ../finch-check.json --
 python3 "$bench/tide_preflight.py" --finch ../reference ../cove ../finch ../cove-pair ../finch-pair
 python3 "$bench/finch_results.py"
 python3 -m unittest discover -s "$bench" -p 'test_finch*.py'
+```
+
+Continue from the Finch pair for the Wren trials. The full source
+export includes the replay code and measurements. Run from the repository
+root with the same pinned inputs and new output directories.
+
+```sh
+set -e
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+previous=finch
+for trial in direction wren smooth; do
+    bash "$dev/build_candidate.sh" "--$trial-trial" --native "../$trial"
+    python3 "$bench/coast_preflight.py" ../reference "../$trial" "../$trial-check.json" --pair "../$trial-pair"
+    python3 "$bench/coast_preflight.py" ../reference "../$trial" "../$trial-check.json" --verify-pair "../$trial-pair"
+    python3 "$bench/tide_preflight.py" "--$trial" ../reference "../$previous" "../$trial" "../$previous-pair" "../$trial-pair"
+    previous=$trial
+done
+python3 "$bench/wren_results.py"
+python3 -m unittest discover -s "$bench" -p 'test_wren*.py'
 ```
 
 The native trial takes its inputs from the verified export and compiles

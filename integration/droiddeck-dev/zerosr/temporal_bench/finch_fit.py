@@ -107,12 +107,17 @@ def trace(tmp):
     )
 
 
-def stage(output, tools):
+def stage(output, tools, *, direction=False):
     """Instrument Cove in a private replay directory. Reserve one SSBO binding."""
     finch.cove.stage(output, tools)
     trace(output)
     c = output / "compositor"
-    files = finch.cove.sources(finch.cove.profile())
+    if direction:
+        import finch_direction
+
+        files = finch_direction.sources()
+    else:
+        files = finch.cove.sources(finch.cove.profile())
     files[v.PASS] = (c / v.PASS).read_text()
     f = files[v.r.FRAGMENT].replace(
         '#include "zsr_temporal_weights.glsl"',
@@ -149,7 +154,25 @@ def stage(output, tools):
         zz_store(idx+24u,vec4(travel.xy,pc.cfg.w,travel.w));
         zz_store(idx+26u,vec4(move,pc.jit.xy));}""",
     )
-    v.compile_files("finch-probe", c, tools, files)
+    if direction:
+        # Record only fresh samples, with the true gate. Keep the fitted basis
+        # but disable its final correction for a zero-detail reference.
+        files[v.r.FRAGMENT] = v.r.once(
+            files[v.r.FRAGMENT],
+            "vec4(arcGate,shown.x",
+            "vec4(arcGate*detailGain,shown.x",
+        )
+        files[v.r.FRAGMENT] = v.r.once(
+            files[v.r.FRAGMENT], "0.47 * detail", "0.0 * detail"
+        )
+        write = (
+            "if (voted && rd_log) NEED(fwrite(rd_data, 1, rd_bytes, rd_log)==rd_bytes);"
+        )
+        patch(
+            output / "temporal_bench/chain_replay.c",
+            [(write, write + "\n        memset(rd_data, 0, rd_bytes);")],
+        )
+    v.compile_files("wren-probe" if direction else "finch-probe", c, tools, files)
 
 
 def tiles(imgs):
@@ -170,7 +193,7 @@ def tiles(imgs):
     return ids.reshape(4, 192)
 
 
-def capture(j, imgs, selected, exe, worker):
+def capture(j, imgs, selected, exe, worker, *, direction=False):
     step = [
         (1.25, -0.5),
         (-1.25, 0.5),
@@ -205,7 +228,7 @@ def capture(j, imgs, selected, exe, worker):
         )[-12:]
         out = np.memmap(
             path / "output", dtype="u1", mode="r", shape=(32, 1080, 1920, 4)
-        )[-12:, ..., 0]
+        )[-12:, ..., :3]
         pos = np.floor(xy[-12:]).astype(int)
         off = np.floor(pos.mean(0)).astype(int)
 
@@ -219,7 +242,12 @@ def capture(j, imgs, selected, exe, worker):
             target = p.patches(p.sample(img, 2, 2, x * 2, y * 2), 0).reshape(
                 -1, 84, 96
             )[:, 22:62, 28:68]
-            obs = p.patches(out[f], 0).reshape(-1, 84, 96)[:, 22:62, 28:68]
+            luma = (
+                out[f].astype("f4") @ np.array([0.25, 0.5, 0.25], "f4")
+                if direction
+                else out[f, ..., 0]
+            )
+            obs = p.patches(luma, 0).reshape(-1, 84, 96)[:, 22:62, 28:68]
             targets.append(cut(target, u, v))
             display.append(cut(obs, u, v))
             tr.append(cut(raw[f], u, v))
@@ -265,10 +293,11 @@ def sm(a, b, x):
     return u * u * (3 - 2 * u)
 
 
-def gram(z):
+def gram(z, *, direction=False):
     """Form one matrix for each of image, adjacent, cycle and high-pass error.
 
-    The readout holds the last observation at each screen location. Reject
+    The direction probe reads the exact gate and resets every frame.
+    The original readout holds the last observation at each screen location. Reject
     observations inconsistent with current display luma. Fit with soft gates.
     The staged shader independently requires two motion observations.
     """
@@ -279,9 +308,14 @@ def gram(z):
     out = z["out"].astype("f4")
     base = raw[..., 4:28]
     ctx = raw[..., 28:40]
-    speed = np.abs(raw[..., 48:50])
-    gate = raw[..., 0] * sm(0.86, 1.17, speed.max(-1)) * sm(0.13, 0.34, speed.min(-1))
-    gate[abs(raw[..., 1] * 255 - out) > 9] = 0
+    if direction:
+        gate = raw[..., 0].copy()
+    else:
+        speed = np.abs(raw[..., 48:50])
+        gate = (
+            raw[..., 0] * sm(0.86, 1.17, speed.max(-1)) * sm(0.13, 0.34, speed.min(-1))
+        )
+        gate[abs(raw[..., 1] * 255 - out) > 9] = 0
     base *= 255.0 * gate[..., None]
 
     def moments(s):
@@ -385,8 +419,8 @@ def groups(folder):
     return np.stack([g[np.array(a) + b].mean(0) for b in [0, 8] for a in ids])
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(*, direction=False, trainer=fit, model=finch, description=__doc__):
+    parser = argparse.ArgumentParser(description=description)
     cmd = parser.add_subparsers(dest="action", required=True)
     probe = cmd.add_parser("stage")
     probe.add_argument("output", type=Path)
@@ -400,7 +434,7 @@ def main():
     train.add_argument("output", type=Path)
     a = parser.parse_args()
     if a.action == "stage":
-        stage(a.output, a.tools)
+        stage(a.output, a.tools, direction=direction)
     elif a.action == "capture":
         jobs = a.index or list(range(16))
         if len(set(jobs)) != len(jobs) or any(i not in range(16) for i in jobs):
@@ -409,14 +443,17 @@ def main():
         imgs = sk.load(a.bank)
         selected = tiles(imgs)
         for j in jobs:
-            G = gram(capture(j, imgs, selected, a.probe, a.worker))
+            G = gram(
+                capture(j, imgs, selected, a.probe, a.worker, direction=direction),
+                direction=direction,
+            )
             with (a.folder / f"g{j}.npy").open("xb") as f:
                 np.save(f, G)
     else:
-        weights = fit(groups(a.folder))
+        weights = trainer(groups(a.folder))
         print(
             "Matches pinned projection",
-            finch.project(weights) == finch.project(finch.profile()["weights"]),
+            finch.project(weights) == finch.project(model.profile()["weights"]),
         )
         with a.output.open("x") as f:
             json.dump(weights, f, allow_nan=False)

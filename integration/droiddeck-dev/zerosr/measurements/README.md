@@ -9,6 +9,10 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Wren](WREN.md) compares the direction check, a new detail fit and
+a separate low-contrast correction. Inspect sharp 1.5× motion in both
+directions and 2,676 disruptions, including paired two- and three-skip tests.
+
 [Finch](FINCH.md) adds learned detail to Cove. Compare sharp and
 averaged motion, inspect Held 30, Advance 59 and Channel 55, and
 rebuild the training probe or replay all 2,548 disruptions.

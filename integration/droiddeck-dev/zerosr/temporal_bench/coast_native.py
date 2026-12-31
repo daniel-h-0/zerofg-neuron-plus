@@ -6,6 +6,7 @@ import json
 import shutil
 from pathlib import Path
 
+import finch_direction as direction
 import recurrent_brake as brake
 import recurrent_coast as coast
 import recurrent_cove as cove
@@ -15,6 +16,8 @@ import recurrent_surf as surf
 import recurrent_swell as swell
 import recurrent_tide as tide
 import recurrent_wake as wake
+import recurrent_wren as wren
+import wren_smooth as smooth
 
 DEV = Path(__file__).resolve().parents[2]
 COMP = Path("zerosr/compositor")
@@ -41,6 +44,9 @@ def variant(
     use_reef=False,
     use_cove=False,
     use_finch=False,
+    use_direction=False,
+    use_wren=False,
+    use_smooth=False,
 ):
     if (
         sum(
@@ -54,11 +60,20 @@ def variant(
                 use_reef,
                 use_cove,
                 use_finch,
+                use_direction,
+                use_wren,
+                use_smooth,
             )
         )
         > 1
     ):
         raise ValueError("conflicting reconstruction trials")
+    if use_smooth:
+        return "smooth", smooth.profile()
+    if use_wren:
+        return "wren", wren.profile()
+    if use_direction:
+        return "direction", direction.profile()
     if use_finch:
         return "finch", finch.profile()
     if use_cove:
@@ -93,6 +108,9 @@ def stage(
     use_reef=False,
     use_cove=False,
     use_finch=False,
+    use_direction=False,
+    use_wren=False,
+    use_smooth=False,
 ):
     """Keep the original export intact, even on a compiler failure."""
     root = out / "coast"
@@ -126,8 +144,17 @@ def stage(
         use_reef,
         use_cove,
         use_finch,
+        use_direction,
+        use_wren,
+        use_smooth,
     )
-    if use_finch:
+    if use_smooth:
+        smooth.stage(replay, tools)
+    elif use_wren:
+        wren.stage(replay, tools)
+    elif use_direction:
+        direction.stage(replay, tools)
+    elif use_finch:
         finch.stage(replay, tools)
     elif use_cove:
         cove.stage(replay, tools)
@@ -194,6 +221,9 @@ def verify(
     use_reef=False,
     use_cove=False,
     use_finch=False,
+    use_direction=False,
+    use_wren=False,
+    use_smooth=False,
 ):
     root = out / "coast"
     native = out / "staging/native"
@@ -208,6 +238,9 @@ def verify(
         use_reef,
         use_cove,
         use_finch,
+        use_direction,
+        use_wren,
+        use_smooth,
     )
     if json.loads((root / "EXPORT.json").read_bytes())["trial"] != name_trial:
         raise ValueError("wrong staged reconstruction variant")
@@ -250,6 +283,9 @@ if __name__ == "__main__":
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--recovery-only", action="store_true")
     mode.add_argument("--tide", action="store_true")
+    mode.add_argument("--direction", action="store_true")
+    mode.add_argument("--wren", action="store_true")
+    mode.add_argument("--smooth", action="store_true")
     mode.add_argument("--finch", action="store_true")
     mode.add_argument("--cove", action="store_true")
     mode.add_argument("--reef", action="store_true")
@@ -271,6 +307,9 @@ if __name__ == "__main__":
             use_reef=args.reef,
             use_cove=args.cove,
             use_finch=args.finch,
+            use_smooth=args.smooth,
+            use_wren=args.wren,
+            use_direction=args.direction,
         )
     else:
         result = verify(
@@ -284,6 +323,9 @@ if __name__ == "__main__":
             use_reef=args.reef,
             use_cove=args.cove,
             use_finch=args.finch,
+            use_smooth=args.smooth,
+            use_wren=args.wren,
+            use_direction=args.direction,
         )
         with (args.output / "coast-native.json").open("x") as receipt:
             json.dump(result, receipt, indent=2)

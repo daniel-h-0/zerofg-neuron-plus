@@ -9,9 +9,12 @@ if [[ ${1:-} == --foreground-trial ]]; then
 fi
 reconstruction=false
 trial_args=()
-if [[ ${1:-} == --finch-trial || ${1:-} == --cove-trial || ${1:-} == --reef-trial || ${1:-} == --brake-trial || ${1:-} == --wake-trial || ${1:-} == --surf-trial || ${1:-} == --swell-trial || ${1:-} == --tide-trial || ${1:-} == --coast-trial || ${1:-} == --coast-recovery ]]; then
+if [[ ${1:-} == --smooth-trial || ${1:-} == --wren-trial || ${1:-} == --direction-trial || ${1:-} == --finch-trial || ${1:-} == --cove-trial || ${1:-} == --reef-trial || ${1:-} == --brake-trial || ${1:-} == --wake-trial || ${1:-} == --surf-trial || ${1:-} == --swell-trial || ${1:-} == --tide-trial || ${1:-} == --coast-trial || ${1:-} == --coast-recovery ]]; then
     if [[ ${1:-} == --coast-recovery ]];then trial_args+=(--recovery-only);fi
     if [[ $1 == --tide-trial ]];then trial_args+=(--tide);fi
+    if [[ $1 == --smooth-trial ]];then trial_args+=(--smooth);fi
+    if [[ $1 == --wren-trial ]];then trial_args+=(--wren);fi
+    if [[ $1 == --direction-trial ]];then trial_args+=(--direction);fi
     if [[ $1 == --finch-trial ]];then trial_args+=(--finch);fi
     if [[ $1 == --cove-trial ]];then trial_args+=(--cove);fi
     if [[ $1 == --reef-trial ]];then trial_args+=(--reef);fi
@@ -24,7 +27,7 @@ if [[ ${1:-} == --finch-trial || ${1:-} == --cove-trial || ${1:-} == --reef-tria
     [[ ${1:-} == --native ]] || { echo 'Reconstruction trial is native-only.' >&2; exit 2; }
 fi
 if [[ $# != 2 || ($1 != --native && $1 != --signed) ]];then
-    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial|--coast-recovery|--tide-trial|--swell-trial|--surf-trial|--finch-trial|--cove-trial|--reef-trial|--brake-trial|--wake-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
+    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial|--coast-recovery|--tide-trial|--swell-trial|--surf-trial|--smooth-trial|--wren-trial|--direction-trial|--finch-trial|--cove-trial|--reef-trial|--brake-trial|--wake-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 : "${DROIDDECK:?local DroidDeck checkout}" "${ZEROFG:?local ZeroFG checkout}" "${STOCK_APK:?publisher APK}"

@@ -41,56 +41,7 @@ def verify(obj):
     refs = prior.verify(base)
     require(set(obj) == {"programs", "compiler", "sizes", *fresh.BANKS, *REPEAT})
     require(obj["programs"] == programs())
-    modules = profile["shaders"]
-    require(set(obj["compiler"]) == {"phase", "any", "show_any"})
-    for k, row in obj["compiler"].items():
-        require(set(row) == {"vert", "frag", *audit.COUNTERS})
-        require(row["frag"] == modules[k])
-        old = base["compiler"][k]
-        if k == "phase":
-            require(row["vert"] == old["vert"])
-        else:
-            require(row["vert"] == modules["quad"])
-        for i, n in enumerate(audit.COUNTERS):
-            require(type(row[n]) is int and row[n] >= int(i < 3))
-
-    data = {
-        g: list(
-            audit.focal_results.paired(
-                obj[g], refs[g], g, arms=BOTH, control=prior.BOTH
-            )
-        )
-        for g in MOTION[:3]
-    }
-    for g in MOTION[3:6]:
-        data[g] = [
-            tide.check_motion(r, ref, BOTH)
-            for r, ref in zip(obj[g], refs[g], strict=True)
-        ]
-    for g, controls in (("diagonal", refs["diagonal"]), ("sizes", refs["sizes"])):
-        data[g] = []
-        for r, ref in zip(obj[g], controls, strict=True):
-            audit.glide.check_votes(r, BOTH)
-            joined = audit.arc_results.join(ref, r)
-            require(r["results"][BOTH[0]]["phase"] == r["results"][BOTH[1]]["phase"])
-            audit.crest.wide_metrics(
-                joined, ref["results"][prior.BOTH[1]]["metrics"][5]
-            )
-            seen = {}
-            for a in joined["results"].values():
-                require(seen.setdefault(a["picture"], a["metrics"]) == a["metrics"])
-            data[g].append(joined)
-
-    for g in (*EVENTS, NEW, *prior.BANKS):
-        data[g] = []
-        for r, ref in zip(obj[g], refs[g], strict=True):
-            start = 32 - len(ref["results"][WORKERS[0]]["ms"])
-            audit.crest.check_recovery(r, (WORKERS[1],), start)
-            joined = audit.arc_results.join(ref, r)
-            audit.prism_results.check_scores(joined["results"])
-            data[g].append(joined)
-    for group in ("resume", "exchange"):
-        audit.shared_prefixes(data[group])
+    data = join_trial(obj, profile, base, refs, BOTH, prior.BOTH, prior.BANKS)
     # New trajectories reuse training-bank patches in a different arrangement.
     used = set()
     seen = {r["inputs"]["input"] for rows in data.values() for r in rows}
@@ -111,6 +62,63 @@ def verify(obj):
             require(token not in seen)
             seen.add(token)
         data[g] = obj[g]
+    shared_starts(data, arms)
+    return data
+
+
+def join_trial(obj, profile, base, refs, arms, baseline, banks):
+    """Check a new trial against the same motion, cadence and compiler records."""
+    workers = (baseline[1], arms[1])
+    modules = profile["shaders"]
+    require(set(obj["compiler"]) == {"phase", "any", "show_any"})
+    for k, row in obj["compiler"].items():
+        require(set(row) == {"vert", "frag", *audit.COUNTERS})
+        require(row["frag"] == modules[k])
+        old = base["compiler"][k]
+        if k == "phase":
+            require(row["vert"] == old["vert"])
+        else:
+            require(row["vert"] == modules["quad"])
+        for i, n in enumerate(audit.COUNTERS):
+            require(type(row[n]) is int and row[n] >= int(i < 3))
+
+    data = {
+        g: list(
+            audit.focal_results.paired(obj[g], refs[g], g, arms=arms, control=baseline)
+        )
+        for g in MOTION[:3]
+    }
+    for g in MOTION[3:6]:
+        data[g] = [
+            tide.check_motion(r, ref, arms)
+            for r, ref in zip(obj[g], refs[g], strict=True)
+        ]
+    for g, controls in (("diagonal", refs["diagonal"]), ("sizes", refs["sizes"])):
+        data[g] = []
+        for r, ref in zip(obj[g], controls, strict=True):
+            audit.glide.check_votes(r, arms)
+            joined = audit.arc_results.join(ref, r)
+            require(r["results"][arms[0]]["phase"] == r["results"][arms[1]]["phase"])
+            audit.crest.wide_metrics(joined, ref["results"][baseline[1]]["metrics"][5])
+            seen = {}
+            for a in joined["results"].values():
+                require(seen.setdefault(a["picture"], a["metrics"]) == a["metrics"])
+            data[g].append(joined)
+
+    for g in (*EVENTS, NEW, *banks):
+        data[g] = []
+        for r, ref in zip(obj[g], refs[g], strict=True):
+            start = 32 - len(ref["results"][workers[0]]["ms"])
+            audit.crest.check_recovery(r, (workers[1],), start)
+            joined = audit.arc_results.join(ref, r)
+            audit.prism_results.check_scores(joined["results"])
+            data[g].append(joined)
+    for group in ("resume", "exchange"):
+        audit.shared_prefixes(data[group])
+    return data
+
+
+def shared_starts(data, arms):
     surf = prior.prior.prior.prior
     for groups, width in (
         (surf.prior.BANKS, surf.prior.extra.PER_SET),
@@ -122,7 +130,6 @@ def verify(obj):
     ):
         for g in groups:
             surf.shared_starts(data[g], width, arms)
-    return data
 
 
 def training_overlap(data, selected):
@@ -168,6 +175,12 @@ def replay(paths, data):
     for name, path in zip(("worker", "cove", "finch"), paths[1:], strict=True):
         require(control.pan.digest(path) == pins[name])
     programs_by_name = {"finch": trial}
+    replay_trial(bank, worker, trial, data, programs_by_name, BOTH, cove=cove)
+
+
+def replay_trial(
+    bank, worker, trial, data, programs_by_name, arms_to_check, *, cove=None
+):
     prior.prior.prior.replay_sizes(bank, worker, programs_by_name, data["sizes"])
     control.verify_motion(
         bank,
@@ -182,9 +195,11 @@ def replay(paths, data):
     for group, module in (("spacing", spacing), ("reverse", reverse)):
         for i, ref in enumerate(data[group]):
             row = module.replay(imgs, worker, programs_by_name, i)
-            require(row == {**ref, "results": {a: ref["results"][a] for a in BOTH}})
-    control.verify_cadence(bank, worker, trial, data, arm=WORKERS[1])
-    arms = {WORKERS[1]: (trial, "worker")}
+            require(
+                row == {**ref, "results": {a: ref["results"][a] for a in arms_to_check}}
+            )
+    control.verify_cadence(bank, worker, trial, data, arm=arms_to_check[1])
+    arms = {arms_to_check[1]: (trial, "worker")}
     surf = prior.prior.prior.prior
     for group, schedule in (
         ("rapid", tide.extra.schedule),
@@ -203,24 +218,26 @@ def replay(paths, data):
         ),
     ):
         selected = (
-            {**arms, WORKERS[0]: (cove, "worker")} if group in fresh.BANKS else arms
+            {**arms, WORKERS[0]: (cove, "worker")}
+            if cove is not None and group in fresh.BANKS
+            else arms
         )
         for i, ref in enumerate(data[group]):
             row = fresh.skip.replay_schedule(imgs, worker, selected, *schedule(i))
             require(row == {**ref, "results": {a: ref["results"][a] for a in selected}})
 
 
-def paired_counts(rows):
+def paired_counts(rows, workers=WORKERS):
     """Score both projections at distinct phases, including the first affected arrival."""
     counts = [0, 0]
     first = [0, 0]
     pairs = eligible = 0
     for skip, fast in zip(rows[::2], rows[1::2], strict=True):
         require(fast["event"] == skip["event"] + "-speed")
-        start = 32 - len(skip["results"][BOTH[1]]["ms"])
+        start = 32 - len(skip["results"][workers[1]]["ms"])
         missed = [
             set(skip["results"][k]["wrong"]) | set(fast["results"][k]["wrong"])
-            for k in WORKERS
+            for k in workers
         ]
         if any(i < start for errors in missed for i in errors):
             continue
@@ -235,10 +252,11 @@ def paired_counts(rows):
     return pairs, first, eligible, counts
 
 
-def report(data):
+def report(data, arms=BOTH, baseline=prior.BOTH, label="Cove"):
+    workers = (baseline[1], arms[1])
     for row in directions(data) + data["diagonal"] + data["sizes"]:
         print(row["case"], row["step"], row.get("size", [1280, 720]))
-        for key in (*tide.ORIGINAL, *prior.BOTH, *BOTH, "coast_worker"):
+        for key in (*tide.ORIGINAL, *baseline, *arms, "coast_worker"):
             if key in row["results"]:
                 print(
                     key,
@@ -247,7 +265,7 @@ def report(data):
                 )
     for foot in (False, True):
         for name, rows in audit.pans(data, foot):
-            for key in (*prior.BOTH, *BOTH):
+            for key in (*baseline, *arms):
                 print(
                     foot,
                     name,
@@ -260,12 +278,12 @@ def report(data):
         matches = [
             r["results"][s] == r["results"][t]
             for r in rows
-            for s, t in zip(BOTH, prior.BOTH, strict=True)
+            for s, t in zip(arms, baseline, strict=True)
             if s in r["results"]
         ]
-        print(group, "exact vs Cove", sum(matches), "/", len(matches))
+        print(group, "exact vs " + label, sum(matches), "/", len(matches))
     for g in (*EVENTS, NEW):
-        for key in WORKERS:
+        for key in workers:
             print(g, key, *audit.recovery(data[g], key))
     triples = [
         row
@@ -273,14 +291,14 @@ def report(data):
         for row in data[g]
         if row["event"] in ("triple", "triple-speed")
     ]
-    print("Triple skips", paired_counts(triples))
-    for key in WORKERS:
+    print("Triple skips", paired_counts(triples, workers))
+    for key in workers:
         print("lost", key, *audit.recovery(triples[::2], key))
         print("speed", key, *audit.recovery(triples[1::2], key))
     for g in BANKS:
-        print(g, "joint", paired_counts(data[g]))
+        print(g, "joint", paired_counts(data[g], workers))
         for offset in (0, 1):
-            for key in WORKERS:
+            for key in workers:
                 print(
                     g,
                     "speed" if offset else "skip",

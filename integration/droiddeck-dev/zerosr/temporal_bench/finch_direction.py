@@ -24,6 +24,19 @@ def sources():
     return files
 
 
+def profile():
+    """Pin the same replay and the one changed shader in native builds."""
+    control = finch.profile()
+    return {
+        "executable": PROGRAM,
+        "shaders": {**control["shaders"], "quad": QUAD},
+        "source": {
+            **control["source"],
+            "jsr_acc_quad.vert": "766047ef42e008c3fbfaae3c965702299a0ab84c2fbd9af03e6f3933bfc21be9",
+        },
+    }
+
+
 def stage(output, tools):
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)

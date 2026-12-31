@@ -57,6 +57,34 @@ class TidePair(unittest.TestCase):
                 gate.check_pair(h, i, finch=True)
             i["native"]["shaders"][stage] = "finch"
         gate.check_pair(h, i, finch=True)
+        j = side("direction")
+        with self.assertRaises(ValueError):
+            gate.check_pair(i, j, direction=True)
+        j["native"]["shaders"] = {**i["native"]["shaders"], "quad": "direction"}
+        gate.check_pair(i, j, direction=True)
+        k = side("wren")
+        with self.assertRaises(ValueError):
+            gate.check_pair(j, k, wren=True)
+        k["native"]["shaders"] = {
+            **j["native"]["shaders"],
+            "phase": "wren",
+            "any": "wren",
+            "show_any": "wren",
+        }
+        gate.check_pair(j, k, wren=True)
+        m = side("smooth")
+        m["native"]["shaders"] = {
+            **k["native"]["shaders"],
+            "any": "smooth",
+            "show_any": "smooth",
+        }
+        gate.check_pair(k, m, smooth=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(k, m, wren=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(j, k, wren=True, direction=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(i, j, finch=True, direction=True)
         with self.assertRaises(ValueError):
             gate.check_pair(h, i, cove=True, finch=True)
         with self.assertRaises(ValueError):
@@ -143,6 +171,9 @@ class TidePair(unittest.TestCase):
             (brake, reef),
             (reef, trial("cove")),
             (trial("cove"), trial("finch")),
+            (trial("finch"), trial("direction")),
+            (trial("direction"), trial("wren")),
+            (trial("wren"), trial("smooth")),
         ):
             self.assert_scores(left, right)
             bad = copy.deepcopy(left)

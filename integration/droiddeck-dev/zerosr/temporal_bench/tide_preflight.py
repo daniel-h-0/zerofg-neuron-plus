@@ -17,14 +17,23 @@ def check_pair(
     reef=False,
     cove=False,
     finch=False,
+    direction=False,
+    wren=False,
+    smooth=False,
 ):
     """Keep all sources of variation except the intended stages fixed."""
-    if sum((swell, surf, wake, brake, reef, cove, finch)) > 1:
+    if sum((swell, surf, wake, brake, reef, cove, finch, direction, wren, smooth)) > 1:
         raise ValueError("select one comparison")
     a, b = recovery["native"], tide["native"]
     check.match(
         (a["trial"], b["trial"]),
-        ("cove", "finch")
+        ("wren", "smooth")
+        if smooth
+        else ("direction", "wren")
+        if wren
+        else ("finch", "direction")
+        if direction
+        else ("cove", "finch")
         if finch
         else ("reef", "cove")
         if cove
@@ -48,8 +57,12 @@ def check_pair(
         changed,
         {"phase", "quad", "any", "show_any"}
         if finch
+        else {"phase", "any", "show_any"}
+        if wren
+        else {"any", "show_any"}
+        if smooth
         else {"quad"}
-        if brake
+        if brake or direction
         else {"phase", "quad"},
         "changed shader stages",
     )
@@ -65,6 +78,27 @@ def check_scores(left, right):
     """Tie both native replays to the measurements in this source export."""
     root = check.native.DEV
     name = right["trial"]
+    if name == "direction":
+        import finch_results
+
+        direction = check.native.direction
+        check.match(left["trial"], "finch", "direction baseline")
+        for build, profile in (
+            (left, check.native.finch.profile()),
+            (right, direction.profile()),
+        ):
+            check.match(build["replay"], profile["executable"], "direction replay")
+            check.match(build["shaders"], profile["shaders"], "direction stages")
+        scores = finch_results.RECORD
+        files = check.read(root / "EXPORT.json")["files"]
+        check.match(
+            check.digest(scores),
+            files.get(scores.relative_to(root).as_posix()),
+            "Finch evidence",
+        )
+        data = finch_results.verify(check.read(scores))
+        list(direction.cases(data))
+        return
     if (left["trial"], name) not in (
         ("tide", "swell"),
         ("swell", "surf"),
@@ -73,9 +107,11 @@ def check_scores(left, right):
         ("brake", "reef"),
         ("reef", "cove"),
         ("cove", "finch"),
+        ("direction", "wren"),
+        ("wren", "smooth"),
     ):
         raise ValueError("unexpected comparison")
-    ledger = "reef" if name == "brake" else name
+    ledger = {"brake": "reef", "smooth": "wren"}.get(name, name)
     relative = f"zerosr/measurements/evidence/temporal/recurrent-30/{ledger}.json"
     scores = root / relative
     files = check.read(root / "EXPORT.json")["files"]
@@ -85,8 +121,12 @@ def check_scores(left, right):
         check.match(
             build["replay"], record["programs"][build["trial"]], "measured replay"
         )
-    if ledger in ("reef", "cove", "finch"):
-        if ledger == "finch":
+    if ledger in ("reef", "cove", "finch", "wren"):
+        if ledger == "wren":
+            import wren_results as measured
+
+            baseline = "finch"
+        elif ledger == "finch":
             import finch_results as measured
 
             baseline = "cove"
@@ -110,6 +150,14 @@ def check_scores(left, right):
                 build["shaders"], variant.profile()["shaders"], "measured shader set"
             )
         measured.verify(record)
+        if name == "smooth":
+            for k in ("any", "show_any"):
+                check.match(
+                    right["shaders"][k],
+                    record["smooth"]["compiler"][k]["frag"],
+                    "smooth fragment",
+                )
+            return
         if name == "brake":
             return
 
@@ -147,6 +195,9 @@ def verify(
     reef=False,
     cove=False,
     finch=False,
+    direction=False,
+    wren=False,
+    smooth=False,
 ):
     summaries = []
     for build, pair in ((recovery, recovery_pair), (tide, tide_pair)):
@@ -162,8 +213,22 @@ def verify(
         reef=reef,
         cove=cove,
         finch=finch,
+        direction=direction,
+        wren=wren,
+        smooth=smooth,
     )
-    if swell or surf or wake or brake or reef or cove or finch:
+    if (
+        swell
+        or surf
+        or wake
+        or brake
+        or reef
+        or cove
+        or finch
+        or direction
+        or wren
+        or smooth
+    ):
         check_scores(*(s["native"] for s in summaries))
     overlays = [
         check.read(b / "staging/native/build.json")["overlay"] for b in (recovery, tide)
@@ -179,8 +244,12 @@ def verify(
             "jsr_acc_show_any_frag.h",
         }
         if finch
+        else {"jsr_acc_phase_frag.h", "jsr_acc_any_frag.h", "jsr_acc_show_any_frag.h"}
+        if wren
+        else {"jsr_acc_any_frag.h", "jsr_acc_show_any_frag.h"}
+        if smooth
         else {"jsr_acc_quad_vert.h"}
-        if brake
+        if brake or direction
         else {"jsr_acc_phase_frag.h", "jsr_acc_quad_vert.h"},
         "trial headers",
     )
@@ -196,6 +265,21 @@ if __name__ == "__main__":
     ):
         p.add_argument(name, type=Path, metavar=label)
     group = p.add_mutually_exclusive_group()
+    group.add_argument(
+        "--smooth",
+        action="store_true",
+        help="pass Wren then Smooth and their pairs in that order",
+    )
+    group.add_argument(
+        "--wren",
+        action="store_true",
+        help="pass Direction then Wren and their pairs in that order",
+    )
+    group.add_argument(
+        "--direction",
+        action="store_true",
+        help="pass Finch then the direction check and their pairs in that order",
+    )
     group.add_argument(
         "--finch",
         action="store_true",
@@ -233,7 +317,13 @@ if __name__ == "__main__":
     )
     args = p.parse_args()
     for name, pin in zip(
-        ("Cove", "Finch")
+        ("Wren", "Smooth")
+        if args.smooth
+        else ("Direction", "Wren")
+        if args.wren
+        else ("Finch", "Direction")
+        if args.direction
+        else ("Cove", "Finch")
         if args.finch
         else ("Reef", "Cove")
         if args.cove

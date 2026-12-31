@@ -122,10 +122,9 @@ corresponding contrast gains are 0.829% and 0.759%. The nine-pan
 cycle gains are 0.046% and 0.039% respectively. The averaged
 results stay identical to Finch.
 
-**Use the direction check for the next native comparison.** It
-has a separate host executable. The native packages, compiler
-counts, disruption suite and tables above use the original Finch.
-Rerun those checks before changing the native build.
+**Follow-up.** [Wren](WREN.md#native-readiness) verifies Direction
+in a separate native comparison. The packages, counts and disruption
+results on this page still describe the original Finch.
 
 ## Recovery
 
