@@ -133,6 +133,48 @@ Install Bash, Git with `--no-lazy-fetch`, GNU tar, Python 3.10+, a C++17 compile
 
 The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and its Lab companion. If you isolate the signing Gradle home, make the populated dependency cache available to both offline builds with `GRADLE_RO_DEP_CACHE` pointing to the directory containing `modules-2`. The signing home keeps its own writable cache.
 
+### Coast native check
+
+[Coast](zerosr/measurements/COAST.md) is an opt-in temporal reconstruction
+trial for the continuous GPU and on-time NPU knot paths. Use the build
+inputs above plus NumPy, a host C compiler and the Vulkan development
+headers and loader. Use matching publisher revisions for both builds.
+The two commands below create isolated trees. They do not sign, install
+or alter a profile. Keep the stock and candidate outputs for comparison.
+
+```sh
+dev=integration/droiddeck-dev
+bash "$dev/build_candidate.sh" --native ../reference
+bash "$dev/build_candidate.sh" --coast-trial --native ../coast
+python3 "$dev/zerosr/temporal_bench/coast_preflight.py" ../reference ../coast ../coast-check.json
+```
+
+The native trial takes its inputs from the verified export and compiles
+the replay with the pinned NDK 28 shader tools. It stages four generated
+shader headers and widens the phase texture from seven to eleven texels.
+The normal overlay, ABI, pair and GPU probe checks run on this tree.
+The build fails if any of the four pinned SPIR-V modules is missing or
+duplicated in the linked Android compositor. The build receipt is
+`coast-native.json`. The flag rejects signed builds.
+
+Preflight requires exactly those five header changes. It checks the
+staged HTP contexts against their receipts for both targets, verifies
+owners and packaged copies of the DSP workers, and rebuilds the scored
+host executable from the trial's patched DroidDeck source. Use the same
+host toolchain for a byte match. Different compilers can emit a different
+executable. Preserve the output manifest for the binaries actually tested.
+The Hexagon compiler can emit different code from the same worker source.
+The preflight records those differences. It cannot establish DSP parity.
+
+Use a four-phase continuous or knot route to qualify the new resolve.
+Plain scaling, specialist cells and the optional post-motion shader
+have separate paths. The native trial shares phase resources across
+paths, so include fallback, late replies, resets and mixed route tests
+before signing. Rerun the phone and native checks below. Mobile timing,
+power, presentation and live image quality remain open.
+
+### Standard build
+
 **Native checks.** Build both DSP targets, the Android owners, layer, compositor and diagnostics without signing keys.
 
 ```sh

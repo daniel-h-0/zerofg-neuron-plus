@@ -7,8 +7,14 @@ if [[ ${1:-} == --foreground-trial ]]; then
     engine_args+=(--foreground-trial)
     shift
 fi
+coast=false
+if [[ ${1:-} == --coast-trial ]]; then
+    coast=true
+    shift
+    [[ ${1:-} == --native ]] || { echo 'Coast is native-only.' >&2; exit 2; }
+fi
 if [[ $# != 2 || ($1 != --native && $1 != --signed) ]];then
-    echo "usage: bash build_candidate.sh [--foreground-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
+    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 : "${DROIDDECK:?local DroidDeck checkout}" "${ZEROFG:?local ZeroFG checkout}" "${STOCK_APK:?publisher APK}"
@@ -76,6 +82,12 @@ cp "$SDK"/lib/aarch64-android/{libQnnHtp,libQnnHtpV73Stub,libQnnSystem}.so "$PAY
 cp "$SDK/lib/hexagon-v73/unsigned/libQnnHtpV73Skel.so" "$PAYLOAD/"
 cp "$out/v73/"*_opt3.ctx "$PAYLOAD/ctx/"
 python3 "$app/phone/components.py" "$B" --ndk "$ANDROID_NDK_HOME" --qairt "$SDK"
+if "$coast"; then
+    trial="$here/zerosr/temporal_bench/coast_native.py"
+    python3 "$trial" "$out" --stage "$ANDROID_NDK_HOME/shader-tools/linux-x86_64"
+    suite="$out/coast/zerosr/suite"
+    app="$out/coast/zerosr/app"
+fi
 pwsh -NoProfile -NonInteractive -File "$suite/build_overlay.ps1" -FromExport -ZeroLab -BaseRevision "${pin:0:7}" \
     -DroidDeck "$DROIDDECK" -ZeroFG "$ZEROFG" -OutputRoot "$B" -Jobs "${JOBS:-4}" \
     -Reference "$B/stock/libdroiddeckwayland.so" -Runtime "$B/stock/libc++_shared.so"
@@ -95,6 +107,9 @@ verify_probe(out, m)
 verify(out, m["ndk"])
 PY
 )
+if "$coast"; then
+    python3 "$trial" "$out" --verify
+fi
 if [[ $1 == --signed ]];then
     python3 "$app/phone/build.py"
     name=$(cd "$app" && python3 -c 'from prepare import PHONE_APK; print(PHONE_APK)')

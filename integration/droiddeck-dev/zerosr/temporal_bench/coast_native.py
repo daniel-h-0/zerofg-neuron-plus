@@ -1,0 +1,131 @@
+"""Stage a private native Coast build and check the linked shaders against the replay."""
+
+import argparse
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+import recurrent_coast as coast
+
+DEV = Path(__file__).resolve().parents[2]
+COMP = Path("zerosr/compositor")
+GROUPS = {"app", "compositor", "suite", "npu_sr", "layer", "neuron_fg"}
+STAGES = {
+    "quad": "jsr_acc_quad.vert",
+    "phase": "jsr_acc_phase.frag",
+    "any": "jsr_acc_any.frag",
+    "show_any": "jsr_acc_show_any.frag",
+}
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def stage(out, tools):
+    """Keep the original export intact, even on a compiler failure."""
+    root = out / "coast"
+    root.mkdir()
+    manifest = json.loads((DEV / "EXPORT.json").read_bytes())
+    # Stage only inventoried copies. A local stray header must not enter the build.
+    files = {}
+    for name, expected in manifest["files"].items():
+        p = Path(name)
+        if p.is_absolute() or ".." in p.parts:
+            raise ValueError("non-local export path")
+        if name != "droiddeck/compare_lib.py" and not (
+            len(p.parts) >= 3 and p.parts[0] == "zerosr" and p.parts[1] in GROUPS
+        ):
+            continue
+        target = root / p
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(DEV / p, target)
+        if sha(target.read_bytes()) != expected:
+            raise ValueError(f"export mismatch for {name}")
+        files[name] = expected
+
+    replay = root / "replay"
+    coast.stage(replay, tools)
+    pin = json.loads(coast.RECORD.read_bytes())
+    for name, expected in pin["source"].items():
+        target = root / COMP / name
+        raw = (replay / "compositor" / name).read_bytes()
+        if name == "jsr_acc.h":
+            before = target.read_text()
+            if before.count("phase[b], 7, 1") != 1 or raw.decode() != before.replace(
+                "phase[b], 7, 1", "phase[b], 11, 1"
+            ):
+                raise ValueError("unexpected change to phase texture or protocol")
+        if sha(raw) != expected:
+            raise ValueError(f"replay source mismatch for {name}")
+        target.write_bytes(raw)
+        files[str(COMP / name)] = expected
+    for name in STAGES.values():
+        header = name.replace(".", "_") + ".h"
+        raw = (replay / "compositor" / header).read_bytes()
+        (root / COMP / header).write_bytes(raw)
+        files[str(COMP / header)] = sha(raw)
+    (root / "EXPORT.json").write_text(
+        json.dumps({"trial": "coast", "files": files}, indent=2) + "\n"
+    )
+
+
+def check_linked(lib, modules, pins):
+    if set(modules) != set(pins) or set(pins) != set(STAGES):
+        raise ValueError("incomplete Coast shader set")
+    for key, raw in modules.items():
+        if sha(raw) != pins[key] or lib.count(raw) != 1:
+            raise ValueError(f"missing, repeated or changed Coast shader {key}")
+
+
+def verify(out):
+    root = out / "coast"
+    native = out / "staging/native"
+    metadata = json.loads((native / "build.json").read_bytes())
+    pin = json.loads(coast.RECORD.read_bytes())
+    lib = (native / "libdroiddeckwayland.so").read_bytes()
+    if metadata["compositor"] != sha(lib) or not metadata["zeroLab"]:
+        raise ValueError("wrong native build")
+    raw = root / "replay/compositor"
+    modules = {
+        k: (raw / ("quad.spv" if k == "quad" else name + ".spv")).read_bytes()
+        for k, name in STAGES.items()
+    }
+    check_linked(lib, modules, pin["shaders"])
+    for name, expected in pin["source"].items():
+        if sha((root / COMP / name).read_bytes()) != expected:
+            raise ValueError(f"modified trial source {name}")
+    if metadata["overlay"]["jsr_acc.h"] != pin["source"]["jsr_acc.h"]:
+        raise ValueError("unverified phase layout")
+    for name in STAGES.values():
+        header = name.replace(".", "_") + ".h"
+        if metadata["overlay"][header] != sha((raw / header).read_bytes()):
+            raise ValueError(f"wrong build input {header}")
+    return {
+        "trial": "coast",
+        "replay": pin["executable"],
+        "shaders": pin["shaders"],
+        "layout": pin["source"]["jsr_acc.h"],
+        **{
+            k: metadata[k]
+            for k in ("droiddeck", "zerofg", "ndk", "compositor", "pairCheck")
+        },
+    }
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("output", type=Path)
+    action = p.add_mutually_exclusive_group(required=True)
+    action.add_argument("--stage", type=Path, metavar="SHADER_TOOLS")
+    action.add_argument("--verify", action="store_true")
+    args = p.parse_args()
+    if args.stage:
+        stage(args.output, args.stage)
+    else:
+        result = verify(args.output)
+        with (args.output / "coast-native.json").open("x") as receipt:
+            json.dump(result, receipt, indent=2)
+            receipt.write("\n")
+        print("Verified four Coast shaders in the Android compositor")
