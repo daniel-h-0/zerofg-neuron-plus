@@ -38,6 +38,13 @@ class TidePair(unittest.TestCase):
         gate.check_pair(a, b)
         c = side("swell")
         gate.check_pair(b, c, swell=True)
+        d = side("surf")
+        gate.check_pair(c, d, surf=True)
+        for pair in ((b, c), (d, c), (b, d)):
+            with self.assertRaises(ValueError):
+                gate.check_pair(*pair, surf=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(c, d, swell=True, surf=True)
         for pair in ((a, c), (c, b), (a, b)):
             with self.assertRaises(ValueError):
                 gate.check_pair(*pair, swell=True)
@@ -71,6 +78,17 @@ class TidePair(unittest.TestCase):
             "replay": gate.check.native.swell.profile()["executable"],
             "shaders": gate.check.native.swell.profile()["shaders"],
         }
+        self.assert_scores(left, right)
+        self.assert_scores(
+            right,
+            {
+                "trial": "surf",
+                "replay": gate.check.native.surf.profile()["executable"],
+                "shaders": gate.check.native.surf.profile()["shaders"],
+            },
+        )
+
+    def assert_scores(self, left, right):
         gate.check_scores(left, right)
         for arm in (left, right):
             original = arm["replay"]

@@ -9,6 +9,11 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Surf](measurements/SURF.md) reduces the remaining gap to Balanced
+on the fast 1.5× pan. Compare Surf and Swell with the same workers,
+then inspect the rapid skips and acceleration controls separately.
+[Build both trials](../BUILDING.md#coast-native-check).
+
 [Swell](measurements/SWELL.md) improves on Tide in both directions
 of the fast 1.5× pan. Compare both native trials with a shared set of
 worker binaries. Rapid skips and acceleration remain open checks.

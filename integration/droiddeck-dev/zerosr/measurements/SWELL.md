@@ -1,6 +1,6 @@
 # Swell · detail in motion and recovery after skips · 31 December 2026 UTC
 
-**Use Swell for the next comparison with [Tide](TIDE.md). Keep the
+**[Surf](SURF.md) uses Swell as its native control. Keep the
 shipping profiles unchanged.** Swell narrows the gap to Balanced’s
 detail in both directions and fixes the cycle error increase
 on the steeper diagonal. A second reverse pan still loses a little

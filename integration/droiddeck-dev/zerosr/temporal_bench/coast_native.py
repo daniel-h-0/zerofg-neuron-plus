@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 import recurrent_coast as coast
+import recurrent_surf as surf
 import recurrent_swell as swell
 import recurrent_tide as tide
 
@@ -25,21 +26,23 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def variant(recovery_only, use_tide, use_swell=False):
+def variant(recovery_only, use_tide, use_swell=False, use_surf=False):
+    if sum((recovery_only, use_tide, use_swell, use_surf)) > 1:
+        raise ValueError("conflicting reconstruction trials")
+    if use_surf:
+        return "surf", surf.profile()
     if use_swell:
-        if recovery_only or use_tide:
-            raise ValueError("conflicting reconstruction trials")
         return "swell", swell.profile()
     if use_tide:
-        if recovery_only:
-            raise ValueError("conflicting reconstruction trials")
         return "tide", tide.profile()
     return ("coast-recovery" if recovery_only else "coast"), coast.profile(
         recovery_only
     )
 
 
-def stage(out, tools, *, recovery_only=False, use_tide=False, use_swell=False):
+def stage(
+    out, tools, *, recovery_only=False, use_tide=False, use_swell=False, use_surf=False
+):
     """Keep the original export intact, even on a compiler failure."""
     root = out / "coast"
     root.mkdir()
@@ -62,8 +65,10 @@ def stage(out, tools, *, recovery_only=False, use_tide=False, use_swell=False):
         files[name] = expected
 
     replay = root / "replay"
-    name_trial, pin = variant(recovery_only, use_tide, use_swell)
-    if use_swell:
+    name_trial, pin = variant(recovery_only, use_tide, use_swell, use_surf)
+    if use_surf:
+        surf.stage(replay, tools)
+    elif use_swell:
         swell.stage(replay, tools)
     elif use_tide:
         tide.stage(replay, tools)
@@ -106,11 +111,13 @@ def check_linked(lib, modules, pins):
             )
 
 
-def verify(out, *, recovery_only=False, use_tide=False, use_swell=False):
+def verify(
+    out, *, recovery_only=False, use_tide=False, use_swell=False, use_surf=False
+):
     root = out / "coast"
     native = out / "staging/native"
     metadata = json.loads((native / "build.json").read_bytes())
-    name_trial, pin = variant(recovery_only, use_tide, use_swell)
+    name_trial, pin = variant(recovery_only, use_tide, use_swell, use_surf)
     if json.loads((root / "EXPORT.json").read_bytes())["trial"] != name_trial:
         raise ValueError("wrong staged reconstruction variant")
     lib = (native / "libdroiddeckwayland.so").read_bytes()
@@ -152,6 +159,7 @@ if __name__ == "__main__":
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--recovery-only", action="store_true")
     mode.add_argument("--tide", action="store_true")
+    mode.add_argument("--surf", action="store_true")
     mode.add_argument("--swell", action="store_true")
     args = p.parse_args()
     if args.stage:
@@ -161,6 +169,7 @@ if __name__ == "__main__":
             recovery_only=args.recovery_only,
             use_tide=args.tide,
             use_swell=args.swell,
+            use_surf=args.surf,
         )
     else:
         result = verify(
@@ -168,6 +177,7 @@ if __name__ == "__main__":
             recovery_only=args.recovery_only,
             use_tide=args.tide,
             use_swell=args.swell,
+            use_surf=args.surf,
         )
         with (args.output / "coast-native.json").open("x") as receipt:
             json.dump(result, receipt, indent=2)

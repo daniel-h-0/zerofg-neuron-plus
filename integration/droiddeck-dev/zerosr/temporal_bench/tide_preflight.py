@@ -6,12 +6,18 @@ from pathlib import Path
 import coast_preflight as check
 
 
-def check_pair(recovery, tide, *, swell=False):
+def check_pair(recovery, tide, *, swell=False, surf=False):
     """Keep all sources of variation except the two intended stages fixed."""
+    if swell and surf:
+        raise ValueError("select one comparison")
     a, b = recovery["native"], tide["native"]
     check.match(
         (a["trial"], b["trial"]),
-        ("tide", "swell") if swell else ("coast-recovery", "tide"),
+        ("swell", "surf")
+        if surf
+        else ("tide", "swell")
+        if swell
+        else ("coast-recovery", "tide"),
         "trial order",
     )
     for key in ("droiddeck", "zerofg", "ndk", "layout", "pairCheck"):
@@ -29,10 +35,13 @@ def check_pair(recovery, tide, *, swell=False):
 def check_scores(left, right):
     """Tie both native replays to the measurements in this source export."""
     root = check.native.DEV
-    relative = "zerosr/measurements/evidence/temporal/recurrent-30/swell.json"
+    name = right["trial"]
+    if (left["trial"], name) not in (("tide", "swell"), ("swell", "surf")):
+        raise ValueError("unexpected comparison")
+    relative = f"zerosr/measurements/evidence/temporal/recurrent-30/{name}.json"
     scores = root / relative
     files = check.read(root / "EXPORT.json")["files"]
-    check.match(check.digest(scores), files.get(relative), "Swell evidence")
+    check.match(check.digest(scores), files.get(relative), f"{name.title()} evidence")
     record = check.read(scores)
     for build in left, right:
         check.match(
@@ -45,14 +54,16 @@ def check_scores(left, right):
             check.match(right["shaders"]["quad"], row["vert"], "measured vertex shader")
 
 
-def verify(reference, recovery, tide, recovery_pair, tide_pair, *, swell=False):
+def verify(
+    reference, recovery, tide, recovery_pair, tide_pair, *, swell=False, surf=False
+):
     summaries = []
     for build, pair in ((recovery, recovery_pair), (tide, tide_pair)):
         summary = check.compare(reference, build)
         check.verify_pair(pair, summary["comparison"])
         summaries.append(summary)
-    check_pair(*summaries, swell=swell)
-    if swell:
+    check_pair(*summaries, swell=swell, surf=surf)
+    if swell or surf:
         check_scores(*(s["native"] for s in summaries))
     overlays = [
         check.read(b / "staging/native/build.json")["overlay"] for b in (recovery, tide)
@@ -75,14 +86,24 @@ if __name__ == "__main__":
         strict=True,
     ):
         p.add_argument(name, type=Path, metavar=label)
-    p.add_argument(
+    group = p.add_mutually_exclusive_group()
+    group.add_argument(
+        "--surf",
+        action="store_true",
+        help="pass Swell then Surf and their pairs in that order",
+    )
+    group.add_argument(
         "--swell",
         action="store_true",
         help="pass Tide then Swell and their pairs in that order",
     )
     args = p.parse_args()
     for name, pin in zip(
-        ("Tide", "Swell") if args.swell else ("Coast recovery", "Tide"),
+        ("Swell", "Surf")
+        if args.surf
+        else ("Tide", "Swell")
+        if args.swell
+        else ("Coast recovery", "Tide"),
         verify(**vars(args)),
         strict=True,
     ):

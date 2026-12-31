@@ -9,6 +9,10 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Surf](SURF.md) recovers sharp detail in both directions at 1.5×.
+Check the remaining contrast gap to Balanced, residual texture and
+three new sets of rapid skips paired with camera accelerations.
+
 [Swell](SWELL.md) reduces cycle error on the steep reverse pan and
 restores more sharp detail at 1.5× in both directions. Inspect the
 second reverse pan and the separate skip and acceleration results.

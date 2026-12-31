@@ -135,6 +135,10 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Surf](zerosr/measurements/SURF.md), keep Swell and the same
+reference as controls. The native trials require the complete export,
+including the measurement records. The shipping build is unchanged.
+
 For [Swell](zerosr/measurements/SWELL.md), use the reference and
 Tide as the control. All three builds must use the same DroidDeck,
 ZeroFG and NDK revisions. The Swell comparison needs the scored JSON
@@ -200,6 +204,25 @@ checks all four Swell shader digests against the measurements, and refuses
 a changed reference, worker or probe protocol. The final two commands
 check the motion and recovery records with Python 3.11+ and NumPy. Keep
 the native comparison separate from any decision to sign or ship.
+
+To compare Surf with Swell, retain the same `reference`, `swell` and
+`swell-pair` directories. Use fresh output paths for Surf.
+
+```sh
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+bash "$dev/build_candidate.sh" --surf-trial --native ../surf
+python3 "$bench/coast_preflight.py" ../reference ../surf ../surf-check.json --pair ../surf-pair
+python3 "$bench/coast_preflight.py" ../reference ../surf ../surf-check.json --verify-pair ../surf-pair
+python3 "$bench/tide_preflight.py" --surf ../reference ../swell ../surf ../swell-pair ../surf-pair
+python3 "$bench/surf_results.py"
+python3 -m unittest discover -s "$bench" -p 'test_surf*.py'
+```
+
+The check binds both replay executables and all four Surf shaders to
+the measurement record. It requires the same worker payloads in both
+pairs and only the phase and quad headers to differ. The build rejects
+`--signed` for this experiment.
 
 The native trial takes its inputs from the verified export and compiles
 the replay with the pinned NDK 28 shader tools. It stages four generated
