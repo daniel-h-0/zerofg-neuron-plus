@@ -14,6 +14,7 @@ except ImportError:
 HERE = Path(__file__).resolve().parent
 if np is not None:
     with patch.object(sys, "path", [str(HERE), *sys.path]):
+        import finch_direction as direction
         import finch_results as trial
 
 
@@ -152,6 +153,30 @@ class FinchResults(unittest.TestCase):
         v["phase"] = str((int(v["phase"][0]) + 1) % 4) + v["phase"][1:]
         with self.assertRaises(ValueError):
             trial.prior.prior.prior.prior.shared_starts(rows, 6, trial.WORKERS)
+
+    def test_recent_direction(self):
+        quad = direction.base.QUAD
+        baseline = trial.finch.sources(trial.finch.profile())
+        changed = direction.sources()
+        self.assertEqual({k for k in baseline if baseline[k] != changed[k]}, {quad})
+        self.assertEqual(
+            direction.base.r.pins(changed)[quad],
+            "766047ef42e008c3fbfaae3c965702299a0ab84c2fbd9af03e6f3933bfc21be9",
+        )
+        self.assertNotEqual(direction.PROGRAM, trial.programs()["finch"])
+        cases = list(direction.cases(self.data))
+        self.assertEqual(len(cases), 24)
+        self.assertEqual(sum(name == "cove" for name, _ in cases), 10)
+        # The control must replay one executable on every path, with the
+        # comparison label used only for selecting expected results.
+        self.assertEqual([cases[i][0] for i in (2, 4, 18)], ["cove", "finch", "finch"])
+        for i, (name, row) in enumerate(cases):
+            if name != "cove" or i in (2, 5, 7):
+                continue
+            for old, new in zip(trial.prior.BOTH, trial.BOTH, strict=True):
+                self.assertEqual(row["results"][old], row["results"][new])
+        with self.assertRaises(ValueError):
+            list(direction.cases({**self.data, "opposite": []}))
 
     def test_training_overlap(self):
         ids = set(self.data["sound"][0]["info"]["ids"])

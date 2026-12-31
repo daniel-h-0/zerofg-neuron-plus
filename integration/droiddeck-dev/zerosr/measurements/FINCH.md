@@ -5,7 +5,9 @@ of the sharp contrast gap to Balanced going forward and 51–52% in
 reverse. On each route and direction, all four errors fall against
 Cove, Balanced and Lab 13 Full. Balanced still recovers more aligned
 texture. The horizontal +1.25 step has a small cycle regression.
-The diagnostic shader also uses more registers.
+The diagnostic shader also uses more registers. A separate
+[direction check](#direction-check-on-the-host) clears the horizontal
+regression in host replay.
 
 These are matched host replays under software Vulkan. GPU means
 the GPU shader path. Integer uses on-time worker replies. Both have
@@ -95,6 +97,35 @@ sheet views in the companion report to see these exceptions.
 Both sizes are fixed throughout each pan. Every listed error
 falls against Cove and contrast increases. Changes of size within
 a sequence need separate qualification.
+
+### Direction check on the host
+
+[Run this comparison](../temporal_bench/finch_direction.py) to isolate
+the horizontal cost. It uses one executable. The only shader change
+is in the quad vertex stage. Alongside Finch’s instantaneous velocity
+test, the new weight also requires transverse motion in the recent
+average. It rises smoothly from zero at 0.25 to one at 0.35 output
+pixels per arrival on the slower axis. Only the displayed detail
+correction uses that weight.
+
+With this change the sharp horizontal +1.25, −1.5 and −1.25 pans
+match Cove exactly on both routes. This removes the cycle
+regression. It also gives up Finch’s 0.78–0.81% contrast increase
+on the +1.25 pan. The sharp and averaged primary diagonals still
+match Finch exactly in both directions. The remaining 17
+pans at 1.5× and four at neighboring sizes match Finch as well.
+These comparisons check 28 pans on each of two routes.
+
+On the original six sharp pans the direction check reduces cycle
+error against Cove by 0.353% on GPU and 0.300% on integer. The
+corresponding contrast gains are 0.829% and 0.759%. The nine-pan
+cycle gains are 0.046% and 0.039% respectively. The averaged
+results stay identical to Finch.
+
+**Use the direction check for the next native comparison.** It
+has a separate host executable. The native packages, compiler
+counts, disruption suite and tables above use the original Finch.
+Rerun those checks before changing the native build.
 
 ## Recovery
 
@@ -213,6 +244,16 @@ The replay regenerates Finch everywhere and Cove on Sound and Shoal.
 The 108 small ratio cases and 36 delivery orders check input,
 phase, output and history digests. It keeps the recorded scalar
 errors for these cases. No game assets or bank are included.
+
+For the separate direction check, reuse the same inputs and choose
+two more output paths. The verifier checks the executable, inputs,
+expected phases, output hashes and scores on both routes.
+
+```sh
+python3 temporal_bench/finch_direction.py stage "$dir_src" --tools "$tools"
+sh "$dir_src/temporal_bench/build_chain.sh" "$cpp" "$dir_exe"
+python3 temporal_bench/finch_direction.py replay "$bank" "$worker" "$dir_exe"
+```
 
 ### Refit the network
 
