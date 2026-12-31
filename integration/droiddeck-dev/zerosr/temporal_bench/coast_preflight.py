@@ -149,7 +149,11 @@ def compare(stock, trial):
     if stock.resolve() == trial.resolve() or (stock / "coast").exists():
         raise ValueError("use an independent reference build")
     recorded = read(trial / "coast-native.json")
-    receipt = native.verify(trial, recovery_only=recorded["trial"] == "coast-recovery")
+    receipt = native.verify(
+        trial,
+        recovery_only=recorded["trial"] == "coast-recovery",
+        use_tide=recorded["trial"] == "tide",
+    )
     match(recorded, receipt, "native receipt")
     builds = [read(d / "staging/native/build.json") for d in (stock, trial)]
     diff = changes(*(b.pop("overlay") for b in builds))

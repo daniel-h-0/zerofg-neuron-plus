@@ -9,9 +9,10 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
-[Coast recovery only](measurements/COAST.md) separates queued releases
-from catch-up while keeping Flint’s normal motion. The extra diagonal
-correction regresses in reverse. [Check the native build](../BUILDING.md#coast-native-check).
+[Tide](measurements/TIDE.md) recovers some of Balanced’s sharp detail
+on the fast 1.5× diagonal in both directions and keeps Coast Recovery’s
+queued and mixed releases. See the steeper diagonal exception and
+the two rapid sets with no change. [Check the native build](../BUILDING.md#coast-native-check).
 
 [Flint](measurements/FLINT.md) gains sharp detail and stability on
 the original six 1.5× pans. The phase shader drops to 24 registers

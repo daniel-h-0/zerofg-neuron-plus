@@ -1,4 +1,4 @@
-"""Stage a private native Coast build and check the linked shaders against the replay."""
+"""Stage a private native reconstruction build and check the linked shaders against the replay."""
 
 import argparse
 import hashlib
@@ -7,6 +7,7 @@ import shutil
 from pathlib import Path
 
 import recurrent_coast as coast
+import recurrent_tide as tide
 
 DEV = Path(__file__).resolve().parents[2]
 COMP = Path("zerosr/compositor")
@@ -23,7 +24,17 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def stage(out, tools, *, recovery_only=False):
+def variant(recovery_only, use_tide):
+    if use_tide:
+        if recovery_only:
+            raise ValueError("conflicting reconstruction trials")
+        return "tide", tide.profile()
+    return ("coast-recovery" if recovery_only else "coast"), coast.profile(
+        recovery_only
+    )
+
+
+def stage(out, tools, *, recovery_only=False, use_tide=False):
     """Keep the original export intact, even on a compiler failure."""
     root = out / "coast"
     root.mkdir()
@@ -46,8 +57,11 @@ def stage(out, tools, *, recovery_only=False):
         files[name] = expected
 
     replay = root / "replay"
-    coast.stage(replay, tools, recovery_only=recovery_only)
-    pin = coast.profile(recovery_only)
+    name_trial, pin = variant(recovery_only, use_tide)
+    if use_tide:
+        tide.stage(replay, tools)
+    else:
+        coast.stage(replay, tools, recovery_only=recovery_only)
     for name, expected in pin["source"].items():
         target = root / COMP / name
         raw = (replay / "compositor" / name).read_bytes()
@@ -68,7 +82,7 @@ def stage(out, tools, *, recovery_only=False):
         files[str(COMP / header)] = sha(raw)
     (root / "EXPORT.json").write_text(
         json.dumps(
-            {"trial": "coast-recovery" if recovery_only else "coast", "files": files},
+            {"trial": name_trial, "files": files},
             indent=2,
         )
         + "\n"
@@ -77,17 +91,21 @@ def stage(out, tools, *, recovery_only=False):
 
 def check_linked(lib, modules, pins):
     if set(modules) != set(pins) or set(pins) != set(STAGES):
-        raise ValueError("incomplete Coast shader set")
+        raise ValueError("incomplete reconstruction shader set")
     for key, raw in modules.items():
         if sha(raw) != pins[key] or lib.count(raw) != 1:
-            raise ValueError(f"missing, repeated or changed Coast shader {key}")
+            raise ValueError(
+                f"missing, repeated or changed reconstruction shader {key}"
+            )
 
 
-def verify(out, *, recovery_only=False):
+def verify(out, *, recovery_only=False, use_tide=False):
     root = out / "coast"
     native = out / "staging/native"
     metadata = json.loads((native / "build.json").read_bytes())
-    pin = coast.profile(recovery_only)
+    name_trial, pin = variant(recovery_only, use_tide)
+    if json.loads((root / "EXPORT.json").read_bytes())["trial"] != name_trial:
+        raise ValueError("wrong staged reconstruction variant")
     lib = (native / "libdroiddeckwayland.so").read_bytes()
     if metadata["compositor"] != sha(lib) or not metadata["zeroLab"]:
         raise ValueError("wrong native build")
@@ -107,7 +125,7 @@ def verify(out, *, recovery_only=False):
         if metadata["overlay"][header] != sha((raw / header).read_bytes()):
             raise ValueError(f"wrong build input {header}")
     return {
-        "trial": "coast-recovery" if recovery_only else "coast",
+        "trial": name_trial,
         "replay": pin["executable"],
         "shaders": pin["shaders"],
         "layout": pin["source"]["jsr_acc.h"],
@@ -124,13 +142,22 @@ if __name__ == "__main__":
     action = p.add_mutually_exclusive_group(required=True)
     action.add_argument("--stage", type=Path, metavar="SHADER_TOOLS")
     action.add_argument("--verify", action="store_true")
-    p.add_argument("--recovery-only", action="store_true")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--recovery-only", action="store_true")
+    mode.add_argument("--tide", action="store_true")
     args = p.parse_args()
     if args.stage:
-        stage(args.output, args.stage, recovery_only=args.recovery_only)
+        stage(
+            args.output,
+            args.stage,
+            recovery_only=args.recovery_only,
+            use_tide=args.tide,
+        )
     else:
-        result = verify(args.output, recovery_only=args.recovery_only)
+        result = verify(
+            args.output, recovery_only=args.recovery_only, use_tide=args.tide
+        )
         with (args.output / "coast-native.json").open("x") as receipt:
             json.dump(result, receipt, indent=2)
             receipt.write("\n")
-        print("Verified four Coast shaders in the Android compositor")
+        print("Verified four reconstruction shaders in the Android compositor")

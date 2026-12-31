@@ -8,6 +8,11 @@ they say what was found then and why something was decided, not how the current 
 motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
+[Tide](TIDE.md) improves detail on the fast 1.5× diagonal in both
+directions and cuts rapid misses from 35 to 24 on the paired release
+set. One steeper reverse pan loses cycle stability. Two more rapid
+sets match Coast Recovery.
+
 [Coast recovery only](COAST.md) keeps Flint’s motion and stall results
 while reducing misses on queued and mixed releases. The separate
 diagonal correction loses more detail than it gains on reversed pans.

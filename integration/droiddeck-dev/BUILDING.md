@@ -135,6 +135,12 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Tide](zerosr/measurements/TIDE.md), retain the Coast Recovery build
+and its matched files as the control. The steps below check three
+independent builds against the same reference. All reconstruction
+switches require native builds. The standard and signed builds retain
+their existing shaders.
+
 [Coast](zerosr/measurements/COAST.md) is an opt-in temporal reconstruction
 trial for the continuous GPU and on-time NPU knot paths. Use the build
 inputs above plus NumPy, a host C compiler and the Vulkan development
@@ -150,12 +156,25 @@ python3 "$dev/zerosr/temporal_bench/coast_preflight.py" ../reference ../coast ..
 python3 "$dev/zerosr/temporal_bench/coast_preflight.py" ../reference ../coast ../coast-check.json --verify-pair ../coast-pair
 ```
 
-Use `--coast-recovery` for the next test. It retains Flint’s motion
-and changes only the two-repeat decision relative to Flint. To
-reproduce the combined diagonal experiment separately, substitute
-`--coast-trial` and use fresh output paths. The native receipt reports
-`coast-recovery` or `coast` and binds the corresponding four shaders
-and host executable. Both modes reject signing.
+Add the Tide arm to that reference and compare it directly to the
+control. Use fresh directories. Both pair folders retain the historical
+subdirectory name `coast` for the trial binaries. Read the `trial` field
+in each receipt to identify the arm.
+
+```sh
+bench="$dev/zerosr/temporal_bench"
+bash "$dev/build_candidate.sh" --tide-trial --native ../tide
+python3 "$bench/coast_preflight.py" ../reference ../tide ../tide-check.json --pair ../tide-pair
+python3 "$bench/coast_preflight.py" ../reference ../tide ../tide-check.json --verify-pair ../tide-pair
+python3 "$bench/tide_preflight.py" ../reference ../coast ../tide ../coast-pair ../tide-pair
+```
+
+The last check verifies both linked replays, exactly the phase and
+quad header changes between trials, identical reference and shared
+payloads and two changed trial libraries. To reproduce the older
+combined Coast experiment separately use `--coast-trial`. Its receipt
+says `coast`. The matched control says `coast-recovery` and the new
+native trial says `tide`.
 
 The native trial takes its inputs from the verified export and compiles
 the replay with the pinned NDK 28 shader tools. It stages four generated

@@ -7,16 +7,17 @@ if [[ ${1:-} == --foreground-trial ]]; then
     engine_args+=(--foreground-trial)
     shift
 fi
-coast=false
+reconstruction=false
 trial_args=()
-if [[ ${1:-} == --coast-trial || ${1:-} == --coast-recovery ]]; then
-    if [[ $1 == --coast-recovery ]];then trial_args+=(--recovery-only);fi
-    coast=true
+if [[ ${1:-} == --tide-trial || ${1:-} == --coast-trial || ${1:-} == --coast-recovery ]]; then
+    if [[ ${1:-} == --coast-recovery ]];then trial_args+=(--recovery-only);fi
+    if [[ $1 == --tide-trial ]];then trial_args+=(--tide);fi
+    reconstruction=true
     shift
-    [[ ${1:-} == --native ]] || { echo 'Coast is native-only.' >&2; exit 2; }
+    [[ ${1:-} == --native ]] || { echo 'Reconstruction trial is native-only.' >&2; exit 2; }
 fi
 if [[ $# != 2 || ($1 != --native && $1 != --signed) ]];then
-    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial|--coast-recovery] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
+    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial|--coast-recovery|--tide-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 : "${DROIDDECK:?local DroidDeck checkout}" "${ZEROFG:?local ZeroFG checkout}" "${STOCK_APK:?publisher APK}"
@@ -84,7 +85,7 @@ cp "$SDK"/lib/aarch64-android/{libQnnHtp,libQnnHtpV73Stub,libQnnSystem}.so "$PAY
 cp "$SDK/lib/hexagon-v73/unsigned/libQnnHtpV73Skel.so" "$PAYLOAD/"
 cp "$out/v73/"*_opt3.ctx "$PAYLOAD/ctx/"
 python3 "$app/phone/components.py" "$B" --ndk "$ANDROID_NDK_HOME" --qairt "$SDK"
-if "$coast"; then
+if "$reconstruction"; then
     trial="$here/zerosr/temporal_bench/coast_native.py"
     python3 "$trial" "$out" "${trial_args[@]}" --stage "$ANDROID_NDK_HOME/shader-tools/linux-x86_64"
     suite="$out/coast/zerosr/suite"
@@ -109,7 +110,7 @@ verify_probe(out, m)
 verify(out, m["ndk"])
 PY
 )
-if "$coast"; then
+if "$reconstruction"; then
     python3 "$trial" "$out" "${trial_args[@]}" --verify
 fi
 if [[ $1 == --signed ]];then

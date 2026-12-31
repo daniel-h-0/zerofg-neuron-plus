@@ -6,8 +6,9 @@ import json
 import tempfile
 from pathlib import Path
 
-import coast_results as audit
 import numpy as np
+
+import coast_results as audit
 import recurrent_skip as skip
 import recurrent_subpixel as sub
 
@@ -84,9 +85,10 @@ def verify_motion(bank, worker, programs, rows):
                 == row["inputs"]
             )
             for name, exe in programs.items():
-                for route in ("gpu", "worker"):
+                for route in ("full",) if name == "full" else ("gpu", "worker"):
+                    label = "flint" if name == "recovery" else name
                     ref = row["results"][
-                        ("flint" if name == "recovery" else name) + "_" + route
+                        "full" if route == "full" else f"{label}_{route}"
                     ]
                     out = root / "output"
                     out.unlink(missing_ok=True)
@@ -96,14 +98,14 @@ def verify_motion(bank, worker, programs, rows):
         print("Verified motion", i, covered, row["step"], flush=True)
 
 
-def verify_cadence(bank, worker, exe, data):
-    """Reconstruct each disruption and check every output against combined Coast."""
+def verify_cadence(bank, worker, exe, data, *, arm="coast_worker"):
+    """Reconstruct each disruption and check every output against the specified worker."""
     imgs = skip.load(bank)
     for group in EVENTS:
         for row in data[group]:
             info = row["info"]
             times = row["offset"]
-            ref = row["results"]["coast_worker"]
+            ref = row["results"][arm]
             start = 32 - len(ref["ms"])
             trajectory = times
             if row["event"] == "acceleration":
@@ -112,9 +114,9 @@ def verify_cadence(bank, worker, exe, data):
                 trajectory = np.minimum(times, 25)
             motion = (info, times, start, skip.positions(trajectory, info["step"]))
             result = skip.replay_schedule(
-                imgs, worker, {"coast_worker": (exe, "worker")}, row["event"], motion
+                imgs, worker, {arm: (exe, "worker")}, row["event"], motion
             )
-            require(result == {**row, "results": {"coast_worker": ref}})
+            require(result == {**row, "results": {arm: ref}})
         print("Verified disruptions", group, len(data[group]), flush=True)
 
 

@@ -52,8 +52,20 @@ class CoastNative(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     preflight.compare(root, root)
 
+    def test_distinct_profiles(self):
+        name, pins = native.variant(False, True)
+        self.assertEqual(name, "tide")
+        with self.assertRaises(ValueError):
+            native.variant(True, True)
+        for recovery in (True, False):
+            _, ref = native.variant(recovery, False)
+            self.assertNotEqual(ref["executable"], pins["executable"])
+            self.assertEqual(ref["source"]["jsr_acc.h"], pins["source"]["jsr_acc.h"])
+
     def test_no_implicit_signing(self):
         for args in (
+            ["--tide-trial"],
+            ["--foreground-trial", "--tide-trial"],
             ["--coast-trial"],
             ["--coast-recovery"],
             ["--foreground-trial", "--coast-trial"],

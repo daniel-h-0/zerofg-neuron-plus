@@ -1,6 +1,6 @@
 # Coast · Fractional motion and two-pause recovery · 31 December 2026 UTC
 
-**Use Coast recovery only for the next native comparison.** It keeps
+**Use Coast Recovery as the control for [Tide](TIDE.md).** It keeps
 [Flint](FLINT.md)’s motion shaders and changes only the phase decision.
 It retains the stall result and removes 31 wrong phase labels on the
 paired releases. Keep the diagonal correction experimental. When we
