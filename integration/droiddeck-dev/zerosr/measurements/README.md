@@ -9,6 +9,11 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Lark](LARK.md) combines Wren’s learned detail and the Smooth trial
+with a shorter phase search. Inspect both directions at 1.5×, a
+3×3 grid check, Two 42 against Three 42, and new paired skip controls.
+The native build remains opt-in.
+
 [Wren](WREN.md) compares the direction check, a new detail fit and
 a separate low-contrast correction. Inspect sharp 1.5× motion in both
 directions and 2,676 disruptions, including paired two- and three-skip tests.

@@ -79,6 +79,21 @@ class TidePair(unittest.TestCase):
             "show_any": "smooth",
         }
         gate.check_pair(k, m, smooth=True)
+        n = side("lark")
+        n["native"]["shaders"] = {
+            **m["native"]["shaders"],
+            "phase": "lark",
+            "any": "lark",
+            "show_any": "lark",
+        }
+        gate.check_pair(m, n, lark=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(m, n, smooth=True, lark=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(k, n, lark=True)
+        n["native"]["shaders"]["phase"] = m["native"]["shaders"]["phase"]
+        with self.assertRaises(ValueError):
+            gate.check_pair(m, n, lark=True)
         with self.assertRaises(ValueError):
             gate.check_pair(k, m, wren=True)
         with self.assertRaises(ValueError):
@@ -174,6 +189,7 @@ class TidePair(unittest.TestCase):
             (trial("finch"), trial("direction")),
             (trial("direction"), trial("wren")),
             (trial("wren"), trial("smooth")),
+            (trial("smooth"), trial("lark")),
         ):
             self.assert_scores(left, right)
             bad = copy.deepcopy(left)

@@ -20,14 +20,22 @@ def check_pair(
     direction=False,
     wren=False,
     smooth=False,
+    lark=False,
 ):
     """Keep all sources of variation except the intended stages fixed."""
-    if sum((swell, surf, wake, brake, reef, cove, finch, direction, wren, smooth)) > 1:
+    if (
+        sum(
+            (swell, surf, wake, brake, reef, cove, finch, direction, wren, smooth, lark)
+        )
+        > 1
+    ):
         raise ValueError("select one comparison")
     a, b = recovery["native"], tide["native"]
     check.match(
         (a["trial"], b["trial"]),
-        ("wren", "smooth")
+        ("smooth", "lark")
+        if lark
+        else ("wren", "smooth")
         if smooth
         else ("direction", "wren")
         if wren
@@ -58,7 +66,7 @@ def check_pair(
         {"phase", "quad", "any", "show_any"}
         if finch
         else {"phase", "any", "show_any"}
-        if wren
+        if wren or lark
         else {"any", "show_any"}
         if smooth
         else {"quad"}
@@ -109,6 +117,7 @@ def check_scores(left, right):
         ("cove", "finch"),
         ("direction", "wren"),
         ("wren", "smooth"),
+        ("smooth", "lark"),
     ):
         raise ValueError("unexpected comparison")
     ledger = {"brake": "reef", "smooth": "wren"}.get(name, name)
@@ -121,8 +130,12 @@ def check_scores(left, right):
         check.match(
             build["replay"], record["programs"][build["trial"]], "measured replay"
         )
-    if ledger in ("reef", "cove", "finch", "wren"):
-        if ledger == "wren":
+    if ledger in ("reef", "cove", "finch", "wren", "lark"):
+        if ledger == "lark":
+            import lark_results as measured
+
+            baseline = "wren"
+        elif ledger == "wren":
             import wren_results as measured
 
             baseline = "finch"
@@ -198,6 +211,7 @@ def verify(
     direction=False,
     wren=False,
     smooth=False,
+    lark=False,
 ):
     summaries = []
     for build, pair in ((recovery, recovery_pair), (tide, tide_pair)):
@@ -216,6 +230,7 @@ def verify(
         direction=direction,
         wren=wren,
         smooth=smooth,
+        lark=lark,
     )
     if (
         swell
@@ -228,6 +243,7 @@ def verify(
         or direction
         or wren
         or smooth
+        or lark
     ):
         check_scores(*(s["native"] for s in summaries))
     overlays = [
@@ -245,7 +261,7 @@ def verify(
         }
         if finch
         else {"jsr_acc_phase_frag.h", "jsr_acc_any_frag.h", "jsr_acc_show_any_frag.h"}
-        if wren
+        if wren or lark
         else {"jsr_acc_any_frag.h", "jsr_acc_show_any_frag.h"}
         if smooth
         else {"jsr_acc_quad_vert.h"}
@@ -265,6 +281,11 @@ if __name__ == "__main__":
     ):
         p.add_argument(name, type=Path, metavar=label)
     group = p.add_mutually_exclusive_group()
+    group.add_argument(
+        "--lark",
+        action="store_true",
+        help="pass Smooth then Lark and their pairs in that order",
+    )
     group.add_argument(
         "--smooth",
         action="store_true",
@@ -317,7 +338,9 @@ if __name__ == "__main__":
     )
     args = p.parse_args()
     for name, pin in zip(
-        ("Wren", "Smooth")
+        ("Smooth", "Lark")
+        if args.lark
+        else ("Wren", "Smooth")
         if args.smooth
         else ("Direction", "Wren")
         if args.wren

@@ -137,8 +137,10 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 For [Wren](zerosr/measurements/WREN.md), build Finch first. Direction
 isolates the quad change. Wren adds the learned projection and phase
-recovery. Smooth isolates the low-range display correction. All three
-are native-only. Use the same reference and check each adjacent pair.
+recovery. Smooth isolates the low-range display correction.
+[Lark](zerosr/measurements/LARK.md) combines local detail gain, stronger
+low-range filtering and a revised phase decision. All four are
+native-only. Use the same reference and check each adjacent pair.
 
 For [Finch](zerosr/measurements/FINCH.md), keep Cove as the control.
 The learned correction runs on the compositor for both reconstruction
@@ -329,7 +331,7 @@ set -e
 dev=integration/droiddeck-dev
 bench="$dev/zerosr/temporal_bench"
 previous=finch
-for trial in direction wren smooth; do
+for trial in direction wren smooth lark; do
     bash "$dev/build_candidate.sh" "--$trial-trial" --native "../$trial"
     python3 "$bench/coast_preflight.py" ../reference "../$trial" "../$trial-check.json" --pair "../$trial-pair"
     python3 "$bench/coast_preflight.py" ../reference "../$trial" "../$trial-check.json" --verify-pair "../$trial-pair"
@@ -338,6 +340,8 @@ for trial in direction wren smooth; do
 done
 python3 "$bench/wren_results.py"
 python3 -m unittest discover -s "$bench" -p 'test_wren*.py'
+python3 "$bench/lark_results.py"
+python3 -m unittest discover -s "$bench" -p 'test_lark*.py'
 ```
 
 The native trial takes its inputs from the verified export and compiles

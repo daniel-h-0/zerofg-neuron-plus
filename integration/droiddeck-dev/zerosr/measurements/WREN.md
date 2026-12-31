@@ -1,5 +1,9 @@
 # Wren · diagonal detail and phase recovery · 31 December 2026 UTC
 
+**Follow-up.** [Lark](LARK.md) completes the Smooth controls, measures
+periodic error and revisits Two 42, Three 42 and phase cost. The
+measurements below describe the original Wren experiment.
+
 **Keep the shipping defaults.** Wren closes another 15–18% of the gap from
 [Finch](FINCH.md) to Balanced in forward sharp contrast at 1.5×, and 29–34%
 in reverse. It reduces all four errors for both directions, input filters

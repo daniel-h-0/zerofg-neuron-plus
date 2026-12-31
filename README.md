@@ -5,10 +5,11 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 
 **[Get Zero 13 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** · [How it works](docs/algorithm.md) · [Results](RESULTS.md) · [Build](BUILD.md) · [Gameplay demos](examples/gameplay.md)
 
-**ZeroSR research** · [Wren](integration/droiddeck-dev/zerosr/measurements/WREN.md)
-recovers more sharp detail than Finch at 1.5× in both directions.
-Check the direction filter, grain and paired triple skips. Double
-skips and device cost remain open.
+**ZeroSR research** · [Lark](integration/droiddeck-dev/zerosr/measurements/LARK.md)
+improves on Wren’s sharp detail in both directions at 1.5×. Compare
+grain, periodic error and two versus three skips. Lark saves 18
+misses on earlier clips and ties on 128 new ones. Check the reverse
+702p regression against Balanced. Mobile cost still needs measurement.
 [Build and verify the native trial](integration/droiddeck-dev/BUILDING.md#coast-native-check).
 The released Android build is unchanged.
 

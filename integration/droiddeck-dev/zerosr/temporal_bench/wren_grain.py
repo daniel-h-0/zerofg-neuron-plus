@@ -42,6 +42,40 @@ def smooth_error(y, target):
     return n, float(np.sqrt(total / n))
 
 
+def grid_error(y, target):
+    """Measure coherent 3×3 error on flat target blocks, in 8-bit luma codes.
+
+    A 3:2 sampling grid repeats after three output pixels. Work separately
+    in each moving tile and frame so shifts cannot cancel across tiles.
+    """
+    if y.shape != target.shape or y.ndim != 4 or any(v % 3 for v in y.shape[-2:]):
+        raise ValueError("expected matching frame and tile arrays with full blocks")
+    height, width = y.shape[-2:]
+
+    def blocks(frame):
+        return frame.astype("f4").reshape(len(frame), height // 3, 3, width // 3, 3)
+
+    values = []
+    for frame, truth in zip(y, target, strict=True):
+        t = blocks(truth)
+        flat = np.ptp(t, axis=(2, 4)) <= 3.0
+        count = flat.sum(axis=(1, 2))
+        keep = count >= 32
+        delta = blocks(frame) - t
+        cells = np.where(flat[:, :, None, :, None], delta, 0.0).sum(
+            axis=(1, 3), dtype="f8"
+        )
+        cells = cells[keep] / count[keep, None, None]
+        cells -= cells.mean(axis=(1, 2), keepdims=True)
+        values.extend(np.sqrt(np.mean(cells**2, axis=(1, 2))))
+    if not values or not np.isfinite(values).all():
+        raise ValueError("no finite flat tiles")
+    return len(values), [
+        float(np.sqrt(np.mean(np.square(values)))),
+        float(np.percentile(values, 95)),
+    ]
+
+
 def replay(bank, worker, finch, wren, smooth):
     pins = results.programs()
     for name, path in (
@@ -51,12 +85,20 @@ def replay(bank, worker, finch, wren, smooth):
         ("smooth", smooth),
     ):
         results.require(pan.digest(path) == pins[name])
-    imgs = pan.load_validation(bank)
     raw = results.read(results.RECORD)
     data = results.verify(raw)
-    for row, stats in zip(
-        results.directions(data), raw["smooth"]["grain"], strict=True
-    ):
+    replay_rows(
+        bank,
+        worker,
+        {"finch": finch, "wren": wren, "smooth": smooth},
+        results.directions(data),
+        raw["smooth"]["grain"],
+    )
+
+
+def replay_rows(bank, worker, programs, rows, grain):
+    imgs = pan.load_validation(bank)
+    for row, stats in zip(rows, grain, strict=True):
         case, coverage = row["case"]
         sheet = pan.source(imgs, case)
         trajectory = sub.positions(row["step"])
@@ -74,7 +116,7 @@ def replay(bank, worker, finch, wren, smooth):
                 == row["inputs"]
             )
             for route in ("gpu", "worker"):
-                for name, exe in (("finch", finch), ("wren", wren), ("smooth", smooth)):
+                for name, exe in programs.items():
                     key = name + "_" + route
                     out = root / "output"
                     out.unlink(missing_ok=True)
@@ -103,6 +145,16 @@ def replay(bank, worker, finch, wren, smooth):
                     results.require(
                         n == stats["count"] and abs(error - stats["rms"][key]) < 1e-10
                     )
+                    if "grid" in stats:
+                        count, score = grid_error(
+                            pan.interior(y).reshape(ref.shape), ref
+                        )
+                        results.require(
+                            count == stats["tiles"]
+                            and np.allclose(
+                                score, stats["grid"][key], rtol=0, atol=1e-10
+                            )
+                        )
                     print(row["step"], coverage, key, n, error)
                     del img
 

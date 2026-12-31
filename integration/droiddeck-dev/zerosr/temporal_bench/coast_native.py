@@ -11,6 +11,7 @@ import recurrent_brake as brake
 import recurrent_coast as coast
 import recurrent_cove as cove
 import recurrent_finch as finch
+import recurrent_lark as lark
 import recurrent_reef as reef
 import recurrent_surf as surf
 import recurrent_swell as swell
@@ -47,6 +48,7 @@ def variant(
     use_direction=False,
     use_wren=False,
     use_smooth=False,
+    use_lark=False,
 ):
     if (
         sum(
@@ -63,11 +65,14 @@ def variant(
                 use_direction,
                 use_wren,
                 use_smooth,
+                use_lark,
             )
         )
         > 1
     ):
         raise ValueError("conflicting reconstruction trials")
+    if use_lark:
+        return "lark", lark.profile()
     if use_smooth:
         return "smooth", smooth.profile()
     if use_wren:
@@ -111,6 +116,7 @@ def stage(
     use_direction=False,
     use_wren=False,
     use_smooth=False,
+    use_lark=False,
 ):
     """Keep the original export intact, even on a compiler failure."""
     root = out / "coast"
@@ -147,8 +153,11 @@ def stage(
         use_direction,
         use_wren,
         use_smooth,
+        use_lark,
     )
-    if use_smooth:
+    if use_lark:
+        lark.stage(replay, tools)
+    elif use_smooth:
         smooth.stage(replay, tools)
     elif use_wren:
         wren.stage(replay, tools)
@@ -224,6 +233,7 @@ def verify(
     use_direction=False,
     use_wren=False,
     use_smooth=False,
+    use_lark=False,
 ):
     root = out / "coast"
     native = out / "staging/native"
@@ -241,6 +251,7 @@ def verify(
         use_direction,
         use_wren,
         use_smooth,
+        use_lark,
     )
     if json.loads((root / "EXPORT.json").read_bytes())["trial"] != name_trial:
         raise ValueError("wrong staged reconstruction variant")
@@ -286,6 +297,7 @@ if __name__ == "__main__":
     mode.add_argument("--direction", action="store_true")
     mode.add_argument("--wren", action="store_true")
     mode.add_argument("--smooth", action="store_true")
+    mode.add_argument("--lark", action="store_true")
     mode.add_argument("--finch", action="store_true")
     mode.add_argument("--cove", action="store_true")
     mode.add_argument("--reef", action="store_true")
@@ -307,6 +319,7 @@ if __name__ == "__main__":
             use_reef=args.reef,
             use_cove=args.cove,
             use_finch=args.finch,
+            use_lark=args.lark,
             use_smooth=args.smooth,
             use_wren=args.wren,
             use_direction=args.direction,
@@ -323,6 +336,7 @@ if __name__ == "__main__":
             use_reef=args.reef,
             use_cove=args.cove,
             use_finch=args.finch,
+            use_lark=args.lark,
             use_smooth=args.smooth,
             use_wren=args.wren,
             use_direction=args.direction,
