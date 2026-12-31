@@ -9,6 +9,10 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Reef and Brake](REEF.md) compare both signs of sharp 1.5×
+motion, two adjacent input sizes and 2,164 disruptions. Inspect
+the paired skips and accelerations, including Cross 43 and Rotate 43.
+
 [Wake](WAKE.md) improves the sharp 1.5× pan in both directions.
 Compare two neighboring sizes and 2,056 disruptions. Wake corrects
 the extra misses on Drift 74 and Cross 42. Check Cross 43 as well.

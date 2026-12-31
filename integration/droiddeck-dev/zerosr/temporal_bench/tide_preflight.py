@@ -6,14 +6,20 @@ from pathlib import Path
 import coast_preflight as check
 
 
-def check_pair(recovery, tide, *, swell=False, surf=False, wake=False):
+def check_pair(
+    recovery, tide, *, swell=False, surf=False, wake=False, brake=False, reef=False
+):
     """Keep all sources of variation except the two intended stages fixed."""
-    if sum((swell, surf, wake)) > 1:
+    if sum((swell, surf, wake, brake, reef)) > 1:
         raise ValueError("select one comparison")
     a, b = recovery["native"], tide["native"]
     check.match(
         (a["trial"], b["trial"]),
-        ("surf", "wake")
+        ("brake", "reef")
+        if reef
+        else ("wake", "brake")
+        if brake
+        else ("surf", "wake")
         if wake
         else ("swell", "surf")
         if surf
@@ -25,7 +31,9 @@ def check_pair(recovery, tide, *, swell=False, surf=False, wake=False):
     for key in ("droiddeck", "zerofg", "ndk", "layout", "pairCheck"):
         check.match(a[key], b[key], key)
     changed = {k for k, v in a["shaders"].items() if v != b["shaders"][k]}
-    check.match(changed, {"phase", "quad"}, "changed shader stages")
+    check.match(
+        changed, {"quad"} if brake else {"phase", "quad"}, "changed shader stages"
+    )
     left, right = recovery["comparison"], tide["comparison"]
     check.match(left.keys(), right.keys(), "comparison inventory")
     changed = {k for k, v in left.items() if v != right[k]}
@@ -42,9 +50,12 @@ def check_scores(left, right):
         ("tide", "swell"),
         ("swell", "surf"),
         ("surf", "wake"),
+        ("wake", "brake"),
+        ("brake", "reef"),
     ):
         raise ValueError("unexpected comparison")
-    relative = f"zerosr/measurements/evidence/temporal/recurrent-30/{name}.json"
+    ledger = "reef" if name == "brake" else name
+    relative = f"zerosr/measurements/evidence/temporal/recurrent-30/{ledger}.json"
     scores = root / relative
     files = check.read(root / "EXPORT.json")["files"]
     check.match(check.digest(scores), files.get(relative), f"{name.title()} evidence")
@@ -53,6 +64,24 @@ def check_scores(left, right):
         check.match(
             build["replay"], record["programs"][build["trial"]], "measured replay"
         )
+    if ledger == "reef":
+        import reef_results
+
+        control = scores.with_name("wake.json")
+        check.match(
+            check.digest(control),
+            files.get(control.relative_to(root).as_posix()),
+            "Wake evidence",
+        )
+        for build in (left, right):
+            variant = getattr(check.native, build["trial"])
+            check.match(
+                build["shaders"], variant.profile()["shaders"], "measured shader set"
+            )
+        reef_results.verify(record)
+        if name == "brake":
+            return
+
     check.match(set(record["compiler"]), {"phase", "any", "show_any"}, "scored stages")
     for stage, row in record["compiler"].items():
         check.match(right["shaders"][stage], row["frag"], "measured fragment shader")
@@ -83,14 +112,16 @@ def verify(
     swell=False,
     surf=False,
     wake=False,
+    brake=False,
+    reef=False,
 ):
     summaries = []
     for build, pair in ((recovery, recovery_pair), (tide, tide_pair)):
         summary = check.compare(reference, build)
         check.verify_pair(pair, summary["comparison"])
         summaries.append(summary)
-    check_pair(*summaries, swell=swell, surf=surf, wake=wake)
-    if swell or surf or wake:
+    check_pair(*summaries, swell=swell, surf=surf, wake=wake, brake=brake, reef=reef)
+    if swell or surf or wake or brake or reef:
         check_scores(*(s["native"] for s in summaries))
     overlays = [
         check.read(b / "staging/native/build.json")["overlay"] for b in (recovery, tide)
@@ -99,7 +130,9 @@ def verify(
     check.match(a.keys(), b.keys(), "header inventory")
     check.match(
         {k for k in a if a[k] != b[k]},
-        {"jsr_acc_phase_frag.h", "jsr_acc_quad_vert.h"},
+        {"jsr_acc_quad_vert.h"}
+        if brake
+        else {"jsr_acc_phase_frag.h", "jsr_acc_quad_vert.h"},
         "trial headers",
     )
     return [s["native"]["compositor"] for s in summaries]
@@ -114,6 +147,16 @@ if __name__ == "__main__":
     ):
         p.add_argument(name, type=Path, metavar=label)
     group = p.add_mutually_exclusive_group()
+    group.add_argument(
+        "--reef",
+        action="store_true",
+        help="pass Brake then Reef and their pairs in that order",
+    )
+    group.add_argument(
+        "--brake",
+        action="store_true",
+        help="pass Wake then Brake and their pairs in that order",
+    )
     group.add_argument(
         "--wake",
         action="store_true",
@@ -131,7 +174,11 @@ if __name__ == "__main__":
     )
     args = p.parse_args()
     for name, pin in zip(
-        ("Surf", "Wake")
+        ("Brake", "Reef")
+        if args.reef
+        else ("Wake", "Brake")
+        if args.brake
+        else ("Surf", "Wake")
         if args.wake
         else ("Swell", "Surf")
         if args.surf

@@ -135,6 +135,11 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Reef and Brake](zerosr/measurements/REEF.md), start from
+Wake and use the same reference throughout. Each reconstruction
+option builds a separate native trial. The two new options exclude
+signing and leave the standard build unchanged.
+
 For [Wake](zerosr/measurements/WAKE.md), keep Surf and the same
 reference as controls. The native trials require the complete export,
 including the measurement records. The shipping build is unchanged.
@@ -247,6 +252,28 @@ both replay executables and all four Wake shaders to
 the measurement record. It requires the same worker payloads in both
 pairs and only the phase and quad headers to differ. The build rejects
 `--signed` for this experiment.
+
+For Brake and Reef, retain the reference and Wake pair from the
+preceding commands. Choose fresh paths for the other outputs.
+
+```sh
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+for name in brake reef; do
+    bash "$dev/build_candidate.sh" "--$name-trial" --native "../$name"
+    python3 "$bench/coast_preflight.py" ../reference "../$name" "../$name-check.json" --pair "../$name-pair"
+    python3 "$bench/coast_preflight.py" ../reference "../$name" "../$name-check.json" --verify-pair "../$name-pair"
+done
+python3 "$bench/tide_preflight.py" --brake ../reference ../wake ../brake ../wake-pair ../brake-pair
+python3 "$bench/tide_preflight.py" --reef ../reference ../brake ../reef ../brake-pair ../reef-pair
+python3 "$bench/reef_results.py"
+python3 -m unittest discover -s "$bench" -p 'test_reef*.py'
+```
+
+The first comparison permits only a new vertex shader. The second
+also requires a changed phase shader. Both verify the measurement
+records, replay executables, linked shaders and paired payloads. Taper
+is a separate host diagnostic described in the Reef report.
 
 The native trial takes its inputs from the verified export and compiles
 the replay with the pinned NDK 28 shader tools. It stages four generated

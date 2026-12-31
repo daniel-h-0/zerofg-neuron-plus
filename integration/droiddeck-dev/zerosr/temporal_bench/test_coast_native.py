@@ -14,6 +14,17 @@ HERE = Path(__file__).resolve().parents[2]
 
 
 class CoastNative(unittest.TestCase):
+    def test_new_trials_require_explicit_selection(self):
+        for name in ("brake", "reef"):
+            self.assertEqual(
+                native.variant(False, False, **{"use_" + name: True}),
+                (name, getattr(native, name).profile()),
+            )
+            with self.assertRaises(ValueError):
+                native.variant(False, False, use_wake=True, **{"use_" + name: True})
+        with self.assertRaises(ValueError):
+            native.variant(False, False, use_brake=True, use_reef=True)
+
     def test_linked_payloads(self):
         modules = {name: b"spv_" + bytes([i]) for i, name in enumerate(native.STAGES)}
         pins = {k: native.sha(v) for k, v in modules.items()}
@@ -87,6 +98,10 @@ class CoastNative(unittest.TestCase):
 
     def test_no_implicit_signing(self):
         for args in (
+            ["--reef-trial"],
+            ["--brake-trial"],
+            ["--foreground-trial", "--brake-trial"],
+            ["--foreground-trial", "--reef-trial"],
             ["--wake-trial"],
             ["--foreground-trial", "--wake-trial"],
             ["--surf-trial"],

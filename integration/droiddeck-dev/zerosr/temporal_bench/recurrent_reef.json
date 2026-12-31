@@ -1,0 +1,16 @@
+{
+  "executable": "4ea104de32c29ffcfd7382c75d52525777fa85424a249aa3eeea3622c1feeaa5",
+  "shaders": {
+    "quad": "0f1ca1356c11dedba4b6d9678e308b0a46f48aa1cf0ca24899616d9cda88ba15",
+    "phase": "e00840d597e0bbd71894a884b6ce089ccc6c8edfe5bd85e3c6dfcf9f79f3a179",
+    "any": "ba835604689f3258a10d62a015e61bd2a3e8292649e2537c87fb0823bd80e9d3",
+    "show_any": "74300f748d3a058fa81c48bd80b74d3cdce3cfc3565ef54e9bc4878c71754a05"
+  },
+  "source": {
+    "jsr_acc.frag": "d9cd80bd4b75754caf21715c23955e0f4d796c342238b91c388941a615fcb967",
+    "zsr_temporal_weights.glsl": "19e0af755bab3ecf932f44474a4a5f8dc48bf357533bb384d6eae4d3f30b1856",
+    "jsr_acc_phase.frag": "c774e2a23455b0f553f21aea3e45b889b706b1715a24845539735f65c6255c5b",
+    "jsr_acc_quad.vert": "e428dec36069fa81be5ac71764e56260ab5c50d3b374c212243b9a22d2bf8bba",
+    "jsr_acc.h": "cf3c16637b4da4f276c38e37f80961bcd7edeeacd43d21a2608b3f93c659840f"
+  }
+}

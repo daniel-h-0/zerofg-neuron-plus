@@ -1,6 +1,8 @@
 # Wake · sharp pans and first arrivals · 31 December 2026 UTC
 
-**Keep [Surf](SURF.md) as the control.** Wake improves the five
+**See [Reef](REEF.md) for the full Brake repeat and native trials.**
+The Wake comparison below uses [Surf](SURF.md) as its control.
+Wake improves the five
 primary measures on the sharp 1.5× pan in both directions. Balanced
 still reproduces more of the target texture. Wake removes the extra
 misses on Drift 74 and Cross 42, but adds one on the acceleration

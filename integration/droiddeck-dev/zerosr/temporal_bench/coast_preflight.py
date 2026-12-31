@@ -156,6 +156,8 @@ def compare(stock, trial):
         use_swell=recorded["trial"] == "swell",
         use_surf=recorded["trial"] == "surf",
         use_wake=recorded["trial"] == "wake",
+        use_brake=recorded["trial"] == "brake",
+        use_reef=recorded["trial"] == "reef",
     )
     match(recorded, receipt, "native receipt")
     builds = [read(d / "staging/native/build.json") for d in (stock, trial)]

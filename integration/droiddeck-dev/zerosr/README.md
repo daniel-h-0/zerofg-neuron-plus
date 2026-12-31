@@ -9,6 +9,11 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Reef](measurements/REEF.md) improves the primary sharp pan in
+both directions and clears Cross 43 and Rotate 43. Compare the
+two neighboring sizes and the reverse cycle error on sheet 2.
+[Build the Wake, Brake and Reef trials](../BUILDING.md#coast-native-check).
+
 [Wake](measurements/WAKE.md) improves detail at 1.5× in both directions.
 Check the 1312 × 738 regression, first-arrival decisions and mixed
 recovery on the matched acceleration clips before promotion.

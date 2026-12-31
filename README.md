@@ -5,10 +5,10 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 
 **[Get Zero 13 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** · [How it works](docs/algorithm.md) · [Results](RESULTS.md) · [Build](BUILD.md) · [Gameplay demos](examples/gameplay.md)
 
-**ZeroSR research** · [Wake](integration/droiddeck-dev/zerosr/measurements/WAKE.md)
-improves both directions of a sharp 1.5× pan and recognizes more
-skips and accelerations on arrival. A nearby size still regresses.
-Keep the existing defaults.
+**ZeroSR research** · [Reef and Brake](integration/droiddeck-dev/zerosr/measurements/REEF.md)
+compare two ways to handle overshoot. Reef recovers more texture
+in both directions of a sharp 1.5× pan and clears Cross 43
+and Rotate 43. The release settings remain unchanged.
 [Build and verify the native trial](integration/droiddeck-dev/BUILDING.md#coast-native-check).
 The released Android build is unchanged.
 

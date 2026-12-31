@@ -43,6 +43,17 @@ class TidePair(unittest.TestCase):
         gate.check_pair(c, d, surf=True)
         e = side("wake")
         gate.check_pair(d, e, wake=True)
+        f, g = side("brake"), side("reef")
+        with self.assertRaises(ValueError):
+            gate.check_pair(e, f, brake=True)
+        f["native"]["shaders"]["phase"] = "wake"
+        gate.check_pair(e, f, brake=True)
+        gate.check_pair(f, g, reef=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(e, f, brake=True, reef=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(e, g, reef=True)
+
         for pair in ((a, e), (b, e), (c, e), (e, d)):
             with self.assertRaises(ValueError):
                 gate.check_pair(*pair, wake=True)
@@ -104,6 +115,19 @@ class TidePair(unittest.TestCase):
                 "shaders": gate.check.native.wake.profile()["shaders"],
             },
         )
+
+    def test_brake_and_reef(self):
+        def trial(name):
+            p = getattr(gate.check.native, name).profile()
+            return {"trial": name, "replay": p["executable"], "shaders": p["shaders"]}
+
+        wake, brake, reef = map(trial, ("wake", "brake", "reef"))
+        for left, right in ((wake, brake), (brake, reef)):
+            self.assert_scores(left, right)
+            bad = copy.deepcopy(left)
+            bad["shaders"]["quad"] = "0" * 64
+            with self.assertRaises(ValueError):
+                gate.check_scores(bad, right)
 
     def test_reject_stale_wake_evidence(self):
         left = {

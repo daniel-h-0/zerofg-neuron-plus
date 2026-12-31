@@ -138,6 +138,37 @@ def travel(number, i):
     return max(0, i - STATIC + 1) * (1 if number % 2 == 0 else -1)
 
 
+def area_sample(sheet, size, covered, x, y):
+    """Reproduce the variable pixel footprints of the small ratio controls."""
+    w, h = size
+    side = sheet.shape[0] // h
+    if side in (3, 4) and sheet.shape == (h * side, w * side):
+        return sample(sheet, side, side if covered else side - 2, x, y)
+
+    def axis(values, count, offset):
+        scale = len(values) / count
+        center = (np.arange(count) + 0.5) * scale - offset
+        width = scale if covered else max(scale - 2.0, 1.0)
+        start = center - width * 0.5
+        index = np.floor(start).astype(int)[:, None] + np.arange(
+            int(np.ceil(width)) + 1
+        )
+        weights = np.maximum(
+            0.0,
+            np.minimum(index + 1, center[:, None] + width * 0.5)
+            - np.maximum(index, start[:, None]),
+        )
+        if np.max(abs(weights.sum(1) - width)) > 1.0e-6:
+            raise ValueError("incomplete pixel footprint")
+        pixels = values[index.clip(0, len(values) - 1)].astype("f4")
+        return np.einsum(
+            "ijk,ij->ik", pixels, (weights / width).astype("f4"), optimize=False
+        )
+
+    z = axis(axis(sheet, h, y).T, w, x).T
+    return np.ascontiguousarray(np.rint(z).clip(0, 255), dtype="u1")
+
+
 def paint(
     sheet,
     index,
@@ -151,16 +182,18 @@ def paint(
     pictures=None,
     input_size=None,
     resolution=None,
+    area=False,
 ):
     # Keep the original ledger when a later picture arrives under an
     # earlier label. Only the sampled content and worker replies advance.
     output = OUTPUT if resolution is None else resolution
     if pictures is not None and (len(pictures) != FRAMES or trajectory is None):
         raise ValueError("picture order needs a trajectory per arrival")
+    if area and input_size is None:
+        raise ValueError("area sampling requires explicit dimensions")
     if input_size is not None and (
-        covered
+        ((covered or pictures is not None) and not area)
         or trajectory is None
-        or pictures is not None
         or sheet.shape != (2 * output[1], 2 * output[0])
     ):
         raise ValueError("explicit input size needs a sharp pan with a matching sheet")
@@ -196,6 +229,8 @@ def paint(
                 cache[shift] = (
                     sample(sheet, side, span, *shift)
                     if input_size is None
+                    else area_sample(sheet, input_size, covered, *shift)
+                    if area
                     else sharp_sample(sheet, input_size, *shift)
                 )
             y = cache[shift]
@@ -269,7 +304,18 @@ def score(file, truth, index):
     return rows
 
 
-def run(exe, temp, side, jitter, kind, *, count=None, resolution=None, input_size=None):
+def run(
+    exe,
+    temp,
+    side,
+    jitter,
+    kind,
+    *,
+    count=None,
+    resolution=None,
+    input_size=None,
+    history=False,
+):
     count = FRAMES if count is None else count
     output = OUTPUT if resolution is None else resolution
     w, h = (2 * v // side for v in output) if input_size is None else input_size
@@ -293,6 +339,11 @@ def run(exe, temp, side, jitter, kind, *, count=None, resolution=None, input_siz
         f"temporal={int(jitter)}",
         mode,
     ]
+    if history:
+        saved = temp / "history"
+        if saved.exists() or saved.is_symlink():
+            raise FileExistsError(saved)
+        cmd.append(f"history={saved}")
     result = qualify.run(cmd, temp)
     ledger = (temp / "labels").read_text()
     qualify.check_order(ledger, result.stdout, False)
