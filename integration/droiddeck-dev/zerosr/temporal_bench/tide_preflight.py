@@ -6,14 +6,16 @@ from pathlib import Path
 import coast_preflight as check
 
 
-def check_pair(recovery, tide, *, swell=False, surf=False):
+def check_pair(recovery, tide, *, swell=False, surf=False, wake=False):
     """Keep all sources of variation except the two intended stages fixed."""
-    if swell and surf:
+    if sum((swell, surf, wake)) > 1:
         raise ValueError("select one comparison")
     a, b = recovery["native"], tide["native"]
     check.match(
         (a["trial"], b["trial"]),
-        ("swell", "surf")
+        ("surf", "wake")
+        if wake
+        else ("swell", "surf")
         if surf
         else ("tide", "swell")
         if swell
@@ -36,7 +38,11 @@ def check_scores(left, right):
     """Tie both native replays to the measurements in this source export."""
     root = check.native.DEV
     name = right["trial"]
-    if (left["trial"], name) not in (("tide", "swell"), ("swell", "surf")):
+    if (left["trial"], name) not in (
+        ("tide", "swell"),
+        ("swell", "surf"),
+        ("surf", "wake"),
+    ):
         raise ValueError("unexpected comparison")
     relative = f"zerosr/measurements/evidence/temporal/recurrent-30/{name}.json"
     scores = root / relative
@@ -53,17 +59,38 @@ def check_scores(left, right):
         if stage != "phase":
             check.match(right["shaders"]["quad"], row["vert"], "measured vertex shader")
 
+    if name == "wake":
+        # Verify the baseline ledger as well. A new export may still
+        # contain a stale comparison or a mismatched camera schedule.
+        import wake_results
+
+        control = scores.with_name("surf.json")
+        check.match(
+            check.digest(control),
+            files.get(control.relative_to(root).as_posix()),
+            "Surf evidence",
+        )
+        wake_results.verify(record)
+
 
 def verify(
-    reference, recovery, tide, recovery_pair, tide_pair, *, swell=False, surf=False
+    reference,
+    recovery,
+    tide,
+    recovery_pair,
+    tide_pair,
+    *,
+    swell=False,
+    surf=False,
+    wake=False,
 ):
     summaries = []
     for build, pair in ((recovery, recovery_pair), (tide, tide_pair)):
         summary = check.compare(reference, build)
         check.verify_pair(pair, summary["comparison"])
         summaries.append(summary)
-    check_pair(*summaries, swell=swell, surf=surf)
-    if swell or surf:
+    check_pair(*summaries, swell=swell, surf=surf, wake=wake)
+    if swell or surf or wake:
         check_scores(*(s["native"] for s in summaries))
     overlays = [
         check.read(b / "staging/native/build.json")["overlay"] for b in (recovery, tide)
@@ -88,6 +115,11 @@ if __name__ == "__main__":
         p.add_argument(name, type=Path, metavar=label)
     group = p.add_mutually_exclusive_group()
     group.add_argument(
+        "--wake",
+        action="store_true",
+        help="pass Surf then Wake and their pairs in that order",
+    )
+    group.add_argument(
         "--surf",
         action="store_true",
         help="pass Swell then Surf and their pairs in that order",
@@ -99,7 +131,9 @@ if __name__ == "__main__":
     )
     args = p.parse_args()
     for name, pin in zip(
-        ("Swell", "Surf")
+        ("Surf", "Wake")
+        if args.wake
+        else ("Swell", "Surf")
         if args.surf
         else ("Tide", "Swell")
         if args.swell

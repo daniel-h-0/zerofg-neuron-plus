@@ -61,6 +61,17 @@ class CoastNative(unittest.TestCase):
         for flags in ((True, False, False), (False, True, False), (False, False, True)):
             with self.assertRaises(ValueError):
                 native.variant(*flags, use_surf=True)
+        self.assertEqual(
+            native.variant(False, False, use_wake=True), ("wake", native.wake.profile())
+        )
+        for flags in (
+            (True, False, False, False),
+            (False, True, False, False),
+            (False, False, True, False),
+            (False, False, False, True),
+        ):
+            with self.assertRaises(ValueError):
+                native.variant(*flags, use_wake=True)
         label, trial = native.variant(False, False, True)
         self.assertEqual(label, "swell")
         self.assertNotEqual(trial["executable"], pins["executable"])
@@ -76,6 +87,8 @@ class CoastNative(unittest.TestCase):
 
     def test_no_implicit_signing(self):
         for args in (
+            ["--wake-trial"],
+            ["--foreground-trial", "--wake-trial"],
             ["--surf-trial"],
             ["--foreground-trial", "--surf-trial"],
             ["--swell-trial"],

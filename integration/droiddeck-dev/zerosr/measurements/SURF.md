@@ -1,7 +1,7 @@
 # Surf · motion detail and rapid recovery · 31 December 2026 UTC
 
-**Keep [Swell](SWELL.md) as the control and the existing defaults in
-place.** Surf improves all five primary measures in both directions on
+**[Wake](WAKE.md) uses Surf as its native control. Keep the
+shipping profiles unchanged.** Surf improves all five primary measures in both directions on
 the sharp 1.5× pan. Balanced still retains more aligned texture. Rapid
 skips and camera acceleration still produce wrong phase decisions.
 

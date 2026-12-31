@@ -135,6 +135,10 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Wake](zerosr/measurements/WAKE.md), keep Surf and the same
+reference as controls. The native trials require the complete export,
+including the measurement records. The shipping build is unchanged.
+
 For [Surf](zerosr/measurements/SURF.md), keep Swell and the same
 reference as controls. The native trials require the complete export,
 including the measurement records. The shipping build is unchanged.
@@ -220,6 +224,26 @@ python3 -m unittest discover -s "$bench" -p 'test_surf*.py'
 ```
 
 The check binds both replay executables and all four Surf shaders to
+the measurement record. It requires the same worker payloads in both
+pairs and only the phase and quad headers to differ. The build rejects
+`--signed` for this experiment.
+
+To compare Wake with Surf, retain the same `reference`, `surf` and
+`surf-pair` directories. Use fresh output paths for Wake.
+
+```sh
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+bash "$dev/build_candidate.sh" --wake-trial --native ../wake
+python3 "$bench/coast_preflight.py" ../reference ../wake ../wake-check.json --pair ../wake-pair
+python3 "$bench/coast_preflight.py" ../reference ../wake ../wake-check.json --verify-pair ../wake-pair
+python3 "$bench/tide_preflight.py" --wake ../reference ../surf ../wake ../surf-pair ../wake-pair
+python3 "$bench/wake_results.py"
+python3 -m unittest discover -s "$bench" -p 'test_wake*.py'
+```
+
+The check revalidates the Surf and Wake measurements. It binds
+both replay executables and all four Wake shaders to
 the measurement record. It requires the same worker payloads in both
 pairs and only the phase and quad headers to differ. The build rejects
 `--signed` for this experiment.

@@ -113,6 +113,26 @@ def sample(sheet, side, span, tx=0, ty=0):
     return np.ascontiguousarray(np.rint(v / (span * span)), dtype=np.uint8)
 
 
+def sharp_sample(sheet, size, x, y):
+    """Sample one high-resolution texel per axis at each input pixel center.
+
+    At 1280x720 this is the original side=3, span=1 footprint. Keep
+    displacement in output pixels and camera jitter in input pixels.
+    """
+
+    def axis(values, count, offset):
+        p = (np.arange(count) + 0.5) * (len(values) / count) - 0.5 - offset
+        lower = np.floor(p).astype(int)
+        fraction = (p - lower).astype("f4")[:, None]
+        a = values[lower.clip(0, len(values) - 1)].astype("f4")
+        b = values[(lower + 1).clip(0, len(values) - 1)]
+        return a + fraction * (b - a)
+
+    w, h = size
+    z = axis(axis(sheet, h, y).T, w, x).T
+    return np.ascontiguousarray(np.rint(z), dtype=np.uint8)
+
+
 def travel(number, i):
     # One displayed pixel per frame after twenty stationary frames.
     return max(0, i - STATIC + 1) * (1 if number % 2 == 0 else -1)
@@ -129,6 +149,7 @@ def paint(
     *,
     trajectory=None,
     pictures=None,
+    input_size=None,
     resolution=None,
 ):
     # Keep the original ledger when a later picture arrives under an
@@ -136,8 +157,15 @@ def paint(
     output = OUTPUT if resolution is None else resolution
     if pictures is not None and (len(pictures) != FRAMES or trajectory is None):
         raise ValueError("picture order needs a trajectory per arrival")
+    if input_size is not None and (
+        covered
+        or trajectory is None
+        or pictures is not None
+        or sheet.shape != (2 * output[1], 2 * output[0])
+    ):
+        raise ValueError("explicit input size needs a sharp pan with a matching sheet")
     span = side if covered else side - 2
-    w, h = (2 * v // side for v in output)
+    w, h = (2 * v // side for v in output) if input_size is None else input_size
     source_file = directory / "input"
     mono_file = directory / "luma"
     ledger = directory / "labels"
@@ -157,9 +185,19 @@ def paint(
                     if jitter and pictures is not None
                     else (dx, dy)
                 )
-                shift = 2 * x + side * a, 2 * y + side * b
+                if input_size is None:
+                    shift = 2 * x + side * a, 2 * y + side * b
+                else:
+                    shift = (
+                        2 * x + sheet.shape[1] / w * a,
+                        2 * y + sheet.shape[0] / h * b,
+                    )
             if shift not in cache:
-                cache[shift] = sample(sheet, side, span, *shift)
+                cache[shift] = (
+                    sample(sheet, side, span, *shift)
+                    if input_size is None
+                    else sharp_sample(sheet, input_size, *shift)
+                )
             y = cache[shift]
             rgba[:, :, :3] = y[:, :, None]
             if not np.array_equal(y, qualify.luma(rgba)):
@@ -231,10 +269,10 @@ def score(file, truth, index):
     return rows
 
 
-def run(exe, temp, side, jitter, kind, *, count=None, resolution=None):
+def run(exe, temp, side, jitter, kind, *, count=None, resolution=None, input_size=None):
     count = FRAMES if count is None else count
     output = OUTPUT if resolution is None else resolution
-    w, h = (2 * v // side for v in output)
+    w, h = (2 * v // side for v in output) if input_size is None else input_size
     if kind not in ("full", "gpu", "worker", "matched", "specialist"):
         raise ValueError("unknown replay route")
     # The matched executable reads the original specialist corrections

@@ -9,6 +9,10 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Wake](WAKE.md) improves the sharp 1.5× pan in both directions.
+Compare two neighboring sizes and 2,056 disruptions. Wake corrects
+the extra misses on Drift 74 and Cross 42. Check Cross 43 as well.
+
 [Surf](SURF.md) recovers sharp detail in both directions at 1.5×.
 Check the remaining contrast gap to Balanced, residual texture and
 three new sets of rapid skips paired with camera accelerations.

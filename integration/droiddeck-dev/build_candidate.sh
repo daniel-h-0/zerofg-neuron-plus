@@ -9,9 +9,10 @@ if [[ ${1:-} == --foreground-trial ]]; then
 fi
 reconstruction=false
 trial_args=()
-if [[ ${1:-} == --surf-trial || ${1:-} == --swell-trial || ${1:-} == --tide-trial || ${1:-} == --coast-trial || ${1:-} == --coast-recovery ]]; then
+if [[ ${1:-} == --wake-trial || ${1:-} == --surf-trial || ${1:-} == --swell-trial || ${1:-} == --tide-trial || ${1:-} == --coast-trial || ${1:-} == --coast-recovery ]]; then
     if [[ ${1:-} == --coast-recovery ]];then trial_args+=(--recovery-only);fi
     if [[ $1 == --tide-trial ]];then trial_args+=(--tide);fi
+    if [[ $1 == --wake-trial ]];then trial_args+=(--wake);fi
     if [[ $1 == --surf-trial ]];then trial_args+=(--surf);fi
     if [[ $1 == --swell-trial ]];then trial_args+=(--swell);fi
     reconstruction=true
@@ -19,7 +20,7 @@ if [[ ${1:-} == --surf-trial || ${1:-} == --swell-trial || ${1:-} == --tide-tria
     [[ ${1:-} == --native ]] || { echo 'Reconstruction trial is native-only.' >&2; exit 2; }
 fi
 if [[ $# != 2 || ($1 != --native && $1 != --signed) ]];then
-    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial|--coast-recovery|--tide-trial|--swell-trial|--surf-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
+    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial|--coast-recovery|--tide-trial|--swell-trial|--surf-trial|--wake-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 : "${DROIDDECK:?local DroidDeck checkout}" "${ZEROFG:?local ZeroFG checkout}" "${STOCK_APK:?publisher APK}"

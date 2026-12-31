@@ -2,6 +2,7 @@
 
 import copy
 import unittest
+from unittest.mock import patch
 
 import tide_preflight as gate
 
@@ -40,6 +41,13 @@ class TidePair(unittest.TestCase):
         gate.check_pair(b, c, swell=True)
         d = side("surf")
         gate.check_pair(c, d, surf=True)
+        e = side("wake")
+        gate.check_pair(d, e, wake=True)
+        for pair in ((a, e), (b, e), (c, e), (e, d)):
+            with self.assertRaises(ValueError):
+                gate.check_pair(*pair, wake=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(d, e, surf=True, wake=True)
         for pair in ((b, c), (d, c), (b, d)):
             with self.assertRaises(ValueError):
                 gate.check_pair(*pair, surf=True)
@@ -87,6 +95,51 @@ class TidePair(unittest.TestCase):
                 "shaders": gate.check.native.surf.profile()["shaders"],
             },
         )
+
+        self.assert_scores(
+            {"trial": "surf", "replay": gate.check.native.surf.profile()["executable"]},
+            {
+                "trial": "wake",
+                "replay": gate.check.native.wake.profile()["executable"],
+                "shaders": gate.check.native.wake.profile()["shaders"],
+            },
+        )
+
+    def test_reject_stale_wake_evidence(self):
+        left = {
+            "trial": "surf",
+            "replay": gate.check.native.surf.profile()["executable"],
+        }
+        pin = gate.check.native.wake.profile()
+        right = {
+            "trial": "wake",
+            "replay": pin["executable"],
+            "shaders": pin["shaders"],
+        }
+        read = gate.check.read
+
+        def stale(path):
+            record = read(path)
+            if path.name == "wake.json":
+                record["sizes"][0]["size"] = [1280, 720]
+            return record
+
+        with patch.object(gate.check, "read", stale), self.assertRaises(ValueError):
+            gate.check_scores(left, right)
+
+        def unpinned(path):
+            record = read(path)
+            if path.name == "EXPORT.json":
+                del record["files"][
+                    "zerosr/measurements/evidence/temporal/recurrent-30/surf.json"
+                ]
+            return record
+
+        with (
+            patch.object(gate.check, "read", unpinned),
+            self.assertRaisesRegex(ValueError, "Surf evidence"),
+        ):
+            gate.check_scores(left, right)
 
     def assert_scores(self, left, right):
         gate.check_scores(left, right)
