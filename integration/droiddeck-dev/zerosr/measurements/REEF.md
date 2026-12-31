@@ -1,5 +1,8 @@
 # Reef · diagonal motion and skipped frames · 31 December 2026 UTC
 
+[Cove](COVE.md) follows this trial and revisits both reverse controls,
+the neighboring sizes and genuine triple losses.
+
 **Keep the shipping profiles unchanged.** Reef improves both directions
 of the primary sharp 1.5× pan over [Wake](WAKE.md). It restores some
 of the missing detail and clears the five wrong phases on each of

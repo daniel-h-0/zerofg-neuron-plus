@@ -9,6 +9,11 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Cove](measurements/COVE.md) improves the primary sharp pan
+in both directions and corrects the reverse motion regressions.
+See the tradeoffs on neighboring sizes and Channel 55.
+[Compare Reef and Cove](../BUILDING.md#coast-native-check).
+
 [Reef](measurements/REEF.md) improves the primary sharp pan in
 both directions and clears Cross 43 and Rotate 43. Compare the
 two neighboring sizes and the reverse cycle error on sheet 2.

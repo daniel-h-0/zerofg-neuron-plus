@@ -135,6 +135,11 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Cove](zerosr/measurements/COVE.md), compare the new native
+build with Reef. Both use the original worker payloads in their matched
+pairs. Keep the same reference for the full comparison. The extra
+reconstruction stage is opt-in and excludes signing.
+
 For [Reef and Brake](zerosr/measurements/REEF.md), start from
 Wake and use the same reference throughout. Each reconstruction
 option builds a separate native trial. The two new options exclude
@@ -274,6 +279,21 @@ The first comparison permits only a new vertex shader. The second
 also requires a changed phase shader. Both verify the measurement
 records, replay executables, linked shaders and paired payloads. Taper
 is a separate host diagnostic described in the Reef report.
+
+For Cove, keep the reference and Reef pair from the preceding commands.
+Use a fresh output directory. The last check allows changes to just the
+phase and quad headers and verifies the matching scores and payloads.
+
+```sh
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+bash "$dev/build_candidate.sh" --cove-trial --native ../cove
+python3 "$bench/coast_preflight.py" ../reference ../cove ../cove-check.json --pair ../cove-pair
+python3 "$bench/coast_preflight.py" ../reference ../cove ../cove-check.json --verify-pair ../cove-pair
+python3 "$bench/tide_preflight.py" --cove ../reference ../reef ../cove ../reef-pair ../cove-pair
+python3 "$bench/cove_results.py"
+python3 -m unittest discover -s "$bench" -p 'test_cove*.py'
+```
 
 The native trial takes its inputs from the verified export and compiles
 the replay with the pinned NDK 28 shader tools. It stages four generated

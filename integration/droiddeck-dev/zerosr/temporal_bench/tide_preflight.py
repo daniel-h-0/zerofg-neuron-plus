@@ -7,15 +7,25 @@ import coast_preflight as check
 
 
 def check_pair(
-    recovery, tide, *, swell=False, surf=False, wake=False, brake=False, reef=False
+    recovery,
+    tide,
+    *,
+    swell=False,
+    surf=False,
+    wake=False,
+    brake=False,
+    reef=False,
+    cove=False,
 ):
     """Keep all sources of variation except the two intended stages fixed."""
-    if sum((swell, surf, wake, brake, reef)) > 1:
+    if sum((swell, surf, wake, brake, reef, cove)) > 1:
         raise ValueError("select one comparison")
     a, b = recovery["native"], tide["native"]
     check.match(
         (a["trial"], b["trial"]),
-        ("brake", "reef")
+        ("reef", "cove")
+        if cove
+        else ("brake", "reef")
         if reef
         else ("wake", "brake")
         if brake
@@ -52,6 +62,7 @@ def check_scores(left, right):
         ("surf", "wake"),
         ("wake", "brake"),
         ("brake", "reef"),
+        ("reef", "cove"),
     ):
         raise ValueError("unexpected comparison")
     ledger = "reef" if name == "brake" else name
@@ -64,21 +75,27 @@ def check_scores(left, right):
         check.match(
             build["replay"], record["programs"][build["trial"]], "measured replay"
         )
-    if ledger == "reef":
-        import reef_results
+    if ledger in ("reef", "cove"):
+        if ledger == "cove":
+            import cove_results as measured
 
-        control = scores.with_name("wake.json")
+            baseline = "reef"
+        else:
+            import reef_results as measured
+
+            baseline = "wake"
+        control = scores.with_name(baseline + ".json")
         check.match(
             check.digest(control),
             files.get(control.relative_to(root).as_posix()),
-            "Wake evidence",
+            baseline.title() + " evidence",
         )
         for build in (left, right):
             variant = getattr(check.native, build["trial"])
             check.match(
                 build["shaders"], variant.profile()["shaders"], "measured shader set"
             )
-        reef_results.verify(record)
+        measured.verify(record)
         if name == "brake":
             return
 
@@ -114,14 +131,17 @@ def verify(
     wake=False,
     brake=False,
     reef=False,
+    cove=False,
 ):
     summaries = []
     for build, pair in ((recovery, recovery_pair), (tide, tide_pair)):
         summary = check.compare(reference, build)
         check.verify_pair(pair, summary["comparison"])
         summaries.append(summary)
-    check_pair(*summaries, swell=swell, surf=surf, wake=wake, brake=brake, reef=reef)
-    if swell or surf or wake or brake or reef:
+    check_pair(
+        *summaries, swell=swell, surf=surf, wake=wake, brake=brake, reef=reef, cove=cove
+    )
+    if swell or surf or wake or brake or reef or cove:
         check_scores(*(s["native"] for s in summaries))
     overlays = [
         check.read(b / "staging/native/build.json")["overlay"] for b in (recovery, tide)
@@ -147,6 +167,11 @@ if __name__ == "__main__":
     ):
         p.add_argument(name, type=Path, metavar=label)
     group = p.add_mutually_exclusive_group()
+    group.add_argument(
+        "--cove",
+        action="store_true",
+        help="pass Reef then Cove and their pairs in that order",
+    )
     group.add_argument(
         "--reef",
         action="store_true",
@@ -174,7 +199,9 @@ if __name__ == "__main__":
     )
     args = p.parse_args()
     for name, pin in zip(
-        ("Brake", "Reef")
+        ("Reef", "Cove")
+        if args.cove
+        else ("Brake", "Reef")
         if args.reef
         else ("Wake", "Brake")
         if args.brake

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import recurrent_brake as brake
 import recurrent_coast as coast
+import recurrent_cove as cove
 import recurrent_reef as reef
 import recurrent_surf as surf
 import recurrent_swell as swell
@@ -37,6 +38,7 @@ def variant(
     use_wake=False,
     use_brake=False,
     use_reef=False,
+    use_cove=False,
 ):
     if (
         sum(
@@ -48,11 +50,14 @@ def variant(
                 use_wake,
                 use_brake,
                 use_reef,
+                use_cove,
             )
         )
         > 1
     ):
         raise ValueError("conflicting reconstruction trials")
+    if use_cove:
+        return "cove", cove.profile()
     if use_reef:
         return "reef", reef.profile()
     if use_brake:
@@ -81,6 +86,7 @@ def stage(
     use_wake=False,
     use_brake=False,
     use_reef=False,
+    use_cove=False,
 ):
     """Keep the original export intact, even on a compiler failure."""
     root = out / "coast"
@@ -105,9 +111,18 @@ def stage(
 
     replay = root / "replay"
     name_trial, pin = variant(
-        recovery_only, use_tide, use_swell, use_surf, use_wake, use_brake, use_reef
+        recovery_only,
+        use_tide,
+        use_swell,
+        use_surf,
+        use_wake,
+        use_brake,
+        use_reef,
+        use_cove,
     )
-    if use_reef:
+    if use_cove:
+        cove.stage(replay, tools)
+    elif use_reef:
         reef.stage(replay, tools)
     elif use_brake:
         brake.stage(replay, tools)
@@ -168,12 +183,20 @@ def verify(
     use_wake=False,
     use_brake=False,
     use_reef=False,
+    use_cove=False,
 ):
     root = out / "coast"
     native = out / "staging/native"
     metadata = json.loads((native / "build.json").read_bytes())
     name_trial, pin = variant(
-        recovery_only, use_tide, use_swell, use_surf, use_wake, use_brake, use_reef
+        recovery_only,
+        use_tide,
+        use_swell,
+        use_surf,
+        use_wake,
+        use_brake,
+        use_reef,
+        use_cove,
     )
     if json.loads((root / "EXPORT.json").read_bytes())["trial"] != name_trial:
         raise ValueError("wrong staged reconstruction variant")
@@ -216,6 +239,7 @@ if __name__ == "__main__":
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--recovery-only", action="store_true")
     mode.add_argument("--tide", action="store_true")
+    mode.add_argument("--cove", action="store_true")
     mode.add_argument("--reef", action="store_true")
     mode.add_argument("--brake", action="store_true")
     mode.add_argument("--wake", action="store_true")
@@ -233,6 +257,7 @@ if __name__ == "__main__":
             use_wake=args.wake,
             use_brake=args.brake,
             use_reef=args.reef,
+            use_cove=args.cove,
         )
     else:
         result = verify(
@@ -244,6 +269,7 @@ if __name__ == "__main__":
             use_wake=args.wake,
             use_brake=args.brake,
             use_reef=args.reef,
+            use_cove=args.cove,
         )
         with (args.output / "coast-native.json").open("x") as receipt:
             json.dump(result, receipt, indent=2)

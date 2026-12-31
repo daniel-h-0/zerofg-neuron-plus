@@ -9,6 +9,10 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Cove](COVE.md) compares both directions at 1.5× with Reef.
+Check the reverse controls and 2,420 disruptions, including 146
+pairs of genuine triple skips and matched accelerations.
+
 [Reef and Brake](REEF.md) compare both signs of sharp 1.5×
 motion, two adjacent input sizes and 2,164 disruptions. Inspect
 the paired skips and accelerations, including Cross 43 and Rotate 43.

@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parents[2]
 
 class CoastNative(unittest.TestCase):
     def test_new_trials_require_explicit_selection(self):
-        for name in ("brake", "reef"):
+        for name in ("brake", "reef", "cove"):
             self.assertEqual(
                 native.variant(False, False, **{"use_" + name: True}),
                 (name, getattr(native, name).profile()),
@@ -98,6 +98,8 @@ class CoastNative(unittest.TestCase):
 
     def test_no_implicit_signing(self):
         for args in (
+            ["--cove-trial"],
+            ["--foreground-trial", "--cove-trial"],
             ["--reef-trial"],
             ["--brake-trial"],
             ["--foreground-trial", "--brake-trial"],
