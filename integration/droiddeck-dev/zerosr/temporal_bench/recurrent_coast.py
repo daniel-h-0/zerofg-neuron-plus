@@ -37,7 +37,20 @@ ALIGN = """    // Lead only fast, oblique scene motion. Do this once for the qua
         travel.xy *= 1. + .016 * lead * band * part * travel.w;"""
 
 
-def sources(record):
+def profile(recovery_only=False):
+    record = json.loads(RECORD.read_bytes())
+    if recovery_only:
+        prior = json.loads(flint.RECORD.read_bytes())
+        quad = flint.base.QUAD
+        record["source"][quad] = prior["source"][quad]
+        record["shaders"]["quad"] = prior["shaders"]["quad"]
+        record["executable"] = (
+            "208728241af728a48dd7f8d3fc058d09c2f5ea0200d7bae636055b2faa86bb5c"
+        )
+    return record
+
+
+def sources(record, *, recovery_only=False):
     files = flint.sources(json.loads(flint.RECORD.read_bytes()))
     phase = flint.base.m.PHASE
     quad = flint.base.QUAD
@@ -48,17 +61,18 @@ def sources(record):
         RELEASE,
     )
     anchor = "    moved = pc.jit.zw - texelFetch(u_phase, ivec2(1, 0), 0).xy;"
-    files[quad] = flint.once(files[quad], anchor, anchor + "\n" + ALIGN)
+    if not recovery_only:
+        files[quad] = flint.once(files[quad], anchor, anchor + "\n" + ALIGN)
     if flint.base.r.pins(files) != record["source"]:
         raise ValueError("changed Coast replay")
     return files
 
 
-def stage(output, tools):
+def stage(output, tools, *, recovery_only=False):
     if output.exists() or output.is_symlink():
         raise FileExistsError(output)
-    record = json.loads(RECORD.read_bytes())
-    files = sources(record)
+    record = profile(recovery_only)
+    files = sources(record, recovery_only=recovery_only)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         trial = Path(tmp) / "trial"
         flint.beam.stage(trial, tools)
@@ -75,5 +89,15 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("output", type=Path)
     p.add_argument("--tools", type=Path, required=True)
+    p.add_argument(
+        "--recovery-only",
+        action="store_true",
+        help="keep Flint motion and change only the two-repeat decision",
+    )
     args = p.parse_args()
-    print(json.dumps(stage(args.output, args.tools), sort_keys=True))
+    print(
+        json.dumps(
+            stage(args.output, args.tools, recovery_only=args.recovery_only),
+            sort_keys=True,
+        )
+    )

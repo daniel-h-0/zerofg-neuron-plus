@@ -145,10 +145,17 @@ or alter a profile. Keep the stock and candidate outputs for comparison.
 ```sh
 dev=integration/droiddeck-dev
 bash "$dev/build_candidate.sh" --native ../reference
-bash "$dev/build_candidate.sh" --coast-trial --native ../coast
+bash "$dev/build_candidate.sh" --coast-recovery --native ../coast
 python3 "$dev/zerosr/temporal_bench/coast_preflight.py" ../reference ../coast ../coast-check.json --pair ../coast-pair
 python3 "$dev/zerosr/temporal_bench/coast_preflight.py" ../reference ../coast ../coast-check.json --verify-pair ../coast-pair
 ```
+
+Use `--coast-recovery` for the next test. It retains Flint’s motion
+and changes only the two-repeat decision relative to Flint. To
+reproduce the combined diagonal experiment separately, substitute
+`--coast-trial` and use fresh output paths. The native receipt reports
+`coast-recovery` or `coast` and binds the corresponding four shaders
+and host executable. Both modes reject signing.
 
 The native trial takes its inputs from the verified export and compiles
 the replay with the pinned NDK 28 shader tools. It stages four generated

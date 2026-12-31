@@ -148,8 +148,9 @@ def inventory(out):
 def compare(stock, trial):
     if stock.resolve() == trial.resolve() or (stock / "coast").exists():
         raise ValueError("use an independent reference build")
-    receipt = native.verify(trial)
-    match(read(trial / "coast-native.json"), receipt, "native receipt")
+    recorded = read(trial / "coast-native.json")
+    receipt = native.verify(trial, recovery_only=recorded["trial"] == "coast-recovery")
+    match(recorded, receipt, "native receipt")
     builds = [read(d / "staging/native/build.json") for d in (stock, trial)]
     diff = changes(*(b.pop("overlay") for b in builds))
     for b in builds:

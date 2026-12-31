@@ -22,6 +22,24 @@ if np is not None:
 
 @unittest.skipIf(np is None, "requires NumPy")
 class Coast(unittest.TestCase):
+    def test_separate_recovery(self):
+        pins = coast.profile(True)
+        before = json.loads(coast.flint.RECORD.read_bytes())
+        old = coast.flint.sources(before)
+        new = coast.sources(pins, recovery_only=True)
+        self.assertEqual(
+            {k for k in old if new[k] != old[k]}, {coast.flint.base.m.PHASE}
+        )
+        self.assertEqual(
+            {k for k in pins["shaders"] if pins["shaders"][k] != before["shaders"][k]},
+            {"phase"},
+        )
+        self.assertEqual(pins["shaders"]["phase"], coast.profile()["shaders"]["phase"])
+        with self.assertRaises(ValueError):
+            coast.sources(pins)
+        with self.assertRaises(ValueError):
+            coast.sources(coast.profile(), recovery_only=True)
+
     def test_shader_scope(self):
         pins = json.loads(coast.RECORD.read_bytes())
         before = json.loads(coast.flint.RECORD.read_bytes())

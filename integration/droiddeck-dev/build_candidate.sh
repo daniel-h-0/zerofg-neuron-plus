@@ -8,13 +8,15 @@ if [[ ${1:-} == --foreground-trial ]]; then
     shift
 fi
 coast=false
-if [[ ${1:-} == --coast-trial ]]; then
+trial_args=()
+if [[ ${1:-} == --coast-trial || ${1:-} == --coast-recovery ]]; then
+    if [[ $1 == --coast-recovery ]];then trial_args+=(--recovery-only);fi
     coast=true
     shift
     [[ ${1:-} == --native ]] || { echo 'Coast is native-only.' >&2; exit 2; }
 fi
 if [[ $# != 2 || ($1 != --native && $1 != --signed) ]];then
-    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
+    echo "usage: bash build_candidate.sh [--foreground-trial] [--coast-trial|--coast-recovery] --native|--signed NEW_OUTPUT_DIRECTORY" >&2
     exit 2
 fi
 : "${DROIDDECK:?local DroidDeck checkout}" "${ZEROFG:?local ZeroFG checkout}" "${STOCK_APK:?publisher APK}"
@@ -84,7 +86,7 @@ cp "$out/v73/"*_opt3.ctx "$PAYLOAD/ctx/"
 python3 "$app/phone/components.py" "$B" --ndk "$ANDROID_NDK_HOME" --qairt "$SDK"
 if "$coast"; then
     trial="$here/zerosr/temporal_bench/coast_native.py"
-    python3 "$trial" "$out" --stage "$ANDROID_NDK_HOME/shader-tools/linux-x86_64"
+    python3 "$trial" "$out" "${trial_args[@]}" --stage "$ANDROID_NDK_HOME/shader-tools/linux-x86_64"
     suite="$out/coast/zerosr/suite"
     app="$out/coast/zerosr/app"
 fi
@@ -108,7 +110,7 @@ verify(out, m["ndk"])
 PY
 )
 if "$coast"; then
-    python3 "$trial" "$out" --verify
+    python3 "$trial" "$out" "${trial_args[@]}" --verify
 fi
 if [[ $1 == --signed ]];then
     python3 "$app/phone/build.py"

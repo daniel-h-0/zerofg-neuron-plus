@@ -15,6 +15,7 @@ except ImportError:
 HERE = Path(__file__).resolve().parent
 if np is not None:
     with patch.object(sys, "path", [str(HERE), *sys.path]):
+        import coast_control as control
         import coast_results as b
 
 
@@ -59,6 +60,32 @@ class CoastEvidence(unittest.TestCase):
                 for old, new in zip(b.prior.BOTH, b.BOTH, strict=True):
                     if new in row["results"]:
                         self.assertEqual(row["results"][new], row["results"][old])
+
+    def test_opposite_720(self):
+        extra = json.loads(control.RECORD.read_bytes())
+        rows = control.directions(self.data, extra)
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(sum(len(self.data[g]) for g in control.EVENTS), 552)
+        for old, new in zip(b.prior.BOTH, b.BOTH, strict=True):
+            for i, r in enumerate(rows):
+                a = b.glide.pool([r], old, "wide")
+                z = b.glide.pool([r], new, "wide")
+                self.assertTrue(np.all(z > a if i % 2 else z < a))
+            self.assertLess(
+                b.crest.contrast(rows[:2], new), b.crest.contrast(rows[:2], old)
+            )
+        for field, value in {
+            "source": "0" * 64,
+            "case": rows[2]["case"],
+            "step": rows[0]["step"],
+            "truth": rows[0]["truth"],
+            "inputs": rows[0]["inputs"],
+        }.items():
+            with self.subTest(field=field):
+                bad = copy.deepcopy(extra)
+                bad["opposite"][0][field] = value
+                with self.assertRaises(ValueError):
+                    control.directions(self.data, bad)
 
     def test_mid_size_tradeoff(self):
         rows = self.data["spacing"]

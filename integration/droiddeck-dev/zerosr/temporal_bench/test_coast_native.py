@@ -53,7 +53,12 @@ class CoastNative(unittest.TestCase):
                     preflight.compare(root, root)
 
     def test_no_implicit_signing(self):
-        for args in (["--coast-trial"], ["--foreground-trial", "--coast-trial"]):
+        for args in (
+            ["--coast-trial"],
+            ["--coast-recovery"],
+            ["--foreground-trial", "--coast-trial"],
+            ["--foreground-trial", "--coast-recovery"],
+        ):
             result = subprocess.run(
                 ["bash", HERE / "build_candidate.sh", *args, "--signed", "unused"],
                 check=False,

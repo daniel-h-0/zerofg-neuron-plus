@@ -1,11 +1,19 @@
 # Coast · Fractional motion and two-pause recovery · 31 December 2026 UTC
 
-**Use Coast as an opt-in comparison.** It keeps [Flint](FLINT.md)’s
-stall result and removes 31 wrong phase decisions on paired releases.
-On the original six sharp 1.5× pans it recovers 0.88% of the remaining
-GPU contrast gap to Balanced and 0.86% on the portable integer route.
-The improvement comes from one fast diagonal. Mid-size motion still
-has regressions. The shipping profiles and spatial weights are unchanged.
+**Use Coast recovery only for the next native comparison.** It keeps
+[Flint](FLINT.md)’s motion shaders and changes only the phase decision.
+It retains the stall result and removes 31 wrong phase labels on the
+paired releases. Keep the diagonal correction experimental. When we
+reversed the pan at 720p the loss outweighed the forward gain.
+
+In the tables, **Coast** means the combined experiment. For the
+recovery-only trial read the Flint column for the normal pans and the
+Coast column for disruptions. All 40 normal 720p replays matched Flint
+on display and phase, including the reversed diagonal. All 552
+disruptions reproduced Coast’s display, phases and per-arrival errors.
+On the separate nine-scale sweep, the recovery-only trial reproduced
+all 216 displays, stored histories and phase streams from Flint.
+The shipping profiles and spatial weights are unchanged.
 
 ## What changed
 
@@ -61,6 +69,30 @@ All 216 paired small sweeps across nine scales matched Flint on
 display, stored history and phase. All 48 reversed-pan outputs and
 36 order checks matched too. Spacing is too tight to enable the lead
 on those inputs, so the sweep alone cannot establish transfer.
+
+### Reversing the 720p pan
+
+The original six sharp pans recover only 0.88% of the remaining GPU
+contrast gap to Balanced and 0.86% on the integer route. That result
+covers one sign of the only diagonal that changed. After freezing the
+shader, we repeated the opposite direction on the same sheet of 192
+patches. These are relative changes from Flint in percent. For the
+first four columns lower is better. For contrast higher is better here.
+
+| Sharp motion | Image | Adjacent | Cycle | Fine | Contrast |
+|---|---:|---:|---:|---:|---:|
+| GPU forward | −0.262 | −0.115 | −0.261 | −0.200 | +0.548 |
+| GPU reverse | +0.915 | +1.050 | +1.510 | +0.449 | −0.766 |
+| GPU pooled | +0.309 | +0.516 | +0.605 | +0.119 | −0.128 |
+| Integer forward | −0.269 | −0.124 | −0.292 | −0.218 | +0.519 |
+| Integer reverse | +0.937 | +1.067 | +1.509 | +0.474 | −0.778 |
+| Integer pooled | +0.317 | +0.522 | +0.594 | +0.121 | −0.148 |
+
+Averaged reverse also regresses on all five measures on both routes.
+The original vertical half-pixel pan is unaffected. See the
+[reverse observations](evidence/temporal/recurrent-30/coast-direction.json).
+Compare both signs at the intended resolution before increasing the
+lead or changing the network to compensate.
 
 ### Intermediate resolutions
 
@@ -121,12 +153,16 @@ battery use or throughput.
 
 Run from the ZeroSR integration directory with Python 3.11+ and NumPy.
 Follow [Focal’s replay setup](FOCAL.md#replay) and build [Flint](FLINT.md)
-first. Use fresh output paths. The first command needs only the repository.
+first. Use fresh output paths. The first two commands need only the repository.
 
 ```sh
 python3 temporal_bench/coast_results.py
+python3 temporal_bench/coast_control.py
 python3 temporal_bench/recurrent_coast.py "$out" --tools "$ndk/shader-tools/linux-x86_64"
 LIVE_REPLAY=0 ZERO_POST_MOTION=0 REPLAY_DRIVER=0 sh "$out/temporal_bench/build_chain.sh" "$cpp" "$coast"
+python3 temporal_bench/recurrent_coast.py "$separate" --recovery-only --tools "$ndk/shader-tools/linux-x86_64"
+LIVE_REPLAY=0 ZERO_POST_MOTION=0 REPLAY_DRIVER=0 sh "$separate/temporal_bench/build_chain.sh" "$cpp" "$recovery"
+python3 temporal_bench/coast_control.py --replay "$bank" "$worker" "$flint" "$coast" "$recovery"
 python3 temporal_bench/recurrent_subpixel.py "$bank" "$worker" "$coast" "$row" --route worker --sheet 4
 python3 temporal_bench/recurrent_exchange.py "$bank" "$worker" "$flint" "$coast" "$clip" --index 20
 python3 temporal_bench/recurrent_spacing.py "$bank" "$worker" "$flint" "$coast" "$mid" --index 4
@@ -139,12 +175,15 @@ errors. Sintel © Blender Foundation, www.sintel.org, CC BY 3.0.
 
 ## Android integration
 
-The optional Neuron+ native build was checked against an independent
+Both optional Neuron+ builds were checked against one independent
 standard build with DroidDeck `cc7a51d`, ZeroFG `1e4b887` and NDK
 28.2.13676358. Only five overlay headers changed. The linked Android
 compositor contained each scored shader exactly once. Rebuilding the
 host replay from the patched source reproduced the executable byte for
-byte. All 116 native route tests passed with the trial headers.
+byte. All 116 native route tests passed for each trial.
+Between the two matched comparison directories 18 of 20 files were
+identical. Only the trial compositor and paired GPU probe changed.
+Of the four scored shader modules only the quad vertex shader differed.
 
 Both 1.5× and 2× HTP contexts on v73 and v81 matched the reference.
 The compositor, its GPU probe and four Hexagon worker binaries differed.

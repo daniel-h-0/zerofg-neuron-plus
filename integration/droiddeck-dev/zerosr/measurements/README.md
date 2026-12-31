@@ -8,9 +8,9 @@ they say what was found then and why something was decided, not how the current 
 motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
-[Coast](COAST.md) retains Flint’s stall result, reduces queued and
-mixed release misses and slightly improves sharp detail at 1.5×.
-The intermediate input sizes expose direction-dependent losses.
+[Coast recovery only](COAST.md) keeps Flint’s motion and stall results
+while reducing misses on queued and mixed releases. The separate
+diagonal correction loses more detail than it gains on reversed pans.
 
 [Flint](FLINT.md) improves fast horizontal detail at 1.5×. Its phase
 shader uses 24 registers in an offline compile. The release tests
