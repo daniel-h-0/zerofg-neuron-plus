@@ -55,6 +55,12 @@ class CoastNative(unittest.TestCase):
     def test_distinct_profiles(self):
         name, pins = native.variant(False, True)
         self.assertEqual(name, "tide")
+        label, trial = native.variant(False, False, True)
+        self.assertEqual(label, "swell")
+        self.assertNotEqual(trial["executable"], pins["executable"])
+        for flags in ((True, False), (False, True), (True, True)):
+            with self.assertRaises(ValueError):
+                native.variant(*flags, use_swell=True)
         with self.assertRaises(ValueError):
             native.variant(True, True)
         for recovery in (True, False):
@@ -64,6 +70,8 @@ class CoastNative(unittest.TestCase):
 
     def test_no_implicit_signing(self):
         for args in (
+            ["--swell-trial"],
+            ["--foreground-trial", "--swell-trial"],
             ["--tide-trial"],
             ["--foreground-trial", "--tide-trial"],
             ["--coast-trial"],

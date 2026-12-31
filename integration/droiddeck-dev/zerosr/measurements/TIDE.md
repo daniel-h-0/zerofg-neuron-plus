@@ -1,7 +1,8 @@
 # Tide · 1.5× detail and rapid skips · 31 December 2026 UTC
 
-**Compare Tide against Coast Recovery in the next native trial.** Keep
-the shipping profiles unchanged. Tide improves both directions of the
+**[Swell](SWELL.md) follows this trial.** Use Tide as its native
+control. Keep the shipping profiles unchanged.
+Tide improves both directions of the
 fast diagonal that split the [Coast](COAST.md) results. Its remaining
 shortfalls include less sharp contrast than Balanced, a cycle error
 increase on another diagonal and no reduction in mistakes on two

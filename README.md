@@ -5,9 +5,10 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 
 **[Get Zero 13 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** · [How it works](docs/algorithm.md) · [Results](RESULTS.md) · [Build](BUILD.md) · [Gameplay demos](examples/gameplay.md)
 
-**ZeroSR research** · [Tide](integration/droiddeck-dev/zerosr/measurements/TIDE.md)
-improves both directions of the fast 1.5× diagonal and corrects 15 more
-missed phases in 552 disruption tests. It remains a native trial.
+**ZeroSR research** · [Swell](integration/droiddeck-dev/zerosr/measurements/SWELL.md)
+recovers more sharp detail in both directions at 1.5× and reduces
+cycle error on the steeper reverse pan. Check the rapid-skip and
+acceleration exceptions before considering a change to the defaults.
 [Build and verify the native trial](integration/droiddeck-dev/BUILDING.md#coast-native-check).
 The released Android build is unchanged.
 

@@ -36,6 +36,13 @@ class TidePair(unittest.TestCase):
 
         a, b = side("coast-recovery"), side("tide")
         gate.check_pair(a, b)
+        c = side("swell")
+        gate.check_pair(b, c, swell=True)
+        for pair in ((a, c), (c, b), (a, b)):
+            with self.assertRaises(ValueError):
+                gate.check_pair(*pair, swell=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(b, c)
         with self.assertRaises(ValueError):
             gate.check_pair(b, a)
         for change in ("layout", "pairCheck", "any", "shared", "missing", "probe"):
@@ -53,3 +60,25 @@ class TidePair(unittest.TestCase):
                 changed["native"][change] = "different"
             with self.subTest(change=change), self.assertRaises(ValueError):
                 gate.check_pair(a, changed)
+
+    def test_linked_replays_must_match_scored_programs(self):
+        left = {
+            "trial": "tide",
+            "replay": gate.check.native.tide.profile()["executable"],
+        }
+        right = {
+            "trial": "swell",
+            "replay": gate.check.native.swell.profile()["executable"],
+            "shaders": gate.check.native.swell.profile()["shaders"],
+        }
+        gate.check_scores(left, right)
+        for arm in (left, right):
+            original = arm["replay"]
+            arm["replay"] = "0" * 64
+            with self.assertRaises(ValueError):
+                gate.check_scores(left, right)
+            arm["replay"] = original
+        for stage in right["shaders"]:
+            altered = {**right, "shaders": {**right["shaders"], stage: "0" * 64}}
+            with self.assertRaises(ValueError):
+                gate.check_scores(left, altered)

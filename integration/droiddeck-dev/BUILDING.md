@@ -135,6 +135,11 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Swell](zerosr/measurements/SWELL.md), use the reference and
+Tide as the control. All three builds must use the same DroidDeck,
+ZeroFG and NDK revisions. The Swell comparison needs the scored JSON
+and its digest from this export. Use a full checkout for the check.
+
 For [Tide](zerosr/measurements/TIDE.md), retain the Coast Recovery build
 and its matched files as the control. The steps below check three
 independent builds against the same reference. All reconstruction
@@ -175,6 +180,26 @@ payloads and two changed trial libraries. To reproduce the older
 combined Coast experiment separately use `--coast-trial`. Its receipt
 says `coast`. The matched control says `coast-recovery` and the new
 native trial says `tide`.
+
+To compare Swell with Tide, keep the `reference`, `tide` and
+`tide-pair` directories above. From the repository root, run
+
+```sh
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+bash "$dev/build_candidate.sh" --swell-trial --native ../swell
+python3 "$bench/coast_preflight.py" ../reference ../swell ../swell-check.json --pair ../swell-pair
+python3 "$bench/coast_preflight.py" ../reference ../swell ../swell-check.json --verify-pair ../swell-pair
+python3 "$bench/tide_preflight.py" --swell ../reference ../tide ../swell ../tide-pair ../swell-pair
+python3 "$bench/swell_results.py"
+python3 -m unittest discover -s "$bench" -p 'test_swell*.py'
+```
+
+The comparison checks both native replays against the scored executables,
+checks all four Swell shader digests against the measurements, and refuses
+a changed reference, worker or probe protocol. The final two commands
+check the motion and recovery records with Python 3.11+ and NumPy. Keep
+the native comparison separate from any decision to sign or ship.
 
 The native trial takes its inputs from the verified export and compiles
 the replay with the pinned NDK 28 shader tools. It stages four generated

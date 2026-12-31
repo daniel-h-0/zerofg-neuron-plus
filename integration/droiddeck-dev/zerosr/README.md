@@ -9,6 +9,11 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Swell](measurements/SWELL.md) improves on Tide in both directions
+of the fast 1.5× pan. Compare both native trials with a shared set of
+worker binaries. Rapid skips and acceleration remain open checks.
+[Rebuild and compare](../BUILDING.md#coast-native-check).
+
 [Tide](measurements/TIDE.md) recovers some of Balanced’s sharp detail
 on the fast 1.5× diagonal in both directions and keeps Coast Recovery’s
 queued and mixed releases. See the steeper diagonal exception and
