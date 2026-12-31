@@ -135,6 +135,10 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Finch](zerosr/measurements/FINCH.md), keep Cove as the control.
+The learned correction runs on the compositor for both reconstruction
+routes. The native trial stays separate from signed builds.
+
 For [Cove](zerosr/measurements/COVE.md), compare the new native
 build with Reef. Both use the original worker payloads in their matched
 pairs. Keep the same reference for the full comparison. The extra
@@ -293,6 +297,22 @@ python3 "$bench/coast_preflight.py" ../reference ../cove ../cove-check.json --ve
 python3 "$bench/tide_preflight.py" --cove ../reference ../reef ../cove ../reef-pair ../cove-pair
 python3 "$bench/cove_results.py"
 python3 -m unittest discover -s "$bench" -p 'test_cove*.py'
+```
+
+For Finch, use the reference and Cove pair from the preceding commands.
+Use a new output directory. The verifier expects the phase, quad and
+both arbitrary-ratio fragment modules to change. It checks the embedded
+shaders and replay against the scored build and compares shared payloads.
+
+```sh
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+bash "$dev/build_candidate.sh" --finch-trial --native ../finch
+python3 "$bench/coast_preflight.py" ../reference ../finch ../finch-check.json --pair ../finch-pair
+python3 "$bench/coast_preflight.py" ../reference ../finch ../finch-check.json --verify-pair ../finch-pair
+python3 "$bench/tide_preflight.py" --finch ../reference ../cove ../finch ../cove-pair ../finch-pair
+python3 "$bench/finch_results.py"
+python3 -m unittest discover -s "$bench" -p 'test_finch*.py'
 ```
 
 The native trial takes its inputs from the verified export and compiles

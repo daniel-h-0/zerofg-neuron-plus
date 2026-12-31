@@ -9,6 +9,10 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Finch](FINCH.md) adds learned detail to Cove. Compare sharp and
+averaged motion, inspect Held 30, Advance 59 and Channel 55, and
+rebuild the training probe or replay all 2,548 disruptions.
+
 [Cove](COVE.md) compares both directions at 1.5× with Reef.
 Check the reverse controls and 2,420 disruptions, including 146
 pairs of genuine triple skips and matched accelerations.

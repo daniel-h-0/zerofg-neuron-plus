@@ -9,6 +9,11 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Finch](measurements/FINCH.md) trains a display correction on moving
+edges. Compare it with Cove on two directions, neighboring sizes,
+repeated losses and matched accelerations. Includes the fitting code.
+[Build the native trial](../BUILDING.md#coast-native-check).
+
 [Cove](measurements/COVE.md) improves the primary sharp pan
 in both directions and corrects the reverse motion regressions.
 See the tradeoffs on neighboring sizes and Channel 55.

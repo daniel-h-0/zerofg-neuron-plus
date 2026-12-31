@@ -1,5 +1,8 @@
 # Cove · sharp motion and three lost pictures · 31 December 2026 UTC
 
+[Finch](FINCH.md) follows this trial. It adds a trained detail
+correction and revisits all three clips with more wrong phases.
+
 **Keep Cove opt-in.** It recovers a little more of Balanced’s detail on
 the primary sharp 1.5× pan in both directions while lowering all four
 errors relative to [Reef](REEF.md). It clears both reverse regressions

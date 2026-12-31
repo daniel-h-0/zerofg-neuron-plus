@@ -16,14 +16,17 @@ def check_pair(
     brake=False,
     reef=False,
     cove=False,
+    finch=False,
 ):
-    """Keep all sources of variation except the two intended stages fixed."""
-    if sum((swell, surf, wake, brake, reef, cove)) > 1:
+    """Keep all sources of variation except the intended stages fixed."""
+    if sum((swell, surf, wake, brake, reef, cove, finch)) > 1:
         raise ValueError("select one comparison")
     a, b = recovery["native"], tide["native"]
     check.match(
         (a["trial"], b["trial"]),
-        ("reef", "cove")
+        ("cove", "finch")
+        if finch
+        else ("reef", "cove")
         if cove
         else ("brake", "reef")
         if reef
@@ -42,7 +45,13 @@ def check_pair(
         check.match(a[key], b[key], key)
     changed = {k for k, v in a["shaders"].items() if v != b["shaders"][k]}
     check.match(
-        changed, {"quad"} if brake else {"phase", "quad"}, "changed shader stages"
+        changed,
+        {"phase", "quad", "any", "show_any"}
+        if finch
+        else {"quad"}
+        if brake
+        else {"phase", "quad"},
+        "changed shader stages",
     )
     left, right = recovery["comparison"], tide["comparison"]
     check.match(left.keys(), right.keys(), "comparison inventory")
@@ -63,6 +72,7 @@ def check_scores(left, right):
         ("wake", "brake"),
         ("brake", "reef"),
         ("reef", "cove"),
+        ("cove", "finch"),
     ):
         raise ValueError("unexpected comparison")
     ledger = "reef" if name == "brake" else name
@@ -75,8 +85,12 @@ def check_scores(left, right):
         check.match(
             build["replay"], record["programs"][build["trial"]], "measured replay"
         )
-    if ledger in ("reef", "cove"):
-        if ledger == "cove":
+    if ledger in ("reef", "cove", "finch"):
+        if ledger == "finch":
+            import finch_results as measured
+
+            baseline = "cove"
+        elif ledger == "cove":
             import cove_results as measured
 
             baseline = "reef"
@@ -132,6 +146,7 @@ def verify(
     brake=False,
     reef=False,
     cove=False,
+    finch=False,
 ):
     summaries = []
     for build, pair in ((recovery, recovery_pair), (tide, tide_pair)):
@@ -139,9 +154,16 @@ def verify(
         check.verify_pair(pair, summary["comparison"])
         summaries.append(summary)
     check_pair(
-        *summaries, swell=swell, surf=surf, wake=wake, brake=brake, reef=reef, cove=cove
+        *summaries,
+        swell=swell,
+        surf=surf,
+        wake=wake,
+        brake=brake,
+        reef=reef,
+        cove=cove,
+        finch=finch,
     )
-    if swell or surf or wake or brake or reef or cove:
+    if swell or surf or wake or brake or reef or cove or finch:
         check_scores(*(s["native"] for s in summaries))
     overlays = [
         check.read(b / "staging/native/build.json")["overlay"] for b in (recovery, tide)
@@ -150,7 +172,14 @@ def verify(
     check.match(a.keys(), b.keys(), "header inventory")
     check.match(
         {k for k in a if a[k] != b[k]},
-        {"jsr_acc_quad_vert.h"}
+        {
+            "jsr_acc_quad_vert.h",
+            "jsr_acc_phase_frag.h",
+            "jsr_acc_any_frag.h",
+            "jsr_acc_show_any_frag.h",
+        }
+        if finch
+        else {"jsr_acc_quad_vert.h"}
         if brake
         else {"jsr_acc_phase_frag.h", "jsr_acc_quad_vert.h"},
         "trial headers",
@@ -167,6 +196,11 @@ if __name__ == "__main__":
     ):
         p.add_argument(name, type=Path, metavar=label)
     group = p.add_mutually_exclusive_group()
+    group.add_argument(
+        "--finch",
+        action="store_true",
+        help="pass Cove then Finch and their pairs in that order",
+    )
     group.add_argument(
         "--cove",
         action="store_true",
@@ -199,7 +233,9 @@ if __name__ == "__main__":
     )
     args = p.parse_args()
     for name, pin in zip(
-        ("Reef", "Cove")
+        ("Cove", "Finch")
+        if args.finch
+        else ("Reef", "Cove")
         if args.cove
         else ("Brake", "Reef")
         if args.reef

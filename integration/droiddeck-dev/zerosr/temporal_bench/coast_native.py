@@ -9,6 +9,7 @@ from pathlib import Path
 import recurrent_brake as brake
 import recurrent_coast as coast
 import recurrent_cove as cove
+import recurrent_finch as finch
 import recurrent_reef as reef
 import recurrent_surf as surf
 import recurrent_swell as swell
@@ -39,6 +40,7 @@ def variant(
     use_brake=False,
     use_reef=False,
     use_cove=False,
+    use_finch=False,
 ):
     if (
         sum(
@@ -51,11 +53,14 @@ def variant(
                 use_brake,
                 use_reef,
                 use_cove,
+                use_finch,
             )
         )
         > 1
     ):
         raise ValueError("conflicting reconstruction trials")
+    if use_finch:
+        return "finch", finch.profile()
     if use_cove:
         return "cove", cove.profile()
     if use_reef:
@@ -87,6 +92,7 @@ def stage(
     use_brake=False,
     use_reef=False,
     use_cove=False,
+    use_finch=False,
 ):
     """Keep the original export intact, even on a compiler failure."""
     root = out / "coast"
@@ -119,8 +125,11 @@ def stage(
         use_brake,
         use_reef,
         use_cove,
+        use_finch,
     )
-    if use_cove:
+    if use_finch:
+        finch.stage(replay, tools)
+    elif use_cove:
         cove.stage(replay, tools)
     elif use_reef:
         reef.stage(replay, tools)
@@ -184,6 +193,7 @@ def verify(
     use_brake=False,
     use_reef=False,
     use_cove=False,
+    use_finch=False,
 ):
     root = out / "coast"
     native = out / "staging/native"
@@ -197,6 +207,7 @@ def verify(
         use_brake,
         use_reef,
         use_cove,
+        use_finch,
     )
     if json.loads((root / "EXPORT.json").read_bytes())["trial"] != name_trial:
         raise ValueError("wrong staged reconstruction variant")
@@ -239,6 +250,7 @@ if __name__ == "__main__":
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--recovery-only", action="store_true")
     mode.add_argument("--tide", action="store_true")
+    mode.add_argument("--finch", action="store_true")
     mode.add_argument("--cove", action="store_true")
     mode.add_argument("--reef", action="store_true")
     mode.add_argument("--brake", action="store_true")
@@ -258,6 +270,7 @@ if __name__ == "__main__":
             use_brake=args.brake,
             use_reef=args.reef,
             use_cove=args.cove,
+            use_finch=args.finch,
         )
     else:
         result = verify(
@@ -270,6 +283,7 @@ if __name__ == "__main__":
             use_brake=args.brake,
             use_reef=args.reef,
             use_cove=args.cove,
+            use_finch=args.finch,
         )
         with (args.output / "coast-native.json").open("x") as receipt:
             json.dump(result, receipt, indent=2)

@@ -5,10 +5,10 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 
 **[Get Zero 13 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** · [How it works](docs/algorithm.md) · [Results](RESULTS.md) · [Build](BUILD.md) · [Gameplay demos](examples/gameplay.md)
 
-**ZeroSR research** · [Cove](integration/droiddeck-dev/zerosr/measurements/COVE.md)
-improves sharp 1.5× pans in both directions and recovers more genuine
-triple skips. See the matched acceleration failures and the remaining
-texture gap to Balanced before trying this native-only build.
+**ZeroSR research** · [Finch](integration/droiddeck-dev/zerosr/measurements/FINCH.md)
+adds a small trained detail correction to Cove. Both directions
+recover more of Balanced’s sharp texture at 1.5×. See the recovery
+comparison and remaining stability and register costs.
 [Build and verify the native trial](integration/droiddeck-dev/BUILDING.md#coast-native-check).
 The released Android build is unchanged.
 
