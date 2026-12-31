@@ -153,4 +153,9 @@ with the build receipt for hardware tests. DSP output parity, live
 presentation, sustained timing, energy use and late replies remain
 unverified. No signed build or default change is part of this trial.
 
+For a controlled follow-up the comparison directory was prepared and
+rechecked with 16 shared files from the reference, including all four
+workers. Each arm adds its own compositor and matching probe. This
+removes the worker rebuild difference from that specific comparison.
+
 See [native preflight](../../BUILDING.md#coast-native-check) to reproduce the build checks.

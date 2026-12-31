@@ -146,7 +146,8 @@ or alter a profile. Keep the stock and candidate outputs for comparison.
 dev=integration/droiddeck-dev
 bash "$dev/build_candidate.sh" --native ../reference
 bash "$dev/build_candidate.sh" --coast-trial --native ../coast
-python3 "$dev/zerosr/temporal_bench/coast_preflight.py" ../reference ../coast ../coast-check.json
+python3 "$dev/zerosr/temporal_bench/coast_preflight.py" ../reference ../coast ../coast-check.json --pair ../coast-pair
+python3 "$dev/zerosr/temporal_bench/coast_preflight.py" ../reference ../coast ../coast-check.json --verify-pair ../coast-pair
 ```
 
 The native trial takes its inputs from the verified export and compiles
@@ -165,6 +166,18 @@ host toolchain for a byte match. Different compilers can emit a different
 executable. Preserve the output manifest for the binaries actually tested.
 The Hexagon compiler can emit different code from the same worker source.
 The preflight records those differences. It cannot establish DSP parity.
+
+For a controlled comparison, use the two verified directories under
+`coast-pair` with the same `shared` directory. The `reference` and `coast`
+directories each contain a compositor and its matching GPU probe. All
+other measured artifacts come from the reference build, including both
+worker architectures. The receipt records the independent trial hashes
+under `artifacts` and the matched comparison under `comparison`. Keep it
+outside the new comparison directory. Verify against both retained
+builds before use. Missing, stale, extra and symlinked files fail the
+check. If preparation fails, use a fresh directory. The comparison
+contains local native test inputs only. Keep it private and use the
+existing developer runtime for dependencies.
 
 Use a four-phase continuous or knot route to qualify the new resolve.
 Plain scaling, specialist cells and the optional post-motion shader

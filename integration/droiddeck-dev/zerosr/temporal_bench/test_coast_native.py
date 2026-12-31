@@ -63,3 +63,58 @@ class CoastNative(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 2)
             self.assertIn("native-only", result.stderr)
+
+    def test_matched_comparison(self):
+        # The Hexagon compiler can produce different workers. Neither renderer
+        # should get a private copy that differs from the other's.
+        worker = "v81/720/libresident_skel.so"
+        before = {name: b"standard" for name in preflight.MODULES}
+        before.update(
+            {worker: b"one", "owner720": b"owner", "v73/zerosr15_opt3.ctx": b"context"}
+        )
+        after = {**before, worker: b"two", **{k: b"trial" for k in preflight.MODULES}}
+
+        def hashes(values):
+            return {k: native.sha(v) for k, v in values.items()}
+
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for side, values in (("a", before), ("b", after)):
+                for name, data in values.items():
+                    p = root / side / preflight.source_path(name)
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_bytes(data)
+            pair = root / "pair"
+            files = preflight.matched_files(hashes(before), hashes(after))
+            preflight.write_pair(pair, root / "a", root / "b", files)
+            self.assertEqual(len(files), 7)
+            skel = pair / "shared/workers" / worker
+            self.assertEqual(skel.read_bytes(), b"one")
+            self.assertEqual((root / "b/workers" / worker).read_bytes(), b"two")
+            self.assertEqual(
+                (pair / "coast/staging/native/libdroiddeckwayland.so").read_bytes(),
+                b"trial",
+            )
+            with self.assertRaises(FileExistsError):
+                preflight.write_pair(pair, root / "a", root / "b", files)
+            for data in (b"two", b""):
+                skel.write_bytes(data)
+                with self.assertRaises(ValueError):
+                    preflight.verify_pair(pair, files)
+            skel.unlink()
+            with self.assertRaises(ValueError):
+                preflight.verify_pair(pair, files)
+            skel.symlink_to(root / "a/workers" / worker)
+            with self.assertRaises(ValueError):
+                preflight.verify_pair(pair, files)
+            skel.unlink()
+            skel.write_bytes(b"one")
+            (pair / "stale").write_bytes(b"stale")
+            with self.assertRaises(ValueError):
+                preflight.verify_pair(pair, files)
+        for change in ({"owner720": b"new"}, {"v73/zerosr15_opt3.ctx": b"new"}, before):
+            with self.assertRaises(ValueError):
+                preflight.matched_files(hashes(before), hashes({**after, **change}))
+        for name in ("../owner720", "v73/../owner720", "/v73/720/libresident_skel.so"):
+            with self.assertRaises(ValueError):
+                preflight.source_path(name)
