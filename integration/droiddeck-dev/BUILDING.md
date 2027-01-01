@@ -135,6 +135,12 @@ The 5e3228a LSFG 4 build needs `net.lingala.zip4j:zip4j:2.11.5` for the app and 
 
 ### Coast native check
 
+For [Kestrel](zerosr/measurements/KESTREL.md), build Lark and its
+pair first. The new motion pass reads camera exposures from the same
+ring. Kestrel changes the descriptor layout and the phase row. Keep
+the five shader modules and the matching header together. The trial
+rejects signed builds.
+
 For [Wren](zerosr/measurements/WREN.md), build Finch first. Direction
 isolates the quad change. Wren adds the learned projection and phase
 recovery. Smooth isolates the low-range display correction.
@@ -344,15 +350,37 @@ python3 "$bench/lark_results.py"
 python3 -m unittest discover -s "$bench" -p 'test_lark*.py'
 ```
 
+For Kestrel, continue in the same checkout after the Lark steps.
+
+```sh
+set -e
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+bash "$dev/build_candidate.sh" --kestrel-trial --native ../kestrel
+python3 "$bench/coast_preflight.py" ../reference ../kestrel ../kestrel-check.json --pair ../kestrel-pair
+python3 "$bench/coast_preflight.py" ../reference ../kestrel ../kestrel-check.json --verify-pair ../kestrel-pair
+python3 "$bench/tide_preflight.py" --kestrel ../reference ../lark ../kestrel ../lark-pair ../kestrel-pair
+python3 "$bench/kestrel_results.py" --quiet
+python3 "$bench/kestrel_vulkan.py"
+python3 -m unittest discover -s "$bench" -p 'test_kestrel*.py'
+```
+
+Use the [training and replay guide](zerosr/measurements/KESTREL.md#reproduce-the-evidence)
+to check both ablations, image quality and phase recovery. Neither
+ablation is a package option.
+
 The native trial takes its inputs from the verified export and compiles
 the replay with the pinned NDK 28 shader tools. It stages four generated
-shader headers and widens the phase texture from seven to eleven texels.
+shader headers for earlier trials and five for Kestrel. Kestrel adds
+the shared tally shader and widens the phase row to 13 texels.
 The normal overlay, ABI, pair and GPU probe checks run on this tree.
-The build fails if any of the four pinned SPIR-V modules is missing or
+The build fails if any pinned SPIR-V module is missing or
 duplicated in the linked Android compositor. The build receipt is
 `coast-native.json`. The flag rejects signed builds.
 
-Preflight requires exactly those five header changes. It checks the
+Preflight requires the generated shaders and their matching `jsr_acc.h`.
+It checks five header changes for the earlier trials and six for Kestrel.
+It checks the
 staged HTP contexts against their receipts for both targets, verifies
 owners and packaged copies of the DSP workers, and rebuilds the scored
 host executable from the trial's patched DroidDeck source. Use the same

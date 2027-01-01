@@ -21,11 +21,25 @@ def check_pair(
     wren=False,
     smooth=False,
     lark=False,
+    kestrel=False,
 ):
     """Keep all sources of variation except the intended stages fixed."""
     if (
         sum(
-            (swell, surf, wake, brake, reef, cove, finch, direction, wren, smooth, lark)
+            (
+                swell,
+                surf,
+                wake,
+                brake,
+                reef,
+                cove,
+                finch,
+                direction,
+                wren,
+                smooth,
+                lark,
+                kestrel,
+            )
         )
         > 1
     ):
@@ -33,7 +47,9 @@ def check_pair(
     a, b = recovery["native"], tide["native"]
     check.match(
         (a["trial"], b["trial"]),
-        ("smooth", "lark")
+        ("lark", "kestrel")
+        if kestrel
+        else ("smooth", "lark")
         if lark
         else ("wren", "smooth")
         if smooth
@@ -58,13 +74,23 @@ def check_pair(
         else ("coast-recovery", "tide"),
         "trial order",
     )
-    for key in ("droiddeck", "zerofg", "ndk", "layout", "pairCheck"):
+    if kestrel:
+        # The tally reads an earlier projection from the source ring. Pin both layouts and
+        # every module before allowing this comparison to change either.
+        for build, variant in ((a, check.native.lark), (b, check.native.kestrel)):
+            profile = variant.profile()
+            check.match(build["layout"], profile["source"]["jsr_acc.h"], "phase layout")
+            check.match(build["shaders"], profile["shaders"], "stage set")
+    else:
+        check.match(a["layout"], b["layout"], "layout")
+        check.match(a["shaders"].keys(), b["shaders"].keys(), "shader inventory")
+    for key in ("droiddeck", "zerofg", "ndk", "pairCheck"):
         check.match(a[key], b[key], key)
     changed = {k for k, v in a["shaders"].items() if v != b["shaders"][k]}
     check.match(
         changed,
         {"phase", "quad", "any", "show_any"}
-        if finch
+        if finch or kestrel
         else {"phase", "any", "show_any"}
         if wren or lark
         else {"any", "show_any"}
@@ -118,6 +144,7 @@ def check_scores(left, right):
         ("direction", "wren"),
         ("wren", "smooth"),
         ("smooth", "lark"),
+        ("lark", "kestrel"),
     ):
         raise ValueError("unexpected comparison")
     ledger = {"brake": "reef", "smooth": "wren"}.get(name, name)
@@ -130,8 +157,17 @@ def check_scores(left, right):
         check.match(
             build["replay"], record["programs"][build["trial"]], "measured replay"
         )
-    if ledger in ("reef", "cove", "finch", "wren", "lark"):
-        if ledger == "lark":
+    if ledger in ("reef", "cove", "finch", "wren", "lark", "kestrel"):
+        if ledger == "kestrel":
+            import kestrel_results as measured
+
+            baseline = "lark"
+            check.match(
+                right["shaders"]["tally"],
+                record["tally"]["kestrel"]["frag"],
+                "tally shader",
+            )
+        elif ledger == "lark":
             import lark_results as measured
 
             baseline = "wren"
@@ -162,7 +198,20 @@ def check_scores(left, right):
             check.match(
                 build["shaders"], variant.profile()["shaders"], "measured shader set"
             )
-        measured.verify(record)
+        data = measured.verify(record)
+        if ledger == "kestrel":
+            import kestrel_vulkan as second
+
+            def load(path):
+                check.match(
+                    check.digest(path),
+                    files.get(path.relative_to(root).as_posix()),
+                    path.stem + " evidence",
+                )
+                return check.read(path)
+
+            measured.supplementary(record, load)
+            second.verify(load(second.RECORD), record, data)
         if name == "smooth":
             for k in ("any", "show_any"):
                 check.match(
@@ -212,6 +261,7 @@ def verify(
     wren=False,
     smooth=False,
     lark=False,
+    kestrel=False,
 ):
     summaries = []
     for build, pair in ((recovery, recovery_pair), (tide, tide_pair)):
@@ -231,6 +281,7 @@ def verify(
         wren=wren,
         smooth=smooth,
         lark=lark,
+        kestrel=kestrel,
     )
     if (
         swell
@@ -244,6 +295,7 @@ def verify(
         or wren
         or smooth
         or lark
+        or kestrel
     ):
         check_scores(*(s["native"] for s in summaries))
     overlays = [
@@ -254,6 +306,14 @@ def verify(
     check.match(
         {k for k in a if a[k] != b[k]},
         {
+            "jsr_acc.h",
+            *(
+                name.replace(".", "_") + ".h"
+                for name in check.native.stages(True).values()
+            ),
+        }
+        if kestrel
+        else {
             "jsr_acc_quad_vert.h",
             "jsr_acc_phase_frag.h",
             "jsr_acc_any_frag.h",
@@ -281,6 +341,11 @@ if __name__ == "__main__":
     ):
         p.add_argument(name, type=Path, metavar=label)
     group = p.add_mutually_exclusive_group()
+    group.add_argument(
+        "--kestrel",
+        action="store_true",
+        help="pass Lark then Kestrel and their pairs in that order",
+    )
     group.add_argument(
         "--lark",
         action="store_true",
@@ -338,7 +403,9 @@ if __name__ == "__main__":
     )
     args = p.parse_args()
     for name, pin in zip(
-        ("Smooth", "Lark")
+        ("Lark", "Kestrel")
+        if args.kestrel
+        else ("Smooth", "Lark")
         if args.lark
         else ("Wren", "Smooth")
         if args.smooth

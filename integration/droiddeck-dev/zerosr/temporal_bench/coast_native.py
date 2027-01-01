@@ -11,6 +11,7 @@ import recurrent_brake as brake
 import recurrent_coast as coast
 import recurrent_cove as cove
 import recurrent_finch as finch
+import recurrent_kestrel as kestrel
 import recurrent_lark as lark
 import recurrent_reef as reef
 import recurrent_surf as surf
@@ -31,6 +32,12 @@ STAGES = {
 }
 
 
+def stages(use_kestrel=False):
+    if use_kestrel:
+        return {**STAGES, "tally": kestrel.layout.TALLY}
+    return STAGES
+
+
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -49,6 +56,7 @@ def variant(
     use_wren=False,
     use_smooth=False,
     use_lark=False,
+    use_kestrel=False,
 ):
     if (
         sum(
@@ -66,11 +74,14 @@ def variant(
                 use_wren,
                 use_smooth,
                 use_lark,
+                use_kestrel,
             )
         )
         > 1
     ):
         raise ValueError("conflicting reconstruction trials")
+    if use_kestrel:
+        return "kestrel", kestrel.profile()
     if use_lark:
         return "lark", lark.profile()
     if use_smooth:
@@ -117,6 +128,7 @@ def stage(
     use_wren=False,
     use_smooth=False,
     use_lark=False,
+    use_kestrel=False,
 ):
     """Keep the original export intact, even on a compiler failure."""
     root = out / "coast"
@@ -154,8 +166,11 @@ def stage(
         use_wren,
         use_smooth,
         use_lark,
+        use_kestrel,
     )
-    if use_lark:
+    if use_kestrel:
+        kestrel.stage(replay, tools)
+    elif use_lark:
         lark.stage(replay, tools)
     elif use_smooth:
         smooth.stage(replay, tools)
@@ -186,15 +201,20 @@ def stage(
         raw = (replay / "compositor" / name).read_bytes()
         if name == "jsr_acc.h":
             before = target.read_text()
-            if before.count("phase[b], 7, 1") != 1 or raw.decode() != before.replace(
-                "phase[b], 7, 1", "phase[b], 11, 1"
-            ):
+            if before.count("phase[b], 7, 1") != 1:
+                raise ValueError("unexpected base phase layout")
+            layout = (
+                kestrel.window.ring(kestrel.layout.layout(before, slots=7))
+                if use_kestrel
+                else before.replace("phase[b], 7, 1", "phase[b], 11, 1")
+            )
+            if raw.decode() != layout:
                 raise ValueError("unexpected change to phase texture or protocol")
         if sha(raw) != expected:
             raise ValueError(f"replay source mismatch for {name}")
         target.write_bytes(raw)
         files[str(COMP / name)] = expected
-    for name in STAGES.values():
+    for name in stages(use_kestrel).values():
         header = name.replace(".", "_") + ".h"
         raw = (replay / "compositor" / header).read_bytes()
         (root / COMP / header).write_bytes(raw)
@@ -208,14 +228,19 @@ def stage(
     )
 
 
-def check_linked(lib, modules, pins):
-    if set(modules) != set(pins) or set(pins) != set(STAGES):
+def check_linked(lib, modules, pins, *, use_kestrel=False):
+    if set(modules) != set(pins) or set(pins) != set(stages(use_kestrel)):
         raise ValueError("incomplete reconstruction shader set")
     for key, raw in modules.items():
         if sha(raw) != pins[key] or lib.count(raw) != 1:
             raise ValueError(
                 f"missing, repeated or changed reconstruction shader {key}"
             )
+
+
+def verified_shaders(result):
+    names = sorted(result["shaders"])
+    return f"Verified {len(names)} reconstruction shaders in the Android compositor ({', '.join(names)})"
 
 
 def verify(
@@ -234,6 +259,7 @@ def verify(
     use_wren=False,
     use_smooth=False,
     use_lark=False,
+    use_kestrel=False,
 ):
     root = out / "coast"
     native = out / "staging/native"
@@ -252,6 +278,7 @@ def verify(
         use_wren,
         use_smooth,
         use_lark,
+        use_kestrel,
     )
     if json.loads((root / "EXPORT.json").read_bytes())["trial"] != name_trial:
         raise ValueError("wrong staged reconstruction variant")
@@ -261,15 +288,15 @@ def verify(
     raw = root / "replay/compositor"
     modules = {
         k: (raw / ("quad.spv" if k == "quad" else name + ".spv")).read_bytes()
-        for k, name in STAGES.items()
+        for k, name in stages(use_kestrel).items()
     }
-    check_linked(lib, modules, pin["shaders"])
+    check_linked(lib, modules, pin["shaders"], use_kestrel=use_kestrel)
     for name, expected in pin["source"].items():
         if sha((root / COMP / name).read_bytes()) != expected:
             raise ValueError(f"modified trial source {name}")
     if metadata["overlay"]["jsr_acc.h"] != pin["source"]["jsr_acc.h"]:
         raise ValueError("unverified phase layout")
-    for name in STAGES.values():
+    for name in stages(use_kestrel).values():
         header = name.replace(".", "_") + ".h"
         if metadata["overlay"][header] != sha((raw / header).read_bytes()):
             raise ValueError(f"wrong build input {header}")
@@ -298,6 +325,7 @@ if __name__ == "__main__":
     mode.add_argument("--wren", action="store_true")
     mode.add_argument("--smooth", action="store_true")
     mode.add_argument("--lark", action="store_true")
+    mode.add_argument("--kestrel", action="store_true")
     mode.add_argument("--finch", action="store_true")
     mode.add_argument("--cove", action="store_true")
     mode.add_argument("--reef", action="store_true")
@@ -319,6 +347,7 @@ if __name__ == "__main__":
             use_reef=args.reef,
             use_cove=args.cove,
             use_finch=args.finch,
+            use_kestrel=args.kestrel,
             use_lark=args.lark,
             use_smooth=args.smooth,
             use_wren=args.wren,
@@ -336,6 +365,7 @@ if __name__ == "__main__":
             use_reef=args.reef,
             use_cove=args.cove,
             use_finch=args.finch,
+            use_kestrel=args.kestrel,
             use_lark=args.lark,
             use_smooth=args.smooth,
             use_wren=args.wren,
@@ -344,4 +374,4 @@ if __name__ == "__main__":
         with (args.output / "coast-native.json").open("x") as receipt:
             json.dump(result, receipt, indent=2)
             receipt.write("\n")
-        print("Verified four reconstruction shaders in the Android compositor")
+        print(verified_shaders(result))

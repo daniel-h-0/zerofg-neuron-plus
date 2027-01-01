@@ -1,5 +1,9 @@
 # Lark · 31 December 2026 UTC
 
+**Next trial.** [Kestrel](KESTREL.md) adds a signed motion network, checks
+reverse 702p, and tests real three-picture losses against matching
+changes in speed. The measurements below refer to Lark.
+
 **Keep the released defaults.** Lark is a native-only trial for the
 four-phase path. It gets a little closer to Balanced’s sharp contrast
 in both directions at 1.5× while improving all four motion errors against

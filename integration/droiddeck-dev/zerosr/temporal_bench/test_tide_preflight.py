@@ -87,6 +87,27 @@ class TidePair(unittest.TestCase):
             "show_any": "lark",
         }
         gate.check_pair(m, n, lark=True)
+        base, candidate = side("lark"), side("kestrel")
+        for item, variant in [
+            (base, gate.check.native.lark),
+            (candidate, gate.check.native.kestrel),
+        ]:
+            spec = variant.profile()
+            item["native"].update(
+                layout=spec["source"]["jsr_acc.h"], shaders=spec["shaders"]
+            )
+        gate.check_pair(base, candidate, kestrel=True)
+        with self.assertRaises(ValueError):
+            gate.check_pair(base, candidate, lark=True, kestrel=True)
+        for item in (base, candidate):
+            old = item["native"]["layout"]
+            item["native"]["layout"] = "bad"
+            with self.assertRaises(ValueError):
+                gate.check_pair(base, candidate, kestrel=True)
+            item["native"]["layout"] = old
+        candidate["native"]["shaders"].pop("tally")
+        with self.assertRaises(ValueError):
+            gate.check_pair(base, candidate, kestrel=True)
         with self.assertRaises(ValueError):
             gate.check_pair(m, n, smooth=True, lark=True)
         with self.assertRaises(ValueError):
@@ -190,12 +211,37 @@ class TidePair(unittest.TestCase):
             (trial("direction"), trial("wren")),
             (trial("wren"), trial("smooth")),
             (trial("smooth"), trial("lark")),
+            (trial("lark"), trial("kestrel")),
         ):
             self.assert_scores(left, right)
             bad = copy.deepcopy(left)
             bad["shaders"]["quad"] = "0" * 64
             with self.assertRaises(ValueError):
                 gate.check_scores(bad, right)
+
+    def test_kestrel_supplement_hashes(self):
+        def trial(name):
+            profile = getattr(gate.check.native, name).profile()
+            return {
+                "trial": name,
+                "replay": profile["executable"],
+                "shaders": profile["shaders"],
+            }
+
+        left, right = trial("lark"), trial("kestrel")
+        digest = gate.check.digest
+        for label in ("camera", "resize", "stream", "vulkan"):
+            name = "kestrel_" + label + ".json"
+
+            def changed(path, name=name):
+                return "f" * 64 if path.name == name else digest(path)
+
+            with (
+                self.subTest(label),
+                patch.object(gate.check, "digest", changed),
+                self.assertRaisesRegex(ValueError, "kestrel_" + label),
+            ):
+                gate.check_scores(left, right)
 
     def test_reject_stale_wake_evidence(self):
         left = {

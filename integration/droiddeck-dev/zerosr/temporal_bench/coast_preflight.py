@@ -25,10 +25,12 @@ def match(actual, expected, label):
         raise ValueError(f"Coast comparison mismatch for {label}")
 
 
-def changes(before, after):
+def changes(before, after, *, use_kestrel=False):
     match(set(before), set(after), "overlay inventory")
     changed = sorted(k for k in before if before[k] != after[k])
-    headers = [name.replace(".", "_") + ".h" for name in native.STAGES.values()]
+    headers = [
+        name.replace(".", "_") + ".h" for name in native.stages(use_kestrel).values()
+    ]
     match(changed, sorted(["jsr_acc.h", *headers]), "unexpected header changes")
     return changed
 
@@ -160,6 +162,7 @@ def compare(stock, trial):
         use_reef=recorded["trial"] == "reef",
         use_cove=recorded["trial"] == "cove",
         use_finch=recorded["trial"] == "finch",
+        use_kestrel=recorded["trial"] == "kestrel",
         use_lark=recorded["trial"] == "lark",
         use_smooth=recorded["trial"] == "smooth",
         use_wren=recorded["trial"] == "wren",
@@ -167,7 +170,9 @@ def compare(stock, trial):
     )
     match(recorded, receipt, "native receipt")
     builds = [read(d / "staging/native/build.json") for d in (stock, trial)]
-    diff = changes(*(b.pop("overlay") for b in builds))
+    diff = changes(
+        *(b.pop("overlay") for b in builds), use_kestrel=receipt["trial"] == "kestrel"
+    )
     for b in builds:
         b.pop("compositor")
     match(*builds, "native settings")

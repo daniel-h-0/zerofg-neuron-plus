@@ -9,6 +9,12 @@ adapter that hands ZeroSR's finished pictures to Neuron+, the frame generator.
 
 [Choose an upscaling profile](spatial/README.md) · [Train the continuous models](spatial/TRAINING.md) · [Run quality checks](tests/README.md#quality-and-replay)
 
+[Kestrel](measurements/KESTREL.md) recovers more target-aligned
+detail than Balanced in both sharp 1.5× directions. Check the
+reverse 702p result, the cases that still regress and the cost of
+the shared motion pass. This is an [optional native trial](../BUILDING.md#coast-native-check).
+The released GPU and NPU settings are unchanged.
+
 [Lark](measurements/LARK.md) recovers more sharp detail in both
 directions at 1.5×. Compare [Wren](measurements/WREN.md), Smooth and
 Lark on fine detail, grain, grid patterns and 2,804 loss and speed clips.

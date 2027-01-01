@@ -9,6 +9,11 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Kestrel](KESTREL.md) tests a motion network and history filter against
+Lark, Balanced and Lab 13 Full. Compare both 1.5× directions, the
+702p reverse pan, averaged inputs, genuine triple skips, reply timing
+and a second Vulkan driver. Includes training code and numerical replays.
+
 [Lark](LARK.md) combines Wren’s learned detail and the Smooth trial
 with a shorter phase search. Inspect both directions at 1.5×, a
 3×3 grid check, Two 42 against Three 42, and new paired skip controls.

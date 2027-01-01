@@ -522,7 +522,75 @@ static void cycle_test() {
     assert(!jsr_has_sources(4, 0, 3, 5, 4));   // input overwrote the oldest tap
 }
 
+// A producer gap is different from an unreported slip in the jitter
+// clock. After three misses the new projection even has the same phase
+// as the last one. Use the actual frame and receipt, never just the phase.
+static void source_gap_test() {
+    for (unsigned pattern : {1u, 5u}) for (unsigned start = 0; start < 8; ++start)
+    for (int delay : {0, 1}) {
+        jitter_shm_state s{};
+        s.magic = JITTER_SHM_MAGIC;
+        s.version = JITTER_SHM_VERSION;
+        s.flags = JITTER_SHM_FLAG_ACTIVE | JITTER_SHM_FLAG_FEEDBACK;
+        s.mode = 2; s.pattern = pattern; s.game_pid = 44;
+        s.pad0 = JITTER_QUEUE_REQUEST;
+        s.target_w = s.swap_w = 1280;
+        s.target_h = s.swap_h = 720;
+        jsr_history history{};
+        jsr_identity id{};
+        id.surface = 8; id.chain = 1u << 24;
+        jitter_queue_ack prior{};
+        jsr_acc_label labels[JITTER_SHM_RING + 1]{};
+        const int slots = jsr_history_slots(1, delay);
+        int newest = 0;
+        unsigned available = 0;
+        uint64_t frame = 32 + start, now = 1000000000ull;
+        auto arrive = [&](unsigned missing, bool stall = false) {
+            const auto previous = frame;
+            for (unsigned i = 0; i <= missing; ++i) {
+                ++frame;
+                now += stall ? 500000000ull : 16666667ull;
+                unsigned p = frame & 3;
+                const auto *j = jsr_phase_step(pattern, p);
+                s.head_frame_idx = frame;
+                s.seq_begin = s.seq_end = s.seq_end + 2;
+                s.slots[frame % JITTER_SHM_RING] = {frame, now, p, 4, j[0], j[1], 1, 297};
+            }
+            if (missing == 3) assert((frame & 3) == (previous & 3));
+            const int step = jsr_source_sequence(&history, &s, frame, now, &id);
+            const bool restart = !available || missing || stall;
+            assert(step == (restart ? JSR_RESTART : JSR_ADVANCE));
+            if (restart) available = 0;
+            ++available;
+            assert(history.count == available && history.frame == frame);
+            assert(!jsr_ack_current(&s, prior, now, 1));
+            assert(jsr_submit_offer(&s, step, frame, now, &prior));
+            assert(jsr_ack_current(&s, prior, now, 1));
+            const auto repeat = jsr_source_sequence(&history, &s, frame, now + 1, &id);
+            assert(repeat == JSR_REPEAT && history.count == available);
+            assert(!jsr_submit_offer(&s, repeat, frame, now + 1, &prior));
+
+            // Keep stale labels in the ring. A delayed display needs a
+            // full cycle *behind* the newest pending worker request.
+            newest = (newest + 1) % slots;
+            labels[newest] = {pattern, unsigned(frame & 3), 1, 0};
+            const int head = jsr_history_slot(slots, newest, delay);
+            assert(!!jsr_source_cycle(labels, slots, newest, head, history.count, 4) ==
+                   (available >= 4u + delay));
+        };
+        for (int i = 0; i < 5; ++i) arrive(0);
+        for (unsigned lost : {3u, 1u, 2u, 7u, 3u}) {
+            arrive(lost);
+            if (lost == 3) arrive(3);
+            for (int i = 0; i < 4; ++i) arrive(0);
+        }
+        arrive(0, true);
+        for (int i = 0; i < 4; ++i) arrive(0);
+    }
+}
+
 int main() {
+    source_gap_test();
     extended_identity_test();
     pending_test();
     identity_test();

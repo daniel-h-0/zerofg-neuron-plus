@@ -24,6 +24,7 @@ class CoastNative(unittest.TestCase):
             "wren",
             "smooth",
             "lark",
+            "kestrel",
         ):
             self.assertEqual(
                 native.variant(False, False, **{"use_" + name: True}),
@@ -46,6 +47,47 @@ class CoastNative(unittest.TestCase):
             native.check_linked(lib, modules, {**pins, "phase": "0" * 64})
         with self.assertRaises(ValueError):
             native.check_linked(lib, {}, {})
+
+    def test_receipt_names_every_linked_shader(self):
+        for shared, count in ((False, 4), (True, 5)):
+            pins = native.stages(shared)
+            names = native.verified_shaders({"shaders": pins})
+            self.assertIn(f"Verified {count} reconstruction shaders", names)
+            self.assertEqual("tally" in names, shared)
+            for key in pins:
+                self.assertIn(key, names)
+
+    def test_shared_tally_requires_matching_build(self):
+        modules = {k: b"-SPV-" + k.encode() + b"-" for k in native.stages(True)}
+        pins = {k: native.sha(raw) for k, raw in modules.items()}
+        lib = b"ELF" + b"".join(modules.values())
+        native.check_linked(lib, modules, pins, use_kestrel=True)
+        without = {key: value for key, value in modules.items() if key != "tally"}
+        old = {key: pins[key] for key in without}
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            native.check_linked(lib, without, old, use_kestrel=True)
+        with self.assertRaisesRegex(ValueError, "shader tally"):
+            native.check_linked(
+                lib.replace(modules["tally"], b""), modules, pins, use_kestrel=True
+            )
+        with self.assertRaises(ValueError):
+            native.check_linked(lib, modules, pins)
+        with self.assertRaises(ValueError):
+            native.check_linked(lib + modules["tally"], modules, pins, use_kestrel=True)
+        with self.assertRaises(ValueError):
+            native.check_linked(lib[:-1], modules, pins, use_kestrel=True)
+        headers = {
+            "jsr_acc.h",
+            *(s.replace(".", "_") + ".h" for s in native.stages(True).values()),
+        }
+        old = dict.fromkeys(headers, "a")
+        new = dict.fromkeys(headers, "b")
+        self.assertEqual(set(preflight.changes(old, new, use_kestrel=True)), headers)
+        with self.assertRaises(ValueError):
+            preflight.changes(old, new)
+        new["jsr_acc_tally_frag.h"] = "a"
+        with self.assertRaises(ValueError):
+            preflight.changes(old, new, use_kestrel=True)
 
     def test_overlay_boundary(self):
         keys = {
@@ -107,6 +149,8 @@ class CoastNative(unittest.TestCase):
 
     def test_no_implicit_signing(self):
         for args in (
+            ["--kestrel-trial"],
+            ["--foreground-trial", "--kestrel-trial"],
             ["--lark-trial"],
             ["--foreground-trial", "--lark-trial"],
             ["--smooth-trial"],
