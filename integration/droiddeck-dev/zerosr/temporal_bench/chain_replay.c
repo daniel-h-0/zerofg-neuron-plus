@@ -285,7 +285,7 @@ static void release_mapped_buffer(VkBuffer buffer, VkDeviceMemory memory) {
     vkDestroyBuffer(g_dev, buffer, NULL);
     vkFreeMemory(g_dev, memory, NULL);
 }
-
+static void *replay_download(VkDeviceSize bytes, VkBuffer *buf, VkDeviceMemory *mem);
 static float half(uint16_t v) { const int e = v >> 10 & 31, m = v & 1023; const float x = e ? ldexpf(1.0f + m / 1024.0f, e - 15) : ldexpf(m / 1024.0f, -14); return v >> 15 ? -x : x; }
 int main(int argc, char **argv) {
     NEED(argc >= 4);
@@ -393,8 +393,8 @@ int main(int argc, char **argv) {
     VkBuffer ub, rb; VkDeviceMemory um, rm; size_t in = (size_t)w * h * 4, out = (size_t)ow * oh * 4;
     VkBuffer hb = VK_NULL_HANDLE;
     VkDeviceMemory hm = VK_NULL_HANDLE;
-    uint8_t *saved = history ? host_buffer(out, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &hb, &hm) : NULL;
-    uint8_t *up = host_buffer(in, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &ub, &um), *down = host_buffer(out, VK_BUFFER_USAGE_TRANSFER_DST_BIT, &rb, &rm);
+    uint8_t *saved = history ? replay_download(out, &hb, &hm) : NULL;
+    uint8_t *up = host_buffer(in, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, &ub, &um), *down = replay_download(out, &rb, &rm);
     struct jsr_img scene;
     const VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 #ifdef DD_ZERO_REPLAY
@@ -681,4 +681,39 @@ int main(int argc, char **argv) {
     vk_loader_close();
 #endif
     return 0;
+}
+
+/* Desktop file replay only. Prefer cached coherent pages for large GPU to
+ * CPU copies. A cached, noncoherent heap would require explicit invalidation.
+ * Leave uploads, shader inputs and the compositor allocator alone. */
+static void *replay_download(VkDeviceSize bytes, VkBuffer *buf, VkDeviceMemory *mem) {
+#if ZERO_REPLAY_CACHED
+#if defined(__ANDROID__) || defined(DD_ZERO_DRIVER)
+#error "ZERO_REPLAY_CACHED is a desktop replay option"
+#endif
+    const VkBufferCreateInfo info = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = bytes,
+        .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT, .sharingMode = VK_SHARING_MODE_EXCLUSIVE};
+    OK(g_vk.CreateBuffer(g_dev, &info, NULL, buf));
+    VkMemoryRequirements req;
+    g_vk.GetBufferMemoryRequirements(g_dev, *buf, &req);
+    const VkMemoryPropertyFlags visible = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    const int index = memtype(req.memoryTypeBits, visible | VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
+    if (index >= 0) {
+        const VkMemoryAllocateInfo alloc = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+            .allocationSize = req.size, .memoryTypeIndex = (uint32_t)index};
+        void *mapped = NULL;
+        OK(g_vk.AllocateMemory(g_dev, &alloc, NULL, mem));
+        OK(g_vk.BindBufferMemory(g_dev, *buf, *mem, 0));
+        OK(g_vk.MapMemory(g_dev, *mem, 0, bytes, 0, &mapped));
+        fprintf(stderr, "replay_download=cached type=%d bytes=%llu\n", index, (unsigned long long)bytes);
+        return mapped;
+    }
+    g_vk.DestroyBuffer(g_dev, *buf, NULL);
+    fprintf(stderr, "replay_download=default bytes=%llu\n", (unsigned long long)bytes);
+#endif
+    void *p = host_buffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, buf, mem);
+#if ZERO_REPLAY_CACHED
+    NEED(p);
+#endif
+    return p;
 }

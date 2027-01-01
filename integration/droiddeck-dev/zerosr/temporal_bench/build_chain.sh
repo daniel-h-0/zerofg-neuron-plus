@@ -40,6 +40,12 @@ case "${ZERO_POST_MOTION:-0}" in
     1) options="$options -DZERO_POST_MOTION=1" ;;
     *) echo 'ZERO_POST_MOTION must be 0 or 1' >&2; exit 2 ;;
 esac
+case "${ZERO_REPLAY_CACHED:-0}" in
+    0) ;;
+    1) [ "${REPLAY_DRIVER:-0}" != 1 ] || { echo 'cached downloads require desktop Vulkan' >&2; exit 2; }
+       options="$options -DZERO_REPLAY_CACHED=1" ;;
+    *) echo 'ZERO_REPLAY_CACHED must be 0 or 1' >&2; exit 2 ;;
+esac
 set -- "$here/chain_replay.c"
 if [ "${REPLAY_DRIVER:-0}" = 1 ]; then
     set -- "$@" -DDD_ZERO_DRIVER "$here/../app/gpu/driver.c" -I"$src/adrenotools/include"
