@@ -205,6 +205,40 @@ On a prepared Android target, run from the directory containing `linked` and `ow
 
 [`linked`](../bench/resident/present/link/main.cpp) takes the clip, factor, mode, seconds, source Hz, worker count, power corner, a reserved zero and a directory argument. The example requests 30 real inputs/s and three generated images per pair. It uses default publication. To test integrated Post, set `RESIDENT_POST_ACQUIRE=1` after the `unset`. Presence flags in this harness stay enabled even when set to `0`. For 1080p, use all matching binaries, the larger clip and `RESIDENT_VTCM=18`.
 
+## Plane import on a device
+
+[transport_check.cpp](../bench/resident/present/link/transport_check.cpp) runs the presenter client with real workers. A second worker gets the same frames from a CPU mapping alone, and every pixel of both answers must match. It covers 720p and 1080p with both input formats, opens no window and needs no clip.
+
+Build the client, both workers and the kit's `host.cc` and `portable_device.cc` first. `$harness` is the folder of the [replay harness](../BUILD.md#optional-replay-harness), which has the last two as objects.
+
+```sh
+ndk="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+"$ndk/aarch64-linux-android33-clang++" -std=c++20 -O2 -fPIE -pie -static-libstdc++ -DFMT_HEADER_ONLY \
+    -DRESIDENT_HOST_ONLY -DRESIDENT_PRESENTER -DVK_USE_PLATFORM_ANDROID_KHR -DZEROFG_ADRENOTOOLS \
+    -I"$FMT_INCLUDE" -Ibuild/app/kit -Ibench -I"$kit/host/portable/include" -I"$kit/include" \
+    -I"$ADRENOTOOLS/include" bench/resident/present/link/transport_check.cpp build/app/libzerofg_hexagon.a \
+    "$harness/host.o" "$harness/portable_device.o" "$LOADER/libadrenotools.a" \
+    "$LOADER/lib/linkernsbypass/liblinkernsbypass.a" -landroid -ldl -llog -o build/transport_check
+```
+
+On the device, keep each `owner` beside its own `libresident_skel.so`.
+
+```sh
+./transport_check "$PWD/720/owner" "$PWD/1080/owner" 38 auto
+```
+
+The last two arguments are the mode and `auto`, `dmabuf` or `ahb`. Set `ZEROFG_TURNIP` to a Turnip build to use it in place of the system driver.
+
+On a Thor (Adreno 740, Hexagon v73, 1 January 2027) no pixel differed in any run.
+
+| Driver | Import | Modes |
+| --- | --- | --- |
+| Qualcomm build `69e13475cb` | Android hardware buffer | 38, 70 |
+| Turnip | DMA-BUF | 38 |
+| Turnip | Android hardware buffer, forced | 38 |
+
+Other GPUs and drivers pass the same checks or are refused. None has been run.
+
 ## Interpreting results
 
 1. **Run configuration.** Verify the selected `loader=`, `renderer=hexagon`, expected geometry, `link ready handles=9`, a successful owner exit and the closing `resident done` line. Verify the command exit status. A CSV alone cannot prove teardown completed.
@@ -240,6 +274,8 @@ For an untimed **resident** quality run, use the linear planes, an adaptive mode
 | `invalid generator options or channel` | Validate the extent, exact input format, mode and connected Unix packet socket. The failed open consumes its descriptor. |
 | `unsupported layout` or `mismatched DSP build` | Check client dimensions, owner height, skeleton search path and VTCM flags as one set. |
 | `requires tight RGBA plane` or `linear layout mismatch` | Check allocator stride and the imported modifier, offset and row pitch. A padded image is incompatible with this path. |
+| `no plane import (…)` | The message gives each import's reason. Check the [extensions enabled on the device](../bench/resident/present/link/APP.md#importing-the-planes) before suspecting the driver. |
+| `driver does not store Android planes as the tight rows the NPU reads` | The driver's storage is incompatible with the worker. Use a driver with DMA-BUF import. |
 | `kRequestValidation` | Compare the two IDs, image/view identities, phase fraction and timeline arrays with [the request checks](../bench/resident/present/lease.hpp). Check for a duplicate held phase. |
 | `kQueueBusy`, `kPreparationYield` or `kSyntheticPool` | The scheduler can yield. Look for an unfinished previous batch, a busy queue or held leases. Never recycle a slot still being read. |
 | `Post before observation` | Verify the patched presenter translation unit was compiled. Check the ready poll and the acquire path selected at startup. |

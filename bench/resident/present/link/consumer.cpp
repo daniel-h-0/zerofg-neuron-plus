@@ -12,13 +12,16 @@ namespace zerofg_hexagon {
 using zr::present::Kit;
 using zr::link::Channel;
 using zr::link::Client;
+static_assert(int(Transport::automatic)==neuron_ahb::kAuto && int(Transport::dmabuf)==neuron_ahb::kDmabuf &&
+              int(Transport::ahb)==neuron_ahb::kAhb);
 
 bool Generator::supports(const Options& opts) noexcept {
     auto e=opts.extent;
     return zr::Geometry::supported(e.width,e.height) &&
            (opts.input==VK_FORMAT_R8G8B8A8_UNORM || opts.input==VK_FORMAT_A2B10G10R10_UNORM_PACK32) &&
            opts.mode>=24 && opts.mode<=zr::latest_mode && opts.workers>=1 && opts.workers<=4 &&
-           opts.corner>=1 && opts.corner<=3;
+           opts.corner>=1 && opts.corner<=3 &&
+           opts.transport>=Transport::automatic && opts.transport<=Transport::ahb;
 }
 
 struct Generator::Impl {
@@ -30,7 +33,8 @@ struct Generator::Impl {
     Impl(Device& device,Channel& owner,const Options& opts):
         client(std::exchange(owner.fd,-1),{int(opts.extent.width),int(opts.extent.height)}) {
         client.connect(opts.workers,opts.corner,opts.extent.height==720?3:18);
-        kit=std::make_unique<Kit>(device,client.token(),client.images,opts.mode,opts.input,Client::process);
+        kit=std::make_unique<Kit>(device,client.token(),client.images,opts.mode,opts.input,
+                                  Client::process,int(opts.transport));
     }
     Statistics stats() const noexcept {
         if(!kit)return last;

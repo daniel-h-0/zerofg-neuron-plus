@@ -22,13 +22,21 @@ inline void transition(Gpu& g,VkCommandBuffer cmd,VkImage image,VkImageLayout fr
                            0,0,nullptr,0,nullptr,1,&b);
 }
 
-inline void require_blit(Gpu& g){
+// A plane is either an imported Android image with optimal tiling, or a
+// DMA-BUF with the linear modifier. Each has its own feature list.
+inline void require_blit(Gpu& g,VkImageTiling tiling){
     auto props=reinterpret_cast<PFN_vkGetPhysicalDeviceFormatProperties2>(
         g.vkGetInstanceProcAddr(g.instance,"vkGetPhysicalDeviceFormatProperties2"));
     check(props,"format properties");
     VkFormatProperties2 src{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2};
     props(g.physical,packed,&src);
     check(src.formatProperties.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_SRC_BIT,"packed blit source");
+    if(tiling==VK_IMAGE_TILING_OPTIMAL){
+        VkFormatProperties2 plane{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2};
+        props(g.physical,Gpu::format,&plane);
+        check(plane.formatProperties.optimalTilingFeatures&VK_FORMAT_FEATURE_BLIT_DST_BIT,"RGBA8 blit destination");
+        return;
+    }
     VkDrmFormatModifierPropertiesListEXT list{VK_STRUCTURE_TYPE_DRM_FORMAT_MODIFIER_PROPERTIES_LIST_EXT};
     VkFormatProperties2 dst{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2,&list};
     props(g.physical,Gpu::format,&dst);
@@ -57,7 +65,7 @@ struct Commands {
     void init(VkFormat format){
         check(format==packed || format==Gpu::format,"unsupported presenter source");
         if(format==packed){
-            require_blit(g);
+            require_blit(g,linear.slots[0].tiling);
             blit=proc<PFN_vkCmdBlitImage>(g,"vkCmdBlitImage");
         }
         for(const auto& slot:linear.slots)

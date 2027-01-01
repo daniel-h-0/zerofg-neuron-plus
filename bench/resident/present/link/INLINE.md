@@ -38,8 +38,10 @@ the worker separately for the required height.
   once. Slots 0–2 hold inputs and 3–8 hold generated images.
   The host owns all Vulkan synchronization. See
   [check_inline_vk.cpp](check_inline_vk.cpp) and
-  [linear.hpp](../../linear.hpp) for one tested import path using
-  DMA-BUF, explicit modifiers and foreign queue ownership.
+  [linear.hpp](../../linear.hpp) for a tested import path using
+  DMA-BUF, explicit modifiers and foreign queue ownership. For drivers
+  without those, [neuron_ahb.h](neuron_ahb.h) imports the buffers as
+  Android images and checks how the driver stores them.
 
 ## Pair submission
 

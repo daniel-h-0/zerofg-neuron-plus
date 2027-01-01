@@ -12,13 +12,26 @@ The app provides access to Vulkan Device B and one connected file descriptor. A 
 | --- | --- |
 | Host | Same portable kit headers and C++ runtime on both sides of the callback boundary. Set `VK_USE_PLATFORM_ANDROID_KHR` and match a maximum multiplier of four. |
 | Device | Use the app’s Vulkan loader, graphics/compute queue 0 with transfer capability, timeline semaphores and synchronization2. Keep Device B alive through teardown. |
-| External memory | Enable `VK_KHR_external_memory_fd`, `VK_EXT_external_memory_dma_buf`, `VK_EXT_queue_family_foreign` and `VK_EXT_image_drm_format_modifier` in addition to the kit’s requirements. |
+| External memory | Enable `VK_EXT_queue_family_foreign` in addition to the kit’s requirements, plus every [import set](#importing-the-planes) the driver lists. |
 | Source | Fixed full-frame 1280×720 or 1920×1080. Choose `VK_FORMAT_R8G8B8A8_UNORM` or `VK_FORMAT_A2B10G10R10_UNORM_PACK32` to match the actual images. The first uses a copy. The second needs a blit to convert the packed channels. |
-| Output | Tightly packed linear RGBA8 with a DRM modifier. The device must support importing and sampling these images. |
+| Output | Tightly packed RGBA8. The device must support importing and sampling these images. |
 | Worker | Select the matching `owner` and `libresident_skel.so` for the height. The client selects memory flags 3 for 720p and 18 for 1080p. The owner needs a working cDSP and access to FastRPC. |
 | Channel | Pass one connected, trusted Unix `SOCK_SEQPACKET` endpoint. [`launch.hpp`](launch.hpp) shows a diagnostic socket pair, inherited across process launch. It grants no additional privileges. |
 
 [Build the client](../../../../BUILD.md#android-client) with the NDK. The archive needs the portable kit’s device implementation, its `xenia/ui/vulkan` include layout, the matching C++ runtime and Android libraries `android` and `log`. The client contains no worker, Vulkan loader or background service.
+
+## Importing the planes
+
+The worker's nine planes are Android hardware buffers. [transport.hpp](transport.hpp) can import them in two ways. It asks the device which ones work and keeps no list of GPUs or driver versions.
+
+| Import | Extensions to enable | Drivers |
+| --- | --- | --- |
+| DMA-BUF with a linear modifier, used first | `VK_KHR_external_memory_fd`, `VK_EXT_external_memory_dma_buf`, `VK_EXT_image_drm_format_modifier` | Turnip |
+| Android hardware buffer | `VK_ANDROID_external_memory_android_hardware_buffer` | Qualcomm's own Adreno driver, and Turnip |
+
+Set `options.transport` to `Transport::dmabuf` or `Transport::ahb` to allow only one. If no import is left, `open` throws with the reason for each.
+
+Vulkan does not report how an Android image is stored, and the worker reads the allocation as tight rows. On this path `open` therefore has the GPU move small test windows between the planes, and compares them with a CPU mapping of the same allocation. Padded, tiled, compressed or offset storage fails `open` before the first frame. [The device check](../../../../docs/validation.md#plane-import-on-a-device) compares whole generated frames.
 
 ## Callback setup
 

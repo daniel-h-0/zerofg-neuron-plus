@@ -9,6 +9,11 @@ namespace zerofg_hexagon {
 using Presenter=xe::ui::vulkan::ZeroFGIndependentPresenter;
 using Device=xe::ui::vulkan::VulkanDevice;
 
+// How the worker's images reach Device B. Automatic takes DMA-BUF where the
+// device imports it, else Android hardware buffers. The other two are for
+// tests: they use that one path or fail.
+enum class Transport:int { automatic,dmabuf,ahb };
+
 struct Options {
     VkExtent2D extent{};
     VkFormat input=VK_FORMAT_A2B10G10R10_UNORM_PACK32;
@@ -16,6 +21,7 @@ struct Options {
     int mode=37;
     int workers=4;
     int corner=1;
+    Transport transport=Transport::automatic;
 };
 
 // Count batches separately from images. Times are totals in nanoseconds.
