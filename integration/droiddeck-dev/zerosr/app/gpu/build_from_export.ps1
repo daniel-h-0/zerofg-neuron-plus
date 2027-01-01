@@ -59,12 +59,12 @@ $dispatch = $spec.PSObject.Properties.Name -ccontains 'gpuDispatch'
 $fastDrop = $spec.PSObject.Properties.Name -ccontains 'gpuFastDrop'
 $pacedGroups = $spec.PSObject.Properties.Name -ccontains 'gpuPacedGroups'
 if ($fastDrop -or $pacedGroups) {
-    $python = (Get-Command python3 -CommandType Application).Source
+    $python = (Get-Command python3 -CommandType Application -TotalCount 1).Source
     & $python -X utf8 "$PSScriptRoot/fast_drop.py" --verify-native $root
     if ($LASTEXITCODE) { throw 'Unexpected GPU planner export' }
 }
 if ($dispatch) {
-    $python = (Get-Command python3 -CommandType Application).Source
+    $python = (Get-Command python3 -CommandType Application -TotalCount 1).Source
     & $python -X utf8 "$PSScriptRoot/export_zerofg.py" --verify-dispatch "$root/build.json" $fg --linked "$root/libdroiddeckwayland.so"
     if ($LASTEXITCODE) { throw 'Unexpected compositor dispatch export' }
 }

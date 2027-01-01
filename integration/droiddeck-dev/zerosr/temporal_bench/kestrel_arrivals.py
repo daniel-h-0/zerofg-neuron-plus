@@ -11,10 +11,9 @@ import hashlib
 import tempfile
 from pathlib import Path
 
-import numpy as np
-
 import crest_results as crest
 import kestrel_motion as motion
+import numpy as np
 import prism_results
 import recurrent_skip as skip
 from recurrent_checks import digest, require
@@ -105,6 +104,25 @@ def replay(bank, worker, programs, index, event, *, cold=False):
         tiles = motion.order(index)
         layout = np.broadcast_to(bank[tiles], (pan.SHEETS, len(tiles), *bank.shape[1:]))
         sheet = pan.source(layout.reshape(bank.shape), 0)
+    return replay_sheet(
+        sheet,
+        worker,
+        programs,
+        index,
+        event,
+        size,
+        covered,
+        start,
+        clock,
+        xy,
+        projection,
+    )
+
+
+def replay_sheet(
+    sheet, worker, programs, index, event, size, covered, start, clock, xy, projection
+):
+    """Render a matched experiment with a continuous submitted ledger."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)
         inputs = pan.paint(

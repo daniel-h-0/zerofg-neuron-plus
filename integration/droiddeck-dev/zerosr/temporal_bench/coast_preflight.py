@@ -163,6 +163,7 @@ def compare(stock, trial):
         use_cove=recorded["trial"] == "cove",
         use_finch=recorded["trial"] == "finch",
         use_kestrel=recorded["trial"] == "kestrel",
+        use_merlin=recorded["trial"] == "merlin",
         use_lark=recorded["trial"] == "lark",
         use_smooth=recorded["trial"] == "smooth",
         use_wren=recorded["trial"] == "wren",
@@ -171,7 +172,8 @@ def compare(stock, trial):
     match(recorded, receipt, "native receipt")
     builds = [read(d / "staging/native/build.json") for d in (stock, trial)]
     diff = changes(
-        *(b.pop("overlay") for b in builds), use_kestrel=receipt["trial"] == "kestrel"
+        *(b.pop("overlay") for b in builds),
+        use_kestrel=receipt["trial"] in ("kestrel", "merlin"),
     )
     for b in builds:
         b.pop("compositor")

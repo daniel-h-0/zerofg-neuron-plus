@@ -125,6 +125,7 @@ def draw(row, worker, paths, bank):
             worker,
             trajectory=trajectory,
             input_size=size,
+            area=area,
         )
         require(inputs == row["inputs"])
         for name, (exe, route) in replay.arms(paths).items():

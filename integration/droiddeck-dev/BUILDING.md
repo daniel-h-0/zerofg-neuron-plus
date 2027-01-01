@@ -369,9 +369,32 @@ Use the [training and replay guide](zerosr/measurements/KESTREL.md#reproduce-the
 to check both ablations, image quality and phase recovery. Neither
 ablation is a package option.
 
+To compare [Merlin](zerosr/measurements/MERLIN.md) against Kestrel,
+keep the reference and Kestrel pair above. The same phase texture serves
+both. Merlin replaces four fragment shaders. Both the compiler identities
+and the measured replay must match, and only the compositor and GPU probe
+may differ in the comparison trees. The flags accept native builds only.
+
+```sh
+set -e
+dev=integration/droiddeck-dev
+bench="$dev/zerosr/temporal_bench"
+bash "$dev/build_candidate.sh" --merlin-trial --native ../merlin
+python3 "$bench/coast_preflight.py" ../reference ../merlin ../merlin-check.json --pair ../merlin-pair
+python3 "$bench/coast_preflight.py" ../reference ../merlin ../merlin-check.json --verify-pair ../merlin-pair
+python3 "$bench/merlin_preflight.py" ../reference ../kestrel ../merlin ../kestrel-pair ../merlin-pair
+python3 "$bench/merlin_results.py" --quiet
+python3 -m unittest discover -s "$bench" -p 'test_merlin*.py'
+```
+
+The [replay guide](zerosr/measurements/MERLIN.md#reproduce-the-evidence)
+covers the display-only and clock-only controls and a fresh network fit.
+The public report contains measurements and program identifiers. Keep
+the built binaries, SDK and source images local.
+
 The native trial takes its inputs from the verified export and compiles
 the replay with the pinned NDK 28 shader tools. It stages four generated
-shader headers for earlier trials and five for Kestrel. Kestrel adds
+shader headers for earlier trials and five for Kestrel and Merlin. Kestrel adds
 the shared tally shader and widens the phase row to 13 texels.
 The normal overlay, ABI, pair and GPU probe checks run on this tree.
 The build fails if any pinned SPIR-V module is missing or
@@ -379,7 +402,7 @@ duplicated in the linked Android compositor. The build receipt is
 `coast-native.json`. The flag rejects signed builds.
 
 Preflight requires the generated shaders and their matching `jsr_acc.h`.
-It checks five header changes for the earlier trials and six for Kestrel.
+It checks five header changes for the earlier trials and six for Kestrel and Merlin.
 It checks the
 staged HTP contexts against their receipts for both targets, verifies
 owners and packaged copies of the DSP workers, and rebuilds the scored

@@ -74,6 +74,7 @@ def detail(bank, worker, idx, row, paths):
             worker,
             trajectory=trajectory,
             input_size=size,
+            area=area,
         )
         require(inputs == row["inputs"])
         for name, (exe, route) in arms(paths).items():

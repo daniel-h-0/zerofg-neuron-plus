@@ -1,5 +1,6 @@
 """Rebuild the small missing-picture trials, including the post-fit set."""
 
+import hashlib
 import json
 import os
 import sys
@@ -131,7 +132,32 @@ def replay(imgs, worker, arms, i, extra, *, stop=False):
     )
 
 
-def replay_schedule(imgs, worker, arms, event, motion):
+def prefixes(path, size, checks):
+    """Hash the entire received stream through each requested picture."""
+    if any(type(i) is not int or i not in range(pan.FRAMES) for i in checks):
+        raise ValueError("bad prefix boundary")
+    if list(checks) != sorted(set(checks)) or not checks:
+        raise ValueError("expected increasing prefix boundaries")
+    width, height = size
+    stride = width * height * 4
+    if path.stat().st_size != stride * pan.FRAMES:
+        raise ValueError("wrong number of complete frames")
+    state = hashlib.sha256()
+    parts = []
+    first = 0
+    with path.open("rb") as stream:
+        for stop in checks:
+            n = stride * (stop + 1 - first)
+            block = stream.read(n)
+            if len(block) != n:
+                raise ValueError("short read")
+            state.update(block)
+            parts.append(state.hexdigest())
+            first = stop + 1
+    return parts
+
+
+def replay_schedule(imgs, worker, arms, event, motion, *, checks=()):
     scene, offset, start, xy = motion
     source = (
         imgs[scene["ids"], 0]
@@ -161,6 +187,13 @@ def replay_schedule(imgs, worker, arms, event, motion):
             pictures=offset,
             resolution=SIZE,
         )
+        evidence = {}
+        if checks:
+            evidence["through"] = {
+                key: prefixes(path / key, scene["size"], checks)
+                for key in ("input", "replies")
+            }
+            evidence["frames"] = list(checks)
         for name, (exe, route) in arms.items():
             out = path / "output"
             out.unlink(missing_ok=True)
@@ -179,7 +212,10 @@ def replay_schedule(imgs, worker, arms, event, motion):
                 "picture": pan.digest(out),
                 "ms": ms.tolist(),
             }
+            if checks:
+                results[name]["through"] = prefixes(out, SIZE, checks)
     return {
+        **evidence,
         "info": scene,
         "event": event,
         "offset": offset,

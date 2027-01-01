@@ -5,12 +5,12 @@ them, and draws one to three pictures in between. The GPU, which the game needs,
 
 **[Get Zero 13 for Android](https://github.com/daniel-h-0/zerofg-neuron-plus/releases/tag/dd-zero-13)** · [How it works](docs/algorithm.md) · [Results](RESULTS.md) · [Build](BUILD.md) · [Gameplay demos](examples/gameplay.md)
 
-**ZeroSR research** · [Kestrel](integration/droiddeck-dev/zerosr/measurements/KESTREL.md)
-restores more detail than Balanced in both sharp 1.5× pan tests.
-Check the reverse 702p results, a second Vulkan driver, actual
-three-picture losses and camera acceleration. Mobile cost is still open.
+**ZeroSR research** · [Merlin](integration/droiddeck-dev/zerosr/measurements/MERLIN.md)
+retains the sharp 1.5× detail gains and distinguishes three lost exposures
+from acceleration on 40 of 48 paired arrivals, up from Kestrel’s 29.
+Two-step starts, 738p contrast and mobile cost remain open.
 [Build and verify the native trial](integration/droiddeck-dev/BUILDING.md#coast-native-check).
-The released Android build is unchanged.
+The released Android build and route defaults are unchanged.
 
 ## How it relates to ZeroFG and ZeroSR
 

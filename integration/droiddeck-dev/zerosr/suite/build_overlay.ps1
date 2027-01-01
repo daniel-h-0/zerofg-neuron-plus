@@ -50,7 +50,7 @@ if ($FromExport) {
     $exportRoot=(Resolve-Path "$PSScriptRoot/../..").Path
     if (!(Test-Path -LiteralPath "$exportRoot/EXPORT.json" -PathType Leaf)) { throw 'Missing development export' }
     if (!$Sdk) { throw 'Set ANDROID_HOME or pass -Sdk' }
-    $python=(Get-Command python3 -CommandType Application).Source
+    $python=(Get-Command python3 -CommandType Application -TotalCount 1).Source
     $abiReader="$exportRoot/droiddeck/compare_lib.py"
 } else {
     $ws=(Resolve-Path "$PSScriptRoot/../../../..").Path

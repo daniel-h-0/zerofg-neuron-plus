@@ -1,5 +1,8 @@
 # Kestrel · 1 January 2027 UTC
 
+[Merlin follow-up](MERLIN.md) compares a wider display projection and
+new phase decisions on the same Vulkan controls and fresh trajectories.
+
 **Keep Kestrel opt-in.** In controlled motion, the new network restores
 more target-aligned detail than Balanced in both directions at 1.5×.
 Image error, adjacent-frame error, four-frame error and fine-detail error

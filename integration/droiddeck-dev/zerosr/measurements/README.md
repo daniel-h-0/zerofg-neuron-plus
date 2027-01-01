@@ -9,6 +9,11 @@ motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
 
 
+[Merlin](MERLIN.md) tests the display network and phase decisions
+separately and together. Compare sharp detail at 1.5×, reverse 702p,
+smooth areas and three lost exposures against matched acceleration.
+Includes a first-arrival test and a second burst three frames later.
+
 [Kestrel](KESTREL.md) tests a motion network and history filter against
 Lark, Balanced and Lab 13 Full. Compare both 1.5× directions, the
 702p reverse pan, averaged inputs, genuine triple skips, reply timing

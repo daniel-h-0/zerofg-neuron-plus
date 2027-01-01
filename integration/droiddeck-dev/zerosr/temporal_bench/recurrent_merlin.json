@@ -1,0 +1,57 @@
+{
+  "fit": "58c566aaf3c55b8f0e278dc736e5865d1a51d5dd0f1ed755a0a4a4f99ed70dde",
+  "merlin": {
+    "source": {
+      "jsr_acc.frag": "658f5f9577ddd941755d45f1860147bd9b8b37fd2a170a3d1bd402e00890b877",
+      "zsr_temporal_weights.glsl": "19e0af755bab3ecf932f44474a4a5f8dc48bf357533bb384d6eae4d3f30b1856",
+      "jsr_acc_phase.frag": "c305659c2346756483f38a4edeb5a085e6f49b29533f005ab12a219ee15fb74c",
+      "jsr_acc_quad.vert": "1712a2877cd2691207041dd48cd2369ed3c41dbfc0deaee542a90c30ddc9d55a",
+      "jsr_acc.h": "1c6bbd831a6efbb86ff9a29d4936d48e638cca74436e2ab73c20a78d6d6d8994",
+      "jsr_acc_tally.frag": "d854d27cad52819be654f8efef6a20aa84722e2a66c7edd36a1ad2b86af37768"
+    },
+    "shaders": {
+      "quad": "2ebc51fa66ae3a9e3f9d303182792e5a5df954f2d65e32a70618f9d650ea3a92",
+      "phase": "a881e89995b9844f280b6f012f1d2f30eb235e83bd8f5222c97fe20994972c5f",
+      "any": "e8478a52bb9ed4ad39e9086b65d037ab5a49aa6205852c9b5a2984be53e8c2c2",
+      "show_any": "27fe3c5db0c95b92c7ba248ebdce35bf80964be889df8f07726243ceddf560ce",
+      "tally": "5cfdbe724b61c41bca24edae53584bf0d8e6fa0b81f8ec833390eb5156072c99"
+    },
+    "executable": "f9eb6d4b59e07c67ee1e2d84e79c9b8baa99a0e54c783a4e5178ef26d01769f6"
+  },
+  "display": {
+    "source": {
+      "jsr_acc.frag": "658f5f9577ddd941755d45f1860147bd9b8b37fd2a170a3d1bd402e00890b877",
+      "zsr_temporal_weights.glsl": "19e0af755bab3ecf932f44474a4a5f8dc48bf357533bb384d6eae4d3f30b1856",
+      "jsr_acc_phase.frag": "00f7ebb27fb5d737d750fb9702c2c8327583bc765cd2eb2658bf16b8a3f9be7b",
+      "jsr_acc_quad.vert": "1712a2877cd2691207041dd48cd2369ed3c41dbfc0deaee542a90c30ddc9d55a",
+      "jsr_acc.h": "1c6bbd831a6efbb86ff9a29d4936d48e638cca74436e2ab73c20a78d6d6d8994",
+      "jsr_acc_tally.frag": "b8f62b80bebef5a9ca57e3eb0cfad618699131ce5725d59470af317c663faa07"
+    },
+    "shaders": {
+      "quad": "2ebc51fa66ae3a9e3f9d303182792e5a5df954f2d65e32a70618f9d650ea3a92",
+      "phase": "8bbf5ea8dbe21d3aa1b6d6c58158b36b90f9909898fb2deec91b8c86409173ba",
+      "any": "e8478a52bb9ed4ad39e9086b65d037ab5a49aa6205852c9b5a2984be53e8c2c2",
+      "show_any": "27fe3c5db0c95b92c7ba248ebdce35bf80964be889df8f07726243ceddf560ce",
+      "tally": "a5187902203cad673b2c66d5ab90517503aa24890c314e5e088e4878aa10f4d7"
+    },
+    "executable": "77cda034dd0628fc596a83aaf58d071b86ae575023e492a9bdaae176f55a2ac9"
+  },
+  "clock": {
+    "source": {
+      "jsr_acc.frag": "e27fa4f453746a3da369b4442b2b52187336d59f28f4a6a77afda59abee59b25",
+      "zsr_temporal_weights.glsl": "19e0af755bab3ecf932f44474a4a5f8dc48bf357533bb384d6eae4d3f30b1856",
+      "jsr_acc_phase.frag": "c305659c2346756483f38a4edeb5a085e6f49b29533f005ab12a219ee15fb74c",
+      "jsr_acc_quad.vert": "1712a2877cd2691207041dd48cd2369ed3c41dbfc0deaee542a90c30ddc9d55a",
+      "jsr_acc.h": "1c6bbd831a6efbb86ff9a29d4936d48e638cca74436e2ab73c20a78d6d6d8994",
+      "jsr_acc_tally.frag": "d854d27cad52819be654f8efef6a20aa84722e2a66c7edd36a1ad2b86af37768"
+    },
+    "shaders": {
+      "quad": "2ebc51fa66ae3a9e3f9d303182792e5a5df954f2d65e32a70618f9d650ea3a92",
+      "phase": "a881e89995b9844f280b6f012f1d2f30eb235e83bd8f5222c97fe20994972c5f",
+      "any": "d7d27311d30f99ea2eb39af517dd6dac1ee522865da751aaed5410d2130ae49a",
+      "show_any": "2b30c045443f0561be980ace140e940b0c00dbc8e68e757a8ef9c5a369ffec18",
+      "tally": "5cfdbe724b61c41bca24edae53584bf0d8e6fa0b81f8ec833390eb5156072c99"
+    },
+    "executable": "d2399ad73130e425f025777b624beca4df95124cae84908645e1d774d8d88979"
+  }
+}

@@ -12,10 +12,9 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-import numpy as np
-
 import finch_fit as finch
 import kestrel_core as core
+import numpy as np
 
 pan, sub, v = finch.p, finch.sub, core.v
 WIDTH = 32
@@ -172,9 +171,11 @@ def plan(i):
     return sheet, step, group >= 2, "worker" if (sheet + group // 2) % 2 else "gpu"
 
 
-def capture(i, images, selected, exe, worker, *, sample=None, size=(1280, 720)):
+def capture(
+    i, images, selected, exe, worker, *, sample=None, size=(1280, 720), positions=None
+):
     sheet, step, area, route = plan(i) if sample is None else sample
-    xy = sub.positions(step)
+    xy = (sub.positions if positions is None else positions)(step)
     mosaic = (
         images[selected[sheet], 0, 12:-12, :]
         .reshape(12, 16, 168, 192)

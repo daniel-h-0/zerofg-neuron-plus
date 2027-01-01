@@ -25,6 +25,29 @@ class VulkanControl(unittest.TestCase):
         cls.reference = run.audit.verify(cls.raw)
         cls.trial = run.audit.read(run.RECORD)
 
+    def test_sampling_footprint(self):
+        # An explicit resolution without area=True rejects the averaged rows.
+        for i in (4, 13, 31, 51):
+            row = self.trial["pan"][run.PAN.index(i)]
+            with (
+                self.subTest(index=i),
+                patch.object(
+                    run.replay, "reference", return_value=(None, None, None, None)
+                ),
+                patch.object(
+                    run.replay.pan, "paint", return_value=row["inputs"]
+                ) as paint,
+            ):
+                run.draw(row, None, {}, None)
+                run.replay.detail(None, None, i, row, {})
+                self.assertEqual(paint.call_count, 2)
+                for call in paint.call_args_list:
+                    self.assertEqual(call.args[3], row["case"][1])
+                    self.assertEqual(call.kwargs["area"], row["case"][1])
+                    self.assertEqual(
+                        call.kwargs["input_size"], row.get("size", [1280, 720])
+                    )
+
     def test_all(self):
         run.verify(self.trial, self.raw, self.reference)
         self.assertEqual(len(self.trial["pan"]), 28)

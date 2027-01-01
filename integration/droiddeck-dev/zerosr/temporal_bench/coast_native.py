@@ -13,6 +13,7 @@ import recurrent_cove as cove
 import recurrent_finch as finch
 import recurrent_kestrel as kestrel
 import recurrent_lark as lark
+import recurrent_merlin as merlin
 import recurrent_reef as reef
 import recurrent_surf as surf
 import recurrent_swell as swell
@@ -57,6 +58,7 @@ def variant(
     use_smooth=False,
     use_lark=False,
     use_kestrel=False,
+    use_merlin=False,
 ):
     if (
         sum(
@@ -75,11 +77,14 @@ def variant(
                 use_smooth,
                 use_lark,
                 use_kestrel,
+                use_merlin,
             )
         )
         > 1
     ):
         raise ValueError("conflicting reconstruction trials")
+    if use_merlin:
+        return "merlin", merlin.profile()
     if use_kestrel:
         return "kestrel", kestrel.profile()
     if use_lark:
@@ -129,6 +134,7 @@ def stage(
     use_smooth=False,
     use_lark=False,
     use_kestrel=False,
+    use_merlin=False,
 ):
     """Keep the original export intact, even on a compiler failure."""
     root = out / "coast"
@@ -167,8 +173,11 @@ def stage(
         use_smooth,
         use_lark,
         use_kestrel,
+        use_merlin,
     )
-    if use_kestrel:
+    if use_merlin:
+        merlin.stage(replay, tools)
+    elif use_kestrel:
         kestrel.stage(replay, tools)
     elif use_lark:
         lark.stage(replay, tools)
@@ -205,7 +214,7 @@ def stage(
                 raise ValueError("unexpected base phase layout")
             layout = (
                 kestrel.window.ring(kestrel.layout.layout(before, slots=7))
-                if use_kestrel
+                if use_kestrel or use_merlin
                 else before.replace("phase[b], 7, 1", "phase[b], 11, 1")
             )
             if raw.decode() != layout:
@@ -214,7 +223,7 @@ def stage(
             raise ValueError(f"replay source mismatch for {name}")
         target.write_bytes(raw)
         files[str(COMP / name)] = expected
-    for name in stages(use_kestrel).values():
+    for name in stages(use_kestrel or use_merlin).values():
         header = name.replace(".", "_") + ".h"
         raw = (replay / "compositor" / header).read_bytes()
         (root / COMP / header).write_bytes(raw)
@@ -260,6 +269,7 @@ def verify(
     use_smooth=False,
     use_lark=False,
     use_kestrel=False,
+    use_merlin=False,
 ):
     root = out / "coast"
     native = out / "staging/native"
@@ -279,6 +289,7 @@ def verify(
         use_smooth,
         use_lark,
         use_kestrel,
+        use_merlin,
     )
     if json.loads((root / "EXPORT.json").read_bytes())["trial"] != name_trial:
         raise ValueError("wrong staged reconstruction variant")
@@ -288,15 +299,15 @@ def verify(
     raw = root / "replay/compositor"
     modules = {
         k: (raw / ("quad.spv" if k == "quad" else name + ".spv")).read_bytes()
-        for k, name in stages(use_kestrel).items()
+        for k, name in stages(use_kestrel or use_merlin).items()
     }
-    check_linked(lib, modules, pin["shaders"], use_kestrel=use_kestrel)
+    check_linked(lib, modules, pin["shaders"], use_kestrel=use_kestrel or use_merlin)
     for name, expected in pin["source"].items():
         if sha((root / COMP / name).read_bytes()) != expected:
             raise ValueError(f"modified trial source {name}")
     if metadata["overlay"]["jsr_acc.h"] != pin["source"]["jsr_acc.h"]:
         raise ValueError("unverified phase layout")
-    for name in stages(use_kestrel).values():
+    for name in stages(use_kestrel or use_merlin).values():
         header = name.replace(".", "_") + ".h"
         if metadata["overlay"][header] != sha((raw / header).read_bytes()):
             raise ValueError(f"wrong build input {header}")
@@ -326,6 +337,7 @@ if __name__ == "__main__":
     mode.add_argument("--smooth", action="store_true")
     mode.add_argument("--lark", action="store_true")
     mode.add_argument("--kestrel", action="store_true")
+    mode.add_argument("--merlin", action="store_true")
     mode.add_argument("--finch", action="store_true")
     mode.add_argument("--cove", action="store_true")
     mode.add_argument("--reef", action="store_true")
@@ -348,6 +360,7 @@ if __name__ == "__main__":
             use_cove=args.cove,
             use_finch=args.finch,
             use_kestrel=args.kestrel,
+            use_merlin=args.merlin,
             use_lark=args.lark,
             use_smooth=args.smooth,
             use_wren=args.wren,
@@ -366,6 +379,7 @@ if __name__ == "__main__":
             use_cove=args.cove,
             use_finch=args.finch,
             use_kestrel=args.kestrel,
+            use_merlin=args.merlin,
             use_lark=args.lark,
             use_smooth=args.smooth,
             use_wren=args.wren,
