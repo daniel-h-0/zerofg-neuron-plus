@@ -4,6 +4,7 @@ import itertools
 import json
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,6 +15,58 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class Startup(unittest.TestCase):
+    def test_neuron_native_planes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp)/"ahb"
+            here = ROOT/"tests/native"
+            subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-UNDEBUG",
+                            "-I", here/"include", "-I", ROOT/"compositor", here/"neuron_ahb_test.cpp",
+                            "-o", exe], check=True)
+            subprocess.run([exe], check=True)
+
+    def test_portable_kit_has_the_same_plane_import(self):
+        # Beside this tree here, at the root of the exported repository.
+        link = "bench/resident/present/link/transport.hpp"
+        kits = [p for p in (ROOT.parent/"zerofg"/link, ROOT.parents[2]/link) if p.is_file()]
+        if not kits:
+            self.skipTest("no ZeroFG kit with this import")
+        for kit in kits:
+            self.assertEqual(kit.with_name("neuron_ahb.h").read_bytes(), (ROOT/"compositor/neuron_ahb.h").read_bytes())
+
+    def test_linked_compositor_matches_its_plane_record(self):
+        with patch.object(sys, "path", [str(ROOT/"app"), *sys.path]), patch.dict(sys.modules):
+            import prepare
+            names = ("pair_probe.cpp", "pair_check.hpp", "private_child.hpp")
+            overlay = {n: prepare.digest(ROOT/"suite"/n) for n in names}
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                libs = [folder/n for n in ("libzerocheck.so", "libdroiddeckwayland.so")]
+                good = b"library\0"
+                for f in libs:
+                    f.write_bytes(good)
+
+                def verify(**args):
+                    prepare.verify_pair(folder, dict(overlay=overlay, pairCheck=prepare.digest(libs[0]),
+                                                     compositor=prepare.digest(libs[1]), **args))
+
+                verify()
+                label = b"available: native Android hardware buffers\0"
+                marker = b"9 Android hardware buffer slots\0"
+                for base in (prepare.LSFG4, prepare.CURRENT):
+                    receipt = dict(droiddeck=base, neuronPlaneImport=prepare.PLANE_IMPORT)
+                    for value in (b"", label, marker):
+                        libs[1].write_bytes(good + value)
+                        with self.assertRaisesRegex(ValueError, "Android buffer import"):
+                            verify(**receipt)
+                    libs[1].write_bytes(good + label + marker)
+                    verify(**receipt)
+                    # A build that carries the import must say so.
+                    with self.assertRaisesRegex(ValueError, "Android buffer import"):
+                        verify(droiddeck=base)
+                    for value in (True, None, "ahb"):
+                        with self.assertRaisesRegex(ValueError, "plane import"):
+                            verify(droiddeck=base, neuronPlaneImport=value)
+
     def test_legacy_archive_rejects_private_flags(self):
         assemble = runpy.run_path(str(ROOT/"suite/package.py"))["assemble"]
         with tempfile.TemporaryDirectory() as tmp:
@@ -54,8 +107,10 @@ class Startup(unittest.TestCase):
                              ROOT/"npu_sr/zsr_npu_proto.h", src/"zero_metrics.h", src/"zero_child.h"]
                     hashes = {p.name: prepare.digest(p) for p in paths}
                     hashes[header.name] = hashlib.sha256(cfg.encode()).hexdigest()
-                    meta = dict(droiddeck=revision, overlay=hashes, **args)
+                    meta = dict(droiddeck=revision, overlay=hashes, neuronPlaneImport=prepare.PLANE_IMPORT, **args)
                     prepare.verify_overlay(meta, root)
+                    with self.assertRaisesRegex(ValueError, "plane import"):
+                        prepare.verify_overlay({k: v for k, v in meta.items() if k != "neuronPlaneImport"}, root)
                     for key in ("srDriverCache", "srLazyFallback"):
                         other = dict(meta)
                         if key in other:

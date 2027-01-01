@@ -161,6 +161,7 @@ Frame generation reads the same file:
 | `fg=ui\|off\|gpu\|neuron` (ui) | Who makes the frames between: as set in DroidDeck, nobody, ReallyZero, Neuron+ |
 | `fg_force_mult=0\|2\|3\|4` (0) | A fixed multiplier. 0 leaves it to DroidDeck. Only with `fg=gpu` or `fg=neuron` |
 | `neuron_mode=52..70` (70), `neuron_corner=1..3` (1), `neuron_workers=1..4` (4) | [Mode](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/main/docs/algorithm.md#mode-guide), NPU power level and threads of Neuron+ |
+| `neuron_import=auto\|dmabuf\|ahb` (auto) | How the worker's planes reach Vulkan: [whichever import the driver offers](tests/native/README.md#native-android-planes), or only the named one |
 | `neuron_blit=0\|1` (0) | Trial [native Neuron+ blits](tests/native/README.md#native-neuron-blits) from the completed output planes. Queued presenter at `5e3228a` only |
 | `neuron_exchange=0\|ready\|1` (0) | Trial [native SR target exchange](tests/native/README.md#native-sr-target-exchange) at `5e3228a`. Start in `ready` or `1` to provision compatible images |
 | `neuron_fit`, `neuron_fit_canvas`, `neuron_fit_route`, `neuron_fit_check`, `neuron_fit_time` | [Sizes other than 720p and 1080p](tests/native/README.md#neuron-sizes) |

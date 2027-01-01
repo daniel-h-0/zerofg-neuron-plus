@@ -32,10 +32,12 @@ extern "C" void zero_replay_neuron(uint64_t ticket, uint64_t a, uint64_t b, unsi
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "inline.h"
 #include "neuron_fit.h"
 #include "zero_transport.h"
+#include "neuron_ahb.h"
 
 extern "C" {
 #include "framegen_bridge.h"
@@ -101,6 +103,7 @@ std::atomic<int> g_conf_neuron_workers{4};
 std::atomic<int> g_conf_pair{0};
 std::atomic<int> g_conf_exchange{0};  // native SR target exchange, 2 reserves a copy control
 std::atomic<int> g_conf_blit{0};  // neuron_blit=1: native planes at queued display
+std::atomic<int> g_conf_import{neuron_ahb::kAuto};  // neuron_import=auto|dmabuf|ahb
 /* Fit stage (neuron_fit.h). Off by default: other sizes pass real frames through, as before. */
 std::atomic<int> g_conf_fit{nfit::kOff};         // neuron_fit=off|pad|scale|auto
 std::atomic<int> g_conf_fit_canvas{0};           // neuron_fit_canvas=auto|720|1080
@@ -124,6 +127,9 @@ void trim_line(char *s) {
 /* ── Vulkan device table ─────────────────────────────────────────────────────── */
 
 struct NeuronVk {
+    /* Plane import without DMA-BUF. Null unless DD enabled the Android extension. */
+    PFN_vkEnumerateDeviceExtensionProperties        EnumerateDeviceExtensionProperties = nullptr;
+    PFN_vkGetAndroidHardwareBufferPropertiesANDROID GetAndroidHardwareBufferPropertiesANDROID = nullptr;
     PFN_vkGetPhysicalDeviceMemoryProperties       GetPhysicalDeviceMemoryProperties = nullptr;
     PFN_vkGetPhysicalDeviceImageFormatProperties2 GetPhysicalDeviceImageFormatProperties2 = nullptr;
     PFN_vkCreateImage                             CreateImage = nullptr;
@@ -163,11 +169,16 @@ VkDevice         g_dev    = VK_NULL_HANDLE;
 VkQueue          g_queue  = VK_NULL_HANDLE;
 uint32_t         g_qfam   = 0;
 NeuronVk         g_nvk{};
+/* How the worker's planes reach Vulkan. Both imports are probed once per device. The session's own
+ * choice is part of its spec, so neuron_import applies at the next open. */
+bool             g_dmabuf_ok = false;
+neuron_ahb::Support g_ahb{};
+neuron_ahb::Import  g_import = neuron_ahb::Import::none;  // the open session's
 VkPhysicalDeviceMemoryProperties g_memprops{};
 bool             g_ready     = false;
 bool             g_caps_ok   = false;
 bool             g_wait_failed = false; // Preserve imports until DD confirms device loss.
-char             g_caps_reason[160] = "device has not been checked";
+char             g_caps_reason[256] = "device has not been checked";
 char             g_build_info[128]  = "ZeroFG Neuron+ (Hexagon v73 HVX)";
 
 /* ── Engine & session state ──────────────────────────────────────────────────── */
@@ -288,6 +299,21 @@ uint32_t find_mem_type(uint32_t bits, VkMemoryPropertyFlags want) {
 }
 
 bool probe_linear_import_support() {
+    /* A driver without the modifier extension may not be asked about its tiling. */
+    uint32_t n = 0;
+    std::vector<VkExtensionProperties> list;
+    if (g_nvk.EnumerateDeviceExtensionProperties &&
+        g_nvk.EnumerateDeviceExtensionProperties(g_pd, nullptr, &n, nullptr) == VK_SUCCESS && n) {
+        list.resize(n);
+        if (g_nvk.EnumerateDeviceExtensionProperties(g_pd, nullptr, &n, list.data()) != VK_SUCCESS) n = 0;
+        list.resize(n);
+    }
+    for (const char *name : {"VK_KHR_external_memory_fd", "VK_EXT_external_memory_dma_buf",
+                             "VK_EXT_image_drm_format_modifier", "VK_EXT_queue_family_foreign"}) {
+        if (neuron_ahb::lists(list, name)) continue;
+        snprintf(g_caps_reason, sizeof(g_caps_reason), "driver lacks %s", name);
+        return false;
+    }
     if (!g_nvk.GetPhysicalDeviceImageFormatProperties2 || !g_nvk.GetMemoryFdPropertiesKHR ||
         !g_nvk.GetImageSubresourceLayout || !g_nvk.CmdCopyImage || !g_nvk.WaitForFences) {
         snprintf(g_caps_reason, sizeof(g_caps_reason), "missing Vulkan DMA-BUF / DRM modifier entrypoints");
@@ -359,13 +385,21 @@ void probe_fit_features() {
     }
 }
 
+/* What blits may do with the planes of this import: the linear modifier's features for a DMA-BUF,
+ * RGBA8's optimal-tiling features for an Android image. False when the driver does not say. */
+bool plane_features(neuron_ahb::Import import, VkFormatFeatureFlags *out) {
+    const bool ahb = import == neuron_ahb::Import::ahb;
+    *out = ahb ? g_ahb.features : g_fit_linear_features;
+    return ahb ? g_ahb.ok() : g_fit_features_known;
+}
+
 /* Null when the plan can run on this device with this route, else the reason it cannot. */
-const char *fit_device_refusal(const nfit::Plan &p, int route) {
+const char *fit_device_refusal(const nfit::Plan &p, int route, neuron_ahb::Import import) {
     if (!p.fitted) return nullptr;
     if (!g_nvk.CmdBlitImage) return "vkCmdBlitImage unavailable";
     if (route == 1) return nullptr;
-    if (!g_fit_features_known) return "driver lists no RGBA8 DRM_FORMAT_MOD_LINEAR features";
-    const VkFormatFeatureFlags f = g_fit_linear_features;
+    VkFormatFeatureFlags f = 0;
+    if (!plane_features(import, &f)) return "driver lists no RGBA8 DRM_FORMAT_MOD_LINEAR features";
     if (p.bordered() && !(f & VK_FORMAT_FEATURE_BLIT_DST_BIT))
         return "linear RGBA8 lacks BLIT_DST (try neuron_fit_route=staged)";
     if (p.resample() && (!(f & VK_FORMAT_FEATURE_BLIT_DST_BIT) || !(f & VK_FORMAT_FEATURE_BLIT_SRC_BIT) ||
@@ -463,6 +497,7 @@ struct SessionSpec {
     int mode, corner, workers, paired;
     uint32_t game_w = 0, game_h = 0;
     int fit = 0, fit_canvas = 0, fit_route = 0, fit_time = 0, fit_check = 0;
+    neuron_ahb::Import import = neuron_ahb::Import::none;
     bool operator==(const SessionSpec &) const = default;
 };
 
@@ -477,6 +512,7 @@ SessionSpec wanted_session(uint32_t w, uint32_t h) {
                   g_conf_pair.load(std::memory_order_relaxed)};
     s.game_w = w;
     s.game_h = h;
+    s.import = neuron_ahb::choose(g_conf_import.load(std::memory_order_relaxed), g_dmabuf_ok, g_ahb.ok());
     s.fit_time = g_conf_fit_time.load(std::memory_order_relaxed);
     if (nfit::native(w, h)) return s;
     s.fit = g_conf_fit.load(std::memory_order_relaxed);
@@ -484,7 +520,7 @@ SessionSpec wanted_session(uint32_t w, uint32_t h) {
     s.fit_check = g_conf_fit_check.load(std::memory_order_relaxed);
     s.fit_route = g_conf_fit_route.load(std::memory_order_relaxed);
     const nfit::Plan p = spec_plan(s);
-    if (p.ok() && p.fitted && !fit_device_refusal(p, s.fit_route)) {
+    if (p.ok() && p.fitted && !fit_device_refusal(p, s.fit_route, s.import)) {
         s.width = p.canvas_w;
         s.height = p.canvas_h;
     }
@@ -889,7 +925,9 @@ VkImageMemoryBarrier linear_owner_barrier(VkImage img, bool take, VkAccessFlags 
     return b;
 }
 
-bool init_linear_slot_ownership() {
+/* Session setup only: record one command buffer, submit it and wait for it. */
+template<class Record>
+bool run_setup(Record &&record) {
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandPoolCreateInfo pci{};
     pci.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -921,17 +959,7 @@ bool init_linear_slot_ownership() {
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     bool ok = (g_nvk.BeginCommandBuffer(cmd, &bi) == VK_SUCCESS);
     if (ok) {
-        VkImageMemoryBarrier acq[ZFN_SLOTS]{};
-        VkImageMemoryBarrier rel[ZFN_SLOTS]{};
-        for (int i = 0; i < ZFN_SLOTS; ++i) {
-            acq[i] = linear_owner_barrier(g_linear[i].img, true, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
-            acq[i].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            rel[i] = linear_owner_barrier(g_linear[i].img, false, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
-        }
-        g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                                 0, 0, nullptr, 0, nullptr, ZFN_SLOTS, acq);
-        g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
-                                 0, 0, nullptr, 0, nullptr, ZFN_SLOTS, rel);
+        record(cmd);
         ok = (g_nvk.EndCommandBuffer(cmd) == VK_SUCCESS);
     }
     if (ok) {
@@ -951,6 +979,75 @@ bool init_linear_slot_ownership() {
     g_nvk.DestroyFence(g_dev, fence, nullptr);
     g_nvk.DestroyCommandPool(g_dev, pool, nullptr);
     return ok;
+}
+
+/* All nine planes between the worker and this queue. discard: first use, contents undefined. */
+void record_plane_owner(VkCommandBuffer cmd, bool take, bool discard, VkAccessFlags access) {
+    VkImageMemoryBarrier b[ZFN_SLOTS]{};
+    for (int i = 0; i < ZFN_SLOTS; ++i) {
+        b[i] = linear_owner_barrier(g_linear[i].img, take, access);
+        if (discard) b[i].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    }
+    g_nvk.CmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                             0, 0, nullptr, 0, nullptr, ZFN_SLOTS, b);
+}
+
+bool init_linear_slot_ownership() {
+    return run_setup([](VkCommandBuffer cmd) {
+        constexpr VkAccessFlags access = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+        record_plane_owner(cmd, true, true, access);
+        record_plane_owner(cmd, false, false, access);
+    });
+}
+
+/* An Android image does not state its pitch or tiling. Before the first frame, have the GPU move
+ * test windows between the planes and read them back from the allocation the NPU maps. */
+bool prove_ahb_rows(uint32_t w, uint32_t h) {
+    const size_t bytes = size_t(w) * h * 4;
+    struct Fds {
+        int fd[ZFN_SLOTS];
+        Fds() { std::fill(std::begin(fd), std::end(fd), -1); }
+        ~Fds() { for (int f : fd) if (f >= 0) close(f); }
+    } planes;
+    for (int i = 0; i < ZFN_SLOTS; ++i) {
+        planes.fd[i] = extract_ahb_dmabuf_fd(zfn_image(g_sess, i), static_cast<off_t>(bytes),
+                                             static_cast<off_t>(bytes + size_t(w) * 4 * 128), nullptr);
+        neuron_ahb::Rows rows(planes.fd[i], bytes, true);
+        if (!neuron_ahb::paint(rows.data(), w, h, i, ZFN_SLOTS) || !rows.done()) {
+            NLOG("slot %d: cannot map the Android plane to check its layout", i);
+            return false;
+        }
+    }
+    const bool copied = run_setup([w, h](VkCommandBuffer cmd) {
+        VkImageCopy r[neuron_ahb::windows];
+        const uint32_t n = neuron_ahb::window_copies(w, h, r);
+        constexpr VkAccessFlags access = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+        record_plane_owner(cmd, true, false, access);
+        for (int i = 0; i < ZFN_SLOTS; ++i)
+            g_nvk.CmdCopyImage(cmd, g_linear[i].img, VK_IMAGE_LAYOUT_GENERAL, g_linear[(i + 1) % ZFN_SLOTS].img,
+                               VK_IMAGE_LAYOUT_GENERAL, n, r);
+        record_plane_owner(cmd, false, false, access);
+    });
+    if (!copied) {
+        NLOG("Android plane layout check was not submitted");
+        return false;
+    }
+    for (int i = 0; i < ZFN_SLOTS; ++i) {
+        neuron_ahb::Rows rows(planes.fd[i], bytes, false);
+        if (!rows.data()) {
+            NLOG("slot %d: cannot map the Android plane to check its layout", i);
+            return false;
+        }
+        const uint32_t bad = neuron_ahb::check(rows.data(), w, h, i, ZFN_SLOTS);
+        if (!bad) continue;
+        // This is how the driver stores these images. Another attempt cannot differ.
+        NLOG("slot %d: the driver does not store Android planes as tight rows (%u test pixels wrong)", i, bad);
+        g_ahb.refusal = "driver does not store these planes as the tight rows the NPU reads";
+        g_caps_ok = g_dmabuf_ok;
+        if (!g_caps_ok) snprintf(g_caps_reason, sizeof(g_caps_reason), "Android hardware buffers: %s", g_ahb.refusal);
+        return false;
+    }
+    return true;
 }
 
 /* Optimal-tiling images the backend owns: the real frames, which DroidDeck also samples (extra), and the
@@ -1130,6 +1227,18 @@ bool open_session(uint32_t w, uint32_t h) {
         if (!close_session(true)) return false;
     }
 
+    if (spec.import == neuron_ahb::Import::none) {
+        cancel_open();
+        g_session_state = FGE_NEURON_UNAVAILABLE;
+        if (!g_connect_fail_logged) {
+            g_connect_fail_logged = 1;
+            NLOG("no plane import for neuron_import=%s (DMA-BUF %s; Android buffers: %s), passing through real frames",
+                 neuron_ahb::choice_name(g_conf_import.load(std::memory_order_relaxed)),
+                 g_dmabuf_ok ? "available" : "unavailable", g_ahb.ok() ? "available" : g_ahb.refusal);
+        }
+        return false;
+    }
+
     /* width x height is the canvas: the game size at the native sizes, the fitted canvas when
      * neuron_fit places this size, else the game size again, which the gate refuses as before. */
     if (!nfit::native(width, height)) {
@@ -1145,7 +1254,7 @@ bool open_session(uint32_t w, uint32_t h) {
                  w, h);
             if (spec.fit != nfit::kOff) {
                 const nfit::Plan p = spec_plan(spec);
-                const char *why = p.ok() ? fit_device_refusal(p, spec.fit_route) : nfit::refusal_name(p.refusal);
+                const char *why = p.ok() ? fit_device_refusal(p, spec.fit_route, spec.import) : nfit::refusal_name(p.refusal);
                 NLOG("fit refused for %ux%u (neuron_fit=%s canvas=%d route=%s): %s", w, h,
                      nfit::mode_name(spec.fit), spec.fit_canvas, spec.fit_route ? "staged" : "direct",
                      why ? why : "unknown");
@@ -1206,6 +1315,8 @@ bool open_session(uint32_t w, uint32_t h) {
     g_sess_w = width;
     g_sess_h = height;
     g_sess_mode = mode;
+    g_import = spec.import;
+    const bool ahb_import = g_import == neuron_ahb::Import::ahb;
 
     const uint32_t row_bytes = width * 4u;
     const off_t min_bytes = static_cast<off_t>(row_bytes) * static_cast<off_t>(height);
@@ -1242,6 +1353,13 @@ bool open_session(uint32_t w, uint32_t h) {
     for (int i = 0; i < ZFN_SLOTS && ok; ++i) {
         AHardwareBuffer *ahb = zfn_image(g_sess, i);
         if (!ahb) { ok = false; break; }
+        if (ahb_import) {
+            const char *why = neuron_ahb::import_image(g_nvk, g_dev, g_memprops, ahb, width, height,
+                                                       g_linear[i].img, g_linear[i].mem);
+            if (why) NLOG("slot %d: Android hardware buffer import failed (%s)", i, why);
+            ok = !why;
+            continue;
+        }
         size_t alloc_sz = 0;
         int dma_fd = extract_ahb_dmabuf_fd(ahb, min_bytes, max_bytes, &alloc_sz);
         if (dma_fd < 0) {
@@ -1311,6 +1429,7 @@ bool open_session(uint32_t w, uint32_t h) {
     }
 
     if (ok) ok = init_linear_slot_ownership();
+    if (ok && ahb_import) ok = prove_ahb_rows(width, height);
     VkImageUsageFlags real_usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
 #ifdef VKP_NEURON_REAL_SLOTS
     /* Match FX_TARGET_USAGE on request. Existing sessions cannot gain
@@ -1326,8 +1445,8 @@ bool open_session(uint32_t w, uint32_t h) {
     if (ok && spec.fit_time) create_fit_queries();
 
     if (!ok) {
-        NLOG("Vulkan linear DMA-BUF import failed for %ux%u; closing session", w, h);
-        // The only possible submission here completed in init_linear_slot_ownership
+        NLOG("Vulkan %s import failed for %ux%u; closing session", ahb_import ? "Android plane" : "linear DMA-BUF", w, h);
+        // Every submission made here completed in run_setup
         // or hit the terminal wait failure. Do not wait on unrelated GPU work.
         if (!g_wait_failed) close_session(false);
         return false;
@@ -1337,8 +1456,12 @@ bool open_session(uint32_t w, uint32_t h) {
     g_session_state = FGE_NEURON_READY;
     snprintf(g_build_info, sizeof(g_build_info),
              "ZeroFG Neuron+ HVX (%ux%u mode %d, %dw c%d)", w, h, mode, workers, corner);
-    NLOG("ready: %ux%u mode=%d workers=%d corner=%d VTCM=%s (9 linear DMA-BUF slots, async queued)",
-         width, height, mode, workers, corner, paired ? "pair" : "session");
+    if (ahb_import)
+        NLOG("ready: %ux%u mode=%d workers=%d corner=%d VTCM=%s (9 Android hardware buffer slots, async queued)",
+             width, height, mode, workers, corner, paired ? "pair" : "session");
+    else
+        NLOG("ready: %ux%u mode=%d workers=%d corner=%d VTCM=%s (9 linear DMA-BUF slots, async queued)",
+             width, height, mode, workers, corner, paired ? "pair" : "session");
     g_fit_check_next.store(g_fit.fitted && spec.fit_check ? 1 : 0, std::memory_order_relaxed);
     if (g_fit.fitted)
         NLOG("fit active: game %ux%u -> canvas %ux%u, neuron_fit=%s (%s), rect %u,%u %ux%u, scale %.4f x %.4f, "
@@ -1373,7 +1496,7 @@ void fge_neuron_poll_conf(void) {
     int n_mode = 70;
     int n_corner = 1;
     int n_workers = 4;
-    int htp = 0, blit = 0, exchange = 0;
+    int htp = 0, blit = 0, exchange = 0, import = neuron_ahb::kAuto;
     int fit = nfit::kOff, fit_canvas = 0, fit_route = 1, fit_time = 0, fit_check = 0;
 
     char line[384];
@@ -1409,6 +1532,8 @@ void fge_neuron_poll_conf(void) {
             exchange = !strcmp(v, "1") ? 1 : !strcmp(v, "ready") ? 2 : 0;
         } else if (strcmp(k, "neuron_blit") == 0) {
             blit = strcmp(v, "1") == 0;
+        } else if (strcmp(k, "neuron_import") == 0) {
+            import = neuron_ahb::parse_choice(v);
         } else if (strcmp(k, "neuron_fit") == 0) {
             fit = nfit::parse_mode(v);
         } else if (strcmp(k, "neuron_fit_canvas") == 0) {
@@ -1436,6 +1561,10 @@ void fge_neuron_poll_conf(void) {
 
     g_conf_pair.store(htp && mode == FGE_FG_NEURON, std::memory_order_relaxed);
     g_conf_blit.store(blit && mode == FGE_FG_NEURON, std::memory_order_relaxed);
+    if (g_conf_import.exchange(import, std::memory_order_relaxed) != import) {
+        g_connect_fail_logged = 0;
+        NLOG("config reload: neuron_import=%s", neuron_ahb::choice_name(import));
+    }
     g_conf_exchange.store(mode == FGE_FG_NEURON ? exchange : 0, std::memory_order_relaxed);
     const int prev_mode = g_conf_mode.exchange(mode, std::memory_order_relaxed);
     const int prev_mult = g_conf_force_mult.exchange(force_mult, std::memory_order_relaxed);
@@ -1502,6 +1631,9 @@ void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
         g_nvk.GetPhysicalDeviceImageFormatProperties2 =
             reinterpret_cast<PFN_vkGetPhysicalDeviceImageFormatProperties2>(
                 gipa(inst, "vkGetPhysicalDeviceImageFormatProperties2"));
+        g_nvk.EnumerateDeviceExtensionProperties =
+            reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(
+                gipa(inst, "vkEnumerateDeviceExtensionProperties"));
         g_nvk.GetPhysicalDeviceFormatProperties2 =
             reinterpret_cast<PFN_vkGetPhysicalDeviceFormatProperties2>(
                 gipa(inst, "vkGetPhysicalDeviceFormatProperties2"));
@@ -1518,6 +1650,7 @@ void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
             NLOAD(GetImageMemoryRequirements);
             NLOAD(GetImageSubresourceLayout);
             NLOAD(GetMemoryFdPropertiesKHR);
+            NLOAD(GetAndroidHardwareBufferPropertiesANDROID);
             NLOAD(AllocateMemory);
             NLOAD(FreeMemory);
             NLOAD(BindImageMemory);
@@ -1551,12 +1684,33 @@ void fge_neuron_device_ready(PFN_vkGetInstanceProcAddr gipa, VkInstance inst,
               g_nvk.BeginCommandBuffer && g_nvk.EndCommandBuffer && g_nvk.QueueSubmit &&
               g_nvk.CreateFence && g_nvk.DestroyFence;
     if (!g_ready) snprintf(g_caps_reason, sizeof(g_caps_reason), "missing Vulkan queue, memory or commands");
-    g_caps_ok = g_ready && probe_linear_import_support();
+    g_ahb = {};
+    g_fit_linear_features = 0;
+    g_fit_features_known = false;
+    g_dmabuf_ok = g_ready && probe_linear_import_support();
+    if (g_ready) {
+        g_ahb = neuron_ahb::probe(pd, {g_nvk.EnumerateDeviceExtensionProperties,
+                                       g_nvk.GetPhysicalDeviceImageFormatProperties2,
+                                       g_nvk.GetPhysicalDeviceFormatProperties2,
+                                       g_nvk.GetAndroidHardwareBufferPropertiesANDROID});
+        NLOG("plane import: DMA-BUF %s; Android buffers %s%s", g_caps_reason,
+             g_ahb.ok() ? "available" : "unavailable: ", g_ahb.ok() ? "" : g_ahb.refusal);
+    }
+    g_caps_ok = g_dmabuf_ok || g_ahb.ok();
+    if (!g_dmabuf_ok && g_ahb.ok()) {
+        snprintf(g_caps_reason, sizeof(g_caps_reason), "available: native Android hardware buffers");
+    } else if (g_ready && !g_caps_ok) {
+        char dmabuf[sizeof(g_caps_reason)];
+        memcpy(dmabuf, g_caps_reason, sizeof(dmabuf));
+        snprintf(g_caps_reason, sizeof(g_caps_reason), "DMA-BUF: %.100s; Android hardware buffers: %.100s",
+                 dmabuf, g_ahb.refusal);
+    }
+    if (g_dmabuf_ok) probe_fit_features();
     if (g_caps_ok) {
-        probe_fit_features();
-        const VkFormatFeatureFlags f = g_fit_linear_features;
+        VkFormatFeatureFlags f = 0;
+        const bool known = plane_features(neuron_ahb::choose(neuron_ahb::kAuto, g_dmabuf_ok, g_ahb.ok()), &f);
         NLOG("fit: linear RGBA8 features %s0x%x (blit src %d, blit dst %d, linear filter %d), vkCmdBlitImage %s",
-             g_fit_features_known ? "" : "not listed, ", static_cast<unsigned>(f),
+             known ? "" : "not listed, ", static_cast<unsigned>(f),
              !!(f & VK_FORMAT_FEATURE_BLIT_SRC_BIT), !!(f & VK_FORMAT_FEATURE_BLIT_DST_BIT),
              !!(f & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT), g_nvk.CmdBlitImage ? "loaded" : "missing");
     }
@@ -1571,6 +1725,8 @@ void fge_neuron_device_lost(void) {
     g_want_fmt = VK_FORMAT_UNDEFINED;
     g_ready = false;
     g_caps_ok = false;
+    g_dmabuf_ok = false;
+    g_ahb = {};
     g_dev = VK_NULL_HANDLE;
     g_queue = VK_NULL_HANDLE;
     g_pd = VK_NULL_HANDLE;
@@ -1835,8 +1991,9 @@ static bool offer_linear_blits(VkCommandBuffer cmd, const VkImage *images,
             VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     if (!g_conf_blit.load(std::memory_order_relaxed) || g_fit.fitted || g_fit_route ||
         !g_game_w || !g_game_h || g_game_w != g_sess_w || g_game_h != g_sess_h ||
-        g_want_fmt != VK_FORMAT_R8G8B8A8_UNORM || g_fit_qp || !g_nvk.CmdBlitImage ||
-        !g_fit_features_known || (g_fit_linear_features & required) != required) return false;
+        g_want_fmt != VK_FORMAT_R8G8B8A8_UNORM || g_fit_qp || !g_nvk.CmdBlitImage) return false;
+    VkFormatFeatureFlags features = 0;
+    if (!plane_features(g_import, &features) || (features & required) != required) return false;
     VkImage planes[ZFN_OUTPUTS]{};
     for (uint32_t i = 0; i < gn; ++i) planes[i] = g_linear[job.pair.output[i]].img;
     return vkp_pass_neuron_blit(cmd, images, planes, gn, g_game_w, g_game_h);

@@ -16,10 +16,15 @@
 //     canvas the GPU produced;
 //   - at the native sizes the fit records no blit, and the transfer counts are today's;
 //   - a fit that is off or refused leaves the session closed and logs today's "unsupported" line;
+//   - which import the backend picks for what a driver offers, and what it logs when there is none;
+//   - with FIT_IMPORT=ahb, the same cases through the Android import, whose planes are then real memory
+//     files, with the backend's own probe, import and layout check in the path, and sessions on drivers
+//     that pad these images or hide their writes, which must end in pass-through;
+//   - the worker's planes are touched only between a foreign acquire and its release;
 //   - zero Vulkan validation messages (with synchronization validation) while the cases run, when
 //     FIT_VALIDATION=1 and the Khronos layer is on VK_LAYER_PATH.
 //
-// What it cannot check: the DRM-linear import itself, Turnip's blit support on linear images
+// What it cannot check: a real driver's DMA-BUF or AHardwareBuffer import, Turnip's blit support on linear images
 // (report item M4), foreign queue ownership, and any GPU time on the Thor (M3).
 #include <cassert>
 #include <cmath>
@@ -43,8 +48,17 @@ static int local_socket(int fd, const sockaddr *, socklen_t) {
     assert(peer.exchange(pair[1]) == -1);
     return 0;
 }
+#include <linux/dma-buf.h>
+#include <sys/ioctl.h>
+// The mock planes are memory files, which have no DMA-BUF cache calls.
+static int local_ioctl(int, unsigned long request, const void *) {
+    assert(request == DMA_BUF_IOCTL_SYNC);
+    return 0;
+}
 #define connect local_socket
+#define ioctl local_ioctl
 #include "../compositor/framegen_neuron.cpp"
+#undef ioctl
 #undef connect
 
 #define OK(call) do { VkResult rc_ = (call); if (rc_ != VK_SUCCESS) { \
@@ -54,6 +68,12 @@ static int failures = 0;
     std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
 #include "../tests/native/mock_plane.h"
+#include "../tests/native/mock_ahb.h"
+
+static bool use_ahb() {
+    static const bool on = getenv("FIT_IMPORT") && !strcmp(getenv("FIT_IMPORT"), "ahb");
+    return on;
+}
 
 static VkImageTiling mock_tiling() {
     return getenv("FIT_LINEAR") ? VK_IMAGE_TILING_LINEAR : VK_IMAGE_TILING_OPTIMAL;
@@ -82,13 +102,14 @@ int zfn_open_cached(zfn_session **out, int fd, const zfn_options *opts, int) {
     session.h = opts->height;
     const auto bytes = mock_plane_bytes(g_dev, opts->width, opts->height, mock_tiling());
     assert(session.file && !ftruncate(fileno(session.file), bytes));
+    if (use_ahb()) mock_ahb::open_planes(opts->width, opts->height);
     *out = &session;
     opens++;
     return ZFN_OK;
 }
 AHardwareBuffer *zfn_image(zfn_session *s, int32_t slot) {
     assert(s == &session && slot >= 0 && slot < ZFN_SLOTS);
-    return &s->buffer;
+    return use_ahb() ? &mock_ahb::plane[slot] : &s->buffer;
 }
 int zfn_generate(zfn_session *s, const zfn_pair *p) {
     assert(s == &session && p->count == 1);
@@ -102,6 +123,8 @@ int zfn_close(zfn_session *s) {
     assert(s == &session && s->file);
     fclose(s->file);
     s->file = nullptr;
+    if (use_ahb()) mock_ahb::close_planes();
+    mock_ahb::forget();
     closes++;
     return ZFN_OK;
 }
@@ -130,7 +153,7 @@ void jsr_before_generation(uint64_t) {}
 }
 
 int AHardwareBuffer_sendHandleToUnixSocket(AHardwareBuffer *buffer, int sock) {
-    assert(buffer == &session.buffer);
+    assert(use_ahb() ? buffer->fd >= 0 : buffer == &session.buffer);
     char byte = 0;
     alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
     iovec v{&byte, 1};
@@ -143,7 +166,7 @@ int AHardwareBuffer_sendHandleToUnixSocket(AHardwareBuffer *buffer, int sock) {
     c->cmsg_level = SOL_SOCKET;
     c->cmsg_type = SCM_RIGHTS;
     c->cmsg_len = CMSG_LEN(sizeof(int));
-    int fd = fileno(session.file);
+    int fd = use_ahb() ? buffer->fd : fileno(session.file);
     memcpy(CMSG_DATA(c), &fd, sizeof(fd));
     return sendmsg(sock, &msg, 0) == 1 ? 0 : -1;
 }
@@ -162,11 +185,47 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL on_message(VkDebugUtilsMessageSeverityFlag
     return VK_FALSE;
 }
 
-// ── Emulation of the DMA-BUF import (as in tests/native/neuron_queue_test.cpp) ──────────────────
+// ── Emulation of the import (as in tests/native/neuron_queue_test.cpp) ───────────────────────────
 static void install_emulation() {
-    std::printf("worker plane tiling: %s\n", getenv("FIT_LINEAR") ? "linear" : "optimal");
+    std::printf("worker planes: %s\n", use_ahb() ? "Android import" : getenv("FIT_LINEAR") ? "linear" : "optimal");
     assert(g_ready && g_nvk.CmdPipelineBarrier && g_nvk.CmdBlitImage);
-    g_caps_ok = true;
+    g_nvk.CmdPipelineBarrier = [](VkCommandBuffer cmd, VkPipelineStageFlags src, VkPipelineStageFlags dst,
+                                 VkDependencyFlags flags, uint32_t nm, const VkMemoryBarrier *mem, uint32_t nb,
+                                 const VkBufferMemoryBarrier *buf, uint32_t ni, const VkImageMemoryBarrier *img) {
+        VkImageMemoryBarrier local[ZFN_SLOTS]{};
+        barrier_calls++;
+        assert(ni <= ZFN_SLOTS);
+        mock_ahb::track(ni, img);
+        for (unsigned i = 0; i < ni; ++i) {
+            local[i] = img[i];
+            local[i].srcQueueFamilyIndex = local[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        }
+        vkCmdPipelineBarrier(cmd, src, dst, flags, nm, mem, nb, buf, ni, local);
+    };
+    g_nvk.CmdBlitImage = [](VkCommandBuffer cmd, VkImage s, VkImageLayout sl, VkImage d, VkImageLayout dl,
+                            uint32_t n, const VkImageBlit *r, VkFilter f) {
+        mock_ahb::used(s);
+        mock_ahb::used(d);
+        blits++;
+        blit_regions += n;
+        vkCmdBlitImage(cmd, s, sl, d, dl, n, r, f);
+    };
+    g_nvk.CmdCopyImage = [](VkCommandBuffer cmd, VkImage s, VkImageLayout sl, VkImage d, VkImageLayout dl,
+                            uint32_t n, const VkImageCopy *r) {
+        mock_ahb::used(s);
+        mock_ahb::used(d);
+        copies++;
+        vkCmdCopyImage(cmd, s, sl, d, dl, n, r);
+    };
+    if (use_ahb()) {
+        // The backend's own probe must have accepted the mock driver.
+        assert(g_caps_ok && !g_dmabuf_ok && g_ahb.ok());
+        g_nvk.CreateImage = mock_ahb::create_image;
+        g_nvk.AllocateMemory = mock_ahb::allocate;
+        g_nvk.FreeMemory = mock_ahb::free_memory;
+        return;
+    }
+    g_caps_ok = g_dmabuf_ok = true;
     g_nvk.CreateImage = [](VkDevice dev, const VkImageCreateInfo *ci, const VkAllocationCallbacks *a, VkImage *img) {
         auto local = *ci;
         local.pNext = nullptr;
@@ -197,29 +256,6 @@ static void install_emulation() {
     g_nvk.GetImageSubresourceLayout = [](VkDevice, VkImage, const VkImageSubresource *, VkSubresourceLayout *l) {
         *l = {};
         l->rowPitch = session.pitch;
-    };
-    g_nvk.CmdPipelineBarrier = [](VkCommandBuffer cmd, VkPipelineStageFlags src, VkPipelineStageFlags dst,
-                                 VkDependencyFlags flags, uint32_t nm, const VkMemoryBarrier *mem, uint32_t nb,
-                                 const VkBufferMemoryBarrier *buf, uint32_t ni, const VkImageMemoryBarrier *img) {
-        VkImageMemoryBarrier local[ZFN_SLOTS]{};
-        barrier_calls++;
-        assert(ni <= ZFN_SLOTS);
-        for (unsigned i = 0; i < ni; ++i) {
-            local[i] = img[i];
-            local[i].srcQueueFamilyIndex = local[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        }
-        vkCmdPipelineBarrier(cmd, src, dst, flags, nm, mem, nb, buf, ni, local);
-    };
-    g_nvk.CmdBlitImage = [](VkCommandBuffer cmd, VkImage s, VkImageLayout sl, VkImage d, VkImageLayout dl,
-                            uint32_t n, const VkImageBlit *r, VkFilter f) {
-        blits++;
-        blit_regions += n;
-        vkCmdBlitImage(cmd, s, sl, d, dl, n, r, f);
-    };
-    g_nvk.CmdCopyImage = [](VkCommandBuffer cmd, VkImage s, VkImageLayout sl, VkImage d, VkImageLayout dl,
-                            uint32_t n, const VkImageCopy *r) {
-        copies++;
-        vkCmdCopyImage(cmd, s, sl, d, dl, n, r);
     };
     // Turnip's answer for DRM_FORMAT_MOD_LINEAR is what M4 settles; the host claims the direct route's needs.
     g_fit_linear_features = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT |
@@ -639,20 +675,23 @@ static void run_case(const Case &k) {
 static void check_parser() {
     FILE *f = fopen(JSR_CONF_PATH, "w");
     assert(f);
-    fputs("fg=neuron\nneuron_fit=scale\nneuron_fit_canvas=1080\nneuron_fit_route=staged\nneuron_fit_time=1\n", f);
+    fputs("fg=neuron\nneuron_fit=scale\nneuron_fit_canvas=1080\nneuron_fit_route=staged\nneuron_fit_time=1\n"
+          "neuron_import=ahb\n", f);
     fclose(f);
     g_conf_last_poll_ns = 0;
     fge_neuron_poll_conf();
     CHECK(g_conf_fit == nfit::kScale && g_conf_fit_canvas == 1080 && g_conf_fit_route == 1 && g_conf_fit_time == 1,
           "parser: fit %d canvas %d route %d time %d", g_conf_fit.load(), g_conf_fit_canvas.load(),
           g_conf_fit_route.load(), g_conf_fit_time.load());
+    CHECK(g_conf_import == neuron_ahb::kAhb, "parser: import %d", g_conf_import.load());
     f = fopen(JSR_CONF_PATH, "w");
-    fputs("fg=neuron\nneuron_fit=bogus\nneuron_fit_canvas=540\n", f);
+    fputs("fg=neuron\nneuron_fit=bogus\nneuron_fit_canvas=540\nneuron_import=bogus\n", f);
     fclose(f);
     g_conf_last_poll_ns = 0;
     usleep(20000);
     fge_neuron_poll_conf();
-    CHECK(g_conf_fit == nfit::kOff && g_conf_fit_canvas == 0 && g_conf_fit_route == 1 && g_conf_fit_time == 0,
+    CHECK(g_conf_import == neuron_ahb::kAuto && g_conf_fit == nfit::kOff && g_conf_fit_canvas == 0 &&
+          g_conf_fit_route == 1 && g_conf_fit_time == 0,
           "parser: unknown values must give the defaults");
     f = fopen(JSR_CONF_PATH, "w");
     assert(f);
@@ -671,6 +710,72 @@ static void check_parser() {
     fge_neuron_poll_conf();
     CHECK(g_conf_fit == nfit::kOff, "parser: missing file");
     std::printf("parser: neuron_fit, neuron_fit_canvas, neuron_fit_route, neuron_fit_time read and reset\n");
+}
+
+// Which import each kind of driver gets, through the backend's own device setup.
+static void check_selection(VkInstance instance, VkPhysicalDevice pd, VkDevice device, VkQueue queue) {
+    using neuron_ahb::Import;
+    auto ready = [&](bool dmabuf, bool listed, bool enabled) {
+        mock_ahb::dmabuf = dmabuf;
+        mock_ahb::listed = listed;
+        mock_ahb::enabled = enabled;
+        logs.clear();
+        fge_neuron_device_ready(mock_ahb::instance_proc, instance, pd, device, queue, 0);
+        assert(g_ready);
+    };
+    auto pick = [](int choice) {
+        g_conf_import = choice;
+        return wanted_session(1280, 720).import;
+    };
+    const std::string reason_ahb = "available: native Android hardware buffers";
+    for (bool dmabuf : {false, true})
+        for (bool ahb : {false, true}) {
+            ready(dmabuf, ahb, true);
+            CHECK(!!fge_neuron_caps_ok() == (dmabuf || ahb), "selection %d %d", dmabuf, ahb);
+            CHECK(pick(neuron_ahb::kAuto) == (dmabuf ? Import::dmabuf : ahb ? Import::ahb : Import::none), "auto");
+            CHECK(pick(neuron_ahb::kDmabuf) == (dmabuf ? Import::dmabuf : Import::none), "dmabuf only");
+            CHECK(pick(neuron_ahb::kAhb) == (ahb ? Import::ahb : Import::none), "ahb only");
+            const std::string why = fge_neuron_caps_reason();
+            CHECK(dmabuf ? why == "available" : ahb ? why == reason_ahb :
+                  why == "DMA-BUF: driver lacks VK_KHR_external_memory_fd; Android hardware buffers: "
+                         "driver lacks VK_ANDROID_external_memory_android_hardware_buffer", "reason: %s", why.c_str());
+            // The override alone stops a session, before any worker is asked.
+            g_conf_import = ahb ? neuron_ahb::kDmabuf : neuron_ahb::kAhb;
+            if (dmabuf || !ahb) continue;
+            assert(fge_neuron_start());
+            logs.clear();
+            for (int n = 0; n < 3; ++n) fge_neuron_prepare(1280, 720, rgba);
+            CHECK(fge_neuron_session_state() == FGE_NEURON_UNAVAILABLE && !opens && logs.size() == 1 &&
+                  logs[0].find("no plane import for neuron_import=dmabuf") != std::string::npos, "refused override");
+            fge_neuron_stop();
+        }
+    ready(false, true, false);
+    CHECK(!fge_neuron_caps_ok() && strstr(fge_neuron_caps_reason(),
+          "host did not enable the Android hardware buffer extension"), "not enabled: %s", fge_neuron_caps_reason());
+    g_conf_import = neuron_ahb::kAuto;
+    mock_ahb::dmabuf = false;
+    mock_ahb::listed = mock_ahb::enabled = true;
+    std::printf("import selection: four kinds of driver, two overrides\n");
+}
+
+// A driver that keeps these images in any other form must end in pass-through, once.
+static void check_storage() {
+    for (auto kind : {mock_ahb::padded, mock_ahb::hidden}) {
+        logs.clear();
+        mock_ahb::storage = kind;
+        g_last_try_ms = 0;
+        g_conf_fit = nfit::kOff;
+        const unsigned opens0 = opens;
+        assert(fge_neuron_start());
+        CHECK(!wait_ready(1280, 720) && !g_sess && opens == opens0 + 1 && opens == closes, "storage %d opened", kind);
+        CHECK(saw_log("does not store Android planes as tight rows") && mock_ahb::mapped.empty(), "storage %d", kind);
+        CHECK(!fge_neuron_caps_ok() && strstr(fge_neuron_caps_reason(), "tight rows"), "%s", fge_neuron_caps_reason());
+        fge_neuron_stop();
+        CHECK(!fge_neuron_start(), "a refused driver was offered again");
+        g_ahb.refusal = nullptr;  // the next mock driver
+        g_caps_ok = true;
+    }
+    mock_ahb::storage = mock_ahb::rows;
 }
 
 int main() {
@@ -721,11 +826,18 @@ int main() {
     VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     di.pQueueCreateInfos = &qi;
     di.queueCreateInfoCount = 1;
+    const char *host_pointer = VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME;
+    if (use_ahb()) {
+        di.enabledExtensionCount = 1;
+        di.ppEnabledExtensionNames = &host_pointer;
+    }
     VkDevice device{};
     OK(vkCreateDevice(pd, &di, nullptr, &device));
     VkQueue queue{};
     vkGetDeviceQueue(device, 0, 0, &queue);
-    fge_neuron_device_ready(vkGetInstanceProcAddr, instance, pd, device, queue, 0);
+    mock_ahb::device = device;
+    check_selection(instance, pd, device, queue);
+    fge_neuron_device_ready(use_ahb() ? mock_ahb::instance_proc : vkGetInstanceProcAddr, instance, pd, device, queue, 0);
     install_emulation();
     VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -756,13 +868,25 @@ int main() {
         {2400, 1080, nfit::kPad, 0, 0, 0, false, "pad refused: larger than 1920x1080"},
         {3000, 700, nfit::kAuto, 0, 0, 0, false, "refused: aspect beyond 4:1"},
     };
-    for (const auto &k : cases) run_case(k);
+    // FIT_PART=0 or 1 runs every second case, so that two processes share the list.
+    const int part = getenv("FIT_PART") ? atoi(getenv("FIT_PART")) : -1;
+    assert(part >= -1 && part <= 1);
+    size_t ran = 0;
+    if (use_ahb() && part != 1) check_storage();
+    for (size_t i = 0; i < std::size(cases); ++i)
+        if (part < 0 || int(i % 2) == part) {
+            run_case(cases[i]);
+            ++ran;
+        }
 
     // The direct route with a driver that lists no blit for linear planes: refused with a
     // reason, the session stays closed; the staged route still runs.
-    g_fit_linear_features = 0;
-    run_case({1280, 640, nfit::kPad, 0, 0, 0, false, "direct route, linear planes without BLIT_DST"});
-    run_case({1280, 640, nfit::kPad, 0, 1, 0, true, "staged route, linear planes without BLIT_DST"});
+    g_fit_linear_features = g_ahb.features = 0;
+    if (part != 0) {
+        run_case({1280, 640, nfit::kPad, 0, 0, 0, false, "direct route, linear planes without BLIT_DST"});
+        run_case({1280, 640, nfit::kPad, 0, 1, 0, true, "staged route, linear planes without BLIT_DST"});
+        ran += 2;
+    }
     counting = false;
 
     OK(vkDeviceWaitIdle(device));
@@ -782,7 +906,7 @@ int main() {
         std::printf("FAILED: %d checks\n", failures);
         return 1;
     }
-    std::printf("PASS fit stage on %s: %zu cases, validation=%s\n", props.deviceName, std::size(cases) + 2,
+    std::printf("PASS fit stage on %s: %zu of %zu cases, validation=%s\n", props.deviceName, ran, std::size(cases) + 2,
                 validation ? "True" : "False");
     return 0;
 }

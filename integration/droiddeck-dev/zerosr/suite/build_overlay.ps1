@@ -207,6 +207,7 @@ $nativeReceipt=[ordered]@{
 if ($GpuDispatch) { $nativeReceipt.gpuDispatch=$fgSpec.gpuDispatch }
 if ($SrDriverCache) { $nativeReceipt.srDriverCache=$true }
 if ($SrLazyFallback) { $nativeReceipt.srLazyFallback=$true }
+$nativeReceipt.neuronPlaneImport='probed'
 if ($GpuFastDrop) {
     if ((Get-FileHash "$src/framegen_zerofg.cpp").Hash.ToLowerInvariant() -cne $plannerPin) {
         throw 'GPU planner changed while building'

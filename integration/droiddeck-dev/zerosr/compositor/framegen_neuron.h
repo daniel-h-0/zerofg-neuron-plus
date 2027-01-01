@@ -5,8 +5,10 @@
  * Strictly zero FastRPC / Qualcomm library dependencies inside libdroiddeckwayland.so:
  * communicates with a private child or standalone daemon over an
  * AF_UNIX SOCK_SEQPACKET channel using Astra's inline.h C ABI, importing the 9 shared
- * linear RGBA8 AHardwareBuffers into Turnip Vulkan via VK_EXT_external_memory_dma_buf +
- * VK_EXT_image_drm_format_modifier (DRM_FORMAT_MOD_LINEAR).
+ * linear RGBA8 AHardwareBuffers via VK_EXT_external_memory_dma_buf +
+ * VK_EXT_image_drm_format_modifier (DRM_FORMAT_MOD_LINEAR) where the driver has
+ * them (Turnip), and as Android images where it does not (Qualcomm's own driver).
+ * neuron_ahb.h probes for the second and checks how each session's planes are stored.
  *
  * Policy invariant (AGENTS.md): when fg=neuron is active, ZeroFG NEVER falls back to GPU.
  * Any frame the NPU cannot answer for passes through as a real frame only (0 generated).

@@ -225,8 +225,83 @@ generation and a live cache policy change. An unconfirmed idle must keep
 the session and imported buffers alive for DroidDeck's device recovery.
 
 The fixture replaces the DD submit callback, models the DSP response and
-uses local Vulkan images in place of shared Android buffers. It cannot
-verify foreign ownership transfers, Turnip synchronization or display timing.
+uses local Vulkan images in place of shared Android buffers. It follows
+foreign ownership transfers but cannot verify a driver's own, Turnip
+synchronization or display timing.
+
+### Native Android planes
+
+The worker's nine planes are Android hardware buffers. DMA-BUF import
+with an explicit linear modifier needs three extensions that Qualcomm's
+own Adreno driver lacks. That driver, and others, can import the same
+planes as Android images. Every build probes both. `auto` takes DMA-BUF
+where it works and the Android import elsewhere. Set `neuron_import=dmabuf`
+or `ahb` in `compositor.conf` to allow only one. There is no list of GPUs
+or driver versions.
+
+The Android import passes three gates, in this order:
+
+1. **Probe**, once per device: the Android and foreign-queue extensions,
+   their entry points, and an RGBA8 image that the driver says it can
+   import, at 1920×1080, for transfers. Blits and fitting also need the
+   format's blit and linear-filter features.
+2. **Import**, for each plane: one layer, RGBA8, the usage flags that keep
+   gralloc's compression off, a stride equal to the width, and a memory
+   type both sides allow. The allocation size is the driver's answer.
+3. **Layout check**, once per session. Vulkan does not say how an Android
+   image is stored. The CPU writes a pattern into the mapped planes, the
+   GPU moves three windows by odd distances from each plane to the next,
+   and the CPU looks for them where tight rows would put them. Tiling,
+   padding, an offset or a hidden copy all miss.
+
+A refusal leaves the real pictures alone and generates nothing. The
+reason is in the log, for example `no plane import for neuron_import=dmabuf`.
+A failed layout check is final for that device. The ready line ends in
+`(9 Android hardware buffer slots, async queued)`.
+
+Overlay receipts record `neuronPlaneImport`, and packaging holds the linked
+compositor to it.
+
+On the PC, `tests/native/startup_test.py` simulates tiled, swapped, padded,
+offset and hidden storage. `suite/fit_host_checks.sh` runs the backend on
+Lavapipe with imports backed by real files. With `ZEROFG_DIR` set to a
+ZeroFG checkout it also runs [the portable kit](../../../../../bench/resident/present/link/APP.md#importing-the-planes).
+
+Two programs run on a device. Both use the system driver, or Turnip when
+`ZEROFG_TURNIP` names a build beside its loader files. Neither opens a window.
+
+| Program | Needs | Checks |
+|---|---|---|
+| `neuron_ahb_copy.cpp` | nothing else, any Android device | Probe, import, layout, whole pictures, GPU copy times |
+| `neuron_device_test.cpp` | both workers | This backend with the NPU: native, direct blit, scaled and padded sizes |
+
+Build them with the NDK, a ZeroFG checkout, adrenotools and its loader library.
+`$ENGINE` is the [prepared engine](../../../BUILDING.md#commands). Its client has the cached
+session that the compositor opens:
+
+```sh
+ndk="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+link=$ENGINE/bench/resident/present/link
+kit=../../../bench
+bash "$link/build_inline.sh" "$OUT"
+flags=(-std=c++20 -O2 -fPIE -pie -static-libstdc++ -DRESIDENT_HOST_ONLY
+    -DVK_USE_PLATFORM_ANDROID_KHR -DZEROFG_ADRENOTOOLS -Icompositor -I"$link"
+    -I"$kit/resident/present/link" -I"$kit" -I"$ZEROFG/include" -I"$ADRENOTOOLS/include" -idirafter tests/native/include)
+libs=("$LOADER/libadrenotools.a" "$LOADER/lib/linkernsbypass/liblinkernsbypass.a" -landroid -ldl -llog)
+"$ndk/aarch64-linux-android33-clang++" "${flags[@]}" tests/native/neuron_ahb_copy.cpp \
+    "${libs[@]}" -o "$OUT/neuron_ahb_copy"
+"$ndk/aarch64-linux-android33-clang++" "${flags[@]}" tests/native/neuron_device_test.cpp \
+    "$OUT/libzfn.a" "${libs[@]}" -o "$OUT/neuron_device_test"
+```
+
+On the device, put each [worker](../../../BUILDING.md#commands) in its own
+folder with its `libresident_skel.so` and run
+
+```sh
+LD_LIBRARY_PATH=/vendor/lib64 ./neuron_device_test "$PWD/720/owner" "$PWD/1080/owner" auto
+```
+
+[The Adreno 740 results](../../measurements/NEURON_PLANES.md) cover both drivers.
 
 ### Native Neuron+ blits
 
@@ -539,4 +614,5 @@ Run `bash suite/fit_host_checks.sh` with GCC, Clang, Vulkan development
 headers, Lavapipe and Khronos validation installed. Set FIT_ICD for a
 different Lavapipe manifest and FIT_VK_VALIDATION for a local layer prefix.
 The synthetic Vulkan round trip repeats with optimal and linear local images in place of DMA-BUF
-imports. Only a driver test can verify foreign ownership and linear writes.
+imports, and through the Android import. Only [a device test](#native-android-planes) can verify
+a driver's foreign ownership and linear writes.

@@ -26,6 +26,7 @@ WAYLAND = SO + "libdroiddeckwayland.so"
 FG_PATCH = HERE / "gpu/zerofg-1e4b887c-clean-sync.patch"
 FG_PIN = json.loads((HERE / "gpu/zerofg.json").read_text(encoding="utf-8"))
 FLOW_SHA = FG_PIN["denseFlow"]
+PLANE_IMPORT = "probed"  # DMA-BUF or Android buffers, chosen on the device
 
 
 def build_revision(apk):
@@ -59,6 +60,10 @@ def verify_overlay(metadata, root=ROOT):
     for name, sha in expected.items():
         if actual.get(name) != sha:
             raise ValueError("compositor source changed after build: " + name)
+    # These sources always carry both imports, so the receipt must claim them
+    # and verify_pair can hold the linked library to it.
+    if metadata.get("neuronPlaneImport") != PLANE_IMPORT:
+        raise ValueError("build does not record its Neuron+ plane import")
 
 
 def verify_pair(native, metadata):
@@ -70,6 +75,15 @@ def verify_pair(native, metadata):
     for name in ("pair_probe.cpp", "pair_check.hpp", "private_child.hpp"):
         if metadata["overlay"].get(name) != digest(HERE.parent / "suite" / name):
             raise ValueError("paired test sources changed after the native build")
+    # Only the compositor imports the worker's planes. A fresh manifest
+    # cannot enable an older linked compositor or disable a newer one.
+    if "neuronPlaneImport" in metadata and metadata["neuronPlaneImport"] != PLANE_IMPORT:
+        raise ValueError("unknown Neuron+ plane import")
+    enabled = "neuronPlaneImport" in metadata
+    image = (native / "libdroiddeckwayland.so").read_bytes()
+    for text in (b"available: native Android hardware buffers", b"9 Android hardware buffer slots"):
+        if (text in image) != enabled:
+            raise ValueError("wrong Neuron+ Android buffer import in compositor")
 
 
 def verify_probe(release, metadata):

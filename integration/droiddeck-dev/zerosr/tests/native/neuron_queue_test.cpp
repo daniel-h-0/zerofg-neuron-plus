@@ -27,12 +27,23 @@ extern "C" void vkp_effects_real_commit(uint32_t, VkImage *, VkDeviceMemory *);
 extern "C" int vkp_pass_neuron_blit(VkCommandBuffer, const VkImage *, const VkImage *, uint32_t, uint32_t, uint32_t);
 static char test_conf[] = "/tmp/test-neuron-XXXXXX";
 #define JSR_CONF_PATH test_conf
+#include <linux/dma-buf.h>
+#include <sys/ioctl.h>
+// The mock planes are memory files, which have no DMA-BUF cache calls.
+static int local_ioctl(int, unsigned long request, const void *) {
+    assert(request == DMA_BUF_IOCTL_SYNC);
+    return 0;
+}
 #define connect local_socket
+#define ioctl local_ioctl
 #include "../../compositor/framegen_neuron.cpp"
+#undef ioctl
 #undef connect
 
 #define OK(call) assert((call) == VK_SUCCESS)
 #include "mock_plane.h"
+#include "mock_ahb.h"
+static bool use_ahb;  // TEST_AHB=1: the same run through the Android import
 struct zfn_session { AHardwareBuffer buffer; FILE *file; int pitch; };
 static zfn_session session{};
 static unsigned opens, closes, idles, resets, views;
@@ -72,13 +83,14 @@ int zfn_open_cached(zfn_session **out, int fd, const zfn_options *opts, int cach
     session.pitch = opts->width * 4;
     const auto bytes = mock_plane_bytes(g_dev, opts->width, opts->height, VK_IMAGE_TILING_OPTIMAL);
     assert(session.file && !ftruncate(fileno(session.file), bytes));
+    if (use_ahb) mock_ahb::open_planes(opts->width, opts->height);
     *out = &session;
     opens++;
     return ZFN_OK;
 }
 AHardwareBuffer *zfn_image(zfn_session *s, int32_t slot) {
     assert(s == &session && slot >= 0 && slot < ZFN_SLOTS);
-    return &s->buffer;
+    return use_ahb ? &mock_ahb::plane[slot] : &s->buffer;
 }
 int zfn_generate(zfn_session *s, const zfn_pair *p) {
     assert(!expect_full);
@@ -100,6 +112,8 @@ int zfn_close(zfn_session *s) {
     closing = false;
     fclose(s->file);
     s->file = nullptr;
+    if (use_ahb) mock_ahb::close_planes();
+    mock_ahb::forget();
     closes++;
     return ZFN_OK;
 }
@@ -138,7 +152,7 @@ void jsr_pair_complete(uint64_t ticket, int success, uint64_t period) {
 }
 
 int AHardwareBuffer_sendHandleToUnixSocket(AHardwareBuffer *buffer, int sock) {
-    assert(buffer == &session.buffer);
+    assert(use_ahb ? buffer->fd >= 0 : buffer == &session.buffer);
     char byte = 0;
     alignas(cmsghdr) char control[CMSG_SPACE(sizeof(int))]{};
     iovec v{&byte, 1};
@@ -151,14 +165,15 @@ int AHardwareBuffer_sendHandleToUnixSocket(AHardwareBuffer *buffer, int sock) {
     c->cmsg_level = SOL_SOCKET;
     c->cmsg_type = SCM_RIGHTS;
     c->cmsg_len = CMSG_LEN(sizeof(int));
-    int fd = fileno(session.file);
+    int fd = use_ahb ? buffer->fd : fileno(session.file);
     memcpy(CMSG_DATA(c), &fd, sizeof(fd));
     return sendmsg(sock, &msg, 0) == 1 ? 0 : -1;
 }
 
 static void install_emulation() {
     assert(g_ready && g_nvk.CmdPipelineBarrier);
-    g_caps_ok = true;
+    if (use_ahb) assert(g_caps_ok && !g_dmabuf_ok && g_ahb.ok());
+    else g_caps_ok = g_dmabuf_ok = true;
     g_nvk.CreateImage = [](VkDevice dev, const VkImageCreateInfo *ci,
                            const VkAllocationCallbacks *a, VkImage *img) {
         auto local = *ci;
@@ -191,6 +206,7 @@ static void install_emulation() {
         VkImageMemoryBarrier local[ZFN_SLOTS]{};
         barriers++;
         assert(ni <= ZFN_SLOTS);
+        mock_ahb::track(ni, img);
         for (unsigned i = 0; i < ni; ++i) {
             local[i] = img[i];
             local[i].srcQueueFamilyIndex = local[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
@@ -200,6 +216,8 @@ static void install_emulation() {
     g_nvk.CmdCopyImage = [](VkCommandBuffer cmd, VkImage src, VkImageLayout src_layout,
                             VkImage dst, VkImageLayout dst_layout, uint32_t n, const VkImageCopy *regions) {
         if (cmd == input) ++input_copies;
+        mock_ahb::used(src);
+        mock_ahb::used(dst);
         vkCmdCopyImage(cmd, src, src_layout, dst, dst_layout, n, regions);
     };
     g_nvk.WaitForFences = [](VkDevice dev, uint32_t count, const VkFence *f, VkBool32 all, uint64_t ns) {
@@ -213,6 +231,18 @@ static void install_emulation() {
         OK(vkWaitForFences(dev, count, f, all, ns));
         return tail == fail_tail && delay_fence.exchange(false) ? VK_TIMEOUT : VK_SUCCESS;
     };
+    if (use_ahb) {
+        g_nvk.CreateImage = mock_ahb::create_image;
+        g_nvk.AllocateMemory = mock_ahb::allocate;
+        g_nvk.FreeMemory = mock_ahb::free_memory;
+    }
+}
+
+// What blits may do with the planes of the import in use.
+static void set_features(bool known, VkFormatFeatureFlags f) {
+    g_fit_features_known = known;
+    g_fit_linear_features = f;
+    g_ahb.features = known ? f : 0;
 }
 
 static VkCommandBuffer begin() {
@@ -447,10 +477,8 @@ static void consume(unsigned serial, unsigned expected_count) {
     // Declining a loan must still produce every pixel through the old path.
     const bool enable = serial >= 5 && serial <= 24;
     g_conf_blit = enable;
-    g_fit_features_known = serial != 6;
-    g_fit_linear_features = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-    if (serial == 7) g_fit_linear_features &= ~VK_FORMAT_FEATURE_BLIT_SRC_BIT;
-    if (serial == 8) g_fit_linear_features &= ~VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    set_features(serial != 6, (serial == 7 ? 0 : VK_FORMAT_FEATURE_BLIT_SRC_BIT) |
+                              (serial == 8 ? 0 : VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT));
     decline = serial == 9 || serial == 10;
     const auto saved = g_nvk.CmdBlitImage;
     if (serial == 11) g_nvk.CmdBlitImage = nullptr;
@@ -609,8 +637,7 @@ static void exercise_queue() {
     assert(!g_conf_blit && !g_fit.fitted);
     assert(g_real_renderable);
     g_conf_blit = 1;
-    g_fit_features_known = true;
-    g_fit_linear_features = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    set_features(true, VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT);
     g_fit.fitted = true;
     assert(!offer_linear_blits({}, outputs, Job{}, 1));
     g_fit.fitted = false;
@@ -736,13 +763,21 @@ int main() {
     VkDeviceCreateInfo di{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
     di.pQueueCreateInfos = &qi;
     di.queueCreateInfoCount = 1;
+    use_ahb = getenv("TEST_AHB") && atoi(getenv("TEST_AHB"));
+    const char *host_pointer = VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME;
+    if (use_ahb) {
+        di.enabledExtensionCount = 1;
+        di.ppEnabledExtensionNames = &host_pointer;
+    }
+    const auto loader = use_ahb ? mock_ahb::instance_proc : vkGetInstanceProcAddr;
     VkDevice device{};
     OK(vkCreateDevice(pd, &di, nullptr, &device));
     VkQueue queue{};
     vkGetDeviceQueue(device, 0, 0, &queue);
-    fge_neuron_device_ready(vkGetInstanceProcAddr, instance, pd, device, nullptr, 0);
+    mock_ahb::device = device;
+    fge_neuron_device_ready(loader, instance, pd, device, nullptr, 0);
     assert(!g_ready && !fge_neuron_start());
-    fge_neuron_device_ready(vkGetInstanceProcAddr, instance, pd, device, queue, 0);
+    fge_neuron_device_ready(loader, instance, pd, device, queue, 0);
     install_emulation();
     assert(fge_neuron_accepts_size(1280,720) && fge_neuron_accepts_size(1920,1080));
     assert(!fge_neuron_accepts_size(2048,1152));
