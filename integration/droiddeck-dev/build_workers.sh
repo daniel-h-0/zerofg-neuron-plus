@@ -13,9 +13,10 @@ src="$root/bench/resident"
 rpc="$root/rpc"
 stack="$root/integration/droiddeck/workers/owner_stack_init.cpp"   # part of the snapshot
 # One token from each recipe step: neuron.patch, engine-since-zero-02.patch and the copied files.
+rpcdl="$here/cdsprpc_dl.c"   # prepare_engine.py copies it from the standalone client
 if ! grep -q "latest_mode=70;" "$src/adaptive/modes.h" ||
    ! grep -q ZFN_CACHE_PAIR "$src/present/link/inline.h" || ! grep -q ZFN_PAIR_TIMING "$src/present/link/inline.cpp" ||
-   ! test -f "$src/present/link/timing.h"; then
+   ! test -f "$src/present/link/timing.h" || ! test -f "$rpcdl"; then
     echo "use the mode 70 snapshot from prepare_engine.py (README.md)" >&2
     exit 2
 fi
@@ -62,7 +63,16 @@ for h in 720 1080; do
     inc+=(-I"$sdk/ipc/fastrpc/rpcmem/inc")
     "$ndk/aarch64-linux-android33-clang" -O2 -fPIE "${inc[@]}" "-fmacro-prefix-map=$gen=neuron_fg/$h" \
         -c "$gen/resident_stub.c" -o "$gen/stub.o"
+    "$ndk/aarch64-linux-android33-clang" -O2 -fPIE -Wall -Wextra -Werror "${inc[@]}" \
+        -c "$rpcdl" -o "$gen/cdsprpc_dl.o"
     "$ndk/aarch64-linux-android33-clang++" -std=c++20 -O2 -fPIE "${inc[@]}" \
-        "$src/present/link/owner.cpp" "$stack" "$gen/stub.o" -pie -static-libstdc++ -landroid -llog \
-        -L"$sdk/ipc/fastrpc/remote/ship/android_aarch64" -lcdsprpc -o "$out/owner$h"
+        "$src/present/link/owner.cpp" "$stack" "$gen/"{stub,cdsprpc_dl}.o -pie -static-libstdc++ \
+        -landroid -llog -ldl -o "$out/owner$h"
+    # zero_child.h gives these programs their own folder only. They load FastRPC
+    # themselves, so a direct dependency would stop them before main.
+    "$ndk/llvm-readelf" --dynamic "$out/owner$h" > "$gen/owner.needed"
+    if grep -q libcdsprpc "$gen/owner.needed"; then
+        echo "owner$h links libcdsprpc.so directly" >&2
+        exit 1
+    fi
 done

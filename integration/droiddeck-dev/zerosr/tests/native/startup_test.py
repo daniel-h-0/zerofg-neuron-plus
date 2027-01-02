@@ -33,6 +33,36 @@ class Startup(unittest.TestCase):
         for kit in kits:
             self.assertEqual(kit.with_name("neuron_ahb.h").read_bytes(), (ROOT/"compositor/neuron_ahb.h").read_bytes())
 
+    def test_linked_programs_keep_the_worker_search_order(self):
+        with patch.object(sys, "path", [str(ROOT/"app"), *sys.path]), patch.dict(sys.modules):
+            import prepare
+            fg_ld = b"LD_LIBRARY_PATH=%s\0"
+            system_first = b"LD_LIBRARY_PATH=%s:/system/lib64:/vendor/lib64\0"
+            good = fg_ld + system_first
+            vendor_first = b"LD_LIBRARY_PATH=%s:/vendor/lib64:/system/lib64\0"
+            names = ("pair_probe.cpp", "pair_check.hpp", "private_child.hpp")
+            overlay = {n: prepare.digest(ROOT/"suite"/n) for n in names}
+            with tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                libs = [folder/n for n in ("libzerocheck.so", "libdroiddeckwayland.so")]
+                for f in libs:
+                    f.write_bytes(good)
+
+                def verify():
+                    # Rehash each mutation to isolate the executable check.
+                    prepare.verify_pair(folder, dict(overlay=overlay, pairCheck=prepare.digest(libs[0]),
+                                                     compositor=prepare.digest(libs[1])))
+
+                verify()
+                for f in libs:
+                    for value in (b"", fg_ld, fg_ld[:-1], system_first, vendor_first,
+                                  good + vendor_first, good + b"LD_LIBRARY_PATH=%s:other\0"):
+                        f.write_bytes(value)
+                        with self.subTest(name=f.name, value=value), self.assertRaisesRegex(
+                                ValueError, "search order in " + f.name):
+                            verify()
+                    f.write_bytes(good)
+
     def test_linked_compositor_matches_its_plane_record(self):
         with patch.object(sys, "path", [str(ROOT/"app"), *sys.path]), patch.dict(sys.modules):
             import prepare
@@ -41,7 +71,7 @@ class Startup(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 folder = Path(tmp)
                 libs = [folder/n for n in ("libzerocheck.so", "libdroiddeckwayland.so")]
-                good = b"library\0"
+                good = b"LD_LIBRARY_PATH=%s\0LD_LIBRARY_PATH=%s:/system/lib64:/vendor/lib64\0"
                 for f in libs:
                     f.write_bytes(good)
 

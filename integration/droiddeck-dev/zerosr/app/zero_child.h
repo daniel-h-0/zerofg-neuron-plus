@@ -35,9 +35,11 @@ static int zero_spawn(int height, pid_t *child) {
     }
     strcpy(path, info.dli_fname);
     *strrchr(path, '/') = 0;
-    // Prefer the framework's matching dependencies to private vendor
-    // copies. FastRPC still needs the vendor directory on some devices.
-    snprintf(ld,sizeof(ld),"LD_LIBRARY_PATH=%s:/system/lib64:/vendor/lib64",path);
+    // Neuron+ workers self-load libcdsprpc.so via sphal and search only this
+    // package's folder. Qualcomm's closed QNN HTP stub (libzerosr.so) still
+    // needs /vendor/lib64 for libcdsprpc.so under execve on Android 13; keep
+    // /system/lib64 before /vendor/lib64 so vendor never shadows system libs.
+    snprintf(ld,sizeof(ld),height ? "LD_LIBRARY_PATH=%s" : "LD_LIBRARY_PATH=%s:/system/lib64:/vendor/lib64",path);
     snprintf(adsp,sizeof(adsp),"ADSP_LIBRARY_PATH=" ZERO_WORK "%s;/vendor/dsp/cdsp;/vendor/lib/rfsa/adsp;/system/lib/rfsa/adsp",
              height == 720 ? "720" : height ? "1080" : "sr");
     strcat(path, height == 720 ? "/libzero720.so" : height ? "/libzero1080.so" : "/libzerosr.so");

@@ -57,9 +57,12 @@ int worker(int argc, char **argv) {
     char dir[4096];
     assert(getcwd(dir, sizeof(dir)));
     assert(ld && dsp);
+    // The app's Neuron+ workers search only their own folder. The QNN worker
+    // and the standalone launcher add the system's, then the vendor's.
     const std::string paths(ld);
     const auto colon = paths.find(':');
-    assert(colon != std::string::npos && paths.substr(colon) == ":/system/lib64:/vendor/lib64");
+    if (app && !sr) assert(colon == std::string::npos);
+    else assert(colon != std::string::npos && paths.substr(colon) == ":/system/lib64:/vendor/lib64");
     char first[4096];
     assert(realpath(paths.substr(0, colon).c_str(), first) && !strcmp(first, dir));
     const char *suffix = app ? (sr ? ZERO_WORK "sr;" : small ? ZERO_WORK "720;" : ZERO_WORK "1080;")

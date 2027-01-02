@@ -75,6 +75,17 @@ def verify_pair(native, metadata):
     for name in ("pair_probe.cpp", "pair_check.hpp", "private_child.hpp"):
         if metadata["overlay"].get(name) != digest(HERE.parent / "suite" / name):
             raise ValueError("paired test sources changed after the native build")
+    # A fresh source receipt can still accompany a stale linked library.
+    # Neuron+ workers search only their own folder; QNN SR uses system-first
+    # (/system/lib64:/vendor/lib64) so Qualcomm's stub finds libcdsprpc.so
+    # without ever shadowing system libraries.
+    fg_ld = b"LD_LIBRARY_PATH=%s\0"
+    sr_ld = b"LD_LIBRARY_PATH=%s:/system/lib64:/vendor/lib64\0"
+    for name in ("libzerocheck.so", "libdroiddeckwayland.so"):
+        image = (native / name).read_bytes()
+        if (fg_ld not in image or sr_ld not in image or
+                image.count(b"LD_LIBRARY_PATH=") != image.count(fg_ld) + image.count(sr_ld)):
+            raise ValueError("wrong worker library search order in " + name)
     # Only the compositor imports the worker's planes. A fresh manifest
     # cannot enable an older linked compositor or disable a newer one.
     if "neuronPlaneImport" in metadata and metadata["neuronPlaneImport"] != PLANE_IMPORT:

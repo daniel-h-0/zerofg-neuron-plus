@@ -113,6 +113,8 @@ def prepare(output, *, motion=False, foreground=False, standalone=False):
             tool = stage / "integration/droiddeck-dev/build_workers.sh"
             tool.parent.mkdir()
             shutil.copy(HERE / tool.name, tool)
+            # The owners bind FastRPC themselves, as the standalone ones do.
+            shutil.copy(HERE.parents[1] / "bench/resident/present/link/cdsprpc_dl.c", tool.parent)
             subprocess.run(["bash", str(tool.resolve()), "--check"], cwd=stage, check=True)
         stage.rename(output)
     print(f"Prepared {output} from {'HEAD' if standalone else base}, foreground trial {foreground}")

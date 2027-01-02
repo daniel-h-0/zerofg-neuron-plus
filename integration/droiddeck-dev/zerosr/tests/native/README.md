@@ -491,12 +491,31 @@ the app's private environment, missing programs and process cleanup.
 
 ### Worker dependencies on Android
 
-The app, probe and standalone launcher keep the worker directory first,
-then search `/system/lib64` before `/vendor/lib64`. Android's framework
-can depend on a different version of a library such as `libbase.so`
-from the copy shipped with a vendor driver. Some phones still need
-the vendor directory for `libcdsprpc.so`. This order applies only
+The app's Neuron+ workers (`libzero720.so`, `libzero1080.so`) get
+`LD_LIBRARY_PATH` with their own folder only. They have no direct
+dependency on `libcdsprpc.so`:
+[cdsprpc_dl.c](../../../../../bench/resident/present/link/cdsprpc_dl.c)
+opens it on first use, through Android's exported `sphal` namespace when
+the app's own namespace hides it. No system or vendor folder is named, so
+two versions of one library, such as `libbase.so`, cannot mix.
+
+The QNN worker (`libzerosr.so`) keeps `/system/lib64` and then
+`/vendor/lib64` behind its folder. Qualcomm's closed `libQnnHtpV73Stub.so`
+still failed to open `libcdsprpc.so` without the vendor folder on Android 13.
+The standalone launcher uses this order for every worker. Both apply only
 to the spawned process. The DSP skeleton path is unchanged.
+
+`build_workers.sh` refuses an owner that links `libcdsprpc.so` directly.
+The phone and Lab packaging checks also look for both search paths in the
+linked compositor and paired probe. A stale binary in either position
+blocks packaging, even with a fresh file digest. Run
+`python3 -B tests/native/startup_test.py` to exercise both checks.
+This test covers how the environment is built. The Android linker
+still chooses the dependencies available in its namespace.
+
+DroidDeck 0.9.2 and later also run `OrphanReaper`, which ends app child
+processes it does not know when a session starts. An integration must
+add the worker executables to its list.
 
 For a startup failure such as [issue 18](https://github.com/daniel-h-0/zerofg-neuron-plus/issues/18),
 first separate dynamic linking from a refused DSP start or an unsupported
