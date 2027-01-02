@@ -212,13 +212,15 @@ A projected image takes about twice as long to draw as a shifted one, and the fi
 
 ### Mode 71 scrolling foregrounds
 
-Mode 71 extends [mode 70](#mode-70-midpoint-sampling). It changes only a single halfway request. A batch of three quarters still uses the established multi-output path, including its middle picture.
+**Mode 71 was removed from the source on 2 January 2027.** Mode 70 is the newest mode, and the client and worker refuse 71. This section explains the experiment. Its last source is [commit `2a5b5c4`](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/2a5b5c460c86a871d2de82557eecde1dde7d6aea).
 
-The [scroll layer](../bench/resident/adaptive/scroll_layer.h) looks for a small coherent motion among places where the best scroll fails. On an exact background it tests integer shifts within eight pixels of zero on each axis, using at most 384 mismatched samples. A candidate needs at least eight votes, a quarter of the samples and a lead of two over the runner-up. The search marks neighboring tiles for reconstruction. A pixel can be restored from matching foreground samples, or from a background endpoint when only one side is covered.
+Mode 71 extended [mode 70](#mode-70-midpoint-sampling). It changed only a single halfway request. A batch of three quarters still used the established multi-output path, including its middle picture.
+
+The [scroll layer](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/2a5b5c460c86a871d2de82557eecde1dde7d6aea/bench/resident/adaptive/scroll_layer.h) looks for a small coherent motion among places where the best scroll fails. On an exact background it tests integer shifts within eight pixels of zero on each axis, using at most 384 mismatched samples. A candidate needs at least eight votes, a quarter of the samples and a lead of two over the runner-up. The search marks neighboring tiles for reconstruction. A pixel can be restored from matching foreground samples, or from a background endpoint when only one side is covered.
 
 A separate horizontal search handles a slower layer on a pan of 6–16 pixels. It checks both correspondences at an odd displacement and leaves matching stationary pixels and matching background samples alone. On the local path, [the subpixel filter](../bench/resident/adaptive/substep.h) compares a proposed shift to the central estimate. A competing copy of a repeating texture can agree at the endpoints while moving the midpoint to the wrong stripe. In that case the filter can retain the layered result.
 
-If either the sprite or the background would read from a confirmed fixed panel, the tile keeps the mode 70 result. This guards the area *beside* a panel, where an offset read can copy the panel onto the scrolling background. [The regression test](../bench/resident/adaptive/check_scroll_layer.cpp) checks both pan directions at 720p and 1080p and still requires an improvement on the moving sprite.
+If either the sprite or the background would read from a confirmed fixed panel, the tile keeps the mode 70 result. This guards the area *beside* a panel, where an offset read can copy the panel onto the scrolling background. [The regression test](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/2a5b5c460c86a871d2de82557eecde1dde7d6aea/bench/resident/adaptive/check_scroll_layer.cpp) checks both pan directions at 720p and 1080p and still requires an improvement on the moving sprite.
 
 These checks change the generated pixels without changing real-frame motion records. Weak evidence, transparency and repeated frames can still defeat them. See the [measured regressions](progress/scroll/README.md).
 
@@ -234,11 +236,23 @@ A feature that moves three pixels between two real frames should be 1.5 pixels f
 
 The [controlled test](../bench/resident/adaptive/check_substep.cpp) exercises the cubic coefficients, 3 and 3.25 pixel shifts and the edges of rolling windows. The [measured comparisons](progress/substep/README.md) include moving edges that regress. The [source timing behavior](#mode-69-source-timing) remains available in mode 70.
 
-### Foreground objects in modes 70 and 71
+### Foreground objects in mode 70
 
-A weapon or a hand in a first-person view stays nearly still while the world turns behind it. Drawn with the camera's motion, its edges double. Since 21 December 2026, modes 70 and 71 look for such objects on every pair whose fitted camera turns or rolls, for any number of generated frames. The [foreground stage](../bench/resident/adaptive/foreground.h) marks blocks of 8 × 8 pixels that stay near their place while the camera's prediction misses them. It joins them into objects, gives each tile its own small motion, and paints the objects over the turning background, testing single pixels along the outline. A pair with no such object is drawn as before.
+A weapon or a hand in a first-person view stays nearly still while the world turns behind it. Drawn with the camera's motion, its edges double. Since 21 December 2026, mode 70 looks for such objects on every pair whose fitted camera turns or rolls, for any number of generated frames. The [foreground stage](../bench/resident/adaptive/foreground.h) marks blocks of 8 × 8 pixels that stay near their place while the camera's prediction misses them. It joins them into objects, gives each tile its own small motion, and paints the objects over the turning background, testing single pixels along the outline. A pair with no such object is drawn as before.
 
 So ×3 and ×4 images of mode 70 can differ from mode 69 where an object is found. The [checks](../bench/resident/adaptive/check_foreground.cpp) cover a still and a swaying weapon, and turns with no object, where the stage has to stay off.
+
+On 1 and 2 January 2027 mode 70 gained three more steps:
+
+| Problem | What mode 70 does now |
+| --- | --- |
+| A narrow object, such as a bar or a slat, moves on its own in front of a moving scene | Searches for a separate shift of whole pixels that explains it in both directions. If another shift fits about as well, it changes nothing |
+| An object crosses a tile whose center looks the same before and after | Uses one shift that both real frames support. Only in a clocked session with evenly spaced pictures and at most 33.33 ms between real frames |
+| Small letters, a minimap or a see-through HUD smear | Remembers details that stand still over several pairs and keeps them in place. This [HUD memory](../bench/resident/adaptive/hud_memory.h) follows ZeroFG 1.4. A repeating pattern that could also be moving is left alone |
+
+The HUD memory takes time. At 1080p 60 → 120 [it misses deadlines](../RESULTS.md#the-hud-memory-and-its-cost). The [check](../bench/resident/adaptive/check_hud_memory.cpp) covers a minimap, letters, a vanishing HUD and a moving railing.
+
+Black bars above and below the picture no longer count when mode 70 looks for a [change of scene](../bench/resident/adaptive/change.h).
 
 ### Mode 69 source timing
 
@@ -349,8 +363,8 @@ Which one to use is in the [overview](../README.md#which-mode). Mode numbers ide
 | 67 | Compares shared visible sites and recovers difficult rotations. | [Camera recovery](#mode-67-camera-recovery) |
 | 68 | Stops unproductive refinements after two checks. | [Refinement](#mode-68-refinement) |
 | 69 | Adjusts projected sampling positions for acceleration when source intervals are supplied. | [Camera timing](#mode-69-source-timing) |
-| 70 | Refines a local half-step, and draws near-still objects apart from a turning view. | [Subpixel correction](#mode-70-midpoint-sampling), [foreground objects](#foreground-objects-in-modes-70-and-71) |
-| 71 | Tests for competing shifts and an independently moving layer. | [Scrolling foregrounds](#mode-71-scrolling-foregrounds) |
+| 70 | Refines a local half-step, and draws near-still objects apart from a turning view. | [Subpixel correction](#mode-70-midpoint-sampling), [foreground objects and HUDs](#foreground-objects-in-mode-70) |
+| 71 (removed) | Tested for competing shifts and an independently moving layer. | [Scrolling foregrounds](#mode-71-scrolling-foregrounds) |
 
 ## 1080p memory schedule
 

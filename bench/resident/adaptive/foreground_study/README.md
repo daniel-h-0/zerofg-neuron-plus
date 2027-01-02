@@ -282,7 +282,7 @@ local increase together. A useful training rule can fail this test.
 ## Public worker alternatives
 
 For these diagnostics use one public adaptive tree that includes the mode 71
-layer and the optional sparse selector under `joined/protect/worker/sparse`.
+layer (the last one is [`2a5b5c4`](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/2a5b5c460c86a871d2de82557eecde1dde7d6aea)) and the optional sparse selector under `joined/protect/worker/sparse`.
 The normal mode 70 comparison does not require either. For private clips use
 `run.py PUBLIC manifest.json results.csv --policy layers` or
 `--policy strokes --gap 2`. Recreate the small, fully synthetic controls

@@ -2,7 +2,9 @@
 
 [Algorithm changes](../../algorithm.md#mode-71-scrolling-foregrounds) · [Replay tool](../../../distribution/windows.md) · [Mode 70](../substep/README.md)
 
-Mode 71 is an opt-in comparison for a **single midpoint**. On scrolling levels, a large part of the background can move by an exact number of pixels. Moving a character by that same amount can erase part of its outline. The second search uses disagreements with the background to find a separate motion. Another check prevents some repeated textures from pulling a 32-pixel patch toward the wrong copy.
+**Removed on 2 January 2027.** The current source ends at mode 70. To run mode 71, check out [`2a5b5c4`](https://github.com/daniel-h-0/zerofg-neuron-plus/tree/2a5b5c460c86a871d2de82557eecde1dde7d6aea).
+
+Mode 71 was an opt-in comparison for a **single midpoint**. On scrolling levels, a large part of the background can move by an exact number of pixels. Moving a character by that same amount can erase part of its outline. The second search uses disagreements with the background to find a separate motion. Another check prevents some repeated textures from pulling a 32-pixel patch toward the wrong copy.
 
 ## Held-out SuperTux routes
 
@@ -28,4 +30,4 @@ These are existing desktop research results recovered from the score logs for th
 
 ## Reproduction
 
-The private recordings are excluded. The [synthetic regression](../../../bench/resident/adaptive/check_scroll_layer.cpp) covers two moving layers, competing offsets, odd shifts, border masks, rolling source bands and schedules that must bypass the new search. Run `bash check.sh` at the repository root. For your own material, use [clip_quality.py](../../../examples/clip_quality.md) with `--candidate 71 --gap 2 --trace` to compare with mode 70. Repeat at gaps 3 and 4.
+The private recordings are excluded. The [synthetic regression](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/2a5b5c460c86a871d2de82557eecde1dde7d6aea/bench/resident/adaptive/check_scroll_layer.cpp) covers two moving layers, competing offsets, odd shifts, border masks, rolling source bands and schedules that must bypass the new search. Run `bash check.sh` at the root of a checkout of `2a5b5c4`. For your own material, use [clip_quality.py](../../../examples/clip_quality.md) with `--candidate 71 --gap 2 --trace` to compare with mode 70. Repeat at gaps 3 and 4.

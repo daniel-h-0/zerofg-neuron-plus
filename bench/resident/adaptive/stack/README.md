@@ -6,7 +6,7 @@ Neuron+ can export motion once per real frame pair, before it draws any intermed
 
 ## Timing and real endpoints
 
-Modes 70 and 71 change midpoint synthesis. Across eight cases, three factors and serial and pooled execution, both matched mode 69's real-frame motion records. To repeat this check, select 70 or 71 with `--mode`. An older adapter that supports 69 is sufficient for the reference side.
+Mode 70 and the since removed mode 71 change midpoint synthesis. Across eight cases, three factors and serial and pooled execution, both matched mode 69's real-frame motion records. To repeat this check, select 70 or 71 with `--mode`. An older adapter that supports 69 is sufficient for the reference side.
 
 Mode 69 applies the clock when drawing intermediate images. It exports the same real motion records as mode 68 on all eight [fixtures](fixtures-63.csv). The [ZeroSR host check](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.10.0/check_neuron_pair.cpp) also compares fresh estimates with timed renders reusing an input across six consecutive turns. It confirms that the clock changes generated pixels while endpoint records still match. [Upscaler results](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.10.0/tools/diagnostics/HISTORY.md#mode-69-and-camera-rolls) include two cases where independent motion does better.
 
@@ -93,7 +93,7 @@ At ×4 the producer still had 9.47 million cycles of work after the cache clean.
 Use Python 3.10 or newer and a C++17 compiler on Linux or WSL. Run from this directory with a sibling [ZeroSR](https://github.com/daniel-h-0/ZeroSR) checkout. For other layouts set `ZEROSR` to its absolute path. For mode 69 use the [Arena 0.10.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.10.0/neuron_motion.cpp). For modes 67 and 68 use [the updated adapter](https://github.com/daniel-h-0/ZeroSR/blob/70adffdccdafbe4a72a6a3db39e9bf0c3f5519b1/neuron_motion.cpp). For mode 66 use the [Arena 0.9.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.9.0/neuron_motion.cpp). For mode 65 use the headers from this tree and the [Arena 0.7.0 adapter](https://github.com/daniel-h-0/ZeroSR/blob/arena-v0.7.0/neuron_motion.cpp). Older adapters accept fewer modes.
 
 ```sh
-for mode in $(seq 60 71); do python3 -B check.py --mode "$mode"; done
+for mode in $(seq 60 70); do python3 -B check.py --mode "$mode"; done
 ```
 
 [check.py](check.py) builds ZeroSR’s reference producer and the serial and pooled versions of [profile.cpp](profile.cpp). Each test renders the same input at ×2, ×3 and ×4. It checks the source order, output guards and exported motion, including the record produced before voting. The host tests compare against an adapter built with the same headers. The CSVs preserve a separate set of reference hashes.

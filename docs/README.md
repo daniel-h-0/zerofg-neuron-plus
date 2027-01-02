@@ -19,7 +19,8 @@ Measured on their day, with the mode of their day. They explain why a mode exist
 | Page | What was measured |
 |---|---|
 | [Results](../RESULTS.md) | GPU time saved on the Thor, and image error by mode |
-| [Mode 71](progress/scroll/README.md) | Scrolling games |
+| [Cost on the Thor, January 2027](../integration/droiddeck-dev/zerosr/measurements/HARDWARE_PARETO_20270101.md) | The newest times, alone and in games |
+| [Mode 71](progress/scroll/README.md), removed | Scrolling games |
 | [Mode 70](progress/substep/README.md) | The midpoint at ×2 |
 | [Mode 69](progress/clock/README.md) | Camera acceleration, from the times of the source frames |
 | [Modes 67 to 69](progress/camera-study/README.md), [turns](progress/turns/README.md) | Camera turns and what the search costs |

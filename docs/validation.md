@@ -13,7 +13,7 @@ Image quality, implementation agreement and frame delivery require separate test
 
 ## Thor standalone comparison, 20 December 2026
 
-On an AYN Thor with an already running v73 cDSP, the mode 71 test compared
+On an AYN Thor with an already running v73 cDSP, the test of mode 71 (since removed) compared
 `c2a0ead` (A) with the motion-search reuse from `5da1b76` (B), using the
 `f32345f` owner for both. The owner requests a 128 KiB RPC stack before
 opening the session. The loop used four workers, corner 1, three synthetic
@@ -65,13 +65,13 @@ The [example checks](../examples/check.sh) cover raw input size, invalid options
 | [`adaptive/check_junction.cpp`](../bench/resident/adaptive/check_junction.cpp) | Rounding and border weights of the second grid, and that each pixel is stored once |
 | [`adaptive/check_mesh.cpp`](../bench/resident/adaptive/check_mesh.cpp) | Shortcuts of the projected renderer against the full calculation |
 | [`adaptive/check_scroll.cpp`](../bench/resident/adaptive/check_scroll.cpp) | Repeated colors under a scroll, against a third rendering |
-| [`adaptive/check_scroll_layer.cpp`](../bench/resident/adaptive/check_scroll_layer.cpp) | A second scrolling layer, opaque text and repeated colors |
 | [`adaptive/check_translation.cpp`](../bench/resident/adaptive/check_translation.cpp) | Proposed shifts, and where a local match may overrule them |
 | [`adaptive/check_bands.cpp`](../bench/resident/adaptive/check_bands.cpp) | Whole-frame vs windowed output, edge rows, reordered destination slots and error recovery |
 | [`adaptive/check_clock.cpp`](../bench/resident/adaptive/check_clock.cpp) | Source times apart from the output schedule: history, resets and a known acceleration |
 | [`adaptive/check_substep.cpp`](../bench/resident/adaptive/check_substep.cpp) | The halfway filter of mode 70 |
 | [`adaptive/check_remaining.cpp`](../bench/resident/adaptive/check_remaining.cpp) | Early delivery of one output followed by the remaining phases. Includes irregular timestamps and a fixed graphic. |
 | [`adaptive/check_foreground.cpp`](../bench/resident/adaptive/check_foreground.cpp) | Near-still objects before a turning view, and turns with no object |
+| [`adaptive/check_hud_memory.cpp`](../bench/resident/adaptive/check_hud_memory.cpp) | Minimap, letters, a vanishing HUD and a moving railing. Whole-frame, windowed and split output must agree |
 
 The checks from `check_search.cpp` down run at both heights. To inspect a visible difference, run the [pair viewer](../examples/README.md) on the same inputs before and after the change. Keep the multiplier and phase fixed.
 
@@ -107,7 +107,7 @@ The worker at `5da1b76` reuses overlapping HVX row loads, compares cost and disp
 | v73 1080p | 16,732,112 | 9,095,597 |
 | v81 1080p | 16,767,389 | 9,213,120 |
 
-These counts cover isolated synthetic searches. They do not predict complete frame cost or on-device latency. The standalone mode range and the mode 71 scrolling policy are unchanged.
+These counts cover isolated synthetic searches. They do not predict complete frame cost or on-device latency. That change left the modes alone.
 
 ### Shared search and camera scratch
 
