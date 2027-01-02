@@ -10,7 +10,7 @@ def check_workers(entries):
     # ELF32 little endian, shared object, EM_HEXAGON. Refuse a stale or
     # mixed-target pair even if its build directory was re-checksummed.
     target = entries["ARCH.txt"]
-    flags = {b"v73\n": 0x73, b"v81\n": 0x81}.get(target)
+    flags = {b"v73\n": 0x73, b"v75\n": 0x75, b"v79\n": 0x79, b"v81\n": 0x81}.get(target)
     if flags is None:
         raise ValueError("unknown Hexagon architecture")
     for h in (720, 1080):

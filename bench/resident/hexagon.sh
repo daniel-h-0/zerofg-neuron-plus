@@ -1,7 +1,7 @@
 # Select a matching DSP target, compiler and QuRT headers.
 # The caller sets sdk to the selected SDK root before sourcing this file.
 arch=${RESIDENT_ARCH:-v73}
-case "$arch" in v73|v81) ;; *) echo "unsupported RESIDENT_ARCH: $arch" >&2; exit 2;; esac
+case "$arch" in v73|v75|v79|v81) ;; *) echo "unsupported RESIDENT_ARCH: $arch" >&2; exit 2;; esac
 tools=("$sdk"/tools/HEXAGON_Tools/*/Tools)
 bin=${HEXAGON_BIN:-${tools[0]}/bin}
 cxx="$bin/hexagon-clang++"

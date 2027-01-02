@@ -4,7 +4,7 @@ what=$1; SDK=$2
 case "$what" in
   run)
     arch=${THOR_SIM_ARCH:-v73}
-    case "$arch" in v73|v81) ;; *) echo "unsupported simulator target: $arch" >&2; exit 2;; esac
+    case "$arch" in v73|v75|v79|v81) ;; *) echo "unsupported simulator target: $arch" >&2; exit 2;; esac
     SO=$3; WD=$4; shift 4
     TIMING=()
     if [ "${1:-}" = --timing ]; then TIMING=(--timing); shift; fi
