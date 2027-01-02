@@ -104,14 +104,19 @@ inline void anchored(const Eighth& a,const Eighth& b,Field& field,int row) {
             static_assert(sx==WideSearch::extent);
             // Two 128-byte loads cover every shift in the row. The
             // right end of the second load fits the eighth-grid padding.
-            static_assert(128+128*((ew-1)/128)-sx+256<=sizeof(Eighth::y[0]));
+            // An opposite alignment consumes the same positive shift.
+            // Never encode an endpoint as a zero or width shift.
+            constexpr int origin=sx+1;
+            static_assert(128+128*((ew-1)/128)-origin+256<=sizeof(Eighth::y[0]));
+            static_assert(128+128*((ew-1)/128)+origin+128<=sizeof(Eighth::y[0]));
+            static_assert(2*sx+1<128);
             static constexpr WideSearch search{};
             for(int dy=-ey;dy<=ey;dy++){
                 V p[4],q[4],r[4],s[4];
 #pragma clang loop unroll(full)
                 for(int j=0;j<4;j++){
-                    auto u=b.row(y+j+dy)+x-sx;
-                    auto v=a.row(y+j-dy)+x-sx;
+                    auto u=b.row(y+j+dy)+x-origin;
+                    auto v=a.row(y+j-dy)+x+origin-128;
                     p[j]=load(u);q[j]=load(u+128);
                     r[j]=load(v);s[j]=load(v+128);
                 }
@@ -125,11 +130,11 @@ inline void anchored(const Eighth& a,const Eighth& b,Field& field,int row) {
                     V forward{},backward{};
 #pragma clang loop unroll(full)
                     for(int j=0;j<4;j++){
-                        forward=accumulate(forward,left[j],Q6_V_valign_VVR(q[j],p[j],sx+dx));
-                        backward=accumulate(backward,right[j],Q6_V_valign_VVR(s[j],r[j],sx-dx));
+                        forward=accumulate(forward,left[j],Q6_V_valign_VVR(q[j],p[j],origin+dx));
+                        backward=accumulate(backward,right[j],Q6_V_vlalign_VVR(s[j],r[j],origin+dx));
                     }
                     V cost=add(forward,backward);
-                    V value=add(Q6_Vw_vasl_VwR(Q6_Vuw_vlsr_VuwR(cost,1),10),Q6_V_vsplat_R(key));
+                    V value=Q6_Vw_vaslacc_VwVwR(Q6_V_vsplat_R(key),Q6_Vuw_vlsr_VuwR(cost,1),10);
                     low=Q6_Vw_vmin_VwVw(low,value);
                 }
             }

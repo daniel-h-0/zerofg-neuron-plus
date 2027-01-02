@@ -160,6 +160,10 @@ __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,
                                              Interior alt,bool dual,const V* left,const V* right,
                                              int mask,V* dst,int k){
     const int t=T?T:j.schedule.part[k];
+    const uint8_t* first=j.a;
+    const uint8_t* second=j.b;
+    uint8_t* target=Corner?nullptr:j.output(k);
+    const int mode=j.mode;
     // Carry the minimum change over exactly the interpolation footprint.
     // Reuse the previous horizontal row and its change when Y is active.
     auto fetch=[&](const uint8_t* p,const uint8_t* q,int at,V& delta){
@@ -175,8 +179,8 @@ __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,
     };
     V u{},v{},du{},dv{};
     if constexpr(Y){
-        u=fetch(j.a,j.b,start*pitch+m.a,du);
-        v=fetch(j.b,j.a,start*pitch+m.b,dv);
+        u=fetch(first,second,start*pitch+m.a,du);
+        v=fetch(second,first,start*pitch+m.b,dv);
     }
     V active[2]{};
     if constexpr(!Corner){
@@ -186,8 +190,8 @@ __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,
     for(int y=start;y<stop;y++){
         int at=y*pitch+x*4;
         V da{},db{};
-        V c=fetch(j.a,j.b,(y+Y)*pitch+m.a,da);
-        V d=fetch(j.b,j.a,(y+Y)*pitch+m.b,db);
+        V c=fetch(first,second,(y+Y)*pitch+m.a,da);
+        V d=fetch(second,first,(y+Y)*pitch+m.b,db);
         if constexpr(Y){
             V l=c,r=d;
             c=subpixel<T>(u,l,m.fy);
@@ -200,7 +204,7 @@ __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,
                 du=l;dv=r;
             }
         }
-        V cost=sad(c,d),out=grid_time(c,d,t,(X||Y) && (Fast || j.mode>=38));
+        V cost=sad(c,d),out=grid_time(c,d,t,(X||Y) && (Fast || mode>=38));
         if constexpr(Repair)out=unobstructed(c,d,da,db,cost,out);
         int yy=y-start;
         if constexpr(Corner){
@@ -212,12 +216,12 @@ __attribute__((noinline)) inline void paint_corner(const Job& j,int x,int start,
                 V rgb=alt.predict(j,y,t,q);
                 out=pick(out,rgb,cost,q);
             }
-            V a=*reinterpret_cast<const V*>(j.a+at);
-            V b=*reinterpret_cast<const V*>(j.b+at);
+            V a=*reinterpret_cast<const V*>(first+at);
+            V b=*reinterpret_cast<const V*>(second+at);
             V still=lerp(a,b,t),diff=sad(a,b);
             out=protect_center(out,still,diff,cost);
-            if(Fast || mask)out=with_corner(j.mode,out,still,diff,cost,left,right,yy,active[yy/16],m.adapt);
-            *reinterpret_cast<V*>(j.output(k)+at)=!Fast && m.limited?bracket(out,a,b):out;
+            if(Fast || mask)out=with_corner(mode,out,still,diff,cost,left,right,yy,active[unsigned(yy)/16],m.adapt);
+            *reinterpret_cast<V*>(target+at)=!Fast && m.limited?bracket(out,a,b):out;
         }
     }
 }
@@ -629,9 +633,78 @@ inline bool supported_layer(const Job& j,int i,int row,const Plan& p){
 #endif
 }
 
+// Four staggered matches see independent neighborhoods. In the weak
+// single-surface fallback the componentwise five-tile median can jump
+// to another layer or invent a displacement between two surfaces.
+// Only repair a large discrepancy. The four corners must agree, and
+// the center must independently reject the old, local and still paths.
+inline bool supported_corners(const Job& j,const Plans& plans,int i,int row,Move& candidate){
+    const auto& p=plans.p[row][i];
+    if(p.main.cost || p.dual || p.layers || p.bracket || plans.middle.screened[row][i])return false;
+    const auto& corner=plans.middle.corner;
+    Move a=corner[row][i],b=corner[row][i+1],c=corner[row+1][i],d=corner[row+1][i+1];
+    auto center=[](int a,int b,int c,int d){
+        int lo=low(low(a,b),low(c,d)),hi=high(high(a,b),high(c,d));
+        return (a+b+c+d-lo-hi)/2;
+    };
+    Move v{center(a.x,b.x,c.x,d.x),center(a.y,b.y,c.y,d.y),0};
+    int shift=distance(v,p.main);
+    if(shift<4 || shift>48 || (!v.x && !v.y))return false;
+    int da=distance(a,v),db=distance(b,v),dc=distance(c,v),dd=distance(d,v);
+    if(high(high(da,db),high(dc,dd))>4 || (da<=3)+(db<=3)+(dc<=3)+(dd<=3)<3)return false;
+    // Clamping can relocate a 32px match onto unrelated detail.
+    // All comparisons and all intermediate phases need both donors.
+    int room_x=low(32*i,W-32-32*i),room_y=low(32*row,H-32-32*row);
+    auto inside=[&](Move m){return diff(m.x,0)<=room_x && diff(m.y,0)<=room_y;};
+    if(!inside(v) || !inside(p.main) || !inside(p.second))return false;
+    auto local=middle_taps(j,32*i,32*row,v);
+    auto prior=middle_taps(j,32*i,32*row,p.main);
+    auto still=middle_taps(j,32*i,32*row,{});
+    auto other=middle_taps(j,32*i,32*row,p.second);
+#ifdef __hexagon__
+    alignas(128) int scores[32];
+    V zero=Q6_V_vzero();
+    reduce(local,prior,still,other,zero,zero,zero,zero,scores);
+    int cost=scores[0],old=low(scores[4],scores[8]),second=scores[12];
+#else
+    int cost=local,old=low(prior,still),second=other;
+#endif
+    if(2*cost+128*4>=old || cost+128*4>=second)return false;
+    candidate=v;
+    return true;
+}
+
+// A weak second motion can transplant a distant background across fixed
+// graphics. Keep the primary, staggered taps and pixel checks when several
+// high-contrast edges recur in the original 4x4 luma grid. Never change a
+// confirmed layer pair or a bracketed plan.
+inline bool recurring_edges(const State& state,const Plan& p,int x,int y){
+    if(!p.dual || p.layers || p.bracket || distance(p.main,{})>1 ||
+       distance(p.main,p.second)<12)return false;
+    int votes=0;
+    const auto& a=state.g[0];
+    const auto& b=state.g[1];
+    for(int j=8*y;j<low(8*y+8,qh-1);j++){
+        const auto* l=a.row(j);
+        const auto* r=b.row(j);
+        const auto* down_l=a.row(j+1);
+        const auto* down_r=b.row(j+1);
+        for(int i=8*x;i<low(8*x+8,qw-1);i++){
+            if(diff(l[i],r[i])>24)continue;
+            auto anchor=[&](int v,int w){
+                return diff(v,w)<=24 && low(diff(l[i],v),diff(r[i],w))>=96;
+            };
+            votes+=anchor(l[i+1],r[i+1]);
+            votes+=anchor(down_l[i],down_r[i]);
+            if(votes>=4)return true;
+        }
+    }
+    return false;
+}
+
 template<int Count>
 inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned alternate=0,int pan=0,
-                    bool local=false,bool refine_midpoint=false){
+                    bool local=false,bool refine_midpoint=false,bool check_edges=false){
     int row=task/(nx/group),i0=(task%(nx/group))*group;
     int y0=row*32-j.first_row,y1=low(H-j.first_row,y0+32);
     // Private to this task. There is no dependency between workers.
@@ -643,7 +716,15 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned 
         const auto& old=plans.p[row][i];
         Plan center;
         const Plan* pick=&old;
-        if(pan && old.layers && supported_center(j,plans,i,row,pan)){
+        Move motion;
+        if(check_edges && recurring_edges(*j.s,old,i,row)){
+            center=old;
+            center.dual=false;
+            pick=&center;
+        }else if(local && j.mode>=70 && supported_corners(j,plans,i,row,motion)){
+            center={motion,old.second,false,false,false};
+            pick=&center;
+        }else if(pan && old.layers && supported_center(j,plans,i,row,pan)){
             center={plans.middle.adjusted[row][i],{},false,false,false};
             pick=&center;
         }
@@ -674,6 +755,11 @@ inline void stagger(Job& j,const Plans& plans,int task,unsigned skip=0,unsigned 
         }
         bool repair=j.mode>=40?stroke_near(*j.s,i,row):
             j.mode==39 && stationary_edge(j,i*32,y0,y1);
+        if(!repair && j.mode>=70){
+            for(int cy=row*4;cy<low(eh,row*4+4);cy++)
+                for(int cx=i*4;cx<i*4+4;cx++)
+                    if(j.s->hud_active[cy][cx]){repair=true;break;}
+        }
         for(int k=0;k<Count;k++){
             int t=phase(j,Count,k);
             if(repair)seam<true,true>(j,i*32,y0,y1,p,other,mask,k,t,cache[k],local);

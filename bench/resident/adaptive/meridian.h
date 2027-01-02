@@ -28,6 +28,11 @@ struct Meridian {
         uint16_t cost[rows][padded];
         int best;
         int mean;
+#ifdef __hexagon__
+        // The last legal vote reads 16 half-words ending at the
+        // right edge. Pad even the final direction to a full vector.
+        uint8_t tail[88]{};
+#endif
     } field[directions];
     struct Span {
         float inv[2*extent+1]{};
@@ -45,25 +50,45 @@ struct Meridian {
             }
         }
     };
+    // A fixed angular grid is shared by every real pair. At the
+    // opposite yaw B uses exactly A's sample address. Store each
+    // location once as row and column, including clipping at the edge.
+    struct Locations {
+        uint16_t points[directions][cols][2*extent+1]{};
+        static_assert(ew<=256 && eh<=256);
+        constexpr Locations(){
+            Span path{};
+            for(int dir=0;dir<directions;dir++){
+                float u=east[dir],v=north(dir);
+                for(int omega=-yaw;omega<=yaw;omega++){
+                    for(int n=0;n<=2*extent;n++){
+                        float rho=path.inv[n];
+                        float x=u*rho,y=v*rho;
+                        float t=omega*sweep*(.88f*rho+.024f);
+                        int i=int(ew*.5f+(x+t*v)*(ew*.5f));
+                        int j=int(eh*.5f+(y-t*u)*(ew*.5f));
+                        i=i<0?0:i>=ew?ew-1:i;
+                        j=j<0?0:j>=eh?eh-1:j;
+                        points[dir][omega+yaw][n]=uint16_t(j*256+i);
+                    }
+                }
+            }
+        }
+    };
     static void measure(void* ctx,int dir,int){
         auto& m=*static_cast<Meridian*>(ctx);
         auto& table=m.field[dir];
-        static constexpr Span path{};
-        float u=east[dir],v=north(dir);
+        static constexpr Locations locations{};
+        const auto& taps=locations.points[dir];
         int smallest=1<<26,sum=0;
         for(int omega=-yaw;omega<=yaw;omega++){
             int a[2*extent+1],b[2*extent+1];
             for(int n=0;n<=2*extent;n++){
-                float rho=path.inv[n];
-                float x=u*rho,y=v*rho;
-                float t=omega*sweep*(.88f*rho+.024f);
-                auto pick=[](const Eighth& src,float x,float y){
-                    int i=int(ew*.5f+x*(ew*.5f));
-                    int j=int(eh*.5f+y*(ew*.5f));
-                    return int(src.row(high(0,low(eh-1,j)))[high(0,low(ew-1,i))]);
+                auto pick=[](const Eighth& src,uint16_t pos){
+                    return int(src.y[pos>>8][128+(pos&255)]);
                 };
-                a[n]=pick(m.a,x+t*v,y-t*u);
-                b[n]=pick(m.b,x-t*v,y+t*u);
+                a[n]=pick(m.a,taps[yaw+omega][n]);
+                b[n]=pick(m.b,taps[yaw-omega][n]);
             }
             for(int r=-radius;r<=radius;r++){
                 int score=0;
@@ -88,10 +113,81 @@ struct Meridian {
         }
     };
     Pick best[rows]{};
+    // Directions six apart receive reflected windows. Precompute
+    // the position of each window once, in half-word units.
+    static constexpr int center=pad+yaw-roll;
+    static_assert(directions==12 && padded-16==2*center);
+    struct Rays {
+        uint16_t address[4][6]{};
+    };
+    struct Lattice {
+        Rays rays[rows][rows]{};
+        constexpr Lattice(){
+            for(int y=-radius;y<=radius;y++){
+                for(int x=-radius;x<=radius;x++){
+                    auto& item=rays[y+radius][x+radius];
+                    if(x*x+y*y>radius*radius)continue;
+                    for(int j=0;j<6;j++){
+                        int r=View::nearest(east[j]*x+north(j)*y);
+                        float f=(east[j]*y-north(j)*x)*(arc/sweep);
+                        for(int k=0;k<4;k++){
+                            int u=View::nearest(f*lenses[k]);
+                            int drift=u<-center?-center:u>center?center:u;
+                            item.address[k][j]=uint16_t((radius+r)*padded+center+drift);
+                        }
+                    }
+                }
+            }
+        }
+    };
     static void vote(void* ctx,int slot,int){
         auto& m=*static_cast<Meridian*>(ctx);
         Pick& found=m.best[slot];
         int y=slot-radius;
+#ifdef __hexagon__
+        // Keep all 13 spins together. Each legal candidate receives a
+        // distinct low half-word in the original x, lens, spin order.
+        // The maximum cost is below 32768, so signed word minima keep
+        // the first winner of every tied vote.
+        static_assert(cols==25 && 2*roll+1<=16 && directions*ceiling<32768);
+        static_assert(sizeof(Patch)>=rows*padded*sizeof(uint16_t)+128-32);
+        static constexpr Lattice lattice{};
+        alignas(128) static constexpr int order[32]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+        V ordinal;memcpy(&ordinal,order,128);
+        V reject=Q6_V_vsplat_R(0x7fffffff),best_key=reject;
+        for(int x=-radius;x<=radius;x++){
+            if(x*x+y*y>radius*radius)continue;
+            const auto& ray=lattice.rays[slot][x+radius];
+            for(int k=0;k<4;k++){
+                float norm=Pick{x,y,k,0}.proposal().momentum();
+                if(norm>=.098f)continue;
+                int reach=roll;
+                while(reach && norm+reach*reach*sweep*sweep>=.098f)--reach;
+                auto sample=[&](int j,int start){
+                    return load(reinterpret_cast<const uint8_t*>(&m.field[j])+2*start);
+                };
+                V left=Q6_V_vzero(),right=left;
+#pragma clang loop unroll(full)
+                for(int j=0;j<6;j++){
+                    int a=ray.address[k][j];
+                    left=Q6_Vh_vadd_VhVh(left,sample(j,a));
+                    right=Q6_Vh_vadd_VhVh(right,sample(j+6,2*(radius*padded+center)-a));
+                }
+                V total=Q6_Vh_vadd_VhVh(left,right);
+                V tagged=Q6_V_lo_W(Q6_W_vshuff_VVR(total,Q6_V_vzero(),-2));
+                V base=Q6_V_vsplat_R(((x+radius)*4+k)*16);
+                V key=Q6_Vw_vadd_VwVw(tagged,Q6_Vw_vadd_VwVw(base,ordinal));
+                auto used=Q6_Q_xor_QQ(Q6_Q_vsetq_R(4*(roll+reach+1)),Q6_Q_vsetq_R(4*(roll-reach)));
+                best_key=Q6_Vw_vmin_VwVw(best_key,Q6_V_vmux_QVV(used,key,reject));
+            }
+        }
+#pragma clang loop unroll(full)
+        for(int d=32;d>=4;d>>=1)
+            best_key=Q6_Vw_vmin_VwVw(best_key,Q6_V_vror_VR(best_key,d));
+        int key=Q6_R_vextract_VR(best_key,0);
+        if(key!=0x7fffffff && (key>>16)<found.cost)
+            found={((key&65535)>>6)-radius,y,(key>>4)&3,(key&15)-roll,key>>16};
+#else
         for(int x=-radius;x<=radius;x++){
             if(x*x+y*y>radius*radius)continue;
             const uint16_t* p[directions];
@@ -125,6 +221,7 @@ struct Meridian {
                 }
             }
         }
+#endif
     }
     template<class Run>
     static int recover(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr){

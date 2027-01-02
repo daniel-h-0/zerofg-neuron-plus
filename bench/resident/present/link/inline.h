@@ -30,6 +30,16 @@ typedef struct zfn_pair {
 // even on failure. The worker must match the requested geometry.
 int zfn_open(zfn_session** result,int owned_fd,const zfn_options* options);
 
+// Opt-in cache placement for sharing the DSP with a second workload.
+// Direct uses the supplied planes and ordinary session memory. Levels
+// requests only two small motion pyramids in VTCM. Neither retries with
+// a larger allocation. Old owners reject both requests at the handshake.
+// Pair borrows the full geometry-specific cache only for the timed RPC.
+// Serialize this profile with HTP inference. The DSP rejects a failed
+// acquisition instead of generating a frame with another policy.
+enum { ZFN_CACHE_DEFAULT=0, ZFN_CACHE_DIRECT=1, ZFN_CACHE_LEVELS=2, ZFN_CACHE_PAIR=3 };
+int zfn_open_cached(zfn_session** result,int owned_fd,const zfn_options* options,int cache);
+
 // Borrowed linear RGBA8 handles, stable until zfn_close. The caller owns
 // all graphics synchronization, including external queue-family transfers.
 struct AHardwareBuffer* zfn_image(zfn_session* session,int32_t slot);

@@ -1,9 +1,9 @@
 // Private, linear, one-layer RGBA8 buffers for producer/consumer replay.
 // Only the owning process can register buffers with this FastRPC handle.
 #pragma once
+#include "session.hpp"
 #include "../dma_handle.hpp"
 #include "adaptive/modes.h"
-#include "session.hpp"
 #ifndef RESIDENT_HOST_ONLY
 #include "engine.h"
 #endif
@@ -34,6 +34,14 @@ struct Geometry {
     constexpr int length()const{return stride()*height;}
 };
 
+#ifndef RESIDENT_HOST_ONLY
+inline void sync_plane(int fd,uint64_t how){
+    dma_buf_sync val{how};
+    int rc;
+    do rc=ioctl(fd,DMA_BUF_IOCTL_SYNC,&val);while(rc<0 && errno==EINTR);
+    require_ok(rc,"plane coherence");
+}
+#endif
 struct Plane {
     AHardwareBuffer* buffer{};
     int fd=-1,size=0;
@@ -73,12 +81,7 @@ struct Plane {
         require_ok(AHardwareBuffer_unlock(buffer,nullptr),"unlock plane");
         if(!access)throw std::runtime_error("null AHB lock");
     }
-    void sync(uint64_t how){
-        dma_buf_sync val{how};
-        int rc;
-        do rc=ioctl(fd,DMA_BUF_IOCTL_SYNC,&val);while(rc<0 && errno==EINTR);
-        require_ok(rc,"plane coherence");
-    }
+    void sync(uint64_t how){sync_plane(fd,how);}
     void allocate(uint8_t* pattern){
         // Match the linear frame pool's Android usage. Check the actual
         // plane layout before the accelerator is allowed to touch it.

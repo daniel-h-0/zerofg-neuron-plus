@@ -22,7 +22,9 @@ static_assert(H==720 || H==1080);
 static_assert(W%128==0 && H%8==0);
 constexpr int nx = W / 32, ny = (H + 31) / 32;
 constexpr int qw = W/4, qh = H/4, stride = H==720?640:768, edge = 128;
+constexpr int hw = W/2, hh = H/2, hstride = H==720?896:1280, hedge = 128;
 static_assert(stride>=edge+((qw+255)/256)*256);
+static_assert(hstride>=2*hedge+hw);
 constexpr int samples = 17, arena = (samples+outputs)*bytes;
 constexpr int ring = (2+outputs)*bytes;
 constexpr int S = 8, T = 6;
@@ -30,11 +32,22 @@ struct alignas(128) Grid {
     uint8_t y[qh][stride];
     const uint8_t* row(int j) const { return y[j<0?0:j>=qh?qh-1:j]+edge; }
 };
+struct alignas(128) Half {
+    uint8_t y[hh][hstride];
+    const uint8_t* row(int j) const { return y[j<0?0:j>=hh?hh-1:j]+hedge; }
+};
 struct Move { int x, y, cost; };
 struct State {
     Grid g[2];
+    Half h[2];
     Move coarse[ny][nx], fine[ny][nx];
     uint8_t stroke[ny][nx];
+    // Persistent per-8x8-cell screen HUD density across consecutive pairs (Q2 fixed-point 0..255).
+    // Resets automatically when slot == 0 or slot != hud_next.
+    uint8_t hud_dens[H/8][W/8];
+    uint8_t hud_active[H/8][W/8];
+    uint8_t hud_tile[ny][nx];
+    int hud_next;
     // The camera passes run serially. Each finishes all pool jobs before
     // returning and keeps only the fitted model. Their largest proposals
     // otherwise exceed the 16 KiB dispatch stack on some v73 devices.
@@ -77,7 +90,7 @@ inline V sad(V a,V b) {
 }
 inline V mean(V a,V b) { return Q6_Vub_vavg_VubVub_rnd(a,b); }
 template<bool Keep>
-inline V luma32(const uint8_t* p,uint8_t* out,int delta) {
+inline V luma32(const uint8_t* p,uint8_t* out,int delta,V* top_luma=nullptr,V* bot_luma=nullptr) {
     p+=delta;
     const auto* v = reinterpret_cast<const V*>(p);
     constexpr int step=W/32;
@@ -86,11 +99,27 @@ inline V luma32(const uint8_t* p,uint8_t* out,int delta) {
         auto* target=reinterpret_cast<V*>(out+delta);
         target[0]=a;target[step]=b;target[2*step]=d;target[3*step]=e;
     }
-    V c=mean(mean(a,b),mean(d,e));
+    V ab=mean(a,b), de=mean(d,e);
+    if(top_luma)*top_luma=Q6_Vuw_vrmpy_VubRub(ab,0x001d964d);
+    if(bot_luma)*bot_luma=Q6_Vuw_vrmpy_VubRub(de,0x001d964d);
+    V c=mean(ab,de);
     return Q6_Vuw_vrmpy_VubRub(c,0x001d964d);
 }
 template<bool Keep>
-inline V reduce128(const uint8_t* p,uint8_t* out,int delta) {
+inline V reduce128(const uint8_t* p,uint8_t* out,int delta,V* half_top=nullptr,V* half_bot=nullptr) {
+    if(half_top && half_bot){
+        V t0,t1,t2,t3,b0,b1,b2,b3;
+        V q0=luma32<Keep>(p,out,delta,&t0,&b0);
+        V q1=luma32<Keep>(p,out,delta+128,&t1,&b1);
+        V q2=luma32<Keep>(p,out,delta+256,&t2,&b2);
+        V q3=luma32<Keep>(p,out,delta+384,&t3,&b3);
+        *half_top=Q6_Vb_vpacko_VhVh(Q6_Vh_vpacke_VwVw(t3,t2),Q6_Vh_vpacke_VwVw(t1,t0));
+        *half_bot=Q6_Vb_vpacko_VhVh(Q6_Vh_vpacke_VwVw(b3,b2),Q6_Vh_vpacke_VwVw(b1,b0));
+        V a = Q6_Vh_vpacke_VwVw(q1,q0);
+        V b = Q6_Vh_vpacke_VwVw(q3,q2);
+        V y = Q6_Vb_vpacko_VhVh(b,a);
+        return Q6_Vuw_vlsr_VuwR(Q6_Vuw_vrmpy_VubRub(y,0x01010101),2);
+    }
     auto read=[&](int i){return luma32<Keep>(p,out,i+delta);};
     V a = Q6_Vh_vpacke_VwVw(read(128),read(0));
     V b = Q6_Vh_vpacke_VwVw(read(384),read(256));
@@ -103,21 +132,53 @@ inline void prefetch(const void* p, int width, int rows) {
 }
 #endif
 template<bool Keep=false>
-inline void shrink(const uint8_t* source,Grid& g,int j,uint8_t* history=nullptr) {
+inline void shrink(const uint8_t* source,Grid& g,int j,uint8_t* history=nullptr,Half* half=nullptr) {
     const uint8_t* p=source+j*4*pitch;
     if constexpr(Keep) history+=j*4*pitch;
     uint8_t* q=g.y[j]+edge;
+    uint8_t* ht=half?half->y[2*j]+hedge:nullptr;
+    uint8_t* hb=half?half->y[2*j+1]+hedge:nullptr;
 #ifdef __hexagon__
     if (j+4<qh) prefetch(p+16*pitch,pitch,4);
+    auto pair_half=[](V lo,V hi){
+        return mean(Q6_Vb_vpacke_VhVh(hi,lo),Q6_Vb_vpacko_VhVh(hi,lo));
+    };
     for(int x=0;x<W;x+=512) {
-        auto read=[&](int i){return reduce128<Keep>(p,history,4*x+i);};
-        V a=Q6_Vh_vpacke_VwVw(read(512),read(0));
-        // 1080p leaves three 128-pixel chunks. The third must still
-        // reach both the pyramid and the optional local copy.
-        V b=Q6_V_vzero();
-        if(x+512<=W)b=Q6_Vh_vpacke_VwVw(read(1536),read(1024));
-        else if(x+384<=W)b=Q6_Vh_vpacke_VwVw(Q6_V_vzero(),read(1024));
-        *reinterpret_cast<V*>(q+x/4)=Q6_Vb_vpacke_VhVh(b,a);
+        if(half){
+            V t0,b0,t1,b1;
+            V r0=reduce128<Keep>(p,history,4*x,&t0,&b0);
+            V r1=reduce128<Keep>(p,history,4*x+512,&t1,&b1);
+            *reinterpret_cast<V*>(ht+x/2)=pair_half(t0,t1);
+            *reinterpret_cast<V*>(hb+x/2)=pair_half(b0,b1);
+            V a=Q6_Vh_vpacke_VwVw(r1,r0);
+            V b=Q6_V_vzero();
+            if(x+512<=W){
+                V t2,b2,t3,b3;
+                V r2=reduce128<Keep>(p,history,4*x+1024,&t2,&b2);
+                V r3=reduce128<Keep>(p,history,4*x+1536,&t3,&b3);
+                *reinterpret_cast<V*>(ht+x/2+128)=pair_half(t2,t3);
+                *reinterpret_cast<V*>(hb+x/2+128)=pair_half(b2,b3);
+                b=Q6_Vh_vpacke_VwVw(r3,r2);
+            }else if(x+384<=W){
+                V t2,b2;
+                V r2=reduce128<Keep>(p,history,4*x+1024,&t2,&b2);
+                V z=Q6_V_vzero();
+                V pt=pair_half(t2,z), pb=pair_half(b2,z);
+                Q6_vmaskedstoreq_QAV(Q6_Q_vsetq_R(64),reinterpret_cast<V*>(ht+x/2+128),pt);
+                Q6_vmaskedstoreq_QAV(Q6_Q_vsetq_R(64),reinterpret_cast<V*>(hb+x/2+128),pb);
+                b=Q6_Vh_vpacke_VwVw(z,r2);
+            }
+            *reinterpret_cast<V*>(q+x/4)=Q6_Vb_vpacke_VhVh(b,a);
+        }else{
+            auto read=[&](int i){return reduce128<Keep>(p,history,4*x+i);};
+            V a=Q6_Vh_vpacke_VwVw(read(512),read(0));
+            // 1080p leaves three 128-pixel chunks. The third must still
+            // reach both the pyramid and the optional local copy.
+            V b=Q6_V_vzero();
+            if(x+512<=W)b=Q6_Vh_vpacke_VwVw(read(1536),read(1024));
+            else if(x+384<=W)b=Q6_Vh_vpacke_VwVw(Q6_V_vzero(),read(1024));
+            *reinterpret_cast<V*>(q+x/4)=Q6_Vb_vpacke_VhVh(b,a);
+        }
     }
 #else
     if constexpr(Keep)memcpy(history,p,4*pitch);
@@ -131,15 +192,34 @@ inline void shrink(const uint8_t* source,Grid& g,int j,uint8_t* history=nullptr)
             sum+=(77*c(0)+150*c(1)+29*c(2))>>8;
         }
         q[x/4]=sum/4;
+        if(half){
+            for(int k=0;k<2;++k){
+                auto luma=[&](const uint8_t* r,int col){
+                    auto c=[&](int i){return avg(r[col*4+i],r[pitch+col*4+i]);};
+                    return (77*c(0)+150*c(1)+29*c(2))>>8;
+                };
+                int col=x+2*k;
+                ht[col/2]=uint8_t(avg(luma(p,col),luma(p,col+1)));
+                hb[col/2]=uint8_t(avg(luma(p+2*pitch,col),luma(p+2*pitch,col+1)));
+            }
+        }
     }
 #endif
     memset(q-edge,q[0],edge);
     memset(q+qw,q[qw-1],stride-edge-qw);
+    if(half){
+        memset(ht-hedge,ht[0],hedge);
+        memset(ht+hw,ht[hw-1],hstride-hedge-hw);
+        memset(hb-hedge,hb[0],hedge);
+        memset(hb+hw,hb[hw-1],hstride-hedge-hw);
+    }
 }
 
 inline void prepare(Job& job,int row) {
+    Half* h0=job.mode>=70?&job.s->h[0]:nullptr;
+    Half* hb=job.mode>=70?&job.s->h[(job.src+1)&1]:nullptr;
     if(job.history){
-        if(!job.src)shrink<true>(job.a,job.s->g[0],row,job.history);
+        if(!job.src)shrink<true>(job.a,job.s->g[0],row,job.history,h0);
         else if(job.reload){
             // Original real remains pinned. Refill the raw pixels only,
             // since the quarter luma image is kept outside local memory.
@@ -154,11 +234,11 @@ inline void prepare(Job& job,int row) {
 #endif
         }
         int idx=(job.src+1)&1;
-        shrink<true>(job.b,job.s->g[idx],row,job.history+idx*bytes);
+        shrink<true>(job.b,job.s->g[idx],row,job.history+idx*bytes,hb);
         return;
     }
-    if (job.src==0) shrink(job.a,job.s->g[0],row);
-    shrink(job.b,job.s->g[(job.src+1)&1],row);
+    if (job.src==0) shrink(job.a,job.s->g[0],row,nullptr,h0);
+    shrink(job.b,job.s->g[(job.src+1)&1],row,nullptr,hb);
 }
 
 // Score 16 tiles per vector, accumulating eight rows in 4-byte partial

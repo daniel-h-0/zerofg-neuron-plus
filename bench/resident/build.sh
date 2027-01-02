@@ -27,10 +27,19 @@ done
 inc+=(-I"$sdk/ipc/fastrpc/rpcmem/inc")
 "$ndk/aarch64-linux-android33-clang" -O2 -fPIE -ffile-prefix-map="$out"=. "${inc[@]}" -c "$out/resident_stub.c" -o "$out/stub.o"
 # A standalone worker needs only the SDK and NDK.
+# The owner binds FastRPC lazily through cdsprpc_dl.c (including Android's
+# exported "sphal" namespace) so it carries no DT_NEEDED for libcdsprpc.so.
 build_owner() {
+    "$ndk/aarch64-linux-android33-clang" -O2 -fPIE -ffile-prefix-map="$out"=. "${inc[@]}" \
+        -c "$src/present/link/cdsprpc_dl.c" -o "$out/cdsprpc_dl.o"
     "$ndk/aarch64-linux-android33-clang++" -std=c++20 -O2 -fPIE "${inc[@]}" \
-        "$src/present/link/owner.cpp" "$out/stub.o" -pie -static-libstdc++ -landroid -llog \
-        -L"$sdk/ipc/fastrpc/remote/ship/android_aarch64" -lcdsprpc -o "$out/owner"
+        "$src/present/link/owner.cpp" "$out/stub.o" "$out/cdsprpc_dl.o" \
+        -pie -static-libstdc++ -landroid -ldl -llog -o "$out/owner"
+    "$ndk/llvm-readelf" --dynamic --dyn-syms "$out/owner" > "$out/owner.imports"
+    if grep -E 'NEEDED.*libcdsprpc|UND.*(fastrpc_|remote_(session|handle)|rpcmem_)' "$out/owner.imports"; then
+        echo "unexpected direct FastRPC dependency in owner" >&2
+        exit 1
+    fi
 }
 if [[ ${RESIDENT_WORKER_ONLY:-0} = 1 ]]; then
     build_owner
@@ -50,8 +59,12 @@ if [[ ${RESIDENT_PRESENTER:-0} = 1 || $surface = 1 ]]; then
         presenter=host/presenter/zerofg_independent_presenter.cc
         mkdir -p "$out/host/presenter"
         sed 's/\r$//' "$3/$presenter" >"$out/$presenter"
-        sed 's/\r$//' "$src/present/host-poll.patch" |
-            patch -d "$out" -p1 --batch --fuzz=0 --forward
+        # ZeroFG 1.4+ (39c1f44 / PR #19) already includes host-polled observation
+        # and synthetic Post gating. Apply host-poll.patch only on older 1.3.0 checkouts.
+        if ! grep -q 'A host-polled generator' "$out/$presenter"; then
+            sed 's/\r$//' "$src/present/host-poll.patch" |
+                patch -d "$out" -p1 --batch --fuzz=0 --forward
+        fi
         grep -q 'A host-polled generator' "$out/$presenter"
         grep -q 'Both targeted and ordinary' "$out/$presenter"
         if [[ ${RESIDENT_RAMP:-0} = 1 ]]; then

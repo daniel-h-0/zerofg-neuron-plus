@@ -30,6 +30,8 @@ constexpr int nearest(int v,int d){
 } // namespace phase_math
 
 struct Schedule {
+    // Lower bits of Hello.flags describe cache placement (not capabilities).
+    static constexpr int pair_cache=32;
     // Peer capability. The ordinary 3-word shape query is unchanged.
     static constexpr int capability=1<<16;
     static constexpr int progressive=1<<17;

@@ -1,6 +1,6 @@
 // Exercise the SDK-free C entry points through real shared AHBs. Tests
 // deliberately use blocking CPU locks. No timing claims from this probe.
-#include "inline.h"
+#include "timing.h"
 #include "launch.hpp"
 #include "../../adaptive/pipeline.h"
 #include <android/hardware_buffer.h>
@@ -50,11 +50,13 @@ void invalid(zfn_session* s,bool clocked){
     t=p;t.phase[1]=1;bad(t);
     check(!zfn_image(s,-1) && !zfn_image(s,9),"buffer index");
 }
-void run(const char* path,const char* source,bool reject,bool split,bool clocked){
+void run(const char* path,const char* source,bool reject,bool split,bool clocked,bool lease){
     link::Child child;
     zfn_session* s=nullptr;
     auto open=split?zfn_open_progressive:zfn_open;
-    int rc=clocked?zfn_open_clocked(&s,child.start(path),&options,split):open(&s,child.start(path),&options);
+    int fd=child.start(path);
+    int rc=lease?zfn_open_cached(&s,fd,&options,ZFN_CACHE_PAIR):
+           clocked?zfn_open_clocked(&s,fd,&options,split):open(&s,fd,&options);
     Session session(s,zfn_close);
     if(reject){
         check(rc==ZFN_FAILED && !s && !child.reap(),"incompatible peer");
@@ -62,6 +64,8 @@ void run(const char* path,const char* source,bool reject,bool split,bool clocked
         return;
     }
     check(!rc && s,"open");
+    zfn_pair_timing timing{};
+    check(zfn_last_timing(s,&timing)==ZFN_INVALID && !timing.b_id,"no initial timing");
     invalid(s,clocked);
     adaptive::CameraSequence sequence;
     int slot=0;
@@ -86,7 +90,10 @@ void run(const char* path,const char* source,bool reject,bool split,bool clocked
     for(unsigned i=0;i<std::size(cases);i++){
         auto& t=cases[i];
         int ib=(ia+1)%3;
-        if(i==3)zfn_reset(s);
+        if(i==3){
+            zfn_reset(s);
+            check(zfn_last_timing(s,&timing)==ZFN_INVALID && !timing.b_id,"reset timing");
+        }
         if(i==6){ // overwrite A at its old slot under a different content ID
             check(std::fread(a.data(),1,bytes,f.get())==bytes,"discontinuity");
             access(s,ia,a.data(),true);
@@ -139,6 +146,15 @@ void run(const char* path,const char* source,bool reject,bool split,bool clocked
             check(zfn_generate_progressive(s,&pair,early,&audit)==ZFN_INVALID && !audit.calls,"no negotiation");
             if(!clocked)check(zfn_generate(s,&pair)==ZFN_OK,"generate");
         }
+        int status=zfn_last_timing(s,&timing);
+        if(split && t.count>1)check(status==ZFN_INVALID && !timing.b_id,"split timing");
+        else check(status==ZFN_OK && timing.a_id==pair.a_id && timing.b_id==pair.b_id &&
+                   timing.round_trip_ns>=timing.owner_ns && timing.owner_ns>0,"pair timing");
+        if(lease)std::printf("pair=%u round_trip_ns=%llu owner_ns=%llu cut=%u "
+                             "input_prepare_search_plan_draw_flush_ticks=%u,%u,%u,%u,%u,%u\n",
+                             i,(unsigned long long)timing.round_trip_ns,(unsigned long long)timing.owner_ns,
+                             timing.cut,timing.input_ticks,timing.prepare_ticks,timing.search_ticks,
+                             timing.plan_ticks,timing.draw_ticks,timing.flush_ticks);
         Job job{state.get(),a.data(),b.data(),expected.data(),slot,zr::latest_mode,2,false};
         check(job.schedule.set(word,t.count),"reference schedule");
         adaptive::Work reference{job,levels.get(),t.count};
@@ -176,8 +192,9 @@ int main(int argc,char** argv){
         bool first=argc==4 && !std::strcmp(argv[3],"first");
         bool clocked=argc==4 && !std::strcmp(argv[3],"clocked");
         bool both=argc==4 && !std::strcmp(argv[3],"clocked-first");
-        if(argc==4 && !first && !clocked && !both)return 2;
-        run(argv[1],argv[2],!std::strcmp(argv[2],"reject"),first||both,clocked||both);
+        bool lease=argc==4 && !std::strcmp(argv[3],"pair");
+        if(argc==4 && !first && !clocked && !both && !lease)return 2;
+        run(argv[1],argv[2],!std::strcmp(argv[2],"reject"),first||both,clocked||both,lease);
         return 0;
     }catch(const std::exception& e){
         std::fprintf(stderr,"probe error: %s\n",e.what());

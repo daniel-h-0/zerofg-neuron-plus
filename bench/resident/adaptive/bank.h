@@ -199,8 +199,69 @@ struct Bank {
         float du=float(a[1]-a[0]),dv=float(b[0]-a[0]),d=float(b[1]-b[0])-du;
         return {a[0]+fx*du+fy*(dv+fx*d),du+fy*d,dv+fx*d};
     }
-    template<bool coarse,bool robust>
+    // A moderate turn still needs the exact roll denominator, unlike
+    // a shallow fit. At these sample sites |a|, |b| <= 1. With
+    // |tx|+|ty| <= .5 and |r| <= .125, |s| <= .501, z > .937 and
+    // |t| < .079 since x*tx and y*ty are nonnegative. Every ray uses
+    // two Newton steps, with no fold or zero derivative.
+    static View::Twist::Point turning(const View::Twist& m,float a,float b){
+        float s=a*m.tx+b*m.ty;
+        float w=m.r*(a*m.ty-b*m.tx);
+        float z=1+m.x*m.tx+m.y*m.ty+w,t=m.r*m.r-w;
+        float h=-s/(z+.90f*mag(s));
+        // Start with u=|h| <= .6, u <= 2|s| and s*h <= 0.
+        // The derivative exceeds .937 + 2u|s| - .237u² >= .851.
+        // The next numerator -s(1+u²)+2t*h³ keeps the opposite sign
+        // to s, and has magnitude at most |s|(1+1.316u²). Dividing
+        // by the derivative preserves u <= 2|s|. It also gives u < .6
+        // since .501(1+u²-1.2u) + .158u³ + .143u² < .562
+        // throughout [0,.6] by convexity.
+        for(int i=0;i<2;i++){
+            float h2=h*h;
+            float den=z-2*s*h+3*t*h2;
+            h-=((s+z*h)+h2*(t*h-s))/den;
+        }
+        return m.offsets(a,b,h);
+    }
+    static bool turning_fit(const Fit& t){
+        auto a=t.model.axes();
+        return t.j.mode>=70 && t.fixed && t.model.k>=0 && t.model.k<=145 &&
+               mag(a.tx)+mag(a.ty)<=.5f && mag(a.r)<=.125f && !a.small();
+    }
+
+    // On a large horizontal turn, both image borders lose entire
+    // columns of the sampled grid. Bound that width before computing
+    // rays. This is only valid inside turning_fit's domain.
+    static int clipped(View::Twist a,int width){
+        if(!(mag(a.x)<=.5f && mag(a.y)<=.5f && a.x*a.tx+a.y*a.ty<=.18f))return 0;
+        // For |A| >= .75, |B| <= .563, d bounds |s| below. Positive d
+        // fixes the sign of s to that of A*tx.
+        const float d=.75f*mag(a.tx)-.563f*mag(a.ty);
+        if(!(d>.001f))return 0;
+        // Also z < 1.25. For u=|h| before a Newton step, the new
+        // magnitude is at least |s|*(1+.684u²)/(1.25+1.002u+.237u²).
+        // The ratio exceeds .625 throughout [0,.6]. In the horizontal
+        // offset, x and -A*h now agree. The other numerator before
+        // multiplying by r*h has size at most .5+.125+.563*.6 < .964.
+        // Hence |A|-.964*|r|>.629 and 1+(r*h)² < 1.006.
+        // The .001 margin covers floating-point rounding at either edge.
+        float drop=.993f*mag(a.x)+.38f*d-.57f*mag(a.r)-.001f;
+        return drop>0?low(width/8,int(.5f*width*drop)):0;
+    }
+
+    template<bool coarse,bool robust,bool close=false,bool turn=false>
     static void update(void* ptr,int slot,int){
+        if constexpr(turn && !coarse){
+            const auto& ctx=*static_cast<Fit*>(ptr);
+            if(ctx.final && ctx.iteration>=10 && ctx.iteration<22 && ctx.model.k<=2)
+                return update_region<coarse,robust,close,turn,true>(ptr,slot);
+        }
+        update_region<coarse,robust,close,turn,false>(ptr,slot);
+    }
+    template<bool coarse,bool robust,bool close,bool turn,bool dense>
+    static void update_region(void* ptr,int slot){
+        static_assert(!turn || (robust && !close));
+        static_assert(!close || (robust && !coarse));
         auto& t=*static_cast<Fit*>(ptr);
         const auto& planes=[&](){
             if constexpr(coarse)return t.levels;
@@ -208,44 +269,75 @@ struct Bank {
         }();
         auto a=t.model.axes();
         float k=t.model.k;
+        const bool rim=t.j.mode>=67 && k>145;
+        const bool ordinary=close || (!turn && !rim && a.small());
         auto& p=planes[t.j.src&1];
         auto& q=planes[1-(t.j.src&1)];
         auto& e=t.part[slot];e={};
         int it=t.iteration;
         int step=(coarse?7:13)*(H/360)/2;
-        if(t.final)step=(step+1)/2;
+        if(close || dense || t.final)step=(step+1)/2;
         constexpr int block=coarse?8:4,sw=W/block,sh=H/block;
         constexpr float unit=.5f/block;
         float scale=coarse?1.f/400:it<early+2?1.f/100:1.f/25;
         if(t.ring)scale=coarse?1.f/1600:it<early+4?1.f/900:it<early+9?1.f/225:1.f/25;
-        if(t.final && it<22)scale=1.f/100;
+        if(close || dense || (t.final && it<22))scale=1.f/100;
         // One step flips the sample parity. All rows of a worker
         // have the same parity and the first offsets are below 2*step.
         static_assert(jobs%2==0);
         int col=2+it*5%step,row=2+it*3%step;
         int parity=(slot+(row>=step))&1;
-        int half=it<2?0:block/2;
-        for(int j=row+slot*step;j<sh-2;j+=step*jobs)for(int i=col,odd=col>=step;i<sw-2;i+=step,odd^=1){
+        int half=!close && !dense && it<2?0:block/2;
+        int first=col>=step,stop=sw-2;
+        if constexpr(turn && !coarse){
+            int left=clipped(a,sw);
+            while(col<left){col+=step;first^=1;}
+            stop=low(stop,sw-left);
+        }
+        for(int j=row+slot*step;j<sh-2;j+=step*jobs)for(int i=col,odd=first;i<stop;i+=step,odd^=1){
             int ox=(odd^parity)*half,oy=odd*half;
             float x=View::coord(block*i+block/2+ox-W/2),y=View::coord(block*j+block/2+oy-H/2);
-            if(it<7 && x*x+y*y>(0.28f+it*0.086f)*(0.28f+it*0.086f))continue;
-            auto d=a.at(x,y,t.j.mode>=67 && k>145);
+            if(!close && !dense && it<7 && x*x+y*y>(0.28f+it*0.086f)*(0.28f+it*0.086f))continue;
+            // The lattice excludes one or more cells at every edge.
+            auto d=turn?turning(a,x,y):ordinary?a.inner(x,y):a.at(x,y,rim);
             float dx=d.u*(W*unit),dy=d.v*(W*unit);
             float u=i+(1.f/block)*ox,v=j+(1.f/block)*oy;
             if(!(mag(dx)<u && mag(dy)<v && mag(dx)<(sw-1)-u && mag(dy)<(sh-1)-v))continue;
-            auto l=fetch(p,u-dx,v-dy),m=fetch(q,u+dx,v+dy);
+            // Avoid sampling the two gradients and dividing by
+            // a robust weight for a fixed screen edge.
+            if constexpr(close || turn){
+                // Both coordinates lie inside the grid. The coarse
+                // sites reach only the interior of the quarter grid.
+                // The half-cell lattice is exact in binary32. Nearest
+                // can still round to the outermost cell.
+                auto fixed=[&](float x,float y){
+                    int i=int(x+.5f),j=int(y+.5f);
+                    return i>0 && j>0 && i<qw-1 && j<qh-1 &&
+                        ((t.fixed[(j>>3)*Stencil::line+i]>>(j&7))&1);
+                };
+                if constexpr(coarse){
+                    float ux=2*(u+.5f)-.5f,vy=2*(v+.5f)-.5f;
+                    if(fixed(ux-2*dx,vy-2*dy) || fixed(ux+2*dx,vy+2*dy))continue;
+                }else if(fixed(u-dx,v-dy) || fixed(u+dx,v+dy))continue;
+            }else if constexpr(robust){
+                float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
+                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy,t.fixed) ||
+                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy,t.fixed))continue;
+            }
+            auto tap=[](const auto& plane,float x,float y){
+                if constexpr(coarse)return fetch(plane,x,y);
+                else return View::sample<true>(plane,x,y);
+            };
+            auto l=tap(p,u-dx,v-dy),m=tap(q,u+dx,v+dy);
             float z=l.value-m.value;
             float w;
             if constexpr(robust){
                 float gradient=l.dx*l.dx+l.dy*l.dy+m.dx*m.dx+m.dy*m.dy;
                 w=1/(1+scale*z*z+gradient*(1.f/1024));
-                float ux=(block*.25f)*(u+.5f)-.5f,vy=(block*.25f)*(v+.5f)-.5f;
-                if(View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux-block*.25f*dx,vy-block*.25f*dy,t.fixed) ||
-                   View::Batch::fixed_edge(t.j.s->g[0],t.j.s->g[1],ux+block*.25f*dx,vy+block*.25f*dy,t.fixed))continue;
             }else w=1/(1+scale*z*z);
-            if(it>=(t.ring?2:4) && it<=6){
+            if(!close && !dense && it>=(t.ring?2:4) && it<=6){
                 e.residual+=mag(z);e.reference+=diff(p.row(j)[i],q.row(j)[i]);++e.count;
-            }else if constexpr(robust && !coarse){
+            }else if constexpr(!close && !dense && robust && !coarse){
                 if(it>=7 && it<10 && t.j.mode>=64){
                     e.residual+=View::cap(mag(z));
                     e.reference+=low(32,high(1,diff(p.row(j)[i],q.row(j)[i])));
@@ -261,9 +353,16 @@ struct Bank {
             float h=(sx*cx+sy*cy)/(1+a.tx*d.u+a.ty*d.v+d.h*(tx*cx+ty*cy));
             float fx=sx-h*d.h*tx,fy=sy-h*d.h*ty;
             float xx=x+d.h*d.u,yy=y+d.h*d.v;
-            if(k>2) e.add(fx/k-h*xx,fy/k-h*yy,fy*xx-fx*yy,4*(fx*a.tx+fy*a.ty),z,w);
+            if(!close && !dense && k>2) e.add(fx/k-h*xx,fy/k-h*yy,fy*xx-fx*yy,4*(fx*a.tx+fy*a.ty),z,w);
             else e.add(fx-h*k*xx,fy-h*k*yy,fy*xx-fx*yy,-4*h*(a.x*xx+a.y*yy),z,w);
         }
+    }
+    // Once the sampled center has a constrained turn, every remaining
+    // step in the shallow fit uses the same lattice spacing and weights.
+    // Recheck the actual camera after each solve.
+    static bool close_fit(const Fit& t){
+        return t.j.mode>=70 && t.final && !t.ring && t.fixed &&
+               t.iteration>=10 && t.iteration<22 && t.model.k<=2 && t.model.axes().small();
     }
     enum class Refine { Normal, Existing, Extreme };
     // The error, as a part of the difference between the frames, that
@@ -297,16 +396,20 @@ struct Bank {
             return track.add(v);
         };
         if(settle<start)place();
+        // The edge map is independent of all camera proposals and
+        // sample spacings. Build it once, when the first fit starts.
+        if(edges){
+            int rc=edges->prepare(run);if(rc)return rc;
+            t.fixed=edges->dst;
+        }
         for(int i=start;i<(j.mode>=63?last:k>4?36:25);i++){
-            // Wait until the weak proposals have failed their early
-            // checks. A later fit of this pair can reuse the same table.
-            if(edges && (edges->ready || i>early)){
-                int rc=edges->prepare(run);if(rc)return rc;
-                t.fixed=edges->dst;
-            }
             t.iteration=i;
             auto fn=j.mode>=63?(i<early?update<true,true>:update<false,true>):
                                 (i<early?update<true,false>:update<false,false>);
+#ifdef __hexagon__
+            if(close_fit(t))fn=update<false,true,true>;
+            else if(turning_fit(t))fn=i<early?update<true,true,false,true>:update<false,true,false,true>;
+#endif
             int rc=run(fn,&t,jobs);
             if(rc)return rc;
             Eq e=t.part[0];
@@ -442,6 +545,7 @@ struct Bank {
             auto& o=*static_cast<Overlap*>(p);
             auto& a=o.j.s->g[o.j.src&1];auto& b=o.j.s->g[1-(o.j.src&1)];
             auto& sums=o.part[slot];
+            const View::Rays before(o.prior),after(o.trial);
             auto common=[&](int x,int y,float u,float v){
                 return View::inside(x,y,u,v) &&
                        !View::Batch::fixed_edge(a,b,x-u,y-v,o.fixed) &&
@@ -451,8 +555,8 @@ struct Bank {
             for(int y=6+slot*step;y<qh-1;y+=jobs*step)for(int x=7;x<qw-1;x+=step){
                 float px=View::coord(4*x+2-W/2),py=View::coord(4*y+2-H/2);
                 float u,v,dx,dy;
-                View::symmetric(o.prior,px,py,u,v);
-                View::symmetric(o.trial,px,py,dx,dy);
+                before.at(px,py,u,v);
+                after.at(px,py,dx,dy);
                 u*=.125f;v*=.125f;dx*=.125f;dy*=.125f;
                 if(!common(x,y,u,v) || !common(x,y,dx,dy))continue;
                 sums.before+=View::cap(View::error(a,b,x,y,u,v));
@@ -690,7 +794,7 @@ struct Bank {
                 float ceiling=j.mode>=67?256:144;
                 if(trial.k>ceiling)trial.k=ceiling;
                 if(trial.momentum()>.18f)break;
-                int cost=score<4,20>(prev,next,trial.axes());
+                int cost=challenger<4,20>(prev,next,trial.axes(),best,j.mode>=70);
                 if(cost<best){best=cost;z=trial;}
                 if(trial.k==ceiling)break;
             }
@@ -724,6 +828,9 @@ struct Bank {
     static constexpr Endpoints sample(View::Twist a,int i,int j){
         int u=ew/2+i*(ew/25),v=eh/2+j*(ew/25);
         float x=View::coord(u*8+4-W/2),y=View::coord(v*8+4-H/2);
+        return site(a,u,v,x,y);
+    }
+    static constexpr Endpoints site(View::Twist a,int u,int v,float x,float y){
         float s=a.tx*x+a.ty*y;
         float div=1+a.tx*a.x+a.ty*a.y+a.r*(a.ty*x-a.tx*y)+s*s;
         float gain=1/div,dot=gain*s,q=dot*a.r;
@@ -743,11 +850,51 @@ struct Bank {
         }
         return sum;
     }
+    // Candidate costs are sums of nonnegative integers. A tie keeps
+    // the first trial, so later trials need no further observations
+    // once they meet the best completed cost.
+    template<int radius,int radius2>
+    struct Visits {
+        struct Site {int u,v;float x,y;};
+        static constexpr int count(){
+            int n=0;
+            for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++)n+=i*i+j*j<=radius2;
+            return n;
+        }
+        Site cells[count()]{};
+        constexpr Visits(){
+            int k=0;
+            for(int d=radius2;d>=0;--d)
+                for(int j=-radius;j<=radius;j++)for(int i=-radius;i<=radius;i++){
+                    int z=i*i+j*j;
+                    if(d!=z)continue;
+                    int u=ew/2+i*(ew/25),v=eh/2+j*(ew/25);
+                    float x=View::coord(u*8+4-W/2),y=View::coord(v*8+4-H/2);
+                    cells[k++]={u,v,x,y};
+                }
+        }
+    };
+    template<int radius,int radius2>
+    static int challenger(const Eighth& prev,const Eighth& next,View::Twist a,int bound,bool stop){
+        if(!stop)return score<radius,radius2>(prev,next,a);
+        // The outer sites see the greatest effect of a poor roll or
+        // focal length. Each one contributes once in the integer sum.
+        static constexpr Visits<radius,radius2> visits;
+        int sum=0;
+        for(auto z:visits.cells){
+            auto p=site(a,z.u,z.v,z.x,z.y);
+            if(!p.visible())sum+=24;
+            else sum+=low(32,diff(prev.row(p.y)[p.x],next.row(p.v)[p.u]));
+            if(sum>=bound)break;
+        }
+        return sum;
+    }
     struct Wide {
         const Turn& t;
         float x,y;
         int spin;
         struct Trial {float x=0,y=0,r=0,k=0;int cost=1<<28;};
+        bool stop;
         Trial tests[5]{};
         static void grade(void* ctx,int id,int){
             auto& a=*static_cast<Wide*>(ctx);
@@ -756,7 +903,7 @@ struct Bank {
             auto test=[&](float u,float v,float k){
                 Bank trial{u,v,r,k};
                 if(trial.momentum()>.2f)return;
-                int cost=score<4,20>(a.t.a,a.t.b,trial.axes());
+                int cost=challenger<4,20>(a.t.a,a.t.b,trial.axes(),pick.cost,a.stop);
                 if(cost<pick.cost)pick={u,v,r,k,cost};
             };
             if(!x&&!y){
@@ -783,6 +930,7 @@ struct Bank {
         Move center;
         static constexpr int groups=4;
         struct Trial {float r=0,k=0;int cost=1<<28;};
+        bool stop;
         Trial best[groups]{};
         static void grade(void* ctx,int id,int){
             auto& w=*static_cast<Wheel*>(ctx);
@@ -793,7 +941,8 @@ struct Bank {
                 float r=(id*4+l-8)*(ew/32.f);
                 for(float k:ks){
                     if((k*(x*x+y*y)+r*r)>.19f*ew*ew)continue;
-                    int cost=score<3,13>(w.t.a,w.t.b,{x/ew,y/ew,r/ew,x*(k/ew),y*(k/ew)});
+                    View::Twist a{x/ew,y/ew,r/ew,x*(k/ew),y*(k/ew)};
+                    int cost=challenger<3,13>(w.t.a,w.t.b,a,best.cost,w.stop);
                     if(cost<best.cost)best={8*r,k,cost};
                     if(x==0 && y==0)break;
                 }
@@ -803,23 +952,34 @@ struct Bank {
     static void consider(View& target,const View& out){
         if(out.valid && (!target.valid || (out.ratio+margin<target.ratio && out.relative<target.relative)))target=out;
     }
+    // The three fallback searches can independently propose exactly
+    // the same initial turn. When a normal fit has already rejected
+    // that seed, the images, stencil, iteration schedule and goal
+    // are still identical. Keep only failed starts from this search.
+    bool matches(const Bank* failed)const{
+        static_assert(sizeof(Bank)==4*sizeof(float));
+        return failed && !memcmp(this,failed,sizeof(Bank));
+    }
     template<class Run>
-    static int third(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr){
+    static int third(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr,
+                     const Bank* first=nullptr,const Bank* next=nullptr){
         Move best{0,0,1<<28};
         for(auto m:turn.row)if(m.cost<best.cost)best=m;
         if(best.cost>3050)return 0;
-        Wheel w{turn,best};
+        Wheel w{turn,best,j.mode>=70};
         int rc=run(Wheel::grade,&w,Wheel::groups);if(rc)return rc;
         Wheel::Trial choice;
         for(auto p:w.best)if(p.cost<choice.cost)choice=p;
         Bank model{8.f*best.x,8.f*best.y,choice.r,choice.k};
+        if(j.mode>=70 && (model.matches(first) || model.matches(next)))return 0;
         View out;
         if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges,Refine::Normal,goal(target))))return rc;
         consider(target,out);
         return 0;
     }
     template<class Run>
-    static int second(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr){
+    static int second(Turn& turn,const Job& j,View& target,Run run,Stencil* edges=nullptr,
+                      const Bank* first=nullptr){
         int rc=run(another,&turn,jobs);
         if(rc)return rc;
         Initial z{turn.a,turn.b};
@@ -827,16 +987,18 @@ struct Bank {
         if((rc=run(Initial::inspect,&z,z.size)))return rc;
         Initial::Proposal best;
         for(auto& p:z.patch)if(p.cost<best.cost)best=p;
-        if(best.cost>864*20)return third(turn,j,target,run,edges);
-        Wide w{turn,8.f*best.m.x,8.f*best.m.y,best.spin};
+        if(best.cost>864*20)return third(turn,j,target,run,edges,first);
+        Wide w{turn,8.f*best.m.x,8.f*best.m.y,best.spin,j.mode>=70};
         if((rc=run(Wide::grade,&w,5)))return rc;
         Wide::Trial trial;
         for(auto p:w.tests)if(p.cost<trial.cost)trial=p;
-        Bank model{trial.x,trial.y,trial.r,trial.k};
+        const Bank seed{trial.x,trial.y,trial.r,trial.k};
+        if(j.mode>=70 && seed.matches(first))return third(turn,j,target,run,edges,first);
+        Bank model=seed;
         View out;
         if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges,Refine::Normal,goal(target))))return rc;
         if(out.valid)consider(target,out);
-        else return third(turn,j,target,run,edges);
+        else return third(turn,j,target,run,edges,first,&seed);
         return 0;
     }
     template<class Run>
@@ -853,11 +1015,12 @@ struct Bank {
         if((rc=run(Lens::grade,&g,5)))return rc;
         Lens::Result p;
         for(auto v:g.result)if(v.cost<p.cost)p=v;
-        Bank model{turn.model.p[0],turn.model.p[1],p.r,p.k};
+        const Bank seed{turn.model.p[0],turn.model.p[1],p.r,p.k};
+        Bank model=seed;
         View out;
         if((rc=model.fit(j,run,out,turn.levels,0,false,false,edges,Refine::Normal,goal(target))))return rc;
         if(out.valid)consider(target,out);
-        else return second(turn,j,target,run,edges);
+        else return second(turn,j,target,run,edges,&seed);
         return 0;
     }
 };

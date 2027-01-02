@@ -85,6 +85,17 @@ static double region_mae(const uint8_t* a, const uint8_t* b, int x0, int y0, int
     return sum / (n ? n : 1);
 }
 
+// The HVX row tail can contain inactive lanes. Even the final load
+// must fit in that row. Every valid byte must still reach its own lane.
+static void check_spans() {
+    for(int length : {ew,4*(nx+1)}) for(int pos : {-1,0,1,4,127,128,129,132}){
+        Foreground::Span span{length,pos};
+        assert(span.start>=0 && span.start+128<=length);
+        for(int i=0;i<128;i++) if(pos+i>=0 && pos+i<length)
+            assert(span.start+((i+span.rotate)&127)==pos+i);
+    }
+}
+
 // Simulate each job on empty destinations, including writes that would
 // merely set an already-set cell. No two jobs may write the same byte.
 // The union must match a single pass starting at every eligible cell.
@@ -231,6 +242,8 @@ static void check_extension() {
         }
         Foreground::Sway fit{f.get(), j};
         fit.area[1] = 256; fit.core[1] = 180;
+        fit.area[Foreground::max_comps] = 1024;
+        assert(fit.largest(0) == 0 && fit.largest(Foreground::max_comps) == 1);
         for (int i = 0; i < 64; i++) {
             fit.pt_u[1][i] = 16 + 6 * (i % 8);
             fit.pt_v[1][i] = 16 + 6 * (i / 8);
@@ -242,16 +255,290 @@ static void check_extension() {
         assert(!fit.confirmed[1] && axis == sign * 64);
         fit.pt_n[1] = 64;
         fit.follow_edge(1);
-        assert(fit.confirmed[1] == !repeats);
+        assert(fit.confirmed[1] == !repeats && fit.precise[1] == !repeats);
         assert(axis == sign * (repeats ? 64 : 96));
         // A simultaneous false clip on the orthogonal axis should
         // neither defeat an exact translation nor resolve an alias.
-        fit.confirmed[1] = false;
+        fit.confirmed[1] = fit.precise[1] = false;
         auto& other = vertical ? fit.vx[1] : fit.vy[1];
         other = -64; axis = int16_t(sign * 64);
         fit.follow_edge(1);
-        assert(fit.confirmed[1] == !repeats);
+        assert(fit.confirmed[1] == !repeats && fit.precise[1] == !repeats);
         assert(axis == sign * (repeats ? 64 : 96) && other == (repeats ? -64 : 0));
+
+        // A thin proposal can use exact common-color agreement instead
+        // of an eroded core. Noisy or periodic alternatives cannot.
+        fit.core[1] = 0;
+        fit.confirmed[1] = fit.precise[1] = false;
+        fit.speed[1] = 4 * 64;
+        fit.search_rigid(1);
+        fit.follow_rigid(1);
+        assert(!fit.confirmed[1]);
+        fit.speed[1] = 24 * 64;
+        fit.search_rigid(1);
+        fit.follow_rigid(1);
+        assert(fit.confirmed[1] == !repeats && fit.precise[1] == !repeats);
+        if (!repeats) {
+            assert(axis == sign * 96 && other == 0 && fit.brightness[1] == 5);
+            // The sparse vote alone cannot authorize a repaint.
+            for (int i = 0; i < 64; i++) if (i % 8) {
+                int x = 4 * fit.pt_u[1][i] + 2, y = 4 * fit.pt_v[1][i] + 2;
+                b[(y + dy) * pitch + (x + dx) * 4] ^= 128;
+            }
+            fit.confirmed[1] = fit.precise[1] = false;
+            fit.search_rigid(1);
+            fit.follow_rigid(1);
+            assert(!fit.confirmed[1] && !fit.precise[1]);
+        }
+    }
+}
+
+// A recovered cell has weaker rights than the core. The endpoints
+// agree at the motion-compensated taps. Require an actual change
+// at the output location before replacing any screen detail.
+static void check_recovered() {
+    auto f=std::make_unique<Foreground>();
+    std::vector<uint8_t> a(bytes,30),b(bytes,180),out(bytes);
+    auto state=std::make_unique<State>();
+    Job j{state.get(),a.data(),b.data(),out.data(),0,70,2,false};
+    constexpr int x=72,y=72,at=y*pitch+4*x;
+    f->active=f->paint_only=true;
+    f->tile_fg[y/32][x/32]=Foreground::screened;
+    f->u.s.b[y/8][x/8]=Foreground::recovered;
+    f->vx16[y/32][x/32]=8*16;
+    for(int channel=0;channel<4;channel++){
+        a[at-16+channel]=b[at+16+channel]=127;
+        a[at+channel]=b[at+channel]=30;
+    }
+    for(int change : {0,24,25}){
+        b[at]=uint8_t(30+change);
+        out[at]=67;
+        f->paint<Project::Offset>(j,nullptr,1,(y/32)*(nx/group)+x/(32*group));
+        assert(out[at]==(change>24?127:67));
+    }
+    // Keep a quiet HUD pixel when motion cannot explain it more
+    // accurately than a stationary fit. Recovered cells remain stricter.
+    f->u.s.b[y/8][x/8]=Foreground::guard|3;
+    for(int motion : {0,8,24})for(int change : {0,8,9,24,25}){
+        b[at+16]=uint8_t(127+motion);
+        b[at]=uint8_t(30+change);
+        out[at]=67;
+        f->paint<Project::Offset>(j,nullptr,1,(y/32)*(nx/group)+x/(32*group));
+        assert(out[at]==(change>motion?lerp(127,127+motion,phase(j,1,0)):67));
+    }
+    // Near a strong fixed edge, the motion fit must not disagree
+    // more with both real observations. A tie on one still passes.
+    f->u.s.b[y/8][x/8]=Foreground::strong|Foreground::guard|3;
+    for(int c=0;c<4;c++){
+        a[at-16+c]=b[at+16+c]=uint8_t(c?30:127);
+        out[at+c]=30;
+    }
+    auto check=[&](int old,int late,int expected){
+        b[at]=uint8_t(late);
+        out[at]=uint8_t(old);
+        f->paint<Project::Offset>(j,nullptr,1,(y/32)*(nx/group)+x/(32*group));
+        assert(out[at]==expected);
+    };
+    check(50,60,50);
+    check(220,60,127);
+    check(73,100,127);
+    Foreground::Sway fit{f.get(),j};
+    f->reveal_x=8;
+    fit.precise_id=1;
+    fit.brightness[1]=5;
+    for(int k=0;k<4;k++){
+        int target=at+4*(2+4*(k&1))+pitch*(2+4*(k>>1));
+        std::memset(b.data()+target+32,35,3);
+        assert(fit.recover(x/8,y/8)==(k>=2));
+    }
+    auto hud=std::make_unique<fixed::Overlay>();
+    constexpr int width=fixed::Overlay::width;
+    hud->part[y/32][x/(32*width)].value[(x/16)%(2*width)]=1;
+    fit.overlay=hud.get();
+    assert(!fit.recover(x/8,y/8));
+}
+
+// Preserve the stationary edge of a faint graphic without giving a
+// moving silhouette extra coverage. The quarter-resolution test looks
+// for the same edge polarity and the output check is pixel specific.
+static void check_ink() {
+    using F = Foreground;
+    auto state = std::make_unique<State>();
+    auto f = std::make_unique<F>();
+    auto overlay = std::make_unique<fixed::Overlay>();
+    std::vector<uint8_t> a(bytes, 30), b(bytes, 30), out(bytes);
+    Job j{state.get(), a.data(), b.data(), out.data(), 0, 70, 2, false};
+    F::Sway fit{f.get(), j};
+    constexpr int u = 9, v = 9, x = 8*u, y = 8*v;
+    constexpr int at = y*pitch + 4*x;
+    f->active = true;
+    f->mask[v][u] = 2;
+    f->comp[v][u] = 1;
+    fit.bound_mask();
+    fit.confirmed[1] = true;
+    for (auto& g : state->g) std::memset(g.y, 100, sizeof g.y);
+    auto& first = state->g[0].y[2*v][edge+2*u];
+    auto& last = state->g[1].y[2*v][edge+2*u];
+    assert(!fit.ink(u,v));
+    first = 170; last = 30;
+    assert(!fit.ink(u,v));
+    for (int q : {31, 32, 55, 56}) {
+        first = last = uint8_t(100 + q);
+        int flags = q >= 56 ? F::stroke | F::strong : q >= 32 ? F::stroke : 0;
+        assert(fit.ink(u,v) == flags);
+    }
+    auto marked = [&]() {
+        F::Sway::tiles(&fit, v/4, 0);
+        return f->tile_fg[v/4][u/4] == F::screened;
+    };
+    assert(!marked());
+    fit.overlay = overlay.get();
+    fit.vx[1] = 16;
+    assert(!marked());
+    fit.vx[1] = 0;
+    auto draw = [&](int color) {
+        out[at] = uint8_t(color);
+        out[at+1] = out[at+2] = out[at+3] = 30;
+        f->paint<Project::Offset>(j, nullptr, 1, (y/32)*(nx/group) + x/(32*group));
+        return int(out[at]);
+    };
+    auto set_edge = [&](int contrast) {
+        for (int c = 0; c < 3; c++) a[at-4+c] = b[at-4+c] = uint8_t(30 - contrast);
+        assert(F::edge_strength(j, x, y) == contrast);
+    };
+    assert(marked() && f->u.s.b[v][u] == (F::stroke | F::strong | 2));
+    assert(f->mask[v][u] == 2 && f->mask[v][u+1] == 0 && f->u.s.b[v][u+1] == 0);
+    assert(f->u.s.a[v][u] == 255);
+    set_edge(16);
+    int part = phase(j, 1, 0);
+    for (int change : {95, 96}) {
+        b[at] = uint8_t(30 + change);
+        int value = lerp(a[at], b[at], part);
+        for (int extra : {31, 32}) {
+            int other = value + change + extra;
+            assert(draw(other) == (change < 96 && extra >= 32 ? value : other));
+        }
+    }
+    b[at] = 110;
+    int value = lerp(a[at], b[at], part);
+    for (int q : {32, 56}) for (int contrast : {7, 8, 15, 16}) {
+        first = last = uint8_t(100 + q);
+        assert(marked());
+        set_edge(contrast);
+        bool keep = contrast >= 16 && q >= 56;
+        bool soften = contrast >= (q >= 56 ? 8 : 16);
+        assert(draw(255) == (keep ? value : soften ? avg(255, value) : 255));
+    }
+    // One conflicting channel is enough to reject the whole pixel.
+    b[at-4+1] = 46;
+    assert(draw(255) == 255);
+    set_edge(16);
+    f->mask[v][u] = 3;
+    assert(marked() && f->u.s.b[v][u] == (F::stroke | F::strong | 3));
+    b[at] = 180;
+    value = lerp(a[at], b[at], part);
+    assert(draw(value+95) == value+95);
+    assert(draw(value+96) == value);
+    last = 30;
+    assert(marked() && f->u.s.b[v][u] == 3);
+    assert(draw(255) == 255);
+
+    // A local camera veto wins even on a recurring edge. An ink marker
+    // can never revive an unsupported cell.
+    last = first;
+    fit.confirmed[1] = false;
+    state->g[1].y[2*v][edge+2*u+1] = 40;
+    f->fwd_x[v/4][u/4] = 32;
+    f->bwd_x[v/4][u/4] = -32;
+    for (int k = 0; k < 4; k++) {
+        int px = edge+2*u+(k&1), py = 2*v+(k>>1);
+        state->g[0].y[py][px-4] = state->g[1].y[py][px];
+        state->g[1].y[py][px+4] = state->g[0].y[py][px];
+    }
+    assert(fit.ink(u,v) == (F::stroke | F::strong));
+    assert(marked() && !f->u.s.b[v][u]);
+    assert(draw(255) == 255);
+}
+
+// A known object covers the left camera landing. The right one remains
+// visible. A contradictory pixel, nearby object support or fixed UI must
+// leave the original color intact. Repeat in the opposite time order.
+static void check_exposure() {
+    auto state=std::make_unique<State>();
+    auto plans=std::make_unique<Plans>();
+    auto& f=plans->foreground;
+    std::vector<uint8_t> a(bytes),b(bytes),out(bytes),want(bytes);
+    Job j{state.get(),a.data(),b.data(),out.data(),0,70,2,false};
+    View view{};
+    view.valid=view.guide=true;
+    constexpr int tx=4,ty=5,x=tx*32+16,y=ty*32+10;
+    constexpr int at=y*pitch+4*x;
+    int task=ty*(nx/group)+tx/group;
+    f.active=f.paint_only=true;
+    f.tile_fg[ty][tx]=1;
+    for (int reverse : {0,1}) for (int guard=0;guard<10;guard++) {
+        auto fill=[](auto& image,uint8_t v) {
+            std::fill(image.begin(),image.end(),v);
+            for(int i=3;i<bytes;i+=4)image[i]=255;
+        };
+        fill(a,30); fill(b,180); fill(out,64);
+        want=out;
+        if(!guard || guard==7)std::memset(want.data()+at,180,3);
+        int camera=guard<7?12:32;
+        view.model.p[0]=reverse?-2*camera:2*camera;
+        j.a=(reverse?b:a).data();j.b=(reverse?a:b).data();
+        f.reveal_x=reverse?-6:6;f.reveal_y=0;
+        std::memset(f.mask,0,sizeof(f.mask));
+        f.mask[y/8][(x-camera)/8]=guard==1?0:2;
+        std::memset(b.data()+at-(camera-6)*4,30,3);
+        if(guard==2)std::memset(b.data()+at+3*4,30,3);
+        if(guard==3)std::memset(b.data()+at+4*4+pitch,30,3);
+        if(guard==4)std::memset(b.data()+at,30,3);
+        if(guard==5)std::memset(a.data()+at+6*4,180,3);
+        auto overlay=(guard==6 || guard>=8)?&plans->overlay:nullptr;
+        if(overlay){
+            *overlay={};
+            int px=guard==6?x:guard==8?x-camera:x+camera;
+            constexpr int width=fixed::Overlay::width;
+            overlay->part[ty][px/(32*width)].value[(px/16)%(2*width)]=1u<<((y&28)+((px>>2)&3));
+        }
+        Project{view,overlay}.expose(j,1,task,f);
+        assert(out==want);
+    }
+}
+
+static void check_exposure_split(const Work& src,const std::vector<uint8_t>& ref) {
+    assert(src.projected && src.fg && src.count==3 && src.fg->reveals());
+    std::vector<uint8_t> storage(Bands::storage),dst(3*bytes);
+    auto run=[](Bands::Stage,auto fn,void* context,int tasks) {
+        for(int i=tasks;i-->0;)fn(context,i,0);
+        return 0;
+    };
+    std::vector<uint8_t> custom(3*bytes);
+    for(auto word : {0u,0x06030107u}) for(bool retain : {false,true}) {
+        Job j=src.job;
+        assert(j.schedule.set(word,3));
+        Work w{j,src.levels,3,false,src.plans};
+        w.camera=src.camera;w.projected=true;w.fg=src.fg;w.overlay=src.overlay;
+        if(word){
+            j.dest=custom.data();
+            for(int k=0;k<draw_tasks;k++)w.render(k);
+            assert(custom!=ref);
+        }
+        const auto& expected=word?custom:ref;
+        std::fill(dst.begin(),dst.end(),0x5b);
+        j.dest=dst.data();
+        Remaining remaining;
+        remaining.take(w,j.a,j.b);
+        Bands first{w,storage.data(),j,retain};
+        assert(!first.execute(run));
+        assert(!std::memcmp(expected.data(),dst.data(),bytes));
+        std::memset(storage.data(),0x5b,storage.size());
+        auto rest=remaining.restore(*src.plans);
+        assert(rest.fg==src.fg && !rest.projection_mask());
+        Bands second{rest,storage.data(),rest.job,retain};
+        assert(!second.execute(run));
+        assert(expected==dst);
     }
 }
 
@@ -262,7 +549,7 @@ static void check_range(State& state, Eighth* levels, Plans& plans) {
     const float p0 = -28.f * W / 1920.f, p4 = -36.f * W / 1920.f;
     std::vector<uint8_t> a(bytes), b(bytes), truth(bytes), out(3 * bytes), plain(3 * bytes);
     render_scene(a.data(), 0.f, p0, p4, true, x0, x1, y0, y1, 0, 0, -1);
-    for (int dx : {0, -2, 4, -8, 6, 8, 14}) {
+    for (int dx : {0, -2, 4, -8, 6, 8, 14, 22}) {
         render_scene(b.data(), 1.f, p0, p4, true, x0, x1, y0, y1, float(dx), 0, 1);
         for (int count = 1; count <= 3; count++) {
             memset(&state, 0, sizeof(state));
@@ -274,8 +561,12 @@ static void check_range(State& state, Eighth* levels, Plans& plans) {
             const bool active = w.fg != nullptr;
             if (diff(dx, 0) <= 4) assert(active && !corrected && w.projection_mask() == w.fg);
             else assert(!w.projection_mask() && corrected == active);
-            if (dx == 6) assert(corrected);
-            if (dx == 14) assert(!active);
+            if (dx == 6) {
+                assert(corrected && w.fg->reveal_x==6 && !w.fg->reveal_y);
+                if(count==3)check_exposure_split(w,out);
+            }
+            if (dx == 14) assert(active && corrected && w.fg->reveal_x==14);
+            if (dx == 22) assert(!active);
             w.fg = nullptr;
             job.dest = plain.data();
             for (int k = 0; k < draw_tasks; k++) w.render(k);
@@ -398,13 +689,40 @@ static void check_edge_vote() {
     tail.levels=levels.get();
     tail.prepared();
     assert(!tail.rejected);
+
+    // Keep both the static and local RGB costs at the gate (48).
+    // Neither the opposing-vector rule nor the strong camera win
+    // above can accept this. A short local vector on a wide, clipped
+    // turn should get the camera only on a directly nominated tile.
+    std::fill(a.begin(),a.end(),0);
+    std::fill(b.begin(),b.end(),16);
+    assert(vote(0,64,128) && vote(W-32,-64,-128));
+    assert(!vote(0,65,128) && !vote(0,0,127));
+    assert(vote(96,0,144) && !vote(96,0,143));
+    assert(!vote(256,0,144));
+    // A clear static match or poor visible camera samples veto it.
+    std::fill(b.begin(),b.end(),15);
+    assert(!vote(0,0,128));
+    std::fill(b.begin(),b.end(),16);
+    for(int row=y;row<y+32;row++)
+        memset(b.data()+row*pitch+4*128,24,4*32);
+    assert(!vote(0,0,128));
+    memset(f.mask,0,sizeof(f.mask));
+    std::fill(b.begin(),b.end(),16);
+    f.mask[y/8][8]=2;
+    assert(!vote(0,0,128));
+    assert(!f.active && !w.fg && !w.projection_mask());
 }
 
 int main() {
+    check_recovered();
+    check_ink();
+    check_exposure();
     check_screen();
     check_edge_vote();
     check_extension();
     check_donors();
+    check_spans();
     check_bridges();
     std::vector<uint8_t> a(bytes), b(bytes), gt(bytes), out(bytes), out_old(bytes);
     auto st = std::make_unique<State>();

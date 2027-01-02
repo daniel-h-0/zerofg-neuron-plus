@@ -2,6 +2,7 @@
 // Use only on a strong two-frame fit. The ordinary local field handles
 // unconstrained scenes, partial coverage, and weak or ambiguous matches.
 #pragma once
+#include <new>
 #include "warp.h"
 #include "coats.h"
 #include "foreground.h"
@@ -9,7 +10,7 @@
 namespace zr::adaptive {
 struct Sheets {
     Move front{},back{};
-    bool active=false,solid=false,palette=false;
+    bool active=false,solid=false,palette=false,bands=false,exact_back=false;
     Coats detail{};
     struct Aperture { int left,right; uint32_t color; } window{};
 
@@ -292,9 +293,10 @@ struct Sheets {
         inspect(0,check);
         if(hits<128 || 6*hits<visible || 2*flat>hits)return;
 
-        // A partial mask has less spatial support. It may only claim a
-        // reliable background motion, never diagnose a cut behind it.
-        if(window.right && (cost>48*hits || 2*precise<hits))return;
+        // A partial mask or one with only a single observable axis
+        // may claim a reliable background motion. Neither can diagnose
+        // a cut behind the mask.
+        if((window.right || bands) && (cost>48*hits || 2*precise<hits))return;
         // Low overlap can make a background cut depend on a few strips.
         // Recheck on two more disjoint sets of strip indices only when
         // neither a reliable background nor a good motion fit is present.
@@ -306,6 +308,29 @@ struct Sheets {
         // behind it. Require independent evidence for that scene too.
         if(cost>108*hits && 20*precise<hits)j.cut=true;
         else if(cost>96*hits || 10*precise<3*hits)return;
+        exact_back=!cost;
+        if(bands && cost){
+            // Sparse strips can miss the few visible bands after a
+            // coarse step. Accept an alternative only if it is unique
+            // and exact on a separate set with ordinary coverage.
+            Move exact{};
+            int matches=0;
+            for(int y=back.y-3;y<=back.y+3;y++)for(int x=back.x-3;x<=back.x+3;x++){
+                int d=4*x+y*pitch;
+                if(d==fg || diff(x,0)>128 || diff(y,0)>64)continue;
+                int count;
+                int value=behind(j,fg,d,count);
+                if(value%unit || value/unit<32 || 12*(value/unit)<count)continue;
+                exact={x,y,diff(x,0)+diff(y,0)};
+                matches++;
+            }
+            if(matches==1){
+                shift=offset(exact);
+                hits=visible=cost=precise=flat=0;
+                inspect(0,check);
+                if(!cost && hits>=128 && 6*hits>=visible){back=exact;exact_back=true;}
+            }
+        }
         active=true;
     }
     // The foreground test below requires this much change on the very
@@ -337,12 +362,305 @@ struct Sheets {
         if(uniform(v)!=uniform(selected))return uniform(v);
         return norm(v)<norm(selected);
     }
+    // A mask varying along one axis only can be represented by
+    // one row or column, plus an empty word for shifted loads.
+    struct Axis {
+        static_assert(W>=H);
+        uint32_t word[W/32+1]{};
+        bool holds(int i)const{return word[i>>5]&(1u<<(i&31));}
+        uint32_t at(int i)const{
+            int s=i&31;
+            uint32_t a=word[i>>5]>>s;
+            return s?a|(word[(i>>5)+1]<<(32-s)):a;
+        }
+    };
+    // Fit owns the mutable bits until both pictures pass validation.
+    // A fitted sheet skips the camera solve, so its persistent scratch
+    // can keep the verified masks across rolling windows and split jobs.
+    struct Membership { Axis image[2]; };
+    const Membership* membership=nullptr;
+
+    // A small, opaque object can show the background through many gaps.
+    // Use a repeated flat color only to identify the moving silhouette.
+    // No claim on the background, translucent pixels or hidden donors.
+    struct Stencil {
+        uint32_t ink=0,mate=0;
+        Move motion{};
+        int left=0,top=0,right=0,bottom=0;
+        bool active=false;
+        static constexpr int reach=16;
+        struct Bounds {
+            int l=W,r=0,t=H,b=0;
+            static bool present(const uint8_t* image,int y,uint32_t c){
+                for(int x=0;x<W;x+=32)if(Coats::mask(image+y*pitch+4*x,c))return true;
+                return false;
+            }
+            int active=0;
+            void scan(const uint8_t* image,uint32_t c,int first,int last){
+                for(int y=first;y<last;y+=8){
+#ifdef __hexagon__
+                    if(y+8<last)prefetch(image+(y+8)*pitch,pitch,1);
+#endif
+                    bool found=false;
+                    for(int x=0;x<W;x+=32){
+                        uint32_t m=Coats::mask(image+y*pitch+4*x,c);
+                        if(!m)continue;
+                        l=low(l,x+__builtin_ctz(m));r=high(r,x+32-__builtin_clz(m));
+                        found=true;
+                    }
+                    if(found){
+                        active++;t=low(t,y);b=y+1;
+                    }
+                }
+            }
+            void join(const Bounds& s){
+                l=low(l,s.l);r=high(r,s.r);t=low(t,s.t);b=high(b,s.b);
+                active+=s.active;
+            }
+            bool enough()const{
+                return active>=8 && r-l>=64 && l>=32 && r<=W-32 && t>reach && b<=H-reach;
+            }
+        };
+        static bool varied(const Job& j,uint32_t c){
+            int l=0,r=0,touched=0,cross=0,edges=0,changed=0;
+            for(int k=0;k<Coats::checks;k++){
+                int o=Coats::index(k);
+                uint32_t a=Coats::mask(j.a+o,c),b=Coats::mask(j.b+o,c);
+                l+=__builtin_popcount(a);r+=__builtin_popcount(b);
+                touched+=a!=0;cross+=a && b;
+                edges+=__builtin_popcount((a^(a>>1))&0x7fffffffu);
+                changed+=__builtin_popcount(a^b);
+            }
+            return l>=32 && r>=32 && cross>=8 && 2*cross>=touched &&
+                   edges>=12 && 4*edges<3*l && 3*changed>=l+r;
+        }
+        static uint32_t companion(const Job& j,uint32_t c,Move v){
+            int dx=4*v.x+pitch*v.y;
+            Coats::ColorCount best[4]{};
+            int n=0;
+            for(int k=0;k<Coats::checks;k++){
+                int start=Coats::index(k);
+                uint32_t a=Coats::mask(j.a+start,c)&Coats::mask(j.b+start+dx,c);
+                uint32_t edge=((a<<1)|(a>>1))&~a&0x7ffffffeu;
+                for(;edge;edge&=edge-1){
+                    int x=__builtin_ctz(edge),i=start+4*x;
+                    uint32_t color=Coats::word(j.a+i);
+                    if((color>>24)!=255 || color==c || color!=Coats::word(j.b+i+dx))continue;
+                    int other=(a&(1u<<(x-1)))?4:-4;
+                    if(color!=Coats::word(j.a+i+other)||color!=Coats::word(j.b+i+dx+other))continue;
+                    n++;
+                    int z=0;
+                    while(z<4 && best[z].n && best[z].value!=color)z++;
+                    if(z<4){best[z].value=color;best[z].n++;}
+                    else for(auto& bin:best)bin.n--;
+                }
+            }
+            for(auto e:best)if(e.n>=8 && 2*e.n>n && Coats::diff_rgb(e.value,c)>=48)return e.value;
+            return c;
+        }
+        // At 1080 the full image lives outside the rolling scratch.
+        // Scan the same rows in parallel. Keep a worker's partial
+        // bounds and bit counts private until the pool barrier.
+        struct Batch {
+            static constexpr int parts=4;
+            const Job& j;
+            uint32_t c;
+            Bounds piece[2*parts]{},box[2]{};
+            int edges[4]{};
+            Move shift{};
+            uint32_t other=0;
+            struct Count{int total=0,bad=0,move=0;} count[parts]{};
+            static void scan(void* cookie,int i,int){
+                auto& s=*static_cast<Batch*>(cookie);
+                auto* image=i>=parts?s.j.b:s.j.a;
+                int group=i%parts;
+                int first=8*((H/8)*group/parts),last=8*((H/8)*(group+1)/parts);
+                // Joining can only grow a box. A hit on either outer
+                // column of this grid already violates the 32px
+                // margins in enough(). A rejected piece is private
+                // until the same barrier and cannot reach refinement.
+                if(s.j.mode==70 && !s.j.schedule.partial){
+                    for(int y=first;y<last;y+=8){
+                        auto row=image+y*pitch;
+                        if(Coats::mask(row,s.c)) {s.piece[i].l=0;return;}
+                        if(Coats::mask(row+4*(W-32),s.c)) {s.piece[i].r=W;return;}
+                    }
+                }
+                s.piece[i].scan(image,s.c,first,last);
+            }
+            static void edge(void* cookie,int i,int){
+                auto& s=*static_cast<Batch*>(cookie);
+                auto* image=i>=2?s.j.b:s.j.a;
+                auto& bounds=s.box[i/2];
+                int first=i&1?bounds.b:bounds.t-7;
+#ifdef __hexagon__
+                prefetch(image+first*pitch,pitch,7);
+#endif
+                int v=i&1?bounds.b:bounds.t;
+                for(int k=0;k<7;k++){
+                    int y=first+(i&1?6-k:k);
+                    if(Bounds::present(image,y,s.c)){v=y+(i&1);break;}
+                }
+                s.edges[i]=v;
+            }
+            static void verify(void* cookie,int i,int){
+                auto& s=*static_cast<Batch*>(cookie);
+                if(i==parts){
+                    s.other=companion(s.j,s.c,s.shift);
+                    return;
+                }
+                auto& a=s.box[0];
+                const int delta=pitch*s.shift.y+4*s.shift.x;
+                int n=(a.b-a.t+7)/8,first=a.t+8*(n*i/parts),last=a.t+8*(n*(i+1)/parts);
+                Count out;
+                for(int y=first;y<last;y+=8){
+#ifdef __hexagon__
+                    if(y+8<last){
+                        int base=(y+8)*pitch+4*(a.l&~31),len=4*(((a.r+31)&~31)-(a.l&~31));
+                        prefetch(s.j.a+base,len,1);prefetch(s.j.b+base,len,1);
+                        prefetch(s.j.b+base+delta,len,1);
+                    }
+#endif
+                    for(int x=a.l&~31;x<a.r;x+=32){
+                        int o=pitch*y+4*x;
+                        uint32_t l=Coats::mask(s.j.a+o,s.c),r=Coats::mask(s.j.b+o+delta,s.c);
+                        out.total+=__builtin_popcount(l|r);out.bad+=__builtin_popcount(l^r);
+                        out.move+=__builtin_popcount(l^Coats::mask(s.j.b+o,s.c));
+                    }
+                }
+                s.count[i]=out;
+            }
+        };
+        static bool possible(const Job& j,Coats::ColorCount p){
+            return j.mode>=70 && p.n>=3 && p.n<64 && (p.value>>24)==255 && varied(j,p.value);
+        }
+        template<class Run>
+        int locate(const Job& j,uint32_t c,Run run){
+            Batch s{j,c};
+            int rc=run(Batch::scan,&s,2*Batch::parts);
+            if(rc)return rc;
+            for(int i=0;i<2*Batch::parts;i++)s.box[i/Batch::parts].join(s.piece[i]);
+            auto& a=s.box[0];auto& b=s.box[1];
+            if(!a.enough() || !b.enough())return 0;
+            if((rc=run(Batch::edge,&s,4)))return rc;
+            a.t=s.edges[0];a.b=s.edges[1];b.t=s.edges[2];b.b=s.edges[3];
+            if(low(a.t,b.t)<32 || high(a.b,b.b)>H-32)return 0;
+            int dx=b.l-a.l,dy=b.t-a.t;
+            if((!dx && !dy) || high(diff(dx,0),diff(dy,0))>reach ||
+               diff(b.r-a.r,dx)>2 || diff(b.b-a.b,dy)>2)return 0;
+            s.shift={dx,dy,0};
+            if((rc=run(Batch::verify,&s,Batch::parts+1)))return rc;
+            int total=0,bad=0,move=0;
+            for(auto p:s.count){total+=p.total;bad+=p.bad;move+=p.move;}
+            if(total<W*H/4000 || 6*bad>total || 2*move<total)return 0;
+            motion=s.shift;
+            ink=c;mate=s.other;
+            left=low(a.l,b.l);right=high(a.r,b.r);
+            top=low(a.t,b.t);bottom=high(a.b,b.b);
+            active=true;
+            return 0;
+        }
+        void detect(const Job& j,Coats::ColorCount p){
+            if(possible(j,p))locate(j,p.value,[](auto fn,void* context,int n){
+                for(int i=n;i-->0;)fn(context,i,0);
+                return 0;
+            });
+        }
+        // A second body can use exactly the same colors. If either
+        // color gains or loses support in the swept neighborhood, keep
+        // the normal renderer for this tile. The 16px halo fits both
+        // rolling inputs, even at the largest accepted displacement.
+        bool supported(const Job& j,int x,int start,int stop)const{
+            const int delta=pitch*motion.y+4*motion.x;
+#ifdef __hexagon__
+            auto bad=Q6_Q_vcmp_eq_VwVw(Q6_V_vzero(),Q6_V_vsplat_R(1));
+#endif
+            for(int y=start-reach;y<stop+reach;y+=4)for(int k=-reach;k<=reach;k+=32){
+                int o=(y-j.first_row)*pitch+4*(x+k);
+#ifdef __hexagon__
+                V a=load(j.a+o),b=load(j.b+o+delta);
+                auto lost=[&](uint32_t c){return Q6_Q_xor_QQ(Coats::eq(a,c),Coats::eq(b,c));};
+                bad=Q6_Q_or_QQ(bad,Q6_Q_or_QQ(lost(ink),lost(mate)));
+#else
+                for(int i=o;i<o+128;i+=4){
+                    auto a=Coats::word(j.a+i),b=Coats::word(j.b+i+delta);
+                    if(a!=b && (a==ink || a==mate || b==ink || b==mate))return false;
+                }
+#endif
+            }
+#ifdef __hexagon__
+            return !Coats::pack(bad);
+#else
+            return true;
+#endif
+        }
+        void paint(const Job& j,int count,int k) const{
+            int row=k/(nx/group),x0=(k%(nx/group))*group*32;
+            int y0=high(row*32,top),y1=low(row*32+32,bottom);
+            if(y0>=y1 || x0>=right || x0+group*32<=left)return;
+            unsigned allowed=0;
+            for(int i=0;i<group;i++){
+                int x=x0+32*i;
+                if(x<right && x+32>left && supported(j,x,y0,y1))allowed|=1u<<i;
+            }
+            if(!allowed)return;
+            for(int n=0;n<count;n++){
+                auto p=location<true>(0,phase(j,count,n),motion);
+                int l=4*p.ax+pitch*p.ay,r=4*p.bx+pitch*p.by;
+                auto* out=j.output(n);
+#ifdef __hexagon__
+                auto palette=[&](V v){return Q6_Q_or_QQ(Coats::eq(v,ink),Coats::eq(v,mate));};
+                for(int x=high(left&~31,x0);x<low(right,x0+group*32);x+=32){
+                    if(!(allowed&(1u<<((x-x0)/32))))continue;
+                    int lo=high(0,left-x),hi=high(0,x+32-right);
+                    auto partial=Foreground::mask_pred((~0u<<lo)&(~0u>>hi));
+                    for(int y=y0;y<y1;y++){
+                        int o=pitch*(y-j.first_row)+4*x;
+                        V c=load(j.a+o+l);
+                        V a=load(j.a+o),b=load(j.b+o);
+                        auto good=Q6_Q_and_QQn(palette(c),Q6_Q_vcmp_eq_VwVw(a,b));
+                        good=Q6_Q_and_QQ(good,Q6_Q_or_QQ(palette(a),palette(b)));
+                        good=Q6_Q_and_QQ(good,Q6_Q_vcmp_eq_VwVw(c,load(j.b+o+r)));
+                        auto same=[&](int d){
+                            auto lq=Q6_Q_vcmp_eq_VwVw(c,load(j.a+o+l+d));
+                            auto rq=Q6_Q_vcmp_eq_VwVw(c,load(j.b+o+r+d));
+                            return Q6_Q_and_QQ(lq,rq);
+                        };
+                        if(p.fx)good=Q6_Q_and_QQ(good,same(4));
+                        if(p.fy)good=Q6_Q_and_QQ(good,same(pitch));
+                        if(p.fx && p.fy)good=Q6_Q_and_QQ(good,same(pitch+4));
+                        auto* dst=reinterpret_cast<V*>(out+o);
+                        *dst=Q6_V_vmux_QVV(Q6_Q_and_QQ(good,partial),c,*dst);
+                    }
+                }
+#else
+                for(int y=y0;y<y1;y++)for(int x=high(left,x0);x<low(right,x0+group*32);x++){
+                    if(!(allowed&(1u<<((x-x0)/32))))continue;
+                    int o=pitch*(y-j.first_row)+4*x;
+                    uint32_t c=Coats::word(j.a+o+l);
+                    auto palette=[&](uint32_t q){return q==ink || q==mate;};
+                    uint32_t a=Coats::word(j.a+o),b=Coats::word(j.b+o);
+                    if(!palette(c) || a==b || (!palette(a) && !palette(b)))continue;
+                    auto same=[&](int d){return c==Coats::word(j.a+o+l+d) && c==Coats::word(j.b+o+r+d);};
+                    if(!same(0) || (p.fx && !same(4)) || (p.fy && !same(pitch)) ||
+                       (p.fx && p.fy && !same(pitch+4)))continue;
+                    memcpy(out+o,&c,4);
+                }
+#endif
+            }
+        }
+    } stencil{};
+
     struct Fit {
         Sheets& result;
         Job& job;
         int factor;
         Move partial[2*groups];
         Coats::ColorCount prominent{};
+        bool possible=false;
+        Axis axis[2]{};
+        static constexpr int pieces=12;
+        bool constant_mask[2*pieces]{};
         // A frequent flat color can move through a fixed aperture. A
         // whole-frame match ranks the backdrop first when the visible
         // part is small. Establish the aperture from the two inputs.
@@ -451,11 +769,95 @@ struct Sheets {
             if(best.x || best.y)result.window={a0.left,a0.right,color};
             return best;
         }
+        // For a single flat color spanning the entire screen in one
+        // direction, motion along that axis cannot change a pixel.
+        // Before ignoring it prove that every row or column really is
+        // constant in both masks, including all four image boundaries.
+        static void verify_band(void* p,int i,int){
+            auto& f=*static_cast<Fit*>(p);
+            const auto& expected=f.axis[i&1];
+            const auto image=i&1?f.job.b:f.job.a;
+            const int start=H*(i/2)/pieces,end=H*(i/2+1)/pieces;
+            const uint32_t color=f.prominent.value;
+            const bool rows=f.result.front.y!=0;
+#ifdef __hexagon__
+            V ink=Q6_V_vsplat_R(int(color)),yes=Q6_V_vsplat_R(-1),changed=Q6_V_vzero();
+            for(int y=start;y<end;y++){
+                const auto row=image+y*pitch;
+                if(y+2<end)prefetch(row+2*pitch,pitch,1);
+                auto line=Foreground::mask_pred(rows && expected.holds(y)?~0u:0u);
+                for(int x=0;x<W;x+=32){
+                    auto actual=Q6_Q_vcmp_eq_VwVw(load(row+4*x),ink);
+                    auto want=rows?line:Foreground::mask_pred(expected.word[x>>5]);
+                    changed=Q6_V_vmux_QVV(Q6_Q_xor_QQ(actual,want),yes,changed);
+                }
+            }
+            for(int k=64;k>=4;k/=2)changed=Q6_V_vor_VV(changed,Q6_V_vror_VR(changed,k));
+            f.constant_mask[i]=!Q6_R_vextract_VR(changed,0);
+#else
+            for(int y=start;y<end;y++)for(int x=0;x<W;x++){
+                bool actual=Coats::word(image+y*pitch+4*x)==color;
+                if(actual!=expected.holds(rows?y:x))return;
+            }
+            f.constant_mask[i]=true;
+#endif
+        }
+        Move band_motion(){
+            if(job.mode<70 || result.palette || prominent.n<96)return {};
+            uint32_t color=prominent.value;
+            bool rows=true,columns=true;
+            int varied=0;
+            for(int k=0;k<16;k++){
+                int i=Coats::index(k);
+                uint32_t a=Coats::mask(job.a+i,color),b=Coats::mask(job.b+i,color);
+                varied+=a!=b;
+                if((a && ~a) || (b && ~b))rows=false;
+                if(columns && (a!=Coats::mask(job.a+i%pitch,color) ||
+                               b!=Coats::mask(job.b+i%pitch,color)))columns=false;
+                if(!rows && !columns)return {};
+            }
+            if(rows==columns || varied<2)return {};
+            const int n=rows?H:W,step=rows?pitch:4;
+            auto pixel=[&](const uint8_t* image,int i){
+                return Coats::word(image+i*step)==color;
+            };
+            int on=0,different=0,edges=0;
+            bool prev=false;
+            for(int i=0;i<n;i++){
+                bool a=pixel(job.a,i);
+                bool b=pixel(job.b,i);
+                axis[0].word[i>>5]|=uint32_t(a)<<(i&31);
+                axis[1].word[i>>5]|=uint32_t(b)<<(i&31);
+                on+=a;
+                different+=a!=b;
+                edges+=a!=prev;
+                prev=a;
+            }
+            if(5*on<n || 3*on>2*n || 8*different<n || edges<6)return {};
+            int best=0;
+            for(int d=-radius;d<=radius;d++)if(d){
+                int i=high(0,-d),end=low(n,n-d);
+                while(i<end){
+                    uint32_t mask=~0u>>high(0,i+32-end);
+                    if(mask&(axis[0].at(i)^axis[1].at(i+d)))break;
+                    i+=32;
+                }
+                if(i>=end){
+                    if(best)return {};
+                    best=d;
+                }
+            }
+            if(!best)return {};
+            result.bands=true;
+            result.window.color=color;
+            return rows?Move{0,best,0}:Move{best,0,0};
+        }
         static void gate(void* p,int,int){
             auto& f=*static_cast<Fit*>(p);
             f.partial[0].cost=base_error(f.job);
             if(f.job.mode>=48 || (f.job.mode==47 && f.partial[0].cost>60*32*check))
                 f.result.palette=f.result.detail.detect(f.job,&f.prominent);
+            f.possible=!f.result.palette && Stencil::possible(f.job,f.prominent);
         }
         static void main_rows(void* p,int i,int){
             auto& f=*static_cast<Fit*>(p);
@@ -466,6 +868,7 @@ struct Sheets {
             auto m=f.best(2*groups);
             if(!supported(f.job,m)){
                 f.result.front=f.windowed();
+                if(!f.result.front.x && !f.result.front.y)f.result.front=f.band_motion();
                 return;
             }
             Move out=m;
@@ -494,13 +897,18 @@ struct Sheets {
     int find(Job& j,int count,Run run){
         *this={};
         if(!eligible(j)){
-            if(j.mode>=48)palette=detail.detect(j);
+            if(j.mode>=48){
+                Coats::ColorCount c{};
+                palette=detail.detect(j,&c);
+                if(!palette && Stencil::possible(j,c))return stencil.locate(j,c.value,run);
+            }
             return 0;
         }
         // Rank aliases identically for all display schedules. Preserve
         // the x4 preference of the independent real-pair estimate.
         Fit fit{*this,j,j.mode>=61?4:j.schedule.span(count),{}};
         int rc=run(Fit::gate,&fit,1);
+        if(!rc && fit.possible)rc=stencil.locate(j,fit.prominent.value,run);
         if(rc || fit.partial[0].cost<=60*32*check)return rc;
         if(palette){
             rc=detail.fit(j,run,solid);
@@ -516,7 +924,17 @@ struct Sheets {
         if(rc || (rc=run(Fit::verify,&fit,1)))return rc;
         if(!front.x && !front.y)return 0;
         if((rc=run(Fit::second_rows,&fit,coarse+local)))return rc;
-        return run(Fit::final_test,&fit,1);
+        rc=run(Fit::final_test,&fit,1);
+        if(rc || !active || !bands)return rc;
+        // Do not reread the pictures for a rejected backdrop. Before
+        // accepting the combined fit, check every pixel of both masks.
+        active=false;
+        if((rc=run(Fit::verify_band,&fit,2*Fit::pieces)))return rc;
+        for(bool valid:fit.constant_mask)if(!valid)return 0;
+        if(exact_back)
+            membership=new(j.s->camera_storage<Membership>()) Membership{{fit.axis[0],fit.axis[1]}};
+        active=true;
+        return 0;
     }
 #ifdef __hexagon__
     // One row of the background footprint. Mean is the horizontally
@@ -527,16 +945,22 @@ struct Sheets {
         HVX_VectorPred hidden,edge;
     };
     template<bool X,bool Fast>
-    static inline Tap taps(const uint8_t* a,const uint8_t* b,int x,int z,int part,bool far){
+    inline Tap taps(const uint8_t* a,const uint8_t* b,int x,int z,int part,bool far)const{
         auto read=[](const uint8_t* p,int pos){
             if constexpr(Fast)return load(p+pos*4);
             return strip(p,pos,0);
         };
+        // The exact mask remains authoritative even when its matching
+        // foreground tap would be outside the other source picture.
+        auto hidden=[&](V v,int p){
+            V match=bands?Q6_V_vsplat_R(int(window.color)):read(b,p);
+            return Q6_Q_vcmp_eq_VwVw(v,match);
+        };
         V l=read(a,x);
-        auto m=Q6_Q_vcmp_eq_VwVw(l,read(b,z));
+        auto m=hidden(l,z);
         if constexpr(X){
             V r=read(a,x+1);
-            auto n=Q6_Q_vcmp_eq_VwVw(r,read(b,z+1));
+            auto n=hidden(r,z+1);
             return {far?r:l,lerp(l,r,part),far?n:m,Q6_Q_or_QQ(m,n)};
         }
         return {l,l,m,m};
@@ -583,6 +1007,16 @@ struct Sheets {
             V base=Q6_V_vmux_QVV(cl,Q6_V_vmux_QVV(cr,lerp(c,d,t),q),Q6_V_vmux_QVV(cr,p,mix));
             int at=y*pitch+4*x;
             V predicted=Q6_V_vmux_QVV(Q6_Q_vcmp_eq_VwVw(c,d),c,base);
+            if constexpr(!Fast)if(bands){
+                // At a clipped edge only one source may show the stripe.
+                // Its exact membership is enough when the perpendicular
+                // motion is unique across both pictures.
+                uint32_t inside=(~0u<<high(0,-m.ax))&(~0u>>high(0,m.ax+32-W));
+                if(unsigned(y+j.first_row+m.ay)>=H)inside=0;
+                auto visible=Q6_V_vmux_QVV(Foreground::mask_pred(inside),c,d);
+                auto marked=Q6_Q_vcmp_eq_VwVw(visible,Q6_V_vsplat_R(int(window.color)));
+                predicted=Q6_V_vmux_QVV(marked,visible,predicted);
+            }
             // A screen-fixed pixel should move with neither fitted
             // surface. An unmoving background can itself be covered.
             if(back.x || back.y){
@@ -671,6 +1105,68 @@ struct Sheets {
 #endif
         }
     }
+    // A moving stripe can hide the same background point in *both*
+    // sources but leave it uncovered now. Only on exact integer motion
+    // try the nearest observed rows or columns on opposite sides. Never
+    // rely on width, color or periodicity of a particular pattern.
+    void bridge(const Job& j,int x,int start,int stop,int k,Sample m,Sample u)const{
+        if(u.fx || u.fy)return;
+        const bool rows=front.y!=0;
+        constexpr int reach=4;
+        const int side=rows?0:reach,top=rows?reach:0;
+        auto fits=[&](int ax,int ay){
+            return ax>=side && ax+32+side<=W && start+ay>=top && stop+ay+top+j.first_row<=H;
+        };
+        if(!fits(m.ax,m.ay) || !fits(m.bx,m.by) || !fits(u.ax,u.ay) || !fits(u.bx,u.by))return;
+        // Test a whole vector of columns or a whole block of rows
+        // with the already verified mask. Avoid scalar reads from the
+        // source planes, especially across a pitched local window.
+        const int step=rows?pitch:4,count=rows?stop-start:32;
+        auto origin=[&](int ax,int ay){return rows?j.first_row+start+ay:ax;};
+        int ua=origin(u.ax,u.ay),ub=origin(u.bx,u.by);
+        const auto& left=membership->image[0];
+        const auto& right=membership->image[1];
+        uint32_t both=left.at(ua)&right.at(ub);
+        if(!both)return;
+        uint32_t face=left.at(origin(m.ax,m.ay))|right.at(origin(m.bx,m.by));
+        uint32_t candidates=both&~face&(~0u>>(32-count));
+        for(;candidates;candidates&=candidates-1){
+            int i=__builtin_ctz(candidates);
+            int base=start*pitch+i*step;
+            auto neighbor=[&](int sign)->const uint8_t*{
+                for(int d=1;d<=reach;d++){
+                    int offset=d*sign;
+                    bool a=left.holds(ua+i+offset),b=right.holds(ub+i+offset);
+                    if(a!=b){
+                        int shift=base+offset*step;
+                        return a?j.b+(shift+4*u.bx+pitch*u.by):j.a+(shift+4*u.ax+pitch*u.ay);
+                    }
+                    if(!a)break;
+                }
+                return nullptr;
+            };
+            auto one=neighbor(-1),two=neighbor(1);
+            if(!one || !two)continue;
+            int at=base+4*x;
+#ifdef __hexagon__
+            if(rows){
+                V p=load(j.a+at),q=load(j.b+at);
+                auto fixed=Q6_Q_and_QQn(Q6_Q_vcmp_eq_VwVw(p,q),
+                                         Q6_Q_vcmp_eq_VwVw(p,Q6_V_vsplat_R(int(window.color))));
+                auto dst=reinterpret_cast<V*>(j.output(k)+at);
+                *dst=Q6_V_vmux_QVV(fixed,*dst,mean(load(one),load(two)));
+                continue;
+            }
+#endif
+            int stride=rows?4:pitch;
+            for(int z=0;z<(rows?32:stop-start);z++){
+                int pos=at+z*stride;
+                auto old=Coats::word(j.a+pos);
+                if(old!=window.color && old==Coats::word(j.b+pos))continue;
+                for(int c=0;c<4;c++)j.output(k)[pos+c]=uint8_t(avg(one[z*stride+c],two[z*stride+c]));
+            }
+        }
+    }
     // A point matching along the first displacement belongs to the
     // foreground. Otherwise consult the second motion and use only
     // visible endpoints. Filter fractional taps only on clear footprints.
@@ -682,7 +1178,11 @@ struct Sheets {
 #ifdef __hexagon__
         Sample projected{f.ax+front.x,f.ay+front.y,f.bx-front.x,f.by-front.y,f.fx,f.fy};
         Sample stationary{x+front.x,front.y,x-front.x,-front.y,0,0};
-        if(inside(m,y0,stop) && inside(f,y0,stop) && inside(projected,y0,stop) &&
+        // A rolling window pads to a full plane with the final scanline.
+        // Those pixels are safe taps, but they are not observations of a
+        // stripe below the picture. Route that group through the clip test.
+        int last=stop+(bands?j.first_row:0);
+        if(inside(m,y0,last) && inside(f,y0,stop) && inside(projected,y0,stop) &&
            inside(stationary,y0,stop))
             dispatch<true>(j,x,y0,stop,k,t,m,f,u);
         else dispatch<false>(j,x,y0,stop,k,t,m,f,u);
@@ -700,14 +1200,25 @@ struct Sheets {
                     memcpy(dst+4*i,pa,4);
                     continue;
                 }
+                if(bands){
+                    bool first=unsigned(m.ax+i)<W && unsigned(y+j.first_row+m.ay)<H;
+                    auto visible=first?a:b;
+                    if(Coats::word(visible)==window.color){
+                        memcpy(dst+4*i,visible,4);
+                        continue;
+                    }
+                }
                 auto l=fetch(j.a,u.ax,y+u.ay),r=fetch(j.b,u.bx,y+u.by);
-                bool left=!error(l,fetch(j.b,u.ax+front.x,y+u.ay+front.y));
-                bool right=!error(r,fetch(j.a,u.bx-front.x,y+u.by-front.y));
+                auto hidden=[&](const uint8_t* p,const uint8_t* q){
+                    return bands?Coats::word(p)==window.color:!error(p,q);
+                };
+                bool left=hidden(l,fetch(j.b,u.ax+front.x,y+u.ay+front.y));
+                bool right=hidden(r,fetch(j.a,u.bx-front.x,y+u.by-front.y));
                 bool smooth=f.fx||f.fy;
                 for(int v=0;v<=int(f.fy!=0);v++)for(int h=0;h<=int(f.fx!=0);h++){
                     int z=f.ax+h,s=y+f.ay+v,o=f.bx+h,w=y+f.by+v;
-                    if(!error(fetch(j.a,z,s),fetch(j.b,z+front.x,s+front.y)) ||
-                       !error(fetch(j.b,o,w),fetch(j.a,o-front.x,w-front.y)))smooth=false;
+                    if(hidden(fetch(j.a,z,s),fetch(j.b,z+front.x,s+front.y)) ||
+                       hidden(fetch(j.b,o,w),fetch(j.a,o-front.x,w-front.y)))smooth=false;
                 }
                 for(int c=0;c<4;c++){
                     int val=lerp(a[c],b[c],t);
@@ -725,6 +1236,10 @@ struct Sheets {
         }
 #endif
         if(window.right)reveal(j,x,y0,stop,k,m,u);
+        if(membership){
+            auto layer=location<true>(x,t,front);
+            if(!layer.fx && !layer.fy)bridge(j,x,y0,stop,k,m,f);
+        }
     }
     // The foreground can continue across a cut. Take every color from
     // one endpoint, including newly revealed pixels. Behind the moving

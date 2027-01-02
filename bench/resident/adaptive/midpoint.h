@@ -139,7 +139,82 @@ inline Move distinct_choice(const Job& j,int x,int y,const Move (&moves)[Size]){
 #endif
 }
 
+// The eight adjacent displacements share their middle footprints.
+// A unit change at nonzero displacement moves just one endpoint.
+// Select the matching side separately for each axis. At zero, the
+// round-away tie rule moves A for both neighbors and leaves B fixed.
+struct Adjacent {
+    int sx,sy;
+    Footprint origin;
+
+    static int toward(int v){
+        return (v<0)==((v&1)!=0) ? 1 : -1;
+    }
+    bool prepare(const Job& j,int x,int y,Move v){
+        if(!v.x && !v.y)return false;
+        if(diff(v.x,0)>=199 || diff(v.y,0)>=71)return false;
+        int ax=x-rnd(v.x,2),ay=y-rnd(v.y,2);
+        int bx=ax+v.x,by=ay+v.y;
+        if(low(ax,bx)<=0 || high(ax,bx)>=W-32 ||
+           low(ay,by)<=0 || high(ay,by)>=H-32)return false;
+        sx=toward(v.x);
+        sy=toward(v.y);
+        origin={(ay-j.first_row+4)*pitch+4*ax,(by-j.first_row+4)*pitch+4*bx};
+        return true;
+    }
+    template<bool zero_x,bool zero_y>
+    void scores(const Job& j,int* dst)const{
+        const int dx=-sx*4,dy=-sy*pitch;
+        Partial parts[8]{};
+#ifdef __hexagon__
+#pragma clang loop unroll(disable)
+#endif
+        for(int y=0;y<32;y+=8){
+            const auto* a=j.a+origin.left+y*pitch;
+            const auto* b=j.b+origin.right+y*pitch;
+#ifdef __hexagon__
+#pragma clang loop unroll(full)
+#endif
+            for(int i=0;i<8;i++){
+                int n=i+(i>=4),u=n%3-1,v=n/3-1;
+                int f=(zero_x?u:u>0)*dx+(zero_y?v:v>0)*dy;
+                int g=(!zero_x && u<0)*dx+(!zero_y && v<0)*dy;
+#ifdef __hexagon__
+                parts[i]=add(parts[i],sad(load(a+f),load(b+g)));
+#else
+                for(int k=0;k<128;k++)parts[i]+=diff(a[f+k],b[g+k]);
+#endif
+            }
+        }
+#ifdef __hexagon__
+        reduce(parts[0],parts[1],parts[2],parts[3],parts[4],parts[5],parts[6],parts[7],dst);
+#else
+        for(int i=0;i<8;i++)dst[4*i]=parts[i];
+#endif
+    }
+    Move choose(const Job& j,Move best,Move prior)const{
+        alignas(128) int cost[32];
+        if(!best.x)scores<true,false>(j,cost);
+        else if(!best.y)scores<false,true>(j,cost);
+        else scores<false,false>(j,cost);
+        // Map the scores back to the original row-major order. Retain
+        // both the center's tie advantage and all later tie breaks.
+        int x=best.x,y=best.y;
+        for(int v=-1;v<=1;v++)for(int u=-1;u<=1;u++){
+            if(!u&&!v)continue;
+            int n=4+u*sx+3*v*sy;
+            Move q{x+u,y+v,cost[4*(n-(n>4))]};
+            q.cost+=regularizer(q.x,q.y)+4*low(32,distance(q,prior));
+            if(q.cost<best.cost)best=q;
+        }
+        return best;
+    }
+};
+
 inline Move local_correction(const Job& j,int x,int y,Move best,Move origin){
+    Adjacent local{};
+    if(j.mode>=70 && local.prepare(j,x,y,best))
+        return local.choose(j,best,origin);
     // Clamp the added search to the existing vote-key and band limits.
     // Duplicates cannot beat an equal earlier candidate.
     int l=high(-199,best.x-1),r=low(199,best.x+1);
@@ -227,7 +302,7 @@ struct Midpoints {
     bool screened[ny][nx];
     // Keep the original field intact. Scene classification always sees
     // the original costs and can veto a partially rendered image.
-    void polish(const Job& j,int task,const View& camera={}){
+    void polish(const Job& j,int task,const View& camera={},const Move* centers=nullptr){
         const auto& f=j.s->fine;
         int y=task/split,i0=(task%split)*(nx/split);
         if(j.mode>=46)panels[y][task%split].make(*j.s,i0,y);
@@ -238,7 +313,7 @@ struct Midpoints {
                                f[high(0,y-1)][x],f[low(ny-1,y+1)][x],{}};
                 Move best{0,0,0x7fffffff};
                 if(camera.valid){
-                    trial[6]=camera.motion(32*x+16,32*y+16);
+                    trial[6]=centers?View::bounded(centers[x]):camera.motion(32*x+16,32*y+16);
                     best=middle_best<7,true>(j,32*x,32*y,trial,best,m);
                 }else best=middle_best<6,true>(j,32*x,32*y,trial,best,m);
                 best=local_correction(j,32*x,32*y,best,m);
@@ -256,6 +331,7 @@ struct Midpoints {
         const auto& f=motion(j);
         const int y=task/split,i0=(task%split)*(nx/split);
         const int end=i0+nx/split+(task%split==split-1);
+        const View::Rays rays(camera.model);
         int a=high(y-1,0),b=low(y,ny-1);
         for(int x=i0;x<end;x++){
             int l=high(0,x-1),r=low(x,nx-1);
@@ -264,7 +340,7 @@ struct Midpoints {
                 (screened[a][l] || screened[a][r] || screened[b][l] || screened[b][r]);
             int u=x*32-16,v=y*32-16;
             if(camera.valid){
-                trial[5]=camera.motion(x*32,y*32);
+                trial[5]=View::bounded(camera.rounded(rays,x*32,y*32));
                 corner[y][x]=occluded?distinct_choice<6,true>(j,u,v,trial):
                                       distinct_choice<6,false>(j,u,v,trial);
             }else{

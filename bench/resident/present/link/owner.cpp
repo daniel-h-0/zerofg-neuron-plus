@@ -2,6 +2,7 @@
 // buffer handles once and never handles a DSP mapping or a remote ID.
 #include "wire.hpp"
 #include "../../planes.hpp"
+#include "published.hpp"
 #include <signal.h>
 #include <cstdio>
 #include <cstdlib>
@@ -11,9 +12,12 @@ static_assert(Planes::total==buffers && outputs+2==capacity);
 struct Owner {
     remote_handle64 h=0;
     Planes planes;
+    Published published;
     int close(){
         int status=h?resident_close(h):0;
         h=0;
+        published.report();
+        published.release();
         return status|planes.close();
     }
     ~Owner(){close();}
@@ -21,7 +25,9 @@ struct Owner {
         bool timed=(flags&Schedule::capability)!=0;
         if(req.width!=W || req.height!=H || req.pitch!=pitch ||
            req.workers<1 || req.workers>4 || req.corner<1 || req.corner>3 ||
-           req.flags!=(H==720?3:18))throw std::runtime_error("unsupported layout");
+           (req.flags!=(H==720?3:18) && !(flags==Schedule::capability &&
+              (req.flags==0 || req.flags==2 || req.flags==Schedule::pair_cache))))
+            throw std::runtime_error("unsupported layout");
         open_worker(h);
         int geometry[4]{};
         require_ok(resident_shape(h,geometry,timed?4:3),"geometry");
@@ -29,7 +35,10 @@ struct Owner {
            (timed && (uint32_t(geometry[3])&flags)!=flags))
             throw std::runtime_error("mismatched DSP build");
         planes.bind(h,req.workers,req.corner);
-        require_ok(resident_cache(h,req.flags),"VTCM");
+        // Without a cache the same worker reads the registered planes and
+        // stores both eighth-resolution levels in Session::levels.
+        if(req.flags)require_ok(resident_cache(h,req.flags),"VTCM");
+        published.arm(h);
         Ready reply{};
         reply.reserved=flags;
         reply.width=W;reply.height=H;reply.pitch=pitch;
@@ -75,6 +84,7 @@ int serve(int fd){
             a.rc|=s.close();
             return c.send(a) && !a.rc?0:4;
         }
+        s.published.before(r);
         const auto start=mono();
         bool leading=split && r.n>3;
         if(clocked)a.rc=resident_clocked(s.h,r.sequence,r.mode,m.schedule,packet.elapsed_ns,leading,
@@ -82,6 +92,7 @@ int serve(int fd){
         else if(leading)a.rc=resident_leading(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps);
         else if(timed)a.rc=resident_timed(s.h,r.sequence,r.mode,m.schedule,r.order,r.n,a.marks,stamps);
         else a.rc=resident_process(s.h,r.sequence,r.mode,r.order,r.n,a.marks,stamps);
+        s.published.after(a);
         if(leading){
             a.work_ns=mono()-start;
             // A first reply always precedes the final reply on this

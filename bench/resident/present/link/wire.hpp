@@ -59,7 +59,7 @@ inline uint64_t mono(){
 inline bool valid(const Request& r,uint32_t serial){
     if(r.magic!=version || r.serial!=serial || !serial)return false;
     if(!r.n)return !r.sequence && !r.mode;
-    if(r.n<3 || r.n>capacity || r.sequence<0 || r.sequence>0x7ffffffd || r.mode<10 || r.mode>latest_mode)
+    if(r.n<3 || r.n>capacity || r.sequence<0 || r.sequence>0x7ffffffd || !served_mode(r.mode))
         return false;
     unsigned used=0;
     for(int k=0;k<r.n;k++){

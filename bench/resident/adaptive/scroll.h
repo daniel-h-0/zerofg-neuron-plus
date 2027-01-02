@@ -4,11 +4,9 @@
 #pragma once
 #include "sheets.h"
 #include "project.h"
-#include "scroll_layer.h"
 
 namespace zr::adaptive {
 struct Scroll {
-    ScrollLayer layer{};
     int dx=0,dy=0;
     bool active=false,hold_edge[2]{};
 
@@ -110,12 +108,22 @@ struct Scroll {
             }
         }
     }
-    uint32_t pinned(int x,int y)const{
+    uint32_t pinned(int x,int y,const State* hud=nullptr)const{
         uint32_t bits=0;
         for(int i=0;i<npanels;i++){
             const auto& p=panels[i];
             if(y<p.top || y>=p.bottom || x>=p.right || x+32<=p.left)continue;
             bits|=(~0u<<high(0,p.left-x))&(~0u>>high(0,x+32-p.right));
+        }
+        if(hud && unsigned(y)<unsigned(H)){
+            int cy=y>>3, row_bit=(y>>2)&1;
+            for(int g=0;g<8;g++){
+                int px=x+4*g;
+                if(unsigned(px)<unsigned(W)){
+                    uint8_t m=hud->hud_active[cy][px>>3];
+                    if(m && ((m>>(2*row_bit+((px>>2)&1)))&1))bits|=0xfu<<(4*g);
+                }
+            }
         }
         return bits;
     }
@@ -179,8 +187,7 @@ struct Scroll {
         }
         // Disjoint sampling pattern, including the edges of the common
         // field. Compare against staying still at alternating endpoints.
-        bool edge[2]{},sparse=false;
-        ScrollLayer* layer=nullptr;
+        bool edge[2]{};
         bool verify(int dx,int dy){
             constexpr int samples=192,n=32*samples;
             int e=dx*4+dy*pitch;
@@ -232,8 +239,7 @@ struct Scroll {
             // compelling if the palette rarely repeats or other fixed
             // pixels on that side contradicted the displacement.
             // A fixed panel must not freeze the opposite corner.
-            sparse=total(fixed)*32<n;
-            for(int i=0;i<2;i++)edge[i]=j.mode>=61 && (sparse || total(marks[i])>=8);
+            for(int i=0;i<2;i++)edge[i]=j.mode>=61 && (total(fixed)*32<n || total(marks[i])>=8);
             return total(wins)>n/30 && total(still)>4*n && total(exact)*100>=n*95 &&
                    total(hard)*25<n && total(sum)*8<total(still);
         }
@@ -351,7 +357,7 @@ struct Scroll {
         }
         bool clustered=false;
         Move best{0,0,1<<28};
-        static void match(void* context){
+        static void task(void* context,int,int){
             auto& s=*static_cast<Search*>(context);
             if(s.precise && s.rigid())return;
             if(!s.clustered){s.best={};return;}
@@ -366,13 +372,6 @@ struct Scroll {
             }
             if(b.cost>=30000 || !s.verify(b.x,b.y))b={};
         }
-        static void task(void* context,int,int){
-            auto& s=*static_cast<Search*>(context);
-            match(context);
-            if(!s.layer || !(s.best.x || s.best.y))return;
-            if(s.sparse)s.layer->find(s.j,s.best.x,s.best.y);
-            else if(ScrollLayer::lateral(s.best.x,s.best.y))s.layer->fit_pan(s.j,s.best.x);
-        }
     };
     template<class Run>
     int find(const Job& j,int count,Run run){
@@ -380,7 +379,6 @@ struct Scroll {
         // Keep the original fallback in agreement with the reference
         // endpoint producer, which historically requests x4.
         Search scan{j,j.mode>=61?4:j.schedule.span(count)};
-        if(j.mode>=71 && count==1 && phase(j,1,0)==2)scan.layer=&layer;
         scan.clustered=scan.candidates();
         scan.precise=j.mode>=61 && scan.anchors();
         if(!scan.clustered && !scan.precise)return 0;
@@ -420,33 +418,25 @@ struct Scroll {
         }
         return 0;
     }
-    // A repeating fixed panel can also satisfy the independent sprite
-    // shift. Preserve the panel-aware scroll result when any tap or
-    // correspondence check on this tile could intersect the panel.
-    bool layer_hits_panel(int x,int first,int end)const{
-        int rx=diff(dx,0)+diff(layer.fx,0),ry=diff(dy,0)+diff(layer.fy,0);
-        for(int i=0;i<npanels;i++){
-            const auto& p=panels[i];
-            if(x-rx<p.right && x+32+rx>p.left && first-ry<p.bottom && end+ry>p.top)
-                return true;
-        }
-        return false;
-    }
-    void draw(const Job& window,const Job* source,int count,int k)const{
+    void draw(const Job& window,const Job* source,int count,int k,const State* hud=nullptr)const{
         int first=32*(k/(nx/group)),end=low(H,first+32);
         int x0=32*group*(k%(nx/group));
         // Keep the unmasked loop on tiles outside a confirmed panel
         // and all its possible donors, including custom phases.
+        if(hud){
+            draw_range<true>(window,source,count,x0,first,end,hud);
+            return;
+        }
         for(int i=0;i<npanels;i++){
             const auto& p=panels[i];
             if(x0-diff(dx,0)<p.right && x0+32*group+diff(dx,0)>p.left &&
                first-diff(dy,0)<p.bottom && end+diff(dy,0)>p.top)
-                return draw_range<true>(window,source,count,x0,first,end);
+                return draw_range<true>(window,source,count,x0,first,end,nullptr);
         }
-        draw_range<false>(window,source,count,x0,first,end);
+        draw_range<false>(window,source,count,x0,first,end,nullptr);
     }
     template<bool Masked>
-    void draw_range(const Job& window,const Job* source,int count,int x0,int first,int end)const{
+    void draw_range(const Job& window,const Job* source,int count,int x0,int first,int end,const State* hud=nullptr)const{
         using Tap=Project::Offset;
         // A witness can look farther than an interpolated tap. Fall back
         // to the mapped originals for all taps of an incomplete band.
@@ -466,7 +456,7 @@ struct Scroll {
             Tap back{x,-dx*16,-dy*16},ahead{x,dx*16,dy*16};
             for(int y=first-j.first_row;y<end-j.first_row;y++){
                 int loc=y*pitch+x*4;
-                uint32_t pin=Masked?pinned(x,y+j.first_row):0;
+                uint32_t pin=Masked?pinned(x,y+j.first_row,hud):0;
                 if constexpr(Masked){
                     // Even deep inside the panel keep an animated
                     // glyph on the normal path.
@@ -523,8 +513,8 @@ struct Scroll {
                     // panel. Use only the endpoint that still sees it.
                     uint32_t hiddenA=0,hiddenB=0;
                     if constexpr(Masked){
-                        hiddenA=pinned(left.x,y+j.first_row+left.y);
-                        hiddenB=pinned(right.x,y+j.first_row+right.y);
+                        hiddenA=pinned(left.x,y+j.first_row+left.y,hud);
+                        hiddenB=pinned(right.x,y+j.first_row+right.y,hud);
                     }
 #ifdef __hexagon__
                     V p=left.read(j.a,y,last),q=right.read(j.b,y,last);
@@ -568,11 +558,6 @@ struct Scroll {
                     }
 #endif
                 }
-            }
-            if(layer.active && (layer.mask[first/32]>>(x/32)&1) && !layer_hits_panel(x,first,end)){
-                auto dst=j.output(0)+(first-j.first_row)*pitch+x*4;
-                if(layer.parallax)layer.paint_pan(j,dx,x,first,end,dst);
-                else layer.patch(source?*source:j,dx,dy,x,first,end,dst);
             }
         }
     }

@@ -27,8 +27,63 @@ static void ambiguous(){
         else assert(!differ);
     }
 }
+// Horizontal stripes have no observable horizontal speed. A whole
+// column of the same color presents the analogous vertical ambiguity.
+// Demand agreement on both endpoints, including first and last pixels.
+static void stripes(){
+    Image a(bytes),b(bytes),truth(bytes),out(3*bytes),split(3*bytes);
+    auto state=std::make_unique<State>();
+    auto levels=std::make_unique<Eighth[]>(2);
+    auto plans=std::make_unique<Plans>();
+    for(int variant=0;variant<5;variant++)for(int gap:{2,3,4}){
+        bool cut=variant==4;
+        int shape=cut?0:variant;
+        witness::rail(a.data(),W,H,0,shape);
+        witness::rail(b.data(),W,H,gap,shape,cut);
+        Job j{state.get(),a.data(),b.data(),out.data(),0,70,2,false};
+        Work w{j,levels.get(),gap-1,false,plans.get()};
+        w.run();
+        const auto& s=w.sheets;
+        if(variant>=2){
+            assert(!s.active);
+            continue;
+        }
+        assert(s.active && !s.solid && !j.cut);
+        if(!shape)assert(s.bands && !s.front.x && s.front.y==3*gap);
+        else assert(s.front.x==-4*gap);
+        for(int k=1;k<gap;k++){
+            witness::rail(truth.data(),W,H,k,shape);
+            auto actual=j.output(k-1);
+            long long sum=0;
+            int severe=0;
+            for(int i=0;i<bytes;i+=4){
+                assert(actual[i+3]==255);
+                int peak=0;
+                for(int c=0;c<3;c++){
+                    int e=diff(actual[i+c],truth[i+c]);
+                    sum+=e;peak=high(peak,e);
+                }
+                severe+=peak>=64;
+            }
+            assert(sum<19LL*W*H && 10*severe<W*H);
+            if(!shape){
+                assert(sum<6LL*W*H && 80*severe<W*H);
+                if(gap==2)assert(sum<W*H && severe<H/4);
+            }
+        }
+        if(gap==2)continue;
+        j.dest=split.data();
+        Remaining rest;
+        rest.take(w,a.data(),b.data());
+        for(int i=draw_tasks;i-->0;)w.render(i);
+        auto tail=rest.restore(*plans);
+        for(int i=draw_tasks;i-->0;)tail.render(i);
+        assert(!std::memcmp(out.data(),split.data(),(gap-1)*bytes));
+    }
+}
 int main(){
     ambiguous();
+    stripes();
     Image a(bytes),b(bytes),truth(bytes),out(3*bytes),split(3*bytes);
     auto state=std::make_unique<State>();
     auto levels=std::make_unique<Eighth[]>(2);
@@ -80,5 +135,5 @@ int main(){
         for(int i=draw_tasks;i-->0;)tail.render(i);
         assert(!std::memcmp(out.data(),split.data(),(gap-1)*bytes));
     }
-    printf("%dx%d clipped lattice, aperture edges, aliases, edits and split phases passed\n",W,H);
+    printf("%dx%d clipped lattice, aperture edges, stripes, aliases, edits and split phases passed\n",W,H);
 }

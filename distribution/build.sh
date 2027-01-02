@@ -38,6 +38,10 @@ else
         # paths in .comment. This section has no runtime flags or image data.
         "$objcopy" --strip-unneeded --remove-section=.comment "$work/$h/libresident_skel.so" "$dest/libresident_skel.so"
         "$ndk/llvm-readelf" -h "$dest/owner" | grep 'AArch64'
+        if "$ndk/llvm-readelf" -d "$dest/owner" | grep -q 'libcdsprpc'; then
+            echo "owner directly links libcdsprpc.so" >&2
+            exit 1
+        fi
         "$ndk/llvm-readelf" -h "$dest/libresident_skel.so" | grep -i 'hexagon'
         "$ndk/llvm-nm" -D "$dest/libresident_skel.so" | grep 'resident_skel_.*invoke'
     done

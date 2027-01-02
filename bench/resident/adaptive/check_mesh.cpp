@@ -80,11 +80,14 @@ void check_displacements(){
     assert(worst<=1 && moved*50<samples && refused*100<lines);
 }
 
-void check_mask(){
+void check_mask(bool combined=false){
     auto f=std::make_unique<Foreground>();
     memset(f.get(),0,sizeof(*f));
     f->active=true;
-    View v;Project p{v,nullptr,nullptr,f.get()};
+    auto graphic=std::make_unique<fixed::Overlay>();
+    View v{};
+    v.partial=combined;
+    Project p{v,combined?graphic.get():nullptr,nullptr,f.get()};
     long skipped=0,near=0,total=0;
     for(int n=0;n<400;n++){
         memset(f->mask,0,sizeof(f->mask));memset(f->tile_fg,0,sizeof(f->tile_fg));
@@ -95,7 +98,20 @@ void check_mask(){
                 f->mask[r][c]=1+(r+c)%3;f->tile_fg[r/4][c/4]=1;
             }
         }
-        f->spread_tiles();
+        if(combined){
+            memset(graphic.get(),0,sizeof(*graphic));
+            using O=fixed::Overlay;
+            for(int k=0;k<16;k++){
+                int y=int(any(0,ny)),c=int(any(0,O::groups)),i=int(any(0,2*O::width));
+                graphic->part[y][c].value[i]=0xaaf5aaf5;
+                graphic->used[y][c]=1;
+            }
+            graphic->spread();
+        }
+        f->spread_tiles(combined?graphic.get():nullptr);
+        auto independent=std::make_unique<Foreground>(*f);
+        independent->spread_tiles(nullptr);
+        Project reference{v,combined?graphic.get():nullptr,nullptr,independent.get()};
         for(int ty=0;ty<ny;ty++)for(int tx=0;tx<nx;tx++){
             bool any_near=false;
             for(int r=high(0,ty-1);r<=low(ny-1,ty+1);r++)for(int c=high(0,tx-1);c<=low(nx-1,tx+1);c++)
@@ -115,6 +131,22 @@ void check_mask(){
                 if(!(k%3)){a.sharpen();b.sharpen();}
                 hit|=p.visible_pair(y,end,8*i+4,a,b,true)!=0;
             }
+            auto same=[](const Project::Offset& u,const Project::Offset& v){
+                return u.x==v.x && u.y==v.y && u.fx==v.fx && u.fy==v.fy;
+            };
+            auto probe=[&](int stop,int ox,Project::Offset a,Project::Offset b){
+                auto u=a,v=b;
+                int expected=reference.visible_pair(y,stop,ox,u,v,true);
+                int got=p.visible_pair(y,stop,ox,a,b,true);
+                assert(expected==got && same(u,a) && same(v,b));
+                return got;
+            };
+            int stop=low(H,y+4*(1+k%8));
+            auto a=q[0].tap[0],b=q[1].tap[0],c=q[0].tap[3],d=q[1].tap[3];
+            bool narrow=k%2;
+            bool found=probe(stop,narrow?8:16,a,b)!=0;
+            if(narrow)found|=probe(stop,24,c,d)!=0;
+            if(p.clear_pair(y,stop,narrow,a,b,c,d))assert(!found);
             bool clear=p.clear(y,end,q[0],q[1]);
             assert(!(clear && hit));
             total++;skipped+=clear;near+=hit;
@@ -203,5 +235,6 @@ int main(){
     if constexpr(H%16!=0)check_bottom();
     check_displacements();
     check_mask();
+    check_mask(true);
     check_settled();
 }

@@ -27,6 +27,37 @@ struct Bands {
     bool scroll=false;
     int first=0,base=0;
     int retained=0;
+    // The incoming real is read in full to reduce luma before camera
+    // search. If the current RPC already owns a first local window,
+    // keep its matching RGBA rows in the same loads. The preceding
+    // real needs a fresh read on continuations. Never infer retention
+    // across RPCs, on resumed phases, or from the output planes.
+    struct Prefix {
+        static_assert(rows<=H);
+        Work& work;
+        uint8_t* buffer;
+        bool allowed(bool leading)const{
+            auto& j=work.job;
+            return H==1080 && j.mode>=70 && buffer && !j.history &&
+                   !work.local_levels && !leading;
+        }
+        static void stage(void* ctx,int row,int){
+            auto& p=*static_cast<Prefix*>(ctx);
+            auto& w=p.work;
+            if(row>=rows/8)return w.prepare_row(row);
+            auto& j=w.job;
+            int a=j.src&1,b=1-a;
+            Half* ha=j.mode>=70?&j.s->h[a]:nullptr;
+            Half* hb=j.mode>=70?&j.s->h[b]:nullptr;
+            for(int n=2*row;n<2*row+2;n++){
+                if(!j.src)shrink<true>(j.a,j.s->g[a],n,p.buffer,ha);
+                shrink<true>(j.b,j.s->g[b],n,p.buffer+plane,hb);
+            }
+            if(!j.src)w.levels[a].reduce(j.s->g[a],row);
+            w.levels[b].reduce(j.s->g[b],row);
+        }
+    };
+    bool primed=false;
     bool extended()const{
         auto& g=source.schedule;
         return g.d && (4*g.n[0]<g.d || 4*g.n[w.count-1]>3*g.d);
@@ -37,6 +68,7 @@ struct Bands {
     void fill(int task){
         const int side=task/(rows/8);
         const int y=(task%(rows/8))*8;
+        if(H==1080 && primed && !first && (side || !source.src))return;
         if(y<retained || y>=H-first+(extended()?padding:before)*32)return;
         auto dst=local+side*plane+y*pitch;
         auto src=side?source.b:source.a;
@@ -82,6 +114,33 @@ struct Bands {
 #endif
         }
     }
+#if RESIDENT_HEIGHT==1080
+    // An advancing window discards delta rows from the top. A prefix
+    // copied down by delta and the corresponding incoming tail can
+    // share a task. Assign each group of eight rows by its residue
+    // modulo delta. Visit destinations in increasing order so the
+    // next source is read before it can be overwritten. No other
+    // task can access the same local rows.
+    static void advance(void* cookie,int task,int){
+        auto& b=*static_cast<Bands*>(cookie);
+        const int delta=rows-b.retained;
+        const int side=task&1;
+        auto base=b.local+side*plane;
+        int y=(task>>1)*8;
+        for(;y<b.retained;y+=delta){
+            auto dst=base+y*pitch;
+            auto src=dst+delta*pitch;
+#ifdef __hexagon__
+#pragma clang loop unroll_count(4)
+            for(int k=0;k<8*pitch;k+=128)
+                *reinterpret_cast<V*>(dst+k)=*reinterpret_cast<const V*>(src+k);
+#else
+            memcpy(dst,src,8*pitch);
+#endif
+        }
+        b.fill(side*(rows/8)+y/8);
+    }
+#endif
     // A step can leave an uneven number of rows for four workers.
     // Split each row into four independent pieces. The coarse input
     // stays read-only until all fine motion and voting is complete.
@@ -103,7 +162,7 @@ struct Bands {
             Job& j=(b.source.mode>=62 && (row+1)*32+reach>b.first+rows)?
                    b.source:b.w.job;
             b.w.guided(j,row,x,x+span);
-            b.w.camera.propose(j,row,x,x+span);
+            b.w.camera.propose(j,row,x,x+span,b.w.centers(row));
             b.w.strokes(j,row,x,x+span);
         }
         if constexpr(S==Polish)b.w.polish(b.base+i);
@@ -125,9 +184,12 @@ struct Bands {
                         Work full{b.source,b.w.levels,b.w.count,false,b.w.plans};
                         if(b.w.line.valid)full.line=b.w.line;
                         full.camera=b.w.camera;
+                        full.sheets.stencil=b.w.sheets.stencil;
                         full.overlay=b.w.overlay;
                         full.fg=b.w.fg;
                         full.rejected=b.w.rejected;
+                        full.passage=b.w.passage;
+                        full.hud_mem=b.w.hud_mem;
                         full.render(task);
                         return;
                     }
@@ -135,6 +197,16 @@ struct Bands {
             }
             b.w.render_at(task,&b.source);
         }
+    }
+    // Two or more full images can otherwise be drawn and discarded
+    // on a cut. Use the existing coarse rejection floor as an admission
+    // estimate only. The normal fine field and scene test decide.
+    bool confirm_first(bool prepared)const{
+        if(prepared || source.mode<70 || w.count<2 || !w.moving() ||
+           w.camera.valid || source.history || source.schedule.partial)return false;
+        int total=0;
+        for(auto& row:source.s->coarse)for(auto m:row)total+=m.cost;
+        return total>=6*64*nx*ny;
     }
     template<class Run>
     int process(Run run,bool prepared) {
@@ -161,6 +233,18 @@ struct Bands {
         const int step=flat?(rows-extent)/32-margin:
                             (rows-reach)/32-margin-radius-adjacent-support;
         int refined=0,polished=0,planned=0,connected=0,drawn=0;
+        auto confirm=[&]{
+            return w.refined([&](auto fn,void* ctx,int n){return run(Confirm,fn,ctx,n);});
+        };
+        const bool checked=confirm_first(prepared);
+        if(checked){
+            // Both pointers still name the full source. Refine once
+            // before any window advances or output plane is rebased.
+            first=base=0;
+            int rc=run(Refine,dispatch<Refine>,this,ny*pieces);
+            if(rc || (rc=confirm()))return rc;
+            if(w.job.cut)return run(Draw,dispatch<Draw>,this,draw_tasks);
+        }
         for(first=0;drawn<ny;first+=step*32){
             int end=low(ny,first/32+margin+step);
             // A layer can sample the next row's motion at its bottom
@@ -176,8 +260,15 @@ struct Bands {
             for(int k=1;k<w.count;k++)job.later[k-1]=source.output(k)+first*pitch;
             retained=first && scroll?rows-step*32:0;
             int rc=0;
-            if(retained && (rc=run(Shift,dispatch<Shift>,this,2*columns)))return rc;
-            rc=run(Copy,dispatch<Copy>,this,2*rows/8);
+#if RESIDENT_HEIGHT==1080
+            if(mode>=70 && retained){
+                rc=run(Shift,advance,this,2*(rows-retained)/8);
+            }else
+#endif
+            {
+                if(retained && (rc=run(Shift,dispatch<Shift>,this,2*columns)))return rc;
+                rc=run(Copy,dispatch<Copy>,this,2*rows/8);
+            }
             if(rc)return rc;
             if(flat || prepared){
                 base=drawn*tasks_per_row;
@@ -186,7 +277,7 @@ struct Bands {
                 continue;
             }
             base=refined;
-            if(need_refine>refined &&
+            if(!checked && need_refine>refined &&
                (rc=run(Refine,dispatch<Refine>,this,(need_refine-refined)*pieces)))return rc;
             refined=need_refine;
             const int n=need_plans-planned;
@@ -217,15 +308,18 @@ struct Bands {
         // The scene test needs the entire motion field. No output has been
         // flushed or published yet. Overwrite speculation on a scene cut.
         w.job=source;
-        if(prepared)return 0;
-        if(int rc=w.refined([&](auto fn,void* ctx,int n){return run(Confirm,fn,ctx,n);}))return rc;
+        if(prepared || checked)return 0;
+        if(int rc=confirm())return rc;
         base=0;
         if(w.job.cut)return run(Draw,dispatch<Draw>,this,draw_tasks);
         return 0;
     }
     template<class Run>
     int execute(Run run,bool prepared=false) {
+        if(prepared)primed=false;
         int rc=process(run,prepared);
+        // A partial run can already have shifted the initial copy.
+        primed=false;
         if(rc)w.job=source;
         return rc;
     }

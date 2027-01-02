@@ -14,4 +14,5 @@ interface resident : remote_handle64 {
     long remaining(rout sequence<long> stamps);
     long clocked(in long slot, in long mode, in unsigned long schedule, in unsigned long elapsed_ns,
                  in long leading, in sequence<long> indices, rout sequence<long> stamps);
+    long publish(in long fd, in long length, in unsigned long tag);
 };

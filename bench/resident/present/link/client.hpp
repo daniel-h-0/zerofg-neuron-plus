@@ -47,10 +47,16 @@ class Client {
         total_ns+=dt;
         owner_ns+=r.work_ns;
         worst_ns=std::max(worst_ns,dt-r.work_ns);
+#ifdef ZFN_PAIR_TIMING
+        last={dt,r.work_ns};
+#endif
         std::copy_n(r.marks,stamps,marks);
         return 0;
     }
 public:
+#ifdef ZFN_PAIR_TIMING
+    struct { uint64_t round_trip_ns,owner_ns; } last{};
+#endif
     Planes images;
     explicit Client(int owned,Geometry dims)noexcept:channel(owned),images(dims){}
     Client(const Client&)=delete;

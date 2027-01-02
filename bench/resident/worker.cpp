@@ -6,6 +6,11 @@
 #include "tf_pool.h"
 #include "resident.h"
 #include "adaptive/remaining.h"
+#if RESIDENT_HEIGHT==720
+#include "adaptive/stack/publish.h"
+#else
+#include "adaptive/stack/publication.h"
+#endif
 extern "C" int tf_power(void*,int,int64_t*);
 
 namespace {
@@ -24,6 +29,7 @@ struct Session {
     int token[max_planes];
     uint8_t* plane[max_planes];
     tf_vtcm vtcm;
+    bool pair_cache;
     uint8_t* history;
     uint8_t* band;
     bool scroll;
@@ -33,6 +39,11 @@ struct Session {
     bool pending;
     adaptive::Remaining rest;
     adaptive::CameraSequence sequence;
+    // Shared motion record, adaptive/stack/publication.h. Null unless
+    // the host armed it with publish().
+    adaptive::stack::Publication* publication;
+    int publication_fd;
+    uint32_t tag,serial,generation;
 };
 Session* get(remote_handle64 h) { return reinterpret_cast<Session*>(uintptr_t(h)); }
 template<void (*fn)(Job&,int)> void stage(void* p,int t,int) {
@@ -69,6 +80,7 @@ int resident_close(remote_handle64 h) {
     if(s->vtcm.ctx)rc|=tf_vtcm_release(&s->vtcm);
     if(s->base) rc|=HAP_mmap_put(s->fd);
     while(s->attached)rc|=HAP_mmap_put(s->token[--s->attached]);
+    if(s->publication)rc|=HAP_mmap_put(s->publication_fd);
     if(s->voted) rc|=tf_power(s,0,nullptr);
     free(s);
     return rc;
@@ -116,29 +128,39 @@ int resident_attach(remote_handle64 h,const int* fds,int nf,const int* lengths,i
     }
     return activate(s,workers,corner);
 }
-int resident_cache(remote_handle64 h,int flags){
-    auto* s=get(h);
+static int acquire_cache(Session* s,int flags,unsigned timeout){
     bool banded=flags==8 || flags==10 || flags==16 || flags==18;
-    if(!s || !s->ready || s->next || s->vtcm.ctx || flags<1 || (flags>7 && !banded) ||
+    if(flags<1 || (flags>7 && !banded) ||
        ((flags&4) && !(flags&1)) || (H>720 && (flags&1)))return AEE_EBADPARM;
     const int n=banded ? adaptive::Bands::storage : (flags&1 ? 2*bytes : 0);
-    // Flag 2 used to place the eighth-size levels in local memory too.
-    // Only the coarse search reads them as vectors, and it is as fast
-    // from the cache. Every later search and the foreground detector
-    // read single bytes, which local memory serves without a cache:
-    // that alone cost 5 to 6 ms of a 1080p pair in a fast pan. Accept
-    // the flag for callers that still ask for it.
+    // Flag 2 only marks the session as fit for leading output. The levels it
+    // names stay in cached memory: the searches and the foreground detector
+    // read single bytes of them, which local memory serves without a cache,
+    // at 5 to 6 ms of a 1080p pair in a fast pan.
     s->leveled=bool(flags&2);
     if(!n)return 0;
-    int rc=tf_vtcm_acquire(&s->vtcm,n,20000);
+    int rc=tf_vtcm_acquire(&s->vtcm,n,timeout);
     if(rc)return rc;
     auto* ptr=static_cast<uint8_t*>(s->vtcm.ptr);
-    if(!ptr || (uintptr_t(ptr)&127))return AEE_EBADPARM;
+    if(!ptr || (uintptr_t(ptr)&127)){
+        tf_vtcm_release(&s->vtcm);
+        return AEE_EBADPARM;
+    }
     if(flags&1)s->history=ptr;
     if(banded)s->band=ptr;
     s->scroll=bool(flags&16);
     s->reuse=bool(flags&4);
     return 0;
+}
+int resident_cache(remote_handle64 h,int flags){
+    auto* s=get(h);
+    if(!s || !s->ready || s->next || s->vtcm.ctx || s->pair_cache)return AEE_EBADPARM;
+    if(flags==Schedule::pair_cache){
+        if(!s->attached)return AEE_EBADPARM;
+        s->pair_cache=true;
+        return 0;
+    }
+    return acquire_cache(s,flags,20000);
 }
 // Experimental retention policy. A power transition can discard local
 // memory between two successful calls. Compare real source content every
@@ -156,12 +178,54 @@ int resident_stats(remote_handle64 h,int* counts,int n){
     counts[0]=s->calls;counts[1]=s->reloads;counts[2]=s->losses;
     return 0;
 }
+// Arm the shared motion record with a mapped buffer, or disarm it with
+// fd -1 and zero length. Off until the host calls this. Only the 720p
+// whole-frame path has a final cut decision before it draws, so the
+// 1080p worker refuses. The host arms again after any failed call.
+int resident_publish(remote_handle64 h,int fd,int length,unsigned int tag){
+    using adaptive::stack::Publication;
+    auto* s=get(h);
+    const bool arm=fd>=0;
+    if(!s || !s->ready || s->pending || H!=720 ||
+       (arm?length<int(sizeof(Publication)) || length>65536:length!=0))return AEE_EBADPARM;
+    if(arm){
+        if(s->base && fd==s->fd)return AEE_EBADPARM;
+        for(int i=0;i<s->attached;i++)if(s->token[i]==fd)return AEE_EBADPARM;
+    }
+    int rc=0;
+    if(s->publication){
+        s->publication=nullptr;
+        rc=HAP_mmap_put(s->publication_fd);
+    }
+    if(!arm || rc)return rc;
+    void* ptr=nullptr;
+    uint64 pa=0;
+    if((rc=HAP_mmap_get(fd,&ptr,&pa)))return rc;
+    if(!ptr || (uintptr_t(ptr)&127))rc=AEE_EBADPARM;
+    else{
+        memset(ptr,0,sizeof(Publication));
+        auto* out=static_cast<Publication*>(ptr);
+        out->head.magic=adaptive::stack::slot_magic;
+        out->head.size=sizeof(Publication);
+        out->head.tag=tag;
+        rc=maintain(static_cast<uint8_t*>(ptr),sizeof(Publication),true);
+        if(!rc){
+            s->publication=out;
+            s->publication_fd=fd;
+            s->tag=tag;
+            s->serial=s->generation=0;
+            return 0;
+        }
+    }
+    HAP_mmap_put(fd);
+    return rc;
+}
 static int generate(Session* s,int slot,int mode,int count,const int* indices,int* stamps,int n,
                     uint32_t schedule=0,bool leading=false,unsigned elapsed=0) {
     if(!s || !s->ready || s->pending || slot<0 || slot>=0x7fffffff || (slot && slot!=s->next) ||
        (s->frames==samples && slot>=samples-1) || (slot && mode>=10 && !s->has_eighth) ||
        !stamps || n!=11 || count<1 || count>3 || (count==2 && mode<10) ||
-       mode<(H==720?1:10) || mode>latest_mode || (s->band && mode<24))return AEE_EBADPARM;
+       !(served_mode(mode) || (H==720 && mode>=1 && mode<10)) || (s->band && mode<24))return AEE_EBADPARM;
     if(indices){
         if(!s->attached || mode<10 || (slot && indices[0]!=s->previous))return AEE_EBADPARM;
         for(int i=0;i<count+2;i++){
@@ -171,6 +235,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
         s->previous_source=indices[0];s->previous=indices[1];
     }else if(!s->base)return AEE_EBADPARM;
     s->next=-1; // Any failed stage requires a fresh source sequence.
+    if(s->publication && !slot)++s->generation;
     s->has_eighth=mode>=10;
     memset(stamps,0,n*sizeof(int));
     uint64_t start=tf_ticks();
@@ -200,7 +265,11 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
         }
         Work work{job,s->levels,count};
         work.plans=&s->plans;
-        if((rc=tf_pool_run(&s->pool,dispatch<&Work::prepare_row>,&work,eh))) return rc;
+        Bands::Prefix prefix{work,s->band};
+        bool primed=prefix.allowed(leading);
+        if(primed)rc=tf_pool_run(&s->pool,Bands::Prefix::stage,&prefix,eh);
+        else rc=tf_pool_run(&s->pool,dispatch<&Work::prepare_row>,&work,eh);
+        if(rc)return rc;
         work.prepared();
         if(work.kind==adaptive::Pair::Maybe &&
            (rc=tf_pool_run(&s->pool,dispatch<&Work::compare>,&work,eh)))return rc;
@@ -220,6 +289,7 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
         if(s->band && (work.needs_plans() || (fitted && !job.cut))){
             int prep=0;
             Bands bands{work,s->band,job,s->scroll};
+            bands.primed=primed;
             rc=bands.execute([&](Bands::Stage part,tf_task_fn fn,void* arg,int tasks){
                 uint64_t before=tf_ticks();
                 int result=tf_pool_run(&s->pool,fn,arg,tasks);
@@ -233,6 +303,23 @@ static int generate(Session* s,int slot,int mode,int count,const int* indices,in
         }else{
             if(work.moving() && !job.cut && (rc=tf_pool_run(&s->pool,dispatch<&Work::refine>,&work,ny)))return rc;
             if((rc=work.refined(run)))return rc;
+#if RESIDENT_HEIGHT==720
+            // The cut decision is final and nothing is drawn yet. This
+            // runs between marks 2 and 3: stamps[3] includes head.spent.
+            // A failure here leaves the slot unreadable and the pair as it was.
+            if(s->publication && mode>=stack::first_mode){
+                stack::Head id{};
+                id.tag=s->tag;
+                id.generation=s->generation;
+                id.slot=uint32_t(slot);
+                id.first=uint32_t(indices?indices[0]:slot%s->frames);
+                id.second=uint32_t(indices?indices[1]:(slot+1)%s->frames);
+                id.mode=uint32_t(mode);
+                id.count=uint32_t(leading?s->rest.count+1:count);
+                stack::publish(s->publication,s->serial,work,id,start,run,
+                    [](void* p,int n){return maintain(static_cast<uint8_t*>(p),n,true);},tf_ticks);
+            }
+#endif
             if(work.needs_plans() && retained_mode(mode)){
                 VoteBatch votes{work,0,ny,0};
                 if((rc=tf_pool_run(&s->pool,VoteBatch::task<true>,&votes,ny+ny*split)))return rc;
@@ -297,7 +384,18 @@ int resident_timed(remote_handle64 h,int slot,int mode,unsigned int schedule,con
                    int* stamps,int n){
     if(mode<52 || !schedule || !indices || ni<3 || ni>5 || !Schedule::valid(schedule,ni-2))
         return AEE_EBADPARM;
-    return generate(get(h),slot,mode,ni-2,indices,stamps,n,schedule);
+    auto* s=get(h);
+    if(!s || !s->pair_cache)return generate(s,slot,mode,ni-2,indices,stamps,n,schedule);
+    // Both cache layouts refill real pixels and pyramid levels on every
+    // call. No pointer into the allocation may escape this synchronous RPC.
+    int rc=acquire_cache(s,H==720?3:18,2000);
+    if(rc)return rc;
+    rc=generate(s,slot,mode,ni-2,indices,stamps,n,schedule);
+    s->history=s->band=nullptr;
+    s->leveled=false;
+    s->scroll=false;
+    int status=tf_vtcm_release(&s->vtcm);
+    return rc?rc:status;
 }
 int resident_leading(remote_handle64 h,int slot,int mode,unsigned int schedule,const int* indices,int ni,
                      int* stamps,int n){

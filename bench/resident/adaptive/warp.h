@@ -626,10 +626,6 @@ inline void render_tile(Job& j,int i,int y0,int y1,const Plan& p){
     if(j.mode>=17 && p.layers){
         if(p.dual)synth<Count,Fractional,true,true,true>(j,i*32,y0,y1,p);
         else synth<Count,Fractional,false,true,true>(j,i*32,y0,y1,p);
-    }else if(PrimaryOnly && j.mode==16 && (p.dual || high(diff(p.main.x,0),diff(p.main.y,0))<4)){
-        if(p.dual)synth<Count,false,true>(j,i*32,y0,y1,p);
-        else if(p.main.x||p.main.y)synth<Count,false,false>(j,i*32,y0,y1,p);
-        else stationary<Count>(j,i*32,y0,y1);
     }else if(p.dual)synth<Count,Fractional,true,PrimaryOnly>(j,i*32,y0,y1,p);
     else if(p.main.x||p.main.y)synth<Count,Fractional,false>(j,i*32,y0,y1,p);
     else stationary<Count>(j,i*32,y0,y1);

@@ -71,7 +71,6 @@ struct Scene {
                     int d=distance(p,state.fine[j][i]);
                     votes+=d<=3;links+=d<=12;
                 }
-            supported+=votes>=3;
             vx+=p.x;vy+=p.y;
             // Do not count matching black bars as background evidence.
             int left=a.row(4*y+1)[4*x+1],right=b.row(4*y+1)[4*x+1];
@@ -80,6 +79,7 @@ struct Scene {
             // the center of the search while the outer tiles agree.
             matched+=p.cost<14*384 && p.cost<48*(left+right+8);
             if(left>=4 || right>=4){
+                supported+=votes>=3;
                 hits+=votes>=3 && p.cost<14*384;
                 near+=links-1;
             }

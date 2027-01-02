@@ -4,6 +4,9 @@
 #include "inline.h"
 #include "interval.hpp"
 #include "client.hpp"
+#ifdef ZFN_PAIR_TIMING
+#include "timing.hpp"
+#endif
 #include <memory>
 #include <utility>
 
@@ -12,6 +15,9 @@ using zr::link::Client;
 
 struct zfn_session {
     Client client;
+#ifdef ZFN_PAIR_TIMING
+    zr::link::Timing timing;
+#endif
     const int mode;
     int previous=-1,next=0;
     uint64_t previous_id=0,previous_ns=0;
@@ -22,18 +28,22 @@ struct zfn_session {
 
 static_assert(ZFN_SLOTS==zr::link::buffers && ZFN_INPUTS==zr::Planes::sources &&
               ZFN_OUTPUTS==zr::outputs);
-static int open_session(zfn_session** out,int owned,const zfn_options* options,bool split,bool clocked=false){
+static int open_session(zfn_session** out,int owned,const zfn_options* options,bool split,bool clocked=false,
+                        int cache=ZFN_CACHE_DEFAULT){
     Channel c(owned);
     if(!out)return ZFN_INVALID;
     *out=nullptr;
-    if(owned<0 || !options)return ZFN_INVALID;
+    if(owned<0 || !options || (cache!=ZFN_CACHE_DEFAULT && cache!=ZFN_CACHE_DIRECT &&
+                              cache!=ZFN_CACHE_LEVELS && cache!=ZFN_CACHE_PAIR))return ZFN_INVALID;
     auto& o=*options;
     if(!zr::Geometry::supported(o.width,o.height) || o.mode<52 || o.mode>zr::latest_mode ||
        (clocked && o.mode<zr::Schedule::clock_mode) ||
        o.workers<1 || o.workers>4 || o.corner<1 || o.corner>3)return ZFN_INVALID;
     try{
         auto session=std::make_unique<zfn_session>(c,o);
-        session->client.connect(o.workers,o.corner,o.height==720?3:18,true,split,clocked);
+        const int flags=cache==ZFN_CACHE_DIRECT?0:cache==ZFN_CACHE_LEVELS?2:
+                        cache==ZFN_CACHE_PAIR?zr::Schedule::pair_cache:(o.height==720?3:18);
+        session->client.connect(o.workers,o.corner,flags,true,split,clocked);
         session->clocked=clocked;
         session->progressive=split;
         *out=session.release();
@@ -43,6 +53,10 @@ static int open_session(zfn_session** out,int owned,const zfn_options* options,b
 
 extern "C" int zfn_open(zfn_session** out,int owned,const zfn_options* options){
     return open_session(out,owned,options,false);
+}
+
+extern "C" int zfn_open_cached(zfn_session** out,int owned,const zfn_options* options,int cache){
+    return open_session(out,owned,options,false,false,cache);
 }
 
 extern "C" int zfn_open_progressive(zfn_session** out,int owned,const zfn_options* options){
@@ -77,7 +91,11 @@ static int generate(zfn_session* s,const zfn_pair* p,zfn_ready first,void* conte
     for(unsigned k=0;k<p->count;k++)r.order[2+k]=p->output[k];
     q.schedule=word;
     if(!zr::link::valid(q,r.serial))return ZFN_INVALID;
+#ifdef ZFN_PAIR_TIMING
+    auto& marks=s->timing.marks;
+#else
     int marks[zr::link::stamps]{};
+#endif
     s->busy=true;
     int rc=s->client.process_at(r.sequence,r.mode,r.order,r.n,marks,word,first,context,uint32_t(b_ns-a_ns));
     s->busy=false;
@@ -85,6 +103,9 @@ static int generate(zfn_session* s,const zfn_pair* p,zfn_ready first,void* conte
         s->failed=true;
         return ZFN_FAILED;
     }
+#ifdef ZFN_PAIR_TIMING
+    s->timing.complete(p->a_id,p->b_id,s->progressive && p->count>1);
+#endif
     s->previous=p->b;
     s->previous_ns=b_ns;
     s->previous_id=p->b_id;
@@ -95,6 +116,17 @@ static int generate(zfn_session* s,const zfn_pair* p,zfn_ready first,void* conte
 extern "C" int zfn_generate(zfn_session* s,const zfn_pair* p){
     return generate(s,p,nullptr,nullptr);
 }
+
+#ifdef ZFN_PAIR_TIMING
+extern "C" int zfn_last_timing(const zfn_session* s,zfn_pair_timing* out){
+    if(!out)return ZFN_INVALID;
+    if(!s || s->busy || s->failed){
+        *out={};
+        return s && s->failed?ZFN_FAILED:ZFN_INVALID;
+    }
+    return s->timing.read(s->client.last.round_trip_ns,s->client.last.owner_ns,*out);
+}
+#endif
 
 extern "C" int zfn_generate_progressive(zfn_session* s,const zfn_pair* p,zfn_ready first,void* context){
     if(!first)return ZFN_INVALID;
@@ -108,7 +140,12 @@ extern "C" int zfn_generate_clocked(zfn_session* s,const zfn_pair* p,uint64_t a_
 }
 
 extern "C" void zfn_reset(zfn_session* s){
-    if(s && !s->busy)s->previous=-1;
+    if(s && !s->busy){
+        s->previous=-1;
+#ifdef ZFN_PAIR_TIMING
+        s->timing={};
+#endif
+    }
 }
 
 extern "C" int zfn_close(zfn_session* session){

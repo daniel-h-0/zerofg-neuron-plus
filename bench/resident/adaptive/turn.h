@@ -22,7 +22,7 @@ struct Turn : View {
     static constexpr int extra=H==720?58:84;
     static_assert(extra%2==0 && half+extra/2<eh/2);
     bool beyond=false,off_axis=false;
-    bool wide_turn=false;
+    bool wide_turn=false,stop_grade=false;
     int extent()const{return !beyond?radius:wide_turn?extra:normal;}
     Move row[2*extra+1]{};
     Move local[jobs]{};
@@ -64,6 +64,7 @@ struct Turn : View {
             V d=Q6_Vub_vmin_VubVub(Q6_Vub_vabsdiff_VubVub(l,r),cap);
             return Q6_Vb_vadd_VbVb(sum,d);
         };
+        constexpr bool Packed=Winners && Sign==0 && Last-First<=120;
         HVX_VectorPair es={},os={};
         for(int y=y0;y<y0+2*half;y++){
             V e[2]={},o[2]={};
@@ -74,6 +75,28 @@ struct Turn : View {
                 auto q=b.row(y+v+sy)+(x0+First/2-sx);
                 V lv=Q6_V_vdelta_VV(load(p+k+count-1),reverse);
                 V rv=load(q+k),same=rv;
+                if constexpr(Packed){
+                    // Each six-column stripe fits as two adjacent triples,
+                    // one per 64-byte half. Up to 61 displacement lanes
+                    // consume one to three additional lanes of input.
+                    static_assert(half==6);
+                    V first_left=Q6_V_vror_VR(lv,3);
+                    V last_left=Q6_V_vror_VR(lv,64);
+                    V last_right=Q6_V_vror_VR(rv,67);
+                    auto low_half=Q6_Q_vsetq_R(64);
+                    lv=Q6_V_vmux_QVV(low_half,first_left,last_left);
+                    rv=Q6_V_vmux_QVV(low_half,rv,last_right);
+                    same=rv;
+#pragma clang loop unroll(full)
+                    for(int i=0;i<3;i++){
+                        V l=Q6_V_vror_VR(lv,2-i);
+                        V next=Q6_V_vror_VR(rv,i+1);
+                        e[target]=add_clip(e[target],l,same);
+                        o[target]=add_clip(o[target],l,next);
+                        same=next;
+                    }
+                    return;
+                }
 #pragma clang loop unroll(full)
                 for(int i=0;i<count;i++){
                     V l=Q6_V_vror_VR(lv,count-1-i);
@@ -104,6 +127,10 @@ struct Turn : View {
             lo=Q6_V_lo_W(a); hi=Q6_V_hi_W(a);
         };
         merge(es,even,even_hi);merge(os,odd,odd_hi);
+        if constexpr(Packed){
+            even=Q6_Vh_vadd_VhVh(even,even_hi);
+            odd=Q6_Vh_vadd_VhVh(odd,odd_hi);
+        }
         if constexpr(Winners){
             // Compare (cost, displacement from First) as non-negative
             // 32-bit keys. The first x wins ties, like the scalar scan.
@@ -277,12 +304,45 @@ struct Turn : View {
         }
         return sum;
     }
+    // Each full score is an integer sum with 99 nonnegative
+    // terms. A tie leaves the earlier curvature in place. Score
+    // outside rows first and abandon a loser at a row boundary.
+    int bounded_grade(float r,float t,int bound)const{
+        struct Site {int x,y;float u,v;};
+        struct Grid {
+            Site points[9][11]{};
+            constexpr Grid(){
+                for(int row=0;row<9;row++){
+                    int j=(row&1)?4-row/2:row/2-4;
+                    for(int i=-5;i<=5;i++){
+                        int x=ew/2+i*(ew/20),y=eh/2+j*(eh/12);
+                        points[row][i+5]={x,y,coord(x*8+4-W/2),coord(y*8+4-H/2)};
+                    }
+                }
+            }
+        };
+        static constexpr Grid grid{};
+        int sum=0;
+        float tx=model.p[0],ty=model.p[1];
+        for(auto& row:grid.points){
+            for(auto p:row){
+                float u=p.u,v=p.v,s=t*(u*tx+v*ty);
+                int mx=nearest(.125f*(tx+u*s-v*r)),my=nearest(.125f*(ty+v*s+u*r));
+                int aa=p.x-(mx>>1),bb=p.y-(my>>1);
+                if(unsigned(aa)>=ew || unsigned(bb)>=eh ||
+                   unsigned(aa+mx)>=ew || unsigned(bb+my)>=eh)sum+=24;
+                else sum+=low(32,diff(a.row(bb)[aa],b.row(bb+my)[aa+mx]));
+            }
+            if(sum>=bound)break;
+        }
+        return sum;
+    }
     static void test(void* ptr,int k,int){
         auto& turn=*static_cast<Turn*>(ptr);
         auto& best=turn.options[k];
         float r=(k-5)*(W/80.f);
         for(float t=0;t<=5.f;t+=.5f){
-            int cost=turn.grade(r,t);
+            int cost=turn.stop_grade?turn.bounded_grade(r,t,best.cost):turn.grade(r,t);
             if(cost<best.cost)best={r,t,cost};
         }
     }
@@ -573,6 +633,7 @@ struct Turn : View {
     template<class Run>
     int refine(const Job& j,View& target,Run run){
         int rc=0;
+        stop_grade=j.mode==70 && !j.schedule.partial;
         if((rc=run(test,this,11)))return rc;
         curvature();
         // The perpendicular correction assumes the camera turns
@@ -582,7 +643,11 @@ struct Turn : View {
         Settled<8> track;
         for(int k=0;k<18;k++){
             b.k=k<5?1:k<9?2:k;
-            if((rc=run(Batch::adjust,&b,jobs)))return rc;
+            // The broad turn uses two successive lattices five steps
+            // apart. Test their boundary after four unrestricted updates.
+            bool verify=j.mode>=70 && !j.schedule.partial && !target.valid && (k==4 || k==5);
+            if((rc=run(verify?Batch::improve<true>:Batch::adjust,&b,jobs)))return rc;
+            if(verify && k==5 && b.stalled())return 0;
             Model d;
             if(!b.sum().solve(d,1.f))return 0;
             float max=0;

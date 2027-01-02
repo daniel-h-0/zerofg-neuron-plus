@@ -33,4 +33,36 @@ inline void lattice(uint8_t* frame,int w,int h,int step,int variant=0,bool edit=
         out[3]=255;
     }
 }
+
+// Independent, exactly translated surfaces. Variant zero gives full rows,
+// one gives columns. Variant two repeats inside the search range.
+// Two pixels break the constant membership test in the final variant.
+inline void rail(uint8_t* frame,int w,int h,int step,int variant=0,bool edit=false,uint8_t* ids=nullptr){
+    for(int y=0;y<h;y++)for(int x=0;x<w;x++){
+        int k=y*w+x;
+        uint8_t* pixel=frame+4*k;
+        int phase=(y+37-3*step)%37;
+        bool mask=phase<17;
+        if(variant==1)mask=(x+4*step+17)%43<18;
+        if(variant==2)mask=(y+30-4*step)%15<7;
+        if(variant==3 && y==h/2 && (x==3 || x==w-1))mask=!mask;
+        pixel[3]=255;
+        if(ids)ids[k]=mask?3:1;
+        if(mask){
+            pixel[0]=36;pixel[1]=18;pixel[2]=21;
+            continue;
+        }
+        unsigned a=x+126-2*step,b=y+42+3*step;
+        auto cell=[&](unsigned size){
+            uint32_t z=(a/size)*0x4121c359u+(b/size)*0x2189c3ddu+(edit?9491461u:418451u);
+            z=(z^(z>>16))*0x7feb352du;
+            return (z^(z>>15))*0x846ca68bu;
+        };
+        unsigned u=cell(17),v=cell(8),r=cell(1);
+        for(int c=0;c<3;c++){
+            pixel[c]=uint8_t(51+(u&127)+(v&63)+(r&7));
+            u>>=8;v>>=8;r>>=8;
+        }
+    }
+}
 }

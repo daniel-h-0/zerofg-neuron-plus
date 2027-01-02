@@ -8,6 +8,7 @@ namespace zr::adaptive {
 struct Compass {
     const Eighth& a;
     const Eighth& b;
+    bool stop;
     static constexpr int range=4,spin=2*range+1;
     static constexpr int dy=H==720?30:44;
     static constexpr int dx=H==720?55:62;
@@ -178,7 +179,7 @@ struct Compass {
             float v=values[i];
             Bank z{16.f*p.x,16.f*p.y,(2*p.r+n)*(W/32.f),v};
             if(z.momentum()>(spread?.12f:.108f))break;
-            int q=Bank::score<4,20>(t.a,t.b,z.axes());
+            int q=Bank::challenger<4,20>(t.a,t.b,z.axes(),best.cost,t.stop);
             if(q<best.cost)best={q,z};
         }
     }
@@ -300,7 +301,7 @@ struct Compass {
     template<bool spread=false,class Run>
     static int attempt(Turn& turn,const Job& j,View& target,Run run,Bank::Stencil* edges=nullptr,Reserve* spare=nullptr){
         if(spare)spare->count=0;
-        auto& c=*new(j.s->camera_storage<Compass>()) Compass{turn.a,turn.b};
+        auto& c=*new(j.s->camera_storage<Compass>()) Compass{turn.a,turn.b,j.mode>=70};
         int rc=run(measure<spread>,&c,groups);if(rc)return rc;
         for(int n=0;n<keep;n++){
             auto& found=c.best[n];

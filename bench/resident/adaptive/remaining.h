@@ -15,6 +15,7 @@ struct Remaining {
     Acceleration acceleration{};
     Scroll scroll{};
     bool projected=false,overlay=false,fg=false,rejected=false;
+    bool passage=false,hud_mem=false;
     int count=0;
 
     static Schedule range(const Schedule& s,int total,int at,int size){
@@ -38,6 +39,8 @@ struct Remaining {
         acceleration=full.acceleration;
         scroll=full.scroll;
         projected=full.projected;
+        passage=full.passage;
+        hud_mem=full.hud_mem;
         // Like the motion field, the completed map stays in the session.
         // Reattach it from the stored plans when the later slots run.
         overlay=full.overlay!=nullptr;
@@ -64,6 +67,8 @@ struct Remaining {
         w.acceleration=acceleration;
         w.scroll=scroll;
         w.projected=projected;
+        w.passage=passage;
+        w.hud_mem=hud_mem;
         if(overlay)w.overlay=&plans.overlay;
         if(fg)w.fg=&plans.foreground;
         if(rejected)w.rejected=&plans.foreground;

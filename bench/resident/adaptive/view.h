@@ -19,6 +19,31 @@ struct View {
             float u=x-b*r-a*h,v=y+a*r-b*h;
             return {(u-d*v)*inv,(v+d*u)*inv,h,inv};
         }
+        // Classify a batch once. In the frame, |a| and |b| are
+        // below 1.25 including the last partially visible block.
+        bool small()const{
+            return absf(r)<=1.f/512 && absf(tx)+absf(ty)<=1.f/16 &&
+                   absf(x)+absf(y)<=.25f;
+        }
+        // For a small turn, |s| < .079, |z-1| < .016 and |t| < .001.
+        // The initial |h| < .081. While |h| <= .1 the derivative
+        // exceeds .96 and a Newton update has magnitude below
+        // (.079*1.01+2*.001*.001)/.96 < .084. Thus |r*h| < 2^-12
+        // and 1+(r*h)² rounds to exactly one in binary32.
+        Point inner(float a,float b)const{
+            float s=a*tx+b*ty;
+            float w=r*(a*ty-b*tx);
+            float z=1+x*tx+y*ty+w,t=r*r-w;
+            float h=-s/(z+.90f*absf(s));
+            for(int i=0;i<2;i++){
+                float h2=h*h;
+                float den=z-2*s*h+3*t*h2;
+                h-=((s+z*h)+h2*(t*h-s))/den;
+            }
+            float d=r*h;
+            float u=x-b*r-a*h,v=y+a*r-b*h;
+            return {u-d*v,v+d*u,h,1.f};
+        }
         // The midpoint map can fold at the rim of a very wide view.
         // A negative derivative does not disprove a match. Count
         // visible solutions, rejecting ambiguous or singular samples.
@@ -178,6 +203,9 @@ struct View {
             if(shape==Pitch){u=x*y*p[5];v=p[1]+y*y*p[5];return;}
             if(shape==Equidistant && vertical()){basis(y,x,v,u);u*=p[5];v=p[1]+v*p[5];return;}
             if(shape){basis(x,y,u,v);u=p[0]+u*p[4];v*=p[4];return;}
+            polynomial(x,y,u,v);
+        }
+        void polynomial(float x,float y,float& u,float& v)const{
             float s=p[2]+p[4]*x+p[5]*y;
             u=p[0]+x*s-p[3]*y+p[7]*x*y-p[6]*y*y;
             v=p[1]+y*s+p[3]*x+p[6]*x*y-p[7]*x*x;
@@ -213,6 +241,23 @@ struct View {
         }
         bool has(int n)const{
             return n>=16 && n<400 && (map[n/32]&(1u<<(n%32)));
+        }
+    };
+    // A twist is expressed in pixels. A batch probing one fixed
+    // model can share the conversion to normalized ray coordinates.
+    // Keep this short-lived. Fitting can change the model between
+    // batches, even when the two input images remain the same.
+    struct Rays {
+        const Model& model;
+        Twist axes;
+        bool ordinary;
+        explicit Rays(const Model& m):model(m),axes(m.twist?m.axes():Twist{}),
+            ordinary(m.twist && !m.rim && axes.small()){}
+        void at(float x,float y,float& u,float& v)const{
+            if(!model.twist)return symmetric(model,x,y,u,v);
+            auto q=ordinary && absf(x)<=1.25f && absf(y)<=1.25f?
+                   axes.inner(x,y):axes.at(x,y,model.rim);
+            u=q.u*W;v=q.v*W;
         }
     };
     Periods periods{};
@@ -317,7 +362,12 @@ struct View {
         float sectors[12][3]{};
         float side=0,up=0,fixed_x=0,fixed_y=0;
         float trial[2]{};
+        struct Witness {
+            int count=0,close=0;
+            float base=0;
+        } witness[2]{};
     };
+    static_assert(sizeof(Chunk)==512);
     struct Batch {
         const Job& j;
         Model& q;
@@ -410,8 +460,17 @@ struct View {
         // to recover. Compare the same robust loss at the fitted
         // displacement and at rest, using samples already in flight.
         // Reuse the two trial costs after the axial sweep.
-        template<bool measure>
-        static void improve(void* ptr,int slot,int){
+        // The ordinary general model has no twist or axial term.
+        // Dispatch once per batch, preserving sample and summation order.
+        template<bool measure,bool general,bool screen=false>
+        static void sweep(void* ptr,int slot){
+            if constexpr(general){
+                if(static_cast<Batch*>(ptr)->coupled)return sweep_region<measure,general,screen,true>(ptr,slot);
+            }
+            sweep_region<measure,general,screen,false>(ptr,slot);
+        }
+        template<bool measure,bool general,bool screen,bool coupled>
+        static void sweep_region(void* ptr,int slot){
             auto& r=*static_cast<Batch*>(ptr);
             auto& e=r.t[slot].e;
             e={};
@@ -420,23 +479,39 @@ struct View {
             int k=r.k;
             auto& a=j.s->g[j.src&1];auto& b=j.s->g[(j.src+1)&1];
             float excess=0;
+            [[maybe_unused]] Chunk::Witness seen;
             float scale=k==0?1.f/576:k==1?1.f/196:k==2?1.f/64:1.f/25;
-            for(int i=2+k*3%step+slot*step;i<qh-2;i+=step*jobs)for(int x=2+k*5%step;x<qw-2;x+=step){
-                // Mix integer and half-cell centers to reduce phase bias.
-                int ox=k>=2?2*((x/step+i/step)&1):0;
-                int oy=k>=2?2*((x/step)&1):0;
+            // Each job advances by four lattice rows. Their parity
+            // never changes. Advance the column phase once per tap,
+            // even for a clipped tap or a first site past one step.
+            static_assert(jobs%2==0);
+            int col=2+k*5%step,row=2+k*3%step+slot*step;
+            int first=col>=step,flip=(row/step)&1,half=k>=2?2:0;
+            for(int i=row;i<qh-2;i+=step*jobs)for(int x=col,odd=first;x<qw-2;x+=step,odd^=1){
+                int ox=(odd^flip)*half,oy=odd*half;
                 float px=coord(x*4+2+ox-W/2),py=coord(i*4+2+oy-H/2);
-                float dx,dy;symmetric(q,px,py,dx,dy);
+                float dx,dy;
+                if constexpr(general){
+                    q.polynomial(px,py,dx,dy);
+                    chord<true>(q,px,py,dx,dy);
+                }else symmetric(q,px,py,dx,dy);
                 dx*=.125f;dy*=.125f;
                 float fx=x+.25f*ox,fy=i+.25f*oy;
                 if(!inside(fx,fy,dx,dy))continue;
-                auto p=sample(a,fx-dx,fy-dy),other=sample(b,fx+dx,fy+dy);
+                auto p=sample<true>(a,fx-dx,fy-dy),other=sample<true>(b,fx+dx,fy+dy);
                 float diff=p.value-other.value;
-                if constexpr(measure)
-                    excess+=cap(absf(diff))-.9f*cap(absf(float(a.row(i)[x]-b.row(i)[x])))-.125f;
+                if constexpr(measure){
+                    float reference=cap(absf(float(a.y[i][zr::edge+x]-b.y[i][zr::edge+x])));
+                    excess+=cap(absf(diff))-.9f*reference-.125f;
+                    if constexpr(screen){
+                        seen.count++;
+                        seen.close+=absf(diff)<2;
+                        seen.base+=reference;
+                    }
+                }
                 float ux=(p.dx+other.dx)*.125f,uy=(p.dy+other.dy)*.125f,w=1/(1+scale*diff*diff);
-                if(q.shape==Model::Depth)e.add(ux,uy,px,py,diff,w,true);
-                else if(q.shape){
+                if(!general && q.shape==Model::Depth)e.add(ux,uy,px,py,diff,w,true);
+                else if(!general && q.shape){
                     if(q.vertical()){
                         float a=px,b=ux;px=py;py=a;ux=uy;uy=b;
                     }
@@ -444,13 +519,43 @@ struct View {
                     float v=ux*sx+uy*sy;
                     e.h[0][0]+=ux*w*ux;e.h[0][4]+=ux*w*v;e.h[0][8]+=ux*w*diff;
                     e.h[4][4]+=v*w*v;e.h[4][8]+=v*w*diff;
-                }else if(r.coupled)e.add<6>(ux,uy,px,py,diff,w);
+                }else if(coupled || (!general && r.coupled))e.add<6>(ux,uy,px,py,diff,w);
                 else e.add(ux,uy,px,py,diff,w);
             }
-            if constexpr(measure)r.t[slot].trial[k-2]=excess;
+            // Adjacent lattice steps alternate the two residual slots.
+            if constexpr(measure)r.t[slot].trial[k&1]=excess;
+            if constexpr(screen)r.t[slot].witness[k&1]=seen;
+        }
+        template<bool measure>
+        static void improve(void* ptr,int slot,int){
+            const auto& m=static_cast<Batch*>(ptr)->q;
+            if(m.shape==Model::General && !m.twist)sweep<measure,true>(ptr,slot);
+            else sweep<measure,false>(ptr,slot);
         }
         static void adjust(void* ptr,int slot,int thread){
             improve<false>(ptr,slot,thread);
+        }
+        // The two lattice phases must independently have textured
+        // stationary samples but little improvement and few agreements
+        // to within two luma codes. Always retain sparse hypotheses.
+        static void compare(void* ptr,int slot,int){
+            const auto& m=static_cast<Batch*>(ptr)->q;
+            if(m.shape==Model::General && !m.twist)sweep<true,true,true>(ptr,slot);
+            else sweep<true,false,true>(ptr,slot);
+        }
+        bool unsupported(float minimum,int fraction=8)const{
+            for(int i=0;i<2;i++){
+                int n=0,close=0;
+                float base=0,loss=0;
+                for(const auto& c:t){
+                    const auto& w=c.witness[i];
+                    n+=w.count;close+=w.close;
+                    base+=w.base;loss+=c.trial[i];
+                }
+                if(n<48 || fraction*close>=n || base<8*n ||
+                   loss+.9f*base+.125f*n<8*n || loss+(.9f-minimum)*base<=1)return false;
+            }
+            return true;
         }
         bool stalled()const{
             float a=0,b=0;
@@ -484,24 +589,28 @@ struct View {
             auto& j=batch.j;
             auto& a=j.s->g[j.src&1];
             auto& b=j.s->g[(j.src+1)&1];
+            const Rays rays(batch.q);
             int spacing=batch.tight?(step+1)/2:step;
             int sy=batch.shifted?1:batch.tight?1+spacing/2:6,sx=sy+1;
-            for(int i=sy+slot*spacing;i<qh-1;i+=jobs*spacing)for(int x=sx;x<qw-1;x+=spacing){
-                float px=coord(x*4+2-W/2),py=coord(i*4+2-H/2);
-                float u,v;symmetric(batch.q,px,py,u,v);
+            for(int i=sy+slot*spacing;i<qh-1;i+=jobs*spacing){
+                float py=coord(i*4+2-H/2),hx,hy;
+                batch.q.at(0,py,hx,hy);
+                for(int x=sx;x<qw-1;x+=spacing){
+                float px=coord(x*4+2-W/2);
+                float u,v;rays.at(px,py,u,v);
                 if(!inside(x,i,u*.125f,v*.125f))continue;
                 if(j.mode>=63 && batch.q.twist){
                     float du=u*.125f,dv=v*.125f;
                     if(fixed_edge(a,b,x-du,i-dv,batch.fixed) || fixed_edge(a,b,x+du,i+dv,batch.fixed))continue;
                 }
-                float c=error(a,b,x,i,u*.125f,v*.125f);
+                float c=absf(sample<true>(a,x-u*.125f,i-v*.125f).value-
+                             sample<true>(b,x+u*.125f,i+v*.125f).value);
                 float f=error(a,b,x,i,batch.u*.125f,batch.v*.125f);
                 float z=float(diff(a.row(i)[x],b.row(i)[x]));
                 float h,w;
                 batch.q.at(px,0,h,w);
                 piece.up+=cap(error(a,b,x,i,h*.125f,w*.125f));
-                batch.q.at(0,py,h,w);
-                piece.side+=cap(error(a,b,x,i,h*.125f,w*.125f));
+                piece.side+=cap(error(a,b,x,i,hx*.125f,hy*.125f));
                 // Leaving the input coordinates unchanged, freeze one
                 // component of velocity. This differs from removing a
                 // spatial axis above. A pile of horizontal layers can
@@ -514,13 +623,18 @@ struct View {
                 e[0]+=cap(c);e[1]+=cap(f);e[2]+=cap(z);
                 piece.strong+=z>=3 && c<.6f*f;
                 if(z>=3){piece.support++;piece.wins+=c*3<2*z;}
+                }
             }
         }
     };
     struct Tap {float value,dx,dy;};
+    template<bool Interior=false>
     static Tap sample(const Grid& g,float x,float y){
         int u=int(x),v=int(y);
-        auto a=g.row(v)+u,b=g.row(v+1)+u;
+        // Even after a strict inside test, a floating sum can round
+        // onto the final scanline. Keep the bottom row clamped.
+        auto a=(Interior?g.y[v]+zr::edge:g.row(v))+u;
+        auto b=(Interior?g.y[low(v+1,qh-1)]+zr::edge:g.row(v+1))+u;
         float fx=x-u,fy=y-v;
         float du=float(a[1]-a[0]),dv=float(b[0]-a[0]),d=float(b[1]-b[0])-du;
         return {a[0]+fx*du+fy*(dv+fx*d),du+fy*d,dv+fx*d};
@@ -533,7 +647,7 @@ struct View {
     static constexpr int step=W>=1920?16:11;
     static float error(const Grid& a,const Grid& b,int x,int y,float dx,float dy){
         if(!inside(x,y,dx,dy))return float(diff(a.row(y)[x],b.row(y)[x]));
-        return absf(sample(a,x-dx,y-dy).value-sample(b,x+dx,y+dy).value);
+        return absf(sample<true>(a,x-dx,y-dy).value-sample<true>(b,x+dx,y+dy).value);
     }
     static float cap(float v){return v<32?v:32;}
     bool accept(const Batch& batch,bool measured_y=false){
@@ -803,13 +917,17 @@ struct View {
         }
         m.at(x,y,u,v);
         if(m.shape==Model::Equidistant)return;
+        chord<false>(m,x,y,u,v);
+    }
+    template<bool general>
+    static void chord(const Model& m,float x,float y,float& u,float& v){
         float tx=m.p[4],ty=m.p[5],w=1.f/(W*W);
-        if(m.shape==Model::Depth){tx+=x>0?m.p[6]:-m.p[6];ty+=y>0?m.p[7]:-m.p[7];}
+        if(!general && m.shape==Model::Depth){tx+=x>0?m.p[6]:-m.p[6];ty+=y>0?m.p[7]:-m.p[7];}
         float h=(tx*u+ty*v)*w;
         if(absf(h)>.36f){u=v=4*W;return;}
         float gain=1-h*(1-2*h);
         if(absf(h)>.025f)gain=1/(1+h*gain);
-        if(m.oblique && m.shape==Model::General){
+        if(m.oblique && (general || m.shape==Model::General)){
             // Along the turn the end positions have a quadratic
             // product. The perpendicular component has a different
             // denominator. Correct it in the local camera basis.
@@ -824,7 +942,7 @@ struct View {
         }
         u*=gain;v*=gain;
         if(absf(tx)>60)v*=1.f-(tx*m.p[0])*w;
-        if(m.shape==Model::Pitch)u*=1.f-(ty*m.p[1])*w;
+        if(!general && m.shape==Model::Pitch)u*=1.f-(ty*m.p[1])*w;
     }
     // Screen a sparse set of tiles for a nearly uniform translation
     // and decide whether to try the wide-turn initializer.
@@ -875,7 +993,7 @@ struct View {
         return cost<still*1.15f;
     }
     template<class Run>
-    int find(const Job& j,Run run){
+    int find(const Job& j,Run run,bool screen=false){
         valid=guide=continuity=translation=paired=partial=false;
         model={};
         ratio=relative=1;
@@ -901,9 +1019,10 @@ struct View {
             continuity=false;
             ratio=relative=1;
         }
+        bool unsupported=false;
         if(level>1 && j.mode>=60){
             View trial;
-            int rc=trial.oblique(j,run,sparse);
+            int rc=trial.oblique(j,run,sparse,screen && !sparse?&unsupported:nullptr);
             if(rc)return rc;
             if(trial.valid){
                 // A weak coupled fit can explain a roll or a wide
@@ -929,10 +1048,14 @@ struct View {
                 model=guess;
             }
         }
-        return fit(j,run,sparse,wide,false);
+        // A rejected oblique candidate never removes the independent
+        // planar fit. Only a second failed witness in that fit can
+        // shorten it. Axial, wide and sparse retries stay unchanged.
+        const bool single=screen && level>1 && !wide && !sparse;
+        return fit(j,run,sparse,wide,false,unsupported && single,single && !unsupported);
     }
     template<class Run>
-    int fit(const Job& j,Run run,bool sparse,bool wide,bool probe){
+    int fit(const Job& j,Run run,bool sparse,bool wide,bool probe,bool screen=false,bool independent=false){
         Batch b{j,model};
         b.sparse=sparse;
         int rc=0;
@@ -946,6 +1069,7 @@ struct View {
         // Three passes above reweight the coarse vectors. Refine
         // from independent luma samples and stop at convergence.
         int loops=wide?(probe?6:8):10;
+        bool unsupported_start=false;
         Settled<8> track;
         for(int k=0;k<loops;k++){
             if(probe && k==2){
@@ -954,7 +1078,16 @@ struct View {
             }
             b.k=k;
             bool measure=j.mode>=68 && (k==2 || k==3);
-            if((rc=run(measure?Batch::improve<true>:Batch::adjust,&b,jobs)))return rc;
+            if((screen && k<2) || (independent && k<4)){
+                if((rc=run(Batch::compare,&b,jobs)))return rc;
+                if(screen && k==1 && b.unsupported(.7f,6))return 0;
+                // A missing oblique guide proves nothing about a
+                // planar fit. Require four independent measurements
+                // from the latter, with textured, poorly aligned
+                // patches and a stronger rejection on the final two.
+                if(independent && k==1)unsupported_start=b.unsupported(.625f,6);
+                if(unsupported_start && k==3 && !model.shape && b.unsupported(.7f,6))return 0;
+            }else if((rc=run(measure?Batch::improve<true>:Batch::adjust,&b,jobs)))return rc;
             if(measure && k==3 && b.stalled())return 0;
             Model d;
             if(!(model.shape?b.sum().axial(d,model.shape==Model::Pitch):b.sum().solve(d,1.f)))return 0;
@@ -1038,10 +1171,18 @@ struct View {
                 for(int y=dy/2;y<qh-2;y+=dy)
                     for(int x=dx/2;x<qw-2;x+=dx){
                         float u,v;
-                        symmetric(m,coord(4*x+2-W/2),coord(4*y+2-H/2),u,v);
+                        float px=coord(4*x+2-W/2),py=coord(4*y+2-H/2);
+                        if(k && !m.twist){
+                            float d=m.p[2]+m.p[4]*px+m.p[5]*py;
+                            u=m.p[0]+px*d;
+                            v=m.p[1]+py*d;
+                            chord<true>(m,px,py,u,v);
+                        }else symmetric(m,px,py,u,v);
                         float x0=u*.125f,y0=v*.125f;
                         if(!inside(x,y,x0,y0))continue;
-                        sum+=cap(error(a,b,x,y,x0,y0));n++;
+                        auto c=sample<true>(a,x-x0,y-y0).value;
+                        auto d=sample<true>(b,x+x0,y+y0).value;
+                        sum+=cap(absf(c-d));n++;
                     }
                 s.err[k]=(sum+26*4)/(n+4);
             }
@@ -1129,7 +1270,7 @@ struct View {
         }
     };
     template<class Run>
-    int oblique(const Job& j,Run run,bool sparse){
+    int oblique(const Job& j,Run run,bool sparse,bool* unsupported=nullptr){
         Batch b{j,model};
         b.sparse=sparse;
         b.coupled=true;
@@ -1172,6 +1313,7 @@ struct View {
             p[6]*=scale;p[7]*=scale;
         }
         Settled<8> track;
+        bool weak=false;
         for(int k=0;k<16;k++){
             b.k=k;
             // Let the fit near the center settle before testing the edges.
@@ -1191,9 +1333,26 @@ struct View {
                     }
                 }
             }
-            bool measure=j.mode>=68 && (k==2 || k==3);
-            if((rc=run(measure?Batch::improve<true>:Batch::adjust,&b,jobs)))return rc;
+            bool verify=j.mode>=70 && !j.schedule.partial && (k==5 || k==6);
+            bool measure=(j.mode>=68 && (k==2 || k==3)) || verify;
+            if(unsupported && k<4){
+                if((rc=run(Batch::compare,&b,jobs)))return rc;
+                if(k==1)weak=b.unsupported(.7f);
+                // Wide turns can look unpromising until calibration.
+                // A start that weakened twice can request an independent
+                // screen on a later planar retry, even when the angular
+                // solver itself still merits the entire radial sweep.
+                if(k==3 && weak && b.unsupported(.75f))*unsupported=true;
+                // Never stop on the later grid alone. A distorted but
+                // converging combined turn can lose coverage between
+                // calibration steps, then recover at the radial sweep.
+                if(k==1 && weak && b.unsupported(.85f,10)){
+                    *unsupported=true;
+                    return 0;
+                }
+            }else if((rc=run(measure?Batch::improve<true>:Batch::adjust,&b,jobs)))return rc;
             if(measure && k==3 && b.stalled() && absf(p[4])+absf(p[5])<=.06f*W)return 0;
+            if(verify && k==6 && b.stalled())return 0;
             Model d;
             if(model.shape==Model::Depth){
                 auto& eq=b.sum();
@@ -1239,13 +1398,23 @@ struct View {
         paired=valid;
         return 0;
     }
+    // Refinement clips large hints. Proposal has different limits on
+    // both axes, so carry the original rounded displacement between them.
+    static Move bounded(Move m){
+        return diff(m.x,0)>192 || diff(m.y,0)>64?Move{}:m;
+    }
+    Move rounded(const Rays& rays,int x,int y)const{
+        float a,b;
+        if(translation){a=model.p[0];b=model.p[1];}
+        else rays.at(coord(x-W/2),coord(y-H/2),a,b);
+        return {nearest(a),nearest(b),0};
+    }
     Move motion(int x,int y)const{
         float a,b;
         if(translation){a=model.p[0];b=model.p[1];}
         else symmetric(model,coord(x-W/2),coord(y-H/2),a,b);
-        int u=nearest(a),v=nearest(b);
-        return diff(u,0)>192||diff(v,0)>64?Move{}:Move{u,v,0};
+        return bounded({nearest(a),nearest(b),0});
     }
-    void propose(Job& j,int row,int begin,int end) const;
+    void propose(Job& j,int row,int begin,int end,const Move* centers=nullptr) const;
 };
 } // namespace zr::adaptive

@@ -4,12 +4,46 @@
 #error Keep assertions enabled
 #endif
 #include "launch.hpp"
+#include "timing.hpp"
 #include <cassert>
 #include <cstdlib>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <cstdio>
 using namespace zr::link;
+static void timing(){
+    Timing t;
+    zfn_pair_timing result{};
+    result.b_id=9;
+    auto unavailable=[&](){
+        assert(t.read(17,12,result)==ZFN_INVALID);
+        assert(!result.a_id && !result.b_id && !result.round_trip_ns && !result.draw_ticks && !result.cut);
+    };
+    unavailable();
+    t.complete(41,42,false);
+    const int marks[]={1,3,6,6,11,20};
+    for(int i=0;i<6;i++)t.marks[i]=marks[i];
+    t.marks[10]=1;
+    assert(t.read(17,12,result)==ZFN_OK);
+    assert(result.a_id==41 && result.b_id==42 && result.round_trip_ns==17 && result.owner_ns==12);
+    assert(result.input_ticks==1 && result.prepare_ticks==2 && result.search_ticks==3 &&
+           result.plan_ticks==0 && result.draw_ticks==5 && result.flush_ticks==9 && result.cut==1);
+    t.complete(42,43,true);
+    unavailable();
+    t.complete(43,44,false);
+    assert(t.read(12,17,result)==ZFN_INVALID && !result.b_id);
+    t.marks[10]=-1;
+    unavailable();
+    t.marks[10]=0;
+    for(int i=0;i<6;i++){
+        t.marks[i]=i?marks[i-1]-1:-1;
+        unavailable();
+        t.marks[i]=marks[i];
+    }
+    assert(t.read(17,17,result)==ZFN_OK && !result.cut && result.b_id==44);
+    t={};
+    unavailable();
+}
 static Request frame(){
     Request r{};
     r.serial=17;r.sequence=11;r.mode=35;r.n=5;
@@ -53,6 +87,8 @@ static void validation(){
     q=frame();q.sequence=-1;assert(!valid(q,17));
     q=frame();q.magic=0;assert(!valid(q,17));
     q=frame();q.mode=9;assert(!valid(q,17));
+    for(int mode:{10,18,20,22}){q=frame();q.mode=mode;assert(!valid(q,17));}
+    for(int mode:{19,23}){q=frame();q.mode=mode;assert(valid(q,17));}
     q=frame();q.mode=zr::latest_mode;assert(valid(q,17));
     ++q.mode;assert(!valid(q,17));
     Request quit{};quit.serial=1;assert(valid(quit,1));
@@ -140,6 +176,7 @@ int main(int argc,char** argv){
         Reply r{};r.serial=q.serial;r.rc=1;r.marks[10]=q.order[4];
         return c.send(r)?0:3;
     }
+    timing();
     validation();
     lengths();
     completions();

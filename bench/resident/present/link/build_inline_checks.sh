@@ -6,6 +6,7 @@ set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 bin="${ANDROID_NDK_HOME:?select the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64/bin"
 bash "$src/build_inline.sh" "$1"
+bash "$src/build_inline.sh" "$1" timing
 out=$(realpath "$1")
 check() {
     "$bin/llvm-readelf" --dynamic --dyn-syms "$out/$1" > "$out/$1.imports"
@@ -17,7 +18,7 @@ check() {
 for h in 720 1080;do
     cxx=("$bin/aarch64-linux-android33-clang++" -std=c++20 -O3 -Wall -Wextra -Werror
          -Wno-missing-field-initializers -fPIE -pie -static-libstdc++ -DRESIDENT_HEIGHT="$h")
-    "${cxx[@]}" "$src/check_inline.cpp" "$out/libzfn.a" -landroid -llog -o "$out/probe$h"
+    "${cxx[@]}" "$src/check_inline.cpp" "$out/timing/libzfn.a" -landroid -llog -o "$out/probe$h"
     check "probe$h"
     if [[ $# == 4 ]];then
         "${cxx[@]}" -DRESIDENT_HOST_ONLY -I"$src/../../.." -I"$2/include" \
