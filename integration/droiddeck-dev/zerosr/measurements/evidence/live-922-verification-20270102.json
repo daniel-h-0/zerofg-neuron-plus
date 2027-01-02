@@ -1,0 +1,141 @@
+{
+  "schema_version": 1,
+  "note": "Build hashes, user IDs and some diagnostic detail removed for publication. The figures are unchanged.",
+  "date_utc": "2027-01-02",
+  "device": "AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Hexagon v73)",
+  "droiddeck_commit": "922b6a9c0139f535f1f09c913e6293ec1d89e089",
+  "prototype_jni_exports": 132,
+  "prototype_dt_needed_identical": true,
+  "printk_delay": 0,
+  "cdsp_active": true,
+  "standalone_cove_anchor_v73_verify": {
+    "env_modes": [
+      "app_only_ld_library_path",
+      "env_i_unset_ld_library_path"
+    ],
+    "exact_lines_matched": 1212,
+    "total_lines": 1212,
+    "suites": {
+      "720p_coast": "288/288",
+      "720p_real": "276/276",
+      "1080p_coast": "288/288",
+      "1080p_real": "360/360"
+    }
+  },
+  "skyrim_exterior_720p_to_1080p_turnip": {
+    "appid": 489830,
+    "display_driver": "Turnip Adreno (TM) 740 (turnip25.1.0, Mesa 25.0.0-devel, Vulkan 1.4.305)",
+    "guest_driver": "DD-Turnip_v2.0.0 (Vulkan 1.4.370)",
+    "gpu_faults_delta": 0,
+    "draws_per_5s_at_40fps": 516000,
+    "draws_jittered_pct": 69.8,
+    "cells": {
+      "40x3_r8_spatial_cove_anchor_dmabuf": {
+        "input_fps": 40.0,
+        "output_fps": 120.0,
+        "temporal_lock_pct": 0.0,
+        "gpu_busy_avg_pct": 86,
+        "gpu_clk_avg_mhz": 692,
+        "npu_avg_ms": 8.58,
+        "npu_max_ms": 9.82
+      },
+      "40x3_r8_merlin_clock_cove_anchor_dmabuf": {
+        "input_fps": 40.0,
+        "output_fps": 120.0,
+        "temporal_lock_pct": 100.0,
+        "gpu_busy_avg_pct": 95,
+        "gpu_clk_avg_mhz": 692,
+        "npu_avg_ms": 5.14,
+        "npu_max_ms": 9.91
+      },
+      "40x3_r8_merlin_clock_zerofg_256cd6b_gpu": {
+        "input_fps": 39.85,
+        "output_fps": 120.0,
+        "temporal_lock_pct": 100.0,
+        "gpu_busy_avg_pct": 95,
+        "gpu_clk_avg_mhz": 692
+      },
+      "30x4_r8_merlin_clock_cove_anchor_dmabuf": {
+        "input_fps": 30.0,
+        "output_fps": 120.0,
+        "temporal_lock_pct": 100.0,
+        "gpu_busy_avg_pct": 78,
+        "gpu_clk_avg_mhz": 608,
+        "npu_avg_ms": 5.63,
+        "npu_max_ms": 10.6
+      },
+      "30x4_r8_merlin_clock_zerofg_256cd6b_gpu": {
+        "input_fps": 30.0,
+        "output_fps": 118.0,
+        "temporal_lock_pct": 100.0,
+        "gpu_busy_avg_pct": 81,
+        "gpu_clk_avg_mhz": 615
+      },
+      "30x4_r8_merlin_clock_cove_anchor_forced_ahb": {
+        "input_fps": 30.0,
+        "output_fps": 120.0,
+        "temporal_lock_pct": 100.0,
+        "gpu_busy_avg_pct": 78,
+        "gpu_clk_avg_mhz": 615,
+        "npu_avg_ms": 5.31,
+        "npu_max_ms": 9.32,
+        "plane_import": "9 Android hardware buffer slots, async queued"
+      }
+    }
+  },
+  "skyrim_exterior_720p_to_1080p_stock_qualcomm": {
+    "appid": 489830,
+    "display_driver": "Adreno (TM) 740 (Qualcomm Build 69e13475cb, driverVersion 0x802a4035)",
+    "plane_import_auto": "DMA-BUF driver lacks VK_EXT_external_memory_dma_buf; Android buffers available",
+    "r8_merlin_clock_pipeline_errors": 0,
+    "r8_merlin_clock_temporal_lock_pct": 100.0,
+    "title_30x2_cove_anchor_ahb": {
+      "input_fps": 30.0,
+      "output_fps": 60.0,
+      "gpu_busy_avg_pct": 66,
+      "gpu_clk_avg_mhz": 295,
+      "npu_avg_ms": 4.1,
+      "npu_max_ms": 5.54
+    },
+    "title_30x4_cove_anchor_ahb": {
+      "input_fps": 30.0,
+      "output_fps": 120.1,
+      "gpu_busy_avg_pct": 70,
+      "gpu_clk_avg_mhz": 295,
+      "npu_avg_ms": 5.09,
+      "npu_max_ms": 6.58
+    },
+    "exterior_30x4_cove_anchor_ahb": {
+      "input_fps": 30.0,
+      "output_fps": 119.0,
+      "draws_per_5s": 390483,
+      "draws_jittered_pct": 69.6,
+      "gpu_busy_avg_pct": 87,
+      "gpu_clk_avg_mhz": 692,
+      "npu_avg_ms": 5.75,
+      "npu_max_ms": 11.49
+    },
+    "diagnostic_notes": [
+      "An unpatched guest Turnip build (DD-Turnip_v2.0.0) hung the GPU at game start, before frame generation ran, while Qualcomm's own driver drew the display.",
+      "Under fg=gpu x4 (ZeroFG 256cd6b) concurrently with r8_merlin_clock on Stock Qualcomm, SurfaceControl 8-buffer layer pool filled and ZeroPacer skipped late generated frames; Neuron+ AHB x4 stayed off-GPU and delivered 119-120 fps."
+    ]
+  },
+  "ion_fury_zink_multi_draw_fix": {
+    "appid": 562860,
+    "api": "OpenGL (Mesa Zink on DD-Turnip_v2.0.0)",
+    "before_draws_per_5s": 0,
+    "after_draws_per_5s": 57128,
+    "after_draws_jittered_pct": 100.0,
+    "r8_merlin_clock_temporal_lock_pct": 100.0,
+    "cove_anchor_40x3_input_fps": 40.0,
+    "cove_anchor_40x3_output_fps": 120.0,
+    "cove_anchor_40x3_npu_avg_ms": 4.69,
+    "cove_anchor_40x3_npu_max_ms": 6.41
+  },
+  "android_app_uid_fastrpc_sphal_finding": {
+    "binary_path_section": "dir.system = /data ([system], namespace.default.isolated = true)",
+    "plain_dlopen_under_app_only_ld": "dlopen failed: library \"libcdsprpc.so\" not found",
+    "sphal_android_dlopen_ext_app_uid": "loaded /vendor/lib64/libcdsprpc.so via exported sphal namespace with zero DT_NEEDED and app-only LD_LIBRARY_PATH",
+    "orphan_reaper_0_9_2_note": "DroidDeck 0.9.2 OrphanReaper kills unknown app-UID child processes including libzero1080.so at session start unless whitelisted"
+  }
+}

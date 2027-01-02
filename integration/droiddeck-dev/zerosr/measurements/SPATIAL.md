@@ -1,7 +1,7 @@
 # ZeroSR across render sizes · 25 December 2026
 
 The [26 December profiles](CONTINUOUS.md) start at 0% on both processors.
-This page records the earlier [GPU profile](../app/README.md#upscaling-only) at 10%.
+This page records the earlier [GPU profile](../app/README.md#development-profiles) at 10%.
 It follows changing input sizes without waiting for a worker. At a steady
 size, **ZeroSR NPU at 0%** produced the best reconstruction of the two
 in the measured motion sequences. It trades a buffered source frame for

@@ -76,7 +76,7 @@ Cycling changes render size at one instant in the camera move.
 
 From the ZeroSR directory, follow the [host build](../temporal_bench/README.md#qualifying-spatial-defaults)
 for the renderer, scorer, current chain and integer worker. Build the two
-[Full host controls](../tests/resolve/README.md#repeating-the-15-full-comparison)
+[Full host controls](../tests/resolve/README.md)
 with `split` and `split-direct`. Build the trial chain and worker in a
 copy under `$trial`, replacing only the indicated headers. Use the same
 compiler and graphics device for all five routes. No handset is involved.
@@ -135,7 +135,7 @@ full-strength neutral replay. The Full replay with the common filter must repeat
 it must also match the independently implemented read of the final layer.
 Both controls use the reference masks and crop from the first pass.
 
-Use the [two control builds](../tests/resolve/README.md#repeating-the-15-full-comparison)
+Use the [two control builds](../tests/resolve/README.md)
 with the R8 filter. The existing ledger selects the pilot or full run.
 Run from the ZeroSR directory with the same paths as above.
 

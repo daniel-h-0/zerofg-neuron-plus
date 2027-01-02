@@ -7,7 +7,7 @@ together, start at the [overview](README.md).
 The regular DroidDeck display filter uses `zeroSrSharpness` in percent
 (default 0). Zero leaves the learned correction on. An existing saved
 value still takes precedence. Other filters retain `upscaleSharpness`.
-This preference and the [Zero profiles](app/README.md#upscaling-only)
+This preference and the [Zero profiles](app/README.md#development-profiles)
 are independent.
 
 | File | Written by | Read by | Holds |
@@ -148,7 +148,7 @@ DroidDeck Zero app. The app writes it anew when a game starts and whenever a set
 | `temporal=0\|1` (1) | 0 shows the spatial picture only |
 | `commit_phase=0\|1` (0) | Native trial. Require a matching visible producer and image tag before using a temporal phase. Keep `phase_lag=0`. A missing or ambiguous match withholds temporal history. |
 | `tsr=0\|1` (1) | 1 selects the accumulator. With continuous GPU or NPU corrections it uses the [learned history filter](temporal_bench/TRAINING.md). 0 selects the older four-phase resolve |
-| `sharp=0..1` (0.20) | Display sharpening. The [spatial profiles](app/README.md#upscaling-only) start at 0 on both processors. They still apply the full correction. With the accumulator, sharpening applies after history |
+| `sharp=0..1` (0.20) | Display sharpening. The [spatial profiles](app/README.md#development-profiles) start at 0 on both processors. They still apply the full correction. With the accumulator, sharpening applies after history |
 | `sign=1\|-1` (1), `phase_lag=0..3` (0) | Corrections to the labels, for diagnosis |
 | `shm`, `autoskip_file` | Where the phase ledger and the skip file are |
 | `sigma_inv`, `static_thresh`, `motion_lo`, `motion_hi`, `cam_lo`, `cam_hi`, `temporal_detail` | Belong to the four-phase resolve. They do not change the accumulator's picture. `temporal_detail` is on if the key is missing or 1, and off for anything else |

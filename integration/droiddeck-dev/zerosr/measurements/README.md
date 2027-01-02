@@ -4,6 +4,10 @@ Results from the AYN Thor (Snapdragon 8 Gen 2, Adreno 740, Hexagon v73), each wi
 they say what was found then and why something was decided, not how the current release behaves in general. The raw figures are in
 [`evidence/`](evidence); the workspace's tests check several pages against them.
 
+**[Cost on the Thor, 1 and 2 January 2027](HARDWARE_PARETO_20270101.md)** compares
+eight Neuron+ workers, the ZeroSR variants and ZeroFG 1.3 with 1.4, alone, together and in
+live games on two drivers. Start here for current figures.
+
 **[Paired ZeroSR and Neuron+ in Skyrim](GAME_CHAIN.md)** follows corrections,
 motion detail and generated phases through Android presentation feedback.
 It includes a repeat of the four NPU schedules with the accumulator.
@@ -150,6 +154,7 @@ history, lock or resolve time don't describe today's accumulator. Its own figure
 |---|---|---|
 | [COST](COST.md) | What does each stage cost, on the NPU and on the GPU? | The network 0.96 ms on the NPU, 1.6 to 3.3 on the GPU; Neuron+ 7 ms a pair at 1080p, 12 in the fastest turn (was 24); ReallyZero 2.8 on the GPU |
 | [HTP](HTP.md) | How long does the spatial network take? | 720p: 1.32 ms, down from 5.48, by compiling the borders differently |
+| [NEURON_PLANES](NEURON_PLANES.md) | Does Neuron+ work on Qualcomm's own GPU driver? | Yes, through Android buffers: every pixel exact, and 30 → 120 in Skyrim |
 | [HVX](HVX.md) | What do changes to Neuron+'s worker save? | 0.28 ms a call for two changes to the motion estimate |
 | [PAIR](PAIR.md) | Can both NPU programs run side by side? | Yes, once Neuron+ holds the fast memory only while it works |
 | [POLLING](POLLING.md) | Why was a CPU core busy during inference? | A polling request of our own, removed |

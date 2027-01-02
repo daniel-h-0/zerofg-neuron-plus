@@ -1,6 +1,6 @@
 # Neuron+ planes on Qualcomm's own driver
 
-On 2027-01-01 the worker's planes were imported as Android images on the
+On 1 January 2027 the worker's planes were imported as Android images on the
 Thor's stock Adreno 740 driver, with no GPU or driver allow-list. Every
 generated, fitted and real picture was exact. Turnip kept its DMA-BUF path.
 How the import works is in [tests/native](../tests/native/README.md#native-android-planes).
@@ -60,16 +60,30 @@ alone it took 4 to 10 ms. Cold at 1080p it took 14 to 16 ms. [Without a worker](
 a 1080p copy into a plane took 0.355 ms on the stock driver against 0.333 ms
 between two ordinary images (medians of 40).
 
+## In a live game
+
+On 2 January 2027 both imports ran in Skyrim SE inside DroidDeck 0.9.2 (`922b6a9`),
+1280×720 → 1920×1080, in a prototype build.
+[Figures](evidence/live-922-verification-20270102.json).
+
+- **Qualcomm's driver.** `neuron_import=auto` found that the driver has no
+  `VK_EXT_external_memory_dma_buf` and opened nine Android buffers. No list of GPUs or
+  drivers was involved. Neuron+ ran 30 → 60 (×2, 4.10 ms on the NPU) on the title screen,
+  and 30 → 120 (×4) there and outdoors, with 5.09 and 5.75 ms.
+- **Turnip.** `neuron_import=ahb` cost the GPU the same as DMA-BUF: 78 % busy at 608 to
+  615 MHz for 30 → 120 in both cases.
+
+An unpatched Turnip 2.0.0 in the game can hang the GPU while Qualcomm's driver draws
+the display. That happened with frame generation off, so it is not caused by the import.
+
 ## Limits
 
-- One device: stock driver build `69e13475cb` (version 2150252597), and one
-  Turnip build. Other Adreno generations are admitted by the same gates but have
+- One device: stock driver build `69e13475cb` (version 2150252597), and Turnip on
+  the same Adreno 740. Other Adreno generations are admitted by the same gates but have
   not been run.
-- No game and no display. The direct blit was recorded 1:1 by the test, with the
-  linear filter the presenter may ask for. DroidDeck's own pass has not run
-  on the stock driver with this build.
-- The `cc7a51d` and `5e3228a` overlays compile and link with the probe in them.
-  Neither was installed.
+- The comparison of every pixel used no game and no display. Its direct blit was
+  recorded 1:1, with the linear filter the presenter may ask for.
+- The live run was a prototype. No release contains this import yet.
 
 ## Why a layout check
 

@@ -10,7 +10,7 @@ The figure is the share of all draws the layer moved in a run of about a minute.
 | ROBOBEAT | DXVK, 8-bit scene | 0 % | 53 % | `PASS`, gain 1.14 |
 | SULFUR | DXVK, 8-bit scene | 47 % | 99 % | `PASS`, gain 0.90, after the orthographic step |
 | KILL KNIGHT | DXVK | 37 % | 88 % | `PASS`, gain 1.15 |
-| Ion Fury | OpenGL (zink), straight into the window | not measured | 100 % | `PASS`, gain 1.31 |
+| Ion Fury | OpenGL (zink), straight into the window | not measured | 100 % ([again since January](#multi-draw-in-zink)) | `PASS`, gain 1.31 |
 | Queen's Domain | DXVK | 14 % | 17 % | `PASS`, gain 0.86 |
 | Ace Combat 7 | DXVK | jittered | 24 % | `PASS`, gain 1.23 |
 | Skyrim | DXVK | jittered | jittered | `PASS`, gain 0.85 |
@@ -33,6 +33,11 @@ no worse, but that is an expectation. Arx Fatalis ends after three seconds, with
    the shader. Thymesia sent 74, Deadzone 1,128.
 4. **Split passes.** On this GPU vkd3d suspends a pass and resumes it, and most of the solid draws are in the second half. They were neither counted nor used to find the scene.
 5. **An upscaler that is there but idle.** The jitter used to stay off for good when a game had loaded FSR. Now it is off while the upscaler works.
+
+### Multi-draw in Zink
+
+DD-Turnip 2.0.0 offers `VK_EXT_multi_draw`, and Zink then records its draws through two calls the layer did not know. On 1 January 2027 Ion Fury showed
+no draws at all. Since the layer handles both calls, [all of them are moved again](HARDWARE_PARETO_20270101.md#live-games-2-january).
 
 ## Is it harmful where a game's own TAA takes the shift in?
 

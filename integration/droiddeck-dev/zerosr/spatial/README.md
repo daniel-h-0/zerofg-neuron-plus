@@ -9,7 +9,7 @@ and 75% is 1440 × 810. You can use an odd size such as 1365 × 767 too.
 | **ZeroSR GPU** | A first try, quick input response, dynamic resolution | `grid=any`, 0% sharpening, current frame |
 | **ZeroSR NPU** | A steady render size, finer detail or less work on the GPU | `grid=npu`, `npu_knots=1`, 0% sharpening, one source frame buffered |
 
-These are [upscaling-only profiles](../app/README.md#upscaling-only) for
+These are [upscaling-only profiles](../app/README.md#development-profiles) for
 the matching development build. Both run at full correction strength
 with jitter and frame generation off. Zero sharpening still runs the
 network. At 120 fps near native resolution, prefer GPU.

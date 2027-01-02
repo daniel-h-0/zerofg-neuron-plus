@@ -118,7 +118,7 @@ even Full single can vary slightly, up to 0.015 levels of change on
 this repeat. Use the first run throughout and retain both in the
 [ledger](evidence/temporal/natural-motion-27.json).
 
-The [host dispatch check](../tests/resolve/README.md#repeating-the-15-full-comparison)
+The [host dispatch check](../tests/resolve/README.md)
 subsequently reproduced this with the old nine-phase GPU head.
 On the same 36 settings the two split implementations agreed on
 two passes each, including warmup. Lab 13 Full matched the first
@@ -222,7 +222,7 @@ python3 temporal_bench/natural_controls.py "$e/natural-controls-27.json"
 
 To make a local HTML viewer, use the R8 executables from the
 [gradient check](RAMPS.md), both pairs of split builds from the
-[host dispatch check](../tests/resolve/README.md#repeating-the-15-full-comparison)
+[host dispatch check](../tests/resolve/README.md)
 and the two release directories under one plans directory.
 The data come from the same validation split. Camera and phase decisions
 must match the motion ledger. A wrong control build can silently send
