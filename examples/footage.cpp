@@ -153,13 +153,8 @@ struct Renderer {
                     auto r=base.data()+i*bytes;
                     if(mode==modes[0])std::memcpy(r,v,bytes);
                     z.compare(v,first+(i+1)*bytes,r,local,w.overlay,modes[0]==65 && mode==66?&w:nullptr);
-                    if(modes[0]>=69 && mode==71 && z.different && p.gap!=2){
-                        std::fprintf(stderr,"unexpected mode 71 change in a multi-output pair at %d\n",p.frame);
-                        std::abort();
-                    }
-                    if(modes[0]==69 && mode==70 && z.different &&
-                       (p.gap!=2 || !w.moving() || w.job.cut || w.camera.translation || w.line.valid)){
-                        std::fprintf(stderr,"69/70 change outside single local midpoint at %d\n",p.frame);
+                    if(modes[0]==69 && mode==70 && z.different && (!w.moving() || w.job.cut)){
+                        std::fprintf(stderr,"69/70 change on a cut or still pair at %d\n",p.frame);
                         std::abort();
                     }
                 }

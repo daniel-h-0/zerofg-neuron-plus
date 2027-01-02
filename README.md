@@ -17,7 +17,7 @@ The released Android build and route defaults are unchanged.
 | Project | What it does | Relation |
 |---|---|---|
 | **Neuron+** (here) | Makes frames **between** real ones, on the NPU | |
-| [ZeroFG](https://github.com/ZeroFGLabs/ZeroFG) | Makes frames between real ones, on the GPU. Its engine is called ReallyZero | Neuron+ grew out of experiments that moved ZeroFG's motion search to the NPU. It is now an engine of its own: it finds the motion *and* draws the pictures. The standalone version still uses ZeroFG's [portable presenter](https://github.com/ZeroFGLabs/ZeroFG/tree/2d15f6e935aae056fabb57a8fde196475fb92a77/host/portable) to capture, synchronize and show |
+| [ZeroFG](https://github.com/ZeroFGLabs/ZeroFG) | Makes frames between real ones, on the GPU. Its engine is called ReallyZero | Neuron+ grew out of experiments that moved ZeroFG's motion search to the NPU. It is now an engine of its own: it finds the motion *and* draws the pictures. The standalone version pairs with ZeroFG 1.4's [portable presenter](https://github.com/ZeroFGLabs/ZeroFG/tree/39c1f44/host/portable) to capture, synchronize and show (no presenter patch required on ZeroFG 1.4+) |
 | [ZeroSR](https://github.com/daniel-h-0/ZeroSR) | Makes each **real** frame larger and steadier | Runs before Neuron+. They share the NPU, not their motion. The reference networks are in ZeroSR. The continuous models ship with their trainers here. **The part that runs on a device is in this one**, in [`integration/droiddeck-dev/zerosr`](integration/droiddeck-dev/zerosr/README.md) |
 
 ![Diagram. The game, the GPU and the NPU are three lanes. The jitter layer in the game shifts each frame. On the GPU the compositor upscales it with a network from the NPU, accumulates frames and sharpens the result. Neuron+ on the NPU makes the frames between two results.](integration/droiddeck-dev/zerosr/figures/overview.svg)
@@ -46,7 +46,7 @@ The Zero 13 downloads above are an earlier release.
 More: [release guide and known issues](integration/droiddeck-dev/README.md), [what each stage costs](integration/droiddeck-dev/zerosr/measurements/COST.md), [Skyrim comparisons](integration/droiddeck-dev/zerosr/measurements/SKYRIM.md), [earlier answers to testers](integration/droiddeck-dev/LAB-ANSWERS.md#reply-to-sections-8-through-11).
 
 **The standalone engine, for other hosts.** [RC1](distribution/README.md) has a [Windows command line](distribution/windows.md) that turns a recorded sequence into ×2, ×3 or ×4,
-and an [Android kit](distribution/android.md) with a C client and workers for v73 and v81. They are private test kits, and the Android kits still need [integration testing](distribution/android.md#acceptance).
+and an [Android kit](distribution/android.md) with a C client (supporting both DMA-BUF and Stock Adreno AHB image import), a zero-`DT_NEEDED` `sphal` FastRPC `owner`, and matching Hexagon workers for `v73`, `v75`, `v79` and `v81`. They are private test kits, and non-Thor targets still need [integration testing](distribution/android.md#acceptance).
 
 ## What is in this repository
 
@@ -66,9 +66,8 @@ A mode is a set of rules for finding motion and drawing with it. The numbers cou
 
 | Mode | Role | Use when | Key evidence / tradeoff |
 |---|---|---|---|
-| **70** | DroidDeck Zero default | Paired gameplay and ×2 midpoint accuracy on steady cadence | Cumulative improvements through 68, optional timing from 69, plus ×2 subpixel correction (`×4` matched 69 on 1,188/1,188 F1 targets before 21 December 2026, when a [foreground stage](docs/algorithm.md#foreground-objects-in-modes-70-and-71) joined modes 70 and 71). On 120 fps F1 windows: **367/384** regular midpoints improved, **141/264** three-picture cadence midpoints regressed; on 121 OpenMW midpoints: 3 better, 4 worse, 114 tied. [On the Thor](integration/droiddeck-dev/zerosr/measurements/COST.md#neuron-by-size-multiplier-and-setting) a 1080p ×2 pair takes 7.1 ms in a slow pan and 12.0 ms in the fastest, against 6.4 to 6.5 and 10.1 with 69. Power is not measured. |
-| **69** | Standalone RC1 default | General footage, uneven/repeating cadences, or isolating source-timestamp acceleration | Matches 68 byte for byte without timestamps (374/374 desktop comparisons). With timestamps, improved 48/374 OpenMW frames (326 unchanged); camera shake regressed 38 frames. |
-| **71** | Experimental ×2 scrolling opt-in | Side-scrolling games with repeated textures | Reduced severe misses on seven held-out scrolling levels, but increased them in a broader recording sweep ([results](docs/progress/scroll/README.md)). |
+| **70** | Unified default (DroidDeck Zero & standalone) | General gameplay, HUD/minimap/thin-letter scenes, and ×2/×3/×4 | Graduated unified Mode 70 engine combining Trim + Sill + Rows + Hoist + Anchored Cove foreground protection, ZeroFG 1.4 HVX-native persistent HUD & thin-letter memory (`HudMemory` with ambiguous periodic-pattern memory freeze), black-bar scene-cut exclusion (`change.h`), and ×2 subpixel correction. On real Thor v73, Anchored Cove ran 6.6 ms at 1080p 60×2 (`0` late frames under GPU saturation); `HudMemory` adds ~+7.5–11.3% clean / +15.5% active-HUD pcycles in Hexagon v73 simulation (real-Thor silicon A/B pending wake/dock). |
+| **69** | Lightweight / baseline reference | General footage, uneven/repeating cadences, or baseline comparison without Mode 70 foreground/HUD stages | Matches 68 byte for byte without timestamps (374/374 desktop comparisons). With timestamps, improved 48/374 OpenMW frames (326 unchanged); camera shake regressed 38 frames. |
 | **46** | Latest overlay-protected mode with Thor contention data | Reproducing measured on-device GPU headroom with HUD protection | +12.7% to +46.4% throughput for a competing 720p ReallyZero job on the AYN Thor, against ReallyZero in the foreground, across [six settings](RESULTS.md#gpu-contention) (720p and 1080p, ×2 to ×4; 3.54 ms higher real-frame age at 720p ×4 only); 0 regressions on overlay controls. |
 | **38** | General-quality baseline with Thor pair timings | Lightweight quality/timing comparisons | 2.613 vs ReallyZero 2.615 MAE across 135 recorded clips (2,700 withheld frames); 3.44–12.84 ms warm pair on Thor. |
 | **37** | `consumer.cpp` client default | Reproducing the standalone presenter baseline | +12.9% to +43.7% competing GPU throughput vs ReallyZero on Thor. |
@@ -79,9 +78,10 @@ A mode is a set of rules for finding motion and drawing with it. The numbers cou
 | --- | --- |
 | Output cadence | ×2, ×3, and ×4 (one, two, or three intermediate images per source pair) |
 | Image sizes | 1280×720 and 1920×1080 (one compiled worker per height) |
-| Shared motion (ZeroSR) | 720p only, experimental; modes 64–71 share the 7,392-byte record. See [Thor producer measurements](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) and the [mode 70 replay with ZeroSR](integration/droiddeck-dev/BUILDING.md#shared-motion-bench). |
-| Android boundary | Borrowed Vulkan device, separate FastRPC owner, and linear RGBA8 output buffers |
-| Hardware evidence | AYN Thor (Hexagon v73) with DD-Turnip 1.2.0, 1.4.2, and 1.5.0; DroidDeck tests also used 1.7.0. Qualcomm's own Adreno 740 driver passes the [plane import check](docs/validation.md#plane-import-on-a-device), without a presenter run. Other devices/drivers need qualification. |
+| Shared motion (ZeroSR) | 720p only, experimental; modes 64–70 share the 7,392-byte record. See [Thor producer measurements](integration/droiddeck-dev/LAB-ANSWERS.md#the-shared-motion-record-on-the-npu) and the [mode 70 replay with ZeroSR](integration/droiddeck-dev/BUILDING.md#shared-motion-bench). |
+| Android boundary | Borrowed Vulkan device (DMA-BUF or Stock Adreno AHB image import), separate zero-`DT_NEEDED` `sphal` FastRPC `owner`, and linear RGBA8 output buffers |
+| Hexagon targets | `v73` (8 Gen 2, verified on AYN Thor), `v75` (8 Gen 3), `v79` (8 Elite), `v81` (8 Elite Gen 5) — non-v73 targets verified in compiler & simulator only |
+| Hardware evidence | AYN Thor (Hexagon v73) with DD-Turnip 1.2.0–1.9.0 and Stock Qualcomm Adreno 740 ([plane import check](docs/validation.md#plane-import-on-a-device) and live DroidDeck exterior 30×4 via AHB). Other devices/drivers need qualification. |
 
 ## Evidence
 
@@ -111,7 +111,7 @@ Open `build/filtered/index.html` and `build/strokes/index.html` (use a fresh out
 
 1. **Vulkan** waits for the real inputs (captures A and B on a new sequence, then only C when reusing B).
 2. **Hexagon** estimates motion per pair and writes intermediate images (`¼, ½, ¾` at ×4) into shared linear RGBA8 buffers.
-3. **The presenter** polls completion, acquires images for sampling, and releases each slot after its last reader retires. The [polling patch](BUILD.md#presenter) is required.
+3. **The presenter** polls completion, acquires images for sampling, and releases each slot after its last reader retires. ZeroFG 1.4 (`39c1f44`) includes this polling gate natively; older 1.3.0 checkouts require [`host-poll.patch`](BUILD.md#presenter).
 
 ## Working on it
 

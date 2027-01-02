@@ -49,8 +49,8 @@ the worker separately for the required height.
    available. Assign each a nonzero content ID, distinct from the other
    ID. Reuse an ID and input slot together only while the bytes are
    unchanged. Rewriting a slot with a new frame always needs a fresh ID.
-2. Obtain the presentation plan. For ZeroFG's
-   [InlinePacer](https://github.com/ZeroFGLabs/ZeroFG/blob/2d15f6e935aae056fabb57a8fde196475fb92a77/include/zerofg/inline_pacer.h),
+2. Obtain the presentation plan. For ZeroFG 1.4's
+   [InlinePacer](https://github.com/ZeroFGLabs/ZeroFG/blob/39c1f44/include/zerofg/inline_pacer.h),
    the last item is real. Pass only the earlier items, with their original
    phases. If there are none, retain B for the next pair and skip the call.
 3. Choose a different free output slot for each phase. Finish input writes,
@@ -79,6 +79,16 @@ Call `zfn_reset` on a seek, discontinuity or invalidated history. It does
 not wait for readers or clear the application's own pacing state.
 Before `zfn_close`, drain consumers and release all imports. The call
 consumes the session, including on failure. Always reap a child you own.
+
+## Cache sharing and per-pair timing
+
+For a producer sharing Hexagon VTCM with spatial upscaling, open with
+`zfn_open_cached(&session, fd, &options, ZFN_CACHE_PAIR)` (or `ZFN_CACHE_DIRECT` /
+`ZFN_CACHE_LEVELS`). Serialize the upscaler and generation across the **whole**
+blocking call; the worker borrows the geometry-specific VTCM window per call and
+releases it even on error. Optional per-pair timing (`timing.h`, built via
+`bash build_inline.sh "$out" timing`) reports `owner_ns`, `round_trip_ns`, and
+the six DSP stage tick counts without extra socket traffic.
 
 ## Optional source timestamps
 

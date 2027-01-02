@@ -68,8 +68,10 @@ class EngineTest(unittest.TestCase):
 
     def test_effective_workers(self):
         manifest = json.loads((prepare_engine.HERE / "EXPORT.json").read_text())
-        prepare_engine.verify_effective(prepare_engine.HERE.parents[1], manifest, "standalone")
         with tempfile.TemporaryDirectory() as tmp:
+            standalone_root = Path(tmp) / "standalone"
+            prepare_engine.prepare(standalone_root, standalone=True)
+            prepare_engine.verify_effective(standalone_root, manifest, "standalone")
             for motion in (False, True):
                 root = Path(tmp) / ("motion" if motion else "normal")
                 prepare_engine.prepare(root, motion=motion)

@@ -7,9 +7,9 @@ Extract the entire archive to a writable folder. Double-click **Demo.cmd** for a
 The scalar reference runs on the CPU. Throughput here does not predict handheld performance. Use **Command Prompt** for the binary pipes below. The first command takes tightly packed 1280×720 opaque RGBA8 pictures and outputs the same dimensions at twice the frame rate.
 
 ```bat
-footage720.exe --stream 2 69 < input.rgba > result.rgba
-pair720.exe 71 2 example --crossing
-pair1080.exe 69 4 example1080 a.rgba b.rgba
+footage720.exe --stream 2 70 < input.rgba > result.rgba
+pair720.exe 70 2 example --crossing
+pair1080.exe 70 4 example1080 a.rgba b.rgba
 ```
 
 For a constant 30 fps, 1280×720 source and a new 60 fps video, with your own FFmpeg on PATH, run
@@ -22,8 +22,8 @@ Use a fresh output path. The example omits audio. Replace 720 with 1080 in the p
 
 ## Mode and timing
 
-- **69** is the general starting point. The optional last argument to `--stream` is a text file with one positive interval in nanoseconds per adjacent pair, at most 4294967295. Use real source intervals only. Without intervals, camera acceleration is off. The byte stream carries no timestamps.
-- **71** adds local subpixel correction, a check for repeated textures and a second motion for some scrolls. Use it for ×2 comparisons. Repeated frames and translucent material can still mislead the estimator. Some large errors increase even as the average falls.
+- **70** is the unified Mode 70 engine (Trim + Sill + Rows + Hoist + Anchored Cove foreground protection, ZeroFG 1.4 persistent HUD/thin-letter/periodic-minimap memory, black-bar scene-cut exclusion, and ×2 subpixel correction). Use it with real source intervals when available.
+- **69** omits the Mode 70 foreground, Anchored Cove, and HUD-memory stages for baseline comparisons. The optional last argument to `--stream` is a text file with one positive interval in nanoseconds per adjacent pair, at most 4294967295. Use real source intervals only. Without intervals, camera acceleration is off. The byte stream carries no timestamps.
 - `--stream` keeps each real frame, inserts the requested intermediate pictures and holds the last real frame for one input period. N real frames produce N times the factor. `generate` writes only the intermediate pictures. Discard output on a nonzero exit.
 - `pair720.exe` and `pair1080.exe` write an HTML report into a **new** directory. Specify two individual raw frames or omit both for the built-in scene. Only the built-in examples have ground truth.
 

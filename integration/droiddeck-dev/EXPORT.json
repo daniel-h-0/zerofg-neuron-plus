@@ -2165,5 +2165,6 @@
       "bench/resident/adaptive/view.h": "b36ccebe4cc7cd2c3b934deb36f5f5f3960837c1134bb81d00b9e615852816c0",
       "bench/resident/worker.cpp": "458beb299663325b09999ba1925cfd7881cd5d04a031aafc6c656fd48d315a31"
     }
-  }
+  },
+  "standalone_trial_base": "2a5b5c460c86a871d2de82557eecde1dde7d6aea"
 }

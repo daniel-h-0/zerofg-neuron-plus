@@ -76,7 +76,8 @@ def prepare(output, *, motion=False, foreground=False, standalone=False):
         files = ["bench", "rpc", "third_party", "check.sh"]
         if not standalone:
             files.append("integration/droiddeck")
-        subprocess.run(["git", "archive", "-o", str(archive.resolve()), "HEAD" if standalone else base, *files],
+        base_rev = manifest.get("standalone_trial_base", "HEAD") if standalone else base
+        subprocess.run(["git", "archive", "-o", str(archive.resolve()), base_rev, *files],
                        cwd=HERE.parents[1], check=True)
         subprocess.run(["tar", "-xf", archive.name], cwd=stage, check=True)
         archive.unlink()

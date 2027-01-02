@@ -21,17 +21,17 @@ Keep `ANDROID_NDK_HOME` and `HEXAGON_SDK_ROOT` as absolute paths in your shell. 
 
 ## Android client
 
-The client can be built on its own. The tested combination uses Android NDK 30.0.16248370, arm64, API 33 and the following ZeroFG host revision. Set `ANDROID_NDK_HOME` to your installed NDK.
+The client can be built on its own. The tested combination uses Android NDK 30.0.16248370, arm64, API 33 and **ZeroFG 1.4** (`39c1f44`, which includes PRs #19–#21 and host-polled presenter readiness). Older ZeroFG 1.3.0 (`2d15f6e9`) checkouts also remain supported with `host-poll.patch`. Set `ANDROID_NDK_HOME` to your installed NDK.
 
 ```sh
 mkdir -p build
 git clone https://github.com/ZeroFGLabs/ZeroFG.git build/ZeroFG
 kit="$PWD/build/ZeroFG"
-git -C "$kit" checkout --detach 2d15f6e935aae056fabb57a8fde196475fb92a77
+git -C "$kit" checkout --detach 39c1f44
 bash bench/resident/present/link/build_consumer.sh build/app "$kit"
 ```
 
-This produces `build/app/libzerofg_hexagon.a` and `consumer.hpp`, checks undefined symbols and compiles a separate caller. It uses the app’s existing Vulkan device. No Qualcomm SDK is needed on this side. Follow the [app integration notes](bench/resident/present/link/APP.md) before linking the presenter.
+This produces `build/app/libzerofg_hexagon.a` and `consumer.hpp`, checks undefined symbols and compiles a separate caller. It uses the app’s existing Vulkan device, probing DMA-BUF import first and falling back to Android hardware buffer (`AHardwareBuffer`) image import on drivers without DMA-BUF / DRM modifiers (such as Qualcomm's stock Adreno driver; override via `Options::transport`). No Qualcomm SDK is needed on this side. Follow the [app integration notes](bench/resident/present/link/APP.md) before linking the presenter.
 
 ## Inline Android client
 
@@ -51,24 +51,23 @@ matching [worker](#hexagon-worker) and does not require the presenter patches.
 
 ## Presenter
 
-**Apply the polling patch before using the client.** Without a GPU timeline semaphore, the host must check for worker completion before sampling the image, including when draining. Otherwise Post can read a buffer the DSP still owns.
+**ZeroFG 1.4 (`39c1f44`, commit `1d16318`) already includes host-polled observation and synthetic Post gating** — no presenter patch is required on ZeroFG 1.4+.
 
-Use a disposable copy of the presenter to accommodate both CRLF and LF checkouts. Compile the modified translation unit in place of the original in your host build.
+On older ZeroFG 1.3.0 (`2d15f6e9`) checkouts without `1d16318`, apply [`host-poll.patch`](bench/resident/present/host-poll.patch) before compiling the presenter so Post waits for worker completion before sampling. `bench/resident/build.sh` detects this automatically when `RESIDENT_SURFACE=1` and applies `host-poll.patch` only if absent.
 
 ```sh
+# Only needed on pre-1.4 ZeroFG checkouts (e.g. 2d15f6e9):
 file=host/presenter/zerofg_independent_presenter.cc
 mkdir -p build/patched/host/presenter
 sed 's/\r$//' "$kit/$file" > "build/patched/$file"
 patch -d build/patched -p1 --batch --fuzz=0 < bench/resident/present/host-poll.patch
 ```
 
-Apply only the patches needed for the test. The full harness applies the selected patches to its own fresh copy. You can skip the manual copy step when using that harness.
-
 | Patch | Conditions | Effect |
 | --- | --- | --- |
-| [`host-poll.patch`](bench/resident/present/host-poll.patch) | Required for Neuron+. Automatic with `RESIDENT_SURFACE=1`. | Keeps the presenter polling jobs without a GPU signal and gates Post until ready. |
-| [`host-ramp.patch`](bench/resident/present/host-ramp.patch) | Optional, `RESIDENT_RAMP=1` | Budgets one more slot per source as the real-only qualification period ends. |
-| [`host-depth.patch`](bench/resident/present/host-depth.patch) | Optional, `RESIDENT_DEPTH=1` | Adjusts target placement when queue depth increases and a source is already waiting. |
+| [`host-poll.patch`](bench/resident/present/host-poll.patch) | Upstreamed in ZeroFG 1.4 (`39c1f44`). Auto-applied only on older 1.3.0 checkouts with `RESIDENT_SURFACE=1`. | Keeps the presenter polling jobs without a GPU signal and gates Post until ready. |
+| [`host-ramp.patch`](bench/resident/present/host-ramp.patch) | Optional (1.3.0 only), `RESIDENT_RAMP=1` | Budgets one more slot per source as the real-only qualification period ends. |
+| [`host-depth.patch`](bench/resident/present/host-depth.patch) | Optional (1.3.0 only), `RESIDENT_DEPTH=1` | Adjusts target placement when queue depth increases and a source is already waiting. |
 
 [Independent presenter experiments](bench/resident/present/link/sustain/vanilla.md) are separate
 from this build. They cover slow clock drift, the order of adjacent
@@ -79,7 +78,7 @@ If a patch fails, check the exact kit commit and line endings first. Regenerate 
 
 ## Hexagon worker
 
-Set `HEXAGON_SDK_ROOT` to the SDK directory containing `incs`, `ipc`, `rtos` and `tools`. The standalone build defaults to Hexagon v73. Select v81 with `RESIDENT_ARCH=v81` and use a separate output directory per target. The worker and adaptive simulator share that setting. Hexagon SDK 6.4.0.2 supplies the corresponding QuRT headers and tools. Set `HEXAGON_BIN` to an absolute compiler directory if the SDK command wrappers are installed separately. It must provide `hexagon-clang`, `hexagon-clang++` and their linker.
+Set `HEXAGON_SDK_ROOT` to the SDK directory containing `incs`, `ipc`, `rtos` and `tools`. The standalone build defaults to Hexagon `v73` (Snapdragon 8 Gen 2). Select `v75` (8 Gen 3), `v79` (8 Elite) or `v81` (8 Elite Gen 5) with `RESIDENT_ARCH=v73|v75|v79|v81` and use a separate output directory per target. The worker and adaptive simulator share that setting. Hexagon SDK 6.4.0.2 supplies the corresponding QuRT headers and tools. Set `HEXAGON_BIN` to an absolute compiler directory if the SDK command wrappers are installed separately. It must provide `hexagon-clang`, `hexagon-clang++` and their linker.
 
 ```sh
 for height in 720 1080; do
@@ -88,7 +87,7 @@ for height in 720 1080; do
 done
 ```
 
-Keep each `owner` executable paired with its matching `libresident_skel.so`. The owner needs access to FastRPC, a working cDSP and a loader that can find that skeleton. It expects a trusted connected socket descriptor as its sole argument. See [launch.hpp](bench/resident/present/link/launch.hpp) for the diagnostic parent and [wire.hpp](bench/resident/present/link/wire.hpp) for the protocol. There is no service installer here. Never expose the diagnostic socket to untrusted callers.
+Keep each `owner` executable paired with its matching `libresident_skel.so`. The owner carries **no `DT_NEEDED` for `libcdsprpc.so`**: [`cdsprpc_dl.c`](bench/resident/present/link/cdsprpc_dl.c) binds the nine FastRPC symbols lazily via `dlopen` (and Android's exported `"sphal"` linker namespace via `android_dlopen_ext` when running from an isolated app directory under an app-only `LD_LIBRARY_PATH`). If FastRPC cannot be loaded, `owner` reports the linker reasons and fails cleanly with `RPC stack rc=20` before touching the DSP. It expects a trusted connected socket descriptor as its sole argument. See [launch.hpp](bench/resident/present/link/launch.hpp) for the diagnostic parent and [wire.hpp](bench/resident/present/link/wire.hpp) for the protocol. There is no service installer here. Never expose the diagnostic socket to untrusted callers.
 
 The owner and direct replay request a 128 KiB cDSP RPC thread stack before opening the worker. Camera recovery can exhaust the default v73 dispatch stack even with separate HVX pool threads. Failure stops setup before the worker opens. The following host check uses the generated declarations and stand-ins for the SDK calls to verify their order, values and failures. It does not require a device.
 

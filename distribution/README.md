@@ -1,35 +1,33 @@
 # Neuron+ RC1
 
-[Windows replay](windows.md) · [Android integration](android.md) · [Mode 71 results](../docs/progress/scroll/README.md) · [Inline buffer contract](../bench/resident/present/link/INLINE.md)
+[Windows replay](windows.md) · [Android integration](android.md) · [Inline buffer contract](../bench/resident/present/link/INLINE.md)
 
-The two builds have different jobs. Windows renders the scalar reference and creates comparison reports. Android supplies an arm64 client and matching owner and worker pairs for 720p and 1080p. Choose Hexagon v73 (default) or v81 for each kit. Neither requires a ZeroSR checkout at runtime.
+The two builds have different jobs. Windows renders the scalar reference and creates comparison reports. Android supplies an arm64 client and matching owner and worker pairs for 720p and 1080p. Choose Hexagon `v73` (default, 8 Gen 2), `v75` (8 Gen 3), `v79` (8 Elite) or `v81` (8 Elite Gen 5) for each kit. Neither requires a ZeroSR checkout at runtime.
 
 | Input | Starting configuration | Reason |
 | --- | --- | --- |
-| Unknown cadence or frequent repeats | 69, ordinary session | No invented timestamps. Avoid the subpixel step on repeated frames. |
-| Reliable sampling times | 69, clocked session | Uses real intervals to estimate camera acceleration. |
-| Side-scrolling game at ×2 | Compare 71 against 69 | Finds a second displacement for an opaque sprite or a slower background layer. |
-| ×3 or ×4 | 69 | The extra correction in 70 and 71 targets a single midpoint. |
+| Gameplay with HUD / camera motion (recommended) | **70**, clocked session | Unified Mode 70 engine: Trim + Sill + Rows + Hoist + Anchored Cove foreground protection, ZeroFG 1.4 persistent HUD/thin-letter/periodic-minimap memory (`HudMemory`), black-bar scene-cut exclusion, and ×2 subpixel correction. |
+| Unknown cadence or frequent repeats | 69, ordinary session | No invented timestamps. Avoids the ×2 midpoint substep on irregular cadences. |
+| ×3 or ×4 with camera acceleration | **70** (clocked) or 69 | Mode 70 applies full foreground + HUD memory protection across ×2, ×3 and ×4; Anchored Cove substep activates only on clocked even midpoints. |
 
 The application still owns capture, buffer transitions, synchronization, scheduling and failure recovery. The [source license](../LICENSE.md) covers the original code and documentation and excludes release downloads.
 
 ## Build from a clean checkout
 
-Use Linux or WSL, Python 3.10+, Bash, GNU coreutils and a fresh destination. The Windows build uses MinGW-w64 with POSIX threads and a static runtime. Android requires the Linux NDK and Hexagon SDK described in [BUILD.md](../BUILD.md#hexagon-worker). Supply absolute SDK paths. Build each target independently.
+Use Linux or WSL, Python 3.10+, Bash, GNU coreutils and a fresh destination. The Windows build uses MinGW-w64 with POSIX threads and a static runtime. Android requires the Linux NDK and Hexagon SDK described in [BUILD.md](../BUILD.md#hexagon-worker). Supply absolute SDK paths. Build each target independently (`RESIDENT_ARCH=v73|v75|v79|v81`).
 
 ```sh
 mkdir -p build
 bash distribution/build.sh windows build/windows
 python3 -I distribution/package.py windows build/windows build/NeuronPlus-RC1-Windows-x64.zip
 
-bash distribution/build.sh android build/android
-python3 -I distribution/package.py android build/android build/NeuronPlus-RC1-Android-arm64-v73.zip
-
-RESIDENT_ARCH=v81 bash distribution/build.sh android build/android-v81
-python3 -I distribution/package.py android build/android-v81 build/NeuronPlus-RC1-Android-arm64-v81.zip
+for arch in v73 v75 v79 v81; do
+    RESIDENT_ARCH=$arch bash distribution/build.sh android "build/android-$arch"
+    python3 -I distribution/package.py android "build/android-$arch" "build/NeuronPlus-RC1-Android-arm64-$arch.zip"
+done
 ```
 
-The Android kit records the target in `ARCH.txt`. The packager checks both DSP ELF headers against that target. It checks each staged file against the build manifest, rewrites references to source-only documents as text and includes a fresh SHA-256 list. It refuses an existing ZIP. Raw clips and driver libraries stay outside both kits.
+The Android kit records the target in `ARCH.txt`. The packager checks both DSP ELF headers against that target, and `distribution/build.sh` verifies that `owner` has no direct `DT_NEEDED` on `libcdsprpc.so` (it binds FastRPC lazily via `cdsprpc_dl.c`, including Android's `"sphal"` namespace). It checks each staged file against the build manifest, rewrites references to source-only documents as text and includes a fresh SHA-256 list. It refuses an existing ZIP. Raw clips and driver libraries stay outside both kits.
 
 ## Checks
 
