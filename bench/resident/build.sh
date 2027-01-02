@@ -59,7 +59,7 @@ if [[ ${RESIDENT_PRESENTER:-0} = 1 || $surface = 1 ]]; then
         presenter=host/presenter/zerofg_independent_presenter.cc
         mkdir -p "$out/host/presenter"
         sed 's/\r$//' "$3/$presenter" >"$out/$presenter"
-        # ZeroFG 1.4+ (39c1f44 / PR #19) already includes host-polled observation
+        # ZeroFG 1.4+ (v1.4.0, PR #19) already includes host-polled observation
         # and synthetic Post gating. Apply host-poll.patch only on older 1.3.0 checkouts.
         if ! grep -q 'A host-polled generator' "$out/$presenter"; then
             sed 's/\r$//' "$src/present/host-poll.patch" |

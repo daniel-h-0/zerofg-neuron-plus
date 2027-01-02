@@ -26,7 +26,9 @@ the worker separately for the required height.
 * Give `zfn_open` a trusted, connected Unix `SOCK_SEQPACKET` endpoint.
   It consumes the descriptor on every path. [launch.hpp](launch.hpp)
   illustrates one way for a test program to pass the other end to the
-  matching [owner](owner.cpp). Process launch, authentication, sandbox
+  matching [owner](owner.cpp). The owner
+  [loads FastRPC itself](../../../../BUILD.md#how-the-owner-finds-fastrpc),
+  so an app can start it from its own library folder. Process launch, authentication, sandbox
   setup, lifecycle and recovery belong to the host.
 * Open one serialized session per stream. Select 1280×720 or 1920×1080,
   mode 52 through the worker's [latest mode](../../adaptive/modes.h),
@@ -39,9 +41,11 @@ the worker separately for the required height.
   The host owns all Vulkan synchronization. See
   [check_inline_vk.cpp](check_inline_vk.cpp) and
   [linear.hpp](../../linear.hpp) for a tested import path using
-  DMA-BUF, explicit modifiers and foreign queue ownership. For drivers
-  without those, [neuron_ahb.h](neuron_ahb.h) imports the buffers as
-  Android images and checks how the driver stores them.
+  DMA-BUF, explicit modifiers and foreign queue ownership. Turnip offers
+  these. Qualcomm's own driver does not. There,
+  [neuron_ahb.h](neuron_ahb.h) imports the buffers as Android images and
+  checks how the driver stores them. Ask the device which import it
+  supports instead of keeping a list of drivers.
 
 ## Pair submission
 
@@ -50,7 +54,7 @@ the worker separately for the required height.
    ID. Reuse an ID and input slot together only while the bytes are
    unchanged. Rewriting a slot with a new frame always needs a fresh ID.
 2. Obtain the presentation plan. For ZeroFG 1.4's
-   [InlinePacer](https://github.com/ZeroFGLabs/ZeroFG/blob/39c1f44/include/zerofg/inline_pacer.h),
+   [InlinePacer](https://github.com/ZeroFGLabs/ZeroFG/blob/v1.4.0/include/zerofg/inline_pacer.h),
    the last item is real. Pass only the earlier items, with their original
    phases. If there are none, retain B for the next pair and skip the call.
 3. Choose a different free output slot for each phase. Finish input writes,

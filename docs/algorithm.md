@@ -242,7 +242,7 @@ A weapon or a hand in a first-person view stays nearly still while the world tur
 
 So ×3 and ×4 images of mode 70 can differ from mode 69 where an object is found. The [checks](../bench/resident/adaptive/check_foreground.cpp) cover a still and a swaying weapon, and turns with no object, where the stage has to stay off.
 
-On 1 and 2 January 2027 mode 70 gained three more steps:
+On 1 and 2 January 2027 mode 70 of the standalone engine gained three more steps. The [DroidDeck build](../integration/droiddeck-dev/README.md#applying-the-engine-patch) has an earlier mode 70 without them:
 
 | Problem | What mode 70 does now |
 | --- | --- |

@@ -6,6 +6,54 @@ On the AYN Thor, a competing GPU job ran faster in every matched comparison with
 
 The tables cover device measurements and separate host tests. Each section identifies the renderer, workload and metric it covers. They are separate experiments. The full recordings and run logs are outside this repository. The [desktop skyline example](examples/README.md#midpoint-error-map) is reproducible from this checkout.
 
+## January 2027 on the Thor
+
+The newest figures, from 1 and 2 January 2027 on an AYN Thor (Snapdragon 8 Gen 2). The complete tables, the method and the raw summaries are in
+[Cost on the Thor](integration/droiddeck-dev/zerosr/measurements/HARDWARE_PARETO_20270101.md).
+
+### Mode 70, eight variants
+
+48,560 calls on the NPU, all pictures as expected. `cove_anchor` is the variant that the live tests used. It was built in the development workspace.
+`hoist` is an earlier stage of the same work, without the newest repairs for objects in the foreground.
+
+| `cove_anchor` | Mean | Against `hoist` | Late |
+| --- | ---: | ---: | ---: |
+| 1080p, 60 → 120 | 12.93 ms | +0.17 ms | 0 of 480 |
+| 1080p, 40 → 120 | 14.41 ms | +0.11 ms | 0 of 320 |
+| 1080p, 30 → 120 | 16.70 ms | +0.04 ms | 0 of 240 |
+| 1080p, 30 → 120, recorded gameplay | 13.82 ms | +1.31 ms | 0 of 360 |
+| 720p, 30 → 120 | 6.23 ms | +0.44 ms | 0 of 360 |
+
+In a later test at 1080p 60 → 120 it was late once in 192 pairs (17.25 ms) with an idle GPU, once in 192 with a light load, and never beside a GPU at 97 %.
+At that setting there is almost no time to spare.
+
+### The HUD memory and its cost
+
+Mode 70 of the standalone engine is `cove_anchor` plus one step: it [remembers fixed screen details](bench/resident/adaptive/hud_memory.h), as ZeroFG 1.4 does. In a direct comparison:
+
+| | Without | With the HUD memory |
+| --- | ---: | ---: |
+| See-through minimap over a turning scene, PSNR | 14.79 dB | **21.94 dB** |
+| Opaque minimap with a repeating pattern, PSNR | 11.60 dB | **exact** |
+| 720p, 60 → 120, mean | 7.81 ms | 8.62 ms, none late |
+| 1080p, 30 or 40 fps input | none late | none late, 0.97 to 1.51 ms slower |
+| 1080p, 60 → 120, mean / longest | 12.94 / 16.09 ms, none late | 14.50 / 18.41 ms, **59 of 480 late** |
+
+There is no switch for it. Use 30 or 40 fps input at 1080p with standalone workers. The DroidDeck build in this repository has an
+[earlier mode 70](integration/droiddeck-dev/README.md#applying-the-engine-patch) without either step.
+
+### GPU and NPU together
+
+- A GPU at 97 % did not slow the NPU. Its calls were 0.14 to 0.20 ms *faster*, probably because the shared memory then runs at a higher clock.
+- Neuron+ cost ZeroSR's temporal stage on the GPU at most 0.03 to 0.05 ms, which is within the spread.
+- In Skyrim at 1280×720 → 1920×1080, Neuron+ ran 40 → 120 on Turnip and 30 → 120 on Turnip and on Qualcomm's own driver.
+
+### ZeroFG on the GPU, 1.3 against 1.4
+
+At 1080p on Turnip, ReallyZero fell from 2.58 to 1.65 ms at ×2, from 4.43 to 2.53 at ×3 and from 6.32 to 3.32 at ×4. On Qualcomm's driver it fell by 36 to
+44 %. This was a snapshot from shortly before the release. The GPU generator is faster than it was in the [contention tests](#gpu-contention) below, which used
+earlier versions. They have not been repeated.
+
 ## Modes 64 to 70
 
 Each has its own page with the scores, the limits and, where there is one, an offline viewer:

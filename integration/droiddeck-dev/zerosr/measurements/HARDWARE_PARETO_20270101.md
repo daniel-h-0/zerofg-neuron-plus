@@ -9,10 +9,10 @@ The JSON files are summaries of the runs. Build hashes, user IDs and repository 
 
 - **Neuron+:** `cove_anchor` is the best of eight workers. It adds 0.17 ms to a 1080p ×2 pair. At 60 → 120 it was never late in two of
   three runs, and once in 192 pairs in the third.
-- **The persistent HUD memory in today's source is not free.** It repairs HUDs that earlier workers smeared, but at 1080p 60 → 120 it
+- **The persistent HUD memory of the standalone engine is not free.** It repairs HUDs that earlier workers smeared, but at 1080p 60 → 120 it
   missed 59 of 480 deadlines. [Details](#the-persistent-hud-memory).
 - **ZeroSR:** `r8_merlin_clock` recovers from a skipped picture at once and costs about 0.2 ms more than plain R8. Full Merlin costs 4.7
-  times as much and does not start on Qualcomm's own driver.
+  times as much, and one of its steps does not build on Qualcomm's own driver.
 - **Together:** a saturated GPU did not slow the NPU, and the NPU hardly slowed the GPU.
 - **ZeroFG 1.4:** the pre-release snapshot took 36 to 48 % less GPU time than 1.3 at 1080p.
 
@@ -41,7 +41,7 @@ matched its reference. *Late* counts pairs that took longer than the time betwee
 
 ### The persistent HUD memory
 
-Mode 70 in this repository contains one more step than `cove_anchor`: a [memory of fixed screen details](../../../../bench/resident/adaptive/hud_memory.h),
+Mode 70 of the [standalone engine](../../../../bench/resident/adaptive) has one more step than `cove_anchor`: a [memory of fixed screen details](../../../../bench/resident/adaptive/hud_memory.h),
 ported from ZeroFG 1.4. A separate run compared the two with four worker threads and ten balanced repetitions.
 
 | | `cove_anchor` | With the HUD memory |
@@ -59,8 +59,9 @@ It is there for its pictures. On a turning 3D scene with a see-through minimap, 
 An opaque minimap with a repeating pattern went from 11.60 dB to an exact copy (reported as 99 dB). A moving railing with the same pattern was not
 mistaken for a HUD.
 
-**Every worker built from this source has the HUD memory. There is no switch.** The live games below ran `cove_anchor` workers without it. At
-1080p, choose 30 or 40 fps input with this source, or measure 60 → 120 in the game first.
+**Every standalone worker has the HUD memory. There is no switch.** At 1080p, give it 30 or 40 fps input, or measure 60 → 120 in the game first.
+The live games below ran `cove_anchor` from the development workspace, without the HUD memory. The [DroidDeck build](../../README.md#applying-the-engine-patch)
+of this repository has neither: its engine is pinned to an earlier mode 70.
 
 ## Neuron+ beside a busy GPU
 

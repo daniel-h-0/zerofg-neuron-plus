@@ -4,7 +4,7 @@
 
 The app provides access to Vulkan Device B and one connected file descriptor. A separate Android process, `owner`, talks to the compute DSP through FastRPC. It allocates and maps the shared buffers. The app receives their handles once. Frame requests then carry slot numbers and control data, so no frame payload travels through the socket.
 
-**The central rule is to poll before Post.** An accepted request reserves an image. The worker may still be writing it. There is no GPU completion semaphore for this generator. **ZeroFG 1.4 (`39c1f44`, commit `1d16318`) already includes this polling and Post gate upstream** — no patch is required on ZeroFG 1.4+. On older ZeroFG 1.3.0 (`2d15f6e9`) checkouts, apply [`host-poll.patch`](../host-poll.patch) before compiling the presenter. The patch keeps observation active during drain, brings the first check forward and gates both targeted and ordinary Post submissions. The startup and depth patches are independent 1.3.0 experiments.
+**The central rule is to poll before Post.** An accepted request reserves an image. The worker may still be writing it. There is no GPU completion semaphore for this generator. **[ZeroFG 1.4](https://github.com/ZeroFGLabs/ZeroFG/releases/tag/v1.4.0) (`e642f8d`) polls and gates Post by itself, so it needs no patch.** On an older checkout such as 1.3.0 (`2d15f6e9`), apply [`host-poll.patch`](../host-poll.patch) before compiling the presenter. Either way, observation stays active during drain. The patch also brings the first check forward and gates both targeted and ordinary Post submissions. The startup and depth patches are independent 1.3.0 experiments.
 
 ## Session requirements
 
@@ -15,14 +15,14 @@ The app provides access to Vulkan Device B and one connected file descriptor. A 
 | External memory | Enable `VK_EXT_queue_family_foreign` in addition to the kit’s requirements, plus every [import set](#importing-the-planes) the driver lists. |
 | Source | Fixed full-frame 1280×720 or 1920×1080. Choose `VK_FORMAT_R8G8B8A8_UNORM` or `VK_FORMAT_A2B10G10R10_UNORM_PACK32` to match the actual images. The first uses a copy. The second needs a blit to convert the packed channels. |
 | Output | Tightly packed RGBA8. The device must support importing and sampling these images. |
-| Worker | Select the matching `owner` and `libresident_skel.so` for the height. The client selects memory flags 3 for 720p and 18 for 1080p. The owner needs a working cDSP and access to FastRPC. |
+| Worker | Select the matching `owner` and `libresident_skel.so` for the height. The client selects memory flags 3 for 720p and 18 for 1080p. The owner needs a working cDSP and [access to FastRPC](../../../../BUILD.md#how-the-owner-finds-fastrpc), which it loads when it starts. |
 | Channel | Pass one connected, trusted Unix `SOCK_SEQPACKET` endpoint. [`launch.hpp`](launch.hpp) shows a diagnostic socket pair, inherited across process launch. It grants no additional privileges. |
 
 [Build the client](../../../../BUILD.md#android-client) with the NDK. The archive needs the portable kit’s device implementation, its `xenia/ui/vulkan` include layout, the matching C++ runtime and Android libraries `android` and `log`. The client contains no worker, Vulkan loader or background service.
 
 ## Importing the planes
 
-The worker's nine planes are Android hardware buffers. [transport.hpp](transport.hpp) can import them in two ways. It asks the device which ones work and keeps no list of GPUs or driver versions.
+The worker's nine planes are Android hardware buffers. [transport.hpp](transport.hpp) can import them in two ways. It asks the device which ones work and keeps no list of GPUs or driver versions. By default it takes DMA-BUF if the driver offers it and Android hardware buffers otherwise.
 
 | Import | Extensions to enable | Drivers |
 | --- | --- | --- |
@@ -32,6 +32,8 @@ The worker's nine planes are Android hardware buffers. [transport.hpp](transport
 Set `options.transport` to `Transport::dmabuf` or `Transport::ahb` to allow only one. If no import is left, `open` throws with the reason for each.
 
 Vulkan does not report how an Android image is stored, and the worker reads the allocation as tight rows. On this path `open` therefore has the GPU move small test windows between the planes, and compares them with a CPU mapping of the same allocation. Padded, tiled, compressed or offset storage fails `open` before the first frame. [The device check](../../../../docs/validation.md#plane-import-on-a-device) compares whole generated frames.
+
+Both imports have run in a live game on the Thor, inside DroidDeck, where the same choice is the setting `neuron_import=auto|dmabuf|ahb`. On Qualcomm's own driver `auto` chose Android buffers. On Turnip the two imports [cost the GPU the same](../../../../integration/droiddeck-dev/zerosr/measurements/NEURON_PLANES.md#in-a-live-game).
 
 ## Callback setup
 

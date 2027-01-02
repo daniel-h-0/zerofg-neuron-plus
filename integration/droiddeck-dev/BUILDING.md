@@ -11,7 +11,7 @@ revision for the native patch, Android sources and Lab companion together.
 The resulting Lab archive ends in `5e3228a.zip`. Keep it separate from
 the earlier build. The two publisher APKs share a version name.
 
-Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone containing commit `108f5eb4`. The Android integration pins mode 70. For the standalone engine through mode 71, use the [separate build guide](../../BUILD.md).
+Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone containing commit `108f5eb4`. The Android integration pins mode 70. For the standalone engine, use the [separate build guide](../../BUILD.md).
 
 - [Build the app or its native components](#complete-android-candidate)
 - [Build just the Neuron+ client, owners and workers](#what-you-need)
@@ -21,8 +21,8 @@ Run the commands from the Neuron+ repository root on Linux x86-64. Use a clone c
 
 For changes to motion or reconstruction, check the effective worker in
 addition to the exported patch files. Run `(cd integration/droiddeck-dev && python3 -B -m unittest test_prepare_engine)`.
-The standalone worker retains mode 71. Normal and shared-motion Android
-preparations retain mode 70. The effective file hashes in EXPORT.json are
+All three targets, standalone, normal and shared-motion Android, end at
+mode 70, but their sources differ. The effective file hashes in EXPORT.json are
 separate for each target. Preparation checks them after applying both
 patches, optional motion support and copied sources. A changed header needs
 its own review and a matching regression run before updating the hash.
@@ -496,9 +496,9 @@ python3 -B integration/droiddeck-dev/prepare_engine.py ../neuron-dev
 )
 ```
 
-Omit `ARCHS=v81` to build both v73 and v81. Both variants produce the same two arm64 owners. The DSP target selects `-mv73` or `-mv81` and the corresponding QuRT headers. The FastRPC interface is shared.
+Omit `ARCHS=v81` to build both v73 and v81, the two targets the app carries. The standalone engine also builds for [v75 and v79](../../BUILD.md#hexagon-worker). Both variants produce the same two arm64 owners. The DSP target selects `-mv73` or `-mv81` and the corresponding QuRT headers. The FastRPC interface is shared.
 
-**Use [build_workers.sh](build_workers.sh) inside the prepared tree.** Its owners link [owner_stack_init.cpp](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/dd-zero-02/integration/droiddeck/workers/owner_stack_init.cpp) to request a 128 KiB FastRPC stack before the first call. The prepared tree has its own copy from commit `108f5eb4`, so change that one. The historical `bench/resident/build.sh` in this tree builds v73 only and omits that request.
+**Use [build_workers.sh](build_workers.sh) inside the prepared tree.** Its owners link [owner_stack_init.cpp](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/dd-zero-02/integration/droiddeck/workers/owner_stack_init.cpp) to request a 128 KiB FastRPC stack before the first call. The prepared tree has its own copy from commit `108f5eb4`, so change that one. The older `bench/resident/build.sh` inside the prepared tree builds v73 only and omits that request. The one in this checkout is [the standalone build](../../BUILD.md#hexagon-worker) and does both.
 
 ## Outputs
 
@@ -512,13 +512,13 @@ All paths below are relative to `../neuron-dev/build/`.
 | `inline/timing/` | Client archive and headers with `zfn_last_timing` |
 | `inline/probe720`, `inline/probe1080` | Android test programs linked with the timing client |
 
-Link the client with compatible libc++ and Android hardware buffer support. Only the owners link `libcdsprpc.so`. The raw DSP files contain linker command lines with absolute build paths. The [phone packager](zerosr/app/phone/build.py) strips `.comment` from the workers and checks for host paths.
+Link the client with compatible libc++ and Android hardware buffer support. Nothing links `libcdsprpc.so`. The owners [load it when they start](../../BUILD.md#how-the-owner-finds-fastrpc), and `build_workers.sh` stops if one depends on it directly. The raw DSP files contain linker command lines with absolute build paths. The [phone packager](zerosr/app/phone/build.py) strips `.comment` from the workers and checks for host paths.
 
 ## Placing the files
 
 Keep the owner and DSP worker at the same height. The probe's `launch.hpp` in the prepared `bench/resident/present/link/` starts the owner with one inherited end of a connected Unix `SOCK_SEQPACKET` pair. The host passes the other end to the client. The owner requests an unsigned module on the cDSP.
 
-Put the selected worker directory first in the owner's `ADSP_LIBRARY_PATH`, followed by the device's DSP directories. The [app launcher](zerosr/app/zero_child.h) does this for the app. The APK contains `lib/arm64-v8a/libzero720.so` and `libzero1080.so`. The worker directories are `assets/zero/workers/HEIGHT/` for v73 and `assets/zero/v81/workers/HEIGHT/` for v81.
+Put the selected worker directory first in the owner's `ADSP_LIBRARY_PATH`, followed by the device's DSP directories. The [app launcher](zerosr/app/zero_child.h) does this for the app. Its `LD_LIBRARY_PATH` names only the app's own folder for the Neuron+ workers. The ZeroSR worker also gets `/system/lib64` and `/vendor/lib64`, in that order, because Qualcomm's runtime needs them. DroidDeck 0.9.2 stops unknown child processes when a session starts, so a port to it has to exempt `libzero720.so`, `libzero1080.so` and `libzerosr.so` in `OrphanReaper`. The APK contains `lib/arm64-v8a/libzero720.so` and `libzero1080.so`. The worker directories are `assets/zero/workers/HEIGHT/` for v73 and `assets/zero/v81/workers/HEIGHT/` for v81.
 
 ## Timing probe
 
@@ -540,7 +540,7 @@ bash integration/droiddeck-dev/check_search.sh ../neuron-dev build/pinned-search
 
 ## Hardware coverage
 
-The [Thor v73 comparison](../../docs/validation.md#shared-search-and-camera-scratch) covers both FG sizes, three multipliers and two cache policies. It explains why the build keeps only the camera stack change. The [Grid Lite results](zerosr/measurements/HTP.md#continuous-grid-lite-on-thor) cover the continuous SR worker. Both are offscreen tests. Earlier v81 lab results used different workers. The current app still needs a successful paired check on SM8850.
+The [Thor v73 comparison](../../docs/validation.md#shared-search-and-camera-scratch) covers both FG sizes, three multipliers and two cache policies. It explains why the build keeps only the camera stack change. The [Grid Lite results](zerosr/measurements/HTP.md#continuous-grid-lite-on-thor) cover the continuous SR worker. Both are offscreen tests. In January 2027 a prototype for DroidDeck 0.9.2 [ran in games](zerosr/measurements/HARDWARE_PARETO_20270101.md#live-games-2-january) on the same device, with Turnip and with Qualcomm's own driver. Earlier v81 lab results used different workers. The current app still needs a successful paired check on SM8850.
 
 ## Cross-repository checks
 

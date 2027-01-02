@@ -15,6 +15,25 @@ This folder builds **DroidDeck Zero** (a separate app, no root) and **Zero Lab 0
 
 The [Linux build](BUILDING.md#complete-android-candidate) produces the app first. The optional overlay reuses its signed worker payload and has its own installer. The overlay version is independent of the app version.
 
+## Since Zero 13
+
+This source is newer than the release. None of the following is in a download yet. It was tested on 2 January 2027 on one AYN Thor, in a prototype for
+DroidDeck 0.9.2 (`922b6a9`). [All figures](zerosr/measurements/HARDWARE_PARETO_20270101.md).
+
+- **Neuron+ works on Qualcomm's own GPU driver.** Before, it needed Turnip. The compositor asks the driver how it can share pictures with the NPU. The setting
+  [`neuron_import=auto|dmabuf|ahb`](zerosr/SETTINGS.md#compositor-settings) is for tests. Skyrim ran 30 → 60 and 30 → 120 this way.
+- **The NPU workers start from the app's own folder**, [without the vendor library path](zerosr/tests/native/README.md#worker-dependencies-on-android). This is
+  preparation for newer Android versions, and has run on Android 13.
+- **OpenGL games are jittered again.** With recent Turnip versions Zink records draws through `VK_EXT_multi_draw`, which the layer now handles. In Ion Fury it
+  moved none of the draws before and all of them after.
+- **ZeroSR on the NPU** took 0.99 to 1.09 ms with the stock network at 720p, 2.23 ms at 1365×767 and 2.01 ms for the features at 1440×810. Beside Neuron+ the
+  network took 1.30 ms and Neuron+ about 5.1 ms.
+- **`r8_merlin_clock`**, a trial of the temporal stage, notices a skipped picture at once. At equal clocks it costs about 0.2 ms more than R8, and 4.7 times less than full
+  [Merlin](zerosr/measurements/MERLIN.md). It leaves out Merlin's detail network, its pictures have not been scored, and its source is not exported here yet.
+
+A build of this folder is still a build for `cc7a51d` or `5e3228a`. The port to 0.9.2 is not part of it. The prototype also had newer Neuron+
+workers, `cove_anchor`. The app's engine here is [pinned to an earlier mode 70](#applying-the-engine-patch), so its NPU times and pictures differ.
+
 ## What to try
 
 - With the game closed, run [Checks](zerosr/app/phone/README.md#individual-checks).
@@ -69,7 +88,7 @@ fell from 6.95 to 2.02 ms. That excludes transfers and rendering.
 [Camera fitting](../../docs/validation.md#shared-search-and-camera-scratch)
 uses one worker buffer to reduce stack use. [Shared motion](BUILDING.md#shared-motion-bench)
 is a separate mode 70 experiment. It stays off in the Android app and
-the standalone mode 71 engine.
+the standalone engine.
 
 ## What is here
 
@@ -95,7 +114,7 @@ the standalone mode 71 engine.
 
 Use [prepare_engine.py](prepare_engine.py) from the repository root. It verifies the manifest, extracts commit `108f5eb4` of this repository, which the manifest names, applies [neuron.patch](https://github.com/daniel-h-0/zerofg-neuron-plus/blob/dd-zero-02/integration/droiddeck/neuron.patch) (part of that commit) and [engine-since-zero-02.patch](engine-since-zero-02.patch) in order, then copies the listed engine files and [worker builder](build_workers.sh). The checkout stays untouched.
 
-**Do not apply the patches directly to standalone HEAD.** Both can apply cleanly while pulling mode 71 code into the mode 70 build.
+**Do not apply the patches directly to standalone HEAD.** Both can apply cleanly and still mix the standalone engine into the app's build.
 
 ```sh
 python3 -B integration/droiddeck-dev/prepare_engine.py ../neuron-dev
