@@ -37,7 +37,7 @@ part() {
 }
 # The parts share nothing, so they run side by side. Each one's output comes in
 # this order, whichever ends first.
-parts=(warnings deferred_phase cadence confirmation state reach recording bda_copy patch options verify_bounds verify sequence)
+parts=(warnings multi_draw deferred_phase cadence confirmation state reach recording bda_copy patch options verify_bounds verify sequence)
 pids=()
 jobs=${THOR_JOBS:-${#parts[@]}}
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo 'THOR_JOBS must be a positive integer' >&2; exit 2; }

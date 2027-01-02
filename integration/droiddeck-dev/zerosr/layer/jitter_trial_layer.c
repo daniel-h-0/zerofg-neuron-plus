@@ -875,6 +875,8 @@ struct dev {
     PFN_vkCmdPipelineBarrier barrier;
     PFN_vkCmdDraw draw;
     PFN_vkCmdDrawIndexed draw_idx;
+    PFN_vkCmdDrawMultiEXT draw_multi;
+    PFN_vkCmdDrawMultiIndexedEXT draw_multi_idx;
     PFN_vkCmdDrawIndirect draw_ind;
     PFN_vkCmdDrawIndexedIndirect draw_idx_ind;
     PFN_vkCmdDrawIndirectCount draw_ind_cnt, draw_ind_cnt_khr;
@@ -1998,6 +2000,38 @@ static void VKAPI_CALL jt_CmdDrawIndexed(VkCommandBuffer cb, uint32_t idx_c, uin
     struct dev *d = dev_of(cb);
     if (idx_c && ic) prepare_draw(d, cb, idx_c, 1);
     d->draw_idx(cb, idx_c, ic, fi, vo, finst);
+}
+/* A multi-draw shares one pipeline and viewport. Prepare it once, with the
+ * aggregate count for the fullscreen-triangle filter. One record ignores stride. */
+static uint32_t multi_draw_count(const void *info, uint32_t count, uint32_t stride, int indexed) {
+    size_t size = indexed ? sizeof(VkMultiDrawIndexedInfoEXT) : sizeof(VkMultiDrawInfoEXT);
+    if (!info || !count || (count > 1 && (stride < size || stride % 4))) return 0;
+    uint64_t total = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        const uint8_t *item = (const uint8_t *)info + (size_t)i * stride;
+        total += indexed ? ((const VkMultiDrawIndexedInfoEXT *)item)->indexCount
+                         : ((const VkMultiDrawInfoEXT *)item)->vertexCount;
+        if (total >= UINT32_MAX) return UINT32_MAX;
+    }
+    return (uint32_t)total;
+}
+static void VKAPI_CALL jt_CmdDrawMultiEXT(VkCommandBuffer cb, uint32_t count, const VkMultiDrawInfoEXT *info,
+                                         uint32_t instances, uint32_t first, uint32_t stride) {
+    struct dev *d = dev_of(cb);
+    if (instances && d->active_mode != MODE_OFF) {
+        uint32_t total = multi_draw_count(info, count, stride, 0);
+        if (total) prepare_draw(d, cb, total, 0);
+    }
+    d->draw_multi(cb, count, info, instances, first, stride);
+}
+static void VKAPI_CALL jt_CmdDrawMultiIndexedEXT(VkCommandBuffer cb, uint32_t count, const VkMultiDrawIndexedInfoEXT *info,
+                                                uint32_t instances, uint32_t first, uint32_t stride, const int32_t *offset) {
+    struct dev *d = dev_of(cb);
+    if (instances && d->active_mode != MODE_OFF) {
+        uint32_t total = multi_draw_count(info, count, stride, 1);
+        if (total) prepare_draw(d, cb, total, 1);
+    }
+    d->draw_multi_idx(cb, count, info, instances, first, stride, offset);
 }
 static void VKAPI_CALL jt_CmdDrawIndirect(VkCommandBuffer cb, VkBuffer buf, VkDeviceSize off, uint32_t dc, uint32_t stride) {
     struct dev *d = dev_of(cb);
@@ -3577,6 +3611,8 @@ static VkResult VKAPI_CALL jt_CreateDevice(VkPhysicalDevice pd, const VkDeviceCr
     GET(barrier, "vkCmdPipelineBarrier");
     GET(draw, "vkCmdDraw");
     GET(draw_idx, "vkCmdDrawIndexed");
+    GET(draw_multi, "vkCmdDrawMultiEXT");
+    GET(draw_multi_idx, "vkCmdDrawMultiIndexedEXT");
     GET(draw_ind, "vkCmdDrawIndirect");
     GET(draw_idx_ind, "vkCmdDrawIndexedIndirect");
     GET(draw_ind_cnt, "vkCmdDrawIndirectCount");
@@ -3773,6 +3809,8 @@ static const struct hook device_hooks[] = {
     { "vkCmdSetDepthWriteEnableEXT", (PFN_vkVoidFunction)jt_CmdSetDepthWriteEnableEXT },
     { "vkCmdDraw", (PFN_vkVoidFunction)jt_CmdDraw },
     { "vkCmdDrawIndexed", (PFN_vkVoidFunction)jt_CmdDrawIndexed },
+    { "vkCmdDrawMultiEXT", (PFN_vkVoidFunction)jt_CmdDrawMultiEXT },
+    { "vkCmdDrawMultiIndexedEXT", (PFN_vkVoidFunction)jt_CmdDrawMultiIndexedEXT },
     { "vkCmdDrawIndirect", (PFN_vkVoidFunction)jt_CmdDrawIndirect },
     { "vkCmdDrawIndexedIndirect", (PFN_vkVoidFunction)jt_CmdDrawIndexedIndirect },
     { "vkCmdDrawIndirectCount", (PFN_vkVoidFunction)jt_CmdDrawIndirectCount },
